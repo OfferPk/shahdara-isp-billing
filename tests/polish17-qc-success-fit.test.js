@@ -436,6 +436,36 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   assert.ok(!stylesSrc.includes('.qc-success-status-row'), 'old status-row class must be gone');
 });
 
+test('fit budget: the two new Change buttons grow the resting card ~46px at 360px — recorded, not blessed', () => {
+  // QC success card polish (2026-11-29, user): the Date & Method row
+  // and the Next due date row each gain a Change button exactly like
+  // the Mobile Number row's. A text-button carries the 44px
+  // touch-target floor (Sharafat 96, deliberately NOT overridden),
+  // so each of those rows grows 27px -> 50px (+23px) whenever a
+  // customerId exists — +46px on the card. ARITHMETIC, not a fresh
+  // harness run (the harness cannot run in this sandbox): the
+  // with-customer card was 530px at 360px (Mobile row 50px with the
+  // 44px Change button, Next due 27px) against the 528px fixture
+  // card behind the 1,107px total, so the with-customer total is
+  // ~1,109px and the two new buttons take it to ~1,155px at 360px
+  // — 105px over the user-locked ≤1,050px budget. Recorded here,
+  // not waived; the gate is not loosened. The open editors are
+  // transient (taller while editing) and are not part of this
+  // resting total.
+  const html = renderQuickCollectReceiptCardHtml({
+    id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1000,
+    customerId: 'cust-37', customerName: 'Test Customer', customerNumber: 12,
+    date: '2026-11-08', method: 'Easypaisa', area: 'Sodaa',
+    payableRemaining: 0, newTotalDues: 0,
+  }, { nextDueDateText: '05/12/2026' });
+  assert.ok(html.includes('data-qc-edit-datemethod'), 'Date & Method Change must render when a customerId exists');
+  assert.ok(html.includes('data-qc-edit-nextdue'), 'Next due Change must render when a customerId exists');
+  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1155;
+  const BUDGET_360_PX = 1050;
+  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1155, 'recorded 360px total with both Change buttons must be 1,155px (1,109px with-customer total plus 46px of Change-button rows, derived)');
+  assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX > BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${MEASURED_360_WITH_CHANGE_BUTTONS_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
+});
+
 test('fit guard: no success-scoped rule shrinks text below 11px', () => {
   // Note the Polish 21 start marker is the block header, not the bare
   // '/* Polish 21' — in-place Polish 21 comments sit earlier in the

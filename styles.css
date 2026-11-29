@@ -10167,6 +10167,11 @@ button:not([hidden]).qc-date-chip {
   display: flex;
   gap: 6px;
   align-items: center;
+  /* QC success card polish (2026-11-29): the Next due editor carries
+     a third action (Reset to auto) — the actions wrap instead of
+     overflowing the pill row at 360px. The two-button phone editor
+     still fits on one line, so it reads exactly as before. */
+  flex-wrap: wrap;
 }
 
 .qc-success-actions {

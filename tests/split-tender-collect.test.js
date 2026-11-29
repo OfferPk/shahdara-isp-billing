@@ -480,7 +480,10 @@ test('SENDER: sanitization parity with the single-payment path (newline title cl
 // sent it. QC receipt numbering adds a third key, `receiptSequence`
 // (the leg's own global sequence, issued by addPayment). The model
 // gains exactly those three keys — nothing else — and the
-// totals/status assertions below are unchanged.
+// totals/status assertions below are unchanged. QC success card
+// polish (2026-11-29) adds a fourth key, `month` (the bill month the
+// leg settled), so the split Date editor can correct each leg through
+// correctPayment — the model gains exactly those four keys, nothing else.
 test('SENDER: the combined receipt model carries the sender label and payer name (Plan 559)', () => {
   const { combinedReceipt } = run(fixture(), {
     customerId: 'a', month: MONTH, date: DATE,
@@ -491,7 +494,7 @@ test('SENDER: the combined receipt model carries the sender label and payer name
   });
   assert.deepEqual(
     Object.keys(combinedReceipt.legs[1]).sort(),
-    ['amount', 'date', 'leg', 'method', 'paidBy', 'paymentId', 'receiptNumber', 'receiptSequence', 'senderLabel', 'transactionId', 'voided']
+    ['amount', 'date', 'leg', 'method', 'month', 'paidBy', 'paymentId', 'receiptNumber', 'receiptSequence', 'senderLabel', 'transactionId', 'voided']
   );
   assert.equal(combinedReceipt.legs[1].senderLabel, 'Hamza (…3310)', 'the digital leg carries its SISP-63 sender label');
   assert.equal(combinedReceipt.legs[0].senderLabel, '', 'the cash leg carries no sender');

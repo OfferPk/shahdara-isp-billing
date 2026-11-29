@@ -262,8 +262,14 @@ test('wiring: the receipt card still reads the payable remainder — the merged 
   // when the figure is 0 — the builder no longer references the
   // fully-paid text at all; the still-owes pill alone states the
   // settled state.
-  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\' } = {})'), 'missing receipt card');
-  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\' } = {})');
+  // QC success card polish (2026-11-29): the signature grows six
+  // more options for the Date & Method editor (editingDateMethod,
+  // dateMethodDateValue, dateMethodMethodValue, dateMethodError) and
+  // the Next due editor (editingNextDue, nextDueDateValue,
+  // nextDueError) — the builder and its canonical remaining figure
+  // still did not change.
+  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\' } = {})'), 'missing receipt card');
+  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\' } = {})');
   // The builder is a top-level export function — slice to the next
   // top-level function, not a fixed length (the merged row sits near
   // the builder's end).

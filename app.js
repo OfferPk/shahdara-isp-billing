@@ -24064,6 +24064,17 @@ function paymentSlipForCustomer(customer, variant, count) {
 // reply, the profile header strip, and the Quick Collect success
 // screen. It invents no bill and changes no record.
 function fallbackNextDueDateForCustomer(customerId) {
+  // QC success card polish (2026-11-29): a manual next-due-date
+  // override wins over the auto fallback — but only while it is a
+  // strict date strictly after today. A lapsed (or junk) override
+  // reads as no override, so the auto date applies again; the
+  // stored value itself is dropped at load (core.js) or on the
+  // customer's next payment (addPayment). The override is consulted
+  // here, in the ONE shared fallback, so the success card and the
+  // balance reply agree on it.
+  const customer = state?.customers?.find(c => c.id === customerId) ?? null;
+  const override = validBalanceReplyDate(customer?.nextDueDateOverride);
+  if (override && override > localDate()) return override;
   const today = localDate();
   const [year, month] = today.slice(0, 7).split('-').map(Number);
   const nextMonth = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;

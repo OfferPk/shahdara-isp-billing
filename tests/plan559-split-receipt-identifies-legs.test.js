@@ -251,10 +251,14 @@ test('Plan 559: a split with neither sender nor payer shows neither (no blank ro
 
 test('Plan 559 PIN: the legs map keeps its existing fields; a hand-built combined object renders as before', () => {
   const { combinedReceipt } = run(settledFixture(), settledSpec);
+  // QC success card polish (2026-11-29): the legs map gains `month`
+  // (the bill month the leg settled) so the split Date editor can
+  // correct each leg through correctPayment, which needs the leg's
+  // own month. Nothing else is added.
   assert.deepEqual(
     Object.keys(combinedReceipt.legs[0]).sort(),
-    ['amount', 'date', 'leg', 'method', 'paidBy', 'paymentId', 'receiptNumber', 'receiptSequence', 'senderLabel', 'transactionId', 'voided'],
-    'the legs map gains exactly senderLabel + paidBy + receiptSequence, nothing else'
+    ['amount', 'date', 'leg', 'method', 'month', 'paidBy', 'paymentId', 'receiptNumber', 'receiptSequence', 'senderLabel', 'transactionId', 'voided'],
+    'the legs map gains exactly senderLabel + paidBy + receiptSequence + month, nothing else'
   );
   // A hand-built combined object without either new field (the Plan
   // 557 pin shape) renders exactly as before — no sender/payer lines.

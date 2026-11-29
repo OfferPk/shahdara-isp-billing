@@ -12,7 +12,9 @@ import { receiptShareDraftFor } from '../receipt-share-draft.js';
 // their own pill row in the same style (QC receipt numbering,
 // 2026-11-20 — the stored number is unchanged; a receipt without a
 // sequence falls back to its stored number);
-// (3) customer number plain "25" (no "#"), name GOLDEN with a KING 👑;
+// (3) customer number as a #N chip, name GOLDEN with a KING 👑 at
+// the END (QC success card polish, 2026-11-29 — the user reversed
+// the 2026-11-12 spec of crown-before + bare number);
 // (4) "Still owed" is HIDDEN entirely when fully paid;
 // (5) the account's last 4 digits are a separate small pill beside the
 // Sender name. Single + split cards, same rules where the split card
@@ -144,17 +146,23 @@ test('amount: pill CSS — mint palette, pill radius, emerald label, no new hex'
 
 // --- (3) Customer: plain number, golden name, crown ---
 
-test('customer: golden crown name + plain number, no "#" and no parens — single card', () => {
+test('customer: golden name + #N chip + crown last — single card', () => {
+  // QC success card polish (2026-11-29, user): the crown moves from
+  // the start to the END of the name and the bare number becomes a
+  // #N chip — the 2026-11-12 spec (crown before, bare number) is
+  // reversed by the user's own ask, so this pin is updated, not waived.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
-  assert.ok(html.includes('👑 Test Customer 37'), 'card must show crown + name + plain number');
+  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'card must show name + #N chip + crown last');
+  assert.ok(!html.includes('👑 Test Customer'), 'crown must no longer lead the name');
   assert.ok(!html.includes('(#37)'), 'card must not show the old (#N) form');
-  assert.ok(!html.includes('#37'), 'card must not show a # before the number');
+  assert.ok(html.includes('qc-cust-num'), 'number must ride the existing #N chip');
   assert.ok(html.includes('qc-customer-golden'), 'name must carry the golden class');
 });
 
-test('customer: golden crown name + plain number — split card', () => {
+test('customer: golden name + #N chip + crown last — split card', () => {
   const html = renderSplitReceiptCardHtml(baseSplit());
-  assert.ok(html.includes('👑 Test Customer 37'), 'split card must show crown + name + plain number');
+  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'split card must show name + #N chip + crown last');
+  assert.ok(!html.includes('👑 Test Customer'), 'split crown must no longer lead the name');
   assert.ok(!html.includes('(#37)'), 'split card must not show the old (#N) form');
 });
 

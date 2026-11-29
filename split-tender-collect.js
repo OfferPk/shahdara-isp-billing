@@ -570,6 +570,12 @@ export function buildSplitTenderReceipt(state, customerId, groupId, tickets = nu
     return {
       leg,
       paymentId: payment.id,
+      // QC success card polish (2026-11-29): the bill month this leg
+      // settled — the split Date editor corrects each leg through
+      // correctPayment, which needs the leg's own month. Additive:
+      // hand-built combined objects without it fall back to the
+      // combined month at the call site.
+      month: bill.month,
       receiptNumber: receipt.permanentReceiptNumber || receipt.receiptNumber,
       // QC receipt numbering: each leg carries its own global sequence
       // (issued by addPayment, like every other payment) — the split
@@ -989,7 +995,7 @@ export function splitBadgeMarkup(payment) {
  * Area row shows that select instead of plain text; without it the
  * row stays plain text, exactly as before.
  */
-export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { nextDueDateText, chargesPending } = {}) {
+export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { nextDueDateText, chargesPending, canEdit = false, today = '', tomorrow = '', editingSplitDate = false, splitDateValue = '', splitDateError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '' } = {}) {
   if (!combined) return '';
   // Sharafat 2: the still-owed row counts the canonical payable
   // remainder (bill dues + pending ticket/addon/baqaya) — a split
@@ -1062,7 +1068,7 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
       <div class="qc-receipt-grid">
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Customer</span>
-          <strong class="qc-meta-val qc-customer-golden">👑 ${escapeHtml(combined.customerName)} ${escapeHtml(String(combined.customerNumber))}</strong>
+          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)}${combined.customerNumber !== undefined && combined.customerNumber !== null && String(combined.customerNumber) !== '' ? ` <span class="qc-cust-num">#${escapeHtml(String(combined.customerNumber))}</span>` : ''} 👑</strong>
         </div>
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>
@@ -1076,7 +1082,14 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
         ${combined.date ? `
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Date</span>
-          <strong class="qc-meta-val">${escapeHtml(combined.date)}</strong>
+          ${editingSplitDate ? `<strong class="qc-meta-val">
+            <input class="qc-input" data-qc-split-date-input type="date"${today ? ` max="${escapeHtml(today)}"` : ''} value="${escapeHtml(splitDateValue)}" aria-label="Payment date" />
+            ${splitDateError ? `<span class="qc-phone-error" data-qc-split-date-error role="alert">${escapeHtml(splitDateError)}</span>` : ''}
+            <span class="qc-phone-actions">
+              <button type="button" class="secondary-button" data-qc-split-date-save>Save</button>
+              <button type="button" class="text-button" data-qc-split-date-cancel>Cancel</button>
+            </span>
+          </strong>` : `<strong class="qc-meta-val">${escapeHtml(combined.date)}${canEdit ? ` <button type="button" class="text-button" data-qc-edit-split-date>Change</button>` : ''}</strong>`}
         </div>` : ''}
         ${splitPackage ? `
         <div class="qc-receipt-item">
@@ -1090,7 +1103,15 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
         </div>` : ''}
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Next due date</span>
-          <strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}</strong>
+          ${editingNextDue ? `<strong class="qc-meta-val">
+            <input class="qc-input" data-qc-nextdue-input type="date"${tomorrow ? ` min="${escapeHtml(tomorrow)}"` : ''} value="${escapeHtml(nextDueDateValue)}" aria-label="Next due date" />
+            ${nextDueError ? `<span class="qc-phone-error" data-qc-nextdue-error role="alert">${escapeHtml(nextDueError)}</span>` : ''}
+            <span class="qc-phone-actions">
+              <button type="button" class="secondary-button" data-qc-nextdue-save>Save</button>
+              <button type="button" class="text-button" data-qc-nextdue-cancel>Cancel</button>
+              <button type="button" class="text-button" data-qc-nextdue-reset>Reset to auto</button>
+            </span>
+          </strong>` : `<strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${canEdit ? ` <button type="button" class="text-button" data-qc-edit-nextdue>Change</button>` : ''}</strong>`}
         </div>
         ${taxCents > 0 ? `
         <div class="qc-receipt-item full-width">

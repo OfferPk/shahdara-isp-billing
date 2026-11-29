@@ -326,6 +326,11 @@ export function readState(storage, key = STORAGE_KEY) {
       // mapping in receipt-preferences.js (receiptChannelPreference).
       preferredReceiptLang:sanitizeReceiptLang(customer.preferredReceiptLang),
       preferredReceiptChannel:sanitizeReceiptChannel(customer.preferredReceiptChannel),
+      // QC success card polish (2026-11-29): a manual next-due-date
+      // override survives reloads only while it is still in the
+      // future — a lapsed date loads as no override (undefined,
+      // dropped by JSON), never as a stale "next" date.
+      nextDueDateOverride: (() => { const kept = sanitizeNextDueDateOverride(customer.nextDueDateOverride); return kept && kept > dateKey(migrationDate) ? kept : undefined; })(),
       archived:customer.archived === true,
       archivedAt:customer.archived === true ? customer.archivedAt ?? null : null,
       // SISP-108: disconnect capture — customers archived before this
@@ -1171,6 +1176,19 @@ function checkOptionalDate(value, label = 'Due date', fieldId = null) {
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) throw fieldError(`Enter a valid ${label.toLowerCase()}.`, fieldId);
   return date;
 }
+// QC success card polish (2026-11-29): the manual next-due-date
+// override — a strict YYYY-MM-DD calendar date, or '' (no override).
+// Non-throwing by design: a junk stored value sanitizes to '' instead
+// of blocking an unrelated profile save; the fallback chain only ever
+// honours a date strictly after today.
+function sanitizeNextDueDateOverride(value) {
+  if (value === '' || value === null || value === undefined) return '';
+  const date = String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return '';
+  return date;
+}
 // Polish #28 Phase E — profile validation (Req 8). These run only on
 // a value the save actually changed (see the block after the fields
 // literal); a pre-existing value the operator did not touch is never
@@ -1341,6 +1359,10 @@ export function updateCustomerProfile(state, customerId, values = {}, referenceD
     // date/reason therefore clears the shield.
     doNotSuspendUntil: sanitizeDoNotSuspendUntil(valueOrCurrent('doNotSuspendUntil')),
     doNotSuspendReason: sanitizeDoNotSuspendReason(valueOrCurrent('doNotSuspendReason')),
+    // QC success card polish (2026-11-29): manual next-due-date
+    // override (strict YYYY-MM-DD; '' clears it). Sanitized, never
+    // throwing, so a junk value can never block an unrelated save.
+    nextDueDateOverride: sanitizeNextDueDateOverride(valueOrCurrent('nextDueDateOverride')),
     // SISP-153: seasonal keep-alive triple (all-or-nothing, computed
     // above; never a package change — no history entry, no schedule edit).
     seasonalRatePKR: seasonalFields.seasonalRatePKR,
@@ -2848,6 +2870,17 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
   assertDiscountWithinRemainingPayable(state, customerId, month, payment.discount, null, { prepayCoverage: prepayTermsOf(payment) !== null });
   const bill = existing ? { ...existing, payments: [...existing.payments, payment] } : { id: makeId(), month, dueAmount: null, status: 'pending', payments: [payment] };
   const nextState = { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: existing ? c.bills.map(b => b.month === month ? bill : b) : [...c.bills, bill].sort((a,b) => b.month.localeCompare(a.month)) }) };
+  // QC success card polish (2026-11-29): recording a payment ends a
+  // manual next-due-date override — the override was for one cycle
+  // only, so the customer's next payment drops it and the auto
+  // fallback applies again. Dropping the key (not '') keeps the
+  // stored record exactly as if no override had ever been set.
+  const clearNextDueDateOverride = (s) => {
+    const target = s.customers.find(c => c.id === customerId);
+    if (!target || target.nextDueDateOverride === undefined) return s;
+    const { nextDueDateOverride: _dropped, ...rest } = target;
+    return { ...s, customers: s.customers.map(c => c.id !== customerId ? c : rest) };
+  };
   // SISP-3: recording a FULL payment of the customer's pending balance
   // automatically clears the Waada promise. Outstanding is the allocation
   // balance across all priced bills (unpriced bills carry no due yet, so a
@@ -2881,10 +2914,10 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
         ...b,
         payments: (b.payments ?? []).map(p => p.id === payment.id ? { ...p, clearedWaada: stamp } : p)
       });
-      return { ...nextState, customers: nextState.customers.map(c => c.id !== customerId ? c : cleared) };
+      return clearNextDueDateOverride({ ...nextState, customers: nextState.customers.map(c => c.id !== customerId ? c : cleared) });
     }
   }
-  return nextState;
+  return clearNextDueDateOverride(nextState);
 }
 
 /**

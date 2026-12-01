@@ -1,15 +1,22 @@
 /**
  * photo-hisaab-scanner.js - Photo se Hisaab: browser glue.
  *
- * ONE entry point (Home -> Hisaab section, "Photo se Hisaab" button):
- * pick a photo (file input, or the camera via capture="environment")
- * -> Tesseract.js reads it on-device (eng + urd, CDN first-fetch then
- * IndexedDB-cached; photos never leave the phone) -> the review screen
- * shows the typed extraction with EVERY field as an editable input
- * (high-confidence fields shown normally, low/missing fields
- * highlighted amber; a missing field is an empty input, a wrong value
- * is corrected before Confirm) -> Confirm applies it through the
- * existing write paths, Discard writes nothing.
+ * TWO entry points (Photo se Hisaab advanced, 2026-12-01; the Home
+ * Hisaab button is gone): Quick Collect (payment receipts) and the
+ * Expenses header (Nayatel / electricity / shop bills). Pick a photo
+ * (file input, or the camera via capture="environment") -> Tesseract.js
+ * reads it on-device (eng + urd, CDN first-fetch then IndexedDB-cached;
+ * photos never leave the phone) -> the review screen shows the typed
+ * extraction with EVERY field as an editable input (high-confidence
+ * fields shown normally, low/missing fields highlighted amber; a
+ * missing field is an empty input, a wrong value is corrected before
+ * Confirm) -> Confirm PREFILLS the host form (Quick Collect payment
+ * form, or the expense / upstream-bill form) — the host's own Save /
+ * submit is the only write. The one exception is shop stock: the
+ * scanner still writes the stock-receive movements on Confirm
+ * (scanner-owned), because the stock has no native form to prefill.
+ * A wrong-kind photo (a bill in Quick Collect, a payment receipt in
+ * Expenses) is refused with a named hint, never silently routed.
  *
  * The OCR engine is loaded lazily (dynamic import) so the app bundle
  * and the first load never pay for it. The import targets the
@@ -23,7 +30,7 @@
  *
  * No DOM work happens at import time: setupPhotoHisaabScanner only
  * builds the dialog on first open, so app.js can wire it at module
- * level next to the other Hisaab buttons.
+ * level next to the other scan buttons.
  */
 
 import { t } from './nav-language.js';
@@ -31,23 +38,19 @@ import { pktDate } from './phase3.js';
 import {
   buildReviewModel,
   applyReviewEdits,
-  buildWriteSummary
+  buildWriteSummary,
+  buildShopNotes
 } from './photo-hisaab-extract.js';
 import {
-  applyScannedNayatelBill,
-  applyScannedShopBill,
-  applyScannedPayment,
+  applyScannedShopStock,
   resolveOperatorNumbers,
   checkPaymentReceiver
 } from './photo-hisaab-apply.js';
-import {
-  savePhotoHisaabThumb,
-  PHOTO_HISAAB_THUMB_MAX_BYTES
-} from './photo-hisaab-thumbs.js';
+import { PHOTO_HISAAB_THUMB_MAX_BYTES } from './photo-hisaab-thumbs.js';
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { normalizeEasypaisaPhone } from './easypaisa-parser.js';
 import { findDuplicatePaymentReference } from './core.js';
-import { matchCustomerByPhone, findCandidateBillMonth } from './payments-inbox.js';
+import { findCandidateBillMonth } from './payments-inbox.js';
 
 export const PHOTO_HISAAB_OCR_MAX_DIMENSION = 1600;
 export const PHOTO_HISAAB_THUMB_MAX_DIMENSION = 480;
@@ -201,6 +204,12 @@ export async function recognizePhotoText(file, { onProgress } = {}) {
 export function setupPhotoHisaabScanner(getState, options = {}) {
   const onToast = options.onToast ?? (() => {});
   const getProvidersData = options.getProvidersData ?? (() => ({ providers: [] }));
+  // mode: 'payment' (Quick Collect) or 'expense' (Expenses header).
+  // Confirm PREFILLS the host form via onPrefill — the host's own
+  // Save / submit is the only write. onApply is kept for the one
+  // scanner-owned write: the shop stock-receive movements.
+  const mode = options.mode ?? null;
+  const onPrefill = options.onPrefill ?? (() => {});
   const onApply = options.onApply ?? (() => {});
   let dialog = null;
   let current = null; // { file, thumbDataUrl, ocrText, model }
@@ -270,10 +279,21 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
 
   function typeBadge(type) {
     const key = type === 'nayatel' ? 'photo_hisaab_type_nayatel'
-      : type === 'shop' ? 'photo_hisaab_type_shop'
-        : type === 'payment' ? 'photo_hisaab_type_payment'
-          : 'photo_hisaab_type_review';
+      : type === 'electricity' ? 'Electricity'
+        : type === 'shop' ? 'photo_hisaab_type_shop'
+          : type === 'payment' ? 'photo_hisaab_type_payment'
+            : 'photo_hisaab_type_review';
+    // 'Electricity' has no dict key — t() falls back to the key itself,
+    // which is the category word in both languages.
     return t(key);
+  }
+
+  // Types the review screen may switch between in this mode. A wrong
+  // kind is refused at scan time; the select must not offer it either.
+  function allowedTypes() {
+    if (mode === 'payment') return ['payment'];
+    if (mode === 'expense') return ['nayatel', 'electricity', 'shop'];
+    return ['nayatel', 'electricity', 'shop', 'payment'];
   }
 
   function fieldInput(field) {
@@ -303,7 +323,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     const lowHint = $('[data-low-hint]');
     if (lowHint) lowHint.hidden = !model.fields.some(f => f.confidence !== 'high');
     if (fieldsEl) {
-      const typeField = `<label class="field-label full" data-field="__type"><span>${escapeHtml(t('photo_hisaab_type'))}</span><select name="ph-__type" class="full">${['nayatel', 'shop', 'payment'].map(type =>
+      const typeField = `<label class="field-label full" data-field="__type"><span>${escapeHtml(t('photo_hisaab_type'))}</span><select name="ph-__type" class="full">${allowedTypes().map(type =>
         `<option value="${type}" ${type === model.type ? 'selected' : ''}>${escapeHtml(typeBadge(type))}</option>`).join('')}</select></label>`;
       fieldsEl.innerHTML = typeField + model.fields.map(fieldInput).join('');
     }
@@ -353,6 +373,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
       'customer-not-found': t('photo_hisaab_customer_not_found'),
       'sent-direction': 'This receipt shows money sent out, not received — it was not recorded.',
       'total-mismatch': 'The bill total does not match the sum of its lines — check the total.',
+      'payment-total-mismatch': 'The total does not match the amount + fee — check the figures.',
       'no-lines': 'No item lines could be read — fill the total in by hand.',
       'unparsed': 'The receipt text could not be read — fill the fields in by hand.',
       'no-text': t('photo_hisaab_no_text')
@@ -426,6 +447,13 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     if (current.model.type === 'shop' && (current.model.stockLines ?? []).length > 0) {
       text += ` · ${t('photo_hisaab_stock_note', null, { items: current.model.stockLines.length })}`;
     }
+    if (current.model.type === 'payment' && current.model.customer?.matchBy === 'name') {
+      text += ' · Matched by name — check the customer.';
+    }
+    // Confirm prefills the host form; the host's own Save / submit
+    // records it. Say so, so the summary is never read as a write.
+    if (mode === 'payment') text += ' · Confirm fills the Quick Collect form; Save records it.';
+    else if (mode === 'expense') text += ' · Confirm fills the expense form; submit records it.';
     summaryEl.textContent = text;
   }
 
@@ -463,6 +491,18 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         return;
       }
       current.model = buildReviewModel(text, reviewOptions());
+      // Wrong-kind photo: refuse with a named hint, never silently
+      // route it to the other tab. 'unknown' still shows the review
+      // with the mode's restricted type options.
+      const wrongKind = (mode === 'payment' && ['nayatel', 'electricity', 'shop'].includes(current.model.type))
+        || (mode === 'expense' && current.model.type === 'payment');
+      if (wrongKind) {
+        onToast(mode === 'payment'
+          ? 'This is a bill photo — scan it from Expenses, not Quick Collect.'
+          : 'This is a payment receipt — scan it from Quick Collect, not Expenses.', { type: 'error', title: 'Wrong place' });
+        setStep('pick');
+        return;
+      }
       renderReview();
       setStep('review');
     } catch (error) {
@@ -481,45 +521,62 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     const confirmBtn = $('[data-action="confirm"]');
     if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.setAttribute('aria-busy', 'true'); }
     try {
+      if (!mode) throw new Error('Scan mode is not set.');
       if (model.type === 'nayatel') {
+        if (mode !== 'expense') throw new Error('A Nayatel bill is scanned from Expenses.');
         const amount = Number(edited.amount);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill amount.'), { field: 'amount' });
         if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
         if (!MONTH_RE.test(edited.billMonth || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'billMonth' });
-        const result = applyScannedNayatelBill({
-          providersData: getProvidersData(),
-          expenses: state.expenses ?? [],
-          extraction: edited,
-          referenceDate: new Date()
+        onPrefill({
+          kind: 'nayatel', provider: edited.provider || 'Nayatel',
+          amount, date: edited.date, billMonth: edited.billMonth,
+          method: edited.method || '', note: edited.note || '',
+          screenshot: current.thumbDataUrl || ''
         });
-        saveThumb(`providerBill:${result.bill.id}`);
-        onApply({
-          nextState: { ...state, expenses: result.expenses },
-          providersData: result.providers,
-          toast: 'Provider bill recorded in the register and the expense ledger.',
-          navigate: 'upstream'
+      } else if (model.type === 'electricity') {
+        if (mode !== 'expense') throw new Error('An electricity bill is scanned from Expenses.');
+        const amount = Number(edited.amount);
+        if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill amount.'), { field: 'amount' });
+        if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
+        if (!MONTH_RE.test(edited.billMonth || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'billMonth' });
+        onPrefill({
+          kind: 'electricity', provider: 'Electricity',
+          amount, date: edited.date, billMonth: edited.billMonth,
+          method: edited.method || '', note: edited.note || '',
+          screenshot: current.thumbDataUrl || ''
         });
       } else if (model.type === 'shop') {
+        if (mode !== 'expense') throw new Error('A shop bill is scanned from Expenses.');
         const amount = Number(edited.total);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the bill total.'), { field: 'total' });
         if (!validCalendarDate(edited.date)) throw Object.assign(new Error('Enter a valid bill date.'), { field: 'date' });
         if (!edited.lines?.length) throw Object.assign(new Error('Add at least one item line.'), { field: 'total' });
-        const result = applyScannedShopBill({ state, extraction: edited, referenceDate: new Date() });
-        saveThumb(`expense:${result.expense.id}`);
-        const stockNote = result.stock.length
-          ? ` Stock received: ${result.stock.map(s => `${s.item.name} x${s.movement.quantity}`).join(', ')}.`
-          : '';
-        onApply({
-          nextState: result.state,
-          toast: `Expense saved from the photo.${stockNote}`,
-          navigate: 'expenses'
+        // Stock is the one scanner-owned write: the stock has no
+        // native form to prefill. The expense itself is only prefilled.
+        const stockResult = applyScannedShopStock({ state, extraction: edited, referenceDate: new Date() });
+        if (stockResult.stock.length) {
+          onApply({
+            nextState: stockResult.state,
+            toast: `Stock received: ${stockResult.stock.map(s => `${s.item.name} x${s.movement.quantity}`).join(', ')}.`
+          });
+        }
+        onPrefill({
+          kind: 'shop', shopName: edited.shopName || '',
+          date: edited.date, total: amount, category: edited.category || 'Other expenses',
+          notes: buildShopNotes(edited), lines: edited.lines,
+          screenshot: current.thumbDataUrl || ''
         });
       } else if (model.type === 'payment') {
+        if (mode !== 'payment') throw new Error('A payment receipt is scanned from Quick Collect.');
         const amount = Number(edited.txn?.amount);
         if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Enter the payment amount.'), { field: 'amount' });
         if (!validCalendarDate(edited.txn?.date)) throw Object.assign(new Error('Enter a valid payment date.'), { field: 'date' });
         const senderNumber = normalizeEasypaisaPhone(edited.txn?.senderNumber || '');
-        if (!senderNumber) throw Object.assign(new Error('Enter the sender phone number.'), { field: 'senderNumber' });
+        // App receipts mask the sender account, so the sender phone is
+        // structurally absent — it is required only when no customer is
+        // picked and no name match exists.
+        if (!senderNumber && !customerId && !model.customer?.match) throw Object.assign(new Error('Enter the sender phone number.'), { field: 'senderNumber' });
         if (!edited.txn?.txnId) throw Object.assign(new Error('Enter the transaction ID.'), { field: 'tid' });
         if (!MONTH_RE.test(edited.month || '')) throw Object.assign(new Error('Enter a valid bill month.'), { field: 'month' });
         if (!customerId) throw Object.assign(new Error(t('photo_hisaab_customer_not_found')), { field: '__customer' });
@@ -531,40 +588,27 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
         const dup = findDuplicatePaymentReference(state, edited.txn.txnId);
         if (dup) throw Object.assign(new Error(t('photo_hisaab_dup_tid', null, { number: dup.customerNumber, name: dup.customerName, month: dup.month })), { field: 'tid' });
         const month = edited.month || findCandidateBillMonth(customer, edited.txn.date, new Date());
-        const result = applyScannedPayment({
-          state,
-          txn: edited.txn,
-          customerId,
-          month,
-          referenceDate: new Date(),
-          screenshot: current.thumbDataUrl || undefined,
-          method: edited.app || 'Easypaisa'
-        });
-        onApply({
-          nextState: result.nextState,
-          toast: 'Payment recorded from the photo.',
-          navigate: 'customer',
-          customerId
+        onPrefill({
+          kind: 'payment',
+          app: edited.app || 'Easypaisa',
+          amount, date: edited.txn.date, month,
+          senderName: edited.txn.senderName || '',
+          senderNumber,
+          senderDigits: senderNumber ? senderNumber.slice(-4) : '',
+          tid: edited.txn.txnId,
+          customerId, customerName: customer.name,
+          screenshot: current.thumbDataUrl || ''
         });
       } else {
         throw new Error(t('photo_hisaab_no_text'));
       }
       close();
     } catch (error) {
-      onToast(error?.message || 'Could not save this photo.', { type: 'error', title: 'Photo not saved' });
+      onToast(error?.message || 'Could not fill the form from this photo.', { type: 'error', title: 'Photo not applied' });
       const fieldKey = error?.field;
       if (fieldKey) $(`[name="ph-${fieldKey}"]`)?.focus();
     } finally {
       if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.removeAttribute('aria-busy'); }
-    }
-  }
-
-  function saveThumb(recordKey) {
-    if (!current?.thumbDataUrl) return;
-    try {
-      savePhotoHisaabThumb(typeof localStorage !== 'undefined' ? localStorage : null, recordKey, current.thumbDataUrl);
-    } catch {
-      // A thumbnail that cannot be stored must never fail the ledger write it audits.
     }
   }
 

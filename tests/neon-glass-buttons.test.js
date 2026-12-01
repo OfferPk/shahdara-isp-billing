@@ -284,9 +284,11 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   assert.match(navCss, /^\.btn-primary\s*\{[^}]*background:\s*var\(--color-brand-600, #0e5b4d\);/m);
   assert.match(read('bulk-collect.css'), /\.primary-button\.qc-duplicate-proceed\s*\{[^}]*background:\s*var\(--color-danger\)/);
   // 587: .btn-sm standalone class-token count in index.html still 1314.
+  // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
+  // button carries btn-sm, so the count moves 1314 → 1315.
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
-  assert.equal(btnSmCount, 1314, `.btn-sm count: ${btnSmCount}, expected 1314`);
+  assert.equal(btnSmCount, 1315, `.btn-sm count: ${btnSmCount}, expected 1315`);
   // Hex ratchets: styles 610 / nav 163 / dark 19 / components 0 / tokens 121 (608 → 610 is the Customers List Cards polish, D2).
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900

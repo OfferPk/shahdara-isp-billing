@@ -2797,7 +2797,12 @@ export function setupQuickCollectModal({
   // writer — the host reads the record store and saves the mirrored
   // list; the modal never writes localStorage for it itself.
   getWadaRecords,
-  onWadaRecords
+  onWadaRecords,
+  // Photo se Hisaab advanced: the host opens the payment-receipt
+  // scanner from the form step; the scanner's onPrefill fills the
+  // form through prefillFromScan. Optional: without it the scan
+  // button simply does nothing.
+  onScanReceipt
 }) {
   const modal = document.getElementById('quickCollectModal');
   if (!modal) {
@@ -2806,6 +2811,7 @@ export function setupQuickCollectModal({
       close: () => {},
       selectAndOpen: () => {},
       openOneScreen: () => {},
+      prefillFromScan: () => {},
       isOpen: () => false,
       getState: () => getState(),
       commitState: (nextState) => { if (typeof onSaveState === 'function') onSaveState(nextState); },
@@ -4881,6 +4887,74 @@ export function setupQuickCollectModal({
     }
   }
 
+  // Photo se Hisaab advanced (2026-12-01): fills the payment form
+  // from a scanned receipt. The QC Save is the ONLY write — this
+  // never calls recordInboxPayment / applyScannedPayment. Mirrors
+  // restoreConcessionFormEntries: method first (chips, digital-field
+  // visibility and the clearance flag all follow the method), then
+  // amount (with an 'input' dispatch, so the words line and the
+  // over/underpayment warnings refresh), date, month (only when the
+  // scanned month is one of the select's options, with a 'change'
+  // dispatch, so the month-dependent boxes refresh), and the
+  // digital fields. senderDigits is the last 4 of the sender number
+  // when present, else ''; paidBy is the sender name; the override
+  // reason starts empty. The scanned photo rides as the screenshot
+  // proof, with its preview.
+  function applyScannedPaymentPrefill(prefill) {
+    if (!prefill || typeof prefill !== 'object') return;
+    const method = prefill.app || prefill.method || '';
+    if (methodSelect && method) {
+      methodSelect.value = method;
+      syncMethodChips(method);
+      updateDigitalVisibility(method);
+    }
+    if (amountInput && prefill.amount !== undefined && prefill.amount !== null && prefill.amount !== '') {
+      amountInput.value = wholeNumberAmountText(Number(prefill.amount));
+      amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (dateInput && prefill.date) {
+      dateInput.value = prefill.date;
+      // Plan 544: the filled date re-lights its chip.
+      syncDateChips();
+      // QC Modal Overhaul 2: the filled date decides whether the
+      // picker shows (a custom date keeps it visible).
+      syncDateInputVisibility();
+    }
+    if (monthSelect && prefill.month) {
+      const hasOption = [...monthSelect.options].some(opt => opt.value === prefill.month);
+      if (hasOption) {
+        monthSelect.value = prefill.month;
+        monthSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    if (transactionIdInput) transactionIdInput.value = prefill.tid || '';
+    if (senderNameInput) senderNameInput.value = prefill.senderName || '';
+    if (senderDigitsInput) senderDigitsInput.value = prefill.senderDigits || '';
+    if (paidByInput) paidByInput.value = prefill.senderName || '';
+    if (overrideReasonInput) overrideReasonInput.value = '';
+    if (prefill.screenshot) {
+      currentScreenshotDataUrl = prefill.screenshot;
+      if (screenshotPreview) screenshotPreview.src = prefill.screenshot;
+      if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = false;
+    }
+    if (prefillLine) {
+      prefillLine.textContent = 'Scanned from photo — check and Save.';
+      prefillLine.hidden = false;
+    }
+  }
+
+  // Photo se Hisaab advanced: the scanner's onPrefill. Re-opens the
+  // form for the scanned receipt's customer (even when a different
+  // customer is open — the receipt names the payer), then fills the
+  // form. The scanner dialog closes first; this runs on the QC modal
+  // underneath.
+  function prefillFromScan(prefill) {
+    if (!prefill || typeof prefill !== 'object') return;
+    if (prefill.customerId) openCustomerCollectionForm(prefill.customerId);
+    applyScannedPaymentPrefill(prefill);
+    if (typeof onToast === 'function') onToast('Scanned receipt filled in — check and Save.');
+  }
+
   function renderConcessionBox(customerId, month) {
     if (!concessionBox) return;
     concessionBox.innerHTML = '';
@@ -6800,6 +6874,14 @@ export function setupQuickCollectModal({
     showStep('pick');
     renderList();
     searchInput?.focus();
+  });
+
+  // Photo se Hisaab advanced: scan a payment receipt into this form.
+  // The scanner's onPrefill (prefillFromScan, via app.js) fills the
+  // form; the QC Save is the only write.
+  const scanReceiptBtn = document.getElementById('quickCollectScanReceiptBtn');
+  scanReceiptBtn?.addEventListener('click', () => {
+    if (typeof onScanReceipt === 'function') onScanReceipt();
   });
 
   // Plan 382: the confirm step's buttons. Confirm arms the summary's
@@ -9157,6 +9239,7 @@ export function setupQuickCollectModal({
     close: closeModal,
     selectAndOpen: openCustomerCollectionForm,
     openOneScreen,
+    prefillFromScan,
     isOpen: () => modal.hasAttribute('open') || modal.open,
     // Used by bulk-collect.js: read the live state and save through the same path as a single collection.
     getState: () => getState(),

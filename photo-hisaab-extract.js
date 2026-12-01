@@ -15,8 +15,10 @@
  *
  * HARD RULES (H1-H5, standing): the Nayatel extractor deliberately
  * NEVER extracts an account no. / bill ID / consumer no. — amount +
- * date + period only. Customer identification is by phone match only;
- * a shared / missing / archived phone never guesses a customer.
+ * date + period only. Customer identification is by phone match first,
+ * then sender-name match (app receipts mask the sender account, so
+ * the phone is structurally absent); a shared / missing / archived
+ * phone or an ambiguous name never guesses a customer.
  *
  * Fake data only in tests — never a real customer name, phone, amount
  * or TID from a user screenshot.
@@ -33,12 +35,13 @@ import {
 import { parseJazzCashText } from './jazzcash-parser.js';
 import {
   matchCustomerByPhone,
+  matchCustomerByName,
   findCandidateBillMonth
 } from './payments-inbox.js';
 import { findDuplicatePaymentReference, formatPKR } from './core.js';
 import { UPSTREAM_PROVIDER_NAMES } from './upstream-providers.js';
 
-export const PHOTO_HISAAB_TYPES = Object.freeze(['nayatel', 'shop', 'payment', 'unknown']);
+export const PHOTO_HISAAB_TYPES = Object.freeze(['nayatel', 'electricity', 'shop', 'payment', 'unknown']);
 export const OPERATOR_RECEIVER_CHECK_SKIP = 'unchecked';
 
 /** Urdu / Arabic-Indic digits -> Latin, NFKC, collapse horizontal space. Newlines are kept: shop-bill lines matter. */
@@ -136,11 +139,19 @@ export function classifyPhotoText(ocrText) {
   const hasTotal = /(?:grand\s+total|net\s+payable|net\s+total|^total\b|total\s+amount)/im.test(text);
 
   let nayatel = 0;
+  let electricity = 0;
   let shop = 0;
   let payment = 0;
   if (lower.includes('nayatel')) { nayatel += 3; signals.push('nayatel'); }
-  if (/(bill|invoice|amount due|billing period)/i.test(text)) { nayatel += 2; signals.push('bill-words'); }
-  if (hasRs) { nayatel += 1; shop += 1; payment += 1; signals.push('rs-amount'); }
+  // Electricity (bijli) bill — disco name / utility word is the strong
+  // signal (+3); a bare "Consumer No." / "Reference No." is weak (+1),
+  // because Nayatel bills carry a consumer number too and must keep
+  // winning on their own keyword. 'units' is deliberately NOT a signal
+  // — shop bills sell items by units.
+  if (/(bijli|electricity|iesco|lesco|mepco|fesco|gepco|hesco|sepco|qesco|pesco|tesco|wapda|k-electric|kelectric|\bkwh\b)/i.test(text)) { electricity += 3; signals.push('electricity'); }
+  if (/(consumer|reference\s*no)/i.test(text)) { electricity += 1; signals.push('consumer-ref'); }
+  if (/(bill|invoice|amount due|billing period)/i.test(text)) { nayatel += 2; electricity += 2; signals.push('bill-words'); }
+  if (hasRs) { nayatel += 1; electricity += 1; shop += 1; payment += 1; signals.push('rs-amount'); }
   if (lower.includes('easypaisa') || lower.includes('jazzcash')) { payment += 3; signals.push('wallet-app'); }
   if (hasTid) { payment += 2; signals.push('tid'); }
   if (hasPhone) { payment += 1; signals.push('phone'); }
@@ -148,12 +159,14 @@ export function classifyPhotoText(ocrText) {
   const lineMatches = text.split('\n').filter(line => shopLineParts(line)).length;
   if (lineMatches >= 1) { shop += 1; signals.push('item-lines'); }
 
-  const scores = { nayatel, shop, payment };
-  const best = Math.max(nayatel, shop, payment);
+  const scores = { nayatel, electricity, shop, payment };
+  const best = Math.max(nayatel, electricity, shop, payment);
   if (best < 2) return { type: 'unknown', score: best, scores, signals };
   if (payment === best && hasTid) return { type: 'payment', score: best, scores, signals };
   if (nayatel === best && nayatel > shop) return { type: 'nayatel', score: best, scores, signals };
+  if (electricity === best && electricity > shop) return { type: 'electricity', score: best, scores, signals };
   if (shop === best) return { type: 'shop', score: best, scores, signals };
+  if (electricity === best) return { type: 'electricity', score: best, scores, signals };
   if (nayatel === best) return { type: 'nayatel', score: best, scores, signals };
   return { type: 'unknown', score: best, scores, signals };
 }
@@ -242,7 +255,15 @@ export function mapShopLineToInventoryCategory(itemName) {
   const name = String(itemName ?? '').toLowerCase();
   if (/\bonu\b/.test(name)) return 'ONU';
   if (/router|xpon|\bont\b/i.test(name)) return 'Router';
-  if (/fib(er|re)\s*cable|fiber\s*cable|fibre\s*cable/i.test(name)) return 'Fiber cable';
+  // Connector first: "fiber connector" is a connector, not a cable.
+  if (/connector/i.test(name)) return 'Connector';
+  // Patch cord / jumper is a fiber-cable assembly; no 'Patch cord'
+  // inventory category exists, so it rides 'Fiber cable'.
+  if (/patch\s*cord|patch\s*lead|jumper/i.test(name)) return 'Fiber cable';
+  // Splitter has no dedicated category either — it still stocks, under
+  // 'Other', so the receive movement is recorded instead of dropped.
+  if (/splitter/i.test(name)) return 'Other';
+  if (/fib(er|re)|taar|\bcable\b|\bwire\b/i.test(name)) return 'Fiber cable';
   return null;
 }
 
@@ -337,6 +358,71 @@ export function buildShopNotes(extraction) {
   return bits.join('; ').slice(0, 1000);
 }
 
+/**
+ * Extracts an electricity (bijli) bill — e.g. IESCO — into an expense
+ * the ledger form can take. Amount prefers the total / current-bill
+ * line; bill month from the period, else the bill date's month. The
+ * consumer / reference number goes into the NOTE text only — it is
+ * never a stored bill ID (the H2 providerBillId guard: a scanned
+ * electricity bill must NOT carry providerBillId).
+ *
+ * @param {string} ocrText
+ * @param {Date} [referenceDate]
+ * @returns {{ type: 'electricity', provider: string, amount: number|null, date: string, billMonth: string, method: string, note: string, reference: string, confidence: { amount: string, date: string, billMonth: string } }}
+ */
+export function extractElectricityBill(ocrText, referenceDate = new Date()) {
+  const text = normalizeOcrText(ocrText);
+  const lines = text.split('\n');
+
+  let amount = null;
+  let amountConfidence = 'missing';
+  for (const line of lines) {
+    if (/(total\s+amount|amount\s+due|current\s+bill|bill\s+amount|net\s+payable|total\s+payable|amount\s+payable|payable\s+amount)/i.test(line)) {
+      const value = rsFigureOnLine(line);
+      if (value !== null) { amount = value; amountConfidence = 'high'; break; }
+    }
+  }
+  if (amount === null) {
+    amount = largestRsFigure(text);
+    if (amount !== null) amountConfidence = 'low';
+  }
+
+  const foundDate = parseBillDate(text, referenceDate);
+  const date = foundDate ? foundDate.date : pktDate(referenceDate);
+  const dateConfidence = foundDate ? foundDate.confidence : 'missing';
+  const periodMonth = billMonthFromPeriod(text);
+  const billMonth = periodMonth || date.slice(0, 7);
+
+  const refMatch = text.match(/(?:consumer|reference|ref)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,19})/i);
+  const reference = refMatch ? refMatch[1].replace(/-+$/, '') : '';
+
+  return {
+    type: 'electricity',
+    provider: 'Electricity',
+    amount,
+    date,
+    billMonth,
+    method: '',
+    note: reference ? `Ref: ${reference}` : '',
+    reference,
+    confidence: { amount: amountConfidence, date: dateConfidence, billMonth: periodMonth ? 'high' : 'low' }
+  };
+}
+
+/**
+ * Maps an electricity-bill extraction to the expense-form fields the
+ * Expenses ledger prefill takes (category is the existing 'Electricity'
+ * entry — no new category was needed).
+ */
+export function buildElectricityExpenseFields(extraction) {
+  return {
+    date: extraction.date,
+    amount: extraction.amount,
+    category: 'Electricity',
+    notes: extraction.note || ''
+  };
+}
+
 export function buildShopExpenseFields(extraction) {
   return {
     date: extraction.date,
@@ -427,6 +513,21 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
     return model;
   }
 
+  if (classification.type === 'electricity') {
+    const extraction = extractElectricityBill(text, referenceDate);
+    model.extraction = extraction;
+    model.fields = [
+      { key: 'provider', label: 'photo_hisaab_provider', value: 'Electricity', input: 'text', confidence: 'high' },
+      { key: 'amount', label: 'amount', value: extraction.amount ?? '', input: 'number', confidence: extraction.confidence.amount },
+      { key: 'date', label: 'date', value: extraction.date, input: 'date', confidence: extraction.confidence.date },
+      { key: 'billMonth', label: 'photo_hisaab_bill_month', value: extraction.billMonth, input: 'month', confidence: extraction.confidence.billMonth },
+      { key: 'method', label: 'photo_hisaab_method', value: extraction.method || '', input: 'text', confidence: extraction.method ? 'low' : 'missing' },
+      { key: 'note', label: 'notes', value: extraction.note || '', input: 'text', confidence: extraction.note ? 'low' : 'missing' }
+    ];
+    model.writeSummary = buildWriteSummary(model);
+    return model;
+  }
+
   if (classification.type === 'shop') {
     const extraction = extractShopBill(text, referenceDate);
     model.extraction = extraction;
@@ -467,12 +568,22 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
     return model;
   }
   const senderNumber = normalizeEasypaisaPhone(txn.senderNumber || '');
-  const match = matchCustomerByPhone(senderNumber, state.customers ?? []);
+  // Phone match first; app receipts mask the sender account, so the
+  // phone is structurally absent there — the sender NAME is the only
+  // identifier. An ambiguous name never auto-picks.
+  let match = matchCustomerByPhone(senderNumber, state.customers ?? []);
+  let matchBy = match.match ? 'phone' : null;
+  if (!matchBy && txn.senderName) {
+    const nameMatch = matchCustomerByName(txn.senderName, state.customers ?? []);
+    if (nameMatch.match) { match = nameMatch; matchBy = 'name'; }
+    else if (nameMatch.ambiguous && !match.ambiguous) { match = nameMatch; }
+  }
   model.customer = {
     status: match.match ? 'matched' : (match.ambiguous ? 'ambiguous' : 'not-found'),
     match: match.match,
     matches: match.matches,
-    ambiguous: match.ambiguous
+    ambiguous: match.ambiguous,
+    matchBy
   };
   const targetDate = txn.date || pktDate(referenceDate);
   model.targetMonth = match.match
@@ -495,6 +606,14 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
   }
   if (operatorSet.size > 0 && receiverNumber && !operatorSet.has(receiverNumber)) {
     model.warnings.push({ code: 'wrong-receiver', message: 'wrong-receiver' });
+  }
+  // Total Amount must equal Amount + Fee; a mismatch means the OCR
+  // read one of the figures wrong — the operator checks it.
+  if (txn.total !== null && txn.total !== undefined
+    && txn.amount !== null && txn.amount !== undefined
+    && txn.fee !== null && txn.fee !== undefined
+    && Math.abs(Number(txn.total) - (Number(txn.amount) + Number(txn.fee))) > 0.01) {
+    model.warnings.push({ code: 'payment-total-mismatch', message: 'payment-total-mismatch' });
   }
   if (txn.txnId) {
     const dup = findDuplicatePaymentReference(state, txn.txnId);
@@ -531,6 +650,12 @@ export function buildWriteSummary(model) {
       text: t('photo_hisaab_write_expense', null, { category: field('category') || '—', amount: money(field('total')), shop: field('shopName') || '—' })
     };
   }
+  if (model.type === 'electricity') {
+    return {
+      kind: 'electricity',
+      text: t('photo_hisaab_write_expense', null, { category: 'Electricity', amount: money(field('amount')), shop: 'Electricity bill' })
+    };
+  }
   const customer = model.customer?.match;
   return {
     kind: 'payment',
@@ -553,6 +678,17 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
     return {
       ...model.extraction,
       provider: value('provider') || 'Nayatel',
+      amount: moneyToken(value('amount')),
+      date: String(value('date') || ''),
+      billMonth: String(value('billMonth') || ''),
+      method: String(value('method') || ''),
+      note: String(value('note') || '')
+    };
+  }
+  if (model.type === 'electricity') {
+    return {
+      ...model.extraction,
+      provider: 'Electricity',
       amount: moneyToken(value('amount')),
       date: String(value('date') || ''),
       billMonth: String(value('billMonth') || ''),

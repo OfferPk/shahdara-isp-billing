@@ -549,7 +549,6 @@
           <div class="hisaab-actions">
             <button id="hisaabOpenPnlBtn" class="primary-button" type="button" data-i18n="hisaab_open_pnl">Poora hisaab dekhein</button>
             <button id="hisaabShowExpensesBtn" class="secondary-button" type="button" data-i18n="hisaab_show_expenses">Kharch dekhein</button>
-            <button id="photoHisaabBtn" class="secondary-button" type="button" data-i18n="photo_hisaab_scan">Photo se Hisaab</button>
           </div>
         </div>
       </section>
@@ -14829,7 +14828,7 @@
     </section>
     <section id="expensesView" class="phase3-view" aria-labelledby="expensesHeading" hidden>
       <div class="phase3-pane">
-        <div class="phase3-heading"><div><p class="eyebrow">LOCAL CASH EXPENSES</p><h2 id="expensesHeading">Expense manager</h2><p class="phase3-note">Only dated expense entries are counted. Recurring provider estimates, inventory value, and expected bills are not cash expenses.</p></div><p class="local-only-badge">PKR · local only</p></div>
+        <div class="phase3-heading"><div><p class="eyebrow">LOCAL CASH EXPENSES</p><h2 id="expensesHeading">Expense manager</h2><p class="phase3-note">Only dated expense entries are counted. Recurring provider estimates, inventory value, and expected bills are not cash expenses.</p></div><p class="local-only-badge">PKR · local only</p><button id="expenseScanBillBtn" class="secondary-button btn-sm" type="button" data-i18n="photo_hisaab_scan">Photo se Hisaab</button></div>
         <nav class="expense-tabs" role="tablist" aria-label="Expense sections">
           <button id="expenseTabLedger" class="expense-tab-button" type="button" role="tab" aria-controls="expensesLedgerPanel" aria-selected="true">Expense ledger</button>
           <button id="expenseTabPayroll" class="expense-tab-button" type="button" role="tab" aria-controls="payrollPanel" aria-selected="false">Payroll</button>
@@ -27715,7 +27714,8 @@
           </details>
 
           <!-- Digital Payment Fields (JazzCash / Easypaisa / Raast / Bank) -->
-          <div id="quickCollectDigitalFields" class="qc-digital-fields" hidden>
+          <div class="field-group"><button id="quickCollectScanReceiptBtn" class="secondary-button" type="button" data-i18n="photo_hisaab_scan">Photo se Hisaab</button></div>
+<div id="quickCollectDigitalFields" class="qc-digital-fields" hidden>
             <div class="qc-field-group">
               <label for="quickCollectTransactionIdInput" class="qc-label">
                 Transaction ID / Ref — full ID <span class="qc-required">*</span>

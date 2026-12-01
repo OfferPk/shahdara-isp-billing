@@ -168,6 +168,266 @@ function resolveDirection(senderNum, receiverNum, defaultDirection, ownerNumber)
 }
 
 /**
+ * Receipt-label dictionary for the label-anchored split (Photo se
+ * Hisaab advanced, 2026-12-01): longest first, so "total amount"
+ * wins over "total" and "sender name" over "sender". App receipts
+ * print label and value separated by a SINGLE space ("Transaction ID
+ * #59444633759", "Amount Rs. 1000.00") — the old tab/colon/2+-space
+ * split dropped every such line.
+ */
+const RECEIPT_LABELS = [
+  'transaction id', 'trx id', 'txn id', 'transaction type',
+  'date & time', 'date', 'time', 'funding source',
+  'sender name', 'sender number', 'sender mobile', 'sender',
+  'receiver name', 'receiver number', 'recipient name', 'recipient number', 'receiver',
+  'account number', 'name',
+  'transfer amount', 'total amount', 'amount', 'fee', 'total',
+  'from', 'to', 'charges', 'paid via', 'type'
+];
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const LABEL_VALUE_RE = new RegExp(
+  // The separator is a colon/dash (with optional spaces) OR plain
+  // spaces — never "spaces then colon": a multi-word label followed
+  // directly by ':' ("Sender Name: …") must match its own label, not
+  // fall through to the shorter prefix ("sender" + value "Name: …").
+  `^(${RECEIPT_LABELS.map(escapeRegExp).join('|')})(?:\\s*[:\\-]\\s*|\\s+)(.+)$`, 'i'
+);
+
+/**
+ * Label-anchored split of one OCR line: "Transaction ID #123" ->
+ * { key: 'transaction id', value: '#123' }. Returns null when the
+ * line does not start with a known label followed by a value.
+ */
+export function splitLabelValueLine(line) {
+  if (!line || typeof line !== 'string') return null;
+  const match = String(line).trim().match(LABEL_VALUE_RE);
+  if (!match) return null;
+  return { key: match[1].toLowerCase(), value: match[2].trim() };
+}
+
+/** Section headers of an app receipt: "Received by" / "Sent by" / "Charges". */
+const SECTION_HEADERS = ['received by', 'sent by', 'charges'];
+
+/**
+ * Splits receipt text on line-anchored section headers. Everything
+ * before the first header is the head (title, TID, date, funding
+ * source); each section's lines belong to that section only — the
+ * flat KV map cannot tell the two bare "Name" lines apart.
+ */
+export function splitReceiptSections(text) {
+  const buffers = { head: [], received: [], sent: [], charges: [] };
+  if (!text || typeof text !== 'string') return { head: '', received: '', sent: '', charges: '' };
+  let current = 'head';
+  for (const line of String(text).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    const norm = trimmed.toLowerCase().replace(/[:\-]\s*$/, '');
+    let header = null;
+    for (const h of SECTION_HEADERS) {
+      if (norm === h || norm.startsWith(h + ' ')) { header = h; break; }
+    }
+    if (header) {
+      current = header === 'received by' ? 'received' : header === 'sent by' ? 'sent' : 'charges';
+      const rest = trimmed.slice(header.length).replace(/^[:\-]?\s*/, '');
+      if (rest) buffers[current].push(rest);
+      continue;
+    }
+    buffers[current].push(line);
+  }
+  return {
+    head: buffers.head.join('\n').trim(),
+    received: buffers.received.join('\n').trim(),
+    sent: buffers.sent.join('\n').trim(),
+    charges: buffers.charges.join('\n').trim()
+  };
+}
+
+/** Person names: strip digits + punctuation, collapse spaces, cap length. */
+export function cleanReceiptName(value) {
+  return String(value ?? '')
+    .replace(/[0-9]/g, '')
+    .replace(/[.,;:()\[\]{}'"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
+
+/** The value after a bare "Name" label line inside a section, the bare
+ * name line itself (the app receipt prints the name with no label),
+ * or ''. Account-shaped tokens (digits, no space — an IBAN/account
+ * number) and masked lines are never a name. */
+export function sectionName(sectionText) {
+  if (!sectionText) return '';
+  const lines = String(sectionText).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const split = splitLabelValueLine(lines[i]);
+    if (split && split.key === 'name' && split.value) return cleanReceiptName(split.value);
+    if (/^name\s*[:\-]?\s*$/i.test(lines[i]) && lines[i + 1]) return cleanReceiptName(lines[i + 1]);
+  }
+  for (const line of lines) {
+    if (looksLikePhone(line)) continue;
+    if (/\*/.test(line)) continue;
+    if (/\d/.test(line) && !/\s/.test(line)) continue;
+    if (/^(easypaisa|jazzcash|account|wallet)$/i.test(line)) continue;
+    const cleaned = cleanReceiptName(line);
+    if (cleaned.length >= 2) return cleaned;
+  }
+  return '';
+}
+
+/** First 03XXXXXXXXX phone in a section, normalised — '' when none (masked accounts have none). */
+export function sectionPhone(sectionText) {
+  if (!sectionText) return '';
+  const match = String(sectionText).match(/(?:\+?92|0)?3\d{9}/);
+  return match ? normalizeReceiptPhone(match[0]) : '';
+}
+
+/** First Rs figure on the line whose label is `label`, or null. Phone-shaped values are skipped (a shifted column must never land in the ledger as money). */
+export function sectionAmount(sectionText, label) {
+  if (!sectionText) return null;
+  const want = String(label).toLowerCase();
+  for (const line of String(sectionText).split(/\r?\n/)) {
+    const split = splitLabelValueLine(line);
+    if (split && split.key === want) {
+      if (looksLikePhone(split.value)) continue;
+      const value = parseEasypaisaAmount(split.value);
+      if (value !== null) return value;
+    }
+  }
+  return null;
+}
+
+/**
+ * Phone normalisation for receipt text: a masked value (any '*') is
+ * absent, and any value whose digits are not exactly 11 starting 03
+ * is absent — the OCR-garbled masked account must never be stored.
+ * (Stricter than normalizeEasypaisaPhone on purpose: no 92-prefix
+ * conversion — a receipt phone is printed as 03, anything else is
+ * not a receipt phone.)
+ */
+export function normalizeReceiptPhone(value) {
+  if (!value || typeof value !== 'string') return '';
+  if (value.includes('*')) return '';
+  const digits = value.replace(/\D/g, '');
+  return /^03\d{9}$/.test(digits) ? digits : '';
+}
+
+/** TID normalisation: strip a leading '#' (app receipts print "#59444633759"), keep the printed characters otherwise. */
+export function normalizeReceiptTid(value) {
+  return String(value ?? '').trim().replace(/^#+/, '').trim();
+}
+
+/** True when the raw value's digits are an 11-digit 03 mobile number. */
+export function looksLikePhone(value) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  return /^03\d{9}$/.test(digits);
+}
+
+/**
+ * Finds a date anywhere in free text (not anchored): DD-MMM-YYYY,
+ * YYYY-MM-DD or DD-MM-YYYY, each with an optional HH:mm[:ss] tail
+ * (a comma before the time is tolerated — "01-Dec-2026, 6:43 PM"
+ * yields the date, the time is dropped). Returns the
+ * parsePakistanDateTime result or empty fields.
+ */
+export function findReceiptDate(text) {
+  if (!text || typeof text !== 'string') return { date: '', time: '', datetimeIso: '' };
+  const patterns = [
+    /\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
+    /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/,
+    /\d{1,2}[-/]\d{1,2}[-/]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) {
+      const parsed = parsePakistanDateTime(match[0]);
+      if (parsed.date) return parsed;
+    }
+  }
+  return { date: '', time: '', datetimeIso: '' };
+}
+
+/**
+ * App-receipt template (Photo se Hisaab advanced, 2026-12-01).
+ * The Easypaisa app's "Transaction Successful" screenshot is NOT an
+ * email: labels and values share one line with a single space, and
+ * the fields live under section headers ("Received by" / "Sent by" /
+ * "Charges") with bare "Name" / "Account Number" lines. The old
+ * KeyValueTemplate dropped every line of it. This template splits
+ * the sections first, then reads each section with free-text regexes
+ * (JazzCash SmsTemplate style — no line-splitting at all).
+ * Gated on the section headers, which emails do not have, so it
+ * never fires on email text.
+ */
+const AppReceiptTemplate = {
+  name: 'easypaisa_app_receipt',
+  matches(text) {
+    if (!text || typeof text !== 'string') return false;
+    const lower = text.toLowerCase();
+    const hasSection = lower.includes('received by') || lower.includes('sent by');
+    const hasTid = /(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,31}/i.test(text);
+    return hasSection && hasTid
+      && (lower.includes('easypaisa') || lower.includes('transaction successful'));
+  },
+  extract(rawText, options = {}) {
+    const sections = splitReceiptSections(rawText);
+    const tidMatch = rawText.match(/(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i);
+    const txnId = tidMatch ? normalizeReceiptTid(tidMatch[1]) : '';
+    if (!txnId) return null;
+
+    // Amounts: the Charges "Amount" line is the money; "Total Amount"
+    // is the cross-check. A phone-shaped value is never money.
+    const amount = sectionAmount(sections.charges, 'amount')
+      ?? sectionAmount(rawText, 'total amount')
+      ?? sectionAmount(rawText, 'amount');
+    if (amount === null || !Number.isFinite(amount)) return null;
+    const fee = sectionAmount(sections.charges, 'fee') ?? 0;
+    let total = sectionAmount(sections.charges, 'total amount')
+      ?? sectionAmount(rawText, 'total amount');
+    if (total === null) total = amount + fee;
+    const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
+
+    const parsedDt = findReceiptDate(rawText);
+    const senderName = sectionName(sections.sent);
+    const senderNumber = sectionPhone(sections.sent);
+    const senderAccountMasked = /\*/.test(sections.sent);
+    const receiverName = sectionName(sections.received);
+    const receiverNumber = sectionPhone(sections.received);
+
+    // The app receipt's "You have received money." line is a Received
+    // signal; the owner-number match in resolveDirection decides when
+    // the operator's number is on either side.
+    const defaultDir = /you have received money/i.test(rawText) ? 'Received' : 'Unknown';
+    const direction = resolveDirection(senderNumber, receiverNumber, defaultDir, options.ownerNumber);
+
+    return {
+      status: 'Parsed',
+      parsed: true,
+      template: this.name,
+      type: 'Money Transfer to Easypaisa',
+      txnId,
+      datetime: parsedDt.datetimeIso || '',
+      datetimeIso: parsedDt.datetimeIso || '',
+      date: parsedDt.date || '',
+      senderName,
+      senderNumber,
+      receiverName,
+      receiverNumber,
+      amount,
+      fee,
+      total,
+      totalMismatch,
+      senderAccountMasked,
+      direction,
+      rawText
+    };
+  }
+};
+
+/**
  * Standard Key-Value Email Template.
  * Matches official Easypaisa transaction emails formatted as key-value pairs
  * separated by tabs (\t), colons (:), multiple spaces, or newlines.
@@ -196,7 +456,15 @@ const KeyValueTemplate = {
       let key = '';
       let val = '';
 
-      if (line.includes('\t')) {
+      // Label-anchored split FIRST (Photo se Hisaab advanced): app
+      // receipts print label + value on one line with a single space
+      // ("Transaction ID #…", "Amount Rs. 1000.00") — no tab, no
+      // colon, no double space. Longest label wins.
+      const anchored = splitLabelValueLine(line);
+      if (anchored) {
+        key = anchored.key;
+        val = anchored.value;
+      } else if (line.includes('\t')) {
         const parts = line.split('\t');
         key = parts[0].trim();
         val = parts.slice(1).join('\t').trim();
@@ -230,7 +498,7 @@ const KeyValueTemplate = {
     }
 
     // Extract core fields
-    const txnId = kv['transactionid'] || kv['trxid'] || kv['transactionno'] || kv['txnid'] || '';
+    const txnId = normalizeReceiptTid(kv['transactionid'] || kv['trxid'] || kv['transactionno'] || kv['txnid'] || '');
     if (!txnId) return null;
 
     const rawType = kv['transactiontype'] || kv['type'] || 'Money Transfer to Easypaisa';
@@ -413,6 +681,7 @@ const CsvRowTemplate = {
  * Table of registered templates in priority order.
  */
 export const TEMPLATES = [
+  AppReceiptTemplate,
   KeyValueTemplate,
   SmsReceivedTemplate,
   CsvRowTemplate
@@ -694,6 +963,16 @@ if (typeof window !== 'undefined') {
     parseEasypaisaAmount,
     parsePakistanDateTime,
     inboxContentHash,
+    splitLabelValueLine,
+    splitReceiptSections,
+    cleanReceiptName,
+    sectionName,
+    sectionPhone,
+    sectionAmount,
+    normalizeReceiptPhone,
+    normalizeReceiptTid,
+    looksLikePhone,
+    findReceiptDate,
     TEMPLATES
   };
 }

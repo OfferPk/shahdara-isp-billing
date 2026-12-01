@@ -121,6 +121,20 @@ export function applyScannedShopBill({ state, extraction, referenceDate = new Da
   const fields = buildShopExpenseFields(extraction);
   let next = addExpense(state, fields, referenceDate);
   const expense = next.expenses[next.expenses.length - 1];
+  const stockResult = applyScannedShopStockLines(next, extraction, referenceDate);
+  return { state: stockResult.state, expense, stock: stockResult.stock };
+}
+
+/**
+ * The stock half of a scanned shop bill, on its own: one stock
+ * 'receive' movement per Router / ONU / Fiber-cable line. Shared by
+ * applyScannedShopBill (old Hisaab write path) and the scanner's
+ * expense mode (Photo se Hisaab advanced: the scanner still writes
+ * the stock on Confirm, while the expense itself is only prefilled
+ * into the native form — the stock has no form to prefill).
+ */
+export function applyScannedShopStockLines(state, extraction, referenceDate = new Date()) {
+  let next = state;
   const stock = [];
   for (const line of (extraction.lines ?? [])) {
     const category = mapShopLineToInventoryCategory(line.name);
@@ -138,7 +152,17 @@ export function applyScannedShopBill({ state, extraction, referenceDate = new Da
     const movement = (next.inventoryMovements ?? []).find(m => !before.has(m.id));
     stock.push({ item: found.item, movement, createdItem: found.created });
   }
-  return { state: next, expense, stock };
+  return { state: next, stock };
+}
+
+/**
+ * Stock-only write for a scanned shop bill: the scanner's expense
+ * mode calls this on Confirm so the fiber stock lands in inventory
+ * even though the expense row itself is only prefilled into the
+ * native form (and the operator's submit is the only expense write).
+ */
+export function applyScannedShopStock({ state, extraction, referenceDate = new Date() }) {
+  return applyScannedShopStockLines(state, extraction, referenceDate);
 }
 
 /**

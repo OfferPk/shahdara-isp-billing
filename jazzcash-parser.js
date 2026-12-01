@@ -20,7 +20,17 @@
 import {
   normalizeEasypaisaPhone,
   parseEasypaisaAmount,
-  parsePakistanDateTime
+  parsePakistanDateTime,
+  splitLabelValueLine,
+  splitReceiptSections,
+  cleanReceiptName,
+  sectionName,
+  sectionPhone,
+  sectionAmount,
+  normalizeReceiptPhone,
+  normalizeReceiptTid,
+  looksLikePhone,
+  findReceiptDate
 } from './easypaisa-parser.js';
 
 const NEEDS_REVIEW = (rawText, reason) => ({
@@ -92,6 +102,97 @@ function resolveDirection(senderNum, receiverNum, rawText, ownerNumber) {
 }
 
 /**
+ * App-receipt template (Photo se Hisaab advanced, 2026-12-01) —
+ * mirrors the Easypaisa one: section split first ("Received by" /
+ * "Sent by" / "Charges"), then free-text reads per section. JazzCash
+ * app receipts also print single "From" / "To" lines, which the
+ * section reads fall back to when no Sent/Received section exists.
+ * Gated on the section headers, which SMS text does not have.
+ */
+const AppReceiptTemplate = {
+  name: 'jazzcash_app_receipt',
+  matches(text) {
+    if (!text || typeof text !== 'string') return false;
+    const lower = text.toLowerCase();
+    const hasSection = lower.includes('received by') || lower.includes('sent by');
+    const hasTid = /(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,31}/i.test(text);
+    return hasSection && hasTid && lower.includes('jazzcash');
+  },
+  extract(rawText, options = {}) {
+    const sections = splitReceiptSections(rawText);
+    const tidMatch = rawText.match(/(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i);
+    const txnId = tidMatch ? normalizeReceiptTid(tidMatch[1]) : '';
+    if (!txnId) return null;
+
+    const amount = sectionAmount(sections.charges, 'amount')
+      ?? sectionAmount(rawText, 'total amount')
+      ?? sectionAmount(rawText, 'amount');
+    if (amount === null || !Number.isFinite(amount)) return null;
+    const fee = sectionAmount(sections.charges, 'fee') ?? 0;
+    let total = sectionAmount(sections.charges, 'total amount')
+      ?? sectionAmount(rawText, 'total amount');
+    if (total === null) total = amount + fee;
+    const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
+
+    const parsedDt = findReceiptDate(rawText);
+    let senderName = sectionName(sections.sent);
+    let senderNumber = sectionPhone(sections.sent);
+    let receiverName = sectionName(sections.received);
+    let receiverNumber = sectionPhone(sections.received);
+    // From/To single-line fallback: "From: 03012345678" / "To: Name".
+    // A phone-shaped value is a number; anything else is a name.
+    const fromToValue = (key) => {
+      for (const line of rawText.split(/\r?\n/)) {
+        const split = splitLabelValueLine(line);
+        if (split && split.key === key && split.value) return split.value;
+      }
+      return '';
+    };
+    if (!senderNumber || !senderName) {
+      const fromValue = fromToValue('from');
+      if (fromValue) {
+        if (!senderNumber) senderNumber = normalizeReceiptPhone(fromValue);
+        if (!senderName && !looksLikePhone(fromValue)) senderName = cleanReceiptName(fromValue);
+      }
+    }
+    if (!receiverNumber || !receiverName) {
+      const toValue = fromToValue('to');
+      if (toValue) {
+        if (!receiverNumber) receiverNumber = normalizeReceiptPhone(toValue);
+        if (!receiverName && !looksLikePhone(toValue)) receiverName = cleanReceiptName(toValue);
+      }
+    }
+    const senderAccountMasked = /\*/.test(sections.sent);
+
+    const defaultDir = /you have received money|money\s+received/i.test(rawText) ? 'Received' : 'Unknown';
+    const ownerDirection = resolveDirection(senderNumber, receiverNumber, rawText, options.ownerNumber);
+    const direction = ownerDirection !== 'Unknown' ? ownerDirection : defaultDir;
+
+    return {
+      status: 'Parsed',
+      parsed: true,
+      reason: '',
+      type: 'Money Transfer',
+      txnId,
+      datetime: parsedDt.datetimeIso || '',
+      datetimeIso: parsedDt.datetimeIso || '',
+      date: parsedDt.date || '',
+      senderName,
+      senderNumber,
+      receiverName,
+      receiverNumber,
+      amount,
+      fee,
+      total,
+      totalMismatch,
+      senderAccountMasked,
+      direction,
+      rawText
+    };
+  }
+};
+
+/**
  * Key-value receipt template: labelled lines (Trx ID / Amount / From /
  * To / Date) separated by colons, tabs, multiple spaces or newlines.
  */
@@ -110,7 +211,13 @@ const KeyValueTemplate = {
       const line = lines[i];
       let key = '';
       let val = '';
-      if (line.includes('\t')) {
+      // Label-anchored split FIRST (Photo se Hisaab advanced): app
+      // receipts print label + value on one line with a single space.
+      const anchored = splitLabelValueLine(line);
+      if (anchored) {
+        key = anchored.key;
+        val = anchored.value;
+      } else if (line.includes('\t')) {
         const parts = line.split('\t');
         key = parts[0].trim();
         val = parts.slice(1).join('\t').trim();
@@ -143,17 +250,22 @@ const KeyValueTemplate = {
       }
     }
 
-    const txnId = kv['transactionid'] || kv['trxid'] || kv['txnid'] || kv['tid'] || '';
+    const txnId = normalizeReceiptTid(kv['transactionid'] || kv['trxid'] || kv['txnid'] || kv['tid'] || '');
     if (!txnId) return null;
     const amount = parseEasypaisaAmount(kv['transferamount'] || kv['amount']);
     if (amount === null) return null;
 
+    // 'From' / 'To' carry a phone OR a name — route by shape, so a
+    // name-valued line ("To: Test Receiver") is kept as the name
+    // instead of vanishing into the number normaliser.
+    const fromValue = kv['from'] || '';
+    const toValue = kv['to'] || '';
     const senderNumber = normalizeEasypaisaPhone(
-      kv['sendernumber'] || kv['sendermobile'] || kv['from'] || kv['senderaccount'] || '');
+      kv['sendernumber'] || kv['sendermobile'] || kv['senderaccount'] || (looksLikePhone(fromValue) ? fromValue : ''));
     const receiverNumber = normalizeEasypaisaPhone(
-      kv['receivernumber'] || kv['recipientnumber'] || kv['to'] || kv['receiveraccount'] || '');
-    const senderName = cleanName(kv['sendername'] || kv['sender'] || '');
-    const receiverName = cleanName(kv['receivername'] || kv['recipientname'] || kv['receiver'] || '');
+      kv['receivernumber'] || kv['recipientnumber'] || kv['receiveraccount'] || (looksLikePhone(toValue) ? toValue : ''));
+    const senderName = cleanName(kv['sendername'] || kv['sender'] || (!looksLikePhone(fromValue) ? fromValue : ''));
+    const receiverName = cleanName(kv['receivername'] || kv['recipientname'] || kv['receiver'] || (!looksLikePhone(toValue) ? toValue : ''));
     const parsedDt = parsePakistanDateTime(kv['datetime'] || kv['dateandtime'] || kv['date'] || kv['time'] || '');
     const fee = parseEasypaisaAmount(kv['fee'] || kv['charges']) ?? 0;
     let total = parseEasypaisaAmount(kv['total'] || kv['totalamount']);
@@ -245,7 +357,7 @@ const SmsTemplate = {
   }
 };
 
-const TEMPLATES = [KeyValueTemplate, SmsTemplate];
+const TEMPLATES = [AppReceiptTemplate, KeyValueTemplate, SmsTemplate];
 
 /**
  * Parses one JazzCash SMS / app-receipt text into the same shape

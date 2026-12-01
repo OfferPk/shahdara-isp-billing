@@ -18,6 +18,8 @@ import {
   parseBillDate,
   classifyPhotoText,
   extractNayatelBill,
+  extractElectricityBill,
+  buildElectricityExpenseFields,
   extractShopBill,
   shopLineParts,
   mapShopLineToExpenseCategory,
@@ -27,6 +29,7 @@ import {
   buildWriteSummary,
   findExistingProviderBill
 } from '../photo-hisaab-extract.js';
+import { parseJazzCashText } from '../jazzcash-parser.js';
 
 const REF = new Date('2026-12-01T12:00:00+05:00');
 
@@ -276,7 +279,10 @@ test('buildReviewModel (payment): wrong receiver, duplicate TID, not-found and s
   assert.ok(notFound.warnings.some(w => w.code === 'customer-not-found'));
 
   const shared = buildReviewModel(EASYPAISA_TEXT, {
-    state: testState([testCustomer(), testCustomer({ id: 'cust-test-2', customerNumber: '2', name: 'Second Test Customer' })]),
+    // Both customers share the phone AND the name — the sender name
+    // cannot disambiguate either (a name that singles one customer
+    // out DOES resolve a shared phone; see the name-match tests).
+    state: testState([testCustomer(), testCustomer({ id: 'cust-test-2', customerNumber: '2' })]),
     operatorNumbers: ['03012345679'],
     referenceDate: REF
   });
@@ -333,4 +339,184 @@ test('applyReviewEdits merges corrected values — high-confidence fields are ed
   assert.equal(payEdited.txn.txnId, 'TID-TEST-002');
   assert.equal(payEdited.txn.amount, 2500);
   assert.equal(payEdited.month, '2026-12');
+});
+
+// ---------------------------------------------------------------------------
+// Photo se Hisaab ADVANCED (2026-12-01): app receipts, electricity,
+// name match, fiber stock keywords. Synthetic fixtures only — the
+// pattern-fake 03012345678 family, fake names and fake TIDs.
+// ---------------------------------------------------------------------------
+
+const JAZZCASH_APP_TEXT = [
+  'Transaction Successful',
+  'Transaction ID #12345678902',
+  '01-Dec-2026, 6:43 PM',
+  'JazzCash Account',
+  'You have received money.',
+  'Received by',
+  'Test Receiver',
+  '03012345678',
+  'Sent by',
+  'Test Sender',
+  'PK12JAZZ****3456',
+  'Charges',
+  'Amount Rs. 2500.00',
+  'Fee Rs. 0.00',
+  'Total Amount Rs. 2,500.00'
+].join('\n');
+
+// Same section layout, but the sender is the test customer and the
+// sender account is masked — the phone can never match; the name must.
+const APP_RECEIPT_NAME_TEXT = [
+  'Transaction Successful',
+  'Transaction ID #12345678904',
+  '01-Dec-2026, 6:43 PM',
+  'easypaisa Account',
+  'You have received money.',
+  'Received by',
+  'Test Receiver',
+  '03012345679',
+  'Sent by',
+  'Test Customer',
+  'PK12EASY****3456',
+  'Charges',
+  'Amount Rs. 3000.00',
+  'Fee Rs. 0.00',
+  'Total Amount Rs. 3,000.00'
+].join('\n');
+
+const ELECTRICITY_TEXT = [
+  'IESCO ELECTRICITY BILL',
+  'Consumer No: 12345678901234',
+  'Billing Period: Nov 2026',
+  'Amount Due Rs. 8450',
+  'Total Amount Rs. 8450',
+  'Due Date: 15-Dec-2026'
+].join('\n');
+
+test('classifyPhotoText picks electricity for a disco bill, Nayatel still wins on its own keyword', () => {
+  assert.equal(classifyPhotoText(ELECTRICITY_TEXT).type, 'electricity');
+  // A Nayatel bill carries a consumer number too — the weak
+  // consumer-ref signal (+1) must not steal it from Nayatel (+3).
+  assert.equal(classifyPhotoText(NAYATEL_TEXT + '\nConsumer No: 1234567890').type, 'nayatel');
+  // A shop bill selling items "by units" must not read as electricity.
+  assert.equal(classifyPhotoText(SHOP_TEXT + '\n2 units cable').type, 'shop');
+});
+
+test('extractElectricityBill reads amount + month; the reference goes in the note only, never as an ID', () => {
+  const extraction = extractElectricityBill(ELECTRICITY_TEXT, REF);
+  assert.equal(extraction.type, 'electricity');
+  assert.equal(extraction.amount, 8450);
+  assert.equal(extraction.billMonth, '2026-11');
+  assert.equal(extraction.note, 'Ref: 12345678901234');
+  assert.equal(extraction.confidence.amount, 'high');
+  assert.equal(extraction.confidence.billMonth, 'high');
+  // H2 guard: no bill-ID field — the reference is note text only.
+  assert.ok(!Object.keys(extraction).some(k => /billid|providerbillid/i.test(k)), 'no providerBillId on a scanned electricity bill');
+  assert.equal(buildElectricityExpenseFields(extraction).category, 'Electricity', 'the existing Electricity category is used — no new category');
+});
+
+test('buildReviewModel (electricity): fields + write summary', () => {
+  const model = buildReviewModel(ELECTRICITY_TEXT, { state: testState(), referenceDate: REF });
+  assert.equal(model.type, 'electricity');
+  assert.equal(model.fields.find(f => f.key === 'amount').value, 8450);
+  assert.equal(model.fields.find(f => f.key === 'billMonth').value, '2026-11');
+  assert.equal(model.fields.find(f => f.key === 'provider').value, 'Electricity');
+  assert.equal(model.writeSummary.kind, 'electricity');
+  assert.equal(model.writeSummary.text, '1 expense · Electricity · PKR 8,450 · Electricity bill');
+  for (const field of model.fields) assert.ok(field.input, `${field.key} must be an editable input`);
+  const edited = applyReviewEdits(model, { amount: '9000' });
+  assert.equal(edited.amount, 9000);
+  assert.equal(edited.provider, 'Electricity');
+});
+
+test('buildReviewModel (payment): a masked sender matches by NAME, matchBy is name', () => {
+  const model = buildReviewModel(APP_RECEIPT_NAME_TEXT, {
+    state: testState(),
+    operatorNumbers: ['03012345679'],
+    referenceDate: REF
+  });
+  assert.equal(model.type, 'payment');
+  assert.equal(model.extraction.txn.senderNumber, '', 'the masked sender account yields no phone');
+  assert.equal(model.extraction.txn.senderName, 'Test Customer', 'the sender name reads from the Sent section');
+  assert.equal(model.customer.status, 'matched');
+  assert.equal(model.customer.match.id, 'cust-test-1');
+  assert.equal(model.customer.matchBy, 'name', 'the match came from the name, not the phone');
+  assert.equal(model.targetMonth, '2026-12');
+  assert.ok(!model.warnings.some(w => w.code === 'customer-not-found'), 'a name match is not a not-found');
+  assert.equal(model.fields.find(f => f.key === 'senderNumber').value, '');
+  assert.equal(model.fields.find(f => f.key === 'senderNumber').confidence, 'missing');
+  assert.equal(model.writeSummary.text, 'Payment PKR 3,000 → #1 Test Customer · 2026-12 · TID 12345678904');
+});
+
+test('buildReviewModel (payment): an ambiguous sender name never auto-picks', () => {
+  const two = testState([
+    testCustomer(),
+    testCustomer({ id: 'cust-test-2', customerNumber: '2', phone: '03012345670' })
+  ]);
+  const model = buildReviewModel(APP_RECEIPT_NAME_TEXT, {
+    state: two,
+    operatorNumbers: ['03012345679'],
+    referenceDate: REF
+  });
+  assert.equal(model.customer.status, 'ambiguous');
+  assert.equal(model.customer.match, null, 'two customers share the name — the picker decides');
+  assert.equal(model.customer.ambiguous, true);
+  assert.ok(model.warnings.some(w => w.code === 'customer-shared'));
+});
+
+test('buildReviewModel (payment): Total != Amount + Fee warns', () => {
+  const mismatch = APP_RECEIPT_NAME_TEXT.replace('Total Amount Rs. 3,000.00', 'Total Amount Rs. 3,200.00');
+  const model = buildReviewModel(mismatch, {
+    state: testState(),
+    operatorNumbers: ['03012345679'],
+    referenceDate: REF
+  });
+  assert.equal(model.extraction.txn.totalMismatch, true, 'the parser flags the mismatch');
+  assert.ok(model.warnings.some(w => w.code === 'payment-total-mismatch'), 'the review warns the operator to check the figures');
+  assert.equal(model.extraction.txn.amount, 3000, 'the amount stays the Charges Amount');
+});
+
+test('JazzCash app receipt parses through the review model', () => {
+  const model = buildReviewModel(JAZZCASH_APP_TEXT, {
+    state: testState(),
+    operatorNumbers: ['03012345678'],
+    referenceDate: REF
+  });
+  assert.equal(model.type, 'payment');
+  assert.equal(model.extraction.app, 'JazzCash');
+  assert.equal(model.extraction.txn.txnId, '12345678902');
+  assert.equal(model.extraction.txn.amount, 2500);
+  assert.equal(model.extraction.txn.senderName, 'Test Sender');
+  assert.equal(model.extraction.txn.senderNumber, '', 'the masked JazzCash sender account is absent');
+  assert.equal(model.extraction.txn.receiverNumber, '03012345678');
+  assert.equal(model.extraction.txn.direction, 'Received');
+});
+
+test('JazzCash From/To lines: a phone From is a number, a name To is a name', () => {
+  const txn = parseJazzCashText([
+    'JazzCash',
+    'Transaction ID 12345678903',
+    'From: 03012345671',
+    'To: Test Receiver',
+    'Amount Rs. 1500',
+    'Date: 01 Dec 2026'
+  ].join('\n'));
+  assert.equal(txn.parsed, true);
+  assert.equal(txn.senderNumber, '03012345671');
+  assert.equal(txn.senderName, '');
+  assert.equal(txn.receiverNumber, '');
+  assert.equal(txn.receiverName, 'Test Receiver', 'the name-valued To line is kept as the name');
+});
+
+test('mapShopLineToInventoryCategory covers the fiber stock list', () => {
+  assert.equal(mapShopLineToInventoryCategory('SC/APC Patch Cord 3m'), 'Fiber cable', 'a patch cord stocks as fiber cable');
+  assert.equal(mapShopLineToInventoryCategory('SC APC Fast Connector'), 'Connector');
+  assert.equal(mapShopLineToInventoryCategory('Fiber Connector SC'), 'Connector', 'a fiber connector is a connector, not a cable');
+  assert.equal(mapShopLineToInventoryCategory('1x8 PLC Splitter'), 'Other', 'a splitter stocks under Other — no dedicated category exists');
+  assert.equal(mapShopLineToInventoryCategory('Fiber taar 100m'), 'Fiber cable', 'bare fiber / taar stocks as fiber cable');
+  assert.equal(mapShopLineToInventoryCategory('Drop cable 50m'), 'Fiber cable');
+  assert.equal(mapShopLineToInventoryCategory('Fiber Router 3101 XPON'), 'Router');
+  assert.equal(mapShopLineToInventoryCategory('ONU Huawei'), 'ONU');
+  assert.equal(mapShopLineToInventoryCategory('12V Charger'), null, 'a charger is not stock');
 });

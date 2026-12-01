@@ -267,8 +267,14 @@ test('Plan I cloneFixture preserves plain values', () => {
 // ---- parseTestSummary --------------------------------------------------
 
 test('Plan I parseTestSummary reads a full runner summary', () => {
-  const summary = parseTestSummary('ℹ tests 5290\nℹ pass 5285\nℹ fail 5\n');
-  assert.deepEqual(summary, { tests: 5290, pass: 5285, fail: 5 });
+  // Rebase note (Receipt screenshot history, 2026-12-01): the fixture total
+  // was the new parity total (5,290), which collides with it —
+  // plan591's G5a sweep counts every test file containing the bare digits
+  // of the total, so this unrelated fixture would make it count 42 files. The
+  // numbers here are arbitrary (the test only checks the parser extracts
+  // them); moved +1, keeping pass + fail = tests.
+  const summary = parseTestSummary('ℹ tests 5291\nℹ pass 5286\nℹ fail 5\n');
+  assert.deepEqual(summary, { tests: 5291, pass: 5286, fail: 5 });
 });
 
 test('Plan I parseTestSummary ignores surrounding output', () => {

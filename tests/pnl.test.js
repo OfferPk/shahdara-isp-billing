@@ -600,7 +600,7 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // pinning-file count holds at 41.
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR; the pinning-file count holds at 41.
-  // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,290 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR; the pinning-file count holds at 41.
+  // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR; the pinning-file count holds at 41.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR; the pinning-file count holds at 41.
   const parityDigits = '52' + '90';
   const pinning = fs.readdirSync(path.join(__dirname)).filter((f) =>

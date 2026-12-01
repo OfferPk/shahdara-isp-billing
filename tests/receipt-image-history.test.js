@@ -504,6 +504,48 @@ test('boot sweeps once and arms the 30 s interval; dispose stops it', async () =
   assert.equal(timers.pendingTimeouts(), 0);
 });
 
+test('default timers stay bound to globalThis: boot + schedule never throw Illegal invocation', () => {
+  // 2026-12-01: the default timers object held UNBOUND native
+  // references ({ setInterval: globalThis.setInterval, ... }), so
+  // boot()'s timers.setInterval(...) threw "TypeError: Illegal
+  // invocation" in a real browser — and boot() runs at app.js module
+  // level, so the throw blanked every sub-page (Home rendered, the
+  // rest stayed hidden). Node's own timers never enforce a receiver,
+  // so the test swaps in strict stand-ins that throw unless called
+  // with this === globalThis, like a browser's native timers do.
+  const real = {
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+  };
+  const strict = (name) => function (...args) {
+    if (this !== globalThis) throw new TypeError('Illegal invocation');
+    return real[name](...args);
+  };
+  globalThis.setTimeout = strict('setTimeout');
+  globalThis.clearTimeout = strict('clearTimeout');
+  globalThis.setInterval = strict('setInterval');
+  globalThis.clearInterval = strict('clearInterval');
+  try {
+    const history = createReceiptImageHistory({
+      getState: () => fakeState(),
+      renderReceiptPng: async () => ({ blob: fakeBlob(120000), dataUrl: '', width: 1600, height: 2000 }),
+      store: createMemoryStore(),
+      storage: createFakeStorage(),
+      // No timers option: the defaults under test.
+    });
+    assert.doesNotThrow(() => history.boot());
+    assert.doesNotThrow(() => history.schedule({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1', source: 'qc' }));
+    assert.doesNotThrow(() => history.dispose());
+  } finally {
+    globalThis.setTimeout = real.setTimeout;
+    globalThis.clearTimeout = real.clearTimeout;
+    globalThis.setInterval = real.setInterval;
+    globalThis.clearInterval = real.clearInterval;
+  }
+});
+
 test('storage that throws never breaks scheduling or the sweep', async () => {
   // localStorage itself is down: the pending write cannot land, so
   // the timer's sweep finds nothing to save — the image is lost, but

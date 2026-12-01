@@ -474,7 +474,12 @@ export function createReceiptImageHistory({
         pending = pending.filter((row) => row !== entry);
         pendingChanged = true;
         savedCount += 1;
-      } catch {
+      } catch (err) {
+        // Log the real reason before counting the failure: the toast
+        // stays generic, but the next failure in this path must be
+        // diagnosable from the console instead of a bare toast
+        // (2026-12-01: a wiring mismatch failed 3 sweeps silently).
+        if (typeof console !== 'undefined' && typeof console.warn === 'function') console.warn(`Receipt image save failed for payment ${entry.paymentId}: ${err?.message || err}`);
         entry.failures = (entry.failures || 0) + 1;
         pendingChanged = true;
         if (entry.failures >= RECEIPT_IMAGE_MAX_FAILURES) {
@@ -592,7 +597,13 @@ export function createReceiptImageHistory({
     const state = typeof getState === 'function' ? getState() : null;
     const found = findReceiptImagePayment(state, ref);
     if (!found?.payment) return false;
-    await renderAndStore(state, ref);
+    // A render failure is a failed refresh, not a throw: callers toast
+    // the outcome and must never see an unhandled rejection (2026-12-01).
+    try {
+      await renderAndStore(state, ref);
+    } catch {
+      return false;
+    }
     const meta = loadMeta();
     upsertMetaRow(meta, metaRowFor(state, ref));
     saveReceiptImageMeta(storage, meta);

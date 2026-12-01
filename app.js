@@ -6082,7 +6082,12 @@ async function downloadPngReceipt(customerId, month, paymentId) {
 // so a save completing on another screen never steals the screen.
 const receiptImageHistory = createReceiptImageHistory({
   getState: () => state,
-  renderReceiptPng: (customerId, month, paymentId) => buildReceiptPngForPayment(customerId, month, paymentId),
+  // Receipt screenshot history: the factory calls the render hook as
+  // (state, entry) — adapt the entry to buildReceiptPngForPayment's
+  // (customerId, month, paymentId). Wiring it as 3 args used to pass
+  // the whole state object as customerId, so no image ever saved:
+  // every payment failed 3 sweeps, then the failed toast (2026-12-01).
+  renderReceiptPng: (state, entry) => buildReceiptPngForPayment(entry.customerId, entry.month, entry.paymentId),
   store: createReceiptImageStore(),
   storage: typeof localStorage !== 'undefined' ? localStorage : null,
   toast: (message, opts) => toast(message, opts),
@@ -8174,7 +8179,7 @@ function receiptFinderRowHtml(transaction, customerIndex, imageMetaById) {
   // its own two actions after the PNG button: Refresh image
   // (re-render from the payment's current data, D4) and Delete image
   // (image + metadata only, the payment stays — D5).
-  const imageActions = imageEntry ? `<span class="receipt-finder-image-actions"><button class="secondary-button" type="button" data-receipt-img-refresh data-payment-id="${pid}">${escapeHtml(t('receipt_img_refresh'))}</button><button class="secondary-button" type="button" data-receipt-img-delete data-payment-id="${pid}">${escapeHtml(t('receipt_img_delete'))}</button></span>` : '';
+  const imageActions = imageEntry ? `<span class="receipt-finder-image-actions"><button class="secondary-button" type="button" data-receipt-img-refresh data-payment-id="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}">${escapeHtml(t('receipt_img_refresh'))}</button><button class="secondary-button" type="button" data-receipt-img-delete data-payment-id="${pid}">${escapeHtml(t('receipt_img_delete'))}</button></span>` : '';
   return `<li class="receipt-finder-row">${main}<span class="receipt-finder-actions"><button class="secondary-button" type="button" data-receipt-finder-open data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="${escapeHtml(t('receipt_finder_open'))} — ${escapeHtml(transaction.customerName)}">${escapeHtml(t('receipt_finder_open_short'))}</button><span class="receipt-finder-action-cell">${whatsapp}</span>${pngReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber, t('receipt_finder_png_short'))}${imageActions}</span></li>`;
 }
 // Transactions & Recent Receipts Polish §2/§3: the finder reads the
@@ -8240,8 +8245,11 @@ function renderReceiptFinder(filteredList) {
 function bindReceiptFinderImageActions(list) {
   list.querySelectorAll('[data-receipt-img-open]').forEach(button => button.addEventListener('click', () => openReceiptImageDialog(button.dataset.paymentId)));
   list.querySelectorAll('[data-receipt-img-refresh]').forEach(button => button.addEventListener('click', async () => {
-    await receiptImageHistory.refreshImage(button.dataset.paymentId);
-    toast(t('receipt_img_refreshed_toast'));
+    // refreshImage needs the full ref object (paymentId + customerId +
+    // month) — a bare payment-id string is refused, so build it from
+    // the button's data attributes and toast the real outcome.
+    const refreshed = await receiptImageHistory.refreshImage({ paymentId: button.dataset.paymentId, customerId: button.dataset.customerId, month: button.dataset.month });
+    toast(t(refreshed ? 'receipt_img_refreshed_toast' : 'receipt_img_failed_toast'));
     renderTransactions();
   }));
   list.querySelectorAll('[data-receipt-img-delete]').forEach(button => button.addEventListener('click', () => confirmDeleteReceiptImage(button.dataset.paymentId)));
@@ -14970,7 +14978,7 @@ async function openReceiptImageDialog(paymentId) {
   if (!dialog) return;
   const meta = receiptImageHistory.loadMeta().find((row) => row.paymentId === paymentId);
   if (!meta) { toast(t('receipt_img_empty')); return; }
-  const blob = await receiptImageHistory.getImage(paymentId);
+  const blob = await receiptImageHistory.getImageBlob(paymentId);
   if (!blob) { toast(t('receipt_img_failed_toast')); return; }
   receiptImageDialogPaymentId = paymentId;
   if (receiptImageDialogObjectUrl) URL.revokeObjectURL(receiptImageDialogObjectUrl);
@@ -14999,17 +15007,21 @@ function setupReceiptImageDialog() {
   dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
   document.getElementById('receiptImageSaveNoteBtn')?.addEventListener('click', () => {
     if (!receiptImageDialogPaymentId) return;
-    receiptImageHistory.setNote(receiptImageDialogPaymentId, document.getElementById('receiptImageNote')?.value || '');
+    receiptImageHistory.updateNote(receiptImageDialogPaymentId, document.getElementById('receiptImageNote')?.value || '');
     toast(t('receipt_img_note_saved'));
     renderTransactions();
   });
   document.getElementById('receiptImageRefreshBtn')?.addEventListener('click', async () => {
     if (!receiptImageDialogPaymentId) return;
-    await receiptImageHistory.refreshImage(receiptImageDialogPaymentId);
-    toast(t('receipt_img_refreshed_toast'));
+    // refreshImage needs the full ref object — rebuild it from the
+    // metadata row the dialog opened with, and toast the real outcome.
+    const meta = receiptImageHistory.loadMeta().find((row) => row.paymentId === receiptImageDialogPaymentId);
+    const refreshed = meta ? await receiptImageHistory.refreshImage({ paymentId: receiptImageDialogPaymentId, customerId: meta.customerId, month: meta.month }) : false;
+    toast(t(refreshed ? 'receipt_img_refreshed_toast' : 'receipt_img_failed_toast'));
     renderTransactions();
+    if (!refreshed) return;
     // Re-show the fresh blob in place (no close/reopen flicker).
-    const blob = await receiptImageHistory.getImage(receiptImageDialogPaymentId);
+    const blob = await receiptImageHistory.getImageBlob(receiptImageDialogPaymentId);
     if (blob) {
       if (receiptImageDialogObjectUrl) URL.revokeObjectURL(receiptImageDialogObjectUrl);
       receiptImageDialogObjectUrl = URL.createObjectURL(blob);

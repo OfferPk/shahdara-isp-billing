@@ -612,3 +612,96 @@ test('wiring: Record Payment schedules after the save; deletes drop the image; t
   assert.ok(html.includes('id="receiptImageDialog"'), 'receipt image viewer dialog exists');
   assert.ok(html.includes('receipt_img_device_note'), 'saved-on-this-device note exists');
 });
+
+test('wiring: the render hook receives (state, entry) — the app adapter shape saves, the 3-arg shape fails', async () => {
+  // 2026-12-01: app.js wired renderReceiptPng as (customerId, month,
+  // paymentId) but the factory calls it as (state, entry) — the
+  // renderer received the whole state object as customerId, so no
+  // image EVER saved: 3 sweeps, then the failed toast. The adapter
+  // must take (state, entry) and read the ids off the entry.
+  // A fake buildReceiptPngForPayment that does the same
+  // id/month/payment lookup the real one in app.js does.
+  const fakeBuildReceiptPng = async (customerId, month, paymentId) => {
+    const state = fakeState();
+    const customer = state.customers.find((row) => row.id === customerId);
+    const bill = customer?.bills?.find((row) => row.month === month);
+    const payment = bill?.payments?.find((row) => row.id === paymentId);
+    if (!customer || !bill || !payment) return null;
+    return { blob: fakeBlob(120000), dataUrl: '', width: 1600, height: 2000 };
+  };
+  // The app's fixed adapter shape: (state, entry) =>
+  // fake(entry.customerId, entry.month, entry.paymentId).
+  const fixed = makeHistory({ renderReceiptPng: async (state, entry) => fakeBuildReceiptPng(entry.customerId, entry.month, entry.paymentId) });
+  fixed.history.schedule({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1', source: 'qc' });
+  await fixed.timers.advance(RECEIPT_IMAGE_SAVE_DELAY_MS);
+  assert.equal(fixed.store._map.size, 1);
+  assert.equal(loadReceiptImageMeta(fixed.storage).length, 1);
+  assert.equal(fixed.toasts[0].message, 'receipt_img_saved_toast');
+
+  // Negative twin: the OLD app.js shape (customerId, month,
+  // paymentId) wired directly — the factory passes (state, entry),
+  // so the lookup gets objects instead of ids and the save must fail
+  // exactly like the user's phone did (3 failures, then the failed
+  // toast, and the sweep logs the payment id for diagnosis).
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => { warnings.push(args.join(' ')); };
+  try {
+    const broken = makeHistory({ renderReceiptPng: async (customerId, month, paymentId) => fakeBuildReceiptPng(customerId, month, paymentId) });
+    broken.history.schedule({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1', source: 'qc' });
+    await broken.timers.advance(RECEIPT_IMAGE_SAVE_DELAY_MS);
+    await broken.history.sweep(broken.timers.now());
+    await broken.history.sweep(broken.timers.now());
+    assert.equal(broken.store._map.size, 0);
+    assert.equal(loadReceiptImageMeta(broken.storage).length, 0);
+    assert.equal(loadReceiptImagePending(broken.storage).length, 0);
+    assert.equal(broken.toasts.length, 1);
+    assert.equal(broken.toasts[0].message, 'receipt_img_failed_toast');
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.ok(warnings.some((msg) => msg.includes('pay-1')), 'sweep logs the failed payment id');
+});
+
+test('api surface: every receiptImageHistory call in app.js names a method the factory returns; refreshImage gets an object', () => {
+  // 2026-12-01: app.js called getImage / setNote (do not exist — the
+  // factory returns getImageBlob / updateNote) and passed a bare
+  // payment-id string to refreshImage (it needs a ref object). Guard
+  // the whole class: the call sites and the factory's returned
+  // surface must agree, or this test fails at authoring time.
+  const factory = read('receipt-image-history.js');
+  // The store's own Object.freeze return comes first in the file;
+  // the history factory's return is the LAST one.
+  const frozenBlocks = [...factory.matchAll(/return Object\.freeze\(\{([\s\S]*?)\}\);/g)];
+  assert.ok(frozenBlocks.length > 0, 'factory return block found');
+  const frozen = frozenBlocks[frozenBlocks.length - 1][1];
+  assert.ok(frozen.includes('loadPending'), 'last frozen block is the history factory return');
+  const returned = new Set(frozen.split(',').map((part) => part.trim()).filter(Boolean));
+  const app = read('app.js');
+  const calls = [...app.matchAll(/receiptImageHistory\.([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]);
+  assert.ok(calls.length > 0, 'app.js calls receiptImageHistory');
+  for (const name of calls) assert.ok(returned.has(name), `app.js calls receiptImageHistory.${name} but the factory does not return it`);
+  // refreshImage: every call site passes an object literal, never a bare string.
+  const refreshCalls = [...app.matchAll(/receiptImageHistory\.refreshImage\(([\s\S]{0,40})/g)].map((m) => m[1]);
+  assert.ok(refreshCalls.length > 0, 'refreshImage call sites exist');
+  for (const args of refreshCalls) assert.ok(args.trimStart().startsWith('{'), `refreshImage must receive a ref object, got: ${args.trim().slice(0, 40)}`);
+});
+
+test('refreshImage: a bare string returns false, a full ref re-renders, a render failure returns false instead of throwing', async () => {
+  const { history, storage, store, timers } = makeHistory();
+  history.schedule({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1', source: 'qc' });
+  await timers.advance(RECEIPT_IMAGE_SAVE_DELAY_MS);
+  assert.equal(store._map.size, 1);
+  // A bare payment-id string (the old app.js call shape) is refused.
+  assert.equal(await history.refreshImage('pay-1'), false);
+  // An object without customer/month cannot resolve the payment.
+  assert.equal(await history.refreshImage({ paymentId: 'pay-1' }), false);
+  // A full ref re-renders and returns true.
+  assert.equal(await history.refreshImage({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1' }), true);
+  // A render failure returns false instead of throwing to the caller,
+  // and the old blob + metadata row survive the failed refresh.
+  const failing = makeHistory({ storage, store, timers, renderReceiptPng: async () => { throw new Error('Canvas 2D is not available.'); } });
+  assert.equal(await failing.history.refreshImage({ customerId: 'cust-1', month: '2026-10', paymentId: 'pay-1' }), false);
+  assert.equal(store._map.size, 1);
+  assert.equal(loadReceiptImageMeta(storage).length, 1);
+});

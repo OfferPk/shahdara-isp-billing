@@ -2767,6 +2767,8 @@ export function quickCollectShopChoices() {
  * @param {Function} options.onToast
  * @param {Function} [options.onSelectCustomer]
  * @param {Function} [options.onCollected] - SISP-187: called exactly once after a payment is actually saved in the submit flow (never on cancel, dismiss or undo).
+ * @param {Function} [options.onPaymentRecorded] - Receipt screenshot history: called with { customerId, month, paymentId, source: 'qc' } for each payment actually saved (single + both split legs), so its receipt PNG re-renders 15s later. Optional: without it no image is scheduled.
+ * @param {Function} [options.onPaymentRemoved] - Receipt screenshot history: called with the payment id whenever an undo or reversal removes a payment, so its saved image drops with it (D5 cascade). Optional.
  * @returns {Object} Controller with { open, close, selectAndOpen, openOneScreen, isOpen, getState, commitState, refresh }
  */
 export function setupQuickCollectModal({
@@ -2776,6 +2778,8 @@ export function setupQuickCollectModal({
   onSelectCustomer,
   onEditCustomer,
   onCollected,
+  onPaymentRecorded,
+  onPaymentRemoved,
   loadHandlingNotes,
   loadCollectionPromises,
   // Plan 449: the host's billing-link loader, read fresh whenever
@@ -7757,6 +7761,11 @@ export function setupQuickCollectModal({
         if (typeof onSaveState === 'function') {
           onSaveState(workingState);
         }
+        // Receipt screenshot history (D5 cascade): both legs are gone,
+        // so their saved images drop with them.
+        if (typeof onPaymentRemoved === 'function') {
+          for (const leg of splitLegs) if (leg?.paymentId) onPaymentRemoved(leg.paymentId);
+        }
         updateCounts();
         renderList();
         showStep('pick');
@@ -7846,6 +7855,9 @@ export function setupQuickCollectModal({
       if (typeof onSaveState === 'function') {
         onSaveState(nextState);
       }
+      // Receipt screenshot history (D5 cascade): the undone payment's
+      // saved image drops with it (a pending save is cancelled).
+      if (typeof onPaymentRemoved === 'function') onPaymentRemoved(paymentId);
       updateCounts();
       renderList();
       showStep('pick');
@@ -7903,6 +7915,10 @@ export function setupQuickCollectModal({
       if (typeof onSaveState === 'function') {
         onSaveState(nextState);
       }
+      // Receipt screenshot history (D5 cascade): the reversal posts a
+      // negative entry while the original stays — the original's saved
+      // image still drops, so the pair nets to zero with no image left.
+      if (typeof onPaymentRemoved === 'function') onPaymentRemoved(ctx.paymentId);
       updateCounts();
       renderList();
       openCustomerCollectionForm(ctx.customerId);
@@ -8520,6 +8536,13 @@ export function setupQuickCollectModal({
           showStep('success');
           updateCounts();
           announcePaymentSuccess(activeReceipt);
+          // Receipt screenshot history: both legs get their receipt PNG
+          // re-rendered 15s after the record (same month, two methods).
+          if (typeof onPaymentRecorded === 'function') {
+            for (const legReceipt of [legReceipt1, legReceipt2]) {
+              if (legReceipt?.paymentId) onPaymentRecorded({ customerId: activeCustomerId, month: monthVal, paymentId: legReceipt.paymentId, source: 'qc' });
+            }
+          }
           setTimeout(() => {
             const successHeading = document.getElementById('quickCollectSuccessHeading') || whatsAppBtn;
             successHeading?.focus();
@@ -8700,6 +8723,10 @@ export function setupQuickCollectModal({
 
       // Accessible screen reader announcement and programmatic focus
       announcePaymentSuccess(receipt);
+      // Receipt screenshot history: the receipt PNG re-renders from
+      // the stored payment 15s after the record (background timer +
+      // durable pending queue in the history module).
+      if (typeof onPaymentRecorded === 'function') onPaymentRecorded({ customerId: activeCustomerId, month: monthVal, paymentId: receipt.paymentId, source: 'qc' });
       setTimeout(() => {
         const successHeading = document.getElementById('quickCollectSuccessHeading') || whatsAppBtn;
         successHeading?.focus();

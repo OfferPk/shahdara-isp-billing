@@ -6748,6 +6748,13 @@
              re-sends it (WhatsApp text / PNG screenshot). -->
         <section class="receipt-finder" aria-labelledby="receiptFinderHeading">
           <div class="receipt-finder-head"><h3 id="receiptFinderHeading" data-i18n="receipt_finder_heading">Recent receipts</h3><p class="receipt-finder-note" data-i18n="receipt_finder_note">Find any receipt — reopen it or send it again.</p></div>
+          <!-- Receipt screenshot history: the "Saved images" toggle
+               switches the finder to the saved receipt images, with
+               its own search (receipt number or customer name) and
+               the "saved on this device" note — images are NOT part
+               of the JSON backup (D8). -->
+          <div class="receipt-finder-img-tools"><button id="receiptImageFilterBtn" class="secondary-button receipt-img-filter-btn" type="button" aria-pressed="false" data-i18n="receipt_img_filter">Saved images</button><input id="receiptImageSearch" class="receipt-img-search" type="search" autocomplete="off" placeholder="Find a saved image — receipt number or customer name" data-i18n-placeholder="receipt_img_search_placeholder" aria-label="Find a saved image by receipt number or customer name" hidden></div>
+          <p id="receiptImageDeviceNote" class="receipt-finder-note receipt-img-device-note" data-i18n="receipt_img_device_note" hidden>Saved on this device — images are not part of the backup.</p>
           <p id="receiptFinderCount" class="receipt-finder-count" role="status" aria-live="polite"></p>
           <ul id="receiptFinderResults" class="receipt-finder-results" aria-label="Recent receipts"></ul>
           <button id="receiptFinderShowMore" class="secondary-button receipt-finder-show-more" type="button" data-i18n="receipt_finder_show_more" hidden>Show More (25 per page)</button>
@@ -29229,6 +29236,31 @@
       <div class="billing-modal-body">
         <p id="paymentProofMeta" class="field-help"></p>
         <img id="paymentProofImage" class="payment-proof-full" alt="">
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Receipt screenshot history: viewer for a saved receipt image —
+       the PNG is fetched lazily on open (never in the list). Refresh
+       re-renders from the payment's current data; Delete removes the
+       image + metadata only, never the payment; the note is a one-line
+       operator note kept on the metadata row. -->
+  <dialog id="receiptImageDialog" class="billing-modal payment-proof-dialog" aria-labelledby="receiptImageDialogTitle">
+    <div class="billing-modal-content">
+      <header class="billing-modal-header">
+        <h2 id="receiptImageDialogTitle" data-i18n="receipt_img_dialog_title">Saved receipt image</h2>
+        <button id="receiptImageCloseBtn" class="close-btn" type="button" aria-label="Close saved receipt image dialog">↩</button>
+      </header>
+      <div class="billing-modal-body">
+        <p id="receiptImageMeta" class="field-help"></p>
+        <img id="receiptImageImage" class="receipt-img-full" alt="">
+        <label class="receipt-img-note-label" for="receiptImageNote" data-i18n="receipt_img_note_label">Note</label>
+        <input id="receiptImageNote" class="receipt-img-note" type="text" maxlength="120" placeholder="One-line note (optional)" data-i18n-placeholder="receipt_img_note_placeholder">
+        <div class="receipt-img-dialog-actions">
+          <button id="receiptImageSaveNoteBtn" class="secondary-button" type="button" data-i18n="save">Save</button>
+          <button id="receiptImageRefreshBtn" class="secondary-button" type="button" data-i18n="receipt_img_refresh">Refresh image</button>
+          <button id="receiptImageDeleteBtn" class="secondary-button" type="button" data-i18n="receipt_img_delete">Delete image</button>
+        </div>
       </div>
     </div>
   </dialog>

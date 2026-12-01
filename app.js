@@ -85,6 +85,7 @@ import { PACKAGE_TERMS_NOTE, RECEIPT_URDU_NOTE, buildPaymentReceipt, generatePay
 import { formatReceiptMoney } from './receipt-money.js';
 import { setupReceiptVerifyModal } from './receipt-verifier.js';
 import { generateReceiptPNG, shareOrDownloadPng } from './png-receipt.js?v=1.11.0';
+import { createReceiptImageHistory, createReceiptImageStore, receiptImageEntries, receiptImageEntryForRow } from './receipt-image-history.js?v=1.11.0';
 import { buildKhataCardModel, buildKhataCardPrintHtml, drawQrToCanvas, encodeQrMatrix, parseCustomerDeepLink, resolveDeepLinkCustomer, resolveQrBaseUrl } from './qr-card.js';
 import { buildWelcomeSlipModel, buildWelcomeSlipPreviewHtml, buildWelcomeSlipPrintHtml, buildWelcomeSlipWhatsAppText } from './welcome-agreement-slip.js';
 import { thermalPrinter, buildEscPosReceipt, escPosFieldsFromPaymentReceipt, isWebBluetoothAvailable } from './thermal-printer.js?v=1.11.0';
@@ -6047,24 +6048,50 @@ function setupDepositOffsetModal() {
 // mobile/Capacitor) with a 1-click download fallback. Reuses the existing
 // buildPaymentReceipt data path (SISP-2 arrears + SISP-4 kist included);
 // the PNG itself is a white paper slip by design, like a bank slip.
-async function downloadPngReceipt(customerId, month, paymentId) {
+// Receipt screenshot history: one render path for the receipt PNG —
+// the download button and the saved-image history share it, so a
+// saved image is exactly the PNG the operator would have downloaded.
+async function buildReceiptPngForPayment(customerId, month, paymentId) {
   const customer = state.customers.find(row => row.id === customerId);
   const bill = customer?.bills?.find(row => row.month === month);
   const payment = bill?.payments?.find(row => row.id === paymentId);
-  if (!customer || !bill || !payment) { toast('This saved payment receipt is no longer available.'); return; }
+  if (!customer || !bill || !payment) return null;
+  const receipt = buildPaymentReceipt(customer, bill, payment);
+  return await generateReceiptPNG(receipt, customer, {
+    businessName: state.settings?.businessName || 'Shahdara ISP',
+    businessPhone: state.settings?.businessPhone || '0300-1234567',
+    receiptFooter: getReceiptFooter(),
+  });
+}
+async function downloadPngReceipt(customerId, month, paymentId) {
   try {
-    const receipt = buildPaymentReceipt(customer, bill, payment);
-    const png = await generateReceiptPNG(receipt, customer, {
-      businessName: state.settings?.businessName || 'Shahdara ISP',
-      businessPhone: state.settings?.businessPhone || '0300-1234567',
-      receiptFooter: getReceiptFooter(),
-    });
+    const png = await buildReceiptPngForPayment(customerId, month, paymentId);
+    if (!png) { toast('This saved payment receipt is no longer available.'); return; }
     const outcome = await shareOrDownloadPng(png);
     toast(outcome === 'shared' ? 'PNG receipt shared.' : 'PNG receipt downloaded.');
   } catch (err) {
     toast(`PNG receipt failed: ${err?.message || err}`);
   }
 }
+
+// Receipt screenshot history: the receipt PNG re-renders from the
+// stored payment 15s after the record and lands in IndexedDB with a
+// small metadata list in localStorage (D2). Created once here and
+// booted immediately — boot only touches storage and timers, and
+// onChanged re-renders Transactions only while that view is visible,
+// so a save completing on another screen never steals the screen.
+const receiptImageHistory = createReceiptImageHistory({
+  getState: () => state,
+  renderReceiptPng: (customerId, month, paymentId) => buildReceiptPngForPayment(customerId, month, paymentId),
+  store: createReceiptImageStore(),
+  storage: typeof localStorage !== 'undefined' ? localStorage : null,
+  toast: (message, opts) => toast(message, opts),
+  translate: (key) => t(key),
+  onChanged: () => {
+    if (typeof document !== 'undefined' && document.getElementById('transactionsView') && !document.getElementById('transactionsView').hidden) renderTransactions();
+  },
+});
+receiptImageHistory.boot();
 
 // #226: Bluetooth thermal printing. Every Bluetooth affordance stays hidden
 // unless Web Bluetooth exists; the system-print slips above remain the
@@ -6977,7 +7004,7 @@ function onMarkMonthPaid(customerId, month) {
     const added = paidCustomer?.bills.find(b => b.month === month)?.payments.find(p => !beforeIds.has(p.id));
     if (added) recordAudit('payment_recorded', { recordRef: `${customerId}/${month}/${added.id}`, customerId, customerName: paidCustomer?.name || '', detail: `${formatAmount(added.amount)} · ${added.method || ''}`.trim() });
     const actions = added ? [
-      { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, added.id); if (!billBefore) state = deleteBill(state, customerId, month); save(); if (selectedCustomerId === customerId) renderDetail(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
+      { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, added.id); receiptImageHistory.onPaymentRemoved(added.id); if (!billBefore) state = deleteBill(state, customerId, month); save(); if (selectedCustomerId === customerId) renderDetail(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
       { label: 'Receipt', onAction: () => printPaymentReceipt(customerId, month, added.id) }
     ] : [];
     toast(added ? `${formatAmount(added.amount)} received from #${paidCustomer.customerNumber} ${paidCustomer.name} for ${monthName(month)}. Payment recorded on this device.` : 'Payment recorded on this device.', { type: 'success', title: 'Payment recorded', actions });
@@ -7400,6 +7427,14 @@ let receiptFinderQuery = '';
 // receipts per page (Show More), starting at the first 25 — reset to 25
 // whenever the query, the active pill, or Clear filters changes.
 let receiptFinderShown = 25;
+// Receipt screenshot history: the finder's "Saved images" filter.
+// receiptImageFilterOn switches the finder to the saved-image list;
+// receiptImageQuery is that mode's own search box (the unified query
+// stays untouched); receiptImageShown pages it at 25, like the
+// finder itself.
+let receiptImageFilterOn = false;
+let receiptImageQuery = '';
+let receiptImageShown = 25;
 // Plan 465: the refine box — the second term typed on the
 // Transactions screen; '' means no refine. The refine only goes
 // live at three or more characters (see normalizeLedgerRefine).
@@ -8102,7 +8137,7 @@ function receiptFinderMethodChipClass(method) {
   if (slug === 'bank' || slug === 'bank-transfer') return 'bank';
   return 'other';
 }
-function receiptFinderRowHtml(transaction, customerIndex) {
+function receiptFinderRowHtml(transaction, customerIndex, imageMetaById) {
   const { customer, bill, payment } = resolveTransactionCustomer(transaction, customerIndex);
   const pid = escapeHtml(transaction.paymentId);
   // The receipt ID is wrapped at the finder call site only — the shared
@@ -8111,7 +8146,17 @@ function receiptFinderRowHtml(transaction, customerIndex) {
   // as-is: stored numbers win over derived ones, nothing is renumbered.
   const receiptRef = receiptNumberOfRow(transaction, generateReceiptNumber);
   const receiptBadge = receiptRef ? ` · <span class="receipt-finder-receipt-id">Receipt ${escapeHtml(receiptRef)}</span>` : '';
-  const meta = `${escapeHtml(humanDate(transaction.date))} · <span class="method-chip ${receiptFinderMethodChipClass(transaction.method)}">${escapeHtml(shortTransactionMethodLabel(transaction.method))}</span>${receiptBadge}`;
+  // Receipt screenshot history: a row whose payment has a saved image
+  // carries a badge (tap opens the image) plus a VOID mark when the
+  // payment was voided and a "Stale — Refresh" mark when the payment
+  // was corrected after the image was rendered (D4/D5). The marks are
+  // derived from the live payment at render time — voiding or
+  // correcting needs no hook of its own.
+  const imageMeta = imageMetaById?.get(transaction.paymentId) ?? null;
+  const imageEntry = imageMeta ? receiptImageEntryForRow(imageMeta, payment) : null;
+  const imageBadge = imageEntry ? ` · <button class="receipt-img-badge" type="button" data-receipt-img-open data-payment-id="${pid}" aria-label="${escapeHtml(t('receipt_img_dialog_title'))} — ${escapeHtml(transaction.customerName)}">${escapeHtml(t('receipt_img_badge'))}</button>` : '';
+  const imageStateBadge = imageEntry ? (imageEntry.voided ? ` <span class="receipt-img-void">${escapeHtml(t('prof_hist_void_badge'))}</span>` : imageEntry.stale ? ` <span class="receipt-img-stale">${escapeHtml(t('receipt_img_stale'))}</span>` : '') : '';
+  const meta = `${escapeHtml(humanDate(transaction.date))} · <span class="method-chip ${receiptFinderMethodChipClass(transaction.method)}">${escapeHtml(shortTransactionMethodLabel(transaction.method))}</span>${receiptBadge}${imageBadge}${imageStateBadge}`;
   const main = `<span class="receipt-finder-main"><span class="receipt-finder-name">#${transaction.customerNumber} ${escapeHtml(transaction.customerName)}${transaction.archived === true ? ` <span class="archived-badge">${escapeHtml(t('bill_row_archived'))}</span>` : ''}</span><span class="receipt-finder-meta">${meta}</span></span><strong class="receipt-finder-amount">${escapeHtml(formatAmount(transaction.amount))}</strong>`;
   // A receipt whose customer, bill or payment no longer resolves
   // still shows (it is ledger history) but carries no actions —
@@ -8125,8 +8170,12 @@ function receiptFinderRowHtml(transaction, customerIndex) {
   // markup in its own cell (its <small> network note is hidden in the
   // finder — the anchor already carries the same text as its title —
   // and an SMS-slip anchor, when present, stacks under it in the same
-  // cell), and the PNG button with its short label.
-  return `<li class="receipt-finder-row">${main}<span class="receipt-finder-actions"><button class="secondary-button" type="button" data-receipt-finder-open data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="${escapeHtml(t('receipt_finder_open'))} — ${escapeHtml(transaction.customerName)}">${escapeHtml(t('receipt_finder_open_short'))}</button><span class="receipt-finder-action-cell">${whatsapp}</span>${pngReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber, t('receipt_finder_png_short'))}</span></li>`;
+  // cell), and the PNG button with its short label. A saved image adds
+  // its own two actions after the PNG button: Refresh image
+  // (re-render from the payment's current data, D4) and Delete image
+  // (image + metadata only, the payment stays — D5).
+  const imageActions = imageEntry ? `<span class="receipt-finder-image-actions"><button class="secondary-button" type="button" data-receipt-img-refresh data-payment-id="${pid}">${escapeHtml(t('receipt_img_refresh'))}</button><button class="secondary-button" type="button" data-receipt-img-delete data-payment-id="${pid}">${escapeHtml(t('receipt_img_delete'))}</button></span>` : '';
+  return `<li class="receipt-finder-row">${main}<span class="receipt-finder-actions"><button class="secondary-button" type="button" data-receipt-finder-open data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="${escapeHtml(t('receipt_finder_open'))} — ${escapeHtml(transaction.customerName)}">${escapeHtml(t('receipt_finder_open_short'))}</button><span class="receipt-finder-action-cell">${whatsapp}</span>${pngReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber, t('receipt_finder_png_short'))}${imageActions}</span></li>`;
 }
 // Transactions & Recent Receipts Polish §2/§3: the finder reads the
 // UNIFIED search query (its own input is deleted) and shows the
@@ -8142,17 +8191,38 @@ function renderReceiptFinder(filteredList) {
   const countEl = $('#receiptFinderCount');
   const showMoreBtn = $('#receiptFinderShowMore');
   if (!list) return;
-  const entries = Array.isArray(filteredList) ? filteredList : listTransactions(state);
-  const found = findReceipts(entries, receiptFinderQuery, { recentLimit: receiptFinderShown, searchLimit: receiptFinderShown, deriveReceiptNumber: generateReceiptNumber });
+  const imageMeta = receiptImageHistory.loadMeta();
+  const imageMetaById = new Map(imageMeta.map((row) => [row.paymentId, row]));
   const customerIndex = indexCustomers(state.customers);
-  list.innerHTML = found.rows.map(transaction => receiptFinderRowHtml(transaction, customerIndex)).join('');
-  const totalAvailable = found.mode === 'search' ? found.total : entries.length;
+  // Receipt screenshot history: the "Saved images" filter switches the
+  // finder to the saved-image metadata list and searches it with the
+  // same findReceipts semantics (2-char activation, digits hit
+  // receiptSequence first) under its own query — the unified query and
+  // the main transaction list stay untouched. In both modes every row
+  // whose payment has a saved image carries the badge + actions.
+  let found;
+  let totalAvailable;
+  let query;
+  let emptyMessage;
+  if (receiptImageFilterOn) {
+    const entries = receiptImageEntries(imageMeta);
+    found = findReceipts(entries, receiptImageQuery, { recentLimit: receiptImageShown, searchLimit: receiptImageShown, deriveReceiptNumber: generateReceiptNumber });
+    totalAvailable = found.mode === 'search' ? found.total : entries.length;
+    query = receiptImageQuery.trim();
+    emptyMessage = t('receipt_img_empty');
+  } else {
+    const entries = Array.isArray(filteredList) ? filteredList : listTransactions(state);
+    found = findReceipts(entries, receiptFinderQuery, { recentLimit: receiptFinderShown, searchLimit: receiptFinderShown, deriveReceiptNumber: generateReceiptNumber });
+    totalAvailable = found.mode === 'search' ? found.total : entries.length;
+    query = receiptFinderQuery.trim();
+    emptyMessage = t('receipt_finder_empty');
+  }
+  list.innerHTML = found.rows.map(transaction => receiptFinderRowHtml(transaction, customerIndex, imageMetaById)).join('');
   const shown = found.rows.length;
   if (showMoreBtn) showMoreBtn.hidden = totalAvailable <= shown;
   if (countEl) {
-    const query = receiptFinderQuery.trim();
     if (found.rows.length === 0) {
-      countEl.textContent = found.mode === 'search' ? t('receipt_finder_none', null, { query }) : t('receipt_finder_empty');
+      countEl.textContent = found.mode === 'search' ? t('receipt_finder_none', null, { query }) : emptyMessage;
     } else if (found.mode === 'search') {
       countEl.textContent = t('receipt_finder_match', null, { count: found.total, query }) + (found.total > shown ? ` ${t('receipt_finder_more', null, { shown, total: found.total })}` : '');
     } else {
@@ -8161,6 +8231,28 @@ function renderReceiptFinder(filteredList) {
   }
   list.querySelectorAll('[data-receipt-finder-open]').forEach(button => button.addEventListener('click', () => printPaymentReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
   list.querySelectorAll('[data-png-receipt]').forEach(button => button.addEventListener('click', () => downloadPngReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
+  bindReceiptFinderImageActions(list);
+}
+// Receipt screenshot history: the finder rows' image actions — the
+// badge opens the viewer dialog (the blob loads only then, never in
+// the list), Refresh re-renders from the payment's current data, and
+// Delete removes the image + metadata only (the payment stays — D5).
+function bindReceiptFinderImageActions(list) {
+  list.querySelectorAll('[data-receipt-img-open]').forEach(button => button.addEventListener('click', () => openReceiptImageDialog(button.dataset.paymentId)));
+  list.querySelectorAll('[data-receipt-img-refresh]').forEach(button => button.addEventListener('click', async () => {
+    await receiptImageHistory.refreshImage(button.dataset.paymentId);
+    toast(t('receipt_img_refreshed_toast'));
+    renderTransactions();
+  }));
+  list.querySelectorAll('[data-receipt-img-delete]').forEach(button => button.addEventListener('click', () => confirmDeleteReceiptImage(button.dataset.paymentId)));
+}
+async function confirmDeleteReceiptImage(paymentId) {
+  const confirmed = await appConfirm({ tone: 'danger', title: t('receipt_img_delete_title'), message: t('receipt_img_delete_msg'), confirmLabel: t('receipt_img_delete') });
+  if (!confirmed) return false;
+  receiptImageHistory.deleteImage(paymentId);
+  toast(t('receipt_img_deleted_toast'));
+  renderTransactions();
+  return true;
 }
 function reportStatusLabel(status) { return ({ paid:'Paid', pending:'Pending', unpaid:'Pending', partial:'Partial', 'not-set':'Not set' })[status] ?? 'Not set'; }
 // Urdu phase 4: Billing-screen status labels via t(). reportStatusLabel is
@@ -14236,7 +14328,7 @@ async function onPaymentSubmit(event) {
     // Plan 31: the profile payment just recorded goes into the audit log.
     if (added) recordAudit('payment_recorded', { recordRef: `${customerId}/${payMonth}/${added.id}`, customerId, customerName: paidCustomer?.name || '', detail: `${formatAmount(added.amount)} · ${added.method || ''}`.trim() });
     const actions = added ? [
-      { label:'Undo', onAction: () => { try { state = deletePayment(state, customerId, payMonth, added.id); save(); if (selectedCustomerId === customerId) renderDetail(); toast('Payment undone. Ledger restored.', { type:'info', title:'Undone' }); } catch (err) { toast(err.message); } } },
+      { label:'Undo', onAction: () => { try { state = deletePayment(state, customerId, payMonth, added.id); receiptImageHistory.onPaymentRemoved(added.id); save(); if (selectedCustomerId === customerId) renderDetail(); toast('Payment undone. Ledger restored.', { type:'info', title:'Undone' }); } catch (err) { toast(err.message); } } },
       { label:'Receipt', onAction: () => printPaymentReceipt(customerId, payMonth, added.id) }
     ] : [];
     toast(added ? `${formatAmount(added.amount)} received from #${paidCustomer.customerNumber} ${paidCustomer.name} for ${monthName(payMonth)}. Payment recorded on this device.${autoPackageNote ? ` ${t('pkg_auto_set_note', null, { amount: Number(autoPackageNote.fee).toLocaleString('en-PK') })}` : ''}` : 'Payment recorded on this device.', { type:'success', title:'Payment recorded', actions });
@@ -14250,6 +14342,11 @@ async function onPaymentSubmit(event) {
       profileShareDraftDismissedFor = null;
       renderProfileShareDraft();
     }
+    // Receipt screenshot history: the receipt PNG re-renders from the
+    // stored payment 15s after the record (background timer + durable
+    // pending queue in the history module). The payment is already
+    // saved — an image failure never touches it (D6).
+    if (added) receiptImageHistory.schedule({ customerId, month: payMonth, paymentId: added.id, source: 'record' });
   }
   catch (error) { toast(paymentSaveErrorMessage(error), { type:'error', title:'Payment not saved' }); }
   finally { doubleTapSaveGuardFinish(profilePaymentSaveGuard); if (submitBtn && submitBtn.isConnected) { submitBtn.disabled = false; submitBtn.removeAttribute('aria-busy'); } }
@@ -14355,7 +14452,7 @@ async function clearCustomerDues(customerId, { button = null } = {}) {
     // Plan 31: the profile payment just recorded goes into the audit log.
     if (receipt?.paymentId) recordAudit('payment_recorded', { recordRef: `${customer.id}/${receipt.month}/${receipt.paymentId}`, customerId: customer.id, customerName: customer.name || '', detail: `${formatAmount(receipt.amount)} · Cash` });
     const actions = receipt?.paymentId ? [
-      { label: 'Undo', onAction: () => { try { state = deletePayment(state, customer.id, receipt.month, receipt.paymentId); save(); if (selectedCustomerId === customer.id) renderDetail(); renderCustomers(); renderDashboard(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
+      { label: 'Undo', onAction: () => { try { state = deletePayment(state, customer.id, receipt.month, receipt.paymentId); receiptImageHistory.onPaymentRemoved(receipt.paymentId); save(); if (selectedCustomerId === customer.id) renderDetail(); renderCustomers(); renderDashboard(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
       { label: 'Receipt', onAction: () => printPaymentReceipt(customer.id, receipt.month, receipt.paymentId) }
     ] : [];
     toast(`${formatAmount(receipt.amount)} received from #${customer.customerNumber} ${customer.name} for ${monthName(receipt.month)} — dues cleared in full. ${clearDuesRemainderLine(receipt, formatAmount)}`, { type: 'success', title: 'Dues cleared', actions });
@@ -14451,6 +14548,11 @@ async function requestDeletePayment(customerId, month, paymentId) {
     const index = bill.payments.findIndex(item => item.id === paymentId);
     const removed = JSON.parse(JSON.stringify(payment));
     state = deletePayment(state, customerId, month, paymentId);
+    // Receipt screenshot history (D5 cascade): deleting the payment
+    // drops its saved image too (a pending save is cancelled, a saved
+    // image is purged after the 5s undo window — an undone delete
+    // keeps the image).
+    receiptImageHistory.onPaymentRemoved(paymentId);
     save();
     recordPaymentDeletion({ paymentId, customerId, customerNumber:customer.customerNumber, customerName:customer.name, month, date:payment.date, amount:payment.amount, method:payment.method, reason });
     if (selectedCustomerId === customerId) renderDetail();
@@ -14760,7 +14862,7 @@ function setupAdvancePaymentDialog() {
       renderTransactions();
       const paidCustomer = state.customers.find(c => c.id === customerId);
       toast(`${t('adv_recorded')}: ${formatAmount(payment.amount)} · #${paidCustomer.customerNumber} ${paidCustomer.name}`, { type: 'success', title: t('adv_dialog_title'), actions: [
-        { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, payment.id); save(); if (selectedCustomerId === customerId) renderDetail(); renderTransactions(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
+        { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, payment.id); receiptImageHistory.onPaymentRemoved(payment.id); save(); if (selectedCustomerId === customerId) renderDetail(); renderTransactions(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
         { label: 'Receipt', onAction: () => printPaymentReceipt(customerId, month, payment.id) }
       ] });
     } catch (error) {
@@ -14814,7 +14916,7 @@ function setupAdvancePaymentDialog() {
       const paidCustomer = state.customers.find(c => c.id === customerId);
       const untilText = prepaidUntil ? ` · ${t('prepay_until_suffix', null, { month: displayMonthName(prepaidUntil) })}` : '';
       toast(`${t('prepay_recorded')}: ${formatAmount(payment.amount)}${untilText} · #${paidCustomer.customerNumber} ${paidCustomer.name}`, { type: 'success', title: t('prepay_section_title'), actions: [
-        { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, payment.id); save(); if (selectedCustomerId === customerId) renderDetail(); renderTransactions(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
+        { label: 'Undo', onAction: () => { try { state = deletePayment(state, customerId, month, payment.id); receiptImageHistory.onPaymentRemoved(payment.id); save(); if (selectedCustomerId === customerId) renderDetail(); renderTransactions(); toast('Payment undone. Ledger restored.', { type: 'info', title: 'Undone' }); } catch (err) { toast(err.message); } } },
         { label: 'Receipt', onAction: () => printPaymentReceipt(customerId, month, payment.id) }
       ] });
     } catch (error) {
@@ -14854,6 +14956,74 @@ function setupPaymentProofDialog() {
   dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
 }
 if (typeof document !== 'undefined') setupPaymentProofDialog();
+
+// Receipt screenshot history: viewer dialog (receiptImageDialog in
+// index.html). The saved PNG is fetched lazily, only when opened —
+// the list never loads 20 blobs at once. Refresh re-renders from the
+// payment's current data (D4); Delete removes the image + metadata
+// only, never the payment (D5); the note is a one-line operator note
+// kept on the metadata row.
+let receiptImageDialogPaymentId = null;
+let receiptImageDialogObjectUrl = null;
+async function openReceiptImageDialog(paymentId) {
+  const dialog = document.getElementById('receiptImageDialog');
+  if (!dialog) return;
+  const meta = receiptImageHistory.loadMeta().find((row) => row.paymentId === paymentId);
+  if (!meta) { toast(t('receipt_img_empty')); return; }
+  const blob = await receiptImageHistory.getImage(paymentId);
+  if (!blob) { toast(t('receipt_img_failed_toast')); return; }
+  receiptImageDialogPaymentId = paymentId;
+  if (receiptImageDialogObjectUrl) URL.revokeObjectURL(receiptImageDialogObjectUrl);
+  receiptImageDialogObjectUrl = URL.createObjectURL(blob);
+  const img = document.getElementById('receiptImageImage');
+  if (img) img.src = receiptImageDialogObjectUrl;
+  const metaEl = document.getElementById('receiptImageMeta');
+  if (metaEl) metaEl.textContent = `#${meta.customerNumber} ${meta.customerName} · ${humanDate(meta.date)} · ${formatAmount(meta.amount)} · ${meta.method} · Receipt ${meta.receiptNumber ?? meta.receiptSequence}${meta.note ? ` · ${meta.note}` : ''}`;
+  const noteInput = document.getElementById('receiptImageNote');
+  if (noteInput) noteInput.value = meta.note || '';
+  if (dialog.showModal) dialog.showModal();
+  else dialog.hidden = false;
+}
+function setupReceiptImageDialog() {
+  const dialog = typeof document !== 'undefined' ? document.getElementById('receiptImageDialog') : null;
+  if (!dialog) return;
+  const close = () => {
+    const img = document.getElementById('receiptImageImage');
+    if (img) img.src = '';
+    if (receiptImageDialogObjectUrl) { URL.revokeObjectURL(receiptImageDialogObjectUrl); receiptImageDialogObjectUrl = null; }
+    receiptImageDialogPaymentId = null;
+    if (dialog.close) dialog.close();
+    else dialog.hidden = true;
+  };
+  document.getElementById('receiptImageCloseBtn')?.addEventListener('click', close);
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  document.getElementById('receiptImageSaveNoteBtn')?.addEventListener('click', () => {
+    if (!receiptImageDialogPaymentId) return;
+    receiptImageHistory.setNote(receiptImageDialogPaymentId, document.getElementById('receiptImageNote')?.value || '');
+    toast(t('receipt_img_note_saved'));
+    renderTransactions();
+  });
+  document.getElementById('receiptImageRefreshBtn')?.addEventListener('click', async () => {
+    if (!receiptImageDialogPaymentId) return;
+    await receiptImageHistory.refreshImage(receiptImageDialogPaymentId);
+    toast(t('receipt_img_refreshed_toast'));
+    renderTransactions();
+    // Re-show the fresh blob in place (no close/reopen flicker).
+    const blob = await receiptImageHistory.getImage(receiptImageDialogPaymentId);
+    if (blob) {
+      if (receiptImageDialogObjectUrl) URL.revokeObjectURL(receiptImageDialogObjectUrl);
+      receiptImageDialogObjectUrl = URL.createObjectURL(blob);
+      const img = document.getElementById('receiptImageImage');
+      if (img) img.src = receiptImageDialogObjectUrl;
+    }
+  });
+  document.getElementById('receiptImageDeleteBtn')?.addEventListener('click', async () => {
+    if (!receiptImageDialogPaymentId) return;
+    const paymentId = receiptImageDialogPaymentId;
+    if (await confirmDeleteReceiptImage(paymentId)) close();
+  });
+}
+if (typeof document !== 'undefined') setupReceiptImageDialog();
 
 // Owner feature 2026-10-29: Advance holders dialog (opened from the Home
 // "Advance Held" KPI card). Read-only: rows list every customer holding
@@ -15282,7 +15452,23 @@ $('#transactionAmountMax').addEventListener('input', event => { transactionAmoun
 // the finder follows the same keystrokes with its own 2-char floor;
 // a new query resets the finder to its first 25 rows.
 $('#transactionLiveSearch').addEventListener('input', event => { transactionLiveSearch = event.currentTarget.value; receiptFinderQuery = event.currentTarget.value; receiptFinderShown = 25; transactionCurrentPage = 1; renderTransactions(); });
-$('#receiptFinderShowMore')?.addEventListener('click', () => { receiptFinderShown += 25; renderTransactions(); });
+$('#receiptFinderShowMore')?.addEventListener('click', () => { if (receiptImageFilterOn) receiptImageShown += 25; else receiptFinderShown += 25; renderTransactions(); });
+// Receipt screenshot history: the "Saved images" toggle + its own
+// search box. The toggle switches only the finder (the unified query
+// and the main list stay untouched); the search input lives outside
+// the re-rendered results, so typing never steals focus.
+$('#receiptImageFilterBtn')?.addEventListener('click', () => {
+  receiptImageFilterOn = !receiptImageFilterOn;
+  receiptImageShown = 25;
+  const btn = $('#receiptImageFilterBtn');
+  if (btn) btn.setAttribute('aria-pressed', String(receiptImageFilterOn));
+  const search = $('#receiptImageSearch');
+  if (search) search.hidden = !receiptImageFilterOn;
+  const note = $('#receiptImageDeviceNote');
+  if (note) note.hidden = !receiptImageFilterOn;
+  renderReceiptFinder();
+});
+$('#receiptImageSearch')?.addEventListener('input', event => { receiptImageQuery = event.currentTarget.value; receiptImageShown = 25; renderReceiptFinder(); });
 // Sharafat 84: Show More adds 100 rows per click (D2(a)) — the receipt
 // finder's shape at roster scale. The buttons are static markup (wired
 // once here, never inside renderCustomers, which would double-bind on
@@ -18058,6 +18244,12 @@ window.quickCollectModalController = setupQuickCollectModal({
     // Plan 31: a Quick Collect payment is logged like a profile payment.
     if (info?.paymentId) recordAudit('payment_recorded', { recordRef: `${info.customerId}/${info.month}/${info.paymentId}`, customerId: info.customerId, customerName: info.customerName || '', detail: info.amount != null ? `Quick collect · ${formatPKR(info.amount)}` : 'Quick collect' });
   },
+  // Receipt screenshot history: the modal reports each recorded
+  // payment (single + both split legs) so its receipt PNG re-renders
+  // 15s later, and each undo/reversal so the image drops with the
+  // payment (D5/D6). The history module owns the timer + queue.
+  onPaymentRecorded: (ref) => receiptImageHistory.schedule(ref),
+  onPaymentRemoved: (paymentId) => receiptImageHistory.onPaymentRemoved(paymentId),
   onSelectCustomer: (customerId) => {
     selectedCustomerId = customerId;
     renderDetail();

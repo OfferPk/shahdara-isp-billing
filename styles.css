@@ -1547,6 +1547,25 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
 .receipt-finder-actions .receipt-whatsapp-action { background: var(--qc-mint-bg); color: var(--qc-emerald-text); font-weight: 700; border-color: var(--qc-mint-border); }
 .receipt-finder-actions .print-receipt-button { min-height: 32px; font-size: 11px; background: var(--qc-blue-bg); color: var(--qc-blue-text); }
 .receipt-finder-show-more { margin-top: 8px; width: 100%; }
+/* Receipt screenshot history: the "Saved images" toggle + its own
+   search box sit under the finder head; the badge is a tap target
+   that opens the image, VOID reuses the receipt void red (#a11d1d,
+   already in this file) and Stale the amber token (Plan 571). The
+   row's Refresh/Delete actions span the full 3-column grid row
+   under the Open/WhatsApp/PNG actions. */
+.receipt-finder-img-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; }
+.receipt-img-filter-btn[aria-pressed="true"] { font-weight: 800; }
+.receipt-img-search { flex: 1 1 220px; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--ds-line); border-radius: var(--radius-sm); background: #fff; font-size: 12px; }
+.receipt-img-device-note { margin: 8px 0 0; }
+.receipt-img-badge { border: 1px solid var(--ds-line); border-radius: 999px; background: var(--color-slate-50); color: var(--color-slate-700); font-size: 11px; font-weight: 700; padding: 1px 7px; cursor: pointer; }
+.receipt-img-void { font-weight: 800; color: #a11d1d; }
+.receipt-img-stale { font-weight: 700; color: var(--amber); }
+.receipt-finder-image-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.receipt-img-full { display: block; max-width: 100%; height: auto; margin: 8px 0; border: 1px solid var(--ds-line); border-radius: 9px; }
+.receipt-img-note-label { display: block; margin: 8px 0 4px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.receipt-img-note { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--ds-line); border-radius: var(--radius-sm); background: #fff; font-size: 12px; box-sizing: border-box; }
+.receipt-img-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.receipt-img-dialog-actions .secondary-button { min-height: 36px; }
 .customer-card-controls {
   display: grid;
   gap: 8px;

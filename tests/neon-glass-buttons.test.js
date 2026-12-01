@@ -319,7 +319,8 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // Billing history rebase (2026-11-23) — guard moves one step:
   // current 5,234, previous 5,231 (the +3 keys).
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  assert.ok(!selfSrc.includes('52' + '35'), 'file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('52' + '34'), 'file contains the previous parity total as a bare literal');
+// Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
+  assert.ok(!selfSrc.includes('52' + '90'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('52' + '71'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

@@ -315,8 +315,9 @@ test('plan579 G4: EN/UR parity stays 4,669/4,669 — the rows use hardcoded labe
   // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5271, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5271, 'UR key count moved');
+  // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5290, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5290, 'UR key count moved');
 });
 
 test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items (D4(a) placement)', () => {

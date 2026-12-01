@@ -228,9 +228,15 @@ test('png-receipt.js stays a static import: the lazy split was measured and reve
 });
 
 test('downloadPngReceipt still generates and shares the PNG from the static import', () => {
+  // Receipt screenshot history: the render moved into the shared
+  // buildReceiptPngForPayment helper (the saved-image history renders
+  // through the same code) — the download still generates from the
+  // static import and shares, with no lazy loader in between.
   const fn = extractFunction(app, 'downloadPngReceipt');
-  assert.match(fn, /await\s+generateReceiptPNG\(/);
+  assert.match(fn, /await\s+buildReceiptPngForPayment\(/);
   assert.match(fn, /await\s+shareOrDownloadPng\(/);
+  const helper = extractFunction(app, 'buildReceiptPngForPayment');
+  assert.match(helper, /await\s+generateReceiptPNG\(/);
 });
 
 test('renderTransactions builds one customer index per render', () => {

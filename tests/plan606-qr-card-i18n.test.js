@@ -125,8 +125,9 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
   // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  assert.equal(Object.keys(en).length, 5271, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5271, 'UR parity');
+  // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
+  assert.equal(Object.keys(en).length, 5290, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5290, 'UR parity');
   const qrkhEn = Object.keys(en).filter((k) => k.startsWith('qrkh_'));
   const qrkhUr = Object.keys(ur).filter((k) => k.startsWith('qrkh_'));
   assert.equal(qrkhEn.length, 16, 'exactly the 16 qrkh_ keys in EN');
@@ -309,7 +310,7 @@ test('G12: the 16 keys are clean — EN byte-identical, EN differs from UR, no R
 
 test('G13: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes('5271'), 'this file pins the new total 5,271');
+  assert.ok(selfSrc.includes('5290'), 'this file pins the new total 5,290');
   // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');

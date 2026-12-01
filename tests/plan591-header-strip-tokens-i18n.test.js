@@ -469,9 +469,11 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — the item
   // adds three i18n keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5235, 'EN parity 5,235');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5235, 'UR parity 5,235');
-  // Every file that pinned 5,234 now pins 5,235 (41 files), and no file
+  // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item
+  // adds 36 i18n keys, photo_hisaab_* (EN + UR).
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5271, 'EN parity 5,271');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5271, 'UR parity 5,271');
+  // Every file that pinned 5,235 now pins 5,271 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
   // (the parity VALUE does not move; only the file count does) — plus
@@ -517,21 +519,24 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // re-pinning the same 41 files — and the Recovery Pipeline redesign
   // new test file pins no parity total either, which is why the count
   // holds at 41 through this item too; this item's +1 key moves the
-  // total to 5,235, re-pinning the same 41 files.) The sweep below
+  // total to 5,235, re-pinning the same 41 files — and the Photo se Hisaab
+  // new test files pin no parity total either, which is why the count
+  // holds at 41 through this item too; this item's +36 keys move the
+  // total to 5,271, re-pinning the same 41 files.) The sweep below
   // counts 41, not 42: the privacy canary
   // (tests/privacy-zero-pii-ratchet.test.js) holds the OLD digits
   // '5162' inside the invented CNIC '35202-4815162-3' — a PII fixture,
   // not a parity pin, so it is never re-pinned and it drops out of the
   // fresh count; the old-sweep excludes it for the same reason.
   const testFiles = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.js'));
-  // This file itself mentions '5234' as the literal it checks against,
+  // This file itself mentions '5235' as the literal it checks against,
   // so it is excluded from the sweep — and so is the privacy canary,
   // which holds the old digits inside its invented CNIC. Every OTHER
   // file must be clean.
-  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && read(`tests/${f}`).includes('5234'));
-  const fresh = testFiles.filter((f) => read(`tests/${f}`).includes('5235'));
-  assert.deepEqual(old, [], 'no test file may still pin 5,234');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,235 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && read(`tests/${f}`).includes('5235'));
+  const fresh = testFiles.filter((f) => read(`tests/${f}`).includes('5271'));
+  assert.deepEqual(old, [], 'no test file may still pin 5,235');
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,271 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -558,13 +563,14 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   }
   assert.ok(profileHeaderStripText(baseStrip(), undefined, urLabels()).includes(' on '), "the text sentence still carries the English word 'on' (disclosed)");
   // The 12 stale '4,669' parity TITLES + 5 why-comments are NOT this
-  // plan's sweep: the asserts moved to 5,235 (G5a) while the titles
+  // plan's sweep: the asserts moved to 5,271 (G5a) while the titles
   // stay as they were — a title sweep is a different item. This asserts
   // the split: each of the 12 files still carries '4,669' somewhere
-  // (title or comment) AND pins 5,235 in its asserts (Reports Closing
+  // (title or comment) AND pins 5,271 in its asserts (Reports Closing
   // polish moved the pin 5,228 → 5,229, then the Bill card rebase moved
   // it 5,229 → 5,231, then the Billing history rebase moved it 5,231 → 5,234,
-  // then the Recovery Pipeline redesign moved it 5,234 → 5,235;
+  // then the Recovery Pipeline redesign moved it 5,234 → 5,235,
+  // then Photo se Hisaab moved it 5,235 → 5,271;
   // the titles stay as they were).
   const staleTitleFiles = [
     'plan566-receipt-card-nan-guard.test.js',
@@ -583,7 +589,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5235'), `${name} pins 5,235 in its asserts`);
-    assert.ok(!src.includes('5234'), `${name} no longer pins 5,234`);
+    assert.ok(src.includes('5271'), `${name} pins 5,271 in its asserts`);
+    assert.ok(!src.includes('5235'), `${name} no longer pins 5,235`);
   }
 });

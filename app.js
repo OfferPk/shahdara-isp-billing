@@ -726,6 +726,7 @@ import { SPLICE_CLOSURES_KEY, loadSpliceClosures, saveSpliceClosures, setupSplic
 // here, so the bundle graph keeps it inside the existing chunks).
 import { channelActionMarkup, setupPaymentMethodReassignModal } from './payment-method-reassign.js';
 import { setupQrScannerModal } from './qr-scanner.js';
+import { setupPhotoHisaabScanner } from './photo-hisaab-scanner.js';
 import './bulk-customer-import.js'; // SISP-53: self-wiring Excel/CSV import wizard (dialog lives in index.html).
 import './bulk-onboarding-grid.js'; // SISP-172: self-wiring private roster import + bulk setup grid (dialog lives in index.html).
 import { applyDefaultCustomerRoster } from './default-customers.js';
@@ -45863,6 +45864,42 @@ let hisaabOpenPnlBound = false;
 if (!hisaabOpenPnlBound) {
   hisaabOpenPnlBound = true;
   $('#hisaabOpenPnlBtn')?.addEventListener('click',()=>{pnlModalController?.open();});
+}
+// Photo se Hisaab (D2): ONE entry point in the Hisaab section. The
+// scanner dialog is built lazily on first open (setupPhotoHisaabScanner
+// only touches the DOM when open() runs), so the controller is created
+// at module level and the button is bound once here next to the other
+// Hisaab buttons. The scanner module is statically imported — a
+// dynamic import would put the five photo-hisaab modules in their own
+// lazy chunk AND keep the shared-chunk hoist, one file over the
+// 25-file budget; statically they fold into app.js and dist stays at
+// 25 (23 base + the tesseract engine chunk + the shared inbox chunk).
+// onApply runs the existing write paths' post-save work: persist,
+// re-render, toast, then navigate to the written record.
+let photoHisaabController = null;
+function getPhotoHisaabController() {
+  if (!photoHisaabController) {
+    photoHisaabController = setupPhotoHisaabScanner(() => state, {
+      onToast: (msg, opts) => toast(msg, opts),
+      getProvidersData: () => loadUpstreamProviders(),
+      onApply: ({ nextState, providersData, toast: toastMessage, navigate, customerId }) => {
+        if (nextState) state = nextState;
+        if (providersData) saveUpstreamProviders(providersData);
+        save();
+        renderDashboard();
+        if (toastMessage) toast(toastMessage);
+        if (navigate === 'upstream') { switchView('upstream'); renderUpstream(); }
+        else if (navigate === 'expenses') { expenseActiveTab = 'ledger'; switchView('expenses'); renderExpenses(); }
+        else if (navigate === 'customer' && customerId) { selectCustomer(customerId, { pushHistory: false }); }
+      }
+    });
+  }
+  return photoHisaabController;
+}
+let photoHisaabBound = false;
+if (!photoHisaabBound) {
+  photoHisaabBound = true;
+  $('#photoHisaabBtn')?.addEventListener('click', () => getPhotoHisaabController().open());
 }
 $('#showHomeBudgetButton').addEventListener('click',()=>{switchView('homeBudget');renderHomeBudget();});
 $('#showLoansButton').addEventListener('click',()=>{switchView('loans');renderLoans();});

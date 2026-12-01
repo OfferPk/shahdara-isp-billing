@@ -211,6 +211,52 @@ export function resolveLocal(ref, fromFile) {
 
 const TEXT_EXTS = new Set(['.html','.js','.mjs','.css','.webmanifest','.json']);
 
+/**
+ * Bare npm import (no leading ./ or /): esbuild resolves it from
+ * node_modules and bundles it, so it is not a repo runtime file and
+ * must not be collected (or copied to dist) — but the build must
+ * still fail loudly when it resolves NOWHERE. Photo se Hisaab is
+ * the first bare import in shipped code (tesseract.js, lazy-loaded
+ * by photo-hisaab-scanner.js); before it, every app import was
+ * relative and this check never fired. Resolution follows esbuild's
+ * browser order (browser > module > main), then index.js.
+ */
+async function resolvesInNodeModules(root, ref) {
+  if (!ref || ref.startsWith('.') || ref.startsWith('/') || ref.includes('://')) return false;
+  const firstSlash = ref.indexOf('/');
+  const pkgName = ref.startsWith('@') && firstSlash >= 0
+    ? ref.slice(0, ref.indexOf('/', firstSlash + 1))
+    : (firstSlash >= 0 ? ref.slice(0, firstSlash) : ref);
+  const subpath = firstSlash >= 0 && !ref.startsWith('@')
+    ? ref.slice(firstSlash + 1)
+    : (ref.startsWith('@') ? ref.slice(pkgName.length + 1) : '');
+  const pkgDir = path.join(root, 'node_modules', ...pkgName.split('/'));
+  const candidates = [];
+  if (subpath) {
+    candidates.push(path.join(pkgDir, subpath));
+    candidates.push(`${path.join(pkgDir, subpath)}.js`);
+    candidates.push(path.join(pkgDir, subpath, 'index.js'));
+  } else {
+    try {
+      const pkgJson = JSON.parse(await readFile(path.join(pkgDir, 'package.json'), 'utf8'));
+      const browserField = typeof pkgJson.browser === 'string' ? pkgJson.browser : null;
+      for (const field of [browserField, pkgJson.module, pkgJson.main]) {
+        if (field) candidates.push(path.join(pkgDir, field));
+      }
+    } catch {
+      // No package.json: fall through to index.js.
+    }
+    candidates.push(path.join(pkgDir, 'index.js'));
+  }
+  for (const candidate of candidates) {
+    try {
+      const info = await stat(candidate);
+      if (info.isFile()) return true;
+    } catch { /* try the next candidate */ }
+  }
+  return false;
+}
+
 export async function collectRuntimeFiles(root = ROOT) {
   const seen = new Set();
   const missing = [];
@@ -228,7 +274,14 @@ export async function collectRuntimeFiles(root = ROOT) {
     const source = await readFile(abs, 'utf8');
     for (const ref of extractReferences(source, ext)) {
       const local = resolveLocal(ref, file);
-      if (local && !seen.has(local)) queue.push({ file: local, from: file });
+      if (!local || seen.has(local)) continue;
+      // Bare npm import (tesseract.js): esbuild bundles it from
+      // node_modules — not a repo runtime file, so it is never
+      // collected, copied or precached as one. An unresolvable bare
+      // import falls through and is reported missing below, exactly
+      // like a missing relative file.
+      if (await resolvesInNodeModules(root, ref)) continue;
+      queue.push({ file: local, from: file });
     }
   }
   return { files: [...seen].sort(), missing };

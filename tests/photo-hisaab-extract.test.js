@@ -222,7 +222,9 @@ test('buildReviewModel (nayatel): every field is an editable input, dup bill war
   assert.equal(model.fields.find(f => f.key === 'amount').value, 60575);
   assert.equal(model.fields.find(f => f.key === 'billMonth').value, '2026-11');
   assert.deepEqual(model.warnings, []);
-  assert.equal(model.writeSummary.text, '1 provider bill · Nayatel · Rs 60575 · 2026-11');
+  // Sharafat 85: the amount arrives pre-formatted through core.js
+  // formatPKR — the dict carries no Rs token, so the summary reads PKR.
+  assert.equal(model.writeSummary.text, '1 provider bill · Nayatel · PKR 60,575 · 2026-11');
 
   const dupProviders = { providers: [{ id: 'prov-nayatel', name: 'Nayatel', bills: [{ id: 'pb-1', date: '2026-11-01', amount: 60575 }] }] };
   const dup = buildReviewModel(NAYATEL_TEXT, { state: testState(), providersData: dupProviders, referenceDate: REF });
@@ -234,7 +236,7 @@ test('buildReviewModel (shop): stock lines are marked and the summary names the 
   assert.equal(model.type, 'shop');
   assert.equal(model.stockLines.length, 1);
   assert.equal(model.stockLines[0].inventoryCategory, 'Router');
-  assert.equal(model.writeSummary.text, '1 expense · Routers · Rs 12000 · Test Traders');
+  assert.equal(model.writeSummary.text, '1 expense · Routers · PKR 12,000 · Test Traders');
   assert.deepEqual(model.warnings, []);
   for (const field of model.fields) assert.ok(field.input, `${field.key} must be an editable input`);
 });
@@ -250,7 +252,7 @@ test('buildReviewModel (payment): matched customer, target month, exact write su
   assert.equal(model.customer.match.id, 'cust-test-1');
   assert.equal(model.targetMonth, '2026-12');
   assert.deepEqual(model.warnings, []);
-  assert.equal(model.writeSummary.text, 'Payment Rs 3000 → #1 Test Customer · 2026-12 · TID TID-TEST-001');
+  assert.equal(model.writeSummary.text, 'Payment PKR 3,000 → #1 Test Customer · 2026-12 · TID TID-TEST-001');
   for (const field of model.fields) assert.ok(field.input, `${field.key} must be an editable input`);
 });
 

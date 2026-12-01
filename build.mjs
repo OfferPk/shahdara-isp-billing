@@ -221,7 +221,7 @@ const TEXT_EXTS = new Set(['.html','.js','.mjs','.css','.webmanifest','.json']);
  * relative and this check never fired. Resolution follows esbuild's
  * browser order (browser > module > main), then index.js.
  */
-async function resolvesInNodeModules(root, ref) {
+export async function resolvesInNodeModules(root, ref) {
   if (!ref || ref.startsWith('.') || ref.startsWith('/') || ref.includes('://')) return false;
   const firstSlash = ref.indexOf('/');
   const pkgName = ref.startsWith('@') && firstSlash >= 0

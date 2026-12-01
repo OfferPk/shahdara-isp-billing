@@ -35,7 +35,7 @@ import {
   matchCustomerByPhone,
   findCandidateBillMonth
 } from './payments-inbox.js';
-import { findDuplicatePaymentReference } from './core.js';
+import { findDuplicatePaymentReference, formatPKR } from './core.js';
 import { UPSTREAM_PROVIDER_NAMES } from './upstream-providers.js';
 
 export const PHOTO_HISAAB_TYPES = Object.freeze(['nayatel', 'shop', 'payment', 'unknown']);
@@ -515,22 +515,26 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
 export function buildWriteSummary(model) {
   if (!model || model.type === 'unknown') return null;
   const field = key => model.fields.find(f => f.key === key)?.value;
+  // Sharafat 85: Rs amounts format through core.js formatPKR ONLY — the
+  // dict carries no Rs token, so the amount arrives here pre-formatted
+  // ('PKR 12,000') and a missing amount stays the '—' placeholder.
+  const money = value => (value === undefined || value === null || value === '' ? '—' : formatPKR(value));
   if (model.type === 'nayatel') {
     return {
       kind: 'nayatel',
-      text: t('photo_hisaab_write_nayatel', null, { provider: field('provider') || 'Nayatel', amount: field('amount') ?? '—', month: field('billMonth') || '—' })
+      text: t('photo_hisaab_write_nayatel', null, { provider: field('provider') || 'Nayatel', amount: money(field('amount')), month: field('billMonth') || '—' })
     };
   }
   if (model.type === 'shop') {
     return {
       kind: 'shop',
-      text: t('photo_hisaab_write_expense', null, { category: field('category') || '—', amount: field('total') ?? '—', shop: field('shopName') || '—' })
+      text: t('photo_hisaab_write_expense', null, { category: field('category') || '—', amount: money(field('total')), shop: field('shopName') || '—' })
     };
   }
   const customer = model.customer?.match;
   return {
     kind: 'payment',
-    text: t('photo_hisaab_write_payment', null, { amount: field('amount') ?? '—', number: customer?.customerNumber ?? '—', name: customer?.name ?? '—', month: field('month') || '—', tid: field('tid') || '—' })
+    text: t('photo_hisaab_write_payment', null, { amount: money(field('amount')), number: customer?.customerNumber ?? '—', name: customer?.name ?? '—', month: field('month') || '—', tid: field('tid') || '—' })
   };
 }
 

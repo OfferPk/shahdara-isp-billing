@@ -388,6 +388,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Billing history rebase (2026-11-23): +3 keys → 5,234.
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('52' + '35'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('52' + '35'), 'UR parity');
+  // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('52' + '71'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('52' + '71'), 'UR parity');
 });

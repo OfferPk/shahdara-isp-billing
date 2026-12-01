@@ -39,11 +39,22 @@ const {
 } = await import(pathToFileURL(join(root, 'core.js')).href);
 const { getPakistanLocalDate, setupQuickCollectModal } = await import(pathToFileURL(join(root, 'nav-quick-collect.js')).href);
 
-const MONTH = getPakistanLocalDate(new Date()).slice(0, 7); // real clock: 2026-11
+const MONTH = getPakistanLocalDate(new Date()).slice(0, 7); // real clock — the current PKT month
 const OCT = '2026-10';
 const NOV = '2026-11';
 const DEC = '2026-12';
 const JAN27 = '2027-01';
+// Human form ("January 2027") of the month after a YYYY-MM month.
+// (Dec-1 rollover fix 2026-12-01: C5 pinned the literal 'December 2026'
+// for the default advance target, which is next month after the real
+// clock — December in November, January 2027 in December. The month is
+// derived live now, so the pin never drifts again.)
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const nextMonthHuman = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  const index = y * 12 + (m - 1) + 1;
+  return `${MONTH_NAMES[index % 12]} ${Math.floor(index / 12)}`;
+};
 
 // A customer whose oldest unpaid bill is October 2026: profile created
 // 5 Oct 2026, bills generated through that date, so only the October
@@ -242,7 +253,7 @@ test('C5: the line still shows when the prefill subtitle hides (fully-paid custo
     // the advance target month (next month by default): the line
     // names that month — the form still states a month.
     const text = monthLineText(getEl);
-    assert.ok(text.includes('December 2026'),
+    assert.ok(text.includes(nextMonthHuman(MONTH)),
       `the line still states a month with no open bill — got: ${JSON.stringify(text)}`);
     assert.equal(errorToast(toasts), undefined, `no error toast — got: ${errorToast(toasts)?.msg}`);
   });

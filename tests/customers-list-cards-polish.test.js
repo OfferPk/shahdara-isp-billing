@@ -184,7 +184,9 @@ function bill(state, id, month, amount) {
 function pay(state, id, month, date, amount) {
   return core.addPayment(state, id, month, { date, amount: String(amount), method: 'Cash' }, REF);
 }
-// Paid-up, Father/Ref present, Charyaa 3Mbps/100GB, 6 mos tenure.
+// Paid-up, Father/Ref present, Charyaa 3Mbps/100GB; tenure is derived
+// live in S3b from the 2026-06-01 connection (was "6 mos" in Nov 2026,
+// 7 mos from Dec 1 — it grows every month, so no count is pinned here).
 function paidUpState() {
   let state = mkState();
   const c = baseCustomer({ fatherOrReferenceName: 'Reference Person' });
@@ -331,10 +333,17 @@ test('list-cards S3a: the Health pill is the short form — "90/100 · Good" (D7
   assert.equal(healthPill(renderCard(none.customer, none.state)), 'Health: New', 'a null score still reads "Health: New" (bare "New" alone is cryptic)');
 });
 
-test('list-cards S3b: the tenure pill is the short form — "6 mos" (D8)', () => {
+test('list-cards S3b: the tenure pill is the short form — "N mos" (D8)', () => {
   const { state, customer } = paidUpState();
-  assert.equal(tenurePill(renderCard(customer, state)), '<bdi>6</bdi> mos', 'current tenure is just "N mos" — the "(Mon \'YY)" suffix leaves the card');
-  assert.equal(tenurePill(renderCard(customer, state, 'ur')), '<bdi>6</bdi> ماہ', 'UR tenure is "N ماہ"');
+  // (Dec-1 rollover fix 2026-12-01: the pill was pinned "6 mos" when the
+  // fixture's 2026-06-01 connection was 6 inclusive months old; on Dec 1
+  // it is 7, and it grows every month. The number is the app's own
+  // tenure rule (summarizeCustomerTenure, inclusive calendar months),
+  // derived live — this test pins the FORMAT, the short "N mos" with no
+  // "(Mon 'YY)" suffix, not the count.)
+  const months = core.summarizeCustomerTenure(customer, new Date()).serviceMonths;
+  assert.equal(tenurePill(renderCard(customer, state)), `<bdi>${months}</bdi> mos`, 'current tenure is just "N mos" — the "(Mon \'YY)" suffix leaves the card');
+  assert.equal(tenurePill(renderCard(customer, state, 'ur')), `<bdi>${months}</bdi> ماہ`, 'UR tenure is "N ماہ"');
   assert.doesNotMatch(app, /shortMonthYear/, 'shortMonthYear is gone from app.js entirely');
 });
 

@@ -1,0 +1,640 @@
+// receipt-image-history.js — Receipt screenshot history.
+//
+// When a payment is recorded (Quick Collect Cash or Record Payment),
+// the receipt PNG slip is re-rendered from the stored payment data
+// 15 seconds later and saved as a FROZEN copy: the PNG bytes in
+// IndexedDB, one small metadata row in localStorage. The Transactions
+// "Recent receipts" finder then shows the saved image, searches it by
+// receipt number or customer name, refreshes it from the payment's
+// current data, or deletes it — the payment itself is never touched
+// by any of this.
+//
+// The image is a re-render through the exact path the PNG
+// share/download button uses (buildPaymentReceipt +
+// generateReceiptPNG), never a DOM screenshot: there is no capture
+// library in the repo, and the HTML success card is a different
+// rendering from the PNG slip. A saved copy is evidence of what was
+// issued — correcting a payment never silently re-renders it; the row
+// shows "stale" until the operator refreshes it.
+//
+// Storage split (deliberate): bytes NEVER go in localStorage (the
+// ~5 MB quota would fill after ~20 receipts and then every app save
+// would throw) and NEVER on the payment record (every backup and
+// share would carry the bytes). IndexedDB holds the blobs; the
+// localStorage list is only the search index. IndexedDB is NOT part
+// of the JSON backup, so the finder labels the history "saved on
+// this device".
+//
+// This module is side-effect free at import time: every global
+// (IndexedDB, localStorage, timers, clock, toast, translator) arrives
+// through the factory's deps, so unit tests inject fakes and the app
+// passes the real ones. No DOM access here except the optional
+// downscaler, which is itself injectable.
+
+export const RECEIPT_IMAGE_DB_NAME = 'shahdara-receipt-images-v1';
+export const RECEIPT_IMAGE_STORE_NAME = 'images';
+export const RECEIPT_IMAGE_META_KEY = 'shahdara_receipt_images_v1';
+export const RECEIPT_IMAGE_PENDING_KEY = 'shahdara_receipt_image_pending_v1';
+
+/** The 15-second window between recording a payment and saving its receipt image. */
+export const RECEIPT_IMAGE_SAVE_DELAY_MS = 15000;
+
+/**
+ * How long a saved image survives its payment being deleted: the
+ * delete toasts offer Undo for 5 seconds, so the purge waits 10 s —
+ * an undone delete brings the payment back and the image with it.
+ */
+export const RECEIPT_IMAGE_PURGE_DELAY_MS = 10000;
+
+/** Oldest-first eviction once this many images are saved. */
+export const RECEIPT_IMAGE_MAX_SAVED = 200;
+
+/** Failed render/store attempts before a pending save is dropped. */
+export const RECEIPT_IMAGE_MAX_FAILURES = 3;
+
+/**
+ * A stored PNG bigger than this is downscaled before it is stored.
+ * Measured 2026-12-01 in headless Chromium from a real render
+ * (buildPaymentReceipt + generateReceiptPNG, 1600 px wide slip):
+ * plain receipt 417,372 bytes, kist receipt 445,519 bytes, receipt
+ * with the Last-3-Payments block 504,528 bytes. A 500 KB cap would
+ * downscale nearly every real receipt, so the cap sits above the
+ * measured range and only true outliers shrink.
+ */
+export const RECEIPT_IMAGE_MAX_BYTES = 750 * 1024;
+
+/** Downscale steps tried in order when a render exceeds the cap. */
+export const RECEIPT_IMAGE_DOWNSCALE_FACTORS = Object.freeze([0.75, 0.5]);
+
+/** How often the durable pending queue is swept (boot + interval). */
+export const RECEIPT_IMAGE_SWEEP_INTERVAL_MS = 30000;
+
+/** Longest operator note kept on a saved-image row. */
+export const RECEIPT_IMAGE_NOTE_MAX_LENGTH = 120;
+
+// ---------------------------------------------------------------------------
+// IndexedDB store (modelled on backup-store.js: same promise helpers,
+// same open-guard wording style, its own database + object store).
+// ---------------------------------------------------------------------------
+
+function idbRequestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Receipt image storage request failed.'));
+  });
+}
+
+function idbTransactionResult(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error('Receipt image storage transaction failed.'));
+    transaction.onabort = () => reject(transaction.error ?? new Error('Receipt image storage transaction was interrupted.'));
+  });
+}
+
+export function createReceiptImageStore({ indexedDB = globalThis.indexedDB } = {}) {
+  let databasePromise;
+  function openDatabase() {
+    if (!indexedDB?.open) {
+      return Promise.reject(new Error('Receipt image storage is unavailable in this browser.'));
+    }
+    if (!databasePromise) {
+      databasePromise = new Promise((resolve, reject) => {
+        let request;
+        try {
+          request = indexedDB.open(RECEIPT_IMAGE_DB_NAME, 1);
+        } catch {
+          reject(new Error('Could not open receipt image storage.'));
+          return;
+        }
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(RECEIPT_IMAGE_STORE_NAME)) {
+            database.createObjectStore(RECEIPT_IMAGE_STORE_NAME, { keyPath: 'paymentId' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error('Could not open receipt image storage.'));
+        request.onblocked = () => reject(new Error('Receipt image storage is busy in another app window.'));
+      }).catch((error) => {
+        databasePromise = undefined;
+        throw error;
+      });
+    }
+    return databasePromise;
+  }
+
+  return Object.freeze({
+    async put(paymentId, blob) {
+      const database = await openDatabase();
+      const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readwrite');
+      const done = idbTransactionResult(transaction);
+      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).put({ paymentId, blob });
+      await done;
+    },
+    async get(paymentId) {
+      const database = await openDatabase();
+      const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readonly');
+      const done = idbTransactionResult(transaction);
+      const request = transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).get(paymentId);
+      const [record] = await Promise.all([idbRequestResult(request), done]);
+      return record?.blob ?? null;
+    },
+    async remove(paymentId) {
+      const database = await openDatabase();
+      const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readwrite');
+      const done = idbTransactionResult(transaction);
+      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).delete(paymentId);
+      await done;
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// localStorage lists: metadata (the search index) + pending queue.
+// Both are tiny JSON arrays, read/written with the same try/catch
+// discipline as the other shahdara_*_v1 list stores. A damaged list
+// reads as empty — the images are orphaned, never the payments.
+// ---------------------------------------------------------------------------
+
+function readList(storage, key) {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeList(storage, key, rows) {
+  if (!storage) return false;
+  try {
+    storage.setItem(key, JSON.stringify(rows));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeNote(note) {
+  return String(note ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, RECEIPT_IMAGE_NOTE_MAX_LENGTH);
+}
+
+/** One metadata row, validated: anything without a payment id is dropped. */
+export function sanitizeReceiptImageMetaRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  if (typeof row.paymentId !== 'string' || !row.paymentId) return null;
+  const receiptSequence = Number.isSafeInteger(row.receiptSequence) && row.receiptSequence > 0 ? row.receiptSequence : null;
+  return {
+    paymentId: row.paymentId,
+    receiptSequence,
+    receiptNumber: typeof row.receiptNumber === 'string' ? row.receiptNumber.slice(0, 64) : '',
+    customerId: typeof row.customerId === 'string' ? row.customerId : '',
+    customerNumber: row.customerNumber ?? null,
+    customerName: typeof row.customerName === 'string' ? row.customerName : '',
+    amount: Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0,
+    date: typeof row.date === 'string' ? row.date : '',
+    month: typeof row.month === 'string' ? row.month : '',
+    method: typeof row.method === 'string' ? row.method : '',
+    source: row.source === 'record' ? 'record' : 'qc',
+    savedAt: typeof row.savedAt === 'string' ? row.savedAt : '',
+    blobKey: typeof row.blobKey === 'string' ? row.blobKey : row.paymentId,
+    note: sanitizeNote(row.note),
+    // null stays null: Number(null) is 0, which is finite, so a
+    // cleared purge mark must be tested before the number coercion.
+    purgeAfter: row.purgeAfter === null || row.purgeAfter === undefined ? null : (Number.isFinite(Number(row.purgeAfter)) ? Number(row.purgeAfter) : null),
+  };
+}
+
+export function loadReceiptImageMeta(storage) {
+  return readList(storage, RECEIPT_IMAGE_META_KEY).map(sanitizeReceiptImageMetaRow).filter(Boolean);
+}
+
+export function saveReceiptImageMeta(storage, rows) {
+  return writeList(storage, RECEIPT_IMAGE_META_KEY, (Array.isArray(rows) ? rows : []).map(sanitizeReceiptImageMetaRow).filter(Boolean));
+}
+
+/** One pending row: a payment id + the time its image is due. */
+export function sanitizeReceiptImagePendingRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  if (typeof row.paymentId !== 'string' || !row.paymentId) return null;
+  return {
+    paymentId: row.paymentId,
+    customerId: typeof row.customerId === 'string' ? row.customerId : '',
+    month: typeof row.month === 'string' ? row.month : '',
+    source: row.source === 'record' ? 'record' : 'qc',
+    dueAt: Number.isFinite(Number(row.dueAt)) ? Number(row.dueAt) : 0,
+    failures: Number.isSafeInteger(row.failures) && row.failures > 0 ? row.failures : 0,
+  };
+}
+
+export function loadReceiptImagePending(storage) {
+  return readList(storage, RECEIPT_IMAGE_PENDING_KEY).map(sanitizeReceiptImagePendingRow).filter(Boolean);
+}
+
+export function saveReceiptImagePending(storage, rows) {
+  return writeList(storage, RECEIPT_IMAGE_PENDING_KEY, (Array.isArray(rows) ? rows : []).map(sanitizeReceiptImagePendingRow).filter(Boolean));
+}
+
+// ---------------------------------------------------------------------------
+// Payment lookup + staleness. The fingerprint is amount + date +
+// method at save time; a corrected payment no longer matches it, so
+// its row shows "stale" until the operator refreshes the image.
+// ---------------------------------------------------------------------------
+
+export function findReceiptImagePayment(state, { customerId, month, paymentId } = {}) {
+  const customer = (state?.customers ?? []).find((entry) => entry?.id === customerId) ?? null;
+  const bill = customer?.bills?.find((entry) => entry?.month === month) ?? null;
+  const payment = bill?.payments?.find((entry) => entry?.id === paymentId) ?? null;
+  if (!customer || !bill || !payment) return null;
+  return { customer, bill, payment };
+}
+
+/** Integer-cents amount + date + method: what "the same payment" means for a frozen image. */
+export function receiptImageFingerprint(payment) {
+  return {
+    amountCents: Math.round(Number(payment?.amount ?? 0) * 100),
+    date: String(payment?.date ?? ''),
+    method: String(payment?.method ?? ''),
+  };
+}
+
+export function receiptImageIsStale(metaRow, payment) {
+  if (!metaRow || !payment) return false;
+  const saved = receiptImageFingerprint({ amount: metaRow.amount, date: metaRow.date, method: metaRow.method });
+  const live = receiptImageFingerprint(payment);
+  return saved.amountCents !== live.amountCents || saved.date !== live.date || saved.method !== live.method;
+}
+
+/**
+ * A metadata row as a listTransactions-shaped entry, so the saved
+ * images search reuses findReceipts semantics exactly: digits match
+ * receiptSequence first, customer-name substring, 2-char activation,
+ * blank = newest first. The row's own frozen values are what the
+ * finder shows; the live payment is only consulted for VOID/stale.
+ */
+export function receiptImageEntryForRow(row) {
+  if (!row) return null;
+  return {
+    id: row.paymentId,
+    paymentId: row.paymentId,
+    voided: false,
+    isAdvance: false,
+    customerId: row.customerId,
+    customerNumber: row.customerNumber,
+    customerName: row.customerName,
+    customerPhone: '',
+    month: row.month,
+    date: row.date,
+    recordedAt: row.savedAt,
+    amount: row.amount,
+    method: row.method,
+    paidBy: '',
+    receiptNumber: row.receiptNumber,
+    receiptSequence: row.receiptSequence,
+    archived: false,
+  };
+}
+
+export function receiptImageEntries(rows) {
+  return (Array.isArray(rows) ? rows : []).map(receiptImageEntryForRow).filter(Boolean);
+}
+
+// ---------------------------------------------------------------------------
+// Downscaler (default): redraw the PNG smaller until it fits the cap.
+// Injectable — unit tests pass a stub; the app passes the real
+// document/createImageBitmap. Without a canvas, the blob is kept
+// as-is (never lose the image for want of a downscaler).
+// ---------------------------------------------------------------------------
+
+export async function defaultDownscalePngBlob(blob, { createImageBitmap: bitmapOf, document: doc } = {}) {
+  const makeBitmap = bitmapOf ?? globalThis.createImageBitmap;
+  const documentRef = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!blob || typeof blob.size !== 'number' || blob.size <= RECEIPT_IMAGE_MAX_BYTES) return { blob, downscaled: false };
+  if (typeof makeBitmap !== 'function' || !documentRef?.createElement) return { blob, downscaled: false };
+  try {
+    const bitmap = await makeBitmap(blob);
+    let current = blob;
+    for (const factor of RECEIPT_IMAGE_DOWNSCALE_FACTORS) {
+      const canvas = documentRef.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * factor));
+      canvas.height = Math.max(1, Math.round(bitmap.height * factor));
+      const ctx = canvas.getContext?.('2d');
+      if (!ctx) break;
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const shrunk = await new Promise((resolve) => {
+        try { canvas.toBlob((next) => resolve(next || null), 'image/png'); } catch { resolve(null); }
+      });
+      if (!shrunk) break;
+      current = shrunk;
+      if (current.size <= RECEIPT_IMAGE_MAX_BYTES) break;
+    }
+    if (typeof bitmap.close === 'function') bitmap.close();
+    return { blob: current, downscaled: current !== blob };
+  } catch {
+    return { blob, downscaled: false };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// History factory: scheduling, the durable pending queue, the sweep,
+// and the per-image actions. The caller owns getState (the live
+// ledger) and renderReceiptPng (the downloadPngReceipt render path
+// without the share step); everything else is storage + timers.
+// ---------------------------------------------------------------------------
+
+export function createReceiptImageHistory({
+  getState,
+  renderReceiptPng,
+  store = createReceiptImageStore(),
+  storage = globalThis.localStorage,
+  timers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval },
+  clock = () => Date.now(),
+  toast = () => {},
+  translate = (key) => key,
+  onChanged = () => {},
+  downscalePngBlob = defaultDownscalePngBlob,
+} = {}) {
+  const timersByPayment = new Map();
+  let intervalId = null;
+  let booted = false;
+
+  function loadMeta() { return loadReceiptImageMeta(storage); }
+  function loadPending() { return loadReceiptImagePending(storage); }
+
+  function armTimer(paymentId, delayMs) {
+    disarmTimer(paymentId);
+    if (typeof timers.setTimeout !== 'function') return;
+    // Async callback (not fire-and-forget): callers that advance a
+    // fake clock await the timer, so the sweep must settle before
+    // the advance returns — otherwise a test (or a fast reload)
+    // observes the save before it happened.
+    const id = timers.setTimeout(async () => {
+      timersByPayment.delete(paymentId);
+      try { await sweep(); } catch { /* a failed sweep retries on the next one */ }
+    }, delayMs);
+    timersByPayment.set(paymentId, id);
+  }
+
+  function disarmTimer(paymentId) {
+    const id = timersByPayment.get(paymentId);
+    if (id !== undefined && typeof timers.clearTimeout === 'function') timers.clearTimeout(id);
+    timersByPayment.delete(paymentId);
+  }
+
+  function upsertMetaRow(meta, row) {
+    const index = meta.findIndex((entry) => entry.paymentId === row.paymentId);
+    if (index >= 0) {
+      // A re-render carries no note of its own — the operator's note
+      // survives a refresh (and a re-save) instead of being wiped.
+      const kept = meta[index];
+      meta[index] = { ...kept, ...row, note: row.note ? row.note : (kept.note ?? '') };
+    } else meta.push(row);
+    return meta;
+  }
+
+  async function renderAndStore(state, entry) {
+    if (typeof renderReceiptPng !== 'function') throw new Error('Receipt image rendering is not available.');
+    const rendered = await renderReceiptPng(state, entry);
+    let blob = rendered?.blob ?? null;
+    if (!blob) throw new Error('Receipt image rendering produced no image.');
+    if (typeof blob.size === 'number' && blob.size > RECEIPT_IMAGE_MAX_BYTES) {
+      blob = (await downscalePngBlob(blob)).blob;
+    }
+    await store.put(entry.paymentId, blob);
+    return blob;
+  }
+
+  function metaRowFor(state, entry, blob) {
+    const found = findReceiptImagePayment(state, entry);
+    const payment = found?.payment ?? null;
+    const customer = found?.customer ?? null;
+    return sanitizeReceiptImageMetaRow({
+      paymentId: entry.paymentId,
+      receiptSequence: payment?.receiptSequence ?? null,
+      receiptNumber: payment?.receiptNumber ?? payment?.permanentReceiptNumber ?? '',
+      customerId: entry.customerId,
+      customerNumber: customer?.customerNumber ?? null,
+      customerName: customer?.name ?? '',
+      amount: payment?.amount ?? 0,
+      date: payment?.date ?? '',
+      month: entry.month,
+      method: payment?.method ?? '',
+      source: entry.source === 'record' ? 'record' : 'qc',
+      savedAt: new Date(clock()).toISOString(),
+      blobKey: entry.paymentId,
+      note: '',
+      purgeAfter: null,
+    });
+  }
+
+  async function sweep(now = clock()) {
+    const state = typeof getState === 'function' ? getState() : null;
+    let meta = loadMeta();
+    let pending = loadPending();
+    let metaChanged = false;
+    let pendingChanged = false;
+    let savedCount = 0;
+    let evictedCount = 0;
+
+    // 1. Due pending saves. A payment undone, voided or deleted inside
+    // the 15 s window gets no image — the entry is dropped, never
+    // rendered. A render/store failure stays pending for the next
+    // sweep; after MAX_FAILURES it is dropped with one toast.
+    for (const entry of [...pending]) {
+      if (entry.dueAt > now) continue;
+      const found = findReceiptImagePayment(state, entry);
+      const payment = found?.payment ?? null;
+      if (!payment || payment.voided === true) {
+        pending = pending.filter((row) => row !== entry);
+        pendingChanged = true;
+        continue;
+      }
+      try {
+        await renderAndStore(state, entry);
+        meta = upsertMetaRow(meta, metaRowFor(state, entry));
+        metaChanged = true;
+        pending = pending.filter((row) => row !== entry);
+        pendingChanged = true;
+        savedCount += 1;
+      } catch {
+        entry.failures = (entry.failures || 0) + 1;
+        pendingChanged = true;
+        if (entry.failures >= RECEIPT_IMAGE_MAX_FAILURES) {
+          pending = pending.filter((row) => row !== entry);
+          toast(translate('receipt_img_failed_toast'), { type: 'error' });
+        }
+      }
+    }
+
+    // 2. Reconcile saved rows with the live ledger. A missing payment
+    // is purged only after the undo window (PURGE_DELAY): a delete
+    // undone inside 5 s brings the payment back and the image with
+    // it. A payment that returns clears the purge mark.
+    for (const row of [...meta]) {
+      const found = findReceiptImagePayment(state, row);
+      if (!found) {
+        if (!row.purgeAfter) {
+          row.purgeAfter = now + RECEIPT_IMAGE_PURGE_DELAY_MS;
+          metaChanged = true;
+        } else if (now >= row.purgeAfter) {
+          try { await store.remove(row.paymentId); } catch { /* blob already gone */ }
+          meta = meta.filter((entry) => entry !== row);
+          metaChanged = true;
+        }
+      } else if (row.purgeAfter) {
+        row.purgeAfter = null;
+        metaChanged = true;
+      }
+    }
+
+    // 3. Cap: oldest first (by savedAt, then payment id for ties).
+    if (meta.length > RECEIPT_IMAGE_MAX_SAVED) {
+      const sorted = [...meta].sort((a, b) => String(a.savedAt ?? '').localeCompare(String(b.savedAt ?? '')) || String(a.paymentId).localeCompare(String(b.paymentId)));
+      const surplus = sorted.slice(0, meta.length - RECEIPT_IMAGE_MAX_SAVED);
+      for (const row of surplus) {
+        try { await store.remove(row.paymentId); } catch { /* blob already gone */ }
+        meta = meta.filter((entry) => entry !== row);
+        evictedCount += 1;
+      }
+      metaChanged = true;
+    }
+
+    if (metaChanged) saveReceiptImageMeta(storage, meta);
+    if (pendingChanged) saveReceiptImagePending(storage, pending);
+    if (savedCount > 0) {
+      toast(translate('receipt_img_saved_toast'), { type: 'success' });
+      onChanged();
+    }
+    if (evictedCount > 0) {
+      toast(translate('receipt_img_evicted_toast'), { type: 'info' });
+      onChanged();
+    }
+    return { saved: savedCount, evicted: evictedCount, pending: pending.length, stored: meta.length };
+  }
+
+  function schedule(ref) {
+    if (!ref || typeof ref.paymentId !== 'string' || !ref.paymentId) return false;
+    if (typeof ref.customerId !== 'string' || !ref.customerId) return false;
+    if (typeof ref.month !== 'string' || !ref.month) return false;
+    const pending = loadPending();
+    const existing = pending.find((row) => row.paymentId === ref.paymentId);
+    if (!existing) {
+      pending.push(sanitizeReceiptImagePendingRow({
+        paymentId: ref.paymentId,
+        customerId: ref.customerId,
+        month: ref.month,
+        source: ref.source === 'record' ? 'record' : 'qc',
+        dueAt: clock() + RECEIPT_IMAGE_SAVE_DELAY_MS,
+        failures: 0,
+      }));
+      saveReceiptImagePending(storage, pending);
+    }
+    armTimer(ref.paymentId, RECEIPT_IMAGE_SAVE_DELAY_MS);
+    return true;
+  }
+
+  function cancelPending(paymentId) {
+    if (typeof paymentId !== 'string' || !paymentId) return false;
+    disarmTimer(paymentId);
+    const pending = loadPending();
+    if (!pending.some((row) => row.paymentId === paymentId)) return false;
+    saveReceiptImagePending(storage, pending.filter((row) => row.paymentId !== paymentId));
+    return true;
+  }
+
+  /** A payment was deleted / voided / reversed: drop its pending save and mark its saved image for purge after the undo window. */
+  function onPaymentRemoved(paymentId) {
+    if (typeof paymentId !== 'string' || !paymentId) return false;
+    cancelPending(paymentId);
+    const meta = loadMeta();
+    const row = meta.find((entry) => entry.paymentId === paymentId);
+    if (!row) return false;
+    if (!row.purgeAfter) {
+      row.purgeAfter = clock() + RECEIPT_IMAGE_PURGE_DELAY_MS;
+      saveReceiptImageMeta(storage, meta);
+    }
+    return true;
+  }
+
+  /** Operator delete: the saved IMAGE + metadata row only — the payment stays in the ledger untouched. */
+  async function deleteImage(paymentId) {
+    if (typeof paymentId !== 'string' || !paymentId) return false;
+    cancelPending(paymentId);
+    const meta = loadMeta();
+    if (!meta.some((row) => row.paymentId === paymentId)) return false;
+    saveReceiptImageMeta(storage, meta.filter((row) => row.paymentId !== paymentId));
+    try { await store.remove(paymentId); } catch { /* blob already gone */ }
+    onChanged();
+    return true;
+  }
+
+  /** "Refresh image": re-render from the payment's CURRENT data and overwrite the frozen copy. */
+  async function refreshImage(ref) {
+    if (!ref || typeof ref.paymentId !== 'string' || !ref.paymentId) return false;
+    const state = typeof getState === 'function' ? getState() : null;
+    const found = findReceiptImagePayment(state, ref);
+    if (!found?.payment) return false;
+    await renderAndStore(state, ref);
+    const meta = loadMeta();
+    upsertMetaRow(meta, metaRowFor(state, ref));
+    saveReceiptImageMeta(storage, meta);
+    onChanged();
+    return true;
+  }
+
+  function updateNote(paymentId, note) {
+    if (typeof paymentId !== 'string' || !paymentId) return false;
+    const meta = loadMeta();
+    const row = meta.find((entry) => entry.paymentId === paymentId);
+    if (!row) return false;
+    row.note = sanitizeNote(note);
+    saveReceiptImageMeta(storage, meta);
+    return true;
+  }
+
+  async function getImageBlob(paymentId) {
+    if (typeof paymentId !== 'string' || !paymentId) return null;
+    try {
+      return await store.get(paymentId);
+    } catch {
+      return null;
+    }
+  }
+
+  function boot() {
+    if (booted) return;
+    booted = true;
+    sweep().catch(() => { /* a failed boot sweep retries on the next one */ });
+    if (typeof timers.setInterval === 'function') {
+      intervalId = timers.setInterval(() => {
+        sweep().catch(() => { /* a failed sweep retries on the next one */ });
+      }, RECEIPT_IMAGE_SWEEP_INTERVAL_MS);
+    }
+  }
+
+  function dispose() {
+    if (intervalId !== null && typeof timers.clearInterval === 'function') timers.clearInterval(intervalId);
+    intervalId = null;
+    booted = false;
+    for (const paymentId of [...timersByPayment.keys()]) disarmTimer(paymentId);
+  }
+
+  return Object.freeze({
+    schedule,
+    cancelPending,
+    onPaymentRemoved,
+    deleteImage,
+    refreshImage,
+    updateNote,
+    getImageBlob,
+    sweep,
+    boot,
+    dispose,
+    loadMeta,
+    loadPending,
+  });
+}

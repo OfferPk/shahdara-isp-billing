@@ -351,7 +351,21 @@ export function createReceiptImageHistory({
   renderReceiptPng,
   store = createReceiptImageStore(),
   storage = globalThis.localStorage,
-  timers = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval },
+  // Browser timers are methods of window: an unbound reference called
+  // as a method of a plain object throws "TypeError: Illegal
+  // invocation" in a real browser (2026-12-01: the default was
+  // { setInterval: globalThis.setInterval, ... } and boot()'s
+  // timers.setInterval(...) threw at app.js module level, which
+  // blanked every sub-page — Home rendered, the rest stayed hidden).
+  // These wrappers call each timer as a method of globalThis, so the
+  // receiver is always right; fake timers in tests are plain
+  // functions and never cared about a receiver.
+  timers = {
+    setTimeout: (...args) => globalThis.setTimeout(...args),
+    clearTimeout: (...args) => globalThis.clearTimeout(...args),
+    setInterval: (...args) => globalThis.setInterval(...args),
+    clearInterval: (...args) => globalThis.clearInterval(...args),
+  },
   clock = () => Date.now(),
   toast = () => {},
   translate = (key) => key,
@@ -610,9 +624,17 @@ export function createReceiptImageHistory({
     booted = true;
     sweep().catch(() => { /* a failed boot sweep retries on the next one */ });
     if (typeof timers.setInterval === 'function') {
-      intervalId = timers.setInterval(() => {
-        sweep().catch(() => { /* a failed sweep retries on the next one */ });
-      }, RECEIPT_IMAGE_SWEEP_INTERVAL_MS);
+      try {
+        intervalId = timers.setInterval(() => {
+          sweep().catch(() => { /* a failed sweep retries on the next one */ });
+        }, RECEIPT_IMAGE_SWEEP_INTERVAL_MS);
+      } catch {
+        // A timer that cannot arm must never kill the app: boot() runs
+        // at app.js module level, so this throw used to blank every
+        // sub-page (2026-12-01). The boot sweep above already ran; the
+        // interval just will not re-sweep.
+        intervalId = null;
+      }
     }
   }
 

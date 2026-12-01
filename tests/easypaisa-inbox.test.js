@@ -8,6 +8,7 @@ import {
   saveInboxItems,
   calculateInboxTotals,
   matchCustomerByPhone,
+  matchCustomerByName,
   findCandidateBillMonth,
   mergeInboxItems,
   filterInboxItems,
@@ -138,6 +139,42 @@ test('issue #305 (Inbox): matchCustomerByPhone matches customers across phone fo
   // Unmatched & archived
   assert.equal(matchCustomerByPhone('03009999999', customers).match, null);
   assert.equal(matchCustomerByPhone('03001122334', customers).match, null); // archived
+});
+
+// Photo se Hisaab advanced: app receipts mask the sender account, so
+// the sender phone is structurally absent — the sender NAME is the
+// only identifier. Same { match, matches, ambiguous } shape as the
+// phone matcher; a shared / ambiguous name never auto-picks.
+test('Photo se Hisaab advanced: matchCustomerByName matches on the sender name', () => {
+  const customers = [
+    { id: 'c1', customerNumber: '101', name: 'Test Customer', phone: '03012345678', archived: false },
+    { id: 'c2', customerNumber: '102', name: 'Second Customer', phone: '03012345670', archived: false },
+    { id: 'c3', customerNumber: '103', name: 'Archived Customer', phone: '03012345671', archived: true }
+  ];
+
+  // Exact normalised match.
+  assert.equal(matchCustomerByName('Test Customer', customers).match?.id, 'c1');
+  // Case, honorifics and punctuation do not matter.
+  assert.equal(matchCustomerByName('mr. test customer', customers).match?.id, 'c1');
+  assert.equal(matchCustomerByName('TEST CUSTOMER', customers).match?.id, 'c1');
+  // All-token match: every token of the receipt name appears in the
+  // customer name, in any order.
+  assert.equal(matchCustomerByName('Customer Test', customers).match?.id, 'c1');
+  // A token that only one customer carries still singles them out.
+  assert.equal(matchCustomerByName('Second', customers).match?.id, 'c2');
+
+  // Ambiguous: a name shared by two customers never auto-picks.
+  const shared = [...customers, { id: 'c4', customerNumber: '104', name: 'Test Customer', phone: '03012345672', archived: false }];
+  const amb = matchCustomerByName('Test Customer', shared);
+  assert.equal(amb.match, null);
+  assert.equal(amb.ambiguous, true);
+  assert.equal(amb.matches.length, 2);
+
+  // Archived customers are skipped; empty / unknown names match nothing.
+  assert.equal(matchCustomerByName('Archived Customer', customers).match, null);
+  assert.equal(matchCustomerByName('', customers).match, null);
+  assert.equal(matchCustomerByName(null, customers).match, null);
+  assert.equal(matchCustomerByName('Nobody Here', customers).match, null);
 });
 
 test('issue #305 (Inbox): findCandidateBillMonth selects earliest unpaid bill month', () => {

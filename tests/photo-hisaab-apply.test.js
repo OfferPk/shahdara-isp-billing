@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {
   applyScannedNayatelBill,
   applyScannedShopBill,
+  applyScannedShopStock,
   applyScannedPayment,
   resolveOperatorNumbers,
   checkPaymentReceiver
@@ -173,6 +174,35 @@ test('applyScannedShopBill reuses an existing stock item and skips non-stock lin
   assert.equal(second.stock[0].createdItem, false, 'the router item is found, not duplicated');
   assert.equal(second.state.inventoryItems.length, 1);
   assert.equal(second.state.inventoryMovements.length, 2);
+});
+
+// Photo se Hisaab advanced: in Expenses mode the scanner still writes
+// the stock on Confirm, while the expense itself is only prefilled
+// into the native form — so the stock-only apply writes NO expense.
+test('applyScannedShopStock writes ONLY the stock movements — no expense row', () => {
+  const extraction = {
+    type: 'shop',
+    shopName: 'Test Traders',
+    date: '2026-12-01',
+    lines: [
+      { name: 'Fiber Router 3101 XPON', qty: 2, unitPrice: 3000, lineTotal: 6000, confidence: 'high' },
+      { name: 'SC/APC Patch Cord 3m', qty: 10, unitPrice: 150, lineTotal: 1500, confidence: 'high' },
+      { name: '1x8 PLC Splitter', qty: 1, unitPrice: 2500, lineTotal: 2500, confidence: 'high' },
+      { name: '12V Charger', qty: 1, unitPrice: 500, lineTotal: 500, confidence: 'high' }
+    ],
+    total: 10500,
+    sumOfLines: 10500,
+    totalMismatch: false,
+    category: 'Routers'
+  };
+  const result = applyScannedShopStock({ state: testState(), extraction, referenceDate: REF });
+  assert.equal(result.state.expenses.length, 0, 'the expense itself is only prefilled — the scanner never writes it');
+  assert.equal(result.stock.length, 3, 'router + patch cord + splitter stock; the charger does not');
+  assert.deepEqual(result.stock.map(s => s.item.category), ['Router', 'Fiber cable', 'Other']);
+  assert.equal(result.state.inventoryItems.length, 3);
+  assert.equal(result.state.inventoryMovements.length, 3);
+  assert.ok(result.state.inventoryMovements.every(m => m.type === 'receive'));
+  assert.ok(result.state.inventoryMovements.every(m => m.quantity >= 1));
 });
 
 // ---------------------------------------------------------------------------

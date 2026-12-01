@@ -359,6 +359,72 @@ export function matchCustomerByPhone(phone, customers = []) {
 }
 
 /**
+ * Matches customers by name (sender name on a payment receipt).
+ *
+ * Photo se Hisaab advanced (2026-12-01): app receipts print the
+ * sender's account MASKED, so the sender phone is structurally
+ * absent and matchCustomerByPhone can never match — the sender NAME
+ * is the only identifier. Same { match, matches, ambiguous } shape
+ * as the phone matcher: exact normalised match first, then an
+ * all-token match (every token of the receipt name appears in the
+ * customer name, in any order — "Rub Khan" matches "Muhammad Abdul
+ * Rub Khan"). A shared / ambiguous name never auto-picks; the
+ * review screen's customer picker is the decider. Archived
+ * customers are skipped, exactly like the phone matcher.
+ *
+ * @param {string} name
+ * @param {Object[]} customers
+ * @returns {{ match: Object|null, matches: Object[], ambiguous: boolean }}
+ */
+const NAME_HONORIFICS = new Set([
+  'mr', 'mrs', 'miss', 'ms', 'dr', 'ch', 'chaudhry', 'chaudhary',
+  'raja', 'malik', 'haji', 'mian', 'syed', 'shah', 'bibi', 'begum'
+]);
+
+export function normalizeCustomerName(name) {
+  if (!name || typeof name !== 'string') return '';
+  const tokens = String(name)
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[.,;:'"()\[\]{}]/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter(token => !NAME_HONORIFICS.has(token));
+  return tokens.join(' ');
+}
+
+export function matchCustomerByName(name, customers = []) {
+  const none = { match: null, matches: [], ambiguous: false };
+  const normName = normalizeCustomerName(name);
+  if (!normName || !Array.isArray(customers)) return none;
+  const wanted = normName.split(' ');
+
+  const active = [];
+  for (const c of customers) {
+    if (!c || c.archived) continue;
+    const normCustomer = normalizeCustomerName(c.name || '');
+    if (normCustomer) active.push({ customer: c, norm: normCustomer });
+  }
+
+  const exact = active.filter(row => row.norm === normName).map(row => row.customer);
+  if (exact.length) {
+    return { match: exact.length === 1 ? exact[0] : null, matches: exact, ambiguous: exact.length > 1 };
+  }
+  const tokenMatches = active
+    .filter(row => {
+      const have = new Set(row.norm.split(' '));
+      return wanted.every(token => have.has(token));
+    })
+    .map(row => row.customer);
+  return {
+    match: tokenMatches.length === 1 ? tokenMatches[0] : null,
+    matches: tokenMatches,
+    ambiguous: tokenMatches.length > 1
+  };
+}
+
+/**
  * Finds best candidate bill month for recording payment (earliest month with
  * a real balance per the allocation engine, or current month).
  *

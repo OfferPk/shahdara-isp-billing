@@ -18267,7 +18267,11 @@ window.quickCollectModalController = setupQuickCollectModal({
     renderDetail();
   },
   // #297 "Add phone": open this customer's profile in edit mode with the phone field focused.
-  onEditCustomer: (customerId, { focus } = {}) => editCustomerProfile(customerId, { focus })
+  onEditCustomer: (customerId, { focus } = {}) => editCustomerProfile(customerId, { focus }),
+  // Photo se Hisaab advanced: the form step's scan button opens the
+  // payment-receipt scanner; its onPrefill fills the form through
+  // prefillFromScan and the QC Save is the only write.
+  onScanReceipt: () => getPhotoHisaabQcController().open()
 });
 // Setup SISP-5 1-Thumb Field Collection Mode (header toggle + full-screen overlay).
 window.fieldModeController = setupFieldMode({
@@ -46069,41 +46073,119 @@ if (!hisaabOpenPnlBound) {
   hisaabOpenPnlBound = true;
   $('#hisaabOpenPnlBtn')?.addEventListener('click',()=>{pnlModalController?.open();});
 }
-// Photo se Hisaab (D2): ONE entry point in the Hisaab section. The
-// scanner dialog is built lazily on first open (setupPhotoHisaabScanner
-// only touches the DOM when open() runs), so the controller is created
-// at module level and the button is bound once here next to the other
-// Hisaab buttons. The scanner module is statically imported — a
-// dynamic import would put the five photo-hisaab modules in their own
-// lazy chunk AND keep the shared-chunk hoist, one file over the
-// 25-file budget; statically they fold into app.js and dist stays at
-// 25 (23 base + the tesseract engine chunk + the shared inbox chunk).
-// onApply runs the existing write paths' post-save work: persist,
-// re-render, toast, then navigate to the written record.
-let photoHisaabController = null;
-function getPhotoHisaabController() {
-  if (!photoHisaabController) {
-    photoHisaabController = setupPhotoHisaabScanner(() => state, {
+// Photo se Hisaab advanced (2026-12-01): TWO entry points, no Home
+// Hisaab button. Quick Collect (payment receipts) and the Expenses
+// header (Nayatel / electricity / shop bills). Both scanner dialogs
+// are built lazily on first open (setupPhotoHisaabScanner only
+// touches the DOM when open() runs). The scanner module is statically
+// imported — a dynamic import would put the five photo-hisaab modules
+// in their own lazy chunk AND keep the shared-chunk hoist, one file
+// over the 25-file budget; statically they fold into app.js and dist
+// stays at 25 (23 base + the tesseract engine chunk + the shared
+// inbox chunk). Confirm PREFILLS the host form — the host's own Save
+// / submit is the only write. The one exception is shop stock: the
+// scanner still writes the stock-receive movements on Confirm
+// (scanner-owned), so onApply saves that nextState + re-renders the
+// inventory; the expense itself is only prefilled.
+let photoHisaabQcController = null;
+function getPhotoHisaabQcController() {
+  if (!photoHisaabQcController) {
+    photoHisaabQcController = setupPhotoHisaabScanner(() => state, {
+      mode: 'payment',
       onToast: (msg, opts) => toast(msg, opts),
       getProvidersData: () => loadUpstreamProviders(),
-      onApply: ({ nextState, providersData, toast: toastMessage, navigate, customerId }) => {
+      onPrefill: (prefill) => window.quickCollectModalController?.prefillFromScan?.(prefill)
+    });
+  }
+  return photoHisaabQcController;
+}
+let photoHisaabExpensesController = null;
+function getPhotoHisaabExpensesController() {
+  if (!photoHisaabExpensesController) {
+    photoHisaabExpensesController = setupPhotoHisaabScanner(() => state, {
+      mode: 'expense',
+      onToast: (msg, opts) => toast(msg, opts),
+      getProvidersData: () => loadUpstreamProviders(),
+      onApply: ({ nextState, toast: toastMessage }) => {
+        // Scanner-owned shop stock write only — the expense itself is
+        // never written here; its prefill lands in the native form.
         if (nextState) state = nextState;
-        if (providersData) saveUpstreamProviders(providersData);
         save();
-        renderDashboard();
+        renderInventory();
         if (toastMessage) toast(toastMessage);
-        if (navigate === 'upstream') { switchView('upstream'); renderUpstream(); }
-        else if (navigate === 'expenses') { expenseActiveTab = 'ledger'; switchView('expenses'); renderExpenses(); }
-        else if (navigate === 'customer' && customerId) { selectCustomer(customerId, { pushHistory: false }); }
+      },
+      onPrefill: (prefill) => {
+        if (prefill.kind === 'nayatel') prefillUpstreamBillFormFromScan(prefill);
+        else prefillExpenseFormFromScan(prefill);
       }
     });
   }
-  return photoHisaabController;
+  return photoHisaabExpensesController;
 }
-let photoHisaabBound = false;
-if (!photoHisaabBound) {
-  photoHisaabBound = true;
-  $('#photoHisaabBtn')?.addEventListener('click', () => getPhotoHisaabController().open());
+// Photo se Hisaab advanced: fills the native expense form from a
+// scanned shop / electricity bill — the payroll prefill's shape
+// (resetExpenseForm, expenseId='', set date/amount/category/area/
+// notes, show #expensePayrollPrefillNotice with scan text, ledger
+// tab, scroll, pulse, toast). Native submit is the only write.
+function prefillExpenseFormFromScan(prefill) {
+  resetExpenseForm();
+  $('#expenseDate').value = prefill.date || '';
+  $('#expenseAmount').value = prefill.total ?? prefill.amount ?? '';
+  $('#expenseCategory').value = prefill.category || 'Other expenses';
+  if ($('#expenseArea')) $('#expenseArea').value = '';
+  $('#expenseNotes').value = prefill.notes || '';
+  const notice = $('#expensePayrollPrefillNotice');
+  const prefillText = $('#expensePayrollPrefillText');
+  if (notice) {
+    if (prefillText) {
+      prefillText.textContent = `Scanned from photo${prefill.shopName ? ` — ${prefill.shopName}` : ''}: ${formatPKR(Number(prefill.total ?? prefill.amount ?? 0))}. Click "Record actual expense" below to post into the ledger.`;
+    }
+    notice.hidden = false;
+  }
+  expenseActiveTab = 'ledger'; syncExpenseTabs();
+  const form = $('#expenseForm');
+  if (form) {
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    form.classList.add('prefilled-pulse');
+    setTimeout(() => form.classList.remove('prefilled-pulse'), 1500);
+  }
+  toast('Scanned bill filled into the expense form — check and submit.');
+}
+// Photo se Hisaab advanced: fills the upstream-bill form from a
+// scanned Nayatel bill. The provider is created first when missing
+// (addUpstreamProvider), then the selected provider + a fresh (not
+// edit) bill are set, renderUpstream() rebuilds the form, and only
+// then the five inputs are set. Native submit is the only write.
+function prefillUpstreamBillFormFromScan(prefill) {
+  let providers = loadUpstreamProviders();
+  let provider = (providers?.providers ?? []).find(row => row.name === (prefill.provider || 'Nayatel')) ?? null;
+  if (!provider) {
+    const added = addUpstreamProvider(providers, prefill.provider || 'Nayatel');
+    providers = added.providers;
+    provider = added.provider;
+    saveUpstreamProviders(providers);
+  }
+  upstreamSelectedProviderId = provider.id;
+  upstreamEditBillId = '';
+  expenseActiveTab = 'upstream'; syncExpenseTabs();
+  renderUpstream();
+  $('#upstreamBillDate').value = prefill.date || '';
+  $('#upstreamBillAmount').value = prefill.amount ?? '';
+  $('#upstreamBillMonth').value = prefill.billMonth || '';
+  $('#upstreamBillMethod').value = prefill.method || '';
+  $('#upstreamBillNote').value = prefill.note || '';
+  const form = $('#upstreamBillForm');
+  if (form) {
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    form.classList.add('prefilled-pulse');
+    setTimeout(() => form.classList.remove('prefilled-pulse'), 1500);
+  }
+  toast('Scanned Nayatel bill filled into the upstream form — check and submit.');
+}
+let expenseScanBillBound = false;
+if (!expenseScanBillBound) {
+  expenseScanBillBound = true;
+  $('#expenseScanBillBtn')?.addEventListener('click', () => getPhotoHisaabExpensesController().open());
 }
 $('#showHomeBudgetButton').addEventListener('click',()=>{switchView('homeBudget');renderHomeBudget();});
 $('#showLoansButton').addEventListener('click',()=>{switchView('loans');renderLoans();});

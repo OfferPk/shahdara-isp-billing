@@ -97,7 +97,7 @@ function distinctHex(css) {
 
 // ---------- G1 — Counts ----------
 
-test('G1: index.html carries 1,314 standalone btn-sm tags (and 81 action-btn-sm tags, which are NOT btn-sm)', () => {
+test('G1: index.html carries 1,315 standalone btn-sm tags (and 81 action-btn-sm tags, which are NOT btn-sm)', () => {
   // Spec correction: "837 times" is the number of LINES containing the
   // substring btn-sm (repro B1/S1). The class count is 1,314.
   // Inventory & Materials 2-tab cleanup: the Pending Hardware Recovery
@@ -125,12 +125,15 @@ test('G1: index.html carries 1,314 standalone btn-sm tags (and 81 action-btn-sm 
   // Share/Protect buttons are deleted outright — so the action-btn-sm
   // count moves 85 → 81 and the btn-sm substring count moves 1,399 →
   // 1,395; the standalone btn-sm count (1,314) is unchanged.
-  assert.equal(countClassToken(html, 'btn-sm'), 1314, 'standalone btn-sm class tokens in index.html');
+  // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
+  // button carries btn-sm, so the standalone count moves 1,314 → 1,315
+  // and the substring count moves 1,395 → 1,396.
+  assert.equal(countClassToken(html, 'btn-sm'), 1315, 'standalone btn-sm class tokens in index.html');
   assert.equal(countClassToken(html, 'action-btn-sm'), 81, 'action-btn-sm tags (a different class, own rule)');
-  assert.equal(btnSmButtons.length, 1314, 'btn-sm <button> tags in index.html');
+  assert.equal(btnSmButtons.length, 1315, 'btn-sm <button> tags in index.html');
   // Substring counts are reported alongside so the two numbers never get
-  // confused again: 1,395 substring occurrences on 821 lines.
-  assert.equal((html.match(/btn-sm/g) || []).length, 1395, 'substring btn-sm occurrences in index.html');
+  // confused again: 1,396 substring occurrences on 821 lines.
+  assert.equal((html.match(/btn-sm/g) || []).length, 1396, 'substring btn-sm occurrences in index.html');
 });
 
 test('G1: the token counter itself is token-exact (btn-sm vs action-btn-sm)', () => {
@@ -271,15 +274,17 @@ test('G4: the 938 buttons that carried no inline size now resolve to the class s
   // class (repro B8); the 446 inline-styled buttons are the
   // pixel-identical scope, proven by the D9(a) browser sample.
   //
-  // Post-fix pin: 1,305 btn-sm buttons in index.html carry no style
+  // Post-fix pin: 1,306 btn-sm buttons in index.html carry no style
   // attribute at all — the 863 that never had one, plus the 442 whose
   // exact inline style the fix removed (the margin-top variant and the
-  // 8 mixed tags still carry a style attribute, so 1,314 − 9 = 1,305).
+  // 8 mixed tags still carry a style attribute, so 1,315 − 9 = 1,306).
+  // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
+  // button is the +1 — it carries btn-sm and no style attribute.
   // The 863 itself is a base fact (repro KEY NUMBERS + browser sample);
   // post-fix the stripped buttons are indistinguishable from the
   // originally-unstyled ones, which is exactly the point of the class.
   const unstyledHtml = btnSmButtons.filter((b) => b.style === null);
-  assert.equal(unstyledHtml.length, 1305, '1,305 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped)');
+  assert.equal(unstyledHtml.length, 1306, '1,306 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped + 1 scan button)');
   assert.equal(btnSmButtons.filter((b) => b.style !== null).length, 9, 'only 9 btn-sm buttons still carry a style attribute (1 margin-top + 8 mixed)');
   // The class they resolve to is 11px / 4px 10px (G2) with height 44px
   // via the floor — so these buttons now render at that size.

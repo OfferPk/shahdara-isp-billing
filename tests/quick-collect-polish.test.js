@@ -337,12 +337,13 @@ test('G7 amount: whole numbers print without decimals, decimals keep two', () =>
   assert.ok(wiring.includes('function wholeNumberAmountText(value) {'), 'helper exists');
   assert.ok(wiring.includes('return Number.isInteger(v) ? String(v) : v.toFixed(2);'), 'helper rule');
   // The helper is used at the 3 Step 2 prefill sites, the 4
-  // chip-fill sites, and the concession net-due fill (Quick Collect
-  // polish D5 — a chip tap fills the amount as a whole number too,
-  // so the field reads '1000' whether the amount came from the
-  // prefill, a tap, or a concession).
+  // chip-fill sites, the concession net-due fill, and the scan
+  // prefill (Photo se Hisaab ADVANCED — the scanned amount fills the
+  // form as a whole number too). Quick Collect polish D5 — a chip tap
+  // fills the amount as a whole number too, so the field reads '1000'
+  // whether the amount came from the prefill, a tap, or a concession.
   const uses = wiring.match(/wholeNumberAmountText\(/g) || [];
-  assert.equal(uses.length, 9, `helper + 3 prefill + 4 chip-fill + 1 concession uses, found ${uses.length}`);
+  assert.equal(uses.length, 10, `helper + 3 prefill + 4 chip-fill + 1 concession + 1 scan-prefill uses, found ${uses.length}`);
 });
 
 test('G7 amount: the words line hides for whole numbers and stays for decimals', () => {

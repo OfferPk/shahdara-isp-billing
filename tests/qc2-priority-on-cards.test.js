@@ -113,10 +113,18 @@ function scorerRows(state) {
 // 0–3 (never past the 30-day overdue step); the Long bills sit 3–4
 // months back so the oldest is always 90+ days overdue.
 const now = new Date();
-const pkt = new Date(now.getTime() + 5 * 3600 * 1000);
+// PKT wall-clock month, shifted by n months. Read from the UTC fields
+// of (now + 5h): those ARE the PKT wall-clock fields in any process TZ.
+// (Dec-1 rollover fix 2026-12-01: the old helper built a local-midnight
+// date and read it back via toISOString(), which in PKT returns the
+// PREVIOUS month — 1st 00:00 PKT is 19:00 UTC the day before — so every
+// fixture bill landed in a previous month and tripped the
+// previous-month-arrears High floor. In UTC the old form was correct,
+// which is why CI failed on the payment date instead.)
 const monthOffset = (n) => {
-  const d = new Date(pkt.getFullYear(), pkt.getMonth() + n, 1);
-  return d.toISOString().slice(0, 7);
+  const pktNow = new Date(now.getTime() + 5 * 3600 * 1000);
+  const index = pktNow.getUTCFullYear() * 12 + pktNow.getUTCMonth() + n;
+  return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`;
 };
 const M = monthOffset(0);
 const M1 = monthOffset(-1);
@@ -139,7 +147,11 @@ function pickerState() {
   bill(lo, M4, 1000);
   bill(lo, M3, 1000);
   bill(s, M, 1000);
-  state = addPayment(state, s, M, { date: `${M}-06`, amount: '1000', method: 'Cash' }, now);
+  // (Dec-1 rollover fix 2026-12-01: pay on the 1st of the current month,
+  // never the 6th — the 6th is in the future on days 1–5 and
+  // validatePayment refuses a future payment date. Settled Five only
+  // needs a full payment inside month M; the day is incidental.)
+  state = addPayment(state, s, M, { date: `${M}-01`, amount: '1000', method: 'Cash' }, now);
   state.customers[5].manualBaqaya = [{ id: 'MBQ-101', amount: 1500, date: `${M}-01` }];
   return state;
 }
@@ -373,8 +385,8 @@ test('picker cards carry the high-balance tier labels and the card accent', () =
   for (const c of cards) byName[c.name] = c;
   assert.ok(byName['High One'].html.includes('2+ mos arrears'), '3 open months must label 2+ mos arrears');
   assert.ok(byName['Long Four'].html.includes('2+ mos arrears'), '2 open months must label 2+ mos arrears');
-  assert.ok(byName['Long Four'].html.includes('90+ days overdue'), '97-day oldest due must label 90+ days overdue');
-  assert.ok(!byName['Medium Two'].html.includes('2+ mos arrears') && !byName['Medium Two'].html.includes('90+ days overdue'), '1 open month, 5 days overdue must carry no tier label');
+  assert.ok(byName['Long Four'].html.includes('90+ days overdue'), 'oldest due 90+ days must label 90+ days overdue (was 97 days on 2026-11-10; the count grows with the calendar, the threshold is the pin)');
+  assert.ok(!byName['Medium Two'].html.includes('2+ mos arrears') && !byName['Medium Two'].html.includes('90+ days overdue'), '1 open month, overdue days below the tier thresholds, must carry no tier label (was 5 days on 2026-11-10; the count varies with the run date, the thresholds are the pin)');
   assert.ok(!byName['Low Three'].html.includes('2+ mos arrears'), 'Low card must carry no tier label');
   assert.ok(byName['High One'].html.includes('qc2-tier-high'), 'High-balance card must carry the accent class');
   assert.ok(byName['Long Four'].html.includes('qc2-tier-high'), 'Long-overdue card must carry the accent class');

@@ -668,7 +668,7 @@ export function filterInboxItems(items = [], filters = {}, state = null, referen
  * @param {Date} [params.referenceDate]
  * @returns {{ nextState: Object, payment: Object, txn: Object }}
  */
-export function recordInboxPayment({ state, txn, customerId, month, referenceDate = new Date() }) {
+export function recordInboxPayment({ state, txn, customerId, month, referenceDate = new Date(), method = 'Easypaisa', screenshot }) {
   if (!state || !Array.isArray(state.customers)) {
     throw new Error('Invalid app state');
   }
@@ -699,12 +699,18 @@ export function recordInboxPayment({ state, txn, customerId, month, referenceDat
   const targetDate = txn.date || dateKey(referenceDate);
   const targetMonth = month || findCandidateBillMonth(customer, targetDate, referenceDate);
 
+  // Photo se Hisaab: the method is parameterised (Easypaisa or
+  // JazzCash) instead of forked, and a <=100 KB audit thumbnail rides
+  // the payment's existing proof-screenshot field (validatePayment
+  // keeps data:image/ values, capped at 350,000 chars). Callers that
+  // omit both keep the old behaviour exactly.
   const paymentFields = {
     date: targetDate,
     amount: amount,
-    method: 'Easypaisa',
+    method,
     paidBy: (txn.senderName || customer.name).slice(0, 100),
-    transactionId: txn.txnId
+    transactionId: txn.txnId,
+    ...(typeof screenshot === 'string' && screenshot.startsWith('data:image/') ? { screenshot } : {})
   };
 
   const nextState = addPayment(state, customerId, targetMonth, paymentFields, referenceDate);

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, collectRuntimeFiles, extractReferences, resolveLocal, PERF_BUDGET } from '../build.mjs';
+import { build, collectRuntimeFiles, extractReferences, resolveLocal, resolvesInNodeModules, PERF_BUDGET } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const refs = source => extractReferences(source, '.js');
@@ -76,6 +76,12 @@ test('no runtime file in the real tree produces a phantom reference', async () =
     const source = await readFile(path.join(ROOT, file), 'utf8');
     for (const ref of extractReferences(source, ext)) {
       const local = resolveLocal(ref, file);
+      // Bare npm import (tesseract.js, Photo se Hisaab): esbuild
+      // resolves it from node_modules and bundles it, so it is never
+      // fetched at runtime and is not a phantom — only a bare import
+      // that resolves NOWHERE still fails below, like a missing
+      // relative file.
+      if (local && await resolvesInNodeModules(ROOT, ref)) continue;
       if (local) assert.ok(runtime.has(local), `${file} references ${JSON.stringify(ref)} -> ${local}, which is not a runtime file`);
     }
   }
@@ -104,7 +110,14 @@ test('#219 bundle ceiling: the build ships exactly 23 files, within the perf bud
     // into app.js, so its entry + one chunk disappear; total stays within the
     // pinned 25-request perf budget. The budget check above (<= 25) is unchanged
     // — 23 is UNDER the ceiling, this is not a loosened budget.
-    assert.equal(distFiles.length, 23, 'dist currently ships exactly 23 bundled files (pin updated 25 -> 23 by Sharafat 98: ui-feedback.js is now bundled into app.js, so its entry + one chunk disappear; total stays within the pinned 25-request perf budget)');
+    // WHY (Photo se Hisaab 2026-12-01): pin updated 23 -> 25. The lazy
+    // Tesseract OCR engine ships as its own chunk (dynamic import, never
+    // in the first load) and payments-inbox.js is now shared between
+    // app.js and the scanner apply path, so esbuild hoists it into a
+    // shared chunk. Total stays within the pinned 25-request perf budget
+    // (first load 24); the budget check above (<= 25) is unchanged — 25
+    // is AT the ceiling, this is not a loosened budget.
+    assert.equal(distFiles.length, 25, 'dist currently ships exactly 25 bundled files (pin updated 23 -> 25 by Photo se Hisaab: the lazy Tesseract engine chunk + the shared payments-inbox chunk; total stays within the pinned 25-request perf budget)');
     assert.deepEqual(await listFilesRecursive(dist), [...distFiles].sort(), 'files on disk in dist match the count the build itself reports');
     assert.deepEqual(await listFilesRecursive(dist), [...distFiles].sort(), 'files on disk in dist match the count the build itself reports');
   } finally {

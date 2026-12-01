@@ -29,7 +29,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENTRY_FILES, extractReferences, resolveLocal, indexAssetRefs } from '../build.mjs';
+import { ENTRY_FILES, extractReferences, resolveLocal, resolvesInNodeModules, indexAssetRefs } from '../build.mjs';
 
 const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.webmanifest', '.json']);
 const JS_RE = /\.m?js$/;
@@ -56,6 +56,12 @@ export async function collectGraph(root, seeds = ENTRY_FILES) {
     const source = await readFile(path.join(root, file), 'utf8');
     for (const ref of extractReferences(source, ext)) {
       const local = resolveLocal(ref, file);
+      // Bare npm import (tesseract.js, Photo se Hisaab): esbuild
+      // resolves it from node_modules and bundles it — it is not a
+      // repo file, so it is neither missing nor part of the graph.
+      // A bare import that resolves NOWHERE still queues below and
+      // is reported missing, exactly like a missing relative file.
+      if (local && await resolvesInNodeModules(root, ref)) continue;
       if (local && !seen.has(local)) queue.push({ file: local, from: file });
     }
   }
@@ -80,6 +86,9 @@ export async function collectEntryReachable(root) {
     try { source = await readFile(path.join(root, file), 'utf8'); } catch { continue; }
     for (const ref of extractReferences(source, '.js')) {
       const local = resolveLocal(ref, file);
+      // Bare npm import (tesseract.js, Photo se Hisaab): bundled from
+      // node_modules by esbuild, never a repo file to reach.
+      if (local && await resolvesInNodeModules(root, ref)) continue;
       if (local && !reachable.has(local)) queue.push(local);
     }
   }

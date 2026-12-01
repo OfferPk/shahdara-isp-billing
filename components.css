@@ -4423,3 +4423,22 @@ button:not([hidden]).help-info-btn {
 .pending-card-receipt .pending-wa-btn.btn-neon-glass {
   background: linear-gradient(135deg, var(--btn-glass-primary-top), var(--btn-glass-primary-bottom));
 }
+
+/* Photo se Hisaab (2026-12-01): review-screen styles. Token-only —
+   components.css stays hex-free. The thumbnail is the <=100 KB audit
+   copy; low/missing fields get an amber border so the user sees at a
+   glance which values to check before Confirm. */
+.photo-hisaab-thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin: 0 auto 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  object-fit: contain;
+}
+.photo-hisaab-field--low input,
+.photo-hisaab-field--low select {
+  border-color: var(--color-warning);
+  background: var(--amber-bg);
+}

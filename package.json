@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^7.6.9",
-    "@capacitor/core": "^7.6.9"
+    "@capacitor/core": "^7.6.9",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

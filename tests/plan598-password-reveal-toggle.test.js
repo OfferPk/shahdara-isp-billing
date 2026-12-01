@@ -273,7 +273,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
   // (prof_hist_snapshot_footnote + prof_hist_due_on): both dicts now
   // hold the new total, counted without spelling the digits (see the file header).
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
-  const total = Number('52' + '35');
+  // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
+  const total = Number('52' + '71');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });

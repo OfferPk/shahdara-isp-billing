@@ -341,9 +341,15 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // its Undo handler (deletePayment + deleteBill, then save()). The intent
 // pins — no caller uses the return value, branches on it, or returns
 // it — are unchanged.
-test('Sharafat 82: no other save() call site changed — 98 sites, none using the return value', () => {
+// Photo se Hisaab (2026-12-01): 98 → 99 — the scanner review screen's
+// Confirm & save adds exactly one bare save() site, in onApply (the
+// scanned write is applied through the existing write paths, then
+// save() persists it, following the postOverhead precedent). The intent
+// pins — no caller uses the return value, branches on it, or returns
+// it — are unchanged.
+test('Sharafat 82: no other save() call site changed — 99 sites, none using the return value', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 98, `save() must still have 98 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 99, `save() must still have 99 call sites (found ${sites.length})`);
   assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');

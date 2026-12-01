@@ -94,6 +94,32 @@ test('build fails loudly when a referenced runtime file is missing', async () =>
   }
 });
 
+test('a bare npm import that resolves in node_modules builds, an unresolvable one fails (Photo se Hisaab tesseract.js)', async () => {
+  // The scanner lazy-loads tesseract.js as a bare import; esbuild
+  // bundles it from node_modules, so it is never a collected runtime
+  // file (and never copied to dist loose) — but the graph walk must
+  // not call it missing.
+  const { collectRuntimeFiles } = await import('../build.mjs');
+  const { files, missing } = await collectRuntimeFiles(ROOT);
+  assert.deepEqual(missing, [], 'the runtime graph has no missing file');
+  assert.ok(files.includes('photo-hisaab-scanner.js'), 'the scanner is part of the walked runtime graph');
+  assert.ok(!files.some((f) => f.startsWith('node_modules')), 'npm packages are bundled, not collected as runtime files');
+
+  // The same bare-import shape with a package that does not exist must
+  // still fail loudly, exactly like a missing relative file.
+  const root = await mkdtemp(path.join(os.tmpdir(), 'shahdara-root-bare-'));
+  const dist = path.join(root, 'dist');
+  try {
+    const { ENTRY_FILES } = await import('../build.mjs');
+    await mkdir(root, { recursive: true });
+    for (const file of ENTRY_FILES) await writeFile(path.join(root, file), file === 'app.js' ? "const m = await import('no-such-package-xyz');\n" : (file.endsWith('.webmanifest') ? '{}' : ''));
+    await assert.rejects(build({ root, dist, quiet: true }), /no-such-package-xyz \(referenced from app\.js\)/);
+    assert.equal(existsSync(path.join(dist, 'index.html')), false, 'a failed build does not leave a partial dist');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('built service worker precaches exactly the published files under a content-hashed cache (#210)', async () => {
   const dist = await mkdtemp(path.join(os.tmpdir(), 'shahdara-dist-sw-'));
   try {

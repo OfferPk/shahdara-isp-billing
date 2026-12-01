@@ -249,7 +249,7 @@ test('unpaid cards: finder panel exists on the Transactions screen and reuses th
   assert.ok(html.includes('id="receiptFinderShowMore"'), 'finder Show More button exists');
   assert.ok(app.includes("receiptFinderQuery = event.currentTarget.value;"), 'unified listener feeds the finder query');
   assert.ok(app.includes('function renderReceiptFinder(filteredList)'), 'finder render takes the filtered list');
-  assert.ok(app.includes('function receiptFinderRowHtml(transaction, customerIndex)'), 'finder row builder exists');
+  assert.ok(app.includes('function receiptFinderRowHtml(transaction, customerIndex, imageMetaById)'), 'finder row builder exists (3rd param: saved-image metadata by payment id)');
   assert.ok(app.includes('renderReceiptFinder(transactions);'), 'finder renders with the filtered Transactions list');
   assert.ok(app.includes('receiptFinderQuery = \'\';'), 'clear-filters resets the finder');
   assert.ok(app.includes('data-receipt-finder-open'), 'finder rows reopen the receipt');

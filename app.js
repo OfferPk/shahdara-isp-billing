@@ -6057,7 +6057,7 @@ async function buildReceiptPngForPayment(customerId, month, paymentId) {
   const payment = bill?.payments?.find(row => row.id === paymentId);
   if (!customer || !bill || !payment) return null;
   const receipt = buildPaymentReceipt(customer, bill, payment);
-  return generateReceiptPNG(receipt, customer, {
+  return await generateReceiptPNG(receipt, customer, {
     businessName: state.settings?.businessName || 'Shahdara ISP',
     businessPhone: state.settings?.businessPhone || '0300-1234567',
     receiptFooter: getReceiptFooter(),

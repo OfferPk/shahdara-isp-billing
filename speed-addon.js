@@ -49,7 +49,7 @@ export function isValidBoostDate(dateStr) {
   const m = Number(match[2]);
   const d = Number(match[3]);
   if (m < 1 || m > 12 || d < 1 || d > 31) return false;
-  const daysInMonth = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31][m - 1];
+  const daysInMonth = [31, (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 31][m - 1];
   return d <= daysInMonth;
 }
 

@@ -2660,8 +2660,8 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
            and a literal here would shadow the real row.) -->
       <div class="qc-receipt-detail-rows">
         <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
-          <span class="qc-receipt-label">Customer</span>
-          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(receipt.customerName)}${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? ` <span class="qc-cust-num">#${escapeHtml(String(receipt.customerNumber))}</span>` : ''} 👑</strong>
+          <span class="qc-cust-left">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}<span class="qc-receipt-label">Customer</span></span>
+          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(receipt.customerName)} 👑</strong>
         </div>
         ${phoneRow}
         ${dateMethodRow}

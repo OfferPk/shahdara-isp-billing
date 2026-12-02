@@ -423,12 +423,25 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   // the fixture card, so these totals stay representative. The 44px
   // Change-button floor (Sharafat 96) was measured and deliberately
   // NOT overridden: it would save only 4px.
-  const MEASURED_360_PX = 1107;
-  const MEASURED_320_PX = 1116;
+  // QC success card number (2026-12-02, user): the number badge moves
+  // above the "Customer" label, so the Customer row grows 27px ->
+  // 46.8px (+19.8px) whenever a number exists. MEASURED, not
+  // arithmetic: the polish17 fixtures were rendered from the base
+  // renderer and from the new renderer in headless Chromium (real
+  // styles.css + tokens.css, the #quickCollectModal.qc-success-open
+  // scoping) and the receipt-card heights compared — base 459.9px ->
+  // new 479.7px at 360px (+19.8) and base 480.9px -> new 500.7px at
+  // 320px (+19.8); the card-scroll delta is +20px at both widths and
+  // every other detail row is identical. The pinned fixture is the
+  // mixed-case "Test Customer" (27px at 320px too), so the delta
+  // applies at both widths. New totals: 1,107 + 19.8 = 1,127 at 360px;
+  // 1,116 + 19.8 = 1,136 at 320px. Recorded, not blessed.
+  const MEASURED_360_PX = 1127;
+  const MEASURED_320_PX = 1136;
   const BUDGET_360_PX = 1050;
   const BUDGET_320_PX = 1075;
-  assert.equal(MEASURED_360_PX, 1107, 'measured 360px total must be 1,107px (numbering 1,085px plus rows-pill +22.2 measured in headless Chromium)');
-  assert.equal(MEASURED_320_PX, 1116, 'measured 320px total must be 1,116px (numbering 1,113px plus rows-pill +2.5 measured in headless Chromium)');
+  assert.equal(MEASURED_360_PX, 1127, 'measured 360px total must be 1,127px (1,107px plus the number-badge row +19.8 measured in headless Chromium)');
+  assert.equal(MEASURED_320_PX, 1136, 'measured 320px total must be 1,136px (1,116px plus the number-badge row +19.8 measured in headless Chromium)');
   assert.ok(MEASURED_360_PX > BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${MEASURED_360_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
   assert.ok(MEASURED_320_PX > BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${MEASURED_320_PX - BUDGET_320_PX}px OVER the ${BUDGET_320_PX}px budget — recorded here, not waived`);
   // The overflow fix itself holds: the draft <pre> was the ONE source
@@ -452,6 +465,12 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   // not waived; the gate is not loosened. The open editors are
   // transient (taller while editing) and are not part of this
   // resting total.
+  // QC success card number (2026-12-02, user): the number badge above
+  // the label adds the same +19.8px here — MEASURED: the with-customer
+  // card renders 560.1px on base and 579.8px with the badge at 360px
+  // (headless Chromium, same harness as the fixture totals above), so
+  // the total moves 1,155 + 19.8 = 1,175px — 125px over the budget.
+  // Recorded, not blessed.
   const html = renderQuickCollectReceiptCardHtml({
     id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1000,
     customerId: 'cust-37', customerName: 'Test Customer', customerNumber: 12,
@@ -460,9 +479,9 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   }, { nextDueDateText: '05/12/2026' });
   assert.ok(html.includes('data-qc-edit-datemethod'), 'Date & Method Change must render when a customerId exists');
   assert.ok(html.includes('data-qc-edit-nextdue'), 'Next due Change must render when a customerId exists');
-  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1155;
+  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1175;
   const BUDGET_360_PX = 1050;
-  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1155, 'recorded 360px total with both Change buttons must be 1,155px (1,109px with-customer total plus 46px of Change-button rows, derived)');
+  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1175, 'recorded 360px total with both Change buttons must be 1,175px (1,155px plus the number-badge row +19.8 measured in headless Chromium)');
   assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX > BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${MEASURED_360_WITH_CHANGE_BUTTONS_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
 });
 

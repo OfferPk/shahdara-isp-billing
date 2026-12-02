@@ -1067,8 +1067,8 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
 
       <div class="qc-receipt-grid">
         <div class="qc-receipt-item">
-          <span class="qc-meta-label">Customer</span>
-          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)}${combined.customerNumber !== undefined && combined.customerNumber !== null && String(combined.customerNumber) !== '' ? ` <span class="qc-cust-num">#${escapeHtml(String(combined.customerNumber))}</span>` : ''} 👑</strong>
+          <span class="qc-cust-left">${combined.customerNumber !== undefined && combined.customerNumber !== null && String(combined.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(combined.customerNumber))}</span>` : ''}<span class="qc-meta-label">Customer</span></span>
+          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} 👑</strong>
         </div>
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>

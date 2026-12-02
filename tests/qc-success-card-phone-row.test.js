@@ -175,12 +175,14 @@ test('the other card rows are unchanged and in order around the new row', () => 
     assert.ok(at > last, `card must carry ${marker} after the previous row`);
     last = at;
   }
-  // QC success card polish (2026-11-29, user): the crown moves to
-  // the END and the number becomes a #N chip — the 2026-11-12 spec
-  // (crown before, bare number) is reversed by the user's own ask,
-  // so the old pin is updated, not waived.
-  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'Customer row reads name + #N chip + crown last');
+  // QC success card number (2026-12-02, user): the crown stays at
+  // the END and the number becomes a plain-digit orange badge ABOVE
+  // the "Customer" label — the 2026-11-29 #N chip is reversed by the
+  // user's own ask, so the old pin is updated, not waived.
+  assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'Customer row carries the plain-digit number badge');
+  assert.ok(html.includes('Test Customer 👑'), 'Customer row reads name + crown last on the value line');
   assert.ok(!html.includes('👑 Test Customer'), 'crown must no longer lead the name');
+  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'badge must precede the label in the DOM');
   assert.ok(html.includes('08/11/2026 · Cash'), 'Date & Method row keeps date + method (date now prints DD/MM/YYYY)');
   assert.ok(html.includes('quickCollectAreaSelect'), 'Area select stays');
   assert.ok(html.includes('PKR 1,000'), 'Still owed row keeps its figure');

@@ -41,7 +41,7 @@ import {
   listTransactions
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
-import { BILL_PACKAGES, billPackageById, billPackageByLabel, validateBillPackageSnapshot } from './package-catalog.js';
+import { BILL_PACKAGES, billPackageById, effectiveBillPackage, validateBillPackageSnapshot } from './package-catalog.js';
 import { resolvePackageSpeedMbps } from './mikrotik-generator.js';
 import { salesTaxCentsForPrice, salesTaxCentsOfBill, salesTaxReceiptLine, SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
 import { firstFiniteRemainingPayable, formatReceiptMoney, formatReceiptMoneyFigure } from './receipt-money.js';
@@ -5213,11 +5213,11 @@ export function setupQuickCollectModal({
       const customer = state.customers.find(c => c.id === customerId);
       if (!customer) return;
       const month = getPakistanLocalDate().slice(0, 7);
-      const currentPkg = billPackageByLabel(customer.packageSpeed ?? '');
+      const currentPkg = effectiveBillPackage(customer);
       const fee = Number(customer.monthlySellingAmount);
       const currentText = (customer.packageSpeed ?? '').trim()
         ? t('qcpkg_current', null, {
-          label: customer.packageSpeed,
+          label: currentPkg?.label ?? customer.packageSpeed,
           amount: Number.isFinite(fee) && fee > 0 ? formatPKR(fee) : t('qcpkg_fee_not_set')
         })
         : t('qcpkg_none');

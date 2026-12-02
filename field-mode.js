@@ -152,7 +152,7 @@ import {
   changeCustomerPackage
 } from './nav-quick-collect.js';
 import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOutstandingCents, whatsappPhoneFor } from './core.js';
-import { BILL_PACKAGES, billPackageByLabel } from './package-catalog.js';
+import { BILL_PACKAGES, effectiveBillPackage } from './package-catalog.js';
 import { isBillingPaused } from './pause-billing.js';
 import { findRecentDuplicate, askDuplicatePayment } from './duplicate-payment-guard.js';
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
@@ -856,11 +856,11 @@ export function changeFieldModePackage(state, entry, packageId, referenceDate = 
 export function fieldModePackageBoxMarkup(customer) {
   if (!customer) return '';
   const month = getPakistanLocalDate().slice(0, 7);
-  const currentPkg = billPackageByLabel(customer.packageSpeed ?? '');
+  const currentPkg = effectiveBillPackage(customer);
   const fee = Number(customer.monthlySellingAmount);
   const currentText = (customer.packageSpeed ?? '').trim()
     ? t('qcpkg_current', null, {
-      label: customer.packageSpeed,
+      label: currentPkg?.label ?? customer.packageSpeed,
       amount: Number.isFinite(fee) && fee > 0 ? formatPKR(fee) : t('qcpkg_fee_not_set')
     })
     : t('qcpkg_none');

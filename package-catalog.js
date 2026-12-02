@@ -17,6 +17,25 @@ export function billPackageByLabel(label) {
   return BILL_PACKAGES.find(plan => plan.label.normalize('NFKC').replace(/\s+/g, '').toLocaleLowerCase() === normalized) ?? null;
 }
 
+// Picker-scoped effective package: the fee is what the customer actually
+// pays, so a fee that exactly matches a catalogue price identifies the
+// package in effect; the stored label is display text that fee-only
+// writes (profile fee edit, bulk tariff update, custom-fee collect
+// setup, auto-follow with a non-catalogue taken fee) can leave stale —
+// a split record used to grey out the package the customer wanted back.
+// Falls back to the label when the fee matches no catalogue package
+// (custom fee) or is 0/blank/unset, including the no-package case,
+// which returns null as before. Display/disables derivation ONLY: it
+// never rewrites the stored label (a deliberate discounted price on a
+// package must keep its label). Same-price caveat: catalogue prices
+// are all distinct today, so a fee maps to one package; if a future
+// entry shares a price, `find` returns the first in catalogue order.
+export function effectiveBillPackage(customer) {
+  const fee = Number(customer?.monthlySellingAmount);
+  return BILL_PACKAGES.find(p => Number.isFinite(fee) && fee > 0 && p.price === fee)
+    ?? billPackageByLabel(customer?.packageSpeed ?? '');
+}
+
 export function classifyPackagePrice(value) {
   if (value === null || value === undefined || value === '') return '';
   const amount = Number(value);

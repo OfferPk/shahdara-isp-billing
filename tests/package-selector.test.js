@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BILL_PACKAGES, billPackageById, billPackageByLabel, classifyPackagePrice,
-  createBillPackageSnapshot, validateBillPackageSnapshot
+  createBillPackageSnapshot, effectiveBillPackage, validateBillPackageSnapshot
 } from '../package-catalog.js';
 import {
   addPayment, createInitialState, createJsonBackup, previewJsonBackupMerge,
@@ -33,6 +33,27 @@ test('classification threshold makes 2,999 Limited and exactly 3,000 Unlimited',
   assert.equal(classifyPackagePrice(3000), 'Unlimited');
   assert.equal(classifyPackagePrice(3500), 'Unlimited');
   assert.equal(classifyPackagePrice(null), '');
+});
+
+test('effectiveBillPackage derives the package in effect from the fee first, falling back to the stored label', () => {
+  // Consistent record: fee and label agree — same answer as the label lookup.
+  assert.equal(effectiveBillPackage({ packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 3000 })?.id, '15mbps-unlimited');
+  // Split record (a fee-only write left the label stale): the fee wins, so
+  // the picker disables the package the customer actually pays for and
+  // leaves the old package selectable again.
+  assert.equal(effectiveBillPackage({ packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 1000 })?.id, '3mbps-100gb');
+  // Custom fee with no catalogue match: the label is the only signal.
+  assert.equal(effectiveBillPackage({ packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 1234 })?.id, '15mbps-unlimited');
+  // Free connection (fee 0) and unset fee: fall back to the label, unchanged behaviour.
+  assert.equal(effectiveBillPackage({ packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 0 })?.id, '15mbps-unlimited');
+  assert.equal(effectiveBillPackage({ packageSpeed: '5Mbps / 200GB', monthlySellingAmount: '' })?.id, '5mbps-200gb');
+  assert.equal(effectiveBillPackage({ packageSpeed: '5Mbps / 200GB' })?.id, '5mbps-200gb');
+  // Unknown label but a catalogue fee: the fee still identifies the package.
+  assert.equal(effectiveBillPackage({ packageSpeed: 'Legacy 10 Mbps', monthlySellingAmount: 2000 })?.id, '5mbps-200gb');
+  // No package at all: null, as before.
+  assert.equal(effectiveBillPackage({ packageSpeed: '', monthlySellingAmount: null }), null);
+  assert.equal(effectiveBillPackage(null), null);
+  assert.equal(effectiveBillPackage(undefined), null);
 });
 
 test('package snapshot has canonical display label, nominal amount, speed, classification and cap', () => {

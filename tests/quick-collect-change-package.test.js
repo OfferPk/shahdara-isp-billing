@@ -46,7 +46,7 @@ import {
   getPakistanLocalDate, packageChangeAmountOptions, setupQuickCollectModal
 } from '../nav-quick-collect.js';
 import { isBillingPaused } from '../pause-billing.js';
-import { TRANSLATIONS } from '../nav-language.js';
+import { TRANSLATIONS, t } from '../nav-language.js';
 
 const SEP_05 = new Date(2026, 8, 5, 12);
 const OCT_03 = new Date(2026, 9, 3, 12);
@@ -386,6 +386,51 @@ test('controller (mock DOM): the payment step renders the package row, one tap r
   } finally {
     globalThis.document = origDocument;
   }
+});
+
+test('split record (stale label, fee 1,000): the picker disables the 1,000 option and leaves the 3,000 option selectable', async () => {
+  // The reported bug: last month the fee moved to 1,000 without the label
+  // (a fee-only write — profile fee edit, bulk tariff update, custom-fee
+  // collect setup), so the label-only picker greyed out the 15Mbps
+  // option the customer wanted back. The fee-first derivation disables
+  // the package actually in effect instead.
+  const now = new Date();
+  const month = getPakistanLocalDate(now).slice(0, 7);
+  let state = createInitialState(['Split Record Tester']);
+  state = updateCustomerProfile(state, 'seed-001', {
+    packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 1000
+  }, now);
+  state = generateMonthlyBillsThroughCurrentMonth(state, now);
+  const h = polish13Controller(state);
+  try {
+    h.controller.open('seed-001');
+    // The current-package line names the package in effect (fee-derived),
+    // not the stale stored label.
+    assert.ok(h.packageBox.innerHTML.includes(t('qcpkg_current', null, { label: '3Mbps / 100GB', amount: 'PKR 1,000' })),
+      'current line shows the effective 1,000 package');
+    assert.ok(h.packageBox.innerHTML.includes('value="3mbps-100gb" disabled'), 'the 1,000 option is disabled');
+    assert.ok(!h.packageBox.innerHTML.includes('value="15mbps-unlimited" disabled'), 'the 3,000 option is selectable again');
+  } finally {
+    h.restore();
+  }
+});
+
+test('split record: picking the 3,000 package again succeeds and heals both fields with a packageHistory entry', () => {
+  let state = createInitialState(['Split Record Tester']);
+  state = updateCustomerProfile(state, 'seed-001', {
+    packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 1000
+  }, SEP_05);
+  const res = changeCustomerPackage(state, 'seed-001', '15mbps-unlimited', OCT_03);
+  assert.equal(res.changed, true, 're-picking the old package is not a no-op — the fee differs');
+  const customer = res.nextState.customers[0];
+  assert.equal(customer.packageSpeed, '15Mbps Unlimited');
+  assert.equal(customer.monthlySellingAmount, 3000);
+  const entry = customer.packageHistory.at(-1);
+  assert.equal(entry.oldPackage, '15Mbps Unlimited');
+  assert.equal(entry.newPackage, '15Mbps Unlimited');
+  assert.equal(entry.oldMonthlyRate, 1000);
+  assert.equal(entry.newMonthlyRate, 3000);
+  assert.equal(entry.staffName, 'Quick Collect');
 });
 
 test('wiring: host div, controller render + handler, and token CSS are in place', () => {

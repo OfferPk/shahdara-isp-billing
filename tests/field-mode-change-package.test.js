@@ -266,6 +266,25 @@ test('markup: the package box mirrors the QC row — current package, catalogue 
   assert.ok(pausedHtml.includes(t('qcpkg_paused_note')), 'paused note rendered for a paused month');
 });
 
+test('markup (split record): a stale label with a 1,000 fee disables the 1,000 option and shows the effective package', () => {
+  const customer = {
+    ...septemberCustomer().customers[0],
+    packageSpeed: '15Mbps Unlimited',
+    monthlySellingAmount: 1000
+  };
+  const html = fieldModePackageBoxMarkup(customer);
+  assert.ok(html.includes(t('qcpkg_current', null, { label: '3Mbps / 100GB', amount: 'PKR 1,000' })),
+    'current line shows the effective 1,000 package, not the stale label');
+  assert.ok(html.includes('value="3mbps-100gb" disabled'), 'the 1,000 option is disabled');
+  assert.ok(!html.includes('value="15mbps-unlimited" disabled'), 'the 3,000 option is selectable again');
+
+  // Free connection with a split record (fee 0): falls back to the label,
+  // unchanged behaviour — the 3,000 option stays disabled.
+  const freeHtml = fieldModePackageBoxMarkup({ ...customer, isFreeConnection: true, monthlySellingAmount: 0 });
+  assert.ok(freeHtml.includes('value="15mbps-unlimited" disabled'), 'fee 0 falls back to the label');
+  assert.ok(!freeHtml.includes('value="3mbps-100gb" disabled'), 'fee 0 does not disable the 1,000 option');
+});
+
 test('i18n: the Field Mode box reuses the qcpkg_* keys — all present in both dictionaries', () => {
   const keys = [
     'qcpkg_label', 'qcpkg_current', 'qcpkg_none', 'qcpkg_fee_not_set', 'qcpkg_pick',

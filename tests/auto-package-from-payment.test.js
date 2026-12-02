@@ -276,6 +276,26 @@ test('latest-month guard: paying an older unpriced month never rewrites the pack
   assert.equal(customerOf(after).monthlySellingAmount, null);
 });
 
+test('latest-month guard (late payment): a November payment recorded in December does not move the package', () => {
+  // The package-picker blind spot, pinned as documented behaviour: the
+  // follow only fires for the customer's latest month, so a late payment
+  // for last month never heals a split or bill-only record — the picker
+  // derivation (not the follow) is what keeps the UI truthful meanwhile.
+  const NOV_20 = new Date(2026, 10, 20, 12);
+  const DEC_2 = new Date(2026, 11, 2, 12);
+  let before = createInitialState(['Late Payment Tester']);
+  before = updateCustomerProfile(before, 'seed-001', { monthlySellingAmount: 3000, packageSpeed: '15Mbps Unlimited' }, SEP_15);
+  before = generateMonthlyBillsThroughCurrentMonth(before, SEP_15);
+  before = saveBillMonth(before, 'seed-001', { month: '2026-11', dueAmount: 1000, status: 'pending', packageId: '3mbps-100gb' }, NOV_2);
+  before = generateMonthlyBillsThroughCurrentMonth(before, DEC_2);
+  const after = addPayment(before, 'seed-001', '2026-11', { date: '2026-12-02', amount: 1000, method: 'Cash' }, DEC_2);
+  const payment = billOf(after, '2026-11').payments.at(-1);
+  const { autoPackage } = autoPackageFromPayment(before, after, 'seed-001', '2026-11', payment.id, DEC_2);
+  assert.equal(autoPackage, null);
+  assert.equal(customerOf(after).packageSpeed, '15Mbps Unlimited', 'the stale label survives the late payment');
+  assert.equal(customerOf(after).monthlySellingAmount, 3000, 'the fee survives too — only the picker derivation reads it');
+});
+
 test('voided trigger: a voided payment cannot move the package', () => {
   let before = packagelessState();
   const after = addPayment(before, 'seed-001', '2026-10', { date: '2026-10-10', amount: 2000, method: 'Cash' }, OCT_10);

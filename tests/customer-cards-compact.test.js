@@ -43,6 +43,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const app = read('app.js');
 const styles = read('styles.css');
+const components = read('components.css');
 const dark = read('dark-contrast.css');
 
 const cardStart = app.indexOf('function customerCardMarkup(');
@@ -299,6 +300,66 @@ test('cards: Additional stays on the card with the same dialog wiring', () => {
   assert.ok(additionalDef.includes('data-additional-pending'), 'the Additional button variable carries the dialog wiring');
 });
 
+test('cards: red Delete pill sits on the health row next to Additional (user decision 2026-12-02)', () => {
+  // The profile-bottom delete was hidden; the card now carries a
+  // visible red Delete pill in the empty space next to ＋ Additional,
+  // on the SAME health row (no new row, no height added). It routes
+  // through the shared profile-delete routine — one delete path, not
+  // a second implementation.
+  const healthRowAt = card.indexOf('customer-card-pill-row--spread');
+  assert.ok(healthRowAt > -1, 'health row exists');
+  const healthRow = card.slice(healthRowAt, card.indexOf('customer-card-actions'));
+  assert.ok(healthRow.includes('${deleteButton}'), 'Delete lives on the health row');
+  assert.ok(healthRow.indexOf('${deleteButton}') > healthRow.indexOf('${additionalButton}'), 'Delete sits after Additional');
+  assert.ok(!card.includes('customer-card-delete-row'), 'no standalone Delete row (the pill joins the existing row)');
+  const deleteDef = card.slice(card.indexOf('const deleteButton'), card.indexOf('const health =', card.indexOf('const deleteButton')));
+  assert.ok(deleteDef.includes('data-card-delete-customer'), 'the Delete button is keyed by data attribute');
+  assert.ok(deleteDef.includes('customer-card-delete-btn'), 'the Delete button carries the red pill class');
+  assert.ok(deleteDef.includes("dsIcon('Trash2'"), 'Delete icon is the existing Trash2 (zero new icons)');
+  assert.ok(deleteDef.includes("t('prof_action_delete')"), 'Delete label reuses the existing Delete customer key');
+  assert.ok(card.includes('const deleteButton = !archived'), 'Delete renders on active cards only (archived cards keep Unarchive, delete stays on the profile)');
+  assert.ok(!deleteDef.includes('canAddPending'), 'Delete is NOT gated on canAddPending');
+  assert.ok(!deleteDef.includes('isFreeConnection'), 'Delete shows on free-connection cards too');
+  assert.ok(!card.includes('id="deleteCustomerButton"'), 'the card never reuses the profile Delete id (count-2 pin)');
+  // The button markup lives in the deleteButton const (defined inside
+  // the builder, before the return) and is interpolated as
+  // ${deleteButton} inside the rows div — never inside the outer
+  // whole-card <button> (a nested button would be closed early by the
+  // parser and mangle the card).
+  assert.ok(card.indexOf('${deleteButton}') > card.indexOf('</button><div class="customer-card-rows"'), 'Delete interpolates after the whole-card button closes, inside the rows div');
+  // Bindings (renderCustomers, outside the card slice): stop
+  // propagation FIRST, then the shared routine by customer id.
+  const bindAt = app.indexOf("querySelectorAll('[data-card-delete-customer]')");
+  assert.ok(bindAt > -1, 'Delete binding exists');
+  const bindLine = app.slice(bindAt, bindAt + 400);
+  assert.ok(bindLine.includes('event.stopPropagation()'), 'Delete tap stops propagation first (or the profile opens under the sheet)');
+  assert.ok(bindLine.includes('requestDeleteCustomerFromCard(button.dataset.cardDeleteCustomer)'), 'Delete tap routes to the shared routine by card id');
+});
+
+test('cards: profile and card delete paths call the SAME shared routine', () => {
+  const routineAt = app.indexOf('function requestDeleteCustomer(customer)');
+  assert.ok(routineAt > -1, 'shared delete routine exists');
+  const routine = app.slice(routineAt, app.indexOf('\n});', routineAt));
+  assert.ok(routine.includes("collectorBlocked('customer-delete')"), 'the shared routine gates on the owner-only collector check');
+  assert.ok(routine.includes('openProfileDeleteConfirmSheet'), 'the shared routine confirms via the profile bottom sheet');
+  assert.ok(routine.includes('snapshotBeforeDestructiveAction'), 'the shared routine snapshots before deleting');
+  assert.ok(routine.includes('purgeCustomerHistoryFromStorage'), 'the shared routine purges the per-customer history stores');
+  assert.ok(routine.includes('deleteCustomer(state, customer.id)'), 'the shared routine hard-deletes the record');
+  assert.ok(routine.includes("actionLabel:'Undo'"), 'the shared routine keeps the Undo toast');
+  assert.ok(routine.includes('restoreCustomerHistoryToStorage'), 'Undo restores the purged history');
+  // Both call sites route through it: the profile delegation resolves
+  // the selected record, the card entry point resolves the card id.
+  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'profile delegation still exists');
+  const handlerAt = app.indexOf("event.target.closest('#deleteCustomerButton')");
+  const handler = app.slice(handlerAt, app.indexOf('\n});', handlerAt));
+  assert.ok(handler.includes('requestDeleteCustomer(customer)'), 'profile handler calls the shared routine');
+  const entryAt = app.indexOf('function requestDeleteCustomerFromCard(customerId)');
+  assert.ok(entryAt > -1, 'card entry point exists');
+  const entry = app.slice(entryAt, app.indexOf('\n}', entryAt));
+  assert.ok(entry.includes('state.customers.find(item => item.id === customerId)'), 'card entry point resolves the id to a state record');
+  assert.ok(entry.includes('requestDeleteCustomer(customer)'), 'card entry point calls the shared routine');
+});
+
 // ---------- Action row + whole-card tap target ----------
 
 test('cards: action row is [Call] | [Collect flex:1] | [Profile], Collect disabled on archived cards', () => {
@@ -403,6 +464,26 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   const darkDistinct = new Set(dark.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.ok(darkDistinct.size <= 20, `dark-contrast.css has ${darkDistinct.size} distinct hex colours, cap is 20 — no new hex`);
   assert.ok(dark.includes('.customer-service-active'), 'dark theme styles the service badge');
+});
+
+test('cards: Delete pill is the rose micro-pill (same geometry as Additional, token-only)', () => {
+  // Same 24px micro-pill geometry as ＋ Additional (padding 3px 10px,
+  // 0.75rem, weight 800, nowrap, radius 999px) with the rose tokens
+  // the profile Delete row already uses — no new hex anywhere.
+  assert.ok(components.includes('.customer-card-delete-btn'), 'Delete pill rule exists');
+  const ruleAt = components.indexOf('.customer-card-delete-btn');
+  const rule = components.slice(ruleAt, components.indexOf('}', ruleAt));
+  assert.ok(rule.includes('var(--qc-rose-border)'), 'rose border token');
+  assert.ok(rule.includes('var(--qc-rose-bg)'), 'rose background token');
+  assert.ok(rule.includes('var(--qc-rose-text)'), 'rose text token');
+  assert.ok(rule.includes('padding: 3px 10px'), 'same pill padding as Additional');
+  assert.ok(rule.includes('font-size: 0.75rem'), 'same pill text size as Additional');
+  assert.ok(rule.includes('font-weight: 800'), 'same pill weight as Additional');
+  assert.ok(rule.includes('min-height: 24px'), '24px micro-pill like Additional');
+  assert.ok(rule.includes('white-space: nowrap'), 'label never wraps');
+  assert.ok(rule.includes('border-radius: 999px'), 'pill radius');
+  assert.ok(components.includes('button:not([hidden]).customer-card-delete-btn { min-height: 24px !important; }'), 'the 24px defeater beats the 44px floor, same shape as Additional');
+  assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(rule.replace(/\/\*[\s\S]*?\*\//g, '')), 'the Delete rule carries no hex (tokens only)');
 });
 
 // ---------- Measured heights (Chromium 360/320px, harness run — see PR body) ----------

@@ -282,7 +282,11 @@ test('r2 R1c: the paid-up row branch and the Outstanding-row button are gone fro
   const outBranch = card.slice(card.indexOf('${outstanding.totalCents > 0 ?'), card.indexOf('customer-card-actions'));
   assert.ok(!outBranch.includes('${additionalButton}'), 'Outstanding branch no longer interpolates the button');
   assert.ok(card.includes('customer-card-pill-row--spread'), 'health row carries the --spread modifier');
-  assert.ok(card.includes('${additionalButton}</span>'), 'the button is interpolated inside the health row');
+  // Card Delete (user decision 2026-12-02): the red Delete pill joins
+  // the same health row after Additional, so the row now closes with
+  // ${additionalButton}${deleteButton}</span> — Additional is still
+  // interpolated inside the health row, Delete rides beside it.
+  assert.ok(card.includes('${additionalButton}${deleteButton}</span>'), 'the button is interpolated inside the health row');
 });
 
 test('r2 R1d: ＋ Additional keeps its dialog wiring (data attribute + both labels)', () => {

@@ -38,12 +38,16 @@ function viewSlice() {
   return app.slice(start, end);
 }
 
-// The delegated delete handler block.
+// The delete routine block. The delegated handler body moved into the
+// shared requestDeleteCustomer routine (user decision 2026-12-02 — the
+// directory card exposes the same delete), so the sheet + snapshot +
+// purge + delete + Undo sequence is sliced from the routine now, not
+// from the delegation branch.
 function deleteHandlerSlice() {
-  const start = app.indexOf("event.target.closest('#deleteCustomerButton')");
-  assert.notEqual(start, -1, 'delete delegation branch must exist');
+  const start = app.indexOf('function requestDeleteCustomer(customer)');
+  assert.notEqual(start, -1, 'shared delete routine must exist');
   const end = app.indexOf('});', start);
-  assert.notEqual(end, -1, 'delete handler must close');
+  assert.notEqual(end, -1, 'delete routine must close');
   return app.slice(start, end);
 }
 

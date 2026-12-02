@@ -4721,6 +4721,18 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   const additionalButton = canAddPending
     ? `<button type="button" class="additional-pending-btn" data-additional-pending="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('addpend_edit'))}">${outstanding.manualBaqayaCents > 0 ? '✎' : escapeHtml(t('addpend_add'))}</button>`
     : '';
+  // Card Delete (user decision 2026-12-02): a visible red Delete pill
+  // on the health row, next to ＋ Additional — the profile-bottom
+  // delete was hidden. Active cards only: archived cards already carry
+  // Unarchive, and delete of an archived customer stays on the
+  // profile. NOT gated on canAddPending: deletion is not a pending
+  // add, and a free-connection profile can still be a duplicate that
+  // needs deleting. The id stays unique to the profile row — the card
+  // button is keyed by data-card-delete-customer (see the polish24
+  // count-2 pin on the profile Delete id).
+  const deleteButton = !archived
+    ? `<button type="button" class="customer-card-delete-btn" data-card-delete-customer="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_delete'))} — ${escapeHtml(customer.name)}">${dsIcon('Trash2', 14)}<span>${escapeHtml(t('prof_action_delete'))}</span></button>`
+    : '';
   const health = buildCustomerHealthScore(state, customer, new Date(), allocations);
   const CUST_HEALTH_CATS = { 'Insufficient history': 'cust_health_cat_insufficient', 'Insufficient recorded metrics': 'cust_health_cat_insufficient_metrics', 'Strong recorded indicators': 'cust_health_cat_strong', 'Mixed recorded indicators': 'cust_health_cat_mixed', 'Needs attention': 'cust_health_cat_attention' };
   const healthLabel = health?.score === null || !health ? `${t('cust_card_health')} · ${t('cust_health_cat_insufficient')}` : `${t('cust_card_health')} · ${health.score}/100 · ${CUST_HEALTH_CATS[health.category] ? t(CUST_HEALTH_CATS[health.category]) : health.category}`;
@@ -4807,7 +4819,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // gone from the card — the read-only badge above replaces it and the
   // set control lives in the profile edit form. The live-session line
   // is gone from the card too — it lives in the profile uptime panel.
-  return `<li class="customer-item customer-card${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div></div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
+  return `<li class="customer-item customer-card${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}${deleteButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div></div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
 }
 let customerCurrentPage = 1;
 let customerPageSize = 15;
@@ -5394,6 +5406,12 @@ function renderCustomers() {
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-call]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); }));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-collect]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); const customerId = button.dataset.cardCollect; if (window.quickCollectModalController?.selectAndOpen) window.quickCollectModalController.selectAndOpen(customerId); else selectCustomer(customerId); }));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-open-profile]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); selectCustomer(button.dataset.cardOpenProfile); }));
+  // Card Delete (user decision 2026-12-02): the red Delete pill on
+  // the health row routes to the shared profile-delete routine. The
+  // tap must stop propagation FIRST — the .customer-card-rows div is
+  // itself a tap target, or the profile would open under the confirm
+  // sheet (the same trap the Clear-dues comment above documents).
+  for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-delete-customer]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); requestDeleteCustomerFromCard(button.dataset.cardDeleteCustomer); }));
   $('#archivedCustomerList').querySelectorAll('[data-unarchive-customer]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); restoreCustomer(button.dataset.unarchiveCustomer); }));
   renderNewCustomersPanel();
   updateNavigationBadges(state);
@@ -17239,17 +17257,15 @@ function openProfileDeleteConfirmSheet(options, onChoice) {
   wireDsIcons();
   showProfileSectionSheet();
 }
-// Profile View Polish — Delete lives at the Info-tab bottom now
-// (rendered by renderCustomerProfileView on every render as a slim
-// row), so the binding is DELEGATED on #customerProfileView:
-// a load-time query would bind to a dead node (or null) and the tap
-// would do nothing. The handler body is verbatim (confirm text,
-// snapshot, purge, 5-second Undo); selectedCustomer() is read at
-// click time, so delegation is safe. One listener, no double-bind
-// risk across re-renders.
-$('#customerProfileView')?.addEventListener('click', async (event) => {
-  if (!event.target.closest('#deleteCustomerButton')) return;
-  const customer = selectedCustomer();
+// Card Delete (user decision 2026-12-02) — ONE delete path for the
+// profile row and the directory card. The profile delegated handler
+// below and the card button in renderCustomers() both route here with
+// the customer record looked up from state by id at tap time (never
+// selectedCustomer() — the card has no selection). The record is
+// re-read at confirm time: the delete runs only if the customer still
+// exists in state. The body is verbatim the old profile handler
+// (confirm text, snapshot, purge, 5-second Undo).
+function requestDeleteCustomer(customer) {
   if (!customer) return;
   // Plan 33: deleting is owner-only.
   if (collectorBlocked('customer-delete')) return;
@@ -17264,10 +17280,11 @@ $('#customerProfileView')?.addEventListener('click', async (event) => {
   // the purge, the delete and the 5-second Undo are unchanged. The
   // purge options are hoisted to a const first: the inline object
   // literal's closing brace-paren-semicolon would truncate the
-  // handler's source-slice assertions (profile-info-redesign C7,
+  // routine's source-slice assertions (profile-info-redesign C7,
   // polish24 popup-copy) before the delete/Undo lines.
   openProfileDeleteConfirmSheet({ tone:'danger', title:`Are you sure you want to delete ${customer.name}'s profile?`, subject:`#${customer.customerNumber}`, message:'This permanently deletes the profile and all of its history — bills, payments, baqaya, wada promises and complaints. Nothing is kept. You can undo for 5 seconds.', confirmLabel:'Delete', cancelLabel:'Cancel' }, async (choice) => {
-    if (choice !== 'confirm' || selectedCustomer()?.id !== customer.id) return;
+    const current = state.customers.find(item => item.id === customer.id);
+    if (choice !== 'confirm' || !current) return;
     await snapshotBeforeDestructiveAction();
     // Snapshot the whole history BEFORE deleting: the record carries its
     // bills, payments, baqaya and complaints, and the separate
@@ -17289,6 +17306,26 @@ $('#customerProfileView')?.addEventListener('click', async (event) => {
       toast(`#${removed.customerNumber} ${removed.name} restored with all bills and payments.`, { type:'success', title:'Delete undone' });
     } });
   });
+}
+// The card-button entry point: resolve the card's customer id to the
+// state record at tap time, then take the shared path above.
+function requestDeleteCustomerFromCard(customerId) {
+  const customer = state.customers.find(item => item.id === customerId);
+  if (!customer) return;
+  requestDeleteCustomer(customer);
+}
+// Profile View Polish — Delete lives at the Info-tab bottom now
+// (rendered by renderCustomerProfileView on every render as a slim
+// row), so the binding is DELEGATED on #customerProfileView:
+// a load-time query would bind to a dead node (or null) and the tap
+// would do nothing. One listener, no double-bind risk across
+// re-renders. The handler only resolves the selected record and
+// routes to the shared routine above.
+$('#customerProfileView')?.addEventListener('click', async (event) => {
+  if (!event.target.closest('#deleteCustomerButton')) return;
+  const customer = state.customers.find(item => item.id === selectedCustomerId);
+  if (!customer) return;
+  requestDeleteCustomer(customer);
 });
 $('#uptimeMonthSelect')?.addEventListener('change', (event) => {
   selectedUptimeMonth = event.target.value;

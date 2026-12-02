@@ -165,13 +165,23 @@ test('Polish #24: Record payment and Archive are both up in the header action gr
   const payments = index.slice(paymentsAt, paymentsEnd);
   assert.ok(payments.includes('id="advancePaymentButton"'), 'Payments keeps Advance first');
   assert.ok(payments.includes('id="backdatedPaymentButton"'), 'Payments keeps the back-dated entry');
-  // A customer list card is one big tap-to-open button plus card
-  // controls — a destructive action on a list row is the wrong place.
+  // Card Delete (user decision 2026-12-02) SUPERSEDES the old pin
+  // below: the user asked for a visible red Delete button on the
+  // customer list card (health row, next to ＋ Additional) because the
+  // profile-bottom delete was hidden. The card therefore DOES carry a
+  // Delete control now — but it is NOT a second delete implementation:
+  // the button routes through the shared requestDeleteCustomer routine
+  // (same bottom sheet, same snapshot/purge/Undo as the profile row).
+  // The profile Delete id stays unique to the profile row (the
+  // profile-info-redesign C6 count-2 pin) — the card button is keyed
+  // by data-card-delete-customer, never the profile id.
   const cardStart = app.indexOf('function customerCardMarkup(');
   assert.ok(cardStart > 0, 'list card builder exists');
   const cardBody = app.slice(cardStart, app.indexOf('\n}\n', cardStart));
-  assert.ok(!cardBody.includes('deleteCustomerButton'), 'no delete control on a list card');
-  assert.ok(!cardBody.includes('prof_action_delete'), 'no delete label on a list card');
+  assert.ok(cardBody.includes('data-card-delete-customer'), 'the card carries a Delete control keyed by data attribute');
+  assert.ok(cardBody.includes("t('prof_action_delete')"), 'the card Delete label reuses the existing Delete customer key');
+  assert.ok(cardBody.includes('const deleteButton = !archived'), 'the card Delete renders on active cards only');
+  assert.ok(!cardBody.includes('deleteCustomerButton'), 'the card never reuses the profile Delete id (count-2 pin)');
 });
 
 // Profile redesign D6: the profile "+ New customer" button is GONE,
@@ -213,11 +223,14 @@ test('Polish #24: Edit in the header opens the full edit form, and editCustomerP
 });
 
 test('Polish #24: the delete popup asks the exact question with Delete/Cancel and warns of permanent full-history deletion', () => {
-  // Profile View Polish: the handler is delegated on
-  // #customerProfileView now (the zone node is re-rendered), so the
-  // anchor is the delegation branch, not the module-level binding.
-  const start = app.indexOf("event.target.closest('#deleteCustomerButton')");
-  assert.ok(start > 0, 'delete button handler exists');
+  // The delete flow moved into the shared requestDeleteCustomer routine
+  // (user decision 2026-12-02 — the directory card exposes the same
+  // delete): the popup copy, snapshot, purge, delete and Undo are
+  // pinned on the routine now, not on the delegation branch. The
+  // profile delegation itself still exists (plan492 pins the branch).
+  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'profile delete still delegated on #customerProfileView');
+  const start = app.indexOf('function requestDeleteCustomer(customer)');
+  assert.ok(start > 0, 'shared delete routine exists');
   const body = app.slice(start, app.indexOf('\n});', start));
   assert.doesNotMatch(body, /window\.confirm\(/, 'delete must not use window.confirm');
   assert.ok(body.includes("title:`Are you sure you want to delete ${customer.name}'s profile?`"), 'title stays byte-identical with the customer name');
@@ -240,10 +253,10 @@ test('Polish #24: the polish #10 clean-account gate is REMOVED — no refusal be
   // customer deletes the profile AND its entire history, no matter
   // what payments they made. The gate module stays on disk (the API
   // helper cannot delete files) but nothing calls it any more.
-  // Profile View Polish: the handler is delegated on
-  // #customerProfileView now (the zone node is re-rendered), so the
-  // anchor is the delegation branch, not the module-level binding.
-  const start = app.indexOf("event.target.closest('#deleteCustomerButton')");
+  // The delete flow moved into the shared requestDeleteCustomer routine
+  // (user decision 2026-12-02 — the directory card exposes the same
+  // delete), so the no-gate pin anchors on the routine now.
+  const start = app.indexOf('function requestDeleteCustomer(customer)');
   const body = app.slice(start, app.indexOf('\n});', start));
   assert.ok(!body.includes('customerDeleteCleanCheck('), 'the handler no longer runs the clean check');
   assert.ok(!body.includes('customerDeleteRefusalText('), 'the handler no longer shows the refusal toast');
@@ -360,10 +373,10 @@ test('Polish #24: the storage wrapper purges and restores through localStorage-s
 });
 
 test('Polish #24: the undo restores the customer WITH full history (record at its old position plus the purged store rows)', () => {
-  // Profile View Polish: the handler is delegated on
-  // #customerProfileView now (the zone node is re-rendered), so the
-  // anchor is the delegation branch, not the module-level binding.
-  const start = app.indexOf("event.target.closest('#deleteCustomerButton')");
+  // The delete flow moved into the shared requestDeleteCustomer routine
+  // (user decision 2026-12-02 — the directory card exposes the same
+  // delete): the purge + Undo sequence is pinned on the routine now.
+  const start = app.indexOf('function requestDeleteCustomer(customer)');
   const body = app.slice(start, app.indexOf('\n});', start));
   assert.ok(body.includes('purgeCustomerHistoryFromStorage('), 'the handler purges the separate stores before deleting');
   assert.ok(body.includes('restoreCustomerHistoryToStorage('), 'the Undo restores the purged store rows');

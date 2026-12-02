@@ -493,9 +493,14 @@ test('Sharafat 84: view-mode switch does NOT reset the shown counts (D4)', () =>
 // ---------- controls / guards ----------
 
 test('Sharafat 84: card markup still computes per-row health (the cap reduces rows, not per-row work)', () => {
+  // Window widened 4000 → 6000 (Card Delete, user decision 2026-12-02):
+  // the deleteButton const + comment grew the function preamble past
+  // 4000 chars (now 4918 to the health call). The window still pins
+  // the call inside the function's early preamble, not just anywhere
+  // in app.js.
   assert.match(
     app,
-    /function customerCardMarkup[\s\S]{0,4000}buildCustomerHealthScore\(state, customer/,
+    /function customerCardMarkup[\s\S]{0,6000}buildCustomerHealthScore\(state, customer/,
     'health-score call still present in customerCardMarkup',
   );
 });

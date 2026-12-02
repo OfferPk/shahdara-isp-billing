@@ -347,9 +347,14 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // save() persists it, following the postOverhead precedent). The intent
 // pins — no caller uses the return value, branches on it, or returns
 // it — are unchanged.
-test('Sharafat 82: no other save() call site changed — 99 sites, none using the return value', () => {
+// Receipt customer number (2026-12-02): 99 → 100 — the Business identity
+// modal's submit handler persists the saved name + number with one bare
+// save() site (state.settings write, then save() + toast, following the
+// receiptFooterStudioController precedent). The intent pins — no caller
+// uses the return value, branches on it, or returns it — are unchanged.
+test('Sharafat 82: no other save() call site changed — 100 sites, none using the return value', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 99, `save() must still have 99 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 100, `save() must still have 100 call sites (found ${sites.length})`);
   assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');

@@ -18427,6 +18427,74 @@ window.receiptFooterStudioController = initReceiptFooterStudioModal({
   }
 });
 
+// Setup Official Name & Number Modal (receipt header identity, user ask
+// 2026-12-02): the two values printed at the top of every receipt.
+// Mirrors the Receipt Footer Studio shape — populate on open, save on
+// submit — but the values live in state.settings, where all 14 receipt
+// readers already look, so no reader changes are needed. Inputs prefill
+// with the effective current values; a saved-empty field falls back to
+// the placeholder through sanitizeBrand, exactly as before.
+window.businessIdentityController = (() => {
+  const modal = document.getElementById('businessIdentityModal');
+  if (!modal) return null;
+  const form = document.getElementById('businessIdentityForm');
+  const nameInput = document.getElementById('settingBusinessName');
+  const phoneInput = document.getElementById('settingBusinessPhone');
+  const closeBtn = document.getElementById('closeBusinessIdentityModalBtn');
+  const cancelBtn = document.getElementById('cancelBusinessIdentityBtn');
+  const triggerBtn = document.getElementById('mobileMoreBusinessIdentityBtn');
+
+  function populateForm() {
+    if (nameInput) nameInput.value = state.settings?.businessName || 'Shahdara ISP';
+    if (phoneInput) phoneInput.value = state.settings?.businessPhone || '0300-1234567';
+  }
+
+  function openModal() {
+    populateForm();
+    if (typeof modal.showModal === 'function') {
+      try {
+        if (!modal.open) modal.showModal();
+      } catch {
+        modal.setAttribute('open', '');
+      }
+    } else {
+      modal.setAttribute('open', '');
+    }
+    nameInput?.focus();
+  }
+
+  function closeModal() {
+    if (typeof modal.close === 'function') {
+      try {
+        if (modal.open) modal.close();
+      } catch {
+        modal.removeAttribute('open');
+      }
+    } else {
+      modal.removeAttribute('open');
+    }
+  }
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const businessName = (nameInput?.value || '').trim().slice(0, 100);
+    const businessPhone = (phoneInput?.value || '').trim().slice(0, 24);
+    state = { ...state, settings: { ...(state.settings || {}), businessName, businessPhone } };
+    save();
+    closeModal();
+    toast(t('bizid_saved'));
+  });
+
+  closeBtn?.addEventListener('click', closeModal);
+  cancelBtn?.addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeModal();
+  });
+  triggerBtn?.addEventListener('click', openModal);
+
+  return { open: openModal, close: closeModal, populate: populateForm };
+})();
+
 // Setup PWA Install Prompt & Low-End Phone Speed Engine (agent2 - shahdara-mobile-nav)
 window.pwaInstallController = setupPwaInstallPrompt({
   doc: document,

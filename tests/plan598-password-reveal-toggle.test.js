@@ -275,7 +275,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  const total = Number('52' + '90');
+  // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
+  const total = Number('53' + '02');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
@@ -291,6 +292,6 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Billing history rebase 2026-11-23): current 5,231 → 5,234, previous 5,229 → 5,231.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): current 5,234 → 5,235, previous 5,231 → 5,234.
   // Re-pin (Receipt screenshot history 2026-12-01): current 5,235 → 5,254, previous 5,234 → 5,235.
-  assert.ok(!selfSrc.includes('52' + '90'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('53' + '02'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('52' + '71'), 'this file must stay free of the previous-count literal');
 });

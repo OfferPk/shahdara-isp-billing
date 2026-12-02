@@ -286,6 +286,6 @@ test('B3: this test file carries no parity-total literal', () => {
   // tracks the current total and the previous one, in split form.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  assert.ok(!selfSrc.includes('52' + '90'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '02'), 'test file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('52' + '71'), 'test file contains the previous parity total as a bare literal');
 });

@@ -5991,6 +5991,7 @@
       <div class="more-menu-section-label" data-i18n="more_menu_group_settings">⚙️ Settings &amp; Tools</div>
       <button type="button" data-mobile-more="digital-settings" id="mobileMoreDigitalSettingsBtn">💳 Digital Payments &amp; QR Settings</button>
       <button type="button" data-mobile-more="receipt-footer" id="mobileMoreReceiptFooterBtn" data-i18n="rcptfoot_menu">🧾 Receipt Footer Studio</button>
+      <button type="button" data-mobile-more="business-identity" id="mobileMoreBusinessIdentityBtn" data-i18n="bizid_menu">🏢 Official Name &amp; Number</button>
       <button type="button" data-mobile-more="owner-pin" id="mobileMoreOwnerPinBtn" data-i18n="pin_menu_btn">🔐 Owner PIN &amp; Restricted Mode</button>
       <button type="button" data-mobile-more="bluetooth-printer" id="mobileMoreBluetoothPrinterBtn" hidden>🖨️ Bluetooth Printer</button>
       <button type="button" data-mobile-more="reminder-stages" id="mobileMoreReminderStagesBtn">⚙️ Reminder Stages Rules</button>
@@ -32168,6 +32169,42 @@
         <div class="modal-actions" style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
           <button id="saveReceiptFooterStudioBtn" type="submit" class="primary-button btn-neon-glass" data-i18n="rcptfoot_save">✓ Save Footer</button>
           <button id="cancelReceiptFooterStudioBtn" type="button" class="secondary-button btn-glass-secondary" data-i18n="rcptfoot_cancel">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Official Name & Number (receipt header identity): the two values
+       printed at the top of every receipt. Saved into state.settings,
+       where all 14 receipt readers already look — no reader changes. -->
+  <dialog id="businessIdentityModal" class="modal-dialog receipt-footer-modal" aria-labelledby="businessIdentityTitle">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="businessIdentityTitle" class="modal-title" data-i18n="bizid_title">🏢 Official Name &amp; Number</h2>
+          <p class="modal-subtitle" data-i18n="bizid_subtitle">The name and phone number printed at the top of every receipt — change them here any time.</p>
+        </div>
+        <button id="closeBusinessIdentityModalBtn" class="close-btn" type="button" aria-label="Close dialog">↩</button>
+      </header>
+
+      <form id="businessIdentityForm" class="receipt-footer-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="settingBusinessName" class="field-label" data-i18n="bizid_name_label">Official Name</label>
+            <input id="settingBusinessName" type="text" maxlength="100" class="full" data-i18n-placeholder="bizid_name_placeholder" placeholder="e.g. Shahdara Fiber Net">
+            <span class="field-help" data-i18n="bizid_name_help">Printed at the top of every receipt, above the receipt title.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="settingBusinessPhone" class="field-label" data-i18n="bizid_phone_label">Official Phone Number</label>
+            <input id="settingBusinessPhone" type="tel" maxlength="24" class="full" data-i18n-placeholder="bizid_phone_placeholder" placeholder="e.g. 03001234567">
+            <span class="field-help" data-i18n="bizid_phone_help">Printed next to the name on every receipt. Until you save your own number here, the default number shows.</span>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+          <button id="saveBusinessIdentityBtn" type="submit" class="primary-button btn-neon-glass" data-i18n="bizid_save">✓ Save Name &amp; Number</button>
+          <button id="cancelBusinessIdentityBtn" type="button" class="secondary-button btn-glass-secondary" data-i18n="bizid_cancel">Cancel</button>
         </div>
       </form>
     </div>

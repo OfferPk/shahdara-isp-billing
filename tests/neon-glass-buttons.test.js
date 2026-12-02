@@ -4,7 +4,7 @@
 // .primary-button / .secondary-button rules. The glassy classes ride
 // ALONGSIDE the base class on the named surfaces only:
 //   - the 9 Quick Collect buttons in index.html,
-//   - the 26 primary + 50 secondary buttons inside the <div
+//   - the 27 primary + 51 secondary buttons inside the <div
 //     class="modal-actions"> blocks in index.html,
 //   - the 2 inline-bill buttons in customer-plan.js and the 3
 //     Easypaisa-settings/import buttons in payments-inbox.js,
@@ -223,9 +223,12 @@ test('neon glassy: the 9 QC buttons carry the glassy classes additively', () => 
     'quickCollectDoneCloseBtn must carry btn-glass-secondary');
 });
 
-test('neon glassy: every modal-actions button in index.html is glassy (26 primary + 50 secondary)', () => {
+test('neon glassy: every modal-actions button in index.html is glassy (27 primary + 51 secondary)', () => {
+  // Receipt customer number (2026-12-02): the new Business identity modal
+  // adds one modal-actions block with one primary (Save) + one secondary
+  // (Cancel) glassy button — 26 → 27 primary, 50 → 51 secondary.
   const opens = [...indexHtml.matchAll(/<div class="modal-actions[^"]*"/g)].map((m) => m.index);
-  assert.equal(opens.length, 26, `modal-actions blocks: ${opens.length}, expected 26`);
+  assert.equal(opens.length, 27, `modal-actions blocks: ${opens.length}, expected 27`);
   let primary = 0, secondary = 0, bare = 0;
   for (const o of opens) {
     let i = o, depth = 0, end = -1;
@@ -248,8 +251,8 @@ test('neon glassy: every modal-actions button in index.html is glassy (26 primar
     }
   }
   assert.equal(bare, 0, `${bare} modal-actions button(s) left without a glassy class`);
-  assert.equal(primary, 26, `glassy primary buttons in modal-actions: ${primary}, expected 26`);
-  assert.equal(secondary, 50, `glassy secondary buttons in modal-actions: ${secondary}, expected 50`);
+  assert.equal(primary, 27, `glassy primary buttons in modal-actions: ${primary}, expected 27`);
+  assert.equal(secondary, 51, `glassy secondary buttons in modal-actions: ${secondary}, expected 51`);
 });
 
 test('neon glassy: JS-template buttons are glassy (customer-plan 2, payments-inbox 3, pending CTAs 2)', () => {
@@ -322,7 +325,7 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // current 5,234, previous 5,231 (the +3 keys).
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  assert.ok(!selfSrc.includes('52' + '90'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '02'), 'file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('52' + '71'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

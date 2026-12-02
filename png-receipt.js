@@ -290,6 +290,7 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     subLabels: {
       customer: L('Customer / صارف'),
       connection: L('Connection ID / کھاتہ'),
+      phone: L('Customer Number / کسٹمر نمبر'),
       area: L('Area / علاقہ'),
       package: L('Package / پیکیج')
     },
@@ -307,6 +308,10 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     customerName: romanName,
     urduName: urduName && urduName !== romanName ? urduName : '',
     connectionId: text(receipt.customerId),
+    // Receipt customer number (user ask 2026-12-02): read from the shared
+    // receipt snapshot (receipt.customerPhone) — no per-format data fork.
+    // '' when the customer has no phone; the layout hides the row.
+    customerPhone: text(receipt.customerPhone),
     areaZone: areaZone || 'Not recorded',
     packageLine: [text(receipt.package), receipt.speedMbps ? `${receipt.speedMbps} Mbps` : '']
       .filter(Boolean).join(' '),
@@ -382,6 +387,11 @@ export function computePngReceiptLayout(model, measureFn) {
     { label: model.subLabels?.customer ?? 'Customer / صارف', value: model.customerName || '—', font: `700 50px ${FONT_LATIN}` },
     ...(model.urduName
       ? [{ label: '', value: model.urduName, font: `500 58px ${FONT_URDU}`, direction: 'rtl' }]
+      : []),
+    // User ask 2026-12-02: the customer number prints only when the
+    // customer has one — no row at all when the phone is ''.
+    ...(model.customerPhone
+      ? [{ label: model.subLabels?.phone ?? 'Customer Number / کسٹمر نمبر', value: model.customerPhone, font: `500 44px ${FONT_LATIN}` }]
       : []),
     { label: model.subLabels?.connection ?? 'Connection ID / کھاتہ', value: model.connectionId ? `#${model.connectionId}` : '—', font: `500 44px ${FONT_LATIN}` },
     { label: model.subLabels?.area ?? 'Area / علاقہ', value: model.areaZone, font: `500 44px ${FONT_LATIN}` },

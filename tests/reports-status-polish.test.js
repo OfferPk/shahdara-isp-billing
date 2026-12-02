@@ -119,7 +119,8 @@ test('C4 EN/UR parity holds (same keys — values only changed)', () => {
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('52' + '90'),
+  // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '02'),
     'parity total moved — the shortenings are values only, no key added or dropped');
 });
 

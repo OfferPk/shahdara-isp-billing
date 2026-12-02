@@ -2193,8 +2193,30 @@ stat cells become pills. */
   html,body{min-width:0!important;min-height:0!important;background:#fff!important}
   body.printing-receipt *{visibility:hidden!important}
   body.printing-receipt #receiptPrintArea,body.printing-receipt #receiptPrintArea *{visibility:visible!important}
-  body.printing-receipt #receiptPrintArea{display:block!important;position:fixed;inset:0;width:100%;max-width:none;margin:0;padding:0;background:#fff}
+  /* Receipt prints exactly one page (user ask 2026-12-02): visibility
+     hides paint but keeps layout, so the whole SPA still paginated into
+     ~12 blank pages. display:none removes the app from the print flow
+     entirely; the print area is a direct <body> child, so this one rule
+     hides <main>, every dialog, and every other print-mode area. The
+     visibility rules above stay as a belt-and-braces fallback. */
+  body.printing-receipt > *:not(#receiptPrintArea){display:none!important}
+  body.printing-receipt #receiptPrintArea{display:block!important;position:absolute;top:0;left:0;width:100%;max-width:none;margin:0;padding:0;background:#fff}
   body.printing-receipt .receipt-sheet{width:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+  /* Receipt must fit ONE A4 page (user ask 2026-12-02): the standard
+     receipt measured 1269px against 1024px printable, so the print
+     layout is tightened — spacing only, no font-size or line-height
+     change, so Urdu glyphs never clip and the screen receipt is
+     untouched. Measured after tightening: 983px, 41px of headroom. */
+  body.printing-receipt .receipt-head{padding-bottom:12px}
+  body.printing-receipt .receipt-head h1{margin:2px 0}
+  body.printing-receipt .receipt-mark{min-width:56px;min-height:56px}
+  body.printing-receipt .receipt-fields{gap:6px 22px;margin:16px 0 12px}
+  body.printing-receipt .receipt-field dt{margin-bottom:2px}
+  body.printing-receipt .receipt-field dd{min-height:20px;padding:1px 0 2px}
+  body.printing-receipt .receipt-urdu-notice{margin:8px 0;padding:6px 14px}
+  body.printing-receipt .receipt-reminder{margin:12px 0;padding:7px 13px}
+  body.printing-receipt .receipt-terms{margin-top:10px;padding-top:8px}
+  body.printing-receipt .receipt-signatures{margin-top:10px;padding-top:8px}
   body.printing-receipt .receipt-head{break-inside:avoid}
   body.printing-receipt .receipt-fields,body.printing-receipt .receipt-reminder,body.printing-receipt .receipt-terms,body.printing-receipt .receipt-reprint-stamp{break-inside:avoid}
   /* Plan 569: the Urdu notice never splits across a printed page. */
@@ -3259,10 +3281,10 @@ html, body {
 
 /* Printable receipt enhancements */
 @media print {
-  .receipt-sheet {
-    page-break-inside: avoid;
-    break-inside: avoid;
-  }
+  /* No break-inside:avoid on .receipt-sheet itself: a normal receipt
+     fits one page, and an over-long receipt (long payment history) must
+     break cleanly instead of forcing overflow. The inner blocks below
+     still refuse to split. */
   .receipt-head, .receipt-fields, .receipt-reminder, .receipt-terms {
     page-break-inside: avoid;
     break-inside: avoid;

@@ -751,12 +751,23 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // last-used method; the split-tender snapshot still reads it.)
   const lastMethod = rememberedPaymentMethod(customer, PAYMENT_METHODS);
   let lastPaidBy = '';
+  // Sender autofill: the last payment's sender name + last 4 digits,
+  // remembered exactly like the method and the payer above. SINGLE
+  // last payment, no scan-back — a deliberately cleared sender saves
+  // as no sender fields on that payment, and the next open must show
+  // empty rather than refilling an older sender. A Cash last payment
+  // likewise remembers nothing (core.js stores no sender fields for
+  // cash), so the fields start blank and the operator re-types once.
+  let lastSenderTitle = '';
+  let lastSenderDigits = '';
   const allPayments = bills.flatMap(b => b.payments ?? []).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   if (allPayments.length > 0) {
     const lastP = allPayments[allPayments.length - 1];
     if (lastP.paidBy) {
       lastPaidBy = lastP.paidBy;
     }
+    lastSenderTitle = paymentSenderTitle(lastP);
+    lastSenderDigits = paymentSenderDigits(lastP);
   }
 
   // SISP-43: pending billed ticket charges (SISP-12) join the payable.
@@ -816,7 +827,9 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     payableTotal,
     todayDate: getPakistanLocalDate(referenceDate),
     defaultMethod: lastMethod,
-    lastPaidBy
+    lastPaidBy,
+    lastSenderTitle,
+    lastSenderDigits
   };
 }
 
@@ -5346,6 +5359,8 @@ export function setupQuickCollectModal({
       method: methodSelect ? String(methodSelect.value || '') : '',
       date: dateInput ? String(dateInput.value || '') : '',
       transactionId: transactionIdInput ? String(transactionIdInput.value || '') : '',
+      senderName: senderNameInput ? String(senderNameInput.value || '') : '',
+      senderDigits: senderDigitsInput ? String(senderDigitsInput.value || '') : '',
       month: monthSelect ? String(monthSelect.value || '') : ''
     };
   }
@@ -5380,6 +5395,13 @@ export function setupQuickCollectModal({
       updateDigitalVisibility(draft.method);
     }
     if (transactionIdInput) transactionIdInput.value = draft.transactionId;
+    // Sender autofill follow-up: the typed sender rides the draft
+    // like the TID — restored AFTER the method block above, whose
+    // updateDigitalVisibility would otherwise wipe it on a
+    // non-digital method. Without this, a typed-new sender lost on
+    // Back would silently revert to the autofilled old one.
+    if (senderNameInput) senderNameInput.value = draft.senderName || '';
+    if (senderDigitsInput) senderDigitsInput.value = draft.senderDigits || '';
     if (monthSelect && draft.month) {
       monthSelect.value = draft.month;
       // The draft month always came from this same select in this
@@ -5747,6 +5769,19 @@ export function setupQuickCollectModal({
       if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
       if (screenshotPreview) screenshotPreview.src = '';
       updateDigitalVisibility(activeDefaults.defaultMethod ?? '');
+
+      // Sender autofill: the last payment's sender name + last 4
+      // digits, filled AFTER the reset above and the visibility
+      // switch — both clear the sender inputs, so filling before
+      // either would be wiped. Unconditional: the fields hide for
+      // non-digital methods and core.js drops the values on save for
+      // non-digital anyway, so a hidden prefill can never leak into
+      // a Cash payment; switching to a digital method mid-form then
+      // shows the remembered sender instead of a blank. A later
+      // draft restore (Back-to-pick, concession, package change)
+      // overwrites this with the operator's typed values.
+      if (senderNameInput) senderNameInput.value = activeDefaults.lastSenderTitle || '';
+      if (senderDigitsInput) senderDigitsInput.value = activeDefaults.lastSenderDigits || '';
 
       // OWNER-CASH-SHOP: fresh "Cash received at" chips per open — the
       // default method above decides the row's visibility and which chip
@@ -6238,6 +6273,18 @@ export function setupQuickCollectModal({
     // after syncDateChips() so the Plan 544 wiring slice (first
     // 2500 chars of this function) still contains that call.
     updateDigitalVisibility(draft.method);
+    // Sender autofill (one-screen path): the form step is where the
+    // sender is typed for a digital payment, and this path never goes
+    // through openCustomerCollectionForm — fill the same remembered
+    // sender so the 2-tap flow benefits too. Digital only, and the
+    // remembered value itself ('' when the last payment had none)
+    // so a stale sender left in the hidden inputs from an earlier
+    // opening can never ride onto this payment. For Cash the
+    // visibility switch above already cleared the fields.
+    if (isDigitalPaymentMethod(draft.method)) {
+      if (senderNameInput) senderNameInput.value = activeDefaults.lastSenderTitle || '';
+      if (senderDigitsInput) senderDigitsInput.value = activeDefaults.lastSenderDigits || '';
+    }
     // QC Modal Overhaul 2: the re-date is today, so the picker stays
     // hidden on the form step too.
     syncDateInputVisibility();

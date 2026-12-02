@@ -179,10 +179,15 @@ test('(5) the High-dues threshold is one shared constant, and the tag reads it',
 
 // --- (6)+(7)+(8)+(9)+(10) Tonal styles, all token-only --------------
 
-test('(6) the action buttons are semantic tonal buttons', () => {
-  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*background:\s*var\(--qc-blue-bg\)/, 'Call must be soft blue');
-  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*color:\s*var\(--qc-blue-text\)/, 'Call text must be blue');
-  assert.match(styles, /\.qc3-action-btn--location\s*\{[^}]*background:\s*var\(--qc-amber-bg\)/, 'Location must be soft amber');
+test('(6) the action buttons are solid fills', () => {
+  // 2026-12-02 (user: "Map our call Wally button fade sy nazar atty"):
+  // the pale tints read as ghosts next to the solid Collect button, so
+  // Call/Map are solid fills now — Call mirrors the directory card's
+  // solid --color-info (PR #1632), Map is its own text colour #c2410c
+  // inverted to a fill. Collect stays the emerald gradient.
+  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*background:\s*var\(--color-info\)/, 'Call must be solid --color-info');
+  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*color:\s*#fff/, 'Call text must be white');
+  assert.match(styles, /\.qc3-action-btn--location\s*\{[^}]*background:\s*#c2410c/, 'Location must be solid #c2410c');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--qc-collect-from\), var\(--ds-success\)\)/, 'Collect must be the emerald gradient');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*box-shadow:\s*0 4px 12px rgba\(22, 163, 74, 0.25\)/, 'Collect must carry its shadow');
   assert.match(styles, /\.qc3-collect:active\s*\{[^}]*transform:\s*scale\(0.98\)/, 'Collect must press in');

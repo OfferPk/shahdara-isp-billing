@@ -11719,14 +11719,22 @@ button:not([hidden]).eds-panel-dismiss {
   font-size: 0.8rem;
 }
 .qc3-action-btn--call {
-  background: var(--qc-blue-bg);
-  border-color: var(--qc-blue-border);
-  color: var(--qc-blue-text);
+  /* 2026-12-02 (user): solid fill — the pale tint read as a ghost next
+     to the solid Collect button. Mirrors the directory card's solid
+     Call (PR #1632): var(--color-info) + white text/icon. */
+  background: var(--color-info);
+  border-color: var(--color-info);
+  color: #fff;
 }
 .qc3-action-btn--location {
-  background: var(--qc-amber-bg);
-  border-color: var(--qc-amber-border);
-  color: var(--qc-amber-text);
+  /* 2026-12-02 (user): solid fill — same faded-tint complaint as
+     Call. #c2410c is this button's own current text colour
+     (--qc-amber-text literal) inverted to a fill; the LITERAL is used,
+     never the var — the var flips to pale #f6cf7a in dark mode.
+     White text on #c2410c is 5.18:1. */
+  background: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
 }
 .qc3-collect {
   /* Layout only — the tonal values (gradient, radius, shadow,

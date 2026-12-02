@@ -90,6 +90,15 @@
 //     > 460 — still 2 fully visible). Recorded, not blessed: the
 //     Row 2 subtitle fixes the truncation the user reported, at
 //     the cost of card height.
+//     Name-size change (2026-12-02, user decision): the pick-list name
+//     shrank 0.95rem -> 0.72rem (the "Low priority" chip size), so
+//     2-line-name cards drop a probe-measured 11px at 360px (178 -> 167)
+//     and 1-line-name cards are unchanged; the 3-cards gate stays unmet
+//     (3 x 167 + 2 x 8 = 517 > 460). Recorded, not blessed. The
+//     polish-after harness numbers above are the pre-change record —
+//     the generator is not on disk any more, so the probe (real render
+//     function + real styles, 0 pageerrors) is the authority for the
+//     new heights.
 //     Action row: Call 67 / Map 71.4 / Collect 121.6 x 38px, one
 //     row. Long case 360x640: topTotal 471.2px (was 655.4px,
 //     saving 184.2px); banner 77.2px, 3 rows — the long case is

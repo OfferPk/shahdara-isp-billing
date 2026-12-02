@@ -101,6 +101,11 @@ test('qc list still scrolls at 460px and the base card min-height stays', () => 
   // recorded not blessed: the Row 2 subtitle + 2-line name cost
   // height). The list still scrolls; the fix is the card shrink
   // AND the taller list.
+  // Name-size change (2026-12-02, user decision): the pick-list name
+  // shrank 0.95rem -> 0.72rem, so 2-line-name badged cards measure
+  // 167px at 360px (probe, -11px) — 2 full + ~66% of a third in the
+  // 460px list; the "2.5–3 cards" target stays unmet. Recorded,
+  // not blessed.
   const list = ruleBlock('.qc-customer-list {');
   assert.ok(list.includes('max-height: 460px'), 'the list must cap at 460px and scroll');
   assert.ok(list.includes('overflow-y: auto'), 'the list must still scroll vertically');

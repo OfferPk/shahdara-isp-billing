@@ -10979,6 +10979,14 @@ button:not([hidden]).eds-panel-dismiss {
   word-break: normal;
 }
 
+/* QC pick-list name size (2026-12-02, user decision): the pick-list name
+   shrinks to the "Low priority" chip size (0.72rem) so the user's 10-13
+   char names fit on one line at 360px. Narrow scope (.qc3-card): the
+   name-prefix / last-four / recent rows keep 0.95rem. The 2-line clamp
+   (D8, 2026-11-17) stays — 15+ char names still wrap, they just cost
+   one smaller line (card 178 -> 167px at 360px). */
+#quickCollectModal .qc3-card .qc-cust-name { font-size: 0.72rem; }
+
 /* QC modal pills polish (2026-11-22, D7): tighten the #ID badge
    padding (4px 6px -> 3px 5px) so the name column gets ~2px more
    room. Modal-scoped — Field Mode shares .qc-cust-num and is

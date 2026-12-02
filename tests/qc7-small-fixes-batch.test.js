@@ -313,11 +313,13 @@ test('QC-7 fix 3: the wrapped figures stay right-aligned on their own line', () 
 
 test('QC-7 fix 3: measured — a card with two 10-digit figures fits at 360px once the row wraps', () => {
   // Two 10-digit figures, e.g. outstanding PKR 1,234,567,890 + monthly
-  // PKR 1,234,567,890, beside a 20-char name (~150px at 0.95rem semibold).
+  // PKR 1,234,567,890, beside a 20-char name (~130px at 0.72rem semibold —
+  // measured by the headless-Chromium probe, 2026-12-02 user decision:
+  // the pick-list name shrank to the "Low priority" chip size).
   const figure = 'PKR 1,234,567,890';
   const figurePx = figureWidthPx(figure);
   const figuresPx = figurePx * 2 + CARD_MAIN_GAP_PX;
-  const namePx = 150;
+  const namePx = 130;
   const unwrapped = CARD_LEFT_MIN_PX + CARD_MAIN_GAP_PX + figuresPx;
   // Without the wrap the row needs more than the card holds, so the
   // single-line flex crushes the name to the leftover (card minus

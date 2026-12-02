@@ -115,7 +115,12 @@ test('(3) the card subtitle is Mohalla • Package Name, never the scorer reason
   // speed's emoji before the speed — 3 Mbps takes 🚲 — so the pinned
   // string gains the emoji between the bullet and the package name.
   // The mohalla-first order and the package text are unchanged.
-  assert.ok(pickerHtml.includes('CHAMYAAA • 🚲 3Mbps / 100GB'), 'subtitle must read Mohalla • Package Name (mohalla in its stored form)');
+  // Two-tone recolour (user, 2026-12-02): the subtitle is split into
+  // inner spans (.qc-speed-area / .qc-speed-package), so the flat
+  // string no longer appears contiguously — the parts are pinned
+  // separately instead, same order, same text.
+  assert.ok(pickerHtml.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'subtitle must read Mohalla first (mohalla in its stored form)');
+  assert.ok(pickerHtml.includes('<span class="qc-speed-package">🚲 3Mbps / 100GB</span>'), 'subtitle must read Package Name with its speed emoji');
   assert.equal(pickerHtml.includes('qc2-priority-reason'), false, 'no scorer reason under the name');
   assert.equal(pickerHtml.includes('Outstanding PKR 1,000 (+'), false, 'no truncated Outstanding line');
   // Quick Collect CSS tightening (user instruction 2026-11-13):

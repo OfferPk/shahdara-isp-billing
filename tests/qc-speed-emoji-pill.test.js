@@ -16,12 +16,22 @@
 // speed-blind 🚀 (out of scope). The DUE pill is the model and is
 // unchanged.
 //
+// Recolour (user, 2026-12-02): the whitish pill looked washed out on
+// the pale-pink due card, so the subtitle is now two-tone — mohalla
+// blue #0369a1, package purple var(--qc-purple-text), on a blue-tint
+// pill var(--qc-low-bg), mirroring the directory card's area/package
+// pills. The subtitle is split into inner spans (.qc-speed-area /
+// .qc-speed-package); the outer span keeps exactly
+// class="qc-cust-meta qc-speed-pill" and its block display (its
+// nowrap + overflow + ellipsis is load-bearing).
+//
 // Harness: real core.js state + real bills, one customer per render
 // (the due-emoji test's pattern). Synthetic data only — no real
 // customer names, no realistic phone numbers (pattern-fake digits
 // only). This file is NOT a pinning file: it carries no parity total.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   createInitialState, updateCustomerProfile,
@@ -30,6 +40,18 @@ import {
 import {
   getPendingCollectionCustomers, renderQuickCollectCustomerListHtml,
 } from '../nav-quick-collect.js';
+
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const stylesSrc = read('styles.css');
+const darkSrc = read('dark-contrast.css');
+
+// The rule block starting at the given selector text, up to its
+// closing brace — same pattern as the no-crush file's ruleBlock.
+function ruleBlock(src, selector) {
+  const start = src.indexOf(selector);
+  assert.ok(start >= 0, `missing ${selector} rule`);
+  return src.slice(start, src.indexOf('}', start));
+}
 
 const REF = new Date('2026-11-07T10:00:00Z');
 
@@ -48,43 +70,49 @@ function pickerHtmlFor(packageSpeed) {
 
 test('3 Mbps takes the bicycle emoji in a speed pill', () => {
   const html = pickerHtmlFor('3Mbps / 100GB');
-  assert.ok(html.includes('CHAMYAAA • 🚲 3Mbps / 100GB'), 'emoji sits immediately before the speed');
+  assert.ok(html.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'mohalla sits in its own blue span');
+  assert.ok(html.includes('<span class="qc-speed-package">🚲 3Mbps / 100GB</span>'), 'emoji sits immediately before the speed in its own purple span');
   assert.ok(html.includes('class="qc-cust-meta qc-speed-pill"'), 'the subtitle is a pill');
 });
 
 test('5 Mbps takes the motorcycle emoji in a speed pill', () => {
   const html = pickerHtmlFor('5Mbps / 150GB');
-  assert.ok(html.includes('CHAMYAAA • 🏍 5Mbps / 150GB'), 'emoji sits immediately before the speed');
+  assert.ok(html.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'mohalla sits in its own blue span');
+  assert.ok(html.includes('<span class="qc-speed-package">🏍 5Mbps / 150GB</span>'), 'emoji sits immediately before the speed in its own purple span');
   assert.ok(html.includes('class="qc-cust-meta qc-speed-pill"'), 'the subtitle is a pill');
 });
 
 test('10 Mbps takes the helicopter emoji (no catalogue entry needed)', () => {
   const html = pickerHtmlFor('10 Mbps');
-  assert.ok(html.includes('CHAMYAAA • 🚁 10 Mbps'), 'the free-form 10 Mbps speed still gets its emoji');
+  assert.ok(html.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'mohalla sits in its own blue span');
+  assert.ok(html.includes('<span class="qc-speed-package">🚁 10 Mbps</span>'), 'the free-form 10 Mbps speed still gets its emoji');
   assert.ok(html.includes('class="qc-cust-meta qc-speed-pill"'), 'the subtitle is a pill');
 });
 
 test('15 Mbps takes the rocket emoji in a speed pill', () => {
   const html = pickerHtmlFor('15Mbps Unlimited');
-  assert.ok(html.includes('CHAMYAAA • 🚀 15Mbps Unlimited'), 'emoji sits immediately before the speed');
+  assert.ok(html.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'mohalla sits in its own blue span');
+  assert.ok(html.includes('<span class="qc-speed-package">🚀 15Mbps Unlimited</span>'), 'emoji sits immediately before the speed in its own purple span');
   assert.ok(html.includes('class="qc-cust-meta qc-speed-pill"'), 'the subtitle is a pill');
 });
 
 test('29 Mbps takes the UFO emoji in a speed pill', () => {
   const html = pickerHtmlFor('29 Mbps');
-  assert.ok(html.includes('CHAMYAAA • 🛸 29 Mbps'), 'the flagship tier gets its own emoji');
+  assert.ok(html.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'mohalla sits in its own blue span');
+  assert.ok(html.includes('<span class="qc-speed-package">🛸 29 Mbps</span>'), 'the flagship tier gets its own emoji');
   assert.ok(html.includes('class="qc-cust-meta qc-speed-pill"'), 'the subtitle is a pill');
 });
 
 test('band fallback: unmapped speeds take their band emoji', () => {
-  assert.ok(pickerHtmlFor('7 Mbps').includes('CHAMYAAA • 🚁 7 Mbps'), '7 Mbps falls in the ≤10 band');
-  assert.ok(pickerHtmlFor('25 Mbps').includes('CHAMYAAA • 🛸 25 Mbps'), '25 Mbps falls in the >15 band');
-  assert.ok(pickerHtmlFor('2.5 Mbps').includes('CHAMYAAA • 🚲 2.5 Mbps'), '2.5 Mbps falls in the ≤3 band');
+  assert.ok(pickerHtmlFor('7 Mbps').includes('<span class="qc-speed-package">🚁 7 Mbps</span>'), '7 Mbps falls in the ≤10 band');
+  assert.ok(pickerHtmlFor('25 Mbps').includes('<span class="qc-speed-package">🛸 25 Mbps</span>'), '25 Mbps falls in the >15 band');
+  assert.ok(pickerHtmlFor('2.5 Mbps').includes('<span class="qc-speed-package">🚲 2.5 Mbps</span>'), '2.5 Mbps falls in the ≤3 band');
 });
 
 test('unparseable or missing package: no emoji, no pill', () => {
   const customHtml = pickerHtmlFor('Custom plan');
-  assert.ok(customHtml.includes('CHAMYAAA • Custom plan'), 'the label stays as recorded');
+  assert.ok(customHtml.includes('<span class="qc-speed-area">CHAMYAAA</span>'), 'the area span stays even without an emoji');
+  assert.ok(customHtml.includes('<span class="qc-speed-package">Custom plan</span>'), 'the label stays as recorded, emoji-less');
   assert.equal(customHtml.includes('qc-speed-pill'), false, 'a digit-free label takes no pill');
   const missingHtml = pickerHtmlFor('');
   assert.ok(missingHtml.includes('>CHAMYAAA</span>'), 'area-only line stays plain');
@@ -96,4 +124,21 @@ test('the pill keeps .qc-cust-meta and the DUE pill is unchanged', () => {
   assert.ok(html.includes('qc-cust-meta qc-speed-pill'), 'the pill class is added to the meta span, not a rename');
   assert.ok(html.indexOf('qc-due-tag') < html.indexOf('qc-cust-meta'), 'the DUE pill still renders before the subtitle');
   assert.ok(html.includes('⏰ DUE'), 'the full unpaid bill still shows the clock DUE badge');
+});
+
+// QC speed pill colour (user, 2026-12-02): two-tone — mohalla blue,
+// package purple, on a blue-tint pill, mirroring the directory card's
+// area/package pills. Stylesheet-value asserts, same pattern as the
+// no-crush file's ruleBlock.
+test('the speed pill is two-tone blue/purple on a blue tint', () => {
+  const pill = ruleBlock(stylesSrc, '.qc-speed-pill {');
+  assert.ok(pill.includes('background: var(--qc-low-bg)'), 'pill takes the blue-tint background, not the whitish surface-soft');
+  assert.ok(pill.includes('color: #0369a1'), 'mohalla text takes the area blue');
+  const pkg = ruleBlock(stylesSrc, '.qc-speed-pill .qc-speed-package {');
+  assert.ok(pkg.includes('color: var(--qc-purple-text)'), 'package text takes the package purple');
+  const darkPill = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal .qc-speed-pill {');
+  assert.ok(darkPill.includes('background: #16283f'), 'dark pill takes the dark-blue background');
+  assert.ok(darkPill.includes('color: #9cc2f0'), 'dark mohalla text is pale blue');
+  const darkPkg = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package {');
+  assert.ok(darkPkg.includes('color: #9cc2f0'), 'dark package text is pale blue too');
 });

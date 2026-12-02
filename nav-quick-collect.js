@@ -2327,9 +2327,16 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     // mohalla, never a guessed package.
     const packageName = typeof c.packageName === 'string' ? c.packageName.trim() : '';
     const speedEmoji = speedEmojiForPackage(packageName);
+    // QC speed pill colour (user, 2026-12-02): the area + speed line is
+    // two-tone — mohalla blue, package purple, mirroring the directory
+    // card's area/package pills — so the subtitle is split into inner
+    // spans (each part escaped). The outer span keeps its block
+    // display: its nowrap + overflow + ellipsis is load-bearing, and
+    // inner inline spans keep it. Area-only (no package) stays a plain
+    // escaped string, no inner spans, no pill.
     const cardSubtitle = packageName
-      ? `${qcCardAreaDisplay(c.area)} • ${speedEmoji ? `${speedEmoji} ` : ''}${packageName}` // speed pill: 🚲 3 · 🏍 5 · 🚁 10 · 🚀 15 · 🛸 29
-      : qcCardAreaDisplay(c.area);
+      ? `<span class="qc-speed-area">${escapeHtml(qcCardAreaDisplay(c.area))}</span> • <span class="qc-speed-package">${speedEmoji ? `${speedEmoji} ` : ''}${escapeHtml(packageName)}</span>` // speed pill: 🚲 3 · 🏍 5 · 🚁 10 · 🚀 15 · 🛸 29
+      : escapeHtml(qcCardAreaDisplay(c.area));
     const dueLabel = hasDues
       ? `<strong class="qc-due-val">PKR ${c.totalDues.toLocaleString('en-PK')}</strong><span class="qc-due-tag">${dueBadgeEmoji(c.totalDues, c.totalBilled)} DUE</span>`
       : `<strong class="qc-due-val qc-val-settled">PKR 0</strong><span class="qc-settled-tag">SETTLED</span>`;
@@ -2428,7 +2435,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
               <span class="qc3-figure-value">${dueLabel}</span>
             </span>
           </div>
-          <span class="qc-cust-meta${speedEmoji ? ' qc-speed-pill' : ''}">${escapeHtml(cardSubtitle)}</span>
+          <span class="qc-cust-meta${speedEmoji ? ' qc-speed-pill' : ''}">${cardSubtitle}</span>
           ${chipsHtml}
         </button>
         ${actionsRow}

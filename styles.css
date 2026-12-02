@@ -9192,19 +9192,29 @@ html, body {
   text-overflow: ellipsis;
 }
 
-/* QC speed pill (user, 2026-11-22): the area + speed line on a picker
-   card is a pill with the speed's emoji before the speed. Neutral
-   .ds-chip tint (surface-soft / muted, dark-safe by token), NOT the
-   DUE pill's amber. The span stays a block container on purpose:
-   .qc-cust-meta's nowrap + overflow + ellipsis is load-bearing (a
-   long mohalla/package still truncates with … at 360px), and an
-   inline-flex pill would wrap the text in an anonymous flex item and
-   kill the ellipsis — so no display change here, just the pill
-   surfacing on the existing full-width Row-2 span. */
+/* QC speed pill (user, 2026-11-22; recoloured 2026-12-02): the area +
+   speed line on a picker card is a pill with the speed's emoji before
+   the speed. Two-tone since 2026-12-02 (user: the whitish pill looked
+   washed out on the pale-pink due card) — mohalla blue #0369a1 and
+   package purple var(--qc-purple-text), on a blue-tint pill
+   var(--qc-low-bg), mirroring the directory card's area/package pills
+   (styles.css:1278-1279). No border (a 1px border would add 2px to
+   the subtitle row and risk the no-crush fit pins). The span stays a
+   block container on purpose: .qc-cust-meta's nowrap + overflow +
+   ellipsis is load-bearing (a long mohalla/package still truncates
+   with … at 360px), and an inline-flex pill would wrap the text in an
+   anonymous flex item and kill the ellipsis — so no display change
+   here, just the pill surfacing on the existing full-width Row-2
+   span. Inner spans are inline, so the ellipsis still works. */
 .qc-speed-pill {
-  background: var(--surface-soft);
+  background: var(--qc-low-bg);
+  color: #0369a1;
   border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-2);
+}
+
+.qc-speed-pill .qc-speed-package {
+  color: var(--qc-purple-text);
 }
 
 .qc-card-right {

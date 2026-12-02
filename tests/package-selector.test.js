@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   BILL_PACKAGES, billPackageById, billPackageByLabel, classifyPackagePrice,
   createBillPackageSnapshot, effectiveBillPackage, validateBillPackageSnapshot
@@ -14,17 +15,21 @@ const referenceDate = new Date('2026-10-07T12:00:00+05:00');
 const syntheticPayment = (date, amount) => ({ date, amount:String(amount), method:'Cash' });
 const customerId = 'seed-001';
 
-test('package selector exposes exactly the six requested labels and nominal monthly prices', () => {
+test('package selector exposes exactly the seven requested labels and nominal monthly prices', () => {
   assert.deepEqual(BILL_PACKAGES.map(({ label, price }) => [label, price]), [
     ['3Mbps / 100GB', 1000],
     ['3Mbps / 300GB', 1600],
     ['5Mbps / 150GB', 1500],
     ['5Mbps / 500GB', 2500],
     ['5Mbps / 200GB', 2000],
-    ['15Mbps Unlimited', 3000]
+    ['15Mbps Unlimited', 3000],
+    ['29Mbps Unlimited', 3999]
   ]);
   assert.equal(billPackageById('3mbps-100gb').price, 1000);
   assert.equal(billPackageById('15mbps-unlimited').price, 3000);
+  // 29 Mbps tier (user decision 2026-12-02): the new top tier, Rs 3,999/month.
+  assert.equal(billPackageById('29mbps-unlimited').price, 3999);
+  assert.equal(billPackageByLabel('29Mbps Unlimited').id, '29mbps-unlimited');
   assert.equal(billPackageByLabel(' 5Mbps / 200GB ').id, '5mbps-200gb');
 });
 
@@ -50,6 +55,12 @@ test('effectiveBillPackage derives the package in effect from the fee first, fal
   assert.equal(effectiveBillPackage({ packageSpeed: '5Mbps / 200GB' })?.id, '5mbps-200gb');
   // Unknown label but a catalogue fee: the fee still identifies the package.
   assert.equal(effectiveBillPackage({ packageSpeed: 'Legacy 10 Mbps', monthlySellingAmount: 2000 })?.id, '5mbps-200gb');
+  // 29 Mbps tier (user decision 2026-12-02): fee 3,999 identifies the new
+  // tier even when the stored label is the stale 15 Mbps one (the exact
+  // split-record case the fee-first fix exists for).
+  assert.equal(effectiveBillPackage({ packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 3999 })?.id, '29mbps-unlimited');
+  assert.equal(effectiveBillPackage({ packageSpeed: 'Legacy 10 Mbps', monthlySellingAmount: 3999 })?.id, '29mbps-unlimited');
+  assert.equal(effectiveBillPackage({ packageSpeed: '29Mbps Unlimited', monthlySellingAmount: 0 })?.id, '29mbps-unlimited');
   // No package at all: null, as before.
   assert.equal(effectiveBillPackage({ packageSpeed: '', monthlySellingAmount: null }), null);
   assert.equal(effectiveBillPackage(null), null);
@@ -65,9 +76,26 @@ test('package snapshot has canonical display label, nominal amount, speed, class
     packageId:'15mbps-unlimited', label:'15Mbps Unlimited', nominalPrice:3000,
     speedMbps:15, packageType:'Unlimited', dataLimit:''
   });
+  // 29 Mbps tier (user decision 2026-12-02).
+  assert.deepEqual(createBillPackageSnapshot('29mbps-unlimited'), {
+    packageId:'29mbps-unlimited', label:'29Mbps Unlimited', nominalPrice:3999,
+    speedMbps:29, packageType:'Unlimited', dataLimit:''
+  });
   assert.equal(validateBillPackageSnapshot(createBillPackageSnapshot('5mbps-500gb')).dataLimit, '500 GB');
   assert.equal(validateBillPackageSnapshot({ packageId:'5mbps-500gb', nominalPrice:75 }), null);
   assert.equal(validateBillPackageSnapshot({ packageId:'3mbps-100gb', label:'3Mbps / 100GB', nominalPrice:100, speedMbps:3, packageType:'Limited', dataLimit:'100 GB' }).nominalPrice, 100);
+});
+
+// 29 Mbps tier (user decision 2026-12-02): the enrolment wizard's static
+// select must offer it — the catalogue add alone does not reach the
+// hardcoded wizard options. The rate-map behaviour is pinned by the
+// wizard test in mobile-nav.test.js (change event fills 3,999).
+test('enrolment wizard select offers the 29 Mbps Unlimited tier at PKR 3,999/mo', () => {
+  const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(
+    indexHtml.includes('<option value="29mbps-unlimited">29 Mbps Unlimited — PKR 3,999/mo</option>'),
+    'wizard select carries the 29 Mbps option'
+  );
 });
 
 test('selecting a package snapshots its nominal charge on that bill, never the partial payment or Paid status', () => {

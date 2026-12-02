@@ -3694,6 +3694,7 @@ export function setupCustomerEnrollmentWizard({
     '5mbps-200gb': 2000,
     '5mbps-500gb': 2500,
     '15mbps-unlimited': 3000,
+    '29mbps-unlimited': 3999,
     '3mbps-100gb': 1000,
     '3mbps-300gb': 1600
   };

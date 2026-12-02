@@ -15,7 +15,7 @@
 // fallback, and render the select from the remaining packages in
 // catalogue order. The initial preview follows the select: it
 // proposes the first remaining package. A customer whose stored
-// package matches no catalogue plan keeps all six options with the
+// package matches no catalogue plan keeps all seven options with the
 // first as the initial preview — exactly as before.
 //
 // This file asserts NO parity total (0 new keys — 602 / QC-top
@@ -59,7 +59,7 @@ test('C1: the preview select never lists the current package (label match and id
   // Label match — the stored value is the catalogue label.
   const byLabel = resolveOptions(BILL_PACKAGES, { packageSpeed: '15Mbps Unlimited' });
   assert.equal(byLabel.current?.id, '15mbps-unlimited', 'the current plan resolves by label');
-  assert.equal(byLabel.options.length, 5, 'one option leaves, five stay');
+  assert.equal(byLabel.options.length, 6, 'one option leaves, six stay');
   assert.ok(!ids(byLabel.options).includes('15mbps-unlimited'), 'the current package is not offered');
   // Id match — the stored value is the catalogue id.
   const byId = resolveOptions(BILL_PACKAGES, { packageSpeed: '5mbps-200gb' });
@@ -94,11 +94,11 @@ test('C3: the initial preview proposes the first remaining package, never the cu
   assert.equal(selected.id, '3mbps-100gb', 'first remaining package in catalogue order');
 });
 
-test('C4: a customer with no package, or an unknown package, keeps all six options', () => {
+test('C4: a customer with no package, or an unknown package, keeps all seven options', () => {
   for (const packageSpeed of ['', undefined, '99Mbps Custom']) {
     const { current, options, selected } = resolveOptions(BILL_PACKAGES, { packageSpeed });
     assert.equal(current, null, `no current plan resolves for ${JSON.stringify(packageSpeed)}`);
-    assert.equal(options.length, 6, 'all six options stay');
+    assert.equal(options.length, 7, 'all seven options stay');
     assert.deepEqual(ids(options), catalogueIds, 'order unchanged');
     assert.equal(selected.id, '3mbps-100gb', 'the first catalogue package stays the initial preview');
   }

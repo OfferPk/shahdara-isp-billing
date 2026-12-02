@@ -150,7 +150,7 @@ test('area, mohalla, zone and package keys normalize Unicode, whitespace and cas
   // row for these six customers carries the merged label.
   const speed=report.packageRows.find(row=>row.package==='15 Mbps Unlimited');
   assert.equal(speed.customers,6);assert.equal(speed.activeCustomers,6);assert.equal(speed.billedRevenue,1120);assert.equal(speed.arpu,Number((1120/6).toFixed(2)));
-  assert.deepEqual(['5Mbps','10 Mbps','15 MBPS','30mbps'].map(value=>canonicalPackage(value).label),['5 Mbps','10 Mbps','15 Mbps Unlimited','30 Mbps']);
+  assert.deepEqual(['5Mbps','10 Mbps','15 MBPS','29mbps','30mbps'].map(value=>canonicalPackage(value).label),['5 Mbps','10 Mbps','15 Mbps Unlimited','29 Mbps Unlimited','30 Mbps']);
   assert.notEqual(canonicalPackage('Silver Plan').key,canonicalPackage('Silver-Plan').key);
 });
 

@@ -222,6 +222,19 @@ test('lump sum on an unpriced month: one untagged collect of 6,000 is the month 
   assert.equal(receipt.packageAutoSet.packageLabel, '', 'no catalogue package at 6,000 — custom fee, label untouched');
 });
 
+// 29 Mbps tier (user decision 2026-12-02): a 3,999 payment on the latest
+// month auto-follows the customer to the new tier — fee AND label set,
+// proving the tier is live, not just listed.
+test('a 3,999 payment on the latest month auto-follows to 29Mbps Unlimited', () => {
+  const before = packagelessState();
+  const { nextState, receipt } = executeQuickCollection(before, {
+    customerId: 'seed-001', month: '2026-10', amount: 3999, date: '2026-10-10', method: 'Cash'
+  }, OCT_10);
+  assert.equal(receipt.packageAutoSet.fee, 3999);
+  assert.equal(customerOf(nextState).monthlySellingAmount, 3999);
+  assert.equal(receipt.packageAutoSet.packageLabel, '29Mbps Unlimited', 'fee 3,999 matches the new catalogue tier, label set');
+});
+
 test('advance-only: a tagged advance never sets a package (Quick Collect path and recordAdvancePayment)', () => {
   const before = packagelessState();
   const { nextState, receipt } = executeQuickCollection(before, {

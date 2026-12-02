@@ -11,7 +11,7 @@
 // paisa rule — the user asked for whole rupees, "1793 instead of
 // 1792.5"): tax = Math.round(priceCents x 195 / 1000) to the paisa
 // first, then Math.round to the nearest 100 cents (one whole rupee).
-// 1500 -> 293, 2500 -> 488; the other four catalog prices are
+// 1500 -> 293, 2500 -> 488; the other five catalog prices are
 // already whole rupees, so their tax is unchanged. A 1500 package
 // bills 1793, never 1792.5. Old bills keep the cents recorded on
 // them — history is never recomputed.
@@ -78,7 +78,7 @@ export function salesTaxForPackage(packageId) {
   };
 }
 
-// The six catalog rows (package, price, tax) for the bill-form
+// The seven catalog rows (package, price, tax) for the bill-form
 // options and the dashboard.
 export function salesTaxTable() {
   return BILL_PACKAGES.map((plan) => salesTaxForPackage(plan.id));

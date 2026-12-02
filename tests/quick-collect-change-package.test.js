@@ -362,6 +362,13 @@ test('controller (mock DOM): the payment step renders the package row, one tap r
     // shown and every catalogue package is offered.
     assert.ok(packageBox.innerHTML.includes('3Mbps / 100GB'), 'current package label rendered');
     assert.ok(packageBox.innerHTML.includes('5mbps-200gb'), 'catalogue options rendered');
+    // 29 Mbps tier (user decision 2026-12-02): offered, and the QC picker
+    // sorts by price, so the 3,999 tier sorts last.
+    assert.ok(packageBox.innerHTML.includes('value="29mbps-unlimited"'), 'new 29 Mbps tier offered');
+    assert.ok(
+      packageBox.innerHTML.indexOf('value="29mbps-unlimited"') > packageBox.innerHTML.indexOf('value="15mbps-unlimited"'),
+      '29 Mbps sorts after 15 Mbps (highest price)'
+    );
     // Quick Collect polish (2026-11-17, D5): whole-number prefill.
     assert.equal(getEl('quickCollectAmountInput').value, '1000', 'amount starts at the old dues');
 

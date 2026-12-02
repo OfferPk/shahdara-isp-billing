@@ -6,7 +6,7 @@
  * Urdu package message for that exact package price, or null when the
  * amount matches no package (the caller then keeps the existing English
  * line, so part-payments and other amounts never break the screen).
- * A package lasts thirty days; only the Rs 3000 package is unlimited.
+ * A package lasts thirty days; the Rs 3000 and Rs 3999 packages are unlimited.
  */
 
 export const DEFAULT_SUCCESS_MESSAGE =
@@ -36,6 +36,10 @@ export const PACKAGE_SUCCESS_MESSAGES = Object.freeze([
   Object.freeze({
     price: 3000,
     message: 'آپ کا تین ہزار والا پیکج لگ گیا ہے — جتنا چاہیں انٹرنیٹ استعمال کریں۔ پیکج کی مدت تیس دن ہوتی ہے۔'
+  }),
+  Object.freeze({
+    price: 3999,
+    message: 'آپ کا تین ہزار نو سو ننانوے والا پیکج لگ گیا ہے — جتنا چاہیں انٹرنیٹ استعمال کریں۔ پیکج کی مدت تیس دن ہوتی ہے۔'
   })
 ]);
 

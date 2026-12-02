@@ -9315,7 +9315,7 @@ function renderCustomerProfileView(customer) {
   // initial preview is a real change candidate, not a no-change. The
   // current plan is the label-then-id match (the same resolution as
   // before) WITHOUT the catalogue-first fallback: a customer whose
-  // stored package matches no catalogue plan keeps all six options,
+  // stored package matches no catalogue plan keeps all seven options,
   // and the first of those stays the initial preview.
   const packageChangeCurrentPlan = BILL_PACKAGES.find((plan) => plan.label === customer.packageSpeed)
     || BILL_PACKAGES.find((plan) => plan.id === customer.packageSpeed)

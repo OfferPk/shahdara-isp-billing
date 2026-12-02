@@ -162,6 +162,11 @@ test('small ticks stay static text: the saved badge keeps its ✓ text; the sett
 });
 
 test('tick boundary: the PNG / print / WhatsApp surfaces keep a static ✓', () => {
-  assert.ok(quickCollectSrc.includes("'✓ Bill settled in full"), 'PNG receipt text must keep its static ✓');
+  // WhatsApp receipt design (user decision 2026-12-02): the old
+  // '✓ Bill settled in full' status LINE is gone — the status PILL
+  // inside the amount box carries the static ✓ now ('✓ Bill Settled /
+  // مکمل ادا شدہ'). The test's INTENT is unchanged: the settled state
+  // is static canvas text, not an SVG/pop animation.
+  assert.ok(quickCollectSrc.includes("'✓ Bill Settled"), 'PNG receipt text must keep its static ✓');
   assert.ok(!quickCollectSrc.includes('qc-check-pop'), 'the pop animation must not leak into the receipt builders');
 });

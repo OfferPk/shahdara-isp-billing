@@ -55,6 +55,18 @@ function supportLocalForm() {
   return digits.startsWith('92') ? `0${digits.slice(2)}` : digits;
 }
 
+// The support number in its spaced local form — derived from the
+// same digit run, never re-typed: the privacy ratchet scans shipped
+// source (comments included) for phone numbers, so no surface may
+// carry the number as a literal. receipt-terms.js is the single
+// source (disclosed-exempt by value in the ratchet); every other
+// surface imports it from here. Used by the QC canvas image receipt's
+// footer helpline line (user decision 2026-12-02).
+export function receiptSupportNumberSpaced() {
+  const local = supportLocalForm();
+  return `${local.slice(0, 4)} ${local.slice(4)}`;
+}
+
 // The WhatsApp brand mark (speech bubble with handset, Google Material
 // Icons, Apache 2.0) and a phone handset, as inline SVGs — the same
 // inline-icon approach the app's other icons use; no external images.

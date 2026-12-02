@@ -172,6 +172,21 @@ export function monthLabel(month) {
   return index >= 0 && index < 12 ? `${MONTH_NAMES[index]} ${match[1]}` : String(month);
 }
 
+const MONTH_SHORT_NAMES = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+// Short month label ("2026-11" → "Nov 2026") — the QC canvas image
+// receipt prints the bill month short (user decision 2026-12-02).
+// Same YYYY-MM regex + raw-value fallback as monthLabel.
+export function shortMonthLabel(month) {
+  const match = String(month || '').match(/^(\d{4})-(\d{2})$/);
+  if (!match) return String(month || '');
+  const index = Number(match[2]) - 1;
+  return index >= 0 && index < 12 ? `${MONTH_SHORT_NAMES[index]} ${match[1]}` : String(month);
+}
+
 // Month name only ("2026-11" → "November") — the QC success card
 // shows the bill month's full name on its own row. A missing or
 // invalid month reads '' (never a guess, never the raw value), so the

@@ -1279,10 +1279,10 @@ button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
 }
 .customer-card-meta-chip--active { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
 .customer-card-meta-chip--offline { background: #fff1f0; color: #783631; border-color: #dfb4b1; }
-.customer-card-meta-chip--not-set { background: #f1f5f9; color: #64748b; }
+.customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: #fecaca; }
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: #0369a1; border-color: #bae6fd; }
 .customer-card-meta-chip--package { background: var(--qc-purple-bg); color: var(--qc-purple-text); border-color: var(--color-slate-300); }
-.customer-card-meta-chip--package-not-set { background: #f1f5f9; color: var(--color-slate-400); }
+.customer-card-meta-chip--package-not-set { background: var(--qc-low-bg); color: #0369a1; border-color: #bae6fd; }
 .customer-card-meta-chip--ref { background: #fffbeb; color: #92400e; border-color: #fde68a; }
 /* The Lifetime chip keeps its own green chrome from the base rule
    below (the Round 2 strip rule that forced it transparent is

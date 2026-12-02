@@ -4,10 +4,10 @@
 // (2) a Recent receipts finder on the Transactions screen — search
 // by name, phone, or customer ID, reopen (print) or re-send
 // (WhatsApp text / PNG screenshot); (3) card colours — Actually
-// received green, Time with ISP blue, Outstanding red in the Due
-// badge style, + Additional green with black bold text, health by
-// score band; (4) the ID pill cycles colours by customer number and
-// the header badge reads "[#N]" (the old "Customer N" pill was
+// received green, Time with ISP blue, Outstanding yellow (user
+// 2026-12-02; the Due badge stays pink), + Additional green with black
+// bold text, health by score band; (4) the ID pill cycles colours by
+// customer number and the header badge reads "[#N]" (the old "Customer N" pill was
 // retired by the Customers Cards Compact item — the badge keeps the
 // rotation).
 //
@@ -117,10 +117,18 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid #adc9f1;[^}]*background: #e5efff;[^}]*color: #174b87;/s, 'tenure pill is the status-partial blue');
 });
 
-test('unpaid cards: Outstanding amount uses the Due badge style, + Additional is green with black bold text', () => {
+test('unpaid cards: Outstanding amount is yellow, Due badge stays pink', () => {
+  // User 2026-12-02: the Outstanding amount pill is yellow — the shared
+  // .status-pending pink (#fff0e8, styles.css:1825) reads as white on the
+  // card, so the pill gets a scoped stronger-yellow trio (#fde68a bg /
+  // #704600 text / #e7c77e border, all literals already in styles.css).
+  // The header Due pill shares the same classes but sits outside
+  // .customer-card-row-amount, so it keeps the pink.
   // Sharafat 94: the outstanding amount is isolated in <bdi> so the
   // Latin "PKR 1,200" does not jump when the card renders in Urdu.
   assert.ok(app.includes('<span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span>'), 'outstanding amount is a Due badge');
+  assert.match(styles, /\.customer-card-row-amount \.customer-billing-badge\.status-pending \{[^}]*background: #fde68a;[^}]*color: #704600;[^}]*border-color: #e7c77e;/s, 'Outstanding amount pill is the stronger yellow, scoped to its row');
+  assert.match(styles, /\.customer-billing-badge\.status-pending,[^{]*\{[^}]*background:\s*#fff0e8;/s, 'shared pending rule still pink, so the Due badge stays pink');
   assert.match(components, /\.additional-pending-btn \{[^}]*background: var\(--ds-success-bg\);[^}]*color: var\(--ink\);[^}]*font-weight: 800;/s, '+ Additional is green with black bold text (tokens only — components.css stays hex-free)');
 });
 

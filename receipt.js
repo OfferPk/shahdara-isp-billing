@@ -353,6 +353,11 @@ export function buildPaymentReceipt(customer, bill, payment) {
     // no override/transliteration exists — the header then shows Roman only).
     customerNameUrdu:urduNameFor(customer),
     customerId: receiptCustomerId,
+    // Receipt customer number (user ask 2026-12-02): the customer's own
+    // phone, carried on the receipt object so every printed layout can
+    // show it. '' when the customer has no phone — the layouts hide the
+    // field entirely (no blank row, no 'Not recorded').
+    customerPhone: text(customer.phone),
     // Polish #12: the customer's own area — mohalla first, zone after —
     // exactly the PNG receipt's derivation (png-receipt.js areaZone).
     // 'Not recorded' when neither is set, never a blank or a guess.
@@ -783,6 +788,7 @@ export function generatePaymentReceiptHtml(receipt, {
     <div class="receipt-field"><dt>Date / تاریخ:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
     <div class="receipt-field"><dt>Cust ID / کھاتہ:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Name / صارف:</dt><dd>${escapeHtml(displayName)}</dd></div>
+    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Number / نمبر:</dt><dd>${escapeHtml(receipt.customerPhone)}</dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج:</dt><dd>${escapeHtml(receipt.package)}</dd></div>
     <div class="receipt-field"><dt>Month / بل ماہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
@@ -844,6 +850,7 @@ export function generatePaymentReceiptHtml(receipt, {
     <div class="receipt-field"><dt>Payment Date / تاریخ ادائیگی:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
     <div class="receipt-field"><dt>Customer ID / کھاتہ نمبر:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Customer Name / صارف کا نام:</dt><dd>${escapeHtml(displayName)}</dd></div>
+    ${receipt.customerPhone ? `<div class="receipt-field"><dt>Customer Number / کسٹمر نمبر:</dt><dd>${escapeHtml(receipt.customerPhone)}</dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج پلان:</dt><dd>${escapeHtml(receipt.package)}${receipt.speedMbps ? ` (${receipt.speedMbps} Mbps)` : ''}</dd></div>
     <div class="receipt-field"><dt>Billing Month / بل کا مہینہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
@@ -912,6 +919,11 @@ export function generatePaymentReceiptHtml(receipt, {
   const fields = [
     ['Receipt Number / رسید نمبر', receipt.receiptNumber],
     ['Customer Name / صارف کا نام', displayName],
+    // User ask 2026-12-02: the customer number prints only when the
+    // customer has one — the Plan 554 hasA4FieldValue filter below hides
+    // this row when the value is ''. Deliberate contrast with Area, which
+    // keeps its 'Not recorded' convention; only this new field hides.
+    ['Customer Number / کسٹمر نمبر', receipt.customerPhone || ''],
     ['Area / علاقہ', receipt.area || 'Not recorded'],
     ['Account / Customer ID', receipt.customerId ? `#${receipt.customerId}` : ''],
     ['Payment Date / تاریخ ادائیگی', receipt.paymentDate],

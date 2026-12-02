@@ -404,8 +404,8 @@ test('plan567 G6: EN/UR parity stays 5,234/5,234 — Reports Closing adds dash_k
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5290, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5290, 'UR key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR key count moved');
 });
 
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338

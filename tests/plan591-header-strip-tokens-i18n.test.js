@@ -472,8 +472,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item
   // adds 36 i18n keys, photo_hisaab_* (EN + UR).
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5290, 'EN parity 5,290');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5290, 'UR parity 5,290');
+  // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_* (menu/title/subtitle/labels/placeholders/help/save/cancel/saved), EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN parity 5,302');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR parity 5,302');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -538,9 +539,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // which holds the old digits inside its invented CNIC. Every OTHER
   // file must be clean.
   const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && read(`tests/${f}`).includes('5235'));
-  const fresh = testFiles.filter((f) => read(`tests/${f}`).includes('5290'));
+  const fresh = testFiles.filter((f) => read(`tests/${f}`).includes('5302'));
   assert.deepEqual(old, [], 'no test file may still pin 5,235');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,290 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,302 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -575,7 +576,8 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   // it 5,229 → 5,231, then the Billing history rebase moved it 5,231 → 5,234,
   // then the Recovery Pipeline redesign moved it 5,234 → 5,235,
   // then Photo se Hisaab moved it 5,235 → 5,271, then the Receipt
-  // screenshot history moved it 5,271 → 5,290;
+  // screenshot history moved it 5,271 → 5,290, then the Receipt customer
+  // number item moved it 5,290 → 5,302;
   // the titles stay as they were).
   const staleTitleFiles = [
     'plan566-receipt-card-nan-guard.test.js',
@@ -594,7 +596,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5290'), `${name} pins 5,290 in its asserts`);
+    assert.ok(src.includes('5302'), `${name} pins 5,302 in its asserts`);
     assert.ok(!src.includes('5235'), `${name} no longer pins 5,235`);
   }
 });

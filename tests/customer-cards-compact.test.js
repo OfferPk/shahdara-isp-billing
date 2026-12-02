@@ -380,6 +380,13 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   assert.match(styles, /\.customer-card-pill-row--spread \{[^}]*justify-content: space-between/, 'only the spread modifier space-betweens');
   // §3: Collect is flex:1 so the action row fills exactly.
   assert.match(styles, /\.customer-card-action-collect \{[^}]*flex: 1 1 0/, 'Collect is flex:1 in the action row');
+  // Call + Profile are solid fills too (user ask 2026-12-02: the white
+  // buttons should be colourful too, like Collect): info blue and
+  // waada purple, both with white text — white buttons read as inactive.
+  assert.match(styles, /\.customer-card-action-call \{[^}]*background: var\(--color-info\)/, 'Call is solid info blue');
+  assert.match(styles, /\.customer-card-action-call \{[^}]*color: #fff/, 'Call text is white on the fill');
+  assert.match(styles, /\.customer-card-action-profile \{[^}]*background: var\(--roster-waada-active\)/, 'Profile is solid waada purple');
+  assert.match(styles, /\.customer-card-action-profile \{[^}]*color: #fff/, 'Profile text is white on the fill');
   // Deleted rules are gone.
   for (const gone of ['.customer-card-stat ', '.customer-card-stats ', '.customer-card-subline', '.customer-card-open-hint', '.customer-name-pill', '.customer-health-reasons', '.customer-health-reason-pill', '.customer-card-health-value', '.customer-card-meta-pill']) {
     assert.ok(!styles.includes(gone), `deleted rule is gone from styles.css: ${gone}`);

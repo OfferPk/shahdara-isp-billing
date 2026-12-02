@@ -1443,10 +1443,18 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
    debug text). The build identity is the frozen APP_VERSION 1.11.0 +
    the ?v= pins (nav-pwa.js); no visible stamp remains. */
 .customer-card-action-btn svg { flex: 0 0 auto; }
-/* Customers-tab polish: the Call icon carries an emerald tint so the
-   action row reads at a glance — Collect stays the single solid-green
+/* Customers-tab polish (user ask 2026-12-02: the white Call + Profile
+   buttons should be colourful too, like Collect — white reads as
+   inactive): Call is solid info blue, Profile solid waada purple.
+   Both fills are theme-stable tokens with white text and white icons,
+   so they hold in dark mode. Collect stays the single solid-green
    primary in the row. Token only, no new hex. */
-.customer-card-action-call svg { color: var(--green-dark); }
+.customer-card-action-call {
+  border-color: var(--color-info);
+  background: var(--color-info);
+  color: #fff;
+}
+.customer-card-action-call svg { color: #fff; }
 .customer-card-action-collect {
   flex: 1 1 0;
   min-width: 0;
@@ -1454,6 +1462,12 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
   background: var(--green);
   color: #fff;
 }
+.customer-card-action-profile {
+  border-color: var(--roster-waada-active);
+  background: var(--roster-waada-active);
+  color: #fff;
+}
+.customer-card-action-profile svg { color: #fff; }
 .customer-card-action-btn:disabled {
   opacity: .6;
   cursor: default;

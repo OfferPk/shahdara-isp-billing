@@ -11,8 +11,9 @@
 // (3) The two dark ID-pill slots (-0 solid black, -4 dark slate)
 // soften to pastel weight; the no-score health label shortens from
 // 'insufficient history' to 'New'.
-// (4) The Call icon carries an emerald tint; Collect stays the
-// single bold primary green CTA in the action row.
+// (4) Call is solid info blue and Profile solid waada purple (user ask
+// 2026-12-02: the white buttons should be colourful too, like Collect);
+// Collect stays the single bold primary green CTA in the action row.
 //
 // Fixtures are generic placeholders only ("Customer A", pattern-fake
 // phone family) — no real customer data from any screenshot.
@@ -225,16 +226,36 @@ test('cards-polish-360 C5: a no-score card reads "Health: New", not "Health: ins
   assert.ok(!text.includes('insufficient history'), 'the long label is gone from the card');
 });
 
-// ---------- C6: refinement 4 — Call tinted, Collect the single primary ----------
-test('cards-polish-360 C6: Call icon carries a tint and Collect stays the single bold primary', () => {
-  const rule = cssRule(styles, '.customer-card-action-call svg');
-  assert.ok(rule, 'Call icon tint rule exists');
-  assert.ok(/color:/.test(rule), 'the tint sets a colour on the icon');
+// ---------- C6: refinement 4 — Call solid blue, Profile solid purple, Collect the single green primary ----------
+// Rewritten 2026-12-02 to the new intent (user ask, Roman Urdu: the white
+// Call + Profile buttons should be colourful too, like Collect — white
+// reads as inactive). Call takes the theme-stable info blue, Profile the
+// theme-stable waada purple, both with white text and white icons; the
+// old emerald icon tint is gone (a dark-green icon on a blue button
+// would be wrong). Collect stays the single solid-green primary — the
+// "not a second green primary" assertion now covers Profile too.
+test('cards-polish-360 C6: Call is solid info blue and Profile solid waada purple, Collect stays the single green primary', () => {
+  const call = cssRule(styles, '.customer-card-action-call');
+  assert.ok(call, 'Call rule exists');
+  assert.ok(/background:\s*var\(--color-info\)/.test(call), 'Call is solid info blue');
+  assert.ok(/color:\s*#fff/.test(call), 'Call text is white on the fill');
+  assert.ok(!/background:\s*var\(--green\)/.test(call), 'Call is not a second green primary');
+  const callIcon = cssRule(styles, '.customer-card-action-call svg');
+  assert.ok(callIcon, 'Call icon rule exists');
+  assert.ok(/color:\s*#fff/.test(callIcon), 'Call icon is white on the blue fill');
+  assert.ok(!/var\(--green-dark\)/.test(callIcon), 'no dark-green icon on the blue button');
+  const profile = cssRule(styles, '.customer-card-action-profile');
+  assert.ok(profile, 'Profile rule exists');
+  assert.ok(/background:\s*var\(--roster-waada-active\)/.test(profile), 'Profile is solid waada purple');
+  assert.ok(/color:\s*#fff/.test(profile), 'Profile text is white on the fill');
+  assert.ok(!/background:\s*var\(--green\)/.test(profile), 'Profile is not a second green primary');
+  const profileIcon = cssRule(styles, '.customer-card-action-profile svg');
+  assert.ok(profileIcon, 'Profile icon rule exists');
+  assert.ok(/color:\s*#fff/.test(profileIcon), 'Profile icon is white on the purple fill');
   const collect = cssRule(styles, '.customer-card-action-collect');
   assert.ok(collect, 'Collect rule exists');
   assert.ok(/background:\s*var\(--green\)/.test(collect), 'Collect stays solid green');
   assert.ok(/flex:\s*1 1 0/.test(collect), 'Collect stays flex:1');
-  assert.ok(!/background:\s*var\(--green\)/.test(cssRule(styles, '.customer-card-action-call') || ''), 'Call is not a second green primary');
 });
 
 // ---------- S: stability ----------

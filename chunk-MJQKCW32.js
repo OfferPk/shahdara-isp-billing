@@ -284,8 +284,8 @@ ${ja}`}function Wp(){return ja.replace(/\D/g,"")}function uv(){let e=Wp();return
 
       <div class="qc-receipt-grid">
         <div class="qc-receipt-item">
-          <span class="qc-meta-label">Customer</span>
-          <strong class="qc-meta-val qc-customer-golden">${et(e.customerName)}${e.customerNumber!==void 0&&e.customerNumber!==null&&String(e.customerNumber)!==""?` <span class="qc-cust-num">#${et(String(e.customerNumber))}</span>`:""} \u{1F451}</strong>
+          <span class="qc-cust-left">${e.customerNumber!==void 0&&e.customerNumber!==null&&String(e.customerNumber)!==""?`<span class="qc-num-badge">${et(String(e.customerNumber))}</span>`:""}<span class="qc-meta-label">Customer</span></span>
+          <strong class="qc-meta-val qc-customer-golden">${et(e.customerName)} \u{1F451}</strong>
         </div>
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>
@@ -576,8 +576,8 @@ ${ja}`}function Wp(){return ja.replace(/\D/g,"")}function uv(){let e=Wp();return
            and a literal here would shadow the real row.) -->
       <div class="qc-receipt-detail-rows">
         <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
-          <span class="qc-receipt-label">Customer</span>
-          <strong class="qc-meta-val qc-customer-golden">${K(e.customerName)}${e.customerNumber!==void 0&&e.customerNumber!==null&&String(e.customerNumber)!==""?` <span class="qc-cust-num">#${K(String(e.customerNumber))}</span>`:""} \u{1F451}</strong>
+          <span class="qc-cust-left">${e.customerNumber!==void 0&&e.customerNumber!==null&&String(e.customerNumber)!==""?`<span class="qc-num-badge">${K(String(e.customerNumber))}</span>`:""}<span class="qc-receipt-label">Customer</span></span>
+          <strong class="qc-meta-val qc-customer-golden">${K(e.customerName)} \u{1F451}</strong>
         </div>
         ${S}
         ${q}

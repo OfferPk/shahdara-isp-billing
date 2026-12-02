@@ -1394,6 +1394,20 @@ button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+/* User 2026-12-02: the Outstanding amount pill is yellow — the shared
+   .status-pending pink (styles.css:1825, #fff0e8) reads as white on the
+   card. Scoped to .customer-card-row-amount so the header Due pill and
+   every other pending badge keep the pink. Stronger yellow #fde68a
+   (amber-200, already in this file) — the pale #fef3c7 was too close
+   to white on a phone. Trio as a unit: bg #fde68a, text #704600,
+   border #e7c77e — all three literals already exist in styles.css,
+   no new hex. Dark mode is untouched: dark-contrast.css keeps the
+   dark-amber !important override. */
+.customer-card-row-amount .customer-billing-badge.status-pending {
+  background: #fde68a;
+  color: #704600;
+  border-color: #e7c77e;
+}
 .customer-card-row-sub {
   color: #74857d;
   font-size: 11px;

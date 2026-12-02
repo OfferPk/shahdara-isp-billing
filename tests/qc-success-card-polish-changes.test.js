@@ -7,8 +7,10 @@
 // the END (reversing the 2026-11-12 spec — the old pins in
 // qc-success-card-phone-row.test.js and qc-success-card-polish.test.js
 // are updated with that note, not waived);
-// (3) the customer number under the name is polished — an inline #N
-// chip reusing .qc-cust-num, so the row reads `Name #N 👑`.
+// (3) the customer number under the name is polished — a plain-digit
+// orange badge above the "Customer" label, so the row reads `6 /
+// Customer / Name 👑` (QC success card number, 2026-12-02 — the user
+// reversed the 2026-11-29 #N chip because a long name wrapped).
 //
 // Semantics pinned here:
 // - Date & Method Change rewrites the STORED payment via
@@ -106,22 +108,25 @@ function rowOf(html, label) {
   return html.slice(start, end);
 }
 
-// --- (2) + (3): crown last, #N chip — both cards ---
+// --- (2) + (3): crown last, orange number badge above the label — both cards ---
 
-test('crown + number: single card reads name + #N chip + crown last', () => {
+test('crown + number: single card reads badge above the label, name + crown last', () => {
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   const row = rowOf(html, '>Customer<');
   assert.ok(row, 'card must carry a Customer row');
-  assert.ok(row.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'row must read name + #N chip + crown last');
-  assert.ok(row.indexOf('Test Customer') < row.indexOf('#37'), 'chip must follow the name');
-  assert.ok(row.indexOf('#37') < row.indexOf('👑'), 'crown must follow the number');
+  assert.ok(row.includes('<span class="qc-num-badge">37</span>'), 'row must carry the plain-digit number badge');
+  assert.ok(row.includes('Test Customer 👑'), 'row must read name + crown last on the value line');
+  assert.ok(row.indexOf('qc-num-badge') < row.indexOf('>Customer<'), 'badge must precede the label');
+  assert.ok(row.indexOf('>Customer<') < row.indexOf('Test Customer'), 'label must precede the name');
   assert.ok(!row.includes('👑 Test Customer'), 'crown must no longer lead the name');
   assert.ok(row.includes('qc-customer-golden'), 'name must keep the golden class');
 });
 
-test('crown + number: split card reads name + #N chip + crown last', () => {
+test('crown + number: split card reads badge above the label, name + crown last', () => {
   const html = renderSplitReceiptCardHtml(baseSplit());
-  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'split card must read name + #N chip + crown last');
+  assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'split card must carry the plain-digit number badge');
+  assert.ok(html.includes('Test Customer 👑'), 'split card must read name + crown last on the value line');
+  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'split badge must precede the label');
   assert.ok(!html.includes('👑 Test Customer'), 'split crown must no longer lead the name');
 });
 
@@ -132,6 +137,8 @@ test('crown + number: a receipt without a number shows the name + crown, never "
   assert.ok(!html.includes('undefined'), 'a missing number must never print as "undefined"');
   assert.ok(html.includes('Test Customer'), 'name must still show');
   assert.ok(html.includes('👑'), 'crown must still show');
+  assert.ok(!html.includes('qc-num-badge'), 'no number must render no badge');
+  assert.ok(html.includes('<span class="qc-cust-left"><span class="qc-receipt-label">Customer</span></span>'), 'no number must leave the label alone in the left stack (no badge, no gap)');
 });
 
 // --- (1): Change buttons present on both rows, both cards ---

@@ -10147,6 +10147,35 @@ button:not([hidden]).qc-date-chip {
 .qc-customer-golden {
   color: #704600;
 }
+/* QC success-card number badge (user, 2026-12-02): the customer number
+   rides ABOVE the "Customer" label as a solid orange badge with a white
+   digit — styled like the call-centres app's numbered badges. The fill
+   is an existing literal already in this sheet (the amber strong-text
+   literal), so it is theme-stable and adds no hex; the white text is
+   already counted too. Never use the amber strong vars as a fill (both
+   flip in dark mode) and never the call-centres orange literal (a new
+   hex — the ratchet forbids it). Own class: .qc-cust-num stays emerald
+   and shared (pick-list, Field Mode). The left stack is a column so
+   the badge sits over the label; with no number it holds only the
+   label, so no extra gap appears (same ternary as the old chip). */
+.qc-cust-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.qc-num-badge {
+  flex-shrink: 0;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  border-radius: 6px;
+  padding: 2px 7px;
+  background: #d97706;
+  color: #fff;
+}
 .qc-sender-digits-pill {
   display: inline-flex;
   align-items: center;

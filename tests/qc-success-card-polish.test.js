@@ -12,9 +12,10 @@ import { receiptShareDraftFor } from '../receipt-share-draft.js';
 // their own pill row in the same style (QC receipt numbering,
 // 2026-11-20 — the stored number is unchanged; a receipt without a
 // sequence falls back to its stored number);
-// (3) customer number as a #N chip, name GOLDEN with a KING 👑 at
-// the END (QC success card polish, 2026-11-29 — the user reversed
-// the 2026-11-12 spec of crown-before + bare number);
+// (3) customer number as a plain-digit orange badge ABOVE the
+// "Customer" label, name GOLDEN with a KING 👑 at the END (QC success
+// card number, 2026-12-02 — the user reversed the 2026-11-29 #N chip
+// so a long name fits on one line; the crown stays at the end);
 // (4) "Still owed" is HIDDEN entirely when fully paid;
 // (5) the account's last 4 digits are a separate small pill beside the
 // Sender name. Single + split cards, same rules where the split card
@@ -146,24 +147,31 @@ test('amount: pill CSS — mint palette, pill radius, emerald label, no new hex'
 
 // --- (3) Customer: plain number, golden name, crown ---
 
-test('customer: golden name + #N chip + crown last — single card', () => {
-  // QC success card polish (2026-11-29, user): the crown moves from
-  // the start to the END of the name and the bare number becomes a
-  // #N chip — the 2026-11-12 spec (crown before, bare number) is
-  // reversed by the user's own ask, so this pin is updated, not waived.
+test('customer: orange number badge above the label, golden name + crown last — single card', () => {
+  // QC success card number (2026-12-02, user): the number leaves the
+  // value line and becomes a plain-digit orange badge ABOVE the
+  // "Customer" label, so a long name fits on one line — the 2026-11-29
+  // #N chip (name + #N + crown) is reversed by the user's own ask,
+  // so this pin is updated, not waived. Crown stays at the end of
+  // the name (PR #1623).
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
-  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'card must show name + #N chip + crown last');
+  assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'card must show the number as a plain-digit badge');
+  assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'card must not show the old #N chip');
+  assert.ok(html.includes('Test Customer 👑'), 'card must show name + crown last on the value line');
   assert.ok(!html.includes('👑 Test Customer'), 'crown must no longer lead the name');
   assert.ok(!html.includes('(#37)'), 'card must not show the old (#N) form');
-  assert.ok(html.includes('qc-cust-num'), 'number must ride the existing #N chip');
   assert.ok(html.includes('qc-customer-golden'), 'name must carry the golden class');
+  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'badge must precede the label in the DOM');
 });
 
-test('customer: golden name + #N chip + crown last — split card', () => {
+test('customer: orange number badge above the label, golden name + crown last — split card', () => {
   const html = renderSplitReceiptCardHtml(baseSplit());
-  assert.ok(html.includes('Test Customer <span class="qc-cust-num">#37</span> 👑'), 'split card must show name + #N chip + crown last');
+  assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'split card must show the number as a plain-digit badge');
+  assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'split card must not show the old #N chip');
+  assert.ok(html.includes('Test Customer 👑'), 'split card must show name + crown last on the value line');
   assert.ok(!html.includes('👑 Test Customer'), 'split crown must no longer lead the name');
   assert.ok(!html.includes('(#37)'), 'split card must not show the old (#N) form');
+  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'split badge must precede the label in the DOM');
 });
 
 test('customer: golden CSS reuses the ID-pill gold — no new hex', () => {
@@ -171,6 +179,33 @@ test('customer: golden CSS reuses the ID-pill gold — no new hex', () => {
   assert.ok(golden.includes('color: #704600'), 'golden name must use the existing ID-pill gold');
   const hexes = golden.match(/#[0-9a-fA-F]{3,8}/g) || [];
   assert.deepEqual(hexes, ['#704600'], 'golden rule must carry no hex beyond the existing gold');
+});
+
+test('customer: number badge CSS — solid orange fill, white digit, no new hex', () => {
+  // QC success card number (2026-12-02, user): the badge copies the
+  // call-centres numbered-badge look (solid orange square, white
+  // digit) with the billing app's own already-counted literals.
+  const badge = ruleBlock(stylesSrc, '.qc-num-badge {');
+  assert.ok(badge.includes('background: #d97706'), 'badge fill must be the existing amber literal (theme-stable)');
+  assert.ok(badge.includes('color: #fff'), 'badge digit must be white');
+  assert.ok(badge.includes('font-weight: 800'), 'badge digit must be weight 800 like the call-centres reference');
+  assert.ok(badge.includes('border-radius: 6px'), 'badge must be a 6px-radius square like the reference');
+  const hexes = badge.match(/#[0-9a-fA-F]{3,8}/g) || [];
+  assert.deepEqual(hexes.sort(), ['#d97706', '#fff'], 'badge rule must carry no hex beyond the two already-counted ones');
+  const stack = ruleBlock(stylesSrc, '.qc-cust-left {');
+  assert.ok(stack.includes('flex-direction: column'), 'badge + label must stack vertically');
+  assert.ok(stack.includes('align-items: flex-start'), 'stack must be left-aligned');
+});
+
+test('customer: long UPPERCASE name reads name + crown only on the value line — no chip eating the width', () => {
+  // The user's report (2026-12-02): an 18-char uppercase name wrapped
+  // because the #N chip + crown ate ~47px of the value's width. With
+  // the number above the label, the value line carries only the name
+  // + crown, so the same name fits on one line (the measured row
+  // heights are pinned in tests/polish17-qc-success-fit.test.js).
+  const html = renderQuickCollectReceiptCardHtml(baseReceipt({ customerName: 'TEST CUSTOMER NAME' }));
+  assert.ok(html.includes('TEST CUSTOMER NAME 👑'), 'long uppercase name must read with the crown on the value line');
+  assert.ok(!html.includes('qc-cust-num'), 'value line must carry no #N chip');
 });
 
 // --- (4) Still owed: hidden when fully paid, shown when anything is owed ---

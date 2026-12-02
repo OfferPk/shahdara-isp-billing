@@ -282,6 +282,13 @@
   color: var(--color-info-strong) !important;
   border-color: var(--dk-line) !important;
 }
+/* Customer-card tenure (2026-12-02 user decision): the health-row
+   tenure is a bold blue in light mode — unreadable on a dark card —
+   so it takes the existing dark blue text token, the same blue the
+   dashboard status text uses. Token, not a literal: no new hex. */
+[data-theme="dark"] .customer-card-pill-row--spread .customer-card-tenure-pill {
+  color: var(--color-info-strong) !important;
+}
 /* Transactions method chips: cash/easypaisa had no explicit dark
    rule (the generic .tx-method-chip rule covered them only by
    specificity); pin the same received-green pair explicitly, so a

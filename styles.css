@@ -1225,15 +1225,20 @@ button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
    middle (flex 0 1 auto + min-width 0 + ellipsis) — it shrinks before
    the Health pill or the ＋ Additional micro-pill, and its pill
    chrome is stripped so it reads as plain text on the row. The
-   health-row order is Health • Tenure • Additional. */
+   health-row order is Health • Tenure • Additional.
+   2026-12-02 user decision ("6 mos / 7 mos" polish): the stripped
+   text is a deliberate bold blue — the base pill's own text colour
+   (#174b87) and weight (700) — not inherited plain text. The chrome
+   stays stripped (zero width change), so the row still fits once the
+   Delete pill (PR #1634) joins it. */
 .customer-card-pill-row--spread .customer-card-tenure-pill {
   flex: 0 1 auto;
   min-width: 0;
   padding: 0;
   border: none;
   background: transparent;
-  color: inherit;
-  font-weight: 600;
+  color: #174b87;
+  font-weight: 700;
 }
 /* Customers List Cards polish: the meta line is back to pills — one
    colour-coded chip per segment (status • mohalla • package • Ref •

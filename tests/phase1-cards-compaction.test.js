@@ -338,6 +338,13 @@ test('p1 G1d: the tenure pill rides the health row as the shrinking middle', () 
   assert.match(strip, /flex:\s*0 1 auto/, 'the tenure shrinks before the Health pill or Additional');
   assert.match(strip, /min-width:\s*0/, 'the tenure can shrink to nothing');
   assert.match(strip, /background:\s*transparent/, 'the tenure pill chrome is stripped (plain text on the row)');
+  // 2026-12-02 user decision ("6 mos / 7 mos" polish): the stripped
+  // tenure is a deliberate bold blue — the base pill's own text colour
+  // and weight — not inherited plain text. The chrome stays stripped
+  // (background transparent above), so the width is unchanged and the
+  // row still fits once the Delete pill (PR #1634) joins it.
+  assert.match(strip, /color:\s*#174b87/, 'the tenure text is the base pill blue, not inherited');
+  assert.match(strip, /font-weight:\s*700/, 'the tenure text is bold (700), not 600');
 });
 
 test('p1 G1e: the service badge is gone from the heading; the status rides the meta line', () => {

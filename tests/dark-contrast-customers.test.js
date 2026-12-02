@@ -26,6 +26,13 @@ test('dark-contrast darkens the archived unarchive button', () => {
   assert.match(css, /\[data-theme="dark"\] \.archived-unarchive-button \{[^}]*background:[^}]*--dk-surface-2/);
 });
 
+test('dark-contrast gives the health-row tenure a readable blue', () => {
+  // 2026-12-02 user decision ("6 mos / 7 mos" polish): the tenure is
+  // bold blue in light mode, unreadable on a dark card — it takes the
+  // existing dark blue text token var(--color-info-strong), no new hex.
+  assert.match(css, /\[data-theme="dark"\] \.customer-card-pill-row--spread \.customer-card-tenure-pill \{[^}]*color:\s*var\(--color-info-strong\)/);
+});
+
 test('dark-contrast has a billing badge variant for status-partial', () => {
   assert.match(css, /\[data-theme="dark"\] :is\(\.month-status, \.report-status, \.customer-billing-badge\)\.status-partial \{/);
 });

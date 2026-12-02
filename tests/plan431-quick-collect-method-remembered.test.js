@@ -185,6 +185,73 @@ test('defaults: a customer with a last payment gets it as defaultMethod', async 
   assert.equal(defaults.lastPaidBy, 'Shop Cashier');
 });
 
+// Sender autofill: the last payment's sender name + last 4 digits
+// are remembered alongside the method and the payer, from the SAME
+// single last payment — no scan-back, so a deliberate clear sticks.
+function senderFixtureCustomer() {
+  const customer = fixtureCustomer();
+  customer.bills[1].payments[0].senderTitle = 'Wallet Sender';
+  customer.bills[1].payments[0].senderDigits = '3310';
+  return customer;
+}
+
+test('defaults: a digital last payment with a sender remembers its sender name and digits', async () => {
+  const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
+  const state = { customers: [senderFixtureCustomer()] };
+  const defaults = getCustomerPaymentDefaults(state, 'cust-1', new Date('2026-09-20T12:00:00Z'));
+  assert.equal(defaults.lastSenderTitle, 'Wallet Sender');
+  assert.equal(defaults.lastSenderDigits, '3310');
+});
+
+test('defaults: a Cash last payment remembers no sender', async () => {
+  const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
+  const customer = senderFixtureCustomer();
+  // The last payment (latest date) is Cash with no sender fields;
+  // the older digital payment had a sender — it must not refill.
+  customer.bills[1].payments[0].method = 'Cash';
+  delete customer.bills[1].payments[0].senderTitle;
+  delete customer.bills[1].payments[0].senderDigits;
+  const state = { customers: [customer] };
+  const defaults = getCustomerPaymentDefaults(state, 'cust-1', new Date('2026-09-20T12:00:00Z'));
+  assert.equal(defaults.defaultMethod, 'Cash');
+  assert.equal(defaults.lastSenderTitle, '');
+  assert.equal(defaults.lastSenderDigits, '');
+});
+
+test('defaults: a digital last payment with no sender fields remembers no sender', async () => {
+  const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
+  const state = { customers: [fixtureCustomer()] };
+  const defaults = getCustomerPaymentDefaults(state, 'cust-1', new Date('2026-09-20T12:00:00Z'));
+  assert.equal(defaults.lastSenderTitle, '');
+  assert.equal(defaults.lastSenderDigits, '');
+});
+
+test('defaults: a cleared sender is never refilled from an older payment (no scan-back)', async () => {
+  const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
+  const customer = fixtureCustomer();
+  // The older payment had a sender; the last payment was saved
+  // after the operator cleared the fields, so it carries none.
+  customer.bills[0].payments[0].senderTitle = 'Old Sender';
+  customer.bills[0].payments[0].senderDigits = '1111';
+  const state = { customers: [customer] };
+  const defaults = getCustomerPaymentDefaults(state, 'cust-1', new Date('2026-09-20T12:00:00Z'));
+  assert.equal(defaults.lastSenderTitle, '');
+  assert.equal(defaults.lastSenderDigits, '');
+});
+
+test('defaults: a customer with no past payment remembers no sender', async () => {
+  const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
+  const state = {
+    customers: [{
+      id: 'cust-2', customerNumber: 2, name: 'Cust Two', monthlySellingAmount: 2500,
+      bills: [{ id: 'b-1', month: '2026-09', dueAmount: 2500, status: 'unpaid', payments: [] }],
+    }],
+  };
+  const defaults = getCustomerPaymentDefaults(state, 'cust-2', new Date('2026-09-20T12:00:00Z'));
+  assert.equal(defaults.lastSenderTitle, '');
+  assert.equal(defaults.lastSenderDigits, '');
+});
+
 test('defaults: a customer with no past payment gets a null defaultMethod', async () => {
   const { getCustomerPaymentDefaults } = await import('../nav-quick-collect.js');
   const state = {

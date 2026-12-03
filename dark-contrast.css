@@ -187,6 +187,14 @@
 [data-theme="dark"] .customer-card-meta-chip--area { background: #16283f !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
 [data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
 [data-theme="dark"] .customer-card-meta-chip--package-not-set { background: #16283f !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
+/* QC speed pill two-tone (user, 2026-12-02): mirrors the directory
+   card's dark area/package chips — both texts pale blue on the
+   dark-blue pill. The light blue literal is unreadable on the flipped
+   dark-green pill background, so this override is mandatory. Values
+   already in this sheet: 0 new hex. The package rule is scoped under
+   the pill so the no-pill (unparseable / area-only) line stays grey. */
+[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: #16283f !important; color: #9cc2f0 !important; }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: #9cc2f0 !important; }
 [data-theme="dark"] .customer-card-meta-chip--ref { background: #3a2c10 !important; color: #f6cf7a !important; border-color: var(--dk-line) !important; }
 [data-theme="dark"] .customer-card-meta-chip--lifetime { background: #1e3d31 !important; color: #8fe0b6 !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: row labels + sub-line use the muted dark text;

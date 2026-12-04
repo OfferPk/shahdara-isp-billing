@@ -51,13 +51,18 @@ test('canonicalPackage folds every Unlimited spelling to one key and label', () 
     assert.equal(canonicalPackage(spelling).label, '15 Mbps Unlimited', spelling);
   }
   // The fold generalises to any speed + Unlimited (29 Mbps is unlimited
-  // on the owner's tiers list but has no catalogue entry yet).
+  // on the owner's tiers list and has a catalogue entry since the
+  // 2026-12-02 user decision adding the 29 Mbps tier).
   assert.equal(canonicalPackage('29 Mbps Unlimited').key, '29mbps-unlimited');
   assert.equal(canonicalPackage('29 Mbps Unlimited').label, '29 Mbps Unlimited');
-  // The bare-speed fold is 15-only: capped speeds keep their plain label.
+  // The bare-speed fold is 15 and 29: capped speeds keep their plain label.
   assert.equal(canonicalPackage('5 Mbps').label, '5 Mbps');
   assert.equal(canonicalPackage('5 Mbps').key, '5mbps');
   assert.equal(canonicalPackage('10 Mbps').label, '10 Mbps');
+  // Bare "29 Mbps" folds to the 29 Mbps Unlimited tier, like bare "15 Mbps"
+  // (user decision 2026-12-02 — there is no capped 29 Mbps plan).
+  assert.equal(canonicalPackage('29 Mbps').key, '29mbps-unlimited');
+  assert.equal(canonicalPackage('29 Mbps').label, '29 Mbps Unlimited');
   // A GB-capped plan and a named plan never fold into Unlimited.
   assert.equal(canonicalPackage('5Mbps / 150GB').label, '5 Mbps / 150GB');
   assert.notEqual(canonicalPackage('15 Mbps Turbo').key, canonicalPackage('15 Mbps Unlimited').key);

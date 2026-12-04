@@ -251,6 +251,12 @@ test('markup: the package box mirrors the QC row — current package, catalogue 
     'current line uses the shared qcpkg_current string');
   assert.ok(html.includes('id="fieldModePackageSelect"'), 'picker present');
   assert.ok(html.includes('value="5mbps-200gb"'), 'catalogue options rendered');
+  // 29 Mbps tier (user decision 2026-12-02): offered, last in catalogue order.
+  assert.ok(html.includes('value="29mbps-unlimited"'), 'new 29 Mbps tier offered');
+  assert.ok(
+    html.indexOf('value="29mbps-unlimited"') > html.indexOf('value="15mbps-unlimited"'),
+    '29 Mbps is last in catalogue order'
+  );
   assert.ok(html.includes('value="3mbps-100gb" disabled'), 'the current package option is disabled');
   assert.ok(html.includes('data-field-action="change-package"'), 'apply button hook present');
   assert.ok(html.includes('disabled'), 'apply starts disabled until a pick arms it');

@@ -147,10 +147,16 @@ test('exclusions: archived, FREE, offline, faster tier, unparseable label, no fe
       customer({ id: 'c1', archived: true }),
       customer({ id: 'c2', customerNumber: 2, isFreeConnection: true, monthlySellingAmount: null }),
       customer({ id: 'c3', customerNumber: 3, serviceStatus: 'offline' }),
-      customer({ id: 'c4', customerNumber: 4, packageSpeed: '15Mbps Unlimited', monthlySellingAmount: 3000 }),
+      // c4 is the "no higher tier" exclusion — 29 Mbps is the top tier
+      // (user decision 2026-12-02; 15 Mbps customers now DO have an upgrade).
+      customer({ id: 'c4', customerNumber: 4, packageSpeed: '29Mbps Unlimited', monthlySellingAmount: 3999 }),
       customer({ id: 'c5', customerNumber: 5, packageSpeed: 'Home Special Pack', monthlySellingAmount: 1800 }),
       customer({ id: 'c6', customerNumber: 6, monthlySellingAmount: null, packageSpeed: '' }),
-      customer({ id: 'c7', customerNumber: 7, monthlySellingAmount: 3000 })
+      // c7 is the second "no higher tier" case: fee already at the top
+      // price (3,999) with a slower package — no tier is both faster AND
+      // pricier. (Was 3,000 before the 29 Mbps tier existed; 3,000 now
+      // buys the 29 upgrade, so the fee moves to 3,999 to keep the case.)
+      customer({ id: 'c7', customerNumber: 7, monthlySellingAmount: 3999 })
     ]
   };
   assert.deepEqual(buildUpsellCandidates(state, { tickets }, REF), []);
@@ -160,8 +166,11 @@ test('custom fee: cheapest higher-speed tier above the fee wins; gain is target 
   assert.equal(nextUpgradeTier(5, 2000).id, '15mbps-unlimited');
   assert.equal(nextUpgradeTier(3, 1600).id, '5mbps-200gb');
   assert.equal(nextUpgradeTier(3, 1000).id, '5mbps-150gb');
-  assert.equal(nextUpgradeTier(15, 3000), null);
-  assert.equal(nextUpgradeTier(5, 3000), null);
+  // 29 Mbps tier (user decision 2026-12-02): 15 Mbps customers now DO have
+  // an upgrade (the 29 tier), and 29 Mbps is the new top with no upgrade.
+  assert.equal(nextUpgradeTier(15, 3000).id, '29mbps-unlimited');
+  assert.equal(nextUpgradeTier(5, 3000).id, '29mbps-unlimited');
+  assert.equal(nextUpgradeTier(29, 3999), null);
   const cust = customer({ packageSpeed: '3Mbps / 300GB', monthlySellingAmount: 1600 });
   const state = { customers: [cust] };
   const candidates = buildUpsellCandidates(state, { tickets: [speedTicket('TKT-101', 'c1')] }, REF);

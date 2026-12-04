@@ -4,7 +4,8 @@ export const BILL_PACKAGES = Object.freeze([
   Object.freeze({ id:'5mbps-150gb', label:'5Mbps / 150GB', price:1500, speedMbps:5, dataLimit:'150 GB' }),
   Object.freeze({ id:'5mbps-500gb', label:'5Mbps / 500GB', price:2500, speedMbps:5, dataLimit:'500 GB' }),
   Object.freeze({ id:'5mbps-200gb', label:'5Mbps / 200GB', price:2000, speedMbps:5, dataLimit:'200 GB' }),
-  Object.freeze({ id:'15mbps-unlimited', label:'15Mbps Unlimited', price:3000, speedMbps:15, dataLimit:'' })
+  Object.freeze({ id:'15mbps-unlimited', label:'15Mbps Unlimited', price:3000, speedMbps:15, dataLimit:'' }),
+  Object.freeze({ id:'29mbps-unlimited', label:'29Mbps Unlimited', price:3999, speedMbps:29, dataLimit:'' })
 ]);
 
 export function billPackageById(id) {

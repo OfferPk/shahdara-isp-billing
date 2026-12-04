@@ -2317,6 +2317,16 @@ test('setupCustomerEnrollmentWizard controls stepper progression, validation, sw
     assert.equal(backBtn.disabled, true);
     assert.equal(progressBar.style.width, '25%');
 
+    // 29 Mbps tier (user decision 2026-12-02): picking it auto-fills the
+    // 3,999 monthly rate through the wizard's standardPackageRates map.
+    packageSelect.value = '29mbps-unlimited';
+    const packageChangeFn = listeners.get('wizardPackageSelect:change');
+    assert.ok(typeof packageChangeFn === 'function', 'package change listener wired');
+    packageChangeFn();
+    assert.equal(rateInput.value, '3999', '29 Mbps tier fills the 3,999 rate');
+    packageSelect.value = '5mbps-150gb';
+    rateInput.value = '1500';
+
     // Trying to advance without name fails validation
     nameInput.value = '';
     const advancedWithoutName = wizard.nextStep();

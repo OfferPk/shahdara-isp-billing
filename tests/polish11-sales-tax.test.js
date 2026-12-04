@@ -86,21 +86,22 @@ function septemberSettledState() {
 
 // --- §8.1 Tax table ---
 
-test('tax table: all six catalog prices map to the owner-confirmed values, in integer cents', () => {
+test('tax table: all seven catalog prices map to the owner-confirmed values, in integer cents', () => {
   assert.equal(SALES_TAX_RATE_BPS, 1950);
   assert.equal(SALES_TAX_RATE_PERCENT, 19.5);
-  const expected = { 1000: 19500, 1500: 29300, 1600: 31200, 2000: 39000, 2500: 48800, 3000: 58500 };
+  // 29 Mbps tier (user decision 2026-12-02): 3999 x 19.5% = 779.805 -> 780 whole rupees.
+  const expected = { 1000: 19500, 1500: 29300, 1600: 31200, 2000: 39000, 2500: 48800, 3000: 58500, 3999: 78000 };
   for (const [price, cents] of Object.entries(expected)) {
     assert.equal(salesTaxCentsForPrice(Number(price)), cents, `tax on ${price}`);
   }
   const table = salesTaxTable();
-  assert.equal(table.length, 6);
+  assert.equal(table.length, 7);
   for (const row of table) {
     assert.equal(row.taxCents, expected[row.priceCents / 100], `table row ${row.label}`);
     assert.equal(salesTaxForPackage(row.packageId).taxCents, row.taxCents);
   }
   // The owner's confirmed table, in rupees: 1000->195, 1500->293,
-  // 1600->312, 2000->390, 2500->488, 3000->585. (Whole-rupee tax
+  // 1600->312, 2000->390, 2500->488, 3000->585, 3999->780. (Whole-rupee tax
   // since the 2026-11-22 user decision — 1500 and 2500 used to read
   // 292.5 and 487.5 under the old paisa rule.)
   assert.equal(formatSalesTaxAmount(19500), 'PKR 195');
@@ -109,6 +110,7 @@ test('tax table: all six catalog prices map to the owner-confirmed values, in in
   assert.equal(formatSalesTaxAmount(39000), 'PKR 390');
   assert.equal(formatSalesTaxAmount(48800), 'PKR 488');
   assert.equal(formatSalesTaxAmount(58500), 'PKR 585');
+  assert.equal(formatSalesTaxAmount(78000), 'PKR 780');
 });
 
 test('tax table: a non-catalog amount rounds to whole rupees; missing/invalid figures are null, never zero', () => {

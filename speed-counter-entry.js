@@ -313,9 +313,9 @@ export function submitSpeedEntryBatch(state, rows, { execute, month, date, refer
         date,
         method: check.method,
         // Settlement, not a fee decision: the bill keeps its price, so
-        // a partial slip leaves its remainder due. Only a direct
-        // single collection reprices the bill to the taken fee (user
-        // decision 2026-11-12).
+        // a partial slip leaves its remainder due. A direct single collection reprices the bill only when the
+        // payment covers the priced amount in full (user decision
+        // 2026-12-04).
         repriceBill: false
       }, referenceDate);
       nextState = after;

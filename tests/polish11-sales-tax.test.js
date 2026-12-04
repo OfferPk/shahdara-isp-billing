@@ -15,9 +15,10 @@
  * (user decision 2026-11-22, superseding the old paisa rule —
  * the user asked for Math.round to whole PKR, "1793 instead of
  * 1792.5", so 1500 -> 293 and 2500 -> 488); rate constant 1950 bps;
- * old bills keep recorded cents, history never recomputed; partial
- * payment DOES move the package (owner-stated rule — the old
- * partial-payment protection is gone by design, see the priced-month
+ * old bills keep recorded cents, history never recomputed; a partial
+ * payment on a priced month moves NOTHING — the package stays, the
+ * bill keeps its price, the remainder stays due (user decision
+ * 2026-12-04, superseding the 2026-11-12 rule; see the priced-month
  * follow tests); NO tax on a bare typed amount in v1; dashboard
  * current month only in v1.
  * Synthetic data only.
@@ -208,11 +209,12 @@ test('Req 1 wiring: the bill form shows each package tax, the checkbox lives bes
 
 // --- §8.3 Req 2 follow (priced month) ---
 
-// User decision 2026-11-12 (supersedes the old "2,000 bill paid 1,600
-// leaves 400 due" example): when the payment moves the package to
-// 1,600, the bill is repriced to 1,600 and nothing is owed. 400 due
-// only when the package stays 2,000 and 1,600 is paid.
-test('Req 2 priced follow: 1,600 paid toward an already-generated 2,000 bill moves the package to 1,600 and reprices the bill to 1,600, nothing still due', () => {
+// User decision 2026-12-04 (superseding the 2026-11-12 priced-month
+// follow): a partial payment on an already-priced month is a partial
+// payment (Sharafat 65) — it moves nothing. The package stays, the
+// bill keeps its price, and the remainder stays due; 400 due only
+// when the package stays 2,000 and 1,600 is paid.
+test('Req 2 priced partial: 1,600 paid toward an already-generated 2,000 bill moves nothing — package stays 2,000, bill stays 2,000, 400 still due', () => {
   let before = septemberSettledState();
   before = generateMonthlyBillsThroughCurrentMonth(before, OCT_2);
   assert.equal(Number(billOf(before, '2026-10').dueAmount), 2000, 'October bill generated at the package price before the payment');
@@ -220,22 +222,21 @@ test('Req 2 priced follow: 1,600 paid toward an already-generated 2,000 bill mov
   const { nextState, receipt } = executeQuickCollection(before, {
     customerId: 'seed-001', month: '2026-10', amount: 1600, date: '2026-10-05', method: 'Cash'
   }, OCT_5);
-  // A partial payment DOES move the package — the owner's stated rule.
-  assert.deepEqual(receipt.packageAutoSet, { fee: 1600, packageLabel: '3Mbps / 300GB' });
+  // A partial payment moves nothing — the package stays 2,000.
+  assert.equal(receipt.packageAutoSet, null, 'no follow on a partial payment');
   const customer = customerOf(nextState);
-  assert.equal(customer.monthlySellingAmount, 1600);
-  assert.equal(customer.packageSpeed, '3Mbps / 300GB');
-  assert.equal(customer.packageHistory.length, historyLength + 1, 'one plan change recorded');
-  assert.equal(customer.packageHistory.at(-1).staffName, AUTO_PACKAGE_STAFF_NAME);
-  assert.equal(customer.packageHistory.at(-1).newMonthlyRate, 1600);
-  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 1600, 'the priced bill is repriced to the taken fee');
-  assert.equal(balanceOf(nextState, '2026-10'), 0, 'nothing still due — the month is counted against the package now in effect');
-  assert.equal(receipt.payableRemaining, 0, 'the receipt agrees: fully paid');
+  assert.equal(customer.monthlySellingAmount, 2000);
+  assert.equal(customer.packageSpeed, '5Mbps / 200GB');
+  assert.equal(customer.packageHistory.length, historyLength, 'no plan change recorded');
+  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 2000, 'the priced bill keeps its price');
+  assert.equal(balanceOf(nextState, '2026-10'), 40000, '400 still due on the month');
+  assert.equal(receipt.payableRemaining, 400, 'the receipt agrees: partial, 400 still owed');
+  assert.equal(receipt.isSettled, false);
   const november = generateMonthlyBillsThroughCurrentMonth(nextState, NOV_2);
-  assert.equal(Number(billOf(november, '2026-11').dueAmount), 1600, 'next month bills at the followed fee');
+  assert.equal(Number(billOf(november, '2026-11').dueAmount), 2000, 'next month still bills at the package price');
 });
 
-test('Req 2 priced follow: the owner case — 1,000 paid toward a 1,600 bill moves the package to 1,000 and reprices the bill to 1,000, nothing still due', () => {
+test('Req 2 priced partial: the owner case — 1,000 paid toward a 1,600 bill moves nothing — package stays 1,600, bill stays 1,600, 600 still due', () => {
   let before = createInitialState(['Owner Case Tester']);
   before = updateCustomerProfile(before, 'seed-001', { monthlySellingAmount: 1600, packageSpeed: '3Mbps / 300GB' }, SEP_15);
   before = generateMonthlyBillsThroughCurrentMonth(before, SEP_15);
@@ -245,13 +246,14 @@ test('Req 2 priced follow: the owner case — 1,000 paid toward a 1,600 bill mov
   const { nextState, receipt } = executeQuickCollection(before, {
     customerId: 'seed-001', month: '2026-10', amount: 1000, date: '2026-10-05', method: 'Cash'
   }, OCT_5);
-  assert.deepEqual(receipt.packageAutoSet, { fee: 1000, packageLabel: '3Mbps / 100GB' });
-  assert.equal(customerOf(nextState).monthlySellingAmount, 1000);
-  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 1000, 'the priced bill is repriced to the taken fee');
-  assert.equal(balanceOf(nextState, '2026-10'), 0, 'nothing still due — the month is counted against the package now in effect');
-  assert.equal(receipt.payableRemaining, 0, 'the receipt agrees: fully paid');
+  assert.equal(receipt.packageAutoSet, null, 'no follow on a partial payment');
+  assert.equal(customerOf(nextState).monthlySellingAmount, 1600);
+  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 1600, 'the priced bill keeps its price');
+  assert.equal(balanceOf(nextState, '2026-10'), 60000, '600 still due on the month');
+  assert.equal(receipt.payableRemaining, 600, 'the receipt agrees: partial, 600 still owed');
+  assert.equal(receipt.isSettled, false);
   const november = generateMonthlyBillsThroughCurrentMonth(nextState, NOV_2);
-  assert.equal(Number(billOf(november, '2026-11').dueAmount), 1000);
+  assert.equal(Number(billOf(november, '2026-11').dueAmount), 1600);
 });
 
 // --- §8.4 Req 2 follow (unpriced month, regression) ---
@@ -357,12 +359,16 @@ test('Req 2 fetch repro: bill priced 1,600 + last payment 1,000 -> the payment s
   assert.equal(defaults.prefill.month, '2026-10');
   assert.equal(defaults.prefill.amount, 1600);
   assert.notEqual(defaults.suggestedAmount, 1000, 'the last payment amount never leaks into the default');
-  // And after recording a 1,000 payment the profile package is 1,000.
+  // And after recording a 1,000 partial payment the profile package
+  // stays 1,600 (user decision 2026-12-04: a partial payment never
+  // moves the package) — the bill keeps its price with 600 still due.
   const { nextState } = executeQuickCollection(state, {
     customerId: 'seed-001', month: '2026-10', amount: 1000, date: '2026-10-05', method: 'Cash'
   }, OCT_5);
-  assert.equal(customerOf(nextState).monthlySellingAmount, 1000);
-  assert.equal(customerOf(nextState).packageSpeed, '3Mbps / 100GB');
+  assert.equal(customerOf(nextState).monthlySellingAmount, 1600);
+  assert.equal(customerOf(nextState).packageSpeed, '3Mbps / 300GB');
+  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 1600);
+  assert.equal(balanceOf(nextState, '2026-10'), 60000, '600 still due on the month');
 });
 
 // --- §8.7 Req 3 receipt ---
@@ -560,15 +566,26 @@ test('Req 5 profile: 1,000 -> PKR 195, 1,500 -> PKR 293, no package -> Not set; 
   assert.equal(formatSalesTaxAmount(customerSalesTaxCents(null)), 'Not set');
   // A catalog label wins over the selling amount when both are present.
   assert.equal(customerSalesTaxCents({ packageSpeed: '5Mbps / 200GB', monthlySellingAmount: 1000 }), 39000);
-  // After a Req 2 follow the line updates with no manual edit.
+  // After a Req 2 follow the line updates with no manual edit — but a
+  // partial payment on a priced month is no follow (user decision
+  // 2026-12-04): the 1,000 partial leaves the package at 2,000, so
+  // the line stays PKR 390.
   let before = septemberSettledState();
   assert.equal(formatSalesTaxAmount(customerSalesTaxCents(customerOf(before))), 'PKR 390');
   before = generateMonthlyBillsThroughCurrentMonth(before, OCT_2);
   const { nextState } = executeQuickCollection(before, {
     customerId: 'seed-001', month: '2026-10', amount: 1000, date: '2026-10-05', method: 'Cash'
   }, OCT_5);
-  assert.equal(customerOf(nextState).monthlySellingAmount, 1000);
-  assert.equal(formatSalesTaxAmount(customerSalesTaxCents(customerOf(nextState))), 'PKR 195');
+  assert.equal(customerOf(nextState).monthlySellingAmount, 2000);
+  assert.equal(formatSalesTaxAmount(customerSalesTaxCents(customerOf(nextState))), 'PKR 390');
+  // The line still updates after a follow that does fire: a 1,000
+  // payment on an unpriced month sets the package to 1,000.
+  const unpriced = createInitialState(['Tax Follow Tester']);
+  const { nextState: followed } = executeQuickCollection(unpriced, {
+    customerId: 'seed-001', month: '2026-10', amount: 1000, date: '2026-10-05', method: 'Cash'
+  }, OCT_5);
+  assert.equal(customerOf(followed).monthlySellingAmount, 1000);
+  assert.equal(formatSalesTaxAmount(customerSalesTaxCents(customerOf(followed))), 'PKR 195');
   // Wiring pin: the profile Service group carries the line.
   // Plan 504: the literal label became the i18n key prof_field_sales_tax
   // (EN reads exactly as before, UR reads in Urdu) — the pin now checks

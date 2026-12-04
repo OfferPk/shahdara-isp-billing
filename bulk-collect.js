@@ -220,8 +220,9 @@ export function commitBatch(state, batch, execute = executeQuickCollection) {
         paidBy: e.note,
         // Settlement, not a fee decision: the bill keeps its price, so
         // a partial remainder stays due and an overpay stays advance
-        // credit. Only a direct single collection reprices the bill
-        // to the taken fee (user decision 2026-11-12).
+        // credit. A direct single collection reprices the bill only when the
+        // payment covers the priced amount in full (user decision
+        // 2026-12-04).
         repriceBill: false
       });
       next = nextState;

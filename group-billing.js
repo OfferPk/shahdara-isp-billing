@@ -304,8 +304,9 @@ export function collectGroupFull(state, group, { date, method, paidBy, month, al
         paidBy,
         // Settlement, not a fee decision: the bill keeps its price, so
         // a partial remainder stays due and an overpay stays advance
-        // credit. Only a direct single collection reprices the bill
-        // to the taken fee (user decision 2026-11-12).
+        // credit. A direct single collection reprices the bill only when the
+        // payment covers the priced amount in full (user decision
+        // 2026-12-04).
         repriceBill: false
       });
       next = result.nextState;
@@ -381,8 +382,9 @@ export function collectGroupPartial(state, group, { amountReceived, date, method
         paidBy,
         // Settlement, not a fee decision: the bill keeps its price, so
         // the waterfall remainder stays due on the next member's bill.
-        // Only a direct single collection reprices the bill to the
-        // taken fee (user decision 2026-11-12).
+        // A direct single collection reprices the bill only when the
+        // payment covers the priced amount in full (user decision
+        // 2026-12-04).
         repriceBill: false
       });
       next = result.nextState;
@@ -525,8 +527,9 @@ export function collectGroupProRata(state, group, { amountReceived, date, method
         paidBy,
         // Settlement, not a fee decision: the bill keeps its price, so
         // a partial remainder stays due and an overpay stays advance
-        // credit. Only a direct single collection reprices the bill
-        // to the taken fee (user decision 2026-11-12).
+        // credit. A direct single collection reprices the bill only when the
+        // payment covers the priced amount in full (user decision
+        // 2026-12-04).
         repriceBill: false
       });
       next = result.nextState;

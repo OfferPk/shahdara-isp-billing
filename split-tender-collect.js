@@ -431,9 +431,9 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
       ...(legNo === clean.legs.length && clean.remainderWaadaDate ? { remainderWaadaDate: clean.remainderWaadaDate } : {}),
       // Settlement, not a fee decision: the bill keeps its price, so
       // a split below the due leaves a normal partial balance and a
-      // split above it leaves the excess as advance credit. Only a
-      // direct single collection reprices the bill to the taken fee
-      // (user decision 2026-11-12).
+      // split above it leaves the excess as advance credit. A direct single collection reprices the bill only when the
+      // payment covers the priced amount in full (user decision
+      // 2026-12-04).
       repriceBill: false
     };
   };

@@ -256,22 +256,22 @@ test('plan565 PIN: a fully-settled receipt reads PKR 0 and settled on the image'
 
 /* ---------------- Partial bill payment: draft and card agree ---------------- */
 
-test('plan565 PIN: a partial bill payment (600 of 1,000, no tickets) reads PKR 0 on draft and card alike', () => {
+test('plan565 PIN: a partial bill payment (600 of 1,000, no tickets) reads PKR 400 on draft and card alike', () => {
   const { receipt } = executeQuickCollection(plan565FixtureState(), {
     customerId: 'seed-001', month: MONTH, amount: 600, method: 'Cash'
   }, new Date());
-  // User decision 2026-11-12: the partial payment sets the package to
-  // the amount paid (600) and reprices the bill to it, so nothing is
-  // owed — the old "600 of 1,000 leaves 400 due" reading is superseded.
-  assert.equal(receipt.payableRemaining, 0, 'the package moved to 600, so the remaining is nil');
+  // User decision 2026-12-04 (superseding the 2026-11-12 priced-month
+  // follow): a partial payment is a partial payment — the package
+  // stays 1,000, the bill keeps its price, and 400 stays due.
+  assert.equal(receipt.payableRemaining, 400, '600 of 1,000 leaves 400 due');
+  assert.equal(receipt.isSettled, false);
   const draft = formatQuickCollectWhatsAppReceipt(receipt).text;
-  assert.ok(draft.includes('⚖️ *Remaining Balance:* PKR 0'), draft);
-  assert.ok(draft.includes('PAID'), draft);
+  assert.ok(draft.includes('⚖️ *Remaining Balance:* PKR 400'), draft);
+  assert.ok(draft.includes('PARTIAL'), draft);
   const html = renderQuickCollectReceiptCardHtml({ ...receipt, id: 'receipt-partial' });
-  // The card hides the Still-owed row at 0, never "PKR 0" (see
-  // cardRemainingOf above) — the settled state is stated by the
-  // still-owes pill.
-  assert.equal(cardRemainingOf(html), null, html);
+  // The card shows the Still-owed row at 400 — it hides the row only
+  // at 0 (see cardRemainingOf above).
+  assert.equal(cardRemainingOf(html), 'PKR 400', html);
 });
 
 /* ---------------- Wiring pins: slip + badge chains ---------------- */

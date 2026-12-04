@@ -9922,6 +9922,11 @@ function renderCustomerProfileView(customer) {
       edit.onclick = () => { closeProfileSectionSheet(); openProfileFormAtSection(key); };
     }
     wireDsIcons();
+    // Delete-confirm centring (user decision 2026-12-03): belt-and-braces
+    // removal — the class is only ever added by the delete path and the
+    // close path removes it, but a second removal site makes a leak
+    // impossible by construction.
+    sheet.classList.remove('profile-delete-centered');
     showProfileSectionSheet();
   }
   // Polish #28 Phase A — a section toggle persists the operator's
@@ -17232,6 +17237,10 @@ function closeProfileSectionSheet() {
   const backdrop = document.getElementById('profileSectionSheetBackdrop');
   if (!sheet || !backdrop) return;
   sheet.classList.remove('is-open');
+  // Delete-confirm centring (user decision 2026-12-03): the single close
+  // path removes the centred modifier, so it can never leak into a later
+  // section-sheet open.
+  sheet.classList.remove('profile-delete-centered');
   backdrop.classList.remove('is-open');
   sheet.hidden = true;
   backdrop.hidden = true;
@@ -17255,6 +17264,10 @@ function openProfileDeleteConfirmSheet(options, onChoice) {
     if (cancelBtn) cancelBtn.addEventListener('click', () => closeProfileSectionSheet());
   }
   wireDsIcons();
+  // Delete-confirm centring (user decision 2026-12-03): the confirm is a
+  // CENTRED dialog, not a bottom sheet — added BEFORE showProfileSectionSheet()
+  // so the open transition runs from the centred closed state.
+  sheet.classList.add('profile-delete-centered');
   showProfileSectionSheet();
 }
 // Card Delete (user decision 2026-12-02) — ONE delete path for the

@@ -267,7 +267,7 @@ export function updateNavigationBadges(state, options = {}) {
       return true;
     });
     badges.forEach(badge => {
-      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.textContent = String(count);
       badge.hidden = count === 0;
       if (badge.classList?.toggle) {
         badge.classList.toggle('badge-alert', alertClass);
@@ -4962,7 +4962,7 @@ export function setupFieldWorkOrderSheet({
     const badge = document.querySelector('[data-nav-badge="work-orders"]');
     if (badge) {
       const activeTickets = woData.openOrders + woData.inProgressOrders;
-      badge.textContent = activeTickets > 99 ? '99+' : String(activeTickets);
+      badge.textContent = String(activeTickets);
       badge.hidden = activeTickets === 0;
       badge.classList.toggle('badge-alert', woData.urgentCount > 0);
     }

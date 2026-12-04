@@ -582,7 +582,7 @@ export function updatePendingActionsBadges(summary) {
   const badges = document.querySelectorAll('[data-nav-badge="pending-actions"], #topbarPendingBadge, #navBadgePendingActions');
 
   badges.forEach(badge => {
-    badge.textContent = total > 99 ? '99+' : String(total);
+    badge.textContent = String(total);
     badge.hidden = total === 0;
     if (badge.classList?.toggle) {
       badge.classList.toggle('badge-alert', total > 0);

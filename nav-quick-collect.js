@@ -120,7 +120,7 @@ import {
 import { bigWalletMethodIsOtherMethod } from './big-wallet-method-buttons.js';
 import { pendingClearanceFlagForMethod, pendingClearanceFlagForReceipt, pendingClearanceEntryFlagForMethod } from './pending-clearance-flag.js';
 import { DEFAULT_MOHALLAS, canonicalMohalla } from './phase3.js';
-import { monthLabel, monthName } from './monthly-complaint-report.js';
+import { monthLabel, monthName, shortMonthLabel } from './monthly-complaint-report.js';
 import { billKistTotal } from './installment-plan.js';
 import { buildSameNameIndex, sameNameBadgeHtml } from './name-disambiguator.js';
 import { isBillingPaused } from './pause-billing.js';
@@ -171,7 +171,7 @@ import {
   formatDigitalPaymentWhatsAppText
 } from './digital-payments-settings.js';
 import { getReceiptFooter, buildReceiptFooterLines, buildReceiptFooterText } from './receipt-footer-studio.js';
-import { receiptTermsNoteHtml, receiptTermsNoteText } from './receipt-terms.js';
+import { receiptTermsNoteHtml, receiptTermsNoteText, receiptSupportNumberSpaced } from './receipt-terms.js';
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
@@ -1795,6 +1795,16 @@ function clampCanvasText(ctx, text, maxWidth) {
   return str.slice(0, lo) + ellipsis;
 }
 
+// Width of a string in the font in force, with the clampCanvasText
+// fallback when measureText is absent (the 565/566 fakes have none).
+function measureCanvasText(ctx, text) {
+  const str = String(text ?? '');
+  if (ctx && typeof ctx.measureText === 'function') return ctx.measureText(str).width;
+  const m = /(\d+(?:\.\d+)?)px/.exec(ctx && typeof ctx.font === 'string' ? ctx.font : '');
+  const size = m ? Number(m[1]) : 14;
+  return str.length * size * 0.55;
+}
+
 export async function generateReceiptImageBlob(receipt) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -1802,126 +1812,224 @@ export async function generateReceiptImageBlob(receipt) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  canvas.width = 600;
-  canvas.height = 540;
+  // WhatsApp receipt design (user decision 2026-12-02): a clean
+  // mobile-friendly vertical card, 500px wide — the old 600px canvas
+  // left the receipt small and washed-out after WhatsApp compression.
+  // Layout (margin 30, right edge 470, content width 440):
+  //   bar 0..4 · header 4..94 · receipt/date 129 · divider 144 ·
+  //   name 179 · account 206 · amount box 229..319 · tax 340 ·
+  //   grid labels 354 / values 379 · verification strip 394..432 ·
+  //   paid-by 454 · footer divider 478 · footer 508 · helpline 530.
+  canvas.width = 500;
+  canvas.height = 556;
+
+  // Plan 565: the image receipt reads the same canonical remaining
+  // figure as the WhatsApp draft (firstFiniteRemainingPayable — Plan
+  // 566's finite guard on the canonical chain) — for the figure, the
+  // colour AND the settled/partial pills, so all three agree with the
+  // draft. Before, newTotalDues alone understated the remaining
+  // whenever ticket / baqaya charges were still pending after the
+  // payment. Computed up here because the header pill (drawn first)
+  // already needs the settled state.
+  const remainingPayable = firstFiniteRemainingPayable(receipt);
+  const settled = remainingPayable <= 0;
 
   // Background
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 600, 540);
+  ctx.fillRect(0, 0, 500, 556);
+
+  // 4px emerald top accent bar, above the dark header.
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(0, 0, 500, 4);
 
   // Top header banner
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, 600, 90);
+  ctx.fillRect(0, 4, 500, 90);
 
   // Brand title
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
-  ctx.fillText('SHAHDARA FIBER NETWORK', 30, 40);
+  ctx.fillText('SHAHDARA FIBER NETWORK', 30, 44);
 
+  // PAID / PARTIAL pill, top-right of the header. The partial state
+  // is amber #b7791f — the formal slip's PARTIAL seal colour
+  // (png-receipt.js), never the red remaining-balance colour.
+  const headerPillText = settled ? '✓ PAID' : '⏳ PARTIAL';
+  ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+  const headerPillW = measureCanvasText(ctx, headerPillText) + 20;
+  const headerPillX = 470 - headerPillW;
+  ctx.fillStyle = settled ? '#10b981' : '#b7791f';
+  ctx.beginPath();
+  ctx.roundRect(headerPillX, 36, headerPillW, 26, 13);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(headerPillText, headerPillX + 10, 53);
+
+  // Subtitle — keeps #94a3b8: #475569 on the dark header would be
+  // unreadable (dark-on-dark). The #475569 contrast bump covers the
+  // body labels + footer only.
   ctx.fillStyle = '#94a3b8';
   ctx.font = '14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('OFFICIAL PAYMENT RECEIPT / ادائیگی کی رسید', 30, 68);
+  ctx.fillText('OFFICIAL PAYMENT RECEIPT / ادائیگی کی رسید', 30, 72);
 
   // Receipt Number & Date
   ctx.fillStyle = '#64748b';
   ctx.font = '13px monospace';
-  ctx.fillText(`Receipt: ${receipt.receiptNumber || 'RCPT'}`, 30, 125);
-  ctx.fillText(`Date: ${formatQcReceiptDate(receipt.date)}`, 420, 125);
+  ctx.fillText(`Receipt: ${receipt.receiptNumber || 'RCPT'}`, 30, 129);
+  const dateText = `Date: ${formatQcReceiptDate(receipt.date)}`;
+  ctx.fillText(dateText, 470 - measureCanvasText(ctx, dateText), 129);
 
   // Divider
   ctx.strokeStyle = '#e2e8f0';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(30, 140);
-  ctx.lineTo(570, 140);
+  ctx.moveTo(30, 144);
+  ctx.lineTo(470, 144);
   ctx.stroke();
 
   // Customer info
   ctx.fillStyle = '#1e293b';
   ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
-  // Plan 576 (D5(a)): the name is clamped to the canvas (x=30..570) —
+  // Plan 576 (D5(a)): the name is clamped to the canvas (x=30..470) —
   // a long name ran past the edge (repro C1).
-  ctx.fillText(clampCanvasText(ctx, receipt.customerName || 'Subscriber', 540), 30, 175);
+  ctx.fillText(clampCanvasText(ctx, receipt.customerName || 'Subscriber', 440), 30, 179);
 
+  // Account line + package badge (user decision 2026-12-02 — this
+  // CLOSES Plan 576's named D7(a) follow-up, "package line is OUT").
+  // The badge mirrors the directory card's package pill
+  // (styles.css:1279): #f5f3ff / #6d28d9 / #cbd5e1. It shows ONLY
+  // when the call site threaded a package label — no badge, no gap
+  // otherwise. The account text is clamped first so text + badge
+  // together never pass the right edge.
   ctx.fillStyle = '#64748b';
   ctx.font = '14px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`Account #${receipt.customerNumber || ''} · ${receipt.area || 'Shahdara'}${receipt.phone ? ' · ' + receipt.phone : ''}`, 30, 202);
+  const accountText = `Account #${receipt.customerNumber || ''} · ${receipt.area || 'Shahdara'}${receipt.phone ? ' · ' + receipt.phone : ''}`;
+  const packageLabel = String(receipt.packageLabel || '');
+  let packageBadgeW = 0;
+  if (packageLabel) {
+    ctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
+    packageBadgeW = measureCanvasText(ctx, packageLabel) + 16;
+    ctx.font = '14px system-ui, -apple-system, sans-serif';
+  }
+  const accountShown = clampCanvasText(ctx, accountText, 440 - (packageBadgeW ? packageBadgeW + 10 : 0));
+  ctx.fillText(accountShown, 30, 206);
+  if (packageLabel) {
+    const badgeX = 30 + measureCanvasText(ctx, accountShown) + 10;
+    ctx.fillStyle = '#f5f3ff';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(badgeX, 190, packageBadgeW, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6d28d9';
+    ctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
+    ctx.fillText(packageLabel, badgeX + 8, 205);
+  }
 
-  // Amount box
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(30, 225, 540, 90);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.strokeRect(30, 225, 540, 90);
+  // Amount box — soft green tint (user decision 2026-12-02).
+  ctx.fillStyle = '#f0fdf4';
+  ctx.strokeStyle = '#bbf7d0';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(30, 229, 440, 90, 10);
+  ctx.fill();
+  ctx.stroke();
 
-  ctx.fillStyle = '#64748b';
-  ctx.font = '13px system-ui, -apple-system, sans-serif';
-  ctx.fillText('AMOUNT RECEIVED / وصول شدہ رقم', 50, 255);
+  // Amount label — #475569 at 600 weight: the Urdu half must stay
+  // sharp after WhatsApp compression (whole-label weight — canvas
+  // cannot bold only the Urdu segment of one fillText).
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+  ctx.fillText('AMOUNT RECEIVED / وصول شدہ رقم', 50, 259);
 
   ctx.fillStyle = '#059669';
   ctx.font = 'bold 30px system-ui, -apple-system, sans-serif';
-  ctx.fillText(`PKR ${formatReceiptMoneyFigure(receipt.amount)}`, 50, 295);
+  const amountText = `PKR ${formatReceiptMoneyFigure(receipt.amount)}`;
+  ctx.fillText(amountText, 50, 299);
+
+  // Status pill on the right of the box, opposite the amount
+  // (user decision 2026-12-02) — this REPLACES the old status line
+  // below VER, no duplication. Settled: #bbf7d0 fill / #059669 text;
+  // partial: amber #b7791f fill / white text (same amber as the
+  // header pill). The pill steps 13px → 12px → 11px until a 12px gap
+  // from the amount's end fits — a 12-month advance (PKR 47,988) is
+  // the widest amount the flow can produce, and it fits at 11px.
+  const statusText = settled ? '✓ Bill Settled / مکمل ادا شدہ' : '⏳ Partial payment / جزوی ادائیگی';
+  const amountEnd = 50 + measureCanvasText(ctx, amountText);
+  let statusFontSize = 11;
+  let statusW = 0;
+  for (const size of [13, 12, 11]) {
+    ctx.font = `${size}px system-ui, -apple-system, sans-serif`;
+    statusW = measureCanvasText(ctx, statusText) + 20;
+    statusFontSize = size;
+    if (450 - statusW - amountEnd >= 12) break;
+  }
+  ctx.font = `${statusFontSize}px system-ui, -apple-system, sans-serif`;
+  const statusX = 450 - statusW;
+  ctx.fillStyle = settled ? '#bbf7d0' : '#b7791f';
+  ctx.beginPath();
+  ctx.roundRect(statusX, 280, statusW, 28, 14);
+  ctx.fill();
+  ctx.fillStyle = settled ? '#059669' : '#ffffff';
+  ctx.fillText(statusText, statusX + 10, 299);
 
   // Plan 576 (D1(a) + D3(a)): the sales-tax row in the whitespace between
-  // the amount box (bottom 315) and the grid labels (y350) — canvas stays
-  // 600x540, no row moves. y=336 (not 338): the bilingual label's Urdu
-  // descenders hang ~4px below the baseline, and the grid labels'
-  // ascenders rise to ~y341, so 336 keeps 1px clear where 338 would
-  // touch. The label is the bilingual SALES_TAX_RECEIPT_LABEL the card
-  // and draft already use; the figure formats through
-  // formatReceiptMoneyFigure like the amount. A split reads the combined
-  // distinct-bill sum (Plan 557), never one leg's figure. Only when
-  // Number(salesTaxCents) > 0 (the Plan 552 gate).
+  // the amount box (bottom 319) and the grid labels (y354) — y=340
+  // (not 342): the bilingual label's Urdu descenders hang ~4px below
+  // the baseline, and the grid labels' ascenders rise to ~y345, so
+  // 340 keeps 1px clear where 342 would touch. The label is the
+  // bilingual SALES_TAX_RECEIPT_LABEL the card and draft already use;
+  // the figure formats through formatReceiptMoneyFigure like the
+  // amount. A split reads the combined distinct-bill sum (Plan 557),
+  // never one leg's figure. Only when Number(salesTaxCents) > 0 (the
+  // Plan 552 gate).
   const imageTaxCents = receipt.splitTender ? receipt.splitTender.salesTaxCents : receipt.salesTaxCents;
   if (Number(imageTaxCents) > 0) {
-    ctx.fillStyle = '#64748b';
-    ctx.font = '13px system-ui, -apple-system, sans-serif';
-    ctx.fillText(SALES_TAX_RECEIPT_LABEL, 30, 336);
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+    ctx.fillText(SALES_TAX_RECEIPT_LABEL, 30, 340);
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`PKR ${formatReceiptMoneyFigure(imageTaxCents / 100)}`, 420, 336);
+    ctx.fillText(`PKR ${formatReceiptMoneyFigure(imageTaxCents / 100)}`, 330, 340);
   }
 
-  // Grid details
+  // Grid details — columns re-spaced for the 500px card (30 / 185 / 330).
   ctx.fillStyle = '#64748b';
   ctx.font = '13px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Payment Method', 30, 350);
-  ctx.fillText('Billing Month', 230, 350);
-  ctx.fillText('Remaining Balance', 420, 350);
+  ctx.fillText('Payment Method', 30, 354);
+  ctx.fillText('Billing Month', 185, 354);
+  ctx.fillText('Remaining Balance', 330, 354);
 
   ctx.fillStyle = '#0f172a';
   ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-  // Plan 576 (D5(a)): the method is clamped to its column (x=30..230) —
+  // Plan 576 (D5(a)): the method is clamped to its column (x=30..185) —
   // a joined split method ran into the Month column (repro C2).
-  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', 200), 30, 375);
-  ctx.fillText(receipt.month || '-', 230, 375);
+  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', 155), 30, 379);
+  // Billing month prints short ("Dec 2026", user decision 2026-12-02),
+  // formatted at draw time so the shared receipt object is untouched.
+  ctx.fillText(shortMonthLabel(receipt.month) || '-', 185, 379);
 
-  // Plan 565: the image receipt reads the same canonical remaining
-  // figure as the WhatsApp draft (firstFiniteRemainingPayable — Plan
-  // 566's finite guard on the canonical chain) — for the figure, the
-  // colour AND the settled/partial line, so all three agree with the
-  // draft. Before, newTotalDues alone understated the remaining
-  // whenever ticket / baqaya charges were still pending after the
-  // payment.
-  const remainingPayable = firstFiniteRemainingPayable(receipt);
   const balColor = (remainingPayable <= 0) ? '#059669' : '#dc2626';
   ctx.fillStyle = balColor;
-  ctx.fillText(`PKR ${formatReceiptMoneyFigure(remainingPayable)}`, 420, 375);
+  ctx.fillText(`PKR ${formatReceiptMoneyFigure(remainingPayable)}`, 330, 379);
 
-  // Plan 576 (D1(a) + D4(a)): the VER stamp in the whitespace between the
-  // grid values (y375) and the status line (y420). Derived INSIDE the
-  // function — the receipt.js:724 pattern — from the GENERATED REC-…
-  // receipt number, NOT the QC receipt's RCPT-… display number:
-  // deriving from RCPT-… prints a code that does NOT match the profile
-  // reprint's code for the same payment (proven by probe in Plan 575's
-  // D7 correction — the reprint derives its number via
-  // generateReceiptNumber, receipt.js:329). customerId is the CUSTOMER
-  // NUMBER (T7 — the QC receipt's customerId is the internal id). A
-  // split image carries NO combined VER row — VER is per-leg (the
-  // Bluetooth slip carries the per-leg stamps, Plan 575 D6); the split's
-  // amount is the combined total, so no single leg's code verifies the
-  // receipt as shown.
+  // Plan 576 (D1(a) + D4(a)): the VER stamp, now inside the
+  // full-width verification strip below the grid (user decision
+  // 2026-12-02). VER is derived INSIDE the function — the
+  // receipt.js:724 pattern — from the GENERATED REC-… receipt number,
+  // NOT the QC receipt's RCPT-… display number: deriving from RCPT-…
+  // prints a code that does NOT match the profile reprint's code for
+  // the same payment (proven by probe in Plan 575's D7 correction —
+  // the reprint derives its number via generateReceiptNumber,
+  // receipt.js:329). customerId is the CUSTOMER NUMBER (T7 — the QC
+  // receipt's customerId is the internal id). A split image carries NO
+  // combined VER row — VER is per-leg (the Bluetooth slip carries the
+  // per-leg stamps, Plan 575 D6); the split's amount is the combined
+  // total, so no single leg's code verifies the receipt as shown.
+  let verStamp = '';
   if (!receipt.splitTender) {
-    const verStamp = verificationStampText(receipt.verificationCode || receiptCodeForReceipt({
+    verStamp = verificationStampText(receipt.verificationCode || receiptCodeForReceipt({
       receiptNumber: generateReceiptNumber({
         customerNumber: receipt.customerNumber,
         paymentDate: receipt.date,
@@ -1932,44 +2040,66 @@ export async function generateReceiptImageBlob(receipt) {
       paidAmount: receipt.amount,
       paymentDate: receipt.date
     }));
-    if (verStamp) {
-      ctx.fillStyle = '#475569';
-      ctx.font = '13px monospace';
-      ctx.fillText(verStamp, 30, 400);
+  }
+  const txnText = receipt.transactionId ? `Txn ID: ${receipt.transactionId}` : '';
+  const verText = verStamp || '';
+  if (txnText || verText) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.roundRect(30, 394, 440, 38, 8);
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.font = '13px monospace';
+    if (txnText) {
+      ctx.fillText(clampCanvasText(ctx, txnText, 192), 44, 417);
+    }
+    if (verText) {
+      const verShown = clampCanvasText(ctx, verText, 192);
+      ctx.fillText(verShown, 456 - measureCanvasText(ctx, verShown), 417);
+    }
+    if (txnText && verText) {
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(250, 402);
+      ctx.lineTo(250, 424);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
   }
 
-  // Status badge line
-  ctx.fillStyle = '#64748b';
-  ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
-  ctx.fillText(remainingPayable <= 0 ? '✓ Bill settled in full (مکمل ادا شدہ)' : '⏳ Partial payment recorded (جزوی ادائیگی)', 30, 420);
-  if (receipt.transactionId) {
-    ctx.fillStyle = '#475569';
-    ctx.font = '13px monospace';
-    ctx.fillText(`Txn ID: ${receipt.transactionId}`, 30, 442);
-    if (receipt.paidBy) {
-      ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
-      // Plan 576 (D5(a)): the paid-by is clamped to its seat (x=320..570)
-      // — a long name ran past the edge (repro C3).
-      ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 250), 320, 442);
-    }
-  } else if (receipt.paidBy) {
-    // Plan 576 (D5(a)): the paid-by alone at (30,442) is clamped to the
-    // canvas (x=30..570); the font in force here is the status line's
-    // italic 13px.
-    ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 540), 30, 442);
+  // Paid by — its own line below the strip (user decision 2026-12-02):
+  // the old seat beside Txn ID (x=320) no longer exists now that Txn
+  // ID lives in the strip, so the alone seat at x=30 is the only seat.
+  // (Colour is #64748b in both cases now — the old with-TID seat drew
+  // it in #475569.)
+  if (receipt.paidBy) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
+    ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 440), 30, 454);
   }
 
   // Footer divider
   ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(30, 465);
-  ctx.lineTo(570, 465);
+  ctx.moveTo(30, 478);
+  ctx.lineTo(470, 478);
   ctx.stroke();
 
-  ctx.fillStyle = '#94a3b8';
+  // Footer — #475569 for contrast after WhatsApp compression. Split
+  // into two lines: the old single line is ~489px at 12px and the
+  // card is only 440 wide, so 'Shukriya!' moves to the helpline line.
+  // The helpline is threaded at the call site (Settings wins when
+  // configured); the fallback is the published support number from
+  // receipt-terms.js (the single source — never re-type it here, the
+  // privacy ratchet scans shipped source for phone numbers).
+  const helpline = receipt.helpline || receiptSupportNumberSpaced();
+  ctx.fillStyle = '#475569';
   ctx.font = '12px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 30, 495);
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508);
+  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530);
 
   return new Promise((resolve) => {
     try {
@@ -8962,14 +9092,26 @@ export function setupQuickCollectModal({
     try {
       // SISP-121: the canvas slip shows the split TOTAL and both leg
       // methods (the combined card/HTML carries the full per-leg detail).
+      // WhatsApp receipt design (2026-12-02): the image also carries
+      // the package badge + helpline, threaded here as image-only
+      // fields — the shared receipt object is untouched.
+      const imageCustomer = getState()?.customers?.find(c => c.id === activeReceipt.customerId);
+      const imagePackageLabel = effectiveBillPackage(imageCustomer)?.label || '';
+      const imageHelpline = getReceiptFooter().helplineWhatsapp || receiptSupportNumberSpaced();
       const imageReceipt = activeReceipt.splitTender
         ? {
             ...activeReceipt,
             amount: activeReceipt.splitTender.totalReceived,
             method: activeReceipt.splitTender.legs.map(leg => leg.method).join(' + '),
-            transactionId: activeReceipt.splitTender.legs.find(leg => leg.transactionId)?.transactionId || ''
+            transactionId: activeReceipt.splitTender.legs.find(leg => leg.transactionId)?.transactionId || '',
+            packageLabel: imagePackageLabel,
+            helpline: imageHelpline
           }
-        : activeReceipt;
+        : {
+            ...activeReceipt,
+            packageLabel: imagePackageLabel,
+            helpline: imageHelpline
+          };
       const blob = await generateReceiptImageBlob(imageReceipt);
       if (!blob) {
         if (typeof onToast === 'function') onToast(t('qc_toast_receipt_image_unsupported'), { type: 'warning' });

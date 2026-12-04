@@ -135,7 +135,11 @@ function imageFills(receipt) {
     fillStyle: '', font: '',
     fillText: (text, x, y) => fills.push({ text: String(text), x, y }),
     fillRect: () => {}, strokeRect: () => {}, beginPath: () => {},
-    moveTo: () => {}, lineTo: () => {}, stroke: () => {}
+    moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
+    // WhatsApp receipt design (user decision 2026-12-02, Q8): the
+    // renderer draws pills + the strip with roundRect / setLineDash —
+    // the fake implements them as no-ops so the function does not throw.
+    roundRect: () => {}, setLineDash: () => {}
   };
   const canvas = {
     width: 0, height: 0, getContext: () => ctx,
@@ -150,8 +154,8 @@ function imageFills(receipt) {
   }
 }
 
-const imageBalanceOf = (fills) => fills.find((f) => f.x === 420 && f.y === 375)?.text ?? null;
-const imageStatusOf = (fills) => fills.find((f) => f.x === 30 && f.y === 420)?.text ?? null;
+const imageBalanceOf = (fills) => fills.find((f) => f.x === 330 && f.y === 379)?.text ?? null;
+const imageStatusOf = (fills) => fills.find((f) => /Bill Settled|Partial payment/.test(f.text))?.text ?? null;
 
 /* ---------------- R — repro port (12: V1–V12) ---------------- */
 
@@ -176,7 +180,7 @@ test('plan566 R3 V3: draft with NaN payableRemaining reads PAID IN FULL with PKR
 test('plan566 R4 V4: PNG with NaN payableRemaining reads PKR 0 and settled, never Partial + "PKR —"', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: NaN }));
   assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Bill settled in full/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
 test('plan566 R5 V5: draft with NaN first field falls back to finite newTotalDues 500', () => {
@@ -305,19 +309,19 @@ test('plan566 F8: draft with NaN payableRemaining + finite newTotalDues 500 read
 test('plan566 F9: PNG with NaN payableRemaining reads PKR 0 and settled', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: NaN }));
   assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Bill settled in full/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
 test('plan566 F10: PNG with Infinity payableRemaining reads PKR 0 and settled', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: Infinity }));
   assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Bill settled in full/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
 test('plan566 F11: PNG with NaN payableRemaining + finite newTotalDues 500 reads PKR 500 and Partial', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: NaN, newTotalDues: 500 }));
   assert.equal(imageBalanceOf(fills), 'PKR 500', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Partial payment recorded/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Partial payment/, JSON.stringify(fills));
 });
 
 /* ---------------- D — no-regress (5) ---------------- */
@@ -341,7 +345,7 @@ test('plan566 D3: 565 Fixture A still reads PKR 300 PARTIAL on draft + card + PN
   assert.equal(cardRemainingOf(html), 'PKR 300', html);
   const { fills } = await imageFills(receipt);
   assert.equal(imageBalanceOf(fills), 'PKR 300', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Partial payment recorded/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Partial payment/, JSON.stringify(fills));
 });
 
 test('plan566 D4: split combined status still derives from payableRemainingCents (PAID in full, PARTIAL with PKR 1,000 remaining)', () => {

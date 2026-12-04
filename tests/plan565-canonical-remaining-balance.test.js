@@ -158,7 +158,11 @@ function imageFills(receipt) {
     fillStyle: '', font: '',
     fillText: (text, x, y) => fills.push({ text: String(text), x, y }),
     fillRect: () => {}, strokeRect: () => {}, beginPath: () => {},
-    moveTo: () => {}, lineTo: () => {}, stroke: () => {}
+    moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
+    // WhatsApp receipt design (user decision 2026-12-02, Q8): the
+    // renderer draws pills + the strip with roundRect / setLineDash —
+    // the fake implements them as no-ops so the function does not throw.
+    roundRect: () => {}, setLineDash: () => {}
   };
   const canvas = {
     width: 0, height: 0, getContext: () => ctx,
@@ -173,8 +177,8 @@ function imageFills(receipt) {
   }
 }
 
-const imageBalanceOf = (fills) => fills.find((f) => f.x === 420 && f.y === 375)?.text ?? null;
-const imageStatusOf = (fills) => fills.find((f) => f.x === 30 && f.y === 420)?.text ?? null;
+const imageBalanceOf = (fills) => fills.find((f) => f.x === 330 && f.y === 379)?.text ?? null;
+const imageStatusOf = (fills) => fills.find((f) => /Bill Settled|Partial payment/.test(f.text))?.text ?? null;
 
 /* ---------------- Fixture A: real receipt ---------------- */
 
@@ -203,7 +207,7 @@ test('plan565 BEHAVIOUR: image receipt on Fixture A shows PKR 300 and Partial, n
   const { blob, fills } = await imageFills(collectFixtureA());
   assert.ok(blob, 'the image renders');
   assert.equal(imageBalanceOf(fills), 'PKR 300', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Partial payment recorded/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Partial payment/, JSON.stringify(fills));
   assert.ok(!fills.some((f) => f.text.includes('Bill settled in full')), JSON.stringify(fills));
 });
 
@@ -223,7 +227,7 @@ test('plan565 BEHAVIOUR: success card on Fixture B(a) falls back to newBalanceDu
 test('plan565 BEHAVIOUR: image receipt on Fixture B(a) falls back to newBalanceDue, PKR 500', async () => {
   const { fills } = await imageFills(receiptNoPayableRemaining());
   assert.equal(imageBalanceOf(fills), 'PKR 500', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Partial payment recorded/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Partial payment/, JSON.stringify(fills));
 });
 
 test('plan565 PIN: Fixture B(b) — newTotalDues 0 wins over newBalanceDue 500 on draft and image; the card hides its zero row', async () => {
@@ -240,14 +244,14 @@ test('plan565 PIN: Fixture B(b) — newTotalDues 0 wins over newBalanceDue 500 o
   assert.equal(cardRemainingOf(html), null, html);
   const { fills } = await imageFills(receipt);
   assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Bill settled in full/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
 test('plan565 PIN: a fully-settled receipt reads PKR 0 and settled on the image', async () => {
   const receipt = receiptNoPayableRemaining({ newTotalDues: 0, newBalanceDue: 0, payableRemaining: 0 });
   const { fills } = await imageFills(receipt);
   assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
-  assert.match(imageStatusOf(fills), /Bill settled in full/, JSON.stringify(fills));
+  assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
 /* ---------------- Partial bill payment: draft and card agree ---------------- */

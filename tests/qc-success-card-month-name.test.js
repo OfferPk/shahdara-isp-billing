@@ -134,7 +134,10 @@ test('wiring: monthName is a MONTH_NAMES sibling export; the card imports and gu
   const fnSrc = complaintSrc.slice(fnStart, fnEnd);
   assert.ok(fnSrc.includes('MONTH_NAMES'), 'monthName must reuse the deterministic MONTH_NAMES list');
   assert.ok(!fnSrc.includes('toLocaleString'), 'monthName must not use toLocaleString (deterministic list matches the codebase pattern)');
-  assert.ok(quickCollectSrc.includes("import { monthLabel, monthName } from './monthly-complaint-report.js';"), 'nav-quick-collect.js must import monthName alongside monthLabel');
+  // WhatsApp receipt design (user decision 2026-12-02): the import
+  // also carries shortMonthLabel now (the QC image receipt prints the
+  // bill month short) — same module, same line, still no new import.
+  assert.ok(quickCollectSrc.includes("import { monthLabel, monthName, shortMonthLabel } from './monthly-complaint-report.js';"), 'nav-quick-collect.js must import monthName alongside monthLabel');
   const cardStart = quickCollectSrc.indexOf('export function renderQuickCollectReceiptCardHtml');
   const cardEnd = quickCollectSrc.indexOf('export function quickCollectShopChoices');
   const cardSrc = quickCollectSrc.slice(cardStart, cardEnd);

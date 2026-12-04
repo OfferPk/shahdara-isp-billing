@@ -324,8 +324,11 @@ test('plan541 wiring: monthLabel import, label-only render, no new element id or
   // Month-name fix: the import now carries monthName alongside
   // monthLabel (same module, same line) — the pin's intent,
   // "monthLabel reused from the existing helper module", is unchanged.
+  // WhatsApp receipt design (user decision 2026-12-02): the import
+  // also carries shortMonthLabel now (the QC image receipt prints the
+  // bill month short) — same module, same line, still no new import.
   assert.ok(
-    qc.includes("import { monthLabel, monthName } from './monthly-complaint-report.js'"),
+    qc.includes("import { monthLabel, monthName, shortMonthLabel } from './monthly-complaint-report.js'"),
     'monthLabel reused from the existing helper module'
   );
   assert.ok(qc.includes('qcpkg_applies_from'), 'applies-from line rendered in the package box');

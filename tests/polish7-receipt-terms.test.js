@@ -5,7 +5,8 @@ import {
   RECEIPT_TERMS_PHRASE,
   RECEIPT_SUPPORT_LINE,
   receiptTermsNoteText,
-  receiptTermsNoteHtml
+  receiptTermsNoteHtml,
+  receiptSupportNumberSpaced
 } from '../receipt-terms.js';
 import { renderQuickCollectReceiptCardHtml, formatQuickCollectWhatsAppReceipt } from '../nav-quick-collect.js';
 import {
@@ -38,6 +39,16 @@ test('the support line carries the support label and a Pakistani mobile number',
   assert.equal(RECEIPT_SUPPORT_LINE.startsWith(SUPPORT_LABEL), true);
   assert.match(RECEIPT_SUPPORT_LINE, PHONE_PATTERN);
   assert.match(RECEIPT_SUPPORT_LINE, /\+92 3\d{2} \d{7}$/);
+});
+
+test('receiptSupportNumberSpaced derives the spaced local form from the support line, never re-typed (QC image receipt helpline, user decision 2026-12-02)', () => {
+  // Expected value derived from the single source, the same way the
+  // success screen derives its local form below — the digits are
+  // never re-typed here (the privacy ratchet's rule for this number).
+  const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
+  const expected = `${local.slice(0, 4)} ${local.slice(4)}`;
+  assert.equal(receiptSupportNumberSpaced(), expected);
+  assert.match(receiptSupportNumberSpaced(), /^0\d{3} \d{7}$/);
 });
 
 test('the plain-text block is the phrase, then the support line, in that order', () => {

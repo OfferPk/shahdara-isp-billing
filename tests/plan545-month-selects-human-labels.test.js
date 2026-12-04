@@ -318,7 +318,10 @@ test('plan 545 wiring: both month selects render monthLabel, nothing else render
   // Month-name fix: the import now carries monthName alongside
   // monthLabel (same module, same line) — the pin's intent, "monthLabel
   // was already imported", is unchanged.
-  assert.ok(wiringSrc.includes("import { monthLabel, monthName } from './monthly-complaint-report.js';"), 'monthLabel was already imported — no new import');
+  // WhatsApp receipt design (user decision 2026-12-02): the import
+  // also carries shortMonthLabel now (the QC image receipt prints the
+  // bill month short) — same module, same line, still no new import.
+  assert.ok(wiringSrc.includes("import { monthLabel, monthName, shortMonthLabel } from './monthly-complaint-report.js';"), 'monthLabel was already imported — no new import');
   // The value-driven readers are untouched: the submit, the
   // month-change handler and the package box all read .value.
   assert.ok(wiringSrc.includes('monthSelect?.value || activeDefaults?.targetMonth'), 'submit still reads the month value');

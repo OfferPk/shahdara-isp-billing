@@ -9,7 +9,8 @@ import {
   buildPrintableReportHtml,
   buildReportCsv,
   buildReportWhatsAppSummary,
-  monthLabel
+  monthLabel,
+  shortMonthLabel
 } from '../monthly-complaint-report.js';
 
 const complaint = (overrides = {}) => ({
@@ -177,6 +178,14 @@ test('monthLabel formats YYYY-MM in English month names', () => {
   assert.equal(monthLabel('2026-10'), 'October 2026');
   assert.equal(monthLabel('2026-01'), 'January 2026');
   assert.equal(monthLabel('bogus'), 'bogus');
+});
+
+test('shortMonthLabel formats YYYY-MM as short English month + year (QC image receipt, user decision 2026-12-02)', () => {
+  assert.equal(shortMonthLabel('2026-11'), 'Nov 2026');
+  assert.equal(shortMonthLabel('2026-12'), 'Dec 2026');
+  assert.equal(shortMonthLabel('2026-01'), 'Jan 2026');
+  assert.equal(shortMonthLabel('bogus'), 'bogus');
+  assert.equal(shortMonthLabel(''), '');
 });
 
 test('missing fields degrade safely (no zone, no name, unknown status)', () => {

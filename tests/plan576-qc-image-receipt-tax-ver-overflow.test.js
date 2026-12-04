@@ -36,12 +36,37 @@
  *  - D9(a): rendered-PNG visual check required before merge (unit
  *    tests prove the clamp logic under a stub measure, not the pixels).
  *
+ * REDESIGN (user decision 2026-12-02 — WhatsApp receipt design):
+ *  - D1(a) + D2(a) are SUPERSEDED: the canvas is now 500x556, every
+ *    row moved to the new y-map (bar 0..4 · header 4..94 · receipt/date
+ *    129 · divider 144 · name 179 · account 206 · amount box 229..319
+ *    · tax 340 · grid labels 354 / values 379 · verification strip
+ *    394..432 · paid-by 454 · footer divider 478 · footer 508 ·
+ *    helpline 530). The tax y is 340, not 342 — the same 1px-clear
+ *    reasoning as D1(a) (box bottom 319, descenders to ~344, grid
+ *    ascenders from ~345).
+ *  - D6(a) is SUPERSEDED: the account line is clamped (with the
+ *    package badge) and Txn ID lives in the verification strip, so
+ *    the G5 width sweep covers EVERY fill with no exclusions.
+ *  - D7(a) is CLOSED: the package badge (item 3) is drawn next to the
+ *    account line when the call site threads a package label.
+ *  - D4(a), D5(a) and D9(a) STILL APPLY: VER is still derived inside
+ *    the function, clamps still truncate with an ellipsis, and the
+ *    rendered-PNG visual check is still required before merge.
+ *  - The old status line ('✓ Bill settled in full…', y420) is DELETED
+ *    — the status pill inside the amount box replaces it (no
+ *    duplication). The old Txn ID line (y442) is DELETED — Txn ID
+ *    lives in the verification strip.
+ *
  * Harness: the 565/566 imageFills shape (fake document + recording
  * canvas capturing every fillText(text, x, y) + the font in force),
  * PLUS a stub measureText with the repro's deterministic per-char
  * model (monospace 0.60, bold 0.58, regular/italic 0.52, non-Latin
  * 0.62 of the font size) — the real-browser widths are proven by the
- * D9 rendered check, not by the stub (prep T10).
+ * D9 rendered check, not by the stub (prep T10). The fake ALSO
+ * records every fillStyle in force at each fillText (as `fill`), every
+ * roundRect call (as `roundRects`) and every setLineDash call (as
+ * `dashes`), so the new pill/strip chrome is asserted, not assumed.
  *
  * Fixtures (synthetic data only; pattern-fake 03012345678 phone):
  *  - ordinary: short receipt, untaxed, no VER carried — gains ONLY the
@@ -56,10 +81,17 @@
  *    + split total + joined methods + first leg's TID + splitTender
  *    combined object) — shows the COMBINED tax, no VER row.
  *  - long name / long method / long paid-by: the overflow trio.
+ *  - partial: payableRemaining 500 — the PARTIAL pills (amber).
+ *  - withPackage: qcShaped + packageLabel '15Mbps Unlimited' — the
+ *    package badge next to the account line.
+ *  - advance: amount 47988 (a 12-month advance on the top tier) —
+ *    the widest amount the flow can produce; the status pill steps
+ *    down to 11px beside it.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateReceiptImageBlob } from '../nav-quick-collect.js';
+import { receiptSupportNumberSpaced } from '../receipt-terms.js';
 import { buildPaymentReceipt } from '../receipt.js';
 import { receiptCodeForReceipt, verifyReceiptCode } from '../receipt-verifier.js';
 import { SALES_TAX_RECEIPT_LABEL } from '../package-sales-tax.js';
@@ -80,11 +112,15 @@ function estimateWidth(text, font) {
 
 async function imageFills(receipt) {
   const fills = [];
+  const roundRects = [];
+  const dashes = [];
   const ctx = {
     fillStyle: '', font: '',
-    fillText: (text, x, y) => fills.push({ text: String(text), x, y, font: ctx.font }),
+    fillText: (text, x, y) => fills.push({ text: String(text), x, y, font: ctx.font, fill: ctx.fillStyle }),
     fillRect: () => {}, strokeRect: () => {}, beginPath: () => {},
-    moveTo: () => {}, lineTo: () => {}, stroke: () => {},
+    moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
+    roundRect: (x, y, w, h, r) => roundRects.push({ x, y, w, h, r }),
+    setLineDash: (d) => dashes.push([...d]),
     measureText: (t) => ({ width: estimateWidth(t, ctx.font) }),
   };
   const canvas = {
@@ -95,7 +131,7 @@ async function imageFills(receipt) {
   globalThis.document = { createElement: () => canvas };
   try {
     const blob = await generateReceiptImageBlob(receipt);
-    return { blob, fills, width: canvas.width, height: canvas.height };
+    return { blob, fills, roundRects, dashes, width: canvas.width, height: canvas.height };
   } finally {
     globalThis.document = origDocument;
   }
@@ -144,6 +180,12 @@ const longName = { ...ordinary, customerName: 'Synthetic Customer With A Very Lo
 const longMethod = { ...ordinary, method: 'Cash + JazzCash + EasyPaisa' };
 const longPaidBy = { ...ordinary, transactionId: 'TXN-9876543210', paidBy: 'Muhammad Ahmed Raza Khan Sherwani' };
 const longPaidByAlone = { ...ordinary, paidBy: 'Muhammad Ahmed Raza Khan Sherwani' };
+// Partial: a balance remains, so both pills render amber.
+const partial = { ...ordinary, payableRemaining: 500, newTotalDues: 500, newBalanceDue: 500 };
+// Package badge: the call site threads the label (image-only field).
+const withPackage = { ...qcShaped, packageLabel: '15Mbps Unlimited' };
+// Advance: the widest amount the flow can produce (12 x 3999).
+const advance = { ...ordinary, amount: 47988 };
 
 // The profile reprint for the same stored payment as qcShaped — the
 // D4(a) acceptance is that the image VER EQUALS this code.
@@ -159,14 +201,16 @@ function reprintForQcShaped() {
 
 /* ---------------- G1 — the tax row ---------------- */
 
-test('plan576 G1: taxed image receipt shows the tax row with the exact bilingual label at y336', async () => {
+test('plan576 G1: taxed image receipt shows the tax row with the exact bilingual label at y340', async () => {
   const { fills } = await imageFills(taxed);
-  const label = fillAt(fills, 30, 336);
-  assert.ok(label, `no tax label fill at (30,336): ${JSON.stringify(fills)}`);
+  const label = fillAt(fills, 30, 340);
+  assert.ok(label, `no tax label fill at (30,340): ${JSON.stringify(fills)}`);
   assert.equal(label.text, SALES_TAX_RECEIPT_LABEL, 'tax label is the bilingual SALES_TAX_RECEIPT_LABEL, pinned exactly (D3(a))');
   assert.equal(SALES_TAX_RECEIPT_LABEL, 'Sales tax / سیلز ٹیکس (19.5%)', 'label value pinned, never by substring');
-  const value = fillAt(fills, 420, 336);
-  assert.ok(value, `no tax value fill at (420,336): ${JSON.stringify(fills)}`);
+  assert.equal(label.fill, '#475569', 'tax label is #475569 for contrast after WhatsApp compression (user decision 2026-12-02)');
+  assert.ok(label.font.startsWith('600 '), `tax label is 600 weight (whole-label bold, Q6): ${label.font}`);
+  const value = fillAt(fills, 330, 340);
+  assert.ok(value, `no tax value fill at (330,340): ${JSON.stringify(fills)}`);
   assert.equal(value.text, 'PKR 585', 'tax figure is PKR 585 (58500 cents / 100)');
 });
 
@@ -182,26 +226,29 @@ test('plan576 G1: zero-tax image receipt shows no tax row (Plan 552 gate)', asyn
 
 test('plan576 G1: split image receipt shows the COMBINED tax, never one leg\'s figure', async () => {
   const { fills } = await imageFills(splitReceipt);
-  const value = fillAt(fills, 420, 336);
-  assert.ok(value, `no tax value fill at (420,336): ${JSON.stringify(fills)}`);
+  const value = fillAt(fills, 330, 340);
+  assert.ok(value, `no tax value fill at (330,340): ${JSON.stringify(fills)}`);
   // The combined distinct-bill sum is 117000 (PKR 1,170); leg 2's own
   // figure is 58500 (PKR 585) — reading the leg would understate it.
   assert.equal(value.text, 'PKR 1,170', 'split tax is the combined distinct-bill sum (Plan 557)');
 });
 
-/* ---------------- G2 — the VER row ---------------- */
+/* ---------------- G2 — the VER strip ---------------- */
 
-test('plan576 G2: receipt carrying verificationCode prints it verbatim at y400', async () => {
+test('plan576 G2: receipt carrying verificationCode prints it verbatim in the strip at y417', async () => {
   const { fills } = await imageFills(withVer);
-  const ver = fillAt(fills, 30, 400);
-  assert.ok(ver, `no VER fill at (30,400): ${JSON.stringify(fills)}`);
+  const ver = fillWith(fills, /^VER: /);
+  assert.ok(ver, `no VER fill: ${JSON.stringify(fills)}`);
   assert.equal(ver.text, 'VER: AZQV-RX', 'carried code prints verbatim');
+  assert.equal(ver.y, 417, 'VER sits in the verification strip (y417)');
+  assert.ok(endX(ver) <= 456, `VER ends x≈${Math.round(endX(ver))}, past the strip's right padding (456): ${JSON.stringify(ver)}`);
+  assert.equal(ver.fill, '#475569', 'VER keeps the crisp monospace #475569');
 });
 
 test('plan576 G2: QC-shaped receipt prints the derived VER, equal to the profile reprint\'s code', async () => {
   const { fills } = await imageFills(qcShaped);
-  const ver = fillAt(fills, 30, 400);
-  assert.ok(ver, `no VER fill at (30,400): ${JSON.stringify(fills)}`);
+  const ver = fillWith(fills, /^VER: /);
+  assert.ok(ver, `no VER fill: ${JSON.stringify(fills)}`);
   const reprint = reprintForQcShaped();
   assert.equal(ver.text, `VER: ${reprint.verificationCode}`,
     `image VER must equal the profile reprint's code for the same payment (D4(a)) — printed ${ver.text}, reprint VER: ${reprint.verificationCode}`);
@@ -215,8 +262,8 @@ test('plan576 G2: QC-shaped receipt prints the derived VER, equal to the profile
 
 test('plan576 G2: the printed VER is NOT the code derived from the RCPT-… display number (575 D7 trap)', async () => {
   const { fills } = await imageFills(qcShaped);
-  const ver = fillAt(fills, 30, 400);
-  assert.ok(ver, `no VER fill at (30,400): ${JSON.stringify(fills)}`);
+  const ver = fillWith(fills, /^VER: /);
+  assert.ok(ver, `no VER fill: ${JSON.stringify(fills)}`);
   // Deriving from the QC receipt's RCPT-… display number prints a code
   // that does NOT match the reprint (575's probe: RCPT derivation
   // Z1SJ-Y0 vs reprint XZ2R-TP). The image must derive from the
@@ -235,33 +282,72 @@ test('plan576 G2: split image receipt carries NO combined VER row', async () => 
     'VER is per-leg on a split (the Bluetooth slip carries the per-leg stamps, Plan 575 D6); the split amount is the combined total, so no single leg\'s code verifies the receipt as shown');
 });
 
+test('plan576 G2: the strip shows Txn ID left and VER right with a dashed divider between them', async () => {
+  const { fills, roundRects, dashes } = await imageFills(qcShaped);
+  const strip = roundRects.find((r) => r.y === 394 && r.h === 38);
+  assert.ok(strip, `no verification strip roundRect (30,394,440,38,8): ${JSON.stringify(roundRects)}`);
+  assert.deepEqual(strip, { x: 30, y: 394, w: 440, h: 38, r: 8 }, 'strip is full-width #f8fafc with 8px corners');
+  const txn = fillWith(fills, /^Txn ID: /);
+  assert.ok(txn, `no Txn ID fill: ${JSON.stringify(fills)}`);
+  assert.equal(txn.x, 44, 'Txn ID sits at the strip\'s left padding (44)');
+  assert.equal(txn.y, 417, 'Txn ID sits on the strip baseline (y417)');
+  const ver = fillWith(fills, /^VER: /);
+  assert.ok(ver, `no VER fill: ${JSON.stringify(fills)}`);
+  assert.ok(endX(ver) === 456, `VER is right-aligned to the strip's right padding (456), ends x≈${Math.round(endX(ver))}`);
+  assert.ok(txn.x + estimateWidth(txn.text, txn.font) < 250, 'Txn ID ends before the divider (x250)');
+  assert.ok(ver.x > 250, 'VER starts after the divider (x250)');
+  assert.deepEqual(dashes, [[4, 4], []], 'the divider is dashed [4,4] and the dash is reset afterwards');
+});
+
+test('plan576 G2: split strip shows Txn ID alone — no VER, no divider', async () => {
+  const { fills, roundRects, dashes } = await imageFills(splitReceipt);
+  const strip = roundRects.find((r) => r.y === 394 && r.h === 38);
+  assert.ok(strip, `no verification strip on a split: ${JSON.stringify(roundRects)}`);
+  assert.ok(fillWith(fills, /^Txn ID: /), `no Txn ID fill on a split: ${JSON.stringify(fills)}`);
+  assert.equal(fillWith(fills, /VER:/), undefined, 'no VER on a split');
+  assert.deepEqual(dashes, [], 'no dashed divider when only one side exists (Q7)');
+});
+
 /* ---------------- G3 — the overflow clamps ---------------- */
 
-test('plan576 G3: long customer name is truncated with an ellipsis inside x=570', async () => {
+test('plan576 G3: long customer name is truncated with an ellipsis inside x=470', async () => {
   const { fills } = await imageFills(longName);
-  const name = fillAt(fills, 30, 175);
-  assert.ok(name, `no name fill at (30,175): ${JSON.stringify(fills)}`);
-  assert.ok(endX(name) <= 570, `long name ends x≈${Math.round(endX(name))}, past the edge: ${JSON.stringify(name)}`);
+  const name = fillAt(fills, 30, 179);
+  assert.ok(name, `no name fill at (30,179): ${JSON.stringify(fills)}`);
+  assert.ok(endX(name) <= 470, `long name ends x≈${Math.round(endX(name))}, past the edge: ${JSON.stringify(name)}`);
   assert.ok(name.text.endsWith('…'), `truncation must end with an ellipsis, not a silent cut: ${JSON.stringify(name.text)}`);
   assert.ok(name.text.startsWith('Synthetic Customer With A Very Long'), 'truncation keeps the start of the name');
 });
 
 test('plan576 G3: long joined method is truncated with an ellipsis before the Month column', async () => {
   const { fills } = await imageFills(longMethod);
-  const method = fillAt(fills, 30, 375);
-  assert.ok(method, `no method fill at (30,375): ${JSON.stringify(fills)}`);
-  assert.ok(endX(method) < 230, `long method ends x≈${Math.round(endX(method))}, into the Month column at 230: ${JSON.stringify(method)}`);
+  const method = fillAt(fills, 30, 379);
+  assert.ok(method, `no method fill at (30,379): ${JSON.stringify(fills)}`);
+  assert.ok(endX(method) < 185, `long method ends x≈${Math.round(endX(method))}, into the Month column at 185: ${JSON.stringify(method)}`);
   assert.ok(method.text.endsWith('…'), `truncation must end with an ellipsis: ${JSON.stringify(method.text)}`);
 });
 
-test('plan576 G3: long paid-by is truncated with an ellipsis inside x=570, with and without a TID', async () => {
+test('plan576 G3: long paid-by is truncated with an ellipsis inside x=470, with and without a TID', async () => {
   const withTid = await imageFills(longPaidBy);
   const paidBy = fillWith(withTid.fills, /Paid by:/);
   assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(withTid.fills)}`);
-  assert.equal(paidBy.x, 320, 'paid-by sits at x=320 when a TID exists');
-  assert.ok(endX(paidBy) <= 570, `long paid-by ends x≈${Math.round(endX(paidBy))}, past the edge: ${JSON.stringify(paidBy)}`);
-  assert.ok(paidBy.text.endsWith('…'), `truncation must end with an ellipsis: ${JSON.stringify(paidBy.text)}`);
-  // The same name WITHOUT a TID sits at x=30 with a 540px budget, so it
+  // The old with-TID seat at x=320 is GONE — Txn ID lives in the strip
+  // now, so the alone seat at x=30 is the only seat (user decision
+  // 2026-12-02, Q2).
+  assert.equal(paidBy.x, 30, 'paid-by sits at x=30 with a TID too (the x=320 seat is gone)');
+  assert.equal(paidBy.y, 454, 'paid-by sits on its own line below the strip (y454)');
+  // The 43-char name fits untruncated in the 440px seat (~291px) — no
+  // ellipsis is the CORRECT behaviour there; the clamp is proven by
+  // the very long name below.
+  assert.equal(paidBy.text, 'Paid by: Muhammad Ahmed Raza Khan Sherwani', 'a name that fits is NOT truncated');
+  assert.ok(endX(paidBy) <= 470, `paid-by ends x≈${Math.round(endX(paidBy))}: ${JSON.stringify(paidBy)}`);
+  const veryLongWithTid = await imageFills({ ...ordinary, transactionId: 'TXN-9876543210', paidBy: 'Muhammad Ahmed Raza Khan Sherwani Abbasi Chaudhry Raja Faisal Mehmood Khan' });
+  const paidByVeryLongTid = fillWith(veryLongWithTid.fills, /Paid by:/);
+  assert.ok(paidByVeryLongTid, `no Paid by fill for the very long name with a TID: ${JSON.stringify(veryLongWithTid.fills)}`);
+  assert.equal(paidByVeryLongTid.x, 30, 'very long paid-by with a TID sits at x=30');
+  assert.ok(endX(paidByVeryLongTid) <= 470, `very long paid-by with a TID ends x≈${Math.round(endX(paidByVeryLongTid))}: ${JSON.stringify(paidByVeryLongTid)}`);
+  assert.ok(paidByVeryLongTid.text.endsWith('…'), `very long paid-by with a TID must truncate with an ellipsis: ${JSON.stringify(paidByVeryLongTid.text)}`);
+  // The same name WITHOUT a TID sits at x=30 with a 440px budget, so it
   // fits untruncated (284px) — no ellipsis is the CORRECT behaviour
   // there; the alone-branch clamp is proven by the very long name below.
   const alone = await imageFills(longPaidByAlone);
@@ -269,65 +355,189 @@ test('plan576 G3: long paid-by is truncated with an ellipsis inside x=570, with 
   assert.ok(paidByAlone, `no Paid by fill without a TID: ${JSON.stringify(alone.fills)}`);
   assert.equal(paidByAlone.x, 30, 'paid-by alone sits at x=30');
   assert.equal(paidByAlone.text, 'Paid by: Muhammad Ahmed Raza Khan Sherwani', 'a name that fits is NOT truncated');
-  assert.ok(endX(paidByAlone) <= 570, `paid-by alone ends x≈${Math.round(endX(paidByAlone))}: ${JSON.stringify(paidByAlone)}`);
+  assert.ok(endX(paidByAlone) <= 470, `paid-by alone ends x≈${Math.round(endX(paidByAlone))}: ${JSON.stringify(paidByAlone)}`);
   const veryLongAlone = await imageFills({ ...ordinary, paidBy: 'Muhammad Ahmed Raza Khan Sherwani Abbasi Chaudhry Raja Faisal Mehmood Khan' });
   const paidByVeryLong = fillWith(veryLongAlone.fills, /Paid by:/);
   assert.ok(paidByVeryLong, `no Paid by fill for the very long name: ${JSON.stringify(veryLongAlone.fills)}`);
   assert.equal(paidByVeryLong.x, 30, 'very long paid-by alone sits at x=30');
-  assert.ok(endX(paidByVeryLong) <= 570, `very long paid-by alone ends x≈${Math.round(endX(paidByVeryLong))}: ${JSON.stringify(paidByVeryLong)}`);
+  assert.ok(endX(paidByVeryLong) <= 470, `very long paid-by alone ends x≈${Math.round(endX(paidByVeryLong))}: ${JSON.stringify(paidByVeryLong)}`);
   assert.ok(paidByVeryLong.text.endsWith('…'), `very long paid-by alone must truncate with an ellipsis: ${JSON.stringify(paidByVeryLong.text)}`);
 });
 
-/* ---------------- G4 — the ordinary receipt (D2(a)) ---------------- */
+/* ---------------- G4 — the ordinary receipt (redesign) ---------------- */
 
-test('plan576 G4: ordinary short receipt keeps every existing row at its exact text + coordinates', async () => {
+test('plan576 G4: ordinary short receipt is a 500x556 card with every row at its new coordinates', async () => {
   const { fills, width, height } = await imageFills(ordinary);
-  assert.equal(width, 600, 'canvas stays 600 wide');
-  assert.equal(height, 540, 'canvas stays 540 tall');
-  assert.equal(fillAt(fills, 420, 375)?.text, 'PKR 0', 'balance stays at (420,375)');
-  assert.match(fillAt(fills, 30, 420)?.text || '', /Bill settled in full/, 'status stays at (30,420)');
-  assert.equal(fillAt(fills, 30, 175)?.text, 'Synthetic Customer', 'name stays at (30,175)');
-  assert.equal(fillAt(fills, 30, 375)?.text, 'Cash', 'method stays at (30,375)');
-  assert.equal(fillAt(fills, 230, 375)?.text, '2026-11', 'month stays at (230,375)');
+  assert.equal(width, 500, 'canvas is 500 wide (user decision 2026-12-02, Q4)');
+  assert.equal(height, 556, 'canvas is 556 tall (computed from the new layout)');
+  assert.equal(fillAt(fills, 330, 379)?.text, 'PKR 0', 'balance stays at (330,379)');
+  assert.equal(fillAt(fills, 185, 379)?.text, 'Nov 2026', 'month prints short at (185,379)');
+  assert.equal(fillAt(fills, 30, 179)?.text, 'Synthetic Customer', 'name stays at (30,179)');
+  assert.equal(fillAt(fills, 30, 379)?.text, 'Cash', 'method stays at (30,379)');
   assert.equal(fillWith(fills, /[Ss]ales tax/), undefined, 'no tax fill when untaxed');
+  const status = fillWith(fills, /Bill Settled/);
+  assert.ok(status, `no status pill fill: ${JSON.stringify(fills)}`);
+  assert.equal(status.y, 299, 'status pill sits opposite the amount value (y299)');
+  assert.equal(status.text, '✓ Bill Settled / مکمل ادا شدہ', 'status pill text is the user\'s exact wording (capital S)');
+  assert.equal(status.fill, '#059669', 'settled pill text is the amount green');
+  const header = fillWith(fills, /✓ PAID/);
+  assert.ok(header, `no header PAID pill fill: ${JSON.stringify(fills)}`);
+  assert.equal(header.y, 53, 'header pill sits in the header (y53)');
+  assert.equal(header.fill, '#ffffff', 'header pill text is white');
+  assert.ok(endX(header) <= 470, `header pill ends x≈${Math.round(endX(header))}, past the edge`);
+  const helpline = fillWith(fills, /Support \/ Helpline:/);
+  assert.ok(helpline, `no helpline fill: ${JSON.stringify(fills)}`);
+  assert.equal(helpline.y, 530, 'helpline sits on the footer\'s second line (y530)');
+  assert.equal(helpline.text, `Support / Helpline: ${receiptSupportNumberSpaced()} · Shukriya!`, 'helpline is the published support number (from receipt-terms.js, never re-typed)');
+  assert.equal(helpline.fill, '#475569', 'footer text is #475569 for contrast after WhatsApp compression');
+  assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
 
-test('plan576 G4: ordinary short receipt gains ONLY the VER row', async () => {
+test('plan576 G4: ordinary short receipt has exactly 19 fills', async () => {
   const { fills } = await imageFills(ordinary);
-  // The base renders 16 fills; the ordinary receipt gains exactly one —
-  // the VER row at y400 — and nothing else moves or appears.
-  assert.equal(fills.length, 17, `ordinary receipt must gain exactly one fill (the VER row): ${JSON.stringify(fills)}`);
-  const ver = fillAt(fills, 30, 400);
-  assert.ok(ver, `the one new fill is the VER row at (30,400): ${JSON.stringify(fills)}`);
+  // Title, subtitle, receipt no., date, name, account, amount label,
+  // amount value, status pill, header pill, grid labels (3), grid
+  // values (3), VER, footer line 1, helpline line — no tax, no Txn
+  // (no TID), no paid-by, no package badge.
+  assert.equal(fills.length, 19, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
+  const ver = fillWith(fills, /^VER: /);
+  assert.ok(ver, `the VER fill is present: ${JSON.stringify(fills)}`);
   assert.match(ver.text, /^VER: [A-Z0-9]{4}-[A-Z0-9]{2}$/, 'VER stamp format');
 });
 
 /* ---------------- G5 — row placement + width ---------------- */
 
-test('plan576 G5: the new rows sit in the decided slots (tax y336, VER y400)', async () => {
-  const { fills } = await imageFills(taxed);
-  assert.ok(fillAt(fills, 30, 336), `tax label at y336 (the 315–350 gap): ${JSON.stringify(fills)}`);
-  assert.ok(fillAt(fills, 420, 336), `tax value at y336: ${JSON.stringify(fills)}`);
-  assert.ok(fillAt(fills, 30, 400), `VER stamp at y400 (the 375–420 gap): ${JSON.stringify(fills)}`);
-  // No existing row moved: the grid labels are still y350, the values
-  // y375, the status y420, the Txn line y442, the footer y495.
-  assert.ok(fillAt(fills, 30, 350), 'grid labels still at y350');
-  assert.ok(fillAt(fills, 30, 375), 'grid values still at y375');
-  assert.ok(fillAt(fills, 30, 420), 'status still at y420');
-  assert.ok(fillAt(fills, 30, 495), 'footer still at y495');
+test('plan576 G5: the rows sit in the decided slots of the new y-map', async () => {
+  // qcShaped (not taxed): the strip assertions need a TID, and taxed
+  // carries none.
+  const { fills } = await imageFills(qcShaped);
+  assert.ok(fillAt(fills, 30, 340), `tax label at y340: ${JSON.stringify(fills)}`);
+  assert.ok(fillAt(fills, 330, 340), `tax value at y340: ${JSON.stringify(fills)}`);
+  assert.ok(fillWith(fills, /^VER: /), `VER stamp in the strip: ${JSON.stringify(fills)}`);
+  // The new y-map: grid labels y354, values y379, strip text y417,
+  // paid-by y454, footer y508, helpline y530.
+  assert.ok(fillAt(fills, 30, 354), 'grid labels still at y354');
+  assert.ok(fillAt(fills, 30, 379), 'grid values still at y379');
+  assert.ok(fillWith(fills, /^Txn ID: /), 'Txn ID in the strip');
+  assert.ok(fillAt(fills, 30, 508), 'footer still at y508');
+  assert.ok(fillAt(fills, 30, 530), 'helpline at y530');
 });
 
-test('plan576 G5: every fill on every fixture ends inside x=570 — except the D6(a) follow-ups', async () => {
-  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone];
+test('plan576 G5: every fill on every fixture ends inside x=470 — no exclusions', async () => {
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance];
   for (const receipt of fixtures) {
     const { fills } = await imageFills(receipt);
     for (const f of fills) {
-      // D6(a): the account line (y202) and the Txn ID line (y442, x30)
-      // are OUT of this PR as named follow-ups — they are the only two
-      // fills allowed past the edge, and only on absurd fixtures.
-      if (f.y === 202 || (f.y === 442 && f.x === 30 && f.text.startsWith('Txn ID:'))) continue;
-      assert.ok(endX(f) <= 570,
+      // D6(a) is SUPERSEDED: the account line is clamped (with the
+      // package badge) and Txn ID lives in the strip, so every fill
+      // — account line and badge included — must end inside the edge.
+      assert.ok(endX(f) <= 470,
         `fill past the edge on ${receipt.customerName || receipt.method}: [${f.x},${f.y}] ${JSON.stringify(f.text)} ends x≈${Math.round(endX(f))}`);
     }
   }
+});
+
+/* ---------------- G6 — the redesign (user decision 2026-12-02) ---------------- */
+
+test('plan576 G6: the amount box is soft green with 10px corners and the status pill inside it', async () => {
+  const { fills, roundRects } = await imageFills(ordinary);
+  const box = roundRects.find((r) => r.y === 229 && r.h === 90);
+  assert.ok(box, `no amount box roundRect (30,229,440,90,10): ${JSON.stringify(roundRects)}`);
+  assert.deepEqual(box, { x: 30, y: 229, w: 440, h: 90, r: 10 }, 'amount box is 440 wide with 10px corners');
+  const label = fillAt(fills, 50, 259);
+  assert.ok(label, `no amount label fill at (50,259): ${JSON.stringify(fills)}`);
+  assert.equal(label.text, 'AMOUNT RECEIVED / وصول شدہ رقم', 'amount label text unchanged');
+  assert.equal(label.fill, '#475569', 'amount label is #475569 for contrast');
+  assert.ok(label.font.startsWith('600 '), `amount label is 600 weight (whole-label bold, Q6): ${label.font}`);
+  const pill = roundRects.find((r) => r.y === 280 && r.h === 28);
+  assert.ok(pill, `no status pill roundRect (y280, h28): ${JSON.stringify(roundRects)}`);
+  assert.equal(pill.r, 14, 'status pill is a full pill (radius 14)');
+  assert.equal(pill.x + pill.w, 450, 'status pill is right-aligned to the box\'s right padding (450)');
+  const status = fillWith(fills, /Bill Settled/);
+  assert.ok(status, `no status pill text: ${JSON.stringify(fills)}`);
+  assert.equal(status.x, pill.x + 10, 'status pill text sits 10px inside the pill');
+  assert.ok(endX(status) === 440, `status pill text ends at 440 (10px inside the pill edge): ends x≈${Math.round(endX(status))}`);
+  // PKR 3,000 beside the pill: 13px leaves a 13px gap from the
+  // amount, so the pill stays at 13px (it steps down only when the
+  // gap would fall under 12px — see the advance test below).
+  assert.equal(status.font, '13px system-ui, -apple-system, sans-serif', 'pill is 13px beside PKR 3,000 (13px leaves a 13px gap from the amount)');
+});
+
+test('plan576 G6: the header pill is emerald on settled, amber on partial', async () => {
+  const settledRun = await imageFills(ordinary);
+  const headerSettled = fillWith(settledRun.fills, /✓ PAID/);
+  assert.ok(headerSettled, `no ✓ PAID pill on a settled receipt: ${JSON.stringify(settledRun.fills)}`);
+  assert.equal(headerSettled.fill, '#ffffff', 'header pill text is white');
+  const pillSettled = settledRun.roundRects.find((r) => r.h === 26 && r.r === 13);
+  assert.ok(pillSettled, `no header pill roundRect (h26, r13): ${JSON.stringify(settledRun.roundRects)}`);
+  assert.equal(pillSettled.x + pillSettled.w, 470, 'header pill is right-aligned to the edge (470)');
+  assert.equal(pillSettled.y, 36, 'header pill is vertically centred on the 90px header (y36..62)');
+
+  const partialRun = await imageFills(partial);
+  const headerPartial = fillWith(partialRun.fills, /PARTIAL/);
+  assert.ok(headerPartial, `no PARTIAL pill on a partial receipt: ${JSON.stringify(partialRun.fills)}`);
+  assert.equal(headerPartial.text, '⏳ PARTIAL', 'partial header pill text');
+  const statusPartial = fillWith(partialRun.fills, /Partial payment/);
+  assert.ok(statusPartial, `no partial status pill: ${JSON.stringify(partialRun.fills)}`);
+  assert.equal(statusPartial.text, '⏳ Partial payment / جزوی ادائیگی', 'partial status pill text');
+  assert.equal(statusPartial.fill, '#ffffff', 'partial pill text is white on the amber fill');
+  assert.equal(fillWith(partialRun.fills, /Bill Settled/), undefined, 'no settled pill on a partial receipt');
+  assert.equal(fillWith(partialRun.fills, /✓ PAID/), undefined, 'no PAID pill on a partial receipt');
+});
+
+test('plan576 G6: the status pill steps down to 11px beside a 12-month advance (PKR 47,988)', async () => {
+  const { fills } = await imageFills(advance);
+  const amount = fillAt(fills, 50, 299);
+  assert.ok(amount, `no amount fill at (50,299): ${JSON.stringify(fills)}`);
+  assert.equal(amount.text, 'PKR 47,988', 'advance amount');
+  const status = fillWith(fills, /Bill Settled/);
+  assert.ok(status, `no status pill text: ${JSON.stringify(fills)}`);
+  assert.equal(status.font, '11px system-ui, -apple-system, sans-serif', 'pill steps down to 11px beside PKR 47,988 (13px and 12px both leave <12px gap)');
+  assert.ok(endX(status) === 440, `pill text still ends at 440: ends x≈${Math.round(endX(status))}`);
+  assert.ok(50 + estimateWidth(amount.text, amount.font) + 12 <= status.x, 'a 12px gap remains between the amount and the pill');
+});
+
+test('plan576 G6: the package badge sits next to the account line only when a package is threaded', async () => {
+  const { fills, roundRects } = await imageFills(withPackage);
+  const badge = fillWith(fills, /15Mbps Unlimited/);
+  assert.ok(badge, `no package badge fill: ${JSON.stringify(fills)}`);
+  assert.equal(badge.y, 205, 'badge text sits on the account line (y205)');
+  assert.equal(badge.fill, '#6d28d9', 'badge text mirrors the directory card\'s package pill (#6d28d9)');
+  assert.ok(endX(badge) <= 470, `badge ends x≈${Math.round(endX(badge))}, past the edge`);
+  const badgeRect = roundRects.find((r) => r.h === 22 && r.r === 11);
+  assert.ok(badgeRect, `no package badge roundRect (h22, r11): ${JSON.stringify(roundRects)}`);
+  const account = fillAt(fills, 30, 206);
+  assert.ok(account, `no account fill at (30,206): ${JSON.stringify(fills)}`);
+  assert.equal(badgeRect.x, 30 + estimateWidth(account.text, account.font) + 10,
+    'badge sits 10px after the account text (the account line fits unclamped here, so the badge does NOT reach the edge)');
+  assert.ok(badgeRect.x + badgeRect.w <= 470, `badge ends x≈${Math.round(badgeRect.x + badgeRect.w)}, past the edge`);
+  assert.equal(badge.x, badgeRect.x + 8, 'badge text sits 8px inside the badge');
+
+  const plain = await imageFills(ordinary);
+  assert.equal(fillWith(plain.fills, /Mbps/), undefined, 'no badge when no package is threaded (no badge, no gap)');
+});
+
+test('plan576 G6: a long account line is clamped so text + badge still end inside x=470', async () => {
+  const longAccount = { ...withPackage, phone: '0301234567801234567890' };
+  const { fills, roundRects } = await imageFills(longAccount);
+  const account = fillAt(fills, 30, 206);
+  assert.ok(account, `no account fill at (30,206): ${JSON.stringify(fills)}`);
+  assert.ok(account.text.endsWith('…'), `long account line must truncate with an ellipsis: ${JSON.stringify(account.text)}`);
+  const badgeRect = roundRects.find((r) => r.h === 22 && r.r === 11);
+  assert.ok(badgeRect, `no package badge roundRect (h22, r11): ${JSON.stringify(roundRects)}`);
+  assert.ok(badgeRect.x + badgeRect.w <= 470, `badge ends x≈${Math.round(badgeRect.x + badgeRect.w)}, past the edge`);
+  assert.ok(badgeRect.x + badgeRect.w > 455, `badge sits at the edge when the account line is clamped (ends x≈${Math.round(badgeRect.x + badgeRect.w)})`);
+});
+
+test('plan576 G6: the top accent bar and the header keep their colours', async () => {
+  const { fills } = await imageFills(ordinary);
+  const title = fillAt(fills, 30, 44);
+  assert.ok(title, `no title fill at (30,44): ${JSON.stringify(fills)}`);
+  assert.equal(title.text, 'SHAHDARA FIBER NETWORK', 'brand title unchanged');
+  assert.equal(title.fill, '#ffffff', 'title stays white on the dark header');
+  const subtitle = fillAt(fills, 30, 72);
+  assert.ok(subtitle, `no subtitle fill at (30,72): ${JSON.stringify(fills)}`);
+  // Q3 TRAP: the subtitle keeps #94a3b8 — #475569 on the dark header
+  // would be unreadable.
+  assert.equal(subtitle.fill, '#94a3b8', 'subtitle keeps #94a3b8 (never #475569 on the dark header)');
 });

@@ -2032,6 +2032,28 @@ shortcut only; the Wada tile button keeps its existing look. */
 .profile-sheet-actions{display:flex;gap:10px;margin-top:14px}
 .profile-sheet-actions .secondary-button{flex:1}
 .profile-delete-confirm{flex:1;min-height:44px;border:1px solid var(--qc-rose-border);border-radius:9px;background:var(--qc-rose-text);color:var(--white);font-size:14px;font-weight:700;cursor:pointer}
+/* Delete confirm (user decision 2026-12-03): the confirm is a CENTRED
+   dialog, not a bottom sheet — as a bottom sheet its buttons sat under
+   the fixed bottom nav (nav z-index 1050 > sheet 960) and only 4px of
+   each 44px button showed. Scoped to the delete path only; the four
+   section sheets and the Quick Actions sheet stay bottom sheets. */
+.mobile-action-sheet.profile-delete-centered {
+  top: 50%;
+  bottom: auto;
+  transform: translateY(calc(-50% + 24px));
+  opacity: 0;
+  border-radius: 20px;
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.26s ease;
+}
+.mobile-action-sheet.profile-delete-centered.is-open {
+  transform: translateY(-50%);
+  opacity: 1;
+}
+/* A centred dialog has no drag-down affordance; the ↩ button, backdrop
+   tap and Escape still close it. */
+.mobile-action-sheet.profile-delete-centered .sheet-handle {
+  display: none;
+}
 /* Profile View Polish — smart Clear dues state: when the full payable
 total is 0 the button reads '✓ All Dues Cleared' and is disabled, in
 a quiet treatment from existing colours only (no new hex). */

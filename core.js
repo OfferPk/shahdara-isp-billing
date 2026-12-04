@@ -1652,17 +1652,19 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
 //    at the taken fee and its receipts settle it — the bill was
 //    unpriced or created inside this very recording, so no earlier
 //    charge is ever rewritten.
-//  - Month ALREADY priced (generated or manually set): Polish #11 —
-//    the owner asked for the follow in exactly this case, so the
-//    package now follows the fee taken for the month here too. User
-//    decision 2026-11-12: the priced bill IS repriced to the taken
-//    fee, so the month's due is counted against the package now in
-//    effect — a 1,000 payment toward a generated 2,000 bill leaves
-//    the bill at 1,000, nothing still due, and moves the package to
-//    1,000; "still owed" appears only when the package in effect is
-//    higher than what was paid. The old "priced bill is never
-//    repriced" rule is superseded by that decision. Previous months'
-//    arrears are never touched — only this month's bill is repriced.
+//  - Month ALREADY priced (generated or manually set): the package
+//    follows the fee taken for the month ONLY when the payment covers
+//    the priced amount in full. A partial payment (cumulative taken
+//    fee below the priced amount) is a partial payment (Sharafat 65),
+//    never a package decision — user decision 2026-12-04, superseding
+//    the 2026-11-12 rule that repriced a priced bill to the taken fee
+//    (a 1,000 payment toward a generated 2,000 bill used to leave the
+//    bill at 1,000, nothing still due, and move the package to 1,000;
+//    now the bill stays 2,000 with 1,000 still due and the package
+//    stays 2,000). "Still owed" appears whenever the taken fee is
+//    below the priced amount. Previous months' arrears are never
+//    touched — only this month's bill is repriced, when it is repriced
+//    at all.
 // The assignment goes through updateCustomerProfile — the same plan path
 // as the profile Edit form, Quick Collect setup and applyCustomerPlan —
 // so the change lands in packageHistory with staff attribution and the
@@ -1724,10 +1726,18 @@ export function monthFeeTakenCents(customer, month) {
  * nothing changed, else { fee, packageLabel } for display.
  *
  * The month's bill is repriced so its NET due equals the taken fee
- * (user decision 2026-11-12) so the due is counted against the
- * package now in effect — a payment that sets the package to the
- * amount paid leaves nothing still owed — but the reprice is
- * deliberately narrow: the gross target is the taken fee PLUS the
+ * when the follow fires (an unpriced month priced at the taken fee,
+ * or a full payment at a new fee) — but a partial payment on a
+ * priced month is a partial payment (Sharafat 65), never a package
+ * decision: user decision 2026-12-04 supersedes the 2026-11-12 rule
+ * that repriced a priced bill to the taken fee (a 2,700 payment on a
+ * priced 3,000 bill used to leave nothing still due, erase the 300
+ * remainder and silently reprice the next month at 2,700). When the
+ * cumulative taken fee is less than the month's priced amount, the
+ * follow does not fire at all — no package move, no reprice — and
+ * the remainder stays due. Intentional downgrades go through the
+ * explicit package-change control. The reprice is deliberately
+ * narrow: the gross target is the taken fee PLUS the
  * bill's due-reducing credits (concession, referral credit, deposit
  * offset, credit transfer in, bad-debt write-off, feeder-host credit,
  * first-month waived), because the allocation engine subtracts them
@@ -1762,16 +1772,24 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     const latestMonth = bills.reduce((max, b) => (typeof b?.month === 'string' && b.month > max ? b.month : max), '');
     if (month !== latestMonth) return noChange;
     // Whether the month was already priced before this payment is
-    // recorded for the generation step below, never the follow
-    // itself — a priced month follows too (see the header). User
-    // decision 2026-11-12: a priced bill IS repriced to the taken
-    // fee, so the month's due is counted against the package now in
-    // effect; the old "priced bill is never repriced" rule is
-    // superseded.
+    // recorded for the generation step below and for the partial
+    // guard: a priced month follows only when the payment covers
+    // its price in full (see the header). User decision 2026-12-04
+    // supersedes the 2026-11-12 rule that repriced a priced bill
+    // to the taken fee.
     const beforeBill = (beforeCustomer.bills ?? []).find(b => b.month === month);
     const wasPriced = Boolean(beforeBill && isPricedBill(beforeBill));
     const takenCents = monthFeeTakenCents(customer, month);
     if (takenCents <= 0) return noChange;
+    // A partial payment on a priced month is a partial payment
+    // (Sharafat 65), never a package decision: when the cumulative
+    // taken fee is less than the month's priced amount, the
+    // remainder stays due — no package move, no reprice. The guard
+    // compares against the GROSS dueAmount, so a credit-covered
+    // settlement (a concession covering the shortfall) never
+    // masquerades as a package change. Intentional downgrades go
+    // through the explicit package-change control instead.
+    if (wasPriced && takenCents < moneyCents(beforeBill.dueAmount)) return noChange;
     const selling = Number(customer.monthlySellingAmount);
     const currentFee = Number.isFinite(selling) && selling > 0 ? selling : applicableScheduleAmount(customer, month);
     if (currentFee !== null && moneyCents(currentFee) === takenCents) return noChange;
@@ -1792,8 +1810,12 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     // the gross at the bare taken fee would subtract the credit twice
     // and understate the due by exactly the credit (SISP-131: a 250
     // concession on a 3,000 bill paid at 2,750 would read 2,500).
-    // Priced months reprice too (user decision 2026-11-12). Two guards
-    // keep the reprice honest: (1) it never raises a bill that already
+    // A priced month reprices only when the follow fired — which,
+    // since the 2026-12-04 partial guard above, means the payment
+    // covered the priced amount in full (taken == priced makes the
+    // reprice a no-op at the same amount; an unpriced month is
+    // priced at the taken fee as always). Two guards keep the
+    // reprice honest: (1) it never raises a bill that already
     // carried a price before this payment — an overpayment leaves the
     // bill alone so the excess stays advance credit; an unpriced month
     // has no price to raise. (2) options.repriceBill === false skips
@@ -1860,7 +1882,9 @@ export function autoPackageRollbackOf(payment) {
 // cleared promise (void does), so the live promise fields survive
 // the snapshot restore untouched. Bills likewise survive, except the
 // follow month's amount, which returns to the price it carried
-// before the follow (user decision 2026-11-12) — see below.
+// before the follow (the follow prices an unpriced month's bill at
+// the taken fee; a priced month's bill is repriced only when the
+// payment covered it in full — user decision 2026-12-04) — see below.
 export function rollbackAutoPackage(customer, stamp) {
   if (!customer || typeof customer !== 'object' || !stamp) return null;
   const history = Array.isArray(customer.packageHistory) ? customer.packageHistory : [];
@@ -1873,16 +1897,17 @@ export function rollbackAutoPackage(customer, stamp) {
   // inverse, the late-fee waiver restoration (with its amountHistory
   // audit trail) and the addon reopening all live on the bill — so
   // the live bill survives the snapshot restore untouched. One
-  // carve-out (user decision 2026-11-12): the follow now reprices a
-  // priced month's bill to the taken fee, so the undo puts that one
-  // bill's amount back to the price it carried before the follow —
-  // the package rolls back, and the bill must roll back with it, or
-  // the customer would owe the repriced amount on the restored
-  // package. Only the amount moves: the live bill's payments, waiver
-  // restoration and addon reopening survive untouched, and a bill the
-  // follow generated (absent from the snapshot) stands. The reprice's
-  // amountHistory entry survives as the record that the bill was
-  // repriced; it changes no figure.
+  // carve-out: the follow prices the follow month's bill at the
+  // taken fee (an unpriced month) or leaves a priced month's bill
+  // standing at its own price (a full payment), so the undo puts
+  // that one bill's amount back to the price it carried before the
+  // follow — the package rolls back, and the bill must roll back
+  // with it, or the customer would owe the repriced amount on the
+  // restored package. Only the amount moves: the live bill's
+  // payments, waiver restoration and addon reopening survive
+  // untouched, and a bill the follow generated (absent from the
+  // snapshot) stands. The reprice's amountHistory entry survives as
+  // the record that the bill was repriced; it changes no figure.
   restored.bills = JSON.parse(JSON.stringify(customer.bills ?? []));
   const stampMonth = typeof stamp.month === 'string' ? stamp.month : '';
   if (stampMonth) {

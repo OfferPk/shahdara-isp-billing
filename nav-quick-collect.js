@@ -1049,11 +1049,13 @@ export function executeQuickCollection(state, {
   // payment and its receipt so the pair of payments in one visit
   // says which connection each belongs to.
   connection,
-  // Package-due fix (user decision 2026-11-12): false skips the
-  // auto-package bill reprice — the batch, group-waterfall and
-  // split-tender settlement flows pass false so their partial
-  // remainders stay due. A direct single collection omits it and
-  // reprices the bill to the taken fee.
+  // Package-due fix: false skips the auto-package bill reprice —
+  // the batch, group-waterfall and split-tender settlement flows
+  // pass false so their partial remainders stay due. A direct
+  // single collection omits it; the reprice itself is gated inside
+  // autoPackageFromPayment (user decision 2026-12-04): a partial
+  // payment on a priced month never moves the package or reprices
+  // the bill, so its remainder stays due.
   repriceBill
 }, referenceDate = new Date()) {
   if (!customerId) throw new Error('Customer ID is required.');
@@ -1273,11 +1275,13 @@ export function executeQuickCollection(state, {
   // created-and-settled a month that was not priced yet, the fee taken
   // for the month becomes the customer's package (core decides from the
   // pre-payment state; an advance-tagged collection never moves the
-  // package). User decision 2026-11-12: a payment toward an
-  // already-priced bill moves the package too, and the bill is
-  // repriced to the taken fee — unless the caller passes
-  // repriceBill: false (the batch, group-waterfall and split-tender
-  // settlement flows), so their partial remainders stay due.
+  // package). A payment toward an already-priced bill moves the
+  // package only when it covers the priced amount in full (user
+  // decision 2026-12-04, superseding the 2026-11-12 rule) — a
+  // partial payment is a partial payment: no package move, no
+  // reprice, the remainder stays due. The repriceBill: false option
+  // (the batch, group-waterfall and split-tender settlement flows)
+  // still skips the reprice entirely.
   let autoPackage = null;
   if (kind !== 'advance') {
     const addedPayment = nextState.customers.find(c => c.id === customerId)?.bills?.find(b => b.month === targetMonth)?.payments?.find(p => !beforePaymentIds.has(p.id));

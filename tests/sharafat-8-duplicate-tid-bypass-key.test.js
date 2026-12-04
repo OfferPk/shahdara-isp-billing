@@ -59,8 +59,10 @@ function sharafat8FixtureState() {
   // the setup payment (1,000) equals the package, so the auto-package
   // follow is a no-op (current fee === taken fee) and the bill keeps
   // its price — a 2,000 remainder survives for the bypass-key
-  // scenarios. A direct single collection that moved the package would
-  // reprice the bill and leave no remainder (user decision 2026-11-12).
+  // scenarios. A partial collection on a priced month never moves the
+  // package (receipt-remaining-300 rule, user decision 2026-12-04,
+  // superseding the 2026-11-12 pin), so the remainder survives
+  // regardless of the amount taken.
   state = updateCustomerProfile(state, 'seed-001', {
     packageSpeed: '3Mbps / 100GB', monthlySellingAmount: 1000
   }, now);
@@ -345,11 +347,12 @@ test('Sharafat 8: no regression — the bypass still works within one opening, w
     controller.open('seed-001');
     const bypassed = await bypassLeg1(getEl, getState, 'seed-001', { amount: 500, method: 'Easypaisa', tid: DUP_TID });
     assert.match(bypassed.referenceOverrideReason || '', /Same transfer receipt/, 'the reason is stored as the reference override reason');
-    // User decision 2026-11-12: the bypassed 500 is a single
-    // collection, so the package moves to the total taken (1,500) and
-    // the bill is repriced to it — the month is fully paid, no 1,500
-    // remainder.
-    assert.equal(balanceDueCents(getState(), 'seed-001', MONTH), 0, 'ledger: month fully paid after 1,000 + 500');
+    // Receipt-remaining-300 rule (user decision 2026-12-04, superseding
+    // the 2026-11-12 pin): the bypassed 500 is a partial collection on
+    // a priced 3,000 month, so the package stays 1,000, the bill keeps
+    // its price and a 1,500 remainder (150,000 cents) survives — the
+    // bypass itself still works, with the reason stored.
+    assert.equal(balanceDueCents(getState(), 'seed-001', MONTH), 150000, 'ledger: 1,500 still due after 1,000 + 500');
     const errorToast = toasts.find((t) => t.opts?.type === 'error');
     assert.equal(errorToast, undefined, `no error toast — got: ${errorToast?.msg}`);
   });

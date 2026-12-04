@@ -14313,10 +14313,11 @@ async function onPaymentSubmit(event) {
     // Auto package follow (owner feature, 2026-10-29): a payment that
     // created-and-settled an unpriced month moves the customer's package
     // to the fee taken for that month (core decides from the
-    // pre-payment state). User decision 2026-11-12: a payment toward
-    // an already-priced bill moves the package too, and the bill is
-    // repriced to the taken fee, so the month's due is counted against
-    // the package now in effect.
+    // pre-payment state). A payment toward an already-priced bill
+    // moves the package only when it covers the priced amount in full
+    // (user decision 2026-12-04, superseding the 2026-11-12 rule); a
+    // partial payment leaves the package and the bill's price alone,
+    // and the remainder stays due.
     let autoPackageNote = null;
     if (fifoAdded) {
       const followed = autoPackageFromPayment(stateBeforePayment, state, customerId, payMonth, fifoAdded.id);

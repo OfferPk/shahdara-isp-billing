@@ -263,6 +263,21 @@
   --ds-strip-blue: #3b82f6;
   --ds-strip-purple: #8b5cf6;
   --ds-strip-amber: #f59e0b;
+  /* Area / Mohalla Analytics 6 upgrades (2026-12-05): performance bands
+     for the collection bar + percentage + left accent — all three
+     consume var(--mohalla-band). Light values are the user-spec'd band
+     hexes; they already exist as tokens elsewhere (--qc-high-border,
+     --ds-strip-amber, --color-emerald), so the band tokens add 0 new
+     distinct hex. --qc-purple-border is the Popular pill's border —
+     its light value #ede9fe is the item's ONLY new hex (tokens 123 →
+     124). --mohalla-card-shadow is the single-card shadow from the
+     user spec (rgba, so it adds no hex). Dark values below reuse
+     existing dark hexes (0 new distinct hex). */
+  --mohalla-band-low: #ef4444;
+  --mohalla-band-mid: #f59e0b;
+  --mohalla-band-high: #10b981;
+  --qc-purple-border: #ede9fe;
+  --mohalla-card-shadow: 0 3px 10px rgba(15, 23, 42, .05);
   /* Customers stat cards (2026-11-21): soft semantic tints for the
      roster pill bar. --roster-sky-900 has no passing substitute
      (--qc-low-text fails 4.5:1 at 3.84:1) and there is no teal token
@@ -403,6 +418,17 @@
   --ds-strip-blue: #3b82f6;
   --ds-strip-purple: #8b5cf6;
   --ds-strip-amber: #fbbf24;
+  /* Area / Mohalla Analytics 6 upgrades (2026-12-05): dark band values
+     reuse existing dark hexes (--qc-high-border, --ds-strip-amber,
+     --ds-success). --qc-purple-border dark reuses the existing
+     --ds-strip-purple value (no new hex). The purple pill's dark
+     background stays --qc-purple-bg (#1d352e, green-teal) — accepted
+     and recorded in the PR body, not a new purple token. */
+  --mohalla-band-low: #f87171;
+  --mohalla-band-mid: #fbbf24;
+  --mohalla-band-high: #86dcbb;
+  --qc-purple-border: #8b5cf6;
+  --mohalla-card-shadow: 0 3px 10px rgba(0, 0, 0, .35);
   /* Customers stat cards (2026-11-21): dark values for the --roster-*
      tokens reuse existing dark hexes (0 new distinct hex). The
      --roster-*-active tokens and --roster-slate-800 hold their light

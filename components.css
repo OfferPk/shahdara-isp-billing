@@ -4261,20 +4261,62 @@ button:not([hidden]).help-info-btn {
 /* Part 4A — Area / Mohalla Analytics cards in the Monthly Report. */
 .mohalla-analytics { margin: 12px 0; }
 .mohalla-analytics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; cursor: pointer; color: var(--ink); font: inherit; }
+/* 6 upgrades (2026-12-05): the grid's article is a bare wrapper now —
+   the shared .mohalla-card frame lives on the button alone, so the
+   Home dashboard cards (same class, borderless inner button) are
+   untouched. */
+.mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }
+.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform .12s ease; --mohalla-band: var(--mohalla-band-low); }
 .mohalla-card-btn:hover { border-color: var(--green); }
+/* The generic button:not(:disabled):active (styles.css:235, (0,2,1),
+   scale 0.95) BEATS a plain .mohalla-card-btn:active (0,2,0), so the
+   press scale must be scoped to (0,3,0) or the live tap renders 0.95
+   instead of the intended 0.98 — caught by the Chromium probe. */
+.mohalla-analytics-grid .mohalla-card-btn:active { transform: scale(0.98); }
+.mohalla-card-btn:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+/* Performance band — one modifier class per card drives the bar fill,
+   the bold percentage and the 4px left accent, all from the same
+   --mohalla-band custom property. */
+.mohalla-card-btn.mohalla-band-low { --mohalla-band: var(--mohalla-band-low); }
+.mohalla-card-btn.mohalla-band-mid { --mohalla-band: var(--mohalla-band-mid); }
+.mohalla-card-btn.mohalla-band-high { --mohalla-band: var(--mohalla-band-high); }
+.mohalla-card-btn::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--mohalla-band); }
 .mohalla-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .mohalla-card-head strong { font-size: 14px; }
-.mohalla-card-head span { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.mohalla-card-status { font-size: 11px; color: var(--muted); }
-.mohalla-card-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mohalla-card-head-right { display: inline-flex; align-items: center; gap: 4px; }
+.mohalla-card-customers { font-size: 11px; font-weight: 600; color: var(--color-slate-700); background: var(--color-slate-100); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.mohalla-card-chevron { font-size: 14px; font-weight: 700; color: var(--muted); }
+.mohalla-card-status { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.mohalla-status-active, .mohalla-status-offline { display: inline-flex; align-items: center; gap: 4px; }
+.mohalla-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.mohalla-status-active .mohalla-status-dot { background: var(--ds-success); }
+.mohalla-status-offline--some { color: var(--mohalla-band-low); font-weight: 700; }
+.mohalla-status-offline--some .mohalla-status-dot { background: var(--mohalla-band-low); }
+.mohalla-card-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: var(--ds-nested); border-radius: 10px; padding: 10px 12px; }
 .mohalla-card-metrics > span { display: flex; flex-direction: column; min-width: 0; }
+.mohalla-card-metrics > span:last-child { text-align: end; }
 .mohalla-metric-label { font-size: 11px; color: var(--muted); }
-.mohalla-card-metrics strong { font-size: 12px; overflow-wrap: anywhere; }
+.mohalla-card-metrics strong { font-size: 12px; overflow-wrap: anywhere; font-variant-numeric: var(--numeric); }
 .mohalla-card-rate { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 .mohalla-rate-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; min-width: 0; }
-.mohalla-rate-bar > span { display: block; height: 100%; background: var(--green); border-radius: 999px; }
-.mohalla-card-package { font-size: 11px; color: var(--muted); }
+.mohalla-rate-bar > span { display: block; height: 100%; background: var(--mohalla-band); border-radius: 999px; }
+.mohalla-rate-text { font-weight: 700; color: var(--mohalla-band); }
+.mohalla-card-package { align-self: flex-start; font-size: 11px; font-weight: 600; color: var(--qc-purple-text); background: var(--qc-purple-bg); border: 1px solid var(--qc-purple-border); padding: 3px 8px; border-radius: 999px; }
+/* Heading row: the (i) sits inline beside the h3, the Sort pill on the
+   right. At ≤700px .table-heading is display:block (styles.css:155),
+   so this scoped flex override keeps the row together on the phone.
+   The (i) moved left with the title, so its tooltip must anchor to the
+   whole heading, not the (i) itself — anchored to the (i), the 300px
+   tooltip's right edge sat at the icon (x≈200) and ~100px clipped off
+   the left viewport edge. position:static on the .help-tip hands the
+   containing block to the heading (position:relative below). */
+.mohalla-analytics .table-heading { display: flex; align-items: center; position: relative; }
+.mohalla-analytics .help-tip { position: static; }
+.mohalla-analytics-title-row { display: flex; align-items: center; gap: 8px; }
+.mohalla-sort-pill { flex: none; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+/* Same specificity trap as the card press above: scoped to (0,3,0) so
+   the generic button:active scale 0.95 does not win over the 0.97. */
+.mohalla-analytics .mohalla-sort-pill:active { transform: scale(0.97); }
 .report-area-chip { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; background: var(--mint); border: 1px solid var(--green); border-radius: 10px; font-size: 12px; font-weight: 700; color: var(--ink); }
 .report-area-chip[hidden] { display: none; }
 .report-area-chip span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

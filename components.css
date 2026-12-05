@@ -1779,19 +1779,30 @@ body.field-mode-open { overflow: hidden; }
   .partner-settlement-row strong { text-align: left; }
   .partner-settlement-actions .primary-button, .partner-settlement-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
 }/* SISP-27: fixed overheads due banner + template rows (theme tokens only). */
-/* Home Billing dashboard polish (2026-12-05, item 4) — the upstream
- * banner is slim now: 0.85rem text, a 4px ::before strip (replacing
- * border-left, so no curved-corner hooks) + overflow: hidden, and a
- * compact inline Post overhead button instead of the full-width bar.
- * Same strip pattern as the QC-list polish item 3. The button opts
- * out of the 44px floor (styles.css:1022) with a scoped
- * min-height: 0 !important; the tint is the existing
- * --qc-amber-soft-bg token (#fffbeb light / #3a2c10 dark), so no new
- * hex anywhere in this item. */
-.overheads-due-banner { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--qc-amber-soft-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; color: var(--ink); overflow: hidden; }
-.overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--color-pending); }
-.overheads-due-banner .overheads-due-text { flex: 1 1 160px; min-width: 0; font-size: 0.85rem; line-height: 1.4; }
-.overheads-due-banner .secondary-button { flex: 0 0 auto; width: auto; min-height: 0 !important; margin-inline-start: auto; padding: 7px 14px; font-size: 0.82rem; white-space: nowrap; }
+/* Upstream card redesign (2026-12-05) — modern fintech alert: two rows
+ * (top: 32px icon chip + bold 14px title + 11px month pill + solid amber
+ * Post button; bottom: full-width 12px subtitle), warm gradient surface,
+ * 4px ::before strip in the strong amber token, overflow: hidden. The
+ * title wraps to 2 lines at 360px (min-width: 0, never clipped) so the
+ * card is ~108px derived (was ~140px) — the top row does not fit one
+ * line at 360px, see the fit test. The button opts out of the 44px floor
+ * (styles.css:1022) with a scoped min-height: 0 !important; in dark
+ * mode its text is dark on the light-gold button. The text reuses the
+ * --ds-card token — #ffffff in light mode (white on the amber) and
+ * #182d27 in dark mode (dark on the light gold) — the only existing
+ * token that flips white-to-dark, so components.css stays hex-free
+ * (the G2c ratchet) and tokens.css keeps its 121-hex pin: no new hex
+ * and no [data-theme] override are needed. The one literal
+ * rgba(217,119,6,0.08) shadow has no token; shadows carry no hex.
+ * No new hex anywhere in this item. */
+.overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: 1px solid var(--ds-warning-border); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); }
+.overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }
+.overheads-due-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }
+.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; }
+.overheads-due-month { flex: 0 0 auto; font-size: 11px; white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: 999px; padding: 2px 6px; }
+.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.overheads-due-sub { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--color-warning); }
 .overheads-due-banner[hidden] { display: none; }
 .overheads-template-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
 .overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); }

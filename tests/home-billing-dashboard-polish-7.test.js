@@ -33,7 +33,7 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   // and would swallow a background icon).
   assert.ok(page.includes('class="global-search-icon"'), 'inline search icon exists inside the input');
   assert.ok(styles.includes('.global-search-icon{position:absolute;'), 'icon is absolutely positioned inside the control');
-  assert.ok(styles.includes('padding-inline-start:32px'), 'input leaves room for the icon');
+  assert.ok(styles.includes('padding-inline-start:36px'), 'input leaves 36px for the icon (icon ends at 26px)');
 });
 
 test('dashboard polish 1: Clear shows only when the input has text (JS sync, no new listener)', () => {
@@ -111,27 +111,50 @@ test('dashboard polish 3: header actions are one row (Add payment + Urdu toggle 
   assert.ok(dashboardCss.includes('#billingDashboard > .dashboard-units {'), 'units note has its own margin rule');
 });
 
-// --- Item 4: slim upstream banner ------------------------------------------
+// --- Item 4: upstream card redesign (2026-12-05) ---------------------------
+// Two rows (chip + title + month pill + solid amber Post button; full-width
+// subtitle), warm gradient, 4px strong-amber strip. The old
+// .overheads-due-text span and .secondary-button rule are gone.
 
-test('dashboard polish 4: upstream banner is slim with a ::before strip and a compact inline button', () => {
-  const banner = componentsCss.slice(componentsCss.indexOf('.overheads-due-banner {'), componentsCss.indexOf('.overheads-due-banner {') + 500);
+test('dashboard polish 4: upstream card is a two-row fintech alert with a ::before strip and a solid amber Post button', () => {
+  const banner = componentsCss.slice(componentsCss.indexOf('.overheads-due-banner {'), componentsCss.indexOf('.overheads-due-banner {') + 700);
   assert.ok(banner.includes('position: relative'), 'banner positions the strip');
   assert.ok(banner.includes('overflow: hidden'), 'banner clips the strip to its radius');
-  assert.ok(banner.includes('background: var(--qc-amber-soft-bg)'), 'banner tint is the existing amber token');
+  assert.ok(banner.includes('flex-direction: column'), 'banner stacks its two rows');
+  assert.ok(banner.includes('background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%)'), 'banner surface is the warm gradient');
+  assert.ok(banner.includes('border: 1px solid var(--ds-warning-border)'), 'banner border is the amber token');
+  assert.ok(banner.includes('border-radius: 14px'), 'banner radius is 14px');
+  assert.ok(banner.includes('box-shadow: 0 2px 8px rgba(217,119,6,0.08)'), 'banner shadow is the one literal rgba (no token exists)');
   assert.ok(banner.includes('margin: 0 0 10px'), 'banner margin is the 10px gap');
   assert.ok(!banner.includes('border-left'), 'border-left is replaced by the ::before strip');
-  assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--color-pending); }'), '4px ::before strip in the pending colour');
-  assert.ok(componentsCss.includes('.overheads-due-banner .overheads-due-text { flex: 1 1 160px; min-width: 0; font-size: 0.85rem; line-height: 1.4; }'), 'banner text is 0.85rem / 1.4');
-  assert.ok(componentsCss.includes('.overheads-due-banner .secondary-button { flex: 0 0 auto; width: auto; min-height: 0 !important; margin-inline-start: auto; padding: 7px 14px; font-size: 0.82rem; white-space: nowrap; }'), 'Post overhead is a compact inline button');
+  assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px ::before strip in the strong amber token');
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: 10px; min-width: 0; }'), 'top row is a 10px-gap flex row');
+  assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
+  assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; }'), 'title is 14px bold and wraps (never clipped)');
+  assert.ok(componentsCss.includes('.overheads-due-month { flex: 0 0 auto; font-size: 11px; white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: 999px; padding: 2px 6px; }'), 'month pill is 11px with the warning tokens');
+  assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
+  // Button text reuses --ds-card: #ffffff in light, #182d27 in dark — the
+  // only existing token that flips white-to-dark, so no hex enters
+  // components.css and no [data-theme] override is needed.
+  assert.ok(!componentsCss.includes('[data-theme="dark"] .overheads-due-banner .overheads-due-post'), 'no dark-mode override rule for the button');
+  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--color-warning); }'), 'subtitle is a full-width 12px/1.4 line');
+  assert.ok(componentsCss.includes('.overheads-due-banner[hidden] { display: none; }'), 'hidden banner stays hidden');
+  assert.ok(!componentsCss.includes('.overheads-due-banner .secondary-button'), 'the old banner .secondary-button rule is gone');
+  assert.ok(!componentsCss.includes('overheads-due-text'), 'the old .overheads-due-text class is gone');
   assert.ok(!componentsCss.includes('.overheads-due-banner .secondary-button { width: 100%'), 'the full-width @480px banner-button rule is gone');
-  assert.ok(app.includes('overheads-due-text'), 'banner render sets the text class');
+  assert.ok(app.includes('overheads-due-top'), 'banner render sets the top-row class');
+  assert.ok(app.includes('overheads-due-post'), 'banner render sets the Post button class');
+  assert.ok(app.includes('id="overheadsDueBannerBtn"'), 'banner button keeps its id');
+  assert.ok(app.includes("dsIcon('Zap', 16)"), 'bolt is the Zap SVG, not the Unicode char');
+  assert.ok(!app.includes('dash_overhead_due'), 'the retired sentence key is gone from the render');
 });
 
 // --- Item 5: gaps ------------------------------------------------------------
 
 test('dashboard polish 5: inter-block gaps are 10px (chip + banner)', () => {
   assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:8px;margin:0 0 10px;'), 'chip gap is 10px');
-  assert.ok(componentsCss.includes('.overheads-due-banner { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--qc-amber-soft-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px;'), 'banner gap is 10px');
+  assert.ok(componentsCss.includes('margin: 0 0 10px; color: var(--ink); overflow: hidden;'), 'banner margin is the 10px gap');
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: 10px; min-width: 0; }'), 'top-row gap is 10px');
 });
 
 // --- Item 6: one-line KPI labels --------------------------------------------

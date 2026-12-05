@@ -234,6 +234,6 @@ test('plan583 G4: parity holds at 4,722/4,722 — the wiring adds no i18n keys',
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5314, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5314, 'UR key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5315, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5315, 'UR key count moved');
 });

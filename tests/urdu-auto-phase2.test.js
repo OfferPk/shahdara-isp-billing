@@ -145,8 +145,17 @@ test('phase 2 dictionary: interpolated keys keep their params in both languages'
   assert.equal(t('dash_closing_value', 'ur', { amount: 'PKR 5,000', count: 1 }), 'PKR 5,000 (1 لین دین)');
   assert.equal(t('dash_closing_target', 'en', { target: 'PKR 97', pct: 5155, cash: 'PKR 5,000' }), 'Target: PKR 97/day (5155%) · Net Cash: PKR 5,000');
   assert.equal(t('dash_closing_target_alt', 'en', { target: 'PKR 0', pct: 0 }), 'Target: PKR 0 / day · 0% attainment');
-  assert.equal(t('dash_overhead_due', 'en', { month: 'October 2026' }), 'Upstream bandwidth bill not yet paid for October 2026 — post it before the month closes so profit and partner shares stay true.');
-  assert.ok(!t('dash_overhead_due', 'en', { month: 'October 2026' }).includes('{month}'), 'overhead params must interpolate');
+  // Upstream card redesign (2026-12-05): dash_overhead_due is retired —
+  // the sentence is split into a title + subtitle, and the button is
+  // revalued in place. Both new keys exist in EN + UR.
+  assert.ok(!('dash_overhead_due' in TRANSLATIONS.en), 'dash_overhead_due is retired from EN');
+  assert.ok(!('dash_overhead_due' in TRANSLATIONS.ur), 'dash_overhead_due is retired from UR');
+  assert.equal(t('dash_overhead_title', 'en'), 'Upstream Bill Unpaid');
+  assert.equal(t('dash_overhead_title', 'ur'), 'اپ اسٹریم بل ادا نہیں ہوا');
+  assert.equal(t('dash_overhead_subtitle', 'en'), 'Post overhead before month close to keep profit & partner shares accurate.');
+  assert.equal(t('dash_overhead_subtitle', 'ur'), 'مہینہ ختم ہونے سے پہلے اوورہیڈ درج کریں تاکہ منافع اور شراکت داروں کے حصے درست رہیں۔');
+  assert.equal(t('dash_overhead_btn', 'en'), 'Post →');
+  assert.equal(t('dash_overhead_btn', 'ur'), 'اوورہیڈ درج کریں ←');
 });
 
 function stubDoc() {

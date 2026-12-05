@@ -3044,7 +3044,7 @@ function renderDashboard() {
     const dueStatus = bandwidthDueStatus(state, loadOverheads(), referenceDate);
     if (dueStatus.due) {
       overheadBannerEl.hidden = false;
-      overheadBannerEl.innerHTML = `<span class="overheads-due-text">\u26a1 ${escapeHtml(t('dash_overhead_due', null, { month: displayMonthName(dueStatus.month) }))}</span><button id="overheadsDueBannerBtn" class="secondary-button" type="button">${t('dash_overhead_btn')}</button>`;
+      overheadBannerEl.innerHTML = `<span class="overheads-due-top"><span class="overheads-due-icon" aria-hidden="true">${dsIcon('Zap', 16)}</span><span class="overheads-due-title">${escapeHtml(t('dash_overhead_title'))}</span><span class="overheads-due-month">${escapeHtml(shortOverheadMonth(dueStatus.month))}</span><button id="overheadsDueBannerBtn" class="overheads-due-post" type="button">${t('dash_overhead_btn')}</button></span><span class="overheads-due-sub">${escapeHtml(t('dash_overhead_subtitle'))}</span>`;
       $('#overheadsDueBannerBtn')?.addEventListener('click', () => { expenseActiveTab = 'overheads'; switchView('expenses'); syncExpenseTabs(); renderOverheads(); });
     } else {
       overheadBannerEl.hidden = true;
@@ -4934,6 +4934,19 @@ function shortHisaabPendingMonth(month) {
   const monthIndex = Number(parts[2]) - 1;
   if (monthIndex < 0 || monthIndex > 11) return displayMonthName(month);
   return `${HISAAB_SHORT_MONTH_NAMES[monthIndex]} '${parts[1].slice(2)}`;
+}
+
+// Upstream card month pill (2026-12-05): the pill is a language-neutral
+// date badge — the abbreviated EN "Dec 2026" in both modes. A full UR
+// month would not fit the 11px pill and there is no short UR month key.
+// A malformed key falls back to displayMonthName, never to an empty string.
+function shortOverheadMonth(month) {
+  const raw = String(month || '');
+  const parts = raw.match(/^(\d{4})-(\d{2})$/);
+  if (!parts) return displayMonthName(month);
+  const monthIndex = Number(parts[2]) - 1;
+  if (monthIndex < 0 || monthIndex > 11) return displayMonthName(month);
+  return `${HISAAB_SHORT_MONTH_NAMES[monthIndex]} ${parts[1]}`;
 }
 
 // Urdu tenure lines for customer cards (phase 1). tenurePresentation() stays

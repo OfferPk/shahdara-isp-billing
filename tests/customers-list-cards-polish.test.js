@@ -404,6 +404,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
   // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '14'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('53' + '14'), 'UR parity');
+  // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '15'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('53' + '15'), 'UR parity');
 });

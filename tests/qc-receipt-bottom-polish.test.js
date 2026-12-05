@@ -8,6 +8,9 @@
 //     local number, dir=ltr, gap 6px) on its own <p> below the label;
 //     the tel:+ link stays beside it. One fix repairs BOTH cards
 //     (single + split-tender share receiptTermsNoteHtml).
+//     Receipt-instructions move (2026-12-05): the support box + its
+//     contact links LEFT the success cards for the receipt image —
+//     C1 still pins the module output, S3 now pins the cards' absence.
 //  2. The output/next labels wrapped at 360px. EN + UR values are
 //     shortened together (Thermal Print / + Same Customer /
 //     Next Customer ->) and .qc-action-label carries white-space: nowrap.
@@ -179,12 +182,21 @@ test('S2 shortReceiptNumber unchanged + split legs still short', () => {
   assert.ok(!split.includes('RCPT-83-202611-01'), 'split legs must not show the full stored number');
 });
 
-test('S3 both contact links + local form on the card; both cards carry them', () => {
-  assert.ok(cardHtml.includes('wa.me/') && cardHtml.includes('tel:+'), 'single card must carry both links');
-  assert.ok(cardHtml.includes('03415277081'), 'single card must show the local form');
+test('S3 the cards no longer carry the contact links + local form — they moved to the receipt image', () => {
+  // Receipt-instructions move (2026-12-05): BOTH Urdu blocks left the
+  // success cards for the official receipt image (canvas box 2, via
+  // receiptTermsNoteText, international form) — the wa.me / tel:+
+  // contact actions and the local-form number no longer ride the
+  // card. The module itself is unchanged (C1 still pins the wa.me
+  // link + local number + tel:+ in receiptTermsNoteHtml), and the
+  // printed sheet + WhatsApp draft keep them; only the CARDS drop
+  // them. This test is the S3 pin flipped to absence, same as the
+  // polish21 :226 flip.
+  assert.ok(!cardHtml.includes('wa.me/') && !cardHtml.includes('tel:+'), 'single card must carry neither link');
+  assert.ok(!cardHtml.includes('03415277081'), 'single card must not show the local form');
   const split = renderSplitReceiptCardHtml(baseSplit());
-  assert.ok(split.includes('wa.me/') && split.includes('tel:+'), 'split card must carry both links');
-  assert.ok(split.includes('03415277081'), 'split card must show the local form');
+  assert.ok(!split.includes('wa.me/') && !split.includes('tel:+'), 'split card must carry neither link');
+  assert.ok(!split.includes('03415277081'), 'split card must not show the local form');
 });
 
 test('S4 the 8 qc_* action keys still exist in both dicts', () => {

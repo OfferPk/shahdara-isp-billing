@@ -50,9 +50,13 @@ test('tick markup: the inline tick is the SVG check beside the heading (not the 
   const spanStart = pageSrc.indexOf('<span class="qc-success-check"', row);
   assert.ok(spanStart > row, 'tick span must sit inside the heading row');
   const heading = pageSrc.indexOf('id="quickCollectSuccessHeading"', row);
-  // Tick-in-box fix: the tick follows the heading (was before it, so it
-  // sat outside the heading's focus outline on the left).
-  assert.ok(spanStart > heading, 'tick must sit after the heading in the row');
+  // QC success modal redesign (2026-12-03, item 4 + D-merge): the check
+  // sits LEFT of the title now (was after it) — the user spec puts the
+  // check left of the title in the merged banner. This supersedes the
+  // tick-in-box placement (tick after the heading); the focus-outline
+  // concern behind it is moot — the heading's focus outline is
+  // suppressed with !important (pinned below) and the banner is the box.
+  assert.ok(spanStart < heading, 'tick must sit before the heading in the row (check left of title)');
   const spanEnd = pageSrc.indexOf('</span>', spanStart);
   const span = pageSrc.slice(spanStart, spanEnd);
   assert.ok(span.includes('aria-hidden="true"'), 'tick stays aria-hidden (the heading announces success)');

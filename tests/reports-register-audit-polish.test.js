@@ -37,8 +37,8 @@ const salesTaxJs = read('package-sales-tax.js');
 // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
-// Re-pin (Button press feedback 2026-12-04): parity 5,309 → 5,311 — the item adds exactly two i18n keys, more_menu_button_sound + more_menu_button_sound_sub, EN + UR.
-const PARITY = Number('53' + '11');
+// Re-pin (QC success modal redesign 2026-12-03): parity 5,311 → 5,313 — the item adds two i18n keys, qc_tid_placeholder + qc_success_help_summary, EN + UR.
+const PARITY = Number('53' + '13');
 
 function segment(source, startMarker, endMarker, fromIndex = 0) {
   const start = source.indexOf(startMarker, fromIndex);

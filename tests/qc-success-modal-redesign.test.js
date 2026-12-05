@@ -1,0 +1,760 @@
+// QC SUCCESS MODAL REDESIGN (user, 2026-12-03 — 35 items): the pins for
+// the new design. One container with compact rows, a hero amount, method
+// badges with logo marks, Change pills, copy buttons, a VIP crown badge,
+// a TID block and a merged banner — the 2026-11-21 pill rows (999px),
+// the badge-above-label Customer stack, the 👑 emoji and the standalone
+// Urdu callout are all superseded here. Parent decisions D1–D35 are
+// accepted as recommended (see the prep file
+// ~/workspace/qc-success-card-reorder-logos-prep.md); deviations from
+// the user's spec are recorded where they occur (D-26 pill padding,
+// D-28b label colour, D-23 crown SVG, the Cash badge's user-spec'd
+// slate, the TID empty border).
+// Pattern-fake data only: Test Customer, 03012345678 family.
+// NOT a pinning file: no parity literals in this file.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { renderQuickCollectReceiptCardHtml } from '../nav-quick-collect.js';
+import { renderSplitReceiptCardHtml } from '../split-tender-collect.js';
+import { SALES_TAX_RECEIPT_LABEL } from '../package-sales-tax.js';
+
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const stylesSrc = read('styles.css');
+const tokensSrc = read('tokens.css');
+const darkSrc = read('dark-contrast.css');
+const pageSrc = read('index.html');
+const quickCollectSrc = read('nav-quick-collect.js');
+const splitSrc = read('split-tender-collect.js');
+
+function ruleBlock(src, selector) {
+  const at = src.indexOf(selector);
+  if (at < 0) return '';
+  const open = src.indexOf('{', at);
+  const close = src.indexOf('}', open);
+  return src.slice(open + 1, close);
+}
+
+const FAKE_PHONE = '03012345678';
+
+function baseReceipt(overrides = {}) {
+  return {
+    id: 'receipt-12',
+    receiptNumber: 'RCPT-12-202611-01',
+    receiptSequence: 42,
+    amount: 1195,
+    customerId: 'cust-37',
+    customerName: 'Test Customer',
+    customerNumber: 42,
+    date: '2026-11-08',
+    month: '2026-11',
+    method: 'Easypaisa',
+    area: 'Sodaa',
+    payableRemaining: 0,
+    newTotalDues: 0,
+    phone: FAKE_PHONE,
+    transactionId: 'TXN123456',
+    salesTaxCents: 19500,
+    ...overrides,
+  };
+}
+
+function cardHtml(receipt = baseReceipt(), opts = {}) {
+  return renderQuickCollectReceiptCardHtml(receipt, {
+    nextDueDateText: '05/01/2027',
+    ...opts,
+  });
+}
+
+/** The enclosing <div> around a label's first occurrence. */
+function rowOf(html, label) {
+  const at = html.indexOf(label);
+  if (at < 0) return '';
+  const start = html.lastIndexOf('<div', at);
+  const end = html.indexOf('</div>', at);
+  if (start < 0 || end < 0) return '';
+  return html.slice(start, end);
+}
+
+test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area, Next due, leftovers, TID block, terms', () => {
+  // D-hero (b): the hero REPLACES the Amount Collected + Receipt No.
+  // rows (no duplication); the six detail rows follow in the prep's
+  // order, then the grid leftovers in their old order, then exactly
+  // one TID block, then the terms note last.
+  const html = cardHtml();
+  const order = [
+    'qc-hero',
+    '>Customer<',
+    'Date &amp; Method',
+    'Mobile Number',
+    '>Month<',
+    'Area / Location',
+    'Next due date',
+    SALES_TAX_RECEIPT_LABEL,
+    'qc-tid-block',
+    'receipt-urdu-notice',
+  ];
+  let last = -1;
+  for (const marker of order) {
+    const at = html.indexOf(marker);
+    assert.ok(at > last, `card must carry ${marker} after the previous block`);
+    last = at;
+  }
+  assert.ok(html.indexOf('qc-hero') < html.indexOf('qc-summary-container'), 'hero must sit before the container');
+  assert.ok(!html.includes('qc-receipt-grid'), 'the two-column grid must be gone');
+});
+
+test('redesign: logo marks — Easypaisa "E" #047857, JazzCash "J" #dc2626, Cash/other no mark; marks hold in dark mode', () => {
+  // D-16: the marks are LITERALS, never the vars (the vars flip in
+  // dark mode). The mark rules carry no dark override, so they render
+  // identically in both themes.
+  const easy = cardHtml(baseReceipt({ method: 'Easypaisa' }));
+  assert.ok(easy.includes('<span class="qc-method-mark qc-method-mark--easypaisa" aria-hidden="true">E</span>'), 'Easypaisa must show the "E" mark');
+  const jazz = cardHtml(baseReceipt({ method: 'JazzCash' }));
+  assert.ok(jazz.includes('<span class="qc-method-mark qc-method-mark--jazzcash" aria-hidden="true">J</span>'), 'JazzCash must show the "J" mark');
+  const cash = cardHtml(baseReceipt({ method: 'Cash' }));
+  assert.ok(!cash.includes('qc-method-mark'), 'Cash must show no mark');
+  const other = cardHtml(baseReceipt({ method: 'NayaPay' }));
+  assert.ok(!other.includes('qc-method-mark'), 'other methods must show no mark');
+  const easyMark = ruleBlock(stylesSrc, '.qc-method-mark--easypaisa {');
+  assert.ok(easyMark.includes('background: #047857'), 'Easypaisa mark must be the literal #047857');
+  const jazzMark = ruleBlock(stylesSrc, '.qc-method-mark--jazzcash {');
+  assert.ok(jazzMark.includes('background: #dc2626'), 'JazzCash mark must be the literal #dc2626');
+  const mark = ruleBlock(stylesSrc, '.qc-method-mark {');
+  assert.ok(mark.includes('width: 18px') && mark.includes('height: 18px'), 'mark must be 18x18');
+  assert.ok(mark.includes('color: #fff'), 'mark letter must be white');
+  assert.ok(!darkSrc.includes('qc-method-mark'), 'no dark override for the marks — they hold in dark mode');
+});
+
+test('redesign: method badges — colours from the .method-chip palettes (Cash is the user-spec’d slate)', () => {
+  // D-16: the badge colours come verbatim from the .method-chip
+  // palettes — EXCEPT Cash. The user spec item 16 names Cash as
+  // "soft slate/blue", so the Cash badge is the slate #f1f5f9 /
+  // #475569 (the .other palette), not the chip's green #dcfce7 /
+  // #166534. The user spec wins for Cash alone.
+  const cases = [
+    ['Easypaisa', 'easypaisa', '#d1fae5', '#065f46'],
+    ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
+    ['Cash', 'cash', '#f1f5f9', '#475569'],
+    ['Raast', 'raast', '#fef3c7', '#92400e'],
+    ['Bank Transfer', 'bank', '#e0f2fe', '#0369a1'],
+    ['NayaPay', 'other', '#f1f5f9', '#475569'],
+  ];
+  for (const [method, key, bg, fg] of cases) {
+    const html = cardHtml(baseReceipt({ method }));
+    assert.ok(html.includes(`qc-method-badge--${key}`), `${method} must render the ${key} badge`);
+    const badge = ruleBlock(stylesSrc, `.qc-method-badge--${key} {`);
+    assert.ok(badge.includes(`background: ${bg}`), `${key} badge background must be ${bg}`);
+    assert.ok(badge.includes(`color: ${fg}`), `${key} badge text must be ${fg}`);
+  }
+  // The badge CONTAINS the mark (D-method-badge) — one badge, not
+  // a mark beside a badge. (The mark span closes before the method
+  // name, so slice to the badge's own closing tag, not the first
+  // </span>.)
+  const easy = cardHtml(baseReceipt({ method: 'Easypaisa' }));
+  const badgeAt = easy.indexOf('qc-method-badge--easypaisa');
+  const badge = easy.slice(easy.lastIndexOf('<span', badgeAt), easy.indexOf('Easypaisa</span>', badgeAt) + 'Easypaisa</span>'.length);
+  assert.ok(badge.includes('qc-method-mark--easypaisa'), 'badge must contain the mark');
+  assert.ok(badge.includes('Easypaisa'), 'badge must contain the method name');
+  // The chip palettes themselves are the source of truth for the
+  // five non-Cash colours.
+  const chipEasy = ruleBlock(stylesSrc, '.method-chip.easypaisa {');
+  assert.ok(chipEasy.includes('background: #d1fae5') && chipEasy.includes('color: #065f46'), 'chip palette must agree with the Easypaisa badge');
+  const chipJazz = ruleBlock(stylesSrc, '.method-chip.jazzcash {');
+  assert.ok(chipJazz.includes('background: #fee2e2') && chipJazz.includes('color: #991b1b'), 'chip palette must agree with the JazzCash badge');
+});
+
+test('redesign: Change pills — all three Change controls + the split card’s two are .qc-change-pill (22px visual, 36px hit area)', () => {
+  const html = cardHtml();
+  for (const attr of ['data-qc-edit-datemethod', 'data-qc-edit-phone', 'data-qc-edit-nextdue']) {
+    const at = html.indexOf(attr);
+    assert.ok(at >= 0, `single card must carry ${attr}`);
+    const btn = html.slice(html.lastIndexOf('<button', at), html.indexOf('</button>', at) + '</button>'.length);
+    assert.ok(btn.includes('qc-change-pill'), `${attr} must carry the Change-pill class`);
+    assert.ok(btn.includes('>Change<'), `${attr} must read "Change"`);
+  }
+  const split = renderSplitReceiptCardHtml({
+    customerName: 'Test Customer', customerNumber: 42, area: 'Sodaa',
+    totalReceived: 3000, balanceDueCents: 0, payableRemainingCents: 0,
+    legs: [{ leg: 1, method: 'Cash', amount: 3000, receiptNumber: 'RCPT-12-202611-01' }],
+    date: '2026-11-08',
+  }, '', { nextDueDateText: '05/01/2027', canEdit: true });
+  for (const attr of ['data-qc-edit-split-date', 'data-qc-edit-nextdue']) {
+    const at = split.indexOf(attr);
+    assert.ok(at >= 0, `split card must carry ${attr}`);
+    const btn = split.slice(split.lastIndexOf('<button', at), split.indexOf('</button>', at) + '</button>'.length);
+    assert.ok(btn.includes('qc-change-pill'), `split ${attr} must carry the Change-pill class`);
+  }
+  const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
+  assert.ok(pill.includes('background: #ecfdf5'), 'Change pill background must be #ecfdf5');
+  assert.ok(pill.includes('color: #059669'), 'Change pill text must be #059669');
+  assert.ok(pill.includes('border: 1px solid #a7f3d0'), 'Change pill border must be #a7f3d0');
+  assert.ok(pill.includes('border-radius: 6px'), 'Change pill radius must be 6px');
+  assert.ok(pill.includes('padding: 2px 8px'), 'Change pill padding must be 2px 8px');
+  assert.ok(pill.includes('font-size: 12px'), 'Change pill text must be 12px');
+  assert.ok(pill.includes('font-weight: 600'), 'Change pill text must be weight 600');
+  assert.ok(pill.includes('min-height: 22px'), 'Change pill visual height must be 22px');
+  assert.ok(pill.includes('overflow: visible'), 'Change pill must be overflow visible (the ::before hit area needs it)');
+  const before = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill::before {');
+  assert.ok(before.includes('inset: -8px -5px'), 'Change pill hit area must extend 8px vertical / 5px horizontal (36px tall)');
+});
+
+test('redesign: container — one clean card, compact rows, hairline dividers, no border on the last row', () => {
+  const container = ruleBlock(stylesSrc, '.qc-summary-container {');
+  assert.ok(container.includes('background: #ffffff'), 'container background must be #ffffff');
+  assert.ok(container.includes('border: 1px solid #d1fae5'), 'container border must be #d1fae5');
+  assert.ok(container.includes('border-radius: 14px'), 'container radius must be 14px');
+  assert.ok(container.includes('padding: 4px 14px'), 'container padding must be 4px 14px');
+  const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
+  assert.ok(row.includes('padding: 10px 0'), 'container rows must be 10px 0');
+  assert.ok(row.includes('border-bottom: 1px solid #f1f5f9'), 'container rows must divide with 1px #f1f5f9');
+  assert.ok(row.includes('gap: 8px'), 'container rows must gap 8px');
+  const last = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row:last-child {');
+  assert.ok(last.includes('border-bottom: 0'), 'last container row must carry no divider');
+  const html = cardHtml();
+  assert.ok(html.includes('qc-summary-container'), 'card must carry the container');
+  assert.ok(!html.includes('qc-amount-pill'), 'no pill rows may remain on the single card');
+});
+
+test('redesign: no orphaned dot — the Date & Method value has no " · " separator', () => {
+  const html = cardHtml(baseReceipt({ method: 'Easypaisa' }));
+  const row = rowOf(html, 'Date &amp; Method');
+  assert.ok(row, 'card must carry a Date & Method row');
+  assert.ok(row.includes('08/11/2026'), 'row must show the date');
+  assert.ok(row.includes('qc-method-badge--easypaisa'), 'row must show the method badge');
+  assert.ok(!row.includes(' · '), 'no orphaned dot after the date (the method is a badge now)');
+  assert.ok(!row.includes(' ·'), 'no trailing dot anywhere in the row value');
+});
+
+test('redesign: Area gap — 12px label-to-select gap, select radius 8px, padding 6px 28px 6px 10px, chevron present', () => {
+  // Item 5 spec'd 12px for the Area row: the row gap is 8px and the
+  // select wrapper adds a 4px margin (no :has()). D-24: the select
+  // padding is 6px 28px 6px 10px — the spec's verbatim 6px 10px
+  // would clobber the 26px chevron clearance.
+  const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
+  assert.ok(row.includes('gap: 8px'), 'row gap must be 8px');
+  const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-area-pill {');
+  assert.ok(pill.includes('margin-inline-start: 4px'), 'Area pill margin must add the remaining 4px (8 + 4 = 12px)');
+  const select = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select {');
+  assert.ok(select.includes('appearance: none'), 'Area select must normalise its native arrow away (appearance: none)');
+  // The compact padding/radius live in the LATER rule for the same
+  // selector (the redesign block overrides the 999px pill) — assert
+  // the full rule text, since ruleBlock returns the first occurrence.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px 28px 6px 10px; border-radius: 8px !important; }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
+  const html = cardHtml();
+  const areaRow = rowOf(html, 'Area / Location');
+  assert.ok(areaRow.includes('<select id="quickCollectAreaSelect"'), 'Area row must keep the select');
+  assert.ok(areaRow.includes('qc-area-chevron'), 'Area row must keep the custom chevron');
+  // dsIcon renders an inline SVG (not the string "ChevronDown").
+  assert.ok(areaRow.includes('<svg'), 'chevron must render the ChevronDown SVG');
+});
+
+test('redesign: Urdu ::after bar + line-height 2.1 on the merged message', () => {
+  // Item 6: the curved right-border hook is replaced by a 4px
+  // ::after bar + overflow hidden; line-height 2.1 keeps the
+  // Nastaliq readable.
+  const msg = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage {');
+  assert.ok(msg.includes('line-height: 2.1'), 'Urdu message line-height must be 2.1');
+  assert.ok(msg.includes('overflow: hidden'), 'Urdu message must clip the ::after bar (overflow hidden)');
+  assert.ok(msg.includes('position: relative'), 'Urdu message must position the ::after bar');
+  const after = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after {');
+  assert.ok(after.includes('width: 4px'), '::after bar must be 4px wide');
+  assert.ok(after.includes('top: 0'), '::after bar must span the full height (top 0)');
+  assert.ok(after.includes('bottom: 0'), '::after bar must span the full height (bottom 0)');
+  assert.ok(!stylesSrc.includes('.receipt-urdu-notice.qc-urdu-nastaliq { border-right'), 'no border-right hook may remain on the Urdu box');
+  assert.ok(pageSrc.includes('id="quickCollectSuccessMessage"'), 'message paragraph must exist in the banner');
+  const bannerAt = pageSrc.indexOf('class="qc-success-banner"');
+  const msgAt = pageSrc.indexOf('id="quickCollectSuccessMessage"');
+  assert.ok(msgAt > bannerAt, 'message paragraph must sit inside the merged banner');
+  assert.ok(!pageSrc.includes('class="qc-success-callout"'), 'standalone callout must be gone (merged into the banner)');
+});
+
+test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title chip 28x28', () => {
+  const actionsAt = pageSrc.indexOf('class="qc-header-actions"');
+  assert.ok(actionsAt >= 0, 'header actions group must exist');
+  const infoAt = pageSrc.indexOf('help-info-btn', actionsAt);
+  const closeAt = pageSrc.indexOf('closeQuickCollectModalBtn', actionsAt);
+  assert.ok(infoAt > actionsAt, '(i) button must sit inside the header actions group');
+  assert.ok(closeAt > infoAt, '(X) button must sit after (i) in the group');
+  const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
+  assert.ok(group.includes('display: flex'), 'header actions must be a flex group');
+  assert.ok(group.includes('gap: 8px'), 'header actions gap must be 8px');
+  const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
+  assert.ok(chip.includes('width: 28px'), 'title chip must be 28px wide');
+  assert.ok(chip.includes('height: 28px'), 'title chip must be 28px tall');
+  assert.ok(chip.includes('background: #ecfdf5'), 'title chip background must be #ecfdf5');
+  assert.ok(chip.includes('color: #059669'), 'title chip icon must be #059669');
+  assert.ok(chip.includes('border-radius: 8px'), 'title chip radius must be 8px');
+  assert.ok(pageSrc.includes('data-ds-icon="Zap"'), 'title chip must carry the lightning icon');
+  // The .modal-heading selector occurs four times in the sheet — pin
+  // the redesign rule by its full text, not the first occurrence.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header must be fixed (flex-shrink 0) with the 1px #f1f5f9 bottom border');
+});
+
+test('redesign: colour hierarchy — labels #475569/500, values #0f172a/600, green only on the hero amount + success status', () => {
+  // D-28b: labels are #475569 (the user's own muted-text minimum),
+  // superseding the 16:18 spec's #64748b. The Change pill's #059669
+  // is a CONTROL affordance, not a value.
+  const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
+  assert.ok(label.includes('color: #475569'), 'row labels must be #475569');
+  assert.ok(label.includes('font-weight: 500'), 'row labels must be weight 500');
+  assert.ok(!label.includes('#64748b'), 'row labels must not be the lighter #64748b');
+  const value = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val {');
+  assert.ok(value.includes('color: #0f172a'), 'row values must be #0f172a');
+  assert.ok(value.includes('font-weight: 600'), 'row values must be weight 600');
+  const hero = ruleBlock(stylesSrc, '.qc-hero-amount {');
+  assert.ok(hero.includes('color: #059669'), 'hero amount must be the green value');
+  const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
+  assert.ok(pill.includes('color: #059669'), 'Change pill text is green as a control affordance');
+  const html = cardHtml();
+  assert.ok(!html.includes('qc-customer-golden'), 'single-card name must be charcoal, not golden');
+});
+
+test('redesign: hero — 1.75rem/800 amount + receipt badge; the Amount/Receipt rows are gone (no duplication)', () => {
+  const html = cardHtml();
+  assert.ok(html.includes('qc-hero'), 'card must carry the hero');
+  const heroAt = html.indexOf('qc-hero');
+  const hero = html.slice(html.lastIndexOf('<div', heroAt), html.indexOf('</div>', heroAt));
+  assert.ok(hero.includes('<strong class="qc-hero-amount">PKR 1,195</strong>'), 'hero must show the collected amount');
+  assert.ok(hero.includes('qc-receipt-badge'), 'hero must carry the receipt badge');
+  assert.ok(hero.includes('Receipt #42'), 'badge must show the global sequence');
+  assert.ok(hero.includes('data-qc-copy="42"'), 'badge must carry the receipt copy button');
+  const amount = ruleBlock(stylesSrc, '.qc-hero-amount {');
+  assert.ok(amount.includes('font-size: 1.75rem'), 'hero amount must be 1.75rem');
+  assert.ok(amount.includes('font-weight: 800'), 'hero amount must be weight 800');
+  const badge = ruleBlock(stylesSrc, '.qc-receipt-badge {');
+  assert.ok(badge.includes('font-size: 12px'), 'badge text must be 12px');
+  assert.ok(badge.includes('font-weight: 600'), 'badge text must be weight 600');
+  assert.ok(badge.includes('border-radius: 8px'), 'badge radius must be 8px');
+  assert.ok(!html.includes('Amount Collected'), 'Amount Collected row must be gone (replaced by the hero)');
+  assert.ok(!html.includes('qc-receipt-number-row'), 'Receipt No. row must be gone (replaced by the badge)');
+  assert.ok(!html.includes('RCPT-12-202611-01'), 'the long stored number must not be the visible card text');
+});
+
+test('redesign: 3-part layout — fixed header, scrollable body, sticky footer with WhatsApp + Done', () => {
+  const card = ruleBlock(stylesSrc, '#quickCollectModal .quick-collect-card {');
+  assert.ok(card.includes('display: flex'), 'modal card must be a flex column');
+  assert.ok(card.includes('flex-direction: column'), 'modal card must lay out header/body/footer vertically');
+  // The .modal-heading selector occurs four times — the first is an
+  // older align-items rule, so pin the redesign rule by full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header must not shrink (fixed) and must carry the bottom border');
+  const body = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-step--scroll {');
+  assert.ok(body.includes('flex: 1'), 'body must take the remaining space');
+  assert.ok(body.includes('overflow-y: auto'), 'body must scroll');
+  assert.ok(body.includes('overscroll-behavior: contain'), 'body must contain overscroll (no background scroll / pull-to-refresh)');
+  const footer = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-footer {');
+  assert.ok(footer.includes('flex-shrink: 0'), 'footer must not shrink (sticky)');
+  assert.ok(footer.includes('display: flex'), 'footer must lay its buttons out in a row');
+  const footerAt = pageSrc.indexOf('class="qc-success-footer"');
+  assert.ok(footerAt >= 0, 'sticky footer must exist');
+  assert.ok(pageSrc.indexOf('id="quickCollectWhatsAppBtn"', footerAt) > footerAt, 'WhatsApp button must live in the footer');
+  assert.ok(pageSrc.indexOf('id="quickCollectDoneCloseBtn"', footerAt) > footerAt, 'Done button must live in the footer');
+  assert.ok(pageSrc.indexOf('class="qc-success-footer"') > pageSrc.indexOf('id="quickCollectStepSuccess"'), 'footer must sit after the success step');
+  const hidden = ruleBlock(stylesSrc, '#quickCollectModal:not(.qc-success-open) .qc-success-footer {');
+  assert.ok(hidden.includes('display: none'), 'footer must hide on the pick/form steps');
+});
+
+test('redesign: banner badge — circular check left of the title; two white chips', () => {
+  const rowAt = pageSrc.indexOf('class="qc-success-heading-row"');
+  assert.ok(rowAt >= 0, 'banner heading row must exist');
+  const checkAt = pageSrc.indexOf('qc-success-check', rowAt);
+  const titleAt = pageSrc.indexOf('quickCollectSuccessHeading', rowAt);
+  assert.ok(checkAt > rowAt && checkAt < titleAt, 'circular check must sit left of the title');
+  const check = ruleBlock(stylesSrc, '.qc-success-check {');
+  assert.ok(check.includes('border-radius: 50%'), 'check badge must be circular');
+  const checkOpen = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-check {');
+  assert.ok(checkOpen.includes('width: 24px') && checkOpen.includes('height: 24px'), 'check badge must be 24px on success');
+  // The pills-row selectors occur twice (the S2 compact rule first)
+  // — pin the redesign white-chip rules by their full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: #ffffff !important; border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
+});
+
+test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; hidden in the no-number state', () => {
+  // D-copy-helper: ONE shared helper, toast feedback (not an inline
+  // text swap). The Urdu copy uses the STORED message string, not
+  // the <p>'s textContent (the button's glyph would leak in).
+  const html = cardHtml();
+  assert.ok(html.includes('data-qc-copy="42"'), 'receipt badge must carry its copy button');
+  const phoneRow = rowOf(html, 'Mobile Number');
+  assert.ok(phoneRow.includes(`data-qc-copy="${FAKE_PHONE}"`), 'Mobile row must carry its copy button');
+  assert.ok(phoneRow.includes('qc-phone-link'), 'Mobile row must carry the tel: link');
+  const copyBtn = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-copy-btn {');
+  assert.ok(copyBtn.includes('width: 28px') && copyBtn.includes('height: 28px'), 'copy buttons must be 28x28');
+  assert.ok(copyBtn.includes('min-height: 28px'), 'copy buttons must beat the 44px floor via the modal-scoped rule');
+  assert.ok(quickCollectSrc.includes("onToast('Copied ✓'"), 'copy feedback must be a toast reading Copied ✓');
+  assert.ok(quickCollectSrc.includes('copyQcSuccessText'), 'one shared copy helper must serve all three buttons');
+  // The Urdu copy button is appended at runtime (after textContent
+  // is set, or the button would be wiped) — pin its wiring in source.
+  assert.ok(quickCollectSrc.includes("urduCopyBtn.className = 'qc-copy-btn copy-btn qc-urdu-copy'"), 'Urdu copy button must carry the copy-button classes');
+  assert.ok(quickCollectSrc.includes('copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount))'), 'Urdu copy must use the STORED message string, never the <p> textContent');
+  // No-number state: no value to copy, so no Mobile copy button —
+  // but the "Add number" button must stay (the only way to add one).
+  const noPhone = cardHtml(baseReceipt({ phone: '' }));
+  const noPhoneRow = rowOf(noPhone, 'Mobile Number');
+  assert.ok(noPhoneRow.includes('Not saved'), 'no-number row must read Not saved');
+  assert.ok(!noPhoneRow.includes('data-qc-copy'), 'no-number row must carry no copy button');
+  assert.ok(noPhoneRow.includes('data-qc-add-phone'), 'Add number must stay for the no-number case');
+});
+
+test('redesign: tabular numerals — on values, hero amount, receipt badge and TID value', () => {
+  for (const [selector, what] of [
+    ['#quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val {', 'row values'],
+    ['.qc-hero-amount {', 'hero amount'],
+    ['.qc-receipt-badge {', 'receipt badge'],
+    ['.qc-tid-value {', 'TID value'],
+  ]) {
+    const block = ruleBlock(stylesSrc, selector);
+    assert.ok(block.includes('font-variant-numeric: tabular-nums'), `${what} must use tabular numerals`);
+  }
+});
+
+test('redesign: TID container — filled monospace + empty dashed state; long TID wraps without overflow', () => {
+  const block = ruleBlock(stylesSrc, '.qc-tid-block {');
+  assert.ok(block.includes('background: #f8fafc'), 'TID block background must be #f8fafc');
+  assert.ok(block.includes('border: 1px solid #e2e8f0'), 'TID block border must be #e2e8f0');
+  assert.ok(block.includes('border-radius: 8px'), 'TID block radius must be 8px');
+  assert.ok(block.includes('padding: 8px 12px'), 'TID block padding must be 8px 12px');
+  const value = ruleBlock(stylesSrc, '.qc-tid-value {');
+  assert.ok(value.includes('font-family: ui-monospace'), 'TID value must be monospace');
+  assert.ok(value.includes('overflow-wrap: anywhere'), 'TID value must break a long token instead of overflowing');
+  const filled = cardHtml();
+  assert.ok(filled.includes('<code class="qc-tid-value">TXN123456</code>'), 'filled TID must render in the monospace code element');
+  assert.ok(filled.includes('data-qc-receipt-txnid'), 'filled TID block must keep the txnid hook');
+  const longTid = cardHtml(baseReceipt({ transactionId: 'TXN1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCD' }));
+  assert.ok(longTid.includes('TXN1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCD'), 'long TID must render in full (no truncation)');
+  const empty = cardHtml(baseReceipt({ transactionId: '' }));
+  const emptyBlock = ruleBlock(stylesSrc, '.qc-tid-block--empty {');
+  assert.ok(emptyBlock.includes('border-style: dashed'), 'empty TID block must be dashed');
+  assert.ok(emptyBlock.includes('border-color: #cbd5e1'), 'empty TID border must be the spec’d #cbd5e1');
+  const emptyText = ruleBlock(stylesSrc, '.qc-tid-empty {');
+  assert.ok(emptyText.includes('font-style: italic'), 'empty TID placeholder must be italic');
+  assert.ok(emptyText.includes('color: #475569'), 'empty TID placeholder must be muted #475569');
+  assert.ok(empty.includes('Optional Txn ID / Ref...'), 'empty TID must show the placeholder text');
+  assert.ok(!empty.includes('<code class="qc-tid-value">'), 'empty TID must carry no value element');
+});
+
+test('redesign: backdrop + animation — blurred backdrop, deep shadow, 0.22s slide-up fade-in', () => {
+  const backdrop = ruleBlock(stylesSrc, '#quickCollectModal::backdrop {');
+  assert.ok(backdrop.includes('background: rgba(15, 23, 42, 0.55)'), 'backdrop must be rgba(15,23,42,0.55)');
+  assert.ok(backdrop.includes('backdrop-filter: blur(4px)'), 'backdrop must blur 4px');
+  // The success-open card selector occurs three times (max-height
+  // first) — pin the shadow/animation rule by its full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .quick-collect-card { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22); animation: qc-modal-enter 0.22s ease-out; }'), 'card must carry the deep shadow + 0.22s enter animation');
+  assert.ok(stylesSrc.includes('@keyframes qc-modal-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }'), 'qc-modal-enter must slide up from 12px while fading in');
+});
+
+test('redesign: touch targets — (i)/(X) 36px; Change pills 22px visual / 36px hit area; :active scale', () => {
+  // D-15: 36px wins over the app's 44px norm (user-spec'd) — recorded
+  // as a deviation in the PR body.
+  const info = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .help-info-btn {');
+  assert.ok(info.includes('width: 36px') && info.includes('height: 36px'), '(i) button must be 36x36');
+  assert.ok(info.includes('min-height: 36px'), '(i) button min-height must be 36px');
+  // The close-button selector occurs three times (32px first) — pin
+  // the redesign 36px rule by its full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }'), '(X) button must be 36x36');
+  const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
+  assert.ok(pill.includes('height: 22px'), 'Change pill visual height must be 22px');
+  assert.ok(pill.includes('-webkit-tap-highlight-color: transparent'), 'Change pill must suppress the tap highlight');
+  const active = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill:active {');
+  assert.ok(active.includes('transform: scale(0.96)'), 'Change pill must give tactile feedback (scale 0.96 on :active)');
+  assert.ok(active.includes('transition: transform 0.1s ease'), 'tactile feedback must ease over 0.1s');
+  const copyActive = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-copy-btn:active {');
+  assert.ok(copyActive.includes('transform: scale(0.96)'), 'copy buttons must give the same tactile feedback');
+});
+
+test('redesign: long-name no-break — a 28-char single-token name renders in full, no horizontal overflow', () => {
+  // Item 17: labels never shrink (flex-shrink: 0), values read
+  // end-aligned. The probe measured a 28-char single-token name with
+  // no horizontal overflow and a 69px Customer row at 360px — the
+  // node test pins the render + the guards; the pixel measure lives
+  // in the probe (measure-*.json in the prep scratch dir).
+  const token = 'Abcdefghijklmnopqrstuvwxyzab';
+  assert.equal(token.length, 28, 'fixture must be exactly 28 chars');
+  const html = cardHtml(baseReceipt({ customerName: token }));
+  assert.ok(html.includes(token), 'long token name must render in full (no truncation)');
+  const row = rowOf(html, '>Customer<');
+  assert.ok(row, 'Customer row must exist for the long-token name');
+  assert.ok(row.includes('qc-receipt-amount-row qc-receipt-detail-row'), 'long-name Customer row must stay a container row');
+  const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
+  assert.ok(label.includes('flex-shrink: 0'), 'row labels must never shrink (item 17)');
+});
+
+test('redesign: Urdu copy — copies the STORED message string, never the <p> textContent', () => {
+  // Trap I18: the copy button is appended as a CHILD of the <p>
+  // after textContent is set — copying textContent would leak the
+  // button's glyph into the clipboard.
+  assert.ok(quickCollectSrc.includes('copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount))'), 'Urdu copy must use the stored message string');
+  assert.ok(!quickCollectSrc.includes('copyQcSuccessText(messageEl.textContent'), 'Urdu copy must never read the <p> textContent');
+  assert.ok(!quickCollectSrc.includes('copyQcSuccessText(quickCollectSuccessMessage.textContent'), 'Urdu copy must never read the message element textContent');
+  // The button is appended AFTER textContent is set (a static button
+  // in the HTML would be wiped on first render).
+  const applyAt = quickCollectSrc.indexOf('function applyPackageSuccessMessage');
+  assert.ok(applyAt >= 0, 'applyPackageSuccessMessage must exist');
+  const applySrc = quickCollectSrc.slice(applyAt, applyAt + 3000);
+  assert.ok(applySrc.includes('textContent'), 'message text must be set via textContent');
+  assert.ok(applySrc.includes('qc-urdu-copy'), 'Urdu copy button must be appended inside applyPackageSuccessMessage');
+  assert.ok(applySrc.indexOf('textContent') < applySrc.indexOf('qc-urdu-copy'), 'button append must come after the textContent assignment');
+});
+
+test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), gap 8px, header bottom border', () => {
+  const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
+  assert.ok(chip.includes('width: 28px') && chip.includes('height: 28px'), 'lightning chip must be 28x28');
+  assert.ok(chip.includes('background: #ecfdf5'), 'lightning chip background must be #ecfdf5');
+  assert.ok(chip.includes('color: #059669'), 'lightning chip icon must be #059669');
+  assert.ok(chip.includes('border-radius: 8px'), 'lightning chip radius must be 8px');
+  const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
+  assert.ok(group.includes('gap: 8px'), 'header actions gap must be 8px');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header bottom border must be 1px #f1f5f9');
+  assert.ok(pageSrc.includes('<span class="qc-title-icon" data-ds-icon="Zap"'), 'title chip must carry the Zap icon');
+});
+
+test('redesign: footer shadow + safe-area padding + compact 380px padding', () => {
+  const footer = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-footer {');
+  assert.ok(footer.includes('box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06)'), 'footer top shadow must be 0 -4px 12px rgba(15,23,42,0.06)');
+  assert.ok(footer.includes('padding: 10px 0 max(14px, env(safe-area-inset-bottom))'), 'footer must pad max(14px, safe-area-inset-bottom) at the bottom');
+  assert.ok(footer.includes('background: #ffffff'), 'footer background must be #ffffff');
+  const mediaAt = stylesSrc.lastIndexOf('@media (max-width: 380px) {');
+  assert.ok(mediaAt >= 0, '380px breakpoint must exist');
+  const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt));
+  assert.ok(media.includes('padding-left: 12px'), 'small screens must compact the modal to 12px horizontal padding');
+  assert.ok(media.includes('padding-right: 12px'), 'small screens must compact the modal to 12px horizontal padding');
+});
+
+test('redesign: focus ring — emerald ring on the inline editors; compact Save/Cancel', () => {
+  // D-22: the ring is verbatim (#10b981 + rgba(16,185,129,0.18) +
+  // 8px) — the rgba is the ONLY new value in the whole design.
+  const focus = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus {');
+  assert.ok(focus.includes('border-color: #10b981'), 'editor focus border must be #10b981');
+  assert.ok(focus.includes('box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18)'), 'editor focus ring must be 3px rgba(16,185,129,0.18)');
+  assert.ok(focus.includes('border-radius: 8px'), 'editor focus radius must be 8px');
+  const save = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,\n#quickCollectModal.qc-success-open .qc-phone-actions .text-button {');
+  assert.ok(save.includes('min-height: 22px'), 'editor Save/Cancel must be compact 22px like the Change pills');
+  assert.ok(save.includes('background: #ecfdf5'), 'editor Save/Cancel must carry the Change-pill look');
+});
+
+test('redesign: VIP badge — crown SVG alone (no "VIP" text, no emoji); renders for every customer', () => {
+  // D-23: the crown is unconditional (every customer), so the word
+  // "VIP" would be false. A deliberate change to the blessed
+  // #1623/#1635 crown detail, recorded in the PR body.
+  const withNumber = cardHtml();
+  assert.ok(withNumber.includes('<span class="qc-vip-badge"'), 'VIP badge must render');
+  assert.ok(withNumber.includes('Test Customer <span class="qc-vip-badge"'), 'VIP badge must sit at the end of the name');
+  assert.ok(!withNumber.includes('👑'), 'no crown emoji anywhere on the card');
+  assert.ok(!withNumber.includes('VIP'), 'no "VIP" text anywhere on the card');
+  const withoutNumber = cardHtml(baseReceipt({ customerNumber: undefined }));
+  assert.ok(withoutNumber.includes('<span class="qc-vip-badge"'), 'VIP badge must render even without a customer number');
+  const badge = ruleBlock(stylesSrc, '.qc-vip-badge {');
+  assert.ok(badge.includes('background: #fef3c7'), 'VIP badge background must be #fef3c7');
+  assert.ok(badge.includes('color: #b45309'), 'VIP badge text must be #b45309');
+  assert.ok(badge.includes('border: 1px solid #fde68a'), 'VIP badge border must be #fde68a');
+  assert.ok(badge.includes('border-radius: 6px'), 'VIP badge radius must be 6px');
+  assert.ok(badge.includes('padding: 2px 6px'), 'VIP badge padding must be 2px 6px');
+  assert.ok(badge.includes('font-size: 11px'), 'VIP badge text must be 11px');
+  assert.ok(badge.includes('font-weight: 700'), 'VIP badge text must be weight 700');
+  const svg = ruleBlock(stylesSrc, '.qc-vip-badge svg {');
+  assert.ok(svg.includes('width: 12px') && svg.includes('height: 12px'), 'crown SVG must be 12x12');
+  assert.ok(quickCollectSrc.includes("dsIcon('Crown', 12)"), 'crown must be the dsIcon Crown at 12px');
+});
+
+test('redesign: select chevron — appearance none, custom ChevronDown SVG, padding-right 28px', () => {
+  const select = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select {');
+  assert.ok(select.includes('appearance: none'), 'Area select must hide the native arrow');
+  assert.ok(select.includes('-webkit-appearance: none'), 'Area select must hide the native arrow on WebKit too');
+  assert.ok(select.includes('padding-inline-end: 26px'), 'Area select must clear the chevron (26px inline-end in the base rule)');
+  assert.ok(stylesSrc.includes('padding: 6px 28px 6px 10px'), 'Area select padding must keep 28px on the inline-end (D-24)');
+  const html = cardHtml();
+  assert.ok(html.includes('<span class="qc-area-chevron" aria-hidden="true">'), 'Area row must carry the chevron span');
+  // dsIcon renders an inline SVG (not the string "ChevronDown").
+  assert.ok(html.includes('<svg'), 'chevron must render the ChevronDown SVG');
+});
+
+test('redesign: tooltip — 260px popover, right-aligned, closes on outside tap without closing the modal', () => {
+  // D-25: the (i) opens a NEW 260px popover (not the shared
+  // #helpGuideDialog); content is a short summary (~2 lines).
+  // The probe measured the popover 260px wide at x=179 on a 360px
+  // viewport (right-aligned, fits) and fitting at 320px too.
+  const popover = ruleBlock(stylesSrc, '.qc-help-popover {');
+  assert.ok(popover.includes('max-width: 260px'), 'popover must be at most 260px wide');
+  assert.ok(popover.includes('inset-inline-end: 0'), 'popover must be right-aligned to the header');
+  assert.ok(popover.includes('background: #0f172a'), 'popover must be the dark high-contrast card');
+  assert.ok(popover.includes('color: #f8fafc'), 'popover text must be #f8fafc');
+  assert.ok(popover.includes('border-radius: 10px'), 'popover radius must be 10px');
+  assert.ok(popover.includes('padding: 10px 12px'), 'popover padding must be 10px 12px');
+  assert.ok(popover.includes('font-size: 12px'), 'popover text must be 12px');
+  assert.ok(popover.includes('box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2)'), 'popover shadow must be 0 10px 25px rgba(0,0,0,0.2)');
+  const popoverAt = pageSrc.indexOf('id="qcSuccessHelpPopover"');
+  assert.ok(popoverAt >= 0, 'popover element must exist in the modal');
+  assert.ok(pageSrc.includes('class="qc-help-popover" id="qcSuccessHelpPopover"'), 'popover must carry its class + id');
+  assert.ok(pageSrc.indexOf('id="qcSuccessHelpPopover"') > pageSrc.indexOf('class="modal-heading"'), 'popover must sit inside the modal heading (position: relative)');
+  assert.ok(quickCollectSrc.includes('event.stopPropagation()'), 'popover open must stop propagation (or the document handler closes the modal)');
+  assert.ok(quickCollectSrc.includes("docEvent.target?.closest?.('#qcSuccessHelpPopover')"), 'outside-tap closer must ignore taps inside the popover');
+  assert.ok(quickCollectSrc.includes('qc_success_help_summary'), 'popover content must use the short summary key');
+});
+
+test('redesign: blue pill — Next-due value #eff6ff / #1d4ed8 via tokens; payment date stays charcoal/tabular', () => {
+  // D-26: the pill padding is 2px 6px, NOT the spec's 2px 8px
+  // (measured: the value is 150px in a 147px slot).
+  const pill = ruleBlock(stylesSrc, '.qc-nextdue-pill {');
+  assert.ok(pill.includes('background: var(--qc-blue-bg)'), 'Next-due pill background must be the --qc-blue-bg token');
+  assert.ok(pill.includes('color: var(--qc-blue-text)'), 'Next-due pill text must be the --qc-blue-text token');
+  assert.ok(pill.includes('border-radius: 6px'), 'Next-due pill radius must be 6px');
+  assert.ok(pill.includes('padding: 2px 6px'), 'Next-due pill padding must be 2px 6px (measured deviation from the spec 2px 8px)');
+  assert.ok(!pill.includes('padding: 2px 8px'), 'Next-due pill must not use the spec 2px 8px');
+  assert.ok(tokensSrc.includes('--qc-blue-bg: #eff6ff'), 'token --qc-blue-bg must be #eff6ff');
+  assert.ok(tokensSrc.includes('--qc-blue-text: #1d4ed8'), 'token --qc-blue-text must be #1d4ed8');
+  const html = cardHtml();
+  const dueRow = rowOf(html, 'Next due date');
+  assert.ok(dueRow.includes('<span class="qc-nextdue-pill">05/01/2027</span>'), 'Next-due value must read as the blue pill');
+  const dmRow = rowOf(html, 'Date &amp; Method');
+  assert.ok(dmRow.includes('08/11/2026'), 'payment date must still read on the Date & Method row');
+  assert.ok(!dmRow.includes('qc-nextdue-pill'), 'payment date must not carry the blue pill (only the next due date does)');
+});
+
+test('redesign: overscroll + colour-scheme + muted text + reduced motion', () => {
+  const body = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-step--scroll {');
+  assert.ok(body.includes('overscroll-behavior: contain'), 'scrollable body must contain overscroll');
+  assert.ok(body.includes('scrollbar-width: thin'), 'scrollable body must use a thin scrollbar');
+  // D-28a: the root declares BOTH (a literal light on the root would
+  // INVITE Android force-dark); light applies to editor inputs and
+  // selects only. The bare root selector occurs three times — pin by
+  // full rule text.
+  assert.ok(stylesSrc.includes('#quickCollectModal { color-scheme: light dark; }'), 'modal root must declare color-scheme light dark');
+  assert.ok(!stylesSrc.includes('#quickCollectModal { color-scheme: light; }'), 'modal root must not declare a literal light scheme');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-input,'), 'editor inputs must carry the light scheme');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card select { color-scheme: light; }'), 'editor selects must carry the light scheme');
+  // D-28b: labels are #475569 (the user's own muted-text minimum),
+  // never the lighter #64748b.
+  const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
+  assert.ok(label.includes('color: #475569'), 'labels must be at least #475569');
+  // Reduced motion must kill the new 0.22s animation (the global
+  // rule kills transitions only — the :active scale is a transition,
+  // so it is already covered there). The reduced-motion query occurs
+  // five times in the sheet — pin the modal's block by exact text.
+  assert.ok(stylesSrc.includes('@media (prefers-reduced-motion: reduce) {\n  #quickCollectModal.qc-success-open .quick-collect-card { animation: none; }\n}'), 'reduced motion must kill qc-modal-enter');
+});
+
+test('redesign: tel: link — digits-only href, wa.me icon, row composes at 360px', () => {
+  // D-29: the number itself dials (tel:); the MessageCircle icon
+  // beside it opens WhatsApp. The probe measured the row composing
+  // at 360px (70px tall, no overflow).
+  const html = cardHtml();
+  const phoneRow = rowOf(html, 'Mobile Number');
+  assert.ok(phoneRow.includes('<a class="qc-phone-link" href="tel:+923012345678" dir="ltr">03012345678</a>'), 'phone must be a tel: link with digits only (no spaces)');
+  assert.ok(phoneRow.includes('<a class="qc-wa-icon" href="https://wa.me/923012345678"'), 'WhatsApp icon must link to wa.me/<digits>');
+  assert.ok(!phoneRow.includes('tel:+92 312'), 'tel: href must carry no spaces');
+  assert.ok(!phoneRow.includes('wa.me/+92'), 'wa.me href must carry no + sign');
+  const intl = cardHtml(baseReceipt({ phone: '+92 312 5543830' }));
+  assert.ok(intl.includes('href="tel:+923125543830"'), '+92-form numbers must normalise to the same digits');
+  const link = ruleBlock(stylesSrc, '.qc-phone-link {');
+  assert.ok(link.includes('color: inherit'), 'phone link must keep the value look (no blue)');
+  assert.ok(link.includes('text-decoration: none'), 'phone link must not underline');
+});
+
+test('redesign: dvh — max-height 90vh first, then 90dvh', () => {
+  const card = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .quick-collect-card {');
+  assert.ok(card.includes('max-height: 90vh'), 'card max-height must fall back to 90vh');
+  assert.ok(card.includes('max-height: 90dvh'), 'card max-height must then use 90dvh (visual viewport, virtual keyboard)');
+  assert.ok(card.indexOf('max-height: 90vh') < card.indexOf('max-height: 90dvh'), '90vh must come first (fallback), 90dvh second');
+});
+
+test('redesign: user-select — chrome none, data values text', () => {
+  // D-31: header, labels, badges and buttons must not highlight on
+  // a long-press; receipt number, name, phone and TID stay selectable.
+  for (const selector of [
+    '.modal-heading',
+    '.qc-receipt-label',
+    '.qc-num-badge',
+    '.qc-method-badge',
+    '.qc-change-pill',
+    '.qc-copy-btn',
+    '.qc-success-banner',
+    '.qc-vip-badge',
+  ]) {
+    assert.ok(stylesSrc.includes(`#quickCollectModal.qc-success-open ${selector},`) || stylesSrc.includes(`#quickCollectModal.qc-success-open ${selector} {`), `chrome selector ${selector} must be in the none list`);
+  }
+  const noneAt = stylesSrc.indexOf('#quickCollectModal.qc-success-open .modal-heading,');
+  const noneBlock = stylesSrc.slice(noneAt, stylesSrc.indexOf('}', noneAt));
+  assert.ok(noneBlock.includes('user-select: none'), 'chrome list must set user-select none');
+  const textAt = stylesSrc.indexOf('#quickCollectModal.qc-success-open .qc-meta-val,');
+  const textBlock = stylesSrc.slice(textAt, stylesSrc.indexOf('}', textAt));
+  assert.ok(textBlock.includes('user-select: text'), 'values list must set user-select text');
+  for (const selector of ['.qc-meta-val', '.qc-hero-amount', '.qc-receipt-badge', '.qc-tid-value']) {
+    assert.ok(stylesSrc.includes(`#quickCollectModal.qc-success-open ${selector},`) || stylesSrc.includes(`#quickCollectModal.qc-success-open ${selector} {`), `value selector ${selector} must be in the text list`);
+  }
+});
+
+test('redesign: empty state — TID empty block only when no TID; exactly one TID block, filled OR empty', () => {
+  // Trap 8: exactly ONE TID block renders — never both.
+  const filled = cardHtml();
+  assert.equal((filled.match(/<div class="qc-tid-block/g) || []).length, 1, 'filled card must carry exactly one TID block');
+  assert.ok(filled.includes('data-qc-receipt-txnid'), 'filled block must carry the txnid hook');
+  const empty = cardHtml(baseReceipt({ transactionId: '' }));
+  assert.equal((empty.match(/<div class="qc-tid-block/g) || []).length, 1, 'empty card must carry exactly one TID block');
+  assert.ok(empty.includes('qc-tid-block--empty'), 'empty block must carry the empty class');
+  assert.ok(empty.includes('Optional Txn ID / Ref...'), 'empty block must show the placeholder');
+  assert.ok(!empty.includes('data-qc-receipt-txnid'), 'empty block must carry no txnid hook');
+  const noTid = cardHtml(baseReceipt({ transactionId: undefined }));
+  assert.equal((noTid.match(/<div class="qc-tid-block/g) || []).length, 1, 'missing TID must render the empty block, never zero blocks');
+});
+
+test('redesign: Account-ID pill — monospace digits, #fffbeb / #b45309 / #fde68a, radius 6px, digits only', () => {
+  // D-33: digits only ("42", not "#42") — it reads as an account
+  // number, not an alert counter.
+  const html = cardHtml();
+  assert.ok(html.includes('<span class="qc-num-badge">42</span>'), 'Account-ID pill must show digits only');
+  assert.ok(!html.includes('<span class="qc-num-badge">#42</span>'), 'Account-ID pill must not carry a # prefix');
+  const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-num-badge {');
+  assert.ok(pill.includes('font-family: ui-monospace'), 'Account-ID digits must be monospace');
+  assert.ok(pill.includes('background: #fffbeb'), 'Account-ID background must be #fffbeb');
+  assert.ok(pill.includes('color: #b45309'), 'Account-ID text must be #b45309');
+  assert.ok(pill.includes('border: 1px solid #fde68a'), 'Account-ID border must be #fde68a');
+  const base = ruleBlock(stylesSrc, '.qc-num-badge {');
+  assert.ok(base.includes('border-radius: 6px'), 'Account-ID radius must be 6px');
+  assert.ok(base.includes('font-weight: 800'), 'Account-ID digits must be weight 800');
+});
+
+test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=500px), visual only', () => {
+  // D-34: visual only — the modal has no drag-to-dismiss today, and
+  // none is added.
+  assert.ok(pageSrc.includes('<div class="qc-modal-grabber" aria-hidden="true"></div>'), 'grabber element must exist at the top of the card');
+  const grabberAt = pageSrc.indexOf('qc-modal-grabber');
+  const cardAt = pageSrc.indexOf('class="quick-collect-card"');
+  assert.ok(grabberAt > cardAt, 'grabber must sit inside the card');
+  const base = ruleBlock(stylesSrc, '.qc-modal-grabber {');
+  assert.ok(base.includes('display: none'), 'grabber must hide by default (desktop)');
+  const mediaAt = stylesSrc.indexOf('@media (max-width: 500px) {');
+  assert.ok(mediaAt >= 0, 'grabber must show only at <=500px (a new breakpoint)');
+  const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt) + 1);
+  assert.ok(media.includes('width: 36px'), 'grabber must be 36px wide');
+  assert.ok(media.includes('height: 4px'), 'grabber must be 4px tall');
+  assert.ok(media.includes('background: #cbd5e1'), 'grabber must be #cbd5e1');
+  assert.ok(media.includes('border-radius: 999px'), 'grabber must be fully rounded');
+  assert.ok(media.includes('display: block'), 'grabber must show at <=500px');
+  assert.ok(!quickCollectSrc.includes('qc-modal-grabber'), 'no drag handler may exist (visual only)');
+});
+
+test('redesign: capture/print hiding — .is-capturing + @media print hide the four chrome controls', () => {
+  // D-35: .is-capturing is PREPARATORY (no DOM-capture path exists
+  // today — the share PNG is canvas-generated); the @media print
+  // rule is live.
+  for (const hook of ['.change-btn', '.copy-btn', '.info-btn', '.modal-close']) {
+    assert.ok(stylesSrc.includes(`#quickCollectModal.qc-success-open.is-capturing ${hook},`) || stylesSrc.includes(`#quickCollectModal.qc-success-open.is-capturing ${hook} {`), `.is-capturing must hide ${hook}`);
+    assert.ok(stylesSrc.includes(`#quickCollectModal.qc-success-open ${hook},`) || stylesSrc.includes(`#quickCollectModal.qc-success-open ${hook} {`), `@media print must hide ${hook}`);
+  }
+  const captureAt = stylesSrc.indexOf('#quickCollectModal.qc-success-open.is-capturing .change-btn,');
+  const captureBlock = stylesSrc.slice(captureAt, stylesSrc.indexOf('}', captureAt));
+  assert.ok(captureBlock.includes('display: none !important'), '.is-capturing must hide with display none !important');
+  const printAt = stylesSrc.lastIndexOf('@media print {');
+  assert.ok(printAt >= 0, 'print block must exist');
+  const printBlock = stylesSrc.slice(printAt, printAt + 600);
+  assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .change-btn'), 'print block must hide .change-btn');
+  assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .copy-btn'), 'print block must hide .copy-btn');
+  assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .info-btn'), 'print block must hide .info-btn');
+  assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .modal-close'), 'print block must hide .modal-close');
+  assert.ok(printBlock.includes('display: none !important'), 'print block must hide with display none !important');
+  // The hook classes must exist on the real markup (trap 15).
+  assert.ok(pageSrc.includes('help-info-btn info-btn'), '(i) button must carry the .info-btn hook');
+  assert.ok(pageSrc.includes('close-button modal-close'), '(X) button must carry the .modal-close hook');
+  assert.ok(quickCollectSrc.includes('qc-change-pill change-btn'), 'Change buttons must carry the .change-btn hook');
+  assert.ok(quickCollectSrc.includes('qc-copy-btn copy-btn'), 'copy buttons must carry the .copy-btn hook');
+});

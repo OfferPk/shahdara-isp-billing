@@ -44,16 +44,20 @@ function suppressionBlock() {
   };
 }
 
-test('tick in box: the tick sits AFTER the heading inside the heading row, 20px SVG, exactly one tick', () => {
+test('tick in box: the tick sits BEFORE the heading inside the heading row, 20px SVG, exactly one tick', () => {
   const row = pageSrc.indexOf('<div class="qc-success-heading-row">');
   assert.ok(row >= 0, 'heading row missing');
   const heading = pageSrc.indexOf('id="quickCollectSuccessHeading"', row);
   const tick = pageSrc.indexOf('<span class="qc-success-check"', row);
   const message = pageSrc.indexOf('id="quickCollectSuccessMessage"', row);
   assert.ok(heading > row, 'heading must sit inside the heading row');
-  // Tick-in-box fix: the tick follows the heading (was before it, so it
-  // sat outside the heading's focus outline on the left).
-  assert.ok(tick > heading, 'tick must sit inside the heading row, AFTER the heading');
+  // QC success modal redesign (2026-12-03, item 4 + D-merge): the check
+  // sits LEFT of the title now (was after it) — the user spec puts the
+  // check left of the title in the merged banner. This supersedes the
+  // tick-in-box placement (tick after the heading); the focus-outline
+  // concern behind it is moot — the heading's focus outline is
+  // suppressed with !important (pinned below) and the banner is the box.
+  assert.ok(tick < heading, 'tick must sit inside the heading row, BEFORE the heading (check left of title)');
   assert.ok(message > tick, 'message must sit below the heading row');
   assert.equal((pageSrc.match(/class="qc-success-check"/g) || []).length, 1, 'exactly one tick on the screen — no hero row left');
   const spanEnd = pageSrc.indexOf('</span>', tick);

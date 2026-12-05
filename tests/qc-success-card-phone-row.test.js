@@ -16,8 +16,9 @@
 // shows GREEN (qc-phone-saved) with a Change button.
 //
 // Pins:
-//  - the card carries a "Mobile Number" row immediately after the
-//    Customer row;
+//  - the card carries a "Mobile Number" row after the Date & Method
+//    row (QC success modal redesign, 2026-12-03, D-hero (b) — it no
+//    longer sits immediately after the Customer row);
 //  - a saved number shows GREEN, with a Change button (no Add number);
 //  - a whatsappPhone-only customer shows that number — the row is
 //    resolved via whatsappPhoneFor from live state, falling back to
@@ -83,7 +84,11 @@ function phoneRowOf(html) {
   return html.slice(rowStart, rowEnd);
 }
 
-test('REPRO: the success card carries a Mobile Number row immediately after the Customer row', () => {
+test('REPRO: the success card carries a Mobile Number row after the Date & Method row', () => {
+  // QC success modal redesign (2026-12-03, D-hero (b)): the row order
+  // is hero, Customer, Date & Method, Mobile Number, Month, Area,
+  // Next due date — the Mobile Number row no longer sits immediately
+  // after the Customer row; it follows Date & Method.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   const row = phoneRowOf(html);
   assert.ok(row, 'card must carry a Mobile Number row');
@@ -91,7 +96,7 @@ test('REPRO: the success card carries a Mobile Number row immediately after the 
   const phoneAt = html.indexOf('Mobile Number');
   const dateAt = html.indexOf('Date &amp; Method');
   assert.ok(customerAt >= 0 && phoneAt > customerAt, 'Mobile Number must follow the Customer row');
-  assert.ok(dateAt > phoneAt, 'Mobile Number must sit before the Date & Method row');
+  assert.ok(dateAt > customerAt && dateAt < phoneAt, 'Mobile Number must sit after the Date & Method row');
 });
 
 test('a saved primary phone shows GREEN, with a Change button and no "Not saved"', () => {
@@ -141,7 +146,11 @@ test('no usable number anywhere reads "Not saved" with an "Add number" button', 
   assert.ok(row.includes('Not saved'), '"Not saved" when no number exists');
   assert.ok(row.includes('data-qc-add-phone'), 'Add number button present');
   assert.ok(row.includes('Add number'), 'button labelled "Add number"');
-  assert.ok(row.includes('secondary-button'), 'button is a small secondary button');
+  // QC success modal redesign (2026-12-03, D-Add-number): "Add number"
+  // carries the Change-pill look now — the secondary-button treatment
+  // is gone (same look as every other Change control).
+  assert.ok(row.includes('qc-change-pill'), 'button carries the Change-pill look');
+  assert.ok(!row.includes('secondary-button'), 'button must not carry the old secondary-button treatment');
   assert.ok(row.includes('type="button"'), 'button must not submit anything');
 });
 
@@ -168,29 +177,33 @@ test('the other card rows are unchanged and in order around the new row', () => 
   // Card Polish, 2026-11-13), and the hiding itself is pinned in
   // tests/qc-success-card-polish.test.js.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ phone: FAKE_PHONE, payableRemaining: 1000, newTotalDues: 1000 }));
-  const order = ['>Customer<', 'Mobile Number', 'Date &amp; Method', 'Area / Location', 'Still owed'];
+  // QC success modal redesign (2026-12-03, D-hero (b)): the row order
+  // is Customer, Date & Method, Mobile Number, Month, Area, Next due
+  // date — the Mobile Number row follows Date & Method now.
+  const order = ['>Customer<', 'Date &amp; Method', 'Mobile Number', 'Area / Location', 'Still owed'];
   let last = -1;
   for (const marker of order) {
     const at = html.indexOf(marker);
     assert.ok(at > last, `card must carry ${marker} after the previous row`);
     last = at;
   }
-  // QC success card number (2026-12-02, user): the crown stays at
-  // the END and the number becomes a plain-digit orange badge ABOVE
-  // the "Customer" label — the 2026-11-29 #N chip is reversed by the
-  // user's own ask, so the old pin is updated, not waived.
+  // QC success card number (2026-12-02, user) as redesigned
+  // (2026-12-03, D-23 + D-33): the crown is a crown-SVG badge at the
+  // end of the name, and the single card's Customer row is one row —
+  // label left, badge + name + crown badge grouped right.
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'Customer row carries the plain-digit number badge');
-  assert.ok(html.includes('Test Customer 👑'), 'Customer row reads name + crown last on the value line');
-  assert.ok(!html.includes('👑 Test Customer'), 'crown must no longer lead the name');
-  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'badge must precede the label in the DOM');
-  assert.ok(html.includes('08/11/2026 · Cash'), 'Date & Method row keeps date + method (date now prints DD/MM/YYYY)');
+  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'Customer row reads name + crown badge last on the value line');
+  assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
+  assert.ok(html.indexOf('>Customer<') < html.indexOf('qc-num-badge'), 'label must precede the badge in the DOM (label left, badge right)');
+  assert.ok(html.includes('08/11/2026'), 'Date & Method row keeps the date (date now prints DD/MM/YYYY)');
+  assert.ok(html.includes('qc-method-badge--cash'), 'Date & Method row carries the method badge (the " · Cash" separator is gone)');
   assert.ok(html.includes('quickCollectAreaSelect'), 'Area select stays');
   assert.ok(html.includes('PKR 1,000'), 'Still owed row keeps its figure');
-  // QC receipt numbering (2026-11-20): the header chip is gone — the
-  // number lives in its own pill row below the header, as the one
-  // global sequence. This receipt has no sequence (legacy fixture),
-  // so the pill row falls back to its stored number.
-  assert.ok(html.includes('>RCPT-12-202611-01<'), 'pill row falls back to the stored number for a receipt without a sequence');
+  // QC receipt numbering (2026-11-20) as redesigned (2026-12-03,
+  // D-hero (b)): the header chip is gone — the number lives in the
+  // hero badge. This receipt has no sequence (legacy fixture), so the
+  // badge falls back to its stored number.
+  assert.ok(html.includes('RCPT-12-202611-01'), 'hero badge falls back to the stored number for a receipt without a sequence');
   assert.ok(!html.includes('data-full-receipt-number'), 'the header ref chip is gone');
 });
 

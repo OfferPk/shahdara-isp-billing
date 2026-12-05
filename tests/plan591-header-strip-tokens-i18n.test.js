@@ -474,8 +474,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_* (menu/title/subtitle/labels/placeholders/help/save/cancel/saved), EN + UR.
   // Re-pin (Button press feedback 2026-12-04): parity 5,309 → 5,311 — the item adds exactly two i18n keys, more_menu_button_sound + more_menu_button_sound_sub, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5311, 'EN parity 5,311');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5311, 'UR parity 5,311');
+  // Re-pin (QC success modal redesign 2026-12-03): parity 5,311 → 5,313 — the item adds two i18n keys, qc_tid_placeholder + qc_success_help_summary, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5313, 'EN parity 5,313');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5313, 'UR parity 5,313');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -543,7 +544,7 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // not a parity pin), so the old-sweep excludes them by name too;
   // see the exclusion list below.
   const testFiles = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.js'));
-  // This file itself mentions '5309' as the literal it checks against,
+  // This file itself mentions '5311' as the literal it checks against,
   // so it is excluded from the sweep — and so is the privacy canary,
   // which holds the old digits inside its invented CNIC. Every OTHER
   // file must be clean.
@@ -555,10 +556,10 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // needs no exclusion this step: the hex holds the previous
   // total's digits, not the new total's.)
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
-  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5309'));
-  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5311'));
-  assert.deepEqual(old, [], 'no test file may still pin 5,309');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,311 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5311'));
+  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5313'));
+  assert.deepEqual(old, [], 'no test file may still pin 5,311');
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,313 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -585,7 +586,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   }
   assert.ok(profileHeaderStripText(baseStrip(), undefined, urLabels()).includes(' on '), "the text sentence still carries the English word 'on' (disclosed)");
   // The 12 stale '4,669' parity TITLES + 5 why-comments are NOT this
-  // plan's sweep: the asserts moved to 5,311 (G5a) while the titles
+  // plan's sweep: the asserts moved to 5,313 (G5a) while the titles
   // stay as they were — a title sweep is a different item. This asserts
   // the split: each of the 12 files still carries '4,669' somewhere
   // (title or comment) AND pins 5,311 in its asserts (Reports Closing
@@ -597,7 +598,8 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   // number item moved it 5,290 → 5,302, then the Total Installation
   // item moved it 5,302 → 5,307, then the New customers by month
   // polish moved it 5,307 → 5,309, then the Button press feedback
-  // item moved it 5,309 → 5,311;
+  // item moved it 5,309 → 5,311, then the QC success modal
+  // redesign moved it 5,311 → 5,313;
   // the titles stay as they were).
   const staleTitleFiles = [
     'plan566-receipt-card-nan-guard.test.js',
@@ -616,7 +618,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5311'), `${name} pins 5,311 in its asserts`);
-    assert.ok(!src.includes('5309'), `${name} no longer pins 5,309`);
+    assert.ok(src.includes('5313'), `${name} pins 5,313 in its asserts`);
+    assert.ok(!src.includes('5311'), `${name} no longer pins 5,311`);
   }
 });

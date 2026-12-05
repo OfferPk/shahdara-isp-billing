@@ -45,12 +45,11 @@ const quickCollectSrc = read('nav-quick-collect.js');
 
 // --- Structural facts ---
 
-test('structure: the success step orders banner, callout, receipt card, draft accordion, then the actions', () => {
+test('structure: the success step orders banner, receipt card, draft accordion, then the actions', () => {
   const step = pageSrc.indexOf('id="quickCollectStepSuccess"');
   assert.ok(step >= 0, 'success step missing');
   const order = [
     'class="qc-success-banner"',
-    'class="qc-success-callout"',
     'id="quickCollectReceiptCard"',
     'id="rsdReceiptShareDraft"',
     'class="qc-success-actions"',
@@ -61,6 +60,13 @@ test('structure: the success step orders banner, callout, receipt card, draft ac
     assert.ok(at > last, `success step must contain ${marker} after the previous block`);
     last = at;
   }
+  // QC success modal redesign (2026-12-03, D-merge): the Urdu message
+  // box merged INTO the banner, so the standalone .qc-success-callout
+  // div is gone — the order no longer lists it. The sticky footer
+  // (WhatsApp + Done) sits AFTER the step, as the card's last child.
+  assert.ok(!pageSrc.includes('class="qc-success-callout"'), 'standalone callout must be gone (merged into the banner)');
+  assert.ok(pageSrc.includes('class="qc-success-footer"'), 'sticky footer must exist after the success step');
+  assert.ok(pageSrc.indexOf('class="qc-success-footer"') > pageSrc.indexOf('id="quickCollectStepSuccess"'), 'footer must sit after the success step');
   // The old below-fold blocks are gone: no second summary card, no
   // repeat host, no settle badge host, no Collect Another button.
   assert.ok(!pageSrc.includes('id="snsSuccessNextSteps"'), 'next-steps host must be gone');
@@ -79,8 +85,13 @@ test('structure: the banner holds the heading row + the two-pill row, and the pi
   assert.ok(stillOwes > row, 'still-owes line must sit inside the pills row');
   assert.ok(badge > stillOwes, 'saved badge must sit inside the pills row, after the still-owes line');
   const rowClose = pageSrc.indexOf('</div>', badge);
-  const callout = pageSrc.indexOf('class="qc-success-callout"');
-  assert.ok(rowClose >= 0 && rowClose < callout, 'pills row must close before the callout');
+  // QC success modal redesign (2026-12-03, D-merge): the Urdu message
+  // <p> moved INSIDE the banner below the pills row, so the pills row
+  // must close before that paragraph (it used to close before the
+  // standalone callout div, which is gone).
+  const message = pageSrc.indexOf('id="quickCollectSuccessMessage"');
+  assert.ok(message > banner, 'message paragraph must sit inside the merged banner');
+  assert.ok(rowClose >= 0 && rowClose < message, 'pills row must close before the merged message paragraph');
   const rowRule = stylesSrc.indexOf('.qc-success-pills-row:not(:has(> :not([hidden])))');
   assert.ok(rowRule >= 0, 'pills row must hide when both children are hidden');
   const rowBlock = stylesSrc.slice(stylesSrc.indexOf('.qc-success-pills-row {'), stylesSrc.indexOf('}', stylesSrc.indexOf('.qc-success-pills-row {')));
@@ -88,7 +99,7 @@ test('structure: the banner holds the heading row + the two-pill row, and the pi
   assert.ok(rowBlock.includes('min-height: 22px'), 'pills row must carry a min-height so the banner does not collapse');
 });
 
-test('structure: the card has no header div any more — the number lives in its own pill row below', () => {
+test('structure: the card has no header div any more — the number lives in the hero badge', () => {
   const receipt = {
     id: 'receipt-12',
     receiptNumber: 'RCPT-12-202611-01',
@@ -105,18 +116,25 @@ test('structure: the card has no header div any more — the number lives in its
   const html = renderQuickCollectReceiptCardHtml(receipt);
   // Numbering lands second (§0.4 empty-header rule): the micro-polish
   // removed the shared badge and numbering removed the ref chip, so the
-  // header div itself is gone — the card opens straight onto the pill row.
+  // header div itself is gone — the card opens straight onto the hero.
   assert.ok(!html.includes('qc-receipt-header'), 'card header div must be gone (badge removed by micro-polish, ref chip by numbering)');
   assert.ok(!html.includes('Settle in Full'), 'card must not carry the settle badge');
   assert.ok(!html.includes('Partial Payment'), 'card must not carry the partial badge');
   assert.ok(!html.includes('badge-receipt-unshared') && !html.includes('badge-receipt-shared'), 'card must not carry the shared badge (removed by the QC receipt micro-polish, 2026-11-20)');
-  const rowAt = html.indexOf('qc-receipt-number-row');
-  assert.ok(rowAt >= 0, 'card must carry a receipt-number pill row');
-  const row = html.slice(html.lastIndexOf('<div', rowAt), html.indexOf('</div>', rowAt));
-  assert.ok(row.includes('Receipt No.'), 'pill row must label the number');
-  assert.ok(row.includes('>12<'), 'pill row must show the global sequence');
-  assert.ok(row.includes('qc-amount-pill'), 'pill row must reuse the Amount Collected pill classes');
-  assert.ok(!row.includes('RCPT-12-202611-01'), 'pill row must show the sequence, not the stored number');
+  // QC success modal redesign (2026-12-03, D-hero (b)): the Receipt
+  // No. + Amount Collected pill rows are gone — the hero REPLACES
+  // them (no duplication): a 1.75rem amount figure + a compact
+  // receipt badge carrying the copy button.
+  assert.ok(!html.includes('qc-receipt-number-row'), 'Receipt No. pill row must be gone (replaced by the hero badge)');
+  assert.ok(!html.includes('Amount Collected'), 'Amount Collected pill row must be gone (replaced by the hero amount)');
+  assert.ok(html.includes('qc-hero'), 'card must carry the hero');
+  const heroAt = html.indexOf('qc-hero');
+  const hero = html.slice(html.lastIndexOf('<div', heroAt), html.indexOf('</div>', heroAt));
+  assert.ok(hero.includes('PKR 1,000'), 'hero must show the collected amount');
+  assert.ok(hero.includes('qc-receipt-badge'), 'hero must carry the receipt badge');
+  assert.ok(hero.includes('Receipt #12'), 'badge must show the global sequence');
+  assert.ok(hero.includes('data-qc-copy="12"'), 'badge must carry the receipt copy button');
+  assert.ok(!html.includes('RCPT-12-202611-01'), 'badge must show the sequence, not the stored number');
 });
 
 test('structure: the terms sit inside the receipt card (last block of the card)', () => {
@@ -328,13 +346,18 @@ test('fit budget: the compact header, banner, callout, card and action values th
   assert.ok(pageSrc.includes('secondary-button qc-empty-amount-btn'), 'empty-amount button must carry the secondary-button treatment');
 });
 
-test('fit budget: grid math — the fully-paid taxed card has 0 half-width items; the six detail rows are pill rows', () => {
+test('fit budget: grid math — the fully-paid taxed card has 0 half-width items; the six detail rows are container rows', () => {
   // QC Success Card Polish (2026-11-13): the fully-paid card hides
   // the Still-owed row. QC success rows pill (user, 2026-11-21):
   // the six detail rows (Customer, Mobile, Date & Method, Month,
   // Area, Next due date) left the two-column grid and became
   // full-width pill rows — the grid keeps only the full-width tax
   // row, so the half-width count is 0 with or without the Month row.
+  // QC success modal redesign (2026-12-03): the 999px pills are gone
+  // — the six detail rows are compact container rows now, and the
+  // grid itself is gone (its leftovers are container rows too), so
+  // the half-width count is 0 because there are no .qc-receipt-item
+  // divs at all.
   const html = renderQuickCollectReceiptCardHtml({
     id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1195,
     customerName: 'Test Customer', customerNumber: 12, date: '2026-11-08',
@@ -351,9 +374,9 @@ test('fit budget: grid math — the fully-paid taxed card has 0 half-width items
   const noMonth = { id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1195,
     customerName: 'Test Customer', customerNumber: 12, date: '2026-11-08',
     method: 'Cash', area: 'Sodaa', payableRemaining: 0, newTotalDues: 0, salesTaxCents: 19500 };
-  assert.equal(Math.ceil(halfWidth(renderQuickCollectReceiptCardHtml(noMonth)) / 2), 0, '0 half-width rows without the Month row — 5 pill rows, no grid rows');
-  const pills = (html.match(/qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row/g) || []).length;
-  assert.equal(pills, 6, 'six detail pill rows with the Month row');
+  assert.equal(Math.ceil(halfWidth(renderQuickCollectReceiptCardHtml(noMonth)) / 2), 0, '0 half-width rows without the Month row — 5 container rows, no grid rows');
+  const rows = (html.match(/qc-receipt-amount-row qc-receipt-detail-row/g) || []).length;
+  assert.equal(rows, 7, 'seven detail container rows with the Month row (six detail + tax)');
 });
 
 test('fit budget: measured totals are recorded — 1,107px at 360px (57px over the 1,050px budget), 1,116px at 320px', () => {
@@ -436,12 +459,46 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   // mixed-case "Test Customer" (27px at 320px too), so the delta
   // applies at both widths. New totals: 1,107 + 19.8 = 1,127 at 360px;
   // 1,116 + 19.8 = 1,136 at 320px. Recorded, not blessed.
-  const MEASURED_360_PX = 1127;
-  const MEASURED_320_PX = 1136;
+  // QC success modal redesign (2026-12-03, Thread Z, 35 items): the
+  // totals RISE, not fall — MEASURED, not arithmetic. The probe's
+  // governing-design step (998px @360, −164) UNDER-measured the new
+  // card: its proposeFullCardHtml dropped the terms note (~112px) and
+  // under-counted the actions left in the step (~50px). Re-measured
+  // with the REAL renderer + REAL stylesheets + REAL index.html shell
+  // in headless Chromium (measure/ in the impl scratch, 0 pageerrors,
+  // no horizontal overflow), three fixtures, base vs new:
+  //   minimal (the fit test's own fixture): 1013 -> 1136 @360 (+123),
+  //     1139 -> 1250 @320 (+111);
+  //   medium (derivation's fixture: phone + TID, no customerId):
+  //     1050 -> 1168 @360 (+118), 1176 -> 1281 @320 (+105);
+  //   rich (probe's receiptFixture: +customerId +sender +nextDue):
+  //     1259 -> 1327 @360 (+68), 1385 -> 1512 @320 (+127).
+  // Total = header + step scrollHeight + sticky footer + 12px card
+  // padding (equals the base card's scrollHeight, so the delta is
+  // apples-to-apples). The redesign NORMALIZES the card to ~567-715px
+  // whatever the fixture, while the base card ranges 451-646px — so a
+  // fixture with a small base card grows the most. The cost is the
+  // container rows (10px vertical padding + wrapping values: Date &
+  // Method 97px, Mobile 70-78px) and the merged banner (taller than
+  // banner+callout at 360px, +18.5px rich / +48px minimal); the saving
+  // is the actions moving to the sticky footer (302 -> 198 in-step +
+  // 72 footer = 270, −32) and the hero replacing two pill rows (−32).
+  // The compactness goal is NOT met on measured heights — the card
+  // still exceeds one viewport and the totals move FURTHER over
+  // budget. What the redesign DOES deliver is I3: the header + footer
+  // are always visible and only the body scrolls, so WhatsApp Receipt
+  // and Done stay reachable without scrolling. Recorded, not blessed.
+  // New totals (medium delta stacked onto the recorded chain, the
+  // established pattern — the chain is a composite, not one fixture's
+  // total; direct cross-check: medium new total 1168 @360 / 1281 @320,
+  // minimal 1136 / 1250, rich 1327 / 1512): 1127 + 118 = 1,245 at
+  // 360px; 1136 + 105 = 1,241 at 320px.
+  const MEASURED_360_PX = 1245;
+  const MEASURED_320_PX = 1241;
   const BUDGET_360_PX = 1050;
   const BUDGET_320_PX = 1075;
-  assert.equal(MEASURED_360_PX, 1127, 'measured 360px total must be 1,127px (1,107px plus the number-badge row +19.8 measured in headless Chromium)');
-  assert.equal(MEASURED_320_PX, 1136, 'measured 320px total must be 1,136px (1,116px plus the number-badge row +19.8 measured in headless Chromium)');
+  assert.equal(MEASURED_360_PX, 1245, 'measured 360px total must be 1,245px (1,127px plus the redesign +118 measured in headless Chromium, medium fixture)');
+  assert.equal(MEASURED_320_PX, 1241, 'measured 320px total must be 1,241px (1,136px plus the redesign +105 measured in headless Chromium, medium fixture)');
   assert.ok(MEASURED_360_PX > BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${MEASURED_360_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
   assert.ok(MEASURED_320_PX > BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${MEASURED_320_PX - BUDGET_320_PX}px OVER the ${BUDGET_320_PX}px budget — recorded here, not waived`);
   // The overflow fix itself holds: the draft <pre> was the ONE source
@@ -465,12 +522,18 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   // not waived; the gate is not loosened. The open editors are
   // transient (taller while editing) and are not part of this
   // resting total.
-  // QC success card number (2026-12-02, user): the number badge above
-  // the label adds the same +19.8px here — MEASURED: the with-customer
-  // card renders 560.1px on base and 579.8px with the badge at 360px
-  // (headless Chromium, same harness as the fixture totals above), so
-  // the total moves 1,155 + 19.8 = 1,175px — 125px over the budget.
-  // Recorded, not blessed.
+  // QC success modal redesign (2026-12-03, Thread Z): the Change
+  // buttons are now compact pills (22px, hit area 36px via ::before)
+  // instead of 44px text-buttons, so the two Change pills add far less
+  // than the old ~46px — MEASURED in headless Chromium (same harness
+  // as the totals above, change fixture: minimal + customerId +
+  // nextDue, no phone/TID): base total 1,103 -> new total 1,163
+  // (+60). The new total for this fixture is 1,163 directly measured;
+  // stacked onto the recorded chain (1,175 + 60) it is 1,235 — the
+  // 72px gap is the chain's composite base overstatement, documented
+  // in the totals test above. Recorded, not blessed. The open editors
+  // are transient (taller while editing) and are not part of this
+  // resting total.
   const html = renderQuickCollectReceiptCardHtml({
     id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1000,
     customerId: 'cust-37', customerName: 'Test Customer', customerNumber: 12,
@@ -479,9 +542,9 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   }, { nextDueDateText: '05/12/2026' });
   assert.ok(html.includes('data-qc-edit-datemethod'), 'Date & Method Change must render when a customerId exists');
   assert.ok(html.includes('data-qc-edit-nextdue'), 'Next due Change must render when a customerId exists');
-  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1175;
+  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1235;
   const BUDGET_360_PX = 1050;
-  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1175, 'recorded 360px total with both Change buttons must be 1,175px (1,155px plus the number-badge row +19.8 measured in headless Chromium)');
+  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1235, 'recorded 360px total with both Change buttons must be 1,235px (1,175px plus the redesign +60 measured in headless Chromium, change fixture)');
   assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX > BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${MEASURED_360_WITH_CHANGE_BUTTONS_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
 });
 

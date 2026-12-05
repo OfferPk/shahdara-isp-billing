@@ -102,15 +102,19 @@ test('micro-polish: rendered QC card has no WhatsApp badge and keeps the full re
   // QC receipt numbering (2026-11-20, lands second — §0.4 empty-header
   // rule): the header div is gone — the micro-polish removed the shared
   // badge and numbering removed the ref chip — so there is no header
-  // left to hold the id. The full number now lives in the pill row as
-  // the fallback (this fixture has no sequence).
+  // left to hold the id. The full number now lives in the hero badge
+  // as the fallback (this fixture has no sequence).
+  // QC success modal redesign (2026-12-03, D-hero (b)): the pill row
+  // is gone — the hero badge carries the number now, not a
+  // .qc-receipt-number-row pill row.
   assert.ok(!card.includes('qc-receipt-header'), 'QC card must not carry a receipt header any more');
-  const rowStart = card.indexOf('qc-receipt-number-row');
-  assert.ok(rowStart >= 0, 'QC card must carry a receipt-number pill row');
-  const rowEnd = card.indexOf('</div>', rowStart);
-  const row = card.slice(rowStart, rowEnd);
-  assert.ok(row.includes('RCPT-12-202611-01'), 'number row must show the full receipt number as the fallback');
-  assert.ok(!row.includes('WhatsApp Pending'), 'number row must not carry the badge');
+  const badgeStart = card.indexOf('qc-receipt-badge');
+  assert.ok(badgeStart >= 0, 'QC card must carry a receipt badge');
+  const badgeOpen = card.lastIndexOf('<span', badgeStart);
+  const badgeEnd = card.indexOf('</span>', badgeStart);
+  const badge = card.slice(badgeOpen, badgeEnd);
+  assert.ok(badge.includes('RCPT-12-202611-01'), 'badge must show the full receipt number as the fallback');
+  assert.ok(!badge.includes('WhatsApp Pending'), 'badge must not carry the badge');
 });
 
 test('micro-polish: badge builder + profile usage survive (QC card only loses it)', () => {

@@ -181,10 +181,19 @@ test('finder matches a typed sequence, and the sequence wins over a stored book 
   assert.equal(findTransactionByReceiptNumber(rows, '9'), null);
 });
 
-test('card shows the sequence as an Amount-Collected-style pill row; the header ref chip is gone', () => {
+test('card shows the sequence as the hero receipt badge; the header ref chip is gone', () => {
   const qcSrc = readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8');
-  assert.ok(qcSrc.includes('qc-receipt-amount-row qc-amount-pill qc-receipt-number-row'), 'pill row reuses the Amount Collected classes');
-  assert.ok(qcSrc.includes('<span class="qc-receipt-label">Receipt No.</span>'), 'pill row labels the number');
+  // QC success modal redesign (2026-12-03, D-hero (b)): the receipt
+  // badge REPLACES the Receipt No. pill row — the sequence lives in the
+  // hero as "Receipt #<sequence>" with a copy button. The pill-row
+  // classes (qc-receipt-amount-row / qc-amount-pill /
+  // qc-receipt-number-row) are gone; the "Receipt No." label is gone
+  // from the card (the badge says "Receipt #").
+  assert.ok(qcSrc.includes('qc-receipt-badge'), 'hero badge carries the sequence');
+  assert.ok(qcSrc.includes('Receipt #'), 'badge labels the number');
+  assert.ok(!qcSrc.includes('qc-receipt-number-row'), 'pill row must be gone');
+  assert.ok(!qcSrc.includes('qc-receipt-amount-row qc-amount-pill qc-receipt-number-row'), 'pill row must not reuse the Amount Collected classes');
+  assert.ok(!qcSrc.includes('<span class="qc-receipt-label">Receipt No.</span>'), 'pill-row label must be gone');
   assert.ok(!qcSrc.includes('data-full-receipt-number'), 'no header ref chip left');
   assert.ok(!qcSrc.includes('nextReceiptNumberFor'), 'the RCPT preview has no production caller left');
 });

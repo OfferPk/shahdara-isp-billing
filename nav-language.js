@@ -4443,6 +4443,13 @@ export const TRANSLATIONS = {
     qc_chip_2000: '2,000',
     qc_success_title: 'Payment Recorded Successfully!',
     qc_success_msg: 'Receipt created in offline ledger with zero cloud dependency.',
+    // QC success modal redesign (2026-12-03): the Transaction ID empty
+    // state shows this placeholder (D-32), and the (i) button opens a
+    // 260px popover whose body is this two-line summary (D-25) — the
+    // full collect_payment help body (~500 chars) does not fit the
+    // popover. Two new keys, parity 5,302 → 5,304.
+    qc_tid_placeholder: 'Optional Txn ID / Ref...',
+    qc_success_help_summary: 'Payment saved on this device. Use Change to correct the date, method, phone or next due date.',
     qc_send_whatsapp: 'Send WhatsApp Receipt',
     qc_collect_another: 'Collect Another Payment',
     // QC receipt-modal overhaul: the success screen's action hierarchy —
@@ -9941,6 +9948,11 @@ export const TRANSLATIONS = {
     qc_chip_2000: '2,000',
     qc_success_title: 'ادائیگی کامیابی سے درج ہو گئی!',
     qc_success_msg: 'رسید آف لائن محفوظ ہو گئی، کلاؤڈ یا انٹرنیٹ کی ضرورت نہیں۔',
+    // QC success modal redesign (2026-12-03): the Transaction ID empty
+    // state placeholder (D-32) and the (i) popover summary (D-25) —
+    // see the English keys above. Parity 5,302 → 5,304.
+    qc_tid_placeholder: 'اختیاری Txn ID / Ref...',
+    qc_success_help_summary: 'ادائیگی اس ڈیوائس پر محفوظ ہو گئی۔ تاریخ، طریقہ، فون یا اگلی تاریخ بدلنے کے لیے Change استعمال کریں۔',
     qc_send_whatsapp: 'واٹس ایپ پر رسید بھیجیں',
     qc_collect_another: 'اگلی وصولی درج کریں',
     qc_same_customer: 'اسی گاہک +',

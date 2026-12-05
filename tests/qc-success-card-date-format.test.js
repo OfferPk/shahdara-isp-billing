@@ -77,7 +77,12 @@ test('qc date format: empty and non-date values are returned unchanged', () => {
 
 test('qc date format: the card Date & Method row reads DD/MM/YYYY', () => {
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
-  assert.ok(html.includes('08/11/2026 · Cash'), html);
+  // QC success modal redesign (2026-12-03, 16:15 item 4 + D-16):
+  // the orphaned " · " separator is gone — the date stands alone
+  // and the method is a colour-coded badge beside it.
+  assert.ok(html.includes('08/11/2026'), html);
+  assert.ok(html.includes('qc-method-badge--cash'), 'method must render as a badge, not " · Cash" text');
+  assert.ok(!html.includes('08/11/2026 ·'), 'no orphaned dot after the date');
   assert.ok(!html.includes('2026-11-08'), html);
 });
 
@@ -134,8 +139,11 @@ test('qc date format: the Bluetooth slip passes the formatted date', () => {
 });
 
 test('qc date format: the card and draft call the helper, not a re-typed format', () => {
+  // QC success modal redesign (2026-12-03, D-16): the card's Date &
+  // Method row renders the method as a colour-coded badge now, not
+  // " · method" text — the helper call itself is unchanged.
   assert.ok(
-    quickCollectSrc.includes('${escapeHtml(formatQcReceiptDate(receipt.date))} · ${escapeHtml(receipt.method)}'),
+    quickCollectSrc.includes('${escapeHtml(formatQcReceiptDate(receipt.date))} <span class="qc-method-badge'),
     'card Date & Method row must call formatQcReceiptDate'
   );
   assert.ok(

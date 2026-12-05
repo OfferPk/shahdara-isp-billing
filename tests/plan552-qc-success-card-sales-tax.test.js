@@ -49,10 +49,12 @@ function untaxedReceipt(overrides = {}) {
 }
 
 // The card row carrying the tax label, or null when the card has none.
+// QC success modal redesign (2026-12-03): the grid is gone — the tax
+// row is a container row now, not a .qc-receipt-item.
 function taxRowOf(html) {
   const at = html.indexOf(SALES_TAX_RECEIPT_LABEL);
   if (at < 0) return null;
-  const rowStart = html.lastIndexOf('<div class="qc-receipt-item', at);
+  const rowStart = html.lastIndexOf('<div class="qc-receipt-amount-row', at);
   const rowEnd = html.indexOf('</div>', at);
   return html.slice(rowStart, rowEnd);
 }
@@ -67,9 +69,11 @@ test('Plan 552 REPRO: a taxed collection\'s success card shows the tax row with 
   const html = renderQuickCollectReceiptCardHtml(taxedReceipt());
   const row = taxRowOf(html);
   assert.ok(row, 'tax row present on a taxed receipt');
-  assert.ok(row.includes('qc-receipt-item full-width'), 'tax row is full-width like the other charge rows');
+  // QC success modal redesign (2026-12-03): the grid is gone — the
+  // tax row is a container row now, like every other detail row.
+  assert.ok(row.includes('qc-receipt-amount-row qc-receipt-detail-row'), 'tax row is a container row like the other detail rows');
   assert.equal(taxFigureOf(html), 'PKR 195', 'card tax figure is PKR 195');
-  assert.ok(html.includes('PKR 1,195'), 'Amount Collected stays the tax-inclusive total');
+  assert.ok(html.includes('PKR 1,195'), 'hero amount stays the tax-inclusive total');
 });
 
 test('Plan 552: the card tax figure equals the WhatsApp draft tax figure on the same fixture', () => {
@@ -108,18 +112,21 @@ test('Plan 552: an untaxed collection\'s card shows no tax row (never PKR 0)', (
   assert.ok(!renderQuickCollectReceiptCardHtml(taxedReceipt({ salesTaxCents: 0 })).includes('Remaining Balance'), 'a fully-paid card hides the Remaining Balance row');
 });
 
-test('Plan 552: the tax row sits inside the receipt grid with the other financial rows, before the terms block', () => {
+test('Plan 552: the tax row sits in the container with the other financial rows, before the terms block', () => {
   // With a waived late fee present, the tax row follows it — the
   // financial rows stay together.
   const html = renderQuickCollectReceiptCardHtml(taxedReceipt({ waivedAmount: 100 }));
-  const grid = html.indexOf('qc-receipt-grid');
+  // QC success modal redesign (2026-12-03): the grid is gone — the
+  // tax row is a container row now, after the hero and after the
+  // waived-fee row, before the terms block.
+  const container = html.indexOf('qc-summary-container');
   const tax = html.indexOf(SALES_TAX_RECEIPT_LABEL);
   const waived = html.indexOf('Late Fee');
   const terms = html.indexOf('receipt-urdu-notice');
-  assert.ok(grid >= 0 && grid < tax, 'tax row must sit inside the receipt grid');
+  assert.ok(container >= 0 && container < tax, 'tax row must sit inside the summary container');
   assert.ok(waived >= 0 && waived < tax, 'tax row must follow the waived-fee row');
   assert.ok(tax < terms, 'tax row must sit before the terms block');
-  assert.ok(html.indexOf('Amount Collected') < tax, 'tax row must sit below the Amount Collected row');
+  assert.ok(html.indexOf('qc-hero') < tax, 'tax row must sit below the hero');
 });
 
 test('Plan 552: the row uses the shared polish #11 label constant, never a re-typed string', () => {
@@ -214,28 +221,28 @@ test('Plan 552 fit budget: the tax row costs ~39px; a fully-paid taxed receipt c
   assert.ok(partialTaxedTotalPx > 700, 'the partial taxed total is 10px OVER the 700px gate — recorded here, to be confirmed by the phone screenshot');
 });
 
-test('Plan 552: the Month row renders on the taxed card as a pill row; the grid keeps only the tax row (the Still-owed row is hidden when fully paid)', () => {
+test('Plan 552: the Month row renders on the taxed card as a container row; the grid is gone (the Still-owed row is hidden when fully paid)', () => {
   // Month-name fix: the taxed fixture already carries month '2026-11',
   // so the card now renders a Month / November row between Date &
   // Method and Area. QC Success Card Polish (2026-11-13): the taxed
   // fixture is fully paid, so it hides the Still-owed row instead of
-  // reading "Fully paid". QC success rows pill (user, 2026-11-21):
-  // the six detail rows (Customer, Mobile, Date & Method, Month,
-  // Area, Next due date) left the two-column grid and became
-  // full-width pill rows — the grid keeps only the full-width charge
-  // rows (the tax row here), so the half-width count is 0 and there
-  // is no "3 rows" to stay at. The 681 baseline predates the phone
-  // row; the polish17 fit test owns the live total, and re-baselining
-  // this test's arithmetic is a separate small item, not folded in here.
+  // reading "Fully paid". QC success modal redesign (2026-12-03):
+  // the 999px pill rows are gone — the six detail rows are compact
+  // container rows now, and the grid itself is gone (its leftovers
+  // are container rows too), so the half-width count is 0 because
+  // there are no .qc-receipt-item divs at all. The 681 baseline
+  // predates the phone row; the polish17 fit test owns the live
+  // total, and re-baselining this test's arithmetic is a separate
+  // small item, not folded in here.
   const html = renderQuickCollectReceiptCardHtml(taxedReceipt());
   const at = html.indexOf('>Month<');
   assert.ok(at >= 0, 'taxed card must carry the Month row');
   assert.ok(html.includes('>November<'), 'Month row must read November');
-  // The Month row is a pill row now, not a half-width grid item — the
-  // old "no full-width tag" check is replaced by a pill-row check.
+  // The Month row is a container row now, not a half-width grid item
+  // and not a pill row any more.
   const rowStart = html.lastIndexOf('<div', at);
   const rowTag = html.slice(rowStart, html.indexOf('>', rowStart) + 1);
-  assert.ok(rowTag.includes('qc-amount-pill'), 'Month row must be a pill row');
+  assert.ok(!rowTag.includes('qc-amount-pill'), 'Month row must not be a pill row any more (container row now)');
   assert.ok(rowTag.includes('qc-receipt-detail-row'), 'Month row must carry the compact detail-row class');
   assert.ok(html.indexOf('Date &amp; Method') < at, 'Month row must sit after Date & Method');
   assert.ok(at < html.indexOf('Area / Location'), 'Month row must sit before Area / Location');
@@ -249,7 +256,7 @@ test('Plan 552: the Month row renders on the taxed card as a pill row; the grid 
   };
   const noMonth = taxedReceipt();
   delete noMonth.month;
-  assert.equal(halfWidth(html), 0, 'zero half-width items — the six detail rows are pill rows now (Still-owed row hidden when fully paid)');
+  assert.equal(halfWidth(html), 0, 'zero half-width items — the grid is gone (Still-owed row hidden when fully paid)');
   assert.equal(Math.ceil(halfWidth(html) / 2), 0, '0 half-width rows with the Month row');
-  assert.equal(Math.ceil(halfWidth(renderQuickCollectReceiptCardHtml(noMonth)) / 2), 0, '0 half-width rows without the Month row — 5 pill rows, no grid rows');
+  assert.equal(Math.ceil(halfWidth(renderQuickCollectReceiptCardHtml(noMonth)) / 2), 0, '0 half-width rows without the Month row — 5 container rows, no grid rows');
 });

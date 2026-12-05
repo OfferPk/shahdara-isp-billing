@@ -73,10 +73,13 @@ test('tick inline: the tick sits inside a heading row beside the heading, 18px S
   const tick = pageSrc.indexOf('<span class="qc-success-check"', row);
   const heading = pageSrc.indexOf('id="quickCollectSuccessHeading"', row);
   const message = pageSrc.indexOf('id="quickCollectSuccessMessage"', row);
-  // Tick-in-box fix: the tick follows the heading (was before it, so it
-  // sat outside the heading's focus outline on the left).
-  assert.ok(tick > row && tick > heading, 'tick must sit inside the heading row, after the heading');
-  assert.ok(heading < tick, 'heading must precede the tick in the row');
+  // QC success modal redesign (2026-12-03, item 4 + D-merge): the check
+  // sits LEFT of the title now (was after it) — the user spec puts the
+  // check left of the title in the merged banner. This supersedes the
+  // tick-in-box placement; the focus-outline concern behind it is moot
+  // (the heading's focus outline is suppressed with !important).
+  assert.ok(tick > row && tick < heading, 'tick must sit inside the heading row, before the heading (check left of title)');
+  assert.ok(tick < heading, 'tick must precede the heading in the row');
   assert.ok(message > heading, 'message must sit below the heading row');
   assert.equal((pageSrc.match(/class="qc-success-check"/g) || []).length, 1, 'exactly one tick on the screen — no hero row left');
   const spanEnd = pageSrc.indexOf('</span>', tick);
@@ -307,13 +310,17 @@ test('status merge: the card headers no longer carry the settle badge (ordinary 
   assert.ok(!card.includes('qc-receipt-header'), 'ordinary card header div must be gone');
   assert.ok(!card.includes('badge-receipt-unshared') && !card.includes('badge-receipt-shared'), 'ordinary card must not carry the shared badge (removed by the QC receipt micro-polish, 2026-11-20)');
   // QC receipt numbering (2026-11-20) reverses QC-bottom D4(a): the
-  // receipt id no longer lives in the header — it lives in its own pill
-  // row below the header. This fixture receipt has no sequence, so the
-  // row falls back to its stored number.
-  const numberRowStart = card.indexOf('qc-receipt-number-row');
-  assert.ok(numberRowStart >= 0, 'ordinary card must carry the receipt-number pill row');
-  const numberRowEnd = card.indexOf('</div>', numberRowStart);
-  assert.ok(card.slice(numberRowStart, numberRowEnd).includes('RCPT-12-202611-01'), 'ordinary card number row shows the receipt id (fallback: no sequence on this receipt)');
+  // receipt id no longer lives in the header — it lives in the hero
+  // badge below the header. This fixture receipt has no sequence, so
+  // the badge falls back to its stored number.
+  // QC success modal redesign (2026-12-03, D-hero (b)): the badge
+  // REPLACES the Receipt No. pill row — "Receipt #<id>" in the hero,
+  // not a .qc-receipt-number-row pill row.
+  const badgeStart = card.indexOf('qc-receipt-badge');
+  assert.ok(badgeStart >= 0, 'ordinary card must carry the hero receipt badge');
+  const badgeOpen = card.lastIndexOf('<span', badgeStart);
+  const badgeEnd = card.indexOf('</span>', badgeStart);
+  assert.ok(card.slice(badgeOpen, badgeEnd).includes('RCPT-12-202611-01'), 'ordinary card badge shows the receipt id (fallback: no sequence on this receipt)');
   const splitSettled = renderSplitReceiptCardHtml(SPLIT_COMBINED);
   assert.ok(!splitSettled.includes('Settle in Full'), 'split card header must not carry the settle badge any more');
   const splitPartial = renderSplitReceiptCardHtml(SPLIT_PARTIAL);

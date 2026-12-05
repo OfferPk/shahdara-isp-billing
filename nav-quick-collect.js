@@ -2625,6 +2625,46 @@ export function quickCollectAreaSelectHtml(currentArea, areaOptions = sortMohall
  *  module re-exports it so the Live Fix 1 test import keeps working. */
 export { receiptPhoneSaveField };
 
+// QC success modal redesign (2026-12-03): the Date & Method row carries
+// a logo mark + a colour-coded method badge (item 16), and the Mobile
+// Number row is a tel: link with a WhatsApp icon (D-29). These helpers
+// are pure and exported for the tests. The mark colours are LITERALS
+// (#047857 / #dc2626), never the vars — the vars flip to pale in dark
+// mode. The badge colours come verbatim from the existing .method-chip
+// palettes (styles.css:12420-12456), so no new hex is added.
+export function qcMethodMarkHtml(method) {
+  const canonical = String(method || '').trim().toLowerCase();
+  if (canonical === 'easypaisa') return '<span class="qc-method-mark qc-method-mark--easypaisa" aria-hidden="true">E</span>';
+  if (canonical === 'jazzcash') return '<span class="qc-method-mark qc-method-mark--jazzcash" aria-hidden="true">J</span>';
+  return '';
+}
+
+export function qcMethodBadgeClass(method) {
+  const canonical = String(method || '').trim().toLowerCase();
+  if (canonical === 'easypaisa') return 'qc-method-badge--easypaisa';
+  if (canonical === 'jazzcash') return 'qc-method-badge--jazzcash';
+  if (canonical === 'cash' || canonical.startsWith('cash ')) return 'qc-method-badge--cash';
+  if (canonical === 'raast') return 'qc-method-badge--raast';
+  if (canonical.includes('bank')) return 'qc-method-badge--bank';
+  return 'qc-method-badge--other';
+}
+
+// QC success modal redesign (2026-12-03, D-29): the mobile number is a
+// tel: link (the number itself dials) with a WhatsApp icon beside it
+// (wa.me/<digits>). The international form mirrors form-validation.js
+// (tel:+<intlDigits>): a number already starting with 92 keeps it,
+// otherwise 92 is prepended after stripping a leading 0.
+export function qcPhoneIntlDigits(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.startsWith('92') ? digits : `92${digits.replace(/^0/, '')}`;
+}
+
+export function qcPhoneTelHref(phone) {
+  const intl = qcPhoneIntlDigits(phone);
+  return intl ? `tel:+${intl}` : '';
+}
+
 export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '' } = {}) {
   // Plan 565: the card reads the same canonical remaining figure as
   // the WhatsApp draft (payableRemaining ?? newTotalDues ??
@@ -2677,8 +2717,14 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   // INLINE inside the value (right after the number), not on its own
   // line; the editor state (input + Save/Cancel + error) still lives
   // in the same value slot and expands the pill row while editing.
+  // QC success modal redesign (2026-12-03, item 1 + D-29 + D-Add-number):
+  // the Mobile Number row is a compact container row (no pill border);
+  // a saved number is a tel: link (the number itself dials) with a copy
+  // button and a WhatsApp icon beside it, plus a Change pill; no number
+  // reads "Not saved" with an "Add number" pill (the only way to add a
+  // number). The editor keeps the input + Save/Cancel inside the value.
   const phoneRow = editingPhone ? `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row" data-qc-receipt-phone>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-phone>
           <span class="qc-receipt-label">Mobile Number</span>
           <span class="qc-meta-val">
             <input class="qc-input qc-phone-input" data-qc-phone-input type="tel" inputmode="tel" maxlength="40" value="${escapeHtml(phoneEditValue)}" placeholder="03012345678" aria-label="Mobile number" />
@@ -2689,9 +2735,9 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
             </span>
           </span>
         </div>` : `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row" data-qc-receipt-phone>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-phone>
           <span class="qc-receipt-label">Mobile Number</span>
-          ${displayPhone ? `<strong class="qc-meta-val qc-phone-saved">${escapeHtml(displayPhone)}${receipt.customerId ? ` <button type="button" class="text-button" data-qc-edit-phone>Change</button>` : ''}</strong>` : `<strong class="qc-meta-val">Not saved${receipt.customerId ? ` <button type="button" class="secondary-button" data-qc-add-phone>Add number</button>` : ''}</strong>`}
+          ${displayPhone ? `<strong class="qc-meta-val qc-phone-saved"><a class="qc-phone-link" href="${escapeHtml(qcPhoneTelHref(displayPhone))}" dir="ltr">${escapeHtml(displayPhone)}</a> <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(displayPhone)}" aria-label="Copy mobile number">⧉</button> <a class="qc-wa-icon" href="https://wa.me/${escapeHtml(qcPhoneIntlDigits(displayPhone))}" target="_blank" rel="noopener" aria-label="WhatsApp customer">${dsIcon('MessageCircle', 15)}</a>${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-phone>Change</button>` : ''}</strong>` : `<strong class="qc-meta-val">Not saved${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-add-phone>Add number</button>` : ''}</strong>`}
         </div>`;
   // QC success card polish (2026-11-29): the Date & Method row and
   // the Next due date row each carry a Change button exactly like the
@@ -2707,10 +2753,16 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   // be strictly after today). The method select lists PAYMENT_METHODS
   // plus the Sharafat-80 legacy option when the stored method left
   // the list, so a save never silently rewrites it to Cash.
+  // QC success modal redesign (2026-12-03, items 1, 4, 16): the Date &
+  // Method row is a compact container row; the method is a colour-coded
+  // badge CONTAINING the logo mark (Easypaisa "E", JazzCash "J"), which
+  // replaces the " · " separator — no orphaned dot after the date. The
+  // Change button is the subtle pill. The editor keeps date + method +
+  // Save/Cancel inside the value.
   const todayStr = getPakistanLocalDate();
   const tomorrowStr = getPakistanLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
   const dateMethodRow = editingDateMethod ? `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Date &amp; Method</span>
           <span class="qc-meta-val">
             <input class="qc-input" data-qc-datemethod-date type="date" max="${todayStr}" value="${escapeHtml(dateMethodDateValue)}" aria-label="Payment date" />
@@ -2722,12 +2774,19 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
             </span>
           </span>
         </div>` : `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Date &amp; Method</span>
-          <strong class="qc-meta-val">${escapeHtml(formatQcReceiptDate(receipt.date))} · ${escapeHtml(receipt.method)}${receipt.customerId ? ` <button type="button" class="text-button" data-qc-edit-datemethod>Change</button>` : ''}</strong>
+          <strong class="qc-meta-val">${escapeHtml(formatQcReceiptDate(receipt.date))} <span class="qc-method-badge ${qcMethodBadgeClass(receipt.method)}${qcMethodMarkHtml(receipt.method) ? '' : ' qc-method-badge--nomark'}">${qcMethodMarkHtml(receipt.method)}${escapeHtml(receipt.method)}</span>${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-datemethod>Change</button>` : ''}</strong>
         </div>`;
+  // QC success modal redesign (2026-12-03, items 1 + 26): the Next due
+  // date row is a compact container row; a real date renders inside the
+  // subtle blue date pill (2px 6px — D-26, measured: the value is 150px
+  // in a 147px slot, so the spec's 2px 8px would wrap it), while the
+  // no-due fallback text renders plain, pill-less. The Change button is
+  // the subtle pill. The editor keeps date + Save/Cancel/Reset inside
+  // the value.
   const nextDueRow = editingNextDue ? `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Next due date</span>
           <span class="qc-meta-val">
             <input class="qc-input" data-qc-nextdue-input type="date" min="${tomorrowStr}" value="${escapeHtml(nextDueDateValue)}" aria-label="Next due date" />
@@ -2739,9 +2798,9 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
             </span>
           </span>
         </div>` : `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Next due date</span>
-          <strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${receipt.customerId ? ` <button type="button" class="text-button" data-qc-edit-nextdue>Change</button>` : ''}</strong>
+          <strong class="qc-meta-val">${nextDueDateText ? `<span class="qc-nextdue-pill">${escapeHtml(nextDueDateText)}</span>` : escapeHtml(SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-nextdue>Change</button>` : ''}</strong>
         </div>`;
   // Month name: the BILL month being paid ("2026-11" → "November"),
   // never the device clock — an October payment recorded in November
@@ -2749,141 +2808,151 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   // so the row renders only for a valid bill month.
   const billMonthName = monthName(receipt.month);
   // SISP-43: ticket charges settled by this receipt, one row per ticket.
+  // QC success modal redesign (2026-12-03): the grid leftovers render
+  // as container rows now (the .qc-receipt-grid div is gone) — same
+  // label/value, same order.
   const ticketChargeRows = (Array.isArray(receipt.ticketCharges) ? receipt.ticketCharges : []).map(line => `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Murammat / Material Charge (${escapeHtml(line.ticketId)})</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Murammat / Material Charge (${escapeHtml(line.ticketId)})</span>
           <strong class="qc-meta-val">PKR ${formatReceiptMoneyFigure(line.amount)}</strong>
         </div>`).join('');
   // SISP-106: boost fees settled by this receipt, one row per boost.
   const addonChargeRows = (Array.isArray(receipt.addonCharges) ? receipt.addonCharges : []).map(line => `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Speed Boost / سپیڈ بوسٹ (${escapeHtml(line.boostId)})</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Speed Boost / سپیڈ بوسٹ (${escapeHtml(line.boostId)})</span>
           <strong class="qc-meta-val">PKR ${formatReceiptMoneyFigure(line.amount)}</strong>
         </div>`).join('');
   // Owner feature (2026-10-29): manual baqaya settled by this receipt,
   // one row per entry.
   const baqayaRows = (Array.isArray(receipt.manualBaqayaSettlements) ? receipt.manualBaqayaSettlements : []).map(line => `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">${escapeHtml(t('baqaya_receipt_line', null, { id: line.entryId }))}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">${escapeHtml(t('baqaya_receipt_line', null, { id: line.entryId }))}</span>
 
           <strong class="qc-meta-val">PKR ${formatReceiptMoneyFigure(line.amount)}</strong>
         </div>`).join('');
   return `
     <div class="qc-receipt-card" role="region" aria-label="Payment Receipt Slip">
-      <!-- QC receipt numbering: the receipt reference chip lived in the
-           header (QC-bottom D4 showed the FULL stored number for
-           uniqueness/traceability). The number now lives in its own
-           pill row below, in the amount-pill style, as the one
-           global sequence (1, 2, 3, ...) — uniqueness kept a
-           different way, one number per receipt, never re-issued.
-           The header div itself is gone too: the micro-polish removed
-           the shared badge and this change removes the ref chip, so
-           the header held nothing — numbering lands second and owns
-           the removal (§0.4 empty-header rule). -->
-      <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-number-row">
-        <span class="qc-receipt-label">Receipt No.</span>
-        <strong class="qc-receipt-amount">${escapeHtml(String(receipt.receiptSequence ?? receipt.receiptNumber))}</strong>
+      <!-- QC success modal redesign (2026-12-03, D-hero (b)): the hero
+           REPLACES the two top pill rows — the amount is a 1.75rem hero
+           figure and the receipt number is a compact secondary badge
+           carrying the copy button. No duplication: the two pill rows
+           are gone, their values live here. -->
+      <div class="qc-hero">
+        <strong class="qc-hero-amount">PKR ${formatReceiptMoneyFigure(receipt.amount)}</strong>
+        <span class="qc-receipt-badge">Receipt #${escapeHtml(String(receipt.receiptSequence ?? receipt.receiptNumber))} <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(String(receipt.receiptSequence ?? receipt.receiptNumber))}" aria-label="Copy receipt number">⧉</button></span>
       </div>
 
-      <div class="qc-receipt-amount-row qc-amount-pill">
-        <span class="qc-receipt-label">Amount Collected</span>
-        <strong class="qc-receipt-amount">PKR ${formatReceiptMoneyFigure(receipt.amount)}</strong>
-      </div>
-
-      <!-- QC success rows pill (user spec): the six detail rows leave
-           the two-column grid and become full-width pill rows in the
-           hero pill style — same soft rounded pill, slightly more
-           compact (0.875rem values; the hero rows stay 1.3rem). Name
-           and phone each get their own full-width row; the area
-           select stays inline inside its pill row. The other grid
-           rows stay in the grid. (No row labels, dates, or amounts
-           in this comment: the tests find rows by their label text,
-           and a literal here would shadow the real row.) -->
-      <div class="qc-receipt-detail-rows">
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
-          <span class="qc-cust-left">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}<span class="qc-receipt-label">Customer</span></span>
-          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(receipt.customerName)} 👑</strong>
+      <!-- QC success modal redesign (2026-12-03, item 1): ONE clean card
+           container replaces the individual 999px pill borders — each
+           row is a compact flex item with a hairline divider. Row order
+           (D-hero (b)): hero first, then the six detail rows in the
+           order the prep fixes, then the grid leftovers in their old
+           order. (No row labels, dates, or amounts in this comment: the
+           tests find rows by their label text, and a literal here would
+           shadow the real row.) -->
+      <div class="qc-summary-container">
+        <!-- QC success modal redesign (2026-12-03, items 3, 23, 33):
+             the customer row keeps ONE row (label left; the orange
+             number badge + name + crown grouped right). The name is
+             charcoal now — the golden class is dropped on the single
+             card (the split card keeps it, D-split). The crown emoji is
+             a gold crown badge with a crown SVG (D-23: SVG alone, no
+             extra word — the crown is unconditional, so an extra word
+             would be false; a deliberate change to the blessed #1623/#1635
+             crown detail). The number badge is digits-only, restyled
+             as an Account ID pill by CSS (D-33). -->
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Customer</span>
+          <strong class="qc-meta-val"><span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}${escapeHtml(receipt.customerName)} <span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span></strong>
         </div>
-        ${phoneRow}
         ${dateMethodRow}
+        ${phoneRow}
         ${billMonthName ? `
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Month</span>
           <strong class="qc-meta-val">${escapeHtml(billMonthName)}</strong>
         </div>` : ''}
-        <div class="qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Area / Location</span>
           ${quickCollectAreaSelectHtml(receipt.area)}
         </div>
         ${nextDueRow}
-      </div>
 
-      <div class="qc-receipt-grid">
         ${receipt.connection ? `
-        <div class="qc-receipt-item">
-          <span class="qc-meta-label">Connection</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Connection</span>
           <strong class="qc-meta-val">${escapeHtml(receipt.connection)}</strong>
         </div>` : ''}
         ${ticketChargeRows}
         ${formatRemainderWaadaLine(receipt) ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">${escapeHtml(t('remwaada_receipt_label'))}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">${escapeHtml(t('remwaada_receipt_label'))}</span>
           <strong class="qc-meta-val">🤝 ${escapeHtml(formatRemainderWaadaLine(receipt))}</strong>
         </div>` : ''}
         ${Number(receipt.advanceCreditGenerated) > 0 ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">🪙 ${escapeHtml(t('khula_credit_row'))}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">🪙 ${escapeHtml(t('khula_credit_row'))}</span>
           <strong class="qc-meta-val">PKR ${formatReceiptMoneyFigure(receipt.advanceCreditGenerated)}</strong>
         </div>` : ''}
         ${addonChargeRows}
         ${Number(receipt.waivedAmount) > 0 ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Late Fee</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Late Fee</span>
           <strong class="qc-meta-val">🎟️ ${escapeHtml(t('lfw_card', null, { amount: `PKR ${formatReceiptMoneyFigure(receipt.waivedAmount)}` }))}</strong>
         </div>` : ''}
         ${Number(receipt.salesTaxCents) > 0 ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">🧾 ${escapeHtml(SALES_TAX_RECEIPT_LABEL)}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">🧾 ${escapeHtml(SALES_TAX_RECEIPT_LABEL)}</span>
           <strong class="qc-meta-val">PKR ${formatReceiptMoneyFigure(receipt.salesTaxCents / 100)}</strong>
         </div>` : ''}
         ${baqayaRows}
 
         ${receipt.packageAutoSet ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Package</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Package</span>
           <strong class="qc-meta-val">📦 ${escapeHtml(t('pkg_auto_set_note', null, { amount: formatReceiptMoneyFigure(receipt.packageAutoSet.fee) }))}</strong>
         </div>` : ''}
-        ${receipt.transactionId ? `
-        <div class="qc-receipt-item" data-qc-receipt-txnid>
-          <span class="qc-meta-label">Transaction ID / Ref</span>
-          <strong class="qc-meta-val"><code class="qc-txnid-code">${escapeHtml(receipt.transactionId)}</code></strong>
-        </div>` : ''}
         ${senderDisplay || senderDigits ? `
-        <div class="qc-receipt-item full-width" data-qc-receipt-sender>
-          <span class="qc-meta-label">${escapeHtml(t('spay_sender_name_label'))}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-sender>
+          <span class="qc-receipt-label">${escapeHtml(t('spay_sender_name_label'))}</span>
           <strong class="qc-meta-val">${senderDisplay ? escapeHtml(senderDisplay) : ''}${senderDigits ? `<span class="qc-sender-digits-pill">…${escapeHtml(senderDigits)}</span>` : ''}</strong>
         </div>` : ''}
         ${remainingPayable > 0 ? `
-        <div class="qc-receipt-item">
-          <span class="qc-meta-label">${escapeHtml(mergedOwedLabel)}</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">${escapeHtml(mergedOwedLabel)}</span>
           <strong class="qc-meta-val has-balance">PKR ${formatReceiptMoneyFigure(remainingPayable)}</strong>
         </div>` : ''}
         ${receipt.referenceOverrideReason ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Ref Note / Override</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Ref Note / Override</span>
           <strong class="qc-meta-val">${escapeHtml(receipt.referenceOverrideReason)}</strong>
         </div>` : ''}
         ${receipt.screenshot ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Attached Screenshot</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Attached Screenshot</span>
           <img src="${escapeHtml(receipt.screenshot)}" alt="Payment proof" style="max-height:80px; border-radius:6px; margin-top:4px; display:block;">
         </div>` : ''}
         ${receipt.paidBy ? `
-        <div class="qc-receipt-item full-width">
-          <span class="qc-meta-label">Paid By / Note</span>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Paid By / Note</span>
           <strong class="qc-meta-val">${escapeHtml(receipt.paidBy)}</strong>
         </div>` : ''}
       </div>
+      <!-- QC success modal redesign (2026-12-03, item 6 + D-32): the
+           transaction-id section is its own clean rounded monospace
+           container, SEPARATE from the summary container. EXACTLY ONE
+           block renders — the filled block when a TID exists, the dashed
+           empty state (with the translated placeholder) on a Cash
+           payment with no TID. The filled block keeps the txnid hook. -->
+      ${receipt.transactionId ? `
+      <div class="qc-tid-block" data-qc-receipt-txnid>
+        <span class="qc-tid-label">Transaction ID / Ref</span>
+        <code class="qc-tid-value">${escapeHtml(receipt.transactionId)}</code>
+      </div>` : `
+      <div class="qc-tid-block qc-tid-block--empty">
+        <span class="qc-tid-label">Transaction ID / Ref</span>
+        <span class="qc-tid-empty">${escapeHtml(t('qc_tid_placeholder'))}</span>
+      </div>`}
       ${receiptTermsNoteHtml({ contactActions: true }).replace('class="receipt-urdu-notice"', 'class="receipt-urdu-notice qc-urdu-nastaliq qc-urdu-gradient"')}
     </div>
   `;
@@ -3954,6 +4023,11 @@ export function setupQuickCollectModal({
   // BUT HOUSE fix: true once the success card's "Add number" click
   // listener has been wired (same once-only guard as the area select).
   let addPhoneWired = false;
+  // QC success modal redesign (2026-12-03): true once the Urdu-message
+  // copy listener (item 18) and the (i) popover wiring (D-25) have been
+  // attached (same once-only guard as the area select).
+  let urduCopyWired = false;
+  let helpPopoverWired = false;
   // LIVE FIX 3: the receipt's inline phone editor — true while the
   // Mobile Number row shows its input + Save / Cancel instead of the
   // saved value; editingPhoneValue tracks what the operator typed
@@ -7545,6 +7619,53 @@ export function setupQuickCollectModal({
       messageEl.setAttribute('dir', 'ltr');
       messageEl.setAttribute('lang', 'en');
     }
+
+    // QC success modal redesign (2026-12-03, item 18): the Urdu copy
+    // button sits at the top-inline-end of the message (top-left in
+    // RTL) and copies the STORED message string — never the <p>'s
+    // textContent, which would include the button's own glyph. It is
+    // appended AFTER textContent is set (textContent wipes children,
+    // so a static button in the markup would vanish on the first
+    // render). Guarded for stub DOMs without createElement.
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof messageEl.appendChild === 'function') {
+      const urduCopyBtn = document.createElement('button');
+      urduCopyBtn.type = 'button';
+      urduCopyBtn.className = 'qc-copy-btn copy-btn qc-urdu-copy';
+      urduCopyBtn.setAttribute('data-qc-copy-urdu', '');
+      urduCopyBtn.setAttribute('aria-label', 'Copy Urdu message');
+      urduCopyBtn.textContent = '⧉';
+      messageEl.appendChild(urduCopyBtn);
+    }
+  }
+
+  // QC success modal redesign (2026-12-03, D-copy-helper): ONE shared
+  // copy helper for the three copy buttons (Receipt No., Mobile Number,
+  // Urdu message) — the Pending Actions guard (clipboard when present,
+  // never throws) + a 'Copied ✓' toast via the injected onToast (the
+  // modal's other toasts use onToast, not the global toast). The toast
+  // text is hardcoded, matching the Pending Actions precedent (no new
+  // i18n key for the feedback).
+  async function copyQcSuccessText(text) {
+    const value = String(text ?? '');
+    if (!value) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      }
+    } catch {
+      // Copy is best-effort — a failed copy must never break the card.
+    }
+    if (typeof onToast === 'function') onToast('Copied ✓', { type: 'success' });
+  }
+
+  // QC success modal redesign (2026-12-03, D-30): focus an editor
+  // input and scroll it into view (block: 'nearest') so opening the
+  // virtual keyboard while editing never clips the active input.
+  // Both calls are ?.-guarded for stub DOMs.
+  function focusEditorInput(selector) {
+    const input = receiptCardContainer?.querySelector?.(selector);
+    input?.focus?.();
+    input?.scrollIntoView?.({ block: 'nearest' });
   }
 
   // Polish 4: the success screen's Area / Location is a select. Choosing
@@ -7680,6 +7801,15 @@ export function setupQuickCollectModal({
       }
     });
     receiptCardContainer.addEventListener('click', (event) => {
+      // QC success modal redesign (2026-12-03, D-copy-helper): the copy
+      // buttons (Receipt No. + Mobile Number) copy their data-qc-copy
+      // value. This branch runs BEFORE the customerId guard below —
+      // the receipt copy works even without a customerId.
+      const copyBtn = event.target?.closest?.('[data-qc-copy]');
+      if (copyBtn) {
+        copyQcSuccessText(copyBtn.getAttribute('data-qc-copy'));
+        return;
+      }
       if (!activeReceipt?.customerId) return;
       const openBtn = event.target?.closest?.('[data-qc-add-phone], [data-qc-edit-phone]');
       if (openBtn) {
@@ -7688,7 +7818,7 @@ export function setupQuickCollectModal({
         editingPhoneValue = customer ? String(whatsappPhoneFor(customer) || '').trim() : '';
         phoneEditError = '';
         renderActiveReceiptCard();
-        receiptCardContainer.querySelector('[data-qc-phone-input]')?.focus?.();
+        focusEditorInput('[data-qc-phone-input]');
         return;
       }
       if (event.target?.closest?.('[data-qc-phone-cancel]')) {
@@ -7703,14 +7833,14 @@ export function setupQuickCollectModal({
         if (!value) {
           phoneEditError = 'Enter a mobile number to save.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-phone-input]')?.focus?.();
+          focusEditorInput('[data-qc-phone-input]');
           return;
         }
         const check = validatePakistanPhone(value);
         if (!check.valid) {
           phoneEditError = check.message || 'That number does not look right — check it and try again.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-phone-input]')?.focus?.();
+          focusEditorInput('[data-qc-phone-input]');
           return;
         }
         const customer = getState()?.customers?.find((c) => c.id === activeReceipt.customerId) ?? null;
@@ -7749,7 +7879,7 @@ export function setupQuickCollectModal({
         dateMethodMethodValue = String(activeReceipt.method ?? '');
         dateMethodError = '';
         renderActiveReceiptCard();
-        receiptCardContainer.querySelector('[data-qc-datemethod-date]')?.focus?.();
+        focusEditorInput('[data-qc-datemethod-date]');
         return;
       }
       if (event.target?.closest?.('[data-qc-datemethod-cancel]')) {
@@ -7766,14 +7896,14 @@ export function setupQuickCollectModal({
         if (!isStrictDate(date)) {
           dateMethodError = 'Enter a valid payment date.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-datemethod-date]')?.focus?.();
+          focusEditorInput('[data-qc-datemethod-date]');
           return;
         }
         const storedMethod = String(activeReceipt.method ?? '');
         if (!method || (!PAYMENT_METHODS.includes(method) && method !== storedMethod)) {
           dateMethodError = 'Choose a valid payment method.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-datemethod-method]')?.focus?.();
+          focusEditorInput('[data-qc-datemethod-method]');
           return;
         }
         try {
@@ -7790,7 +7920,7 @@ export function setupQuickCollectModal({
         } catch (err) {
           dateMethodError = err?.message || 'Could not update the payment date and method.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-datemethod-date]')?.focus?.();
+          focusEditorInput('[data-qc-datemethod-date]');
         }
         return;
       }
@@ -7810,7 +7940,7 @@ export function setupQuickCollectModal({
         nextDueDateValue = lastNextDueDate ?? '';
         nextDueError = '';
         renderActiveReceiptCard();
-        receiptCardContainer.querySelector('[data-qc-nextdue-input]')?.focus?.();
+        focusEditorInput('[data-qc-nextdue-input]');
         return;
       }
       if (event.target?.closest?.('[data-qc-nextdue-cancel]')) {
@@ -7832,7 +7962,7 @@ export function setupQuickCollectModal({
         } catch (err) {
           nextDueError = err?.message || 'Could not reset the next due date.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-nextdue-input]')?.focus?.();
+          focusEditorInput('[data-qc-nextdue-input]');
         }
         return;
       }
@@ -7841,13 +7971,13 @@ export function setupQuickCollectModal({
         if (!isStrictDate(value)) {
           nextDueError = 'Enter a valid date.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-nextdue-input]')?.focus?.();
+          focusEditorInput('[data-qc-nextdue-input]');
           return;
         }
         if (value <= getPakistanLocalDate()) {
           nextDueError = 'Choose a date after today.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-nextdue-input]')?.focus?.();
+          focusEditorInput('[data-qc-nextdue-input]');
           return;
         }
         try {
@@ -7861,7 +7991,7 @@ export function setupQuickCollectModal({
         } catch (err) {
           nextDueError = err?.message || 'Could not update the next due date.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-nextdue-input]')?.focus?.();
+          focusEditorInput('[data-qc-nextdue-input]');
         }
         return;
       }
@@ -7879,7 +8009,7 @@ export function setupQuickCollectModal({
         splitDateValue = String(activeReceipt.splitTender?.date ?? '');
         splitDateError = '';
         renderActiveReceiptCard();
-        receiptCardContainer.querySelector('[data-qc-split-date-input]')?.focus?.();
+        focusEditorInput('[data-qc-split-date-input]');
         return;
       }
       if (event.target?.closest?.('[data-qc-split-date-cancel]')) {
@@ -7894,7 +8024,7 @@ export function setupQuickCollectModal({
         if (!isStrictDate(date)) {
           splitDateError = 'Enter a valid payment date.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-split-date-input]')?.focus?.();
+          focusEditorInput('[data-qc-split-date-input]');
           return;
         }
         const combined = activeReceipt.splitTender;
@@ -7921,7 +8051,7 @@ export function setupQuickCollectModal({
         if (correctedIds.size === 0) {
           splitDateError = firstError?.message || (legs.length ? 'Cannot correct a voided payment. Voided receipts are kept as history.' : 'No split legs to update.');
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-split-date-input]')?.focus?.();
+          focusEditorInput('[data-qc-split-date-input]');
           return;
         }
         onSaveState(threaded);
@@ -7930,7 +8060,7 @@ export function setupQuickCollectModal({
         if (firstError) {
           splitDateError = firstError?.message || 'Could not update every leg.';
           renderActiveReceiptCard();
-          receiptCardContainer.querySelector('[data-qc-split-date-input]')?.focus?.();
+          focusEditorInput('[data-qc-split-date-input]');
           return;
         }
         editingSplitDate = false;
@@ -7939,6 +8069,51 @@ export function setupQuickCollectModal({
         renderActiveReceiptCard();
         onToast('Split payment date updated.', { type: 'success' });
       }
+    });
+  }
+
+  // QC success modal redesign (2026-12-03, item 18 + D-25): the Urdu
+  // copy button lives in the merged banner (not the card container),
+  // so it needs its own delegated listener on the banner — it copies
+  // the STORED message string for the active receipt's amount, never
+  // the <p>'s textContent. The (i) popover opens on the success step
+  // only: its button-level listener runs at target phase, before the
+  // document-level help-guide delegation, so stopPropagation() there
+  // keeps the shared help dialog from opening; on every other step
+  // the click bubbles through and the shared dialog opens as before.
+  // The popover closes on any outside tap (a document-level bubble
+  // listener, removed on close).
+  const successBanner = modal.querySelector('.qc-success-banner');
+  const helpPopover = document.getElementById('qcSuccessHelpPopover');
+  const helpInfoBtn = modal.querySelector('.help-info-btn');
+  if (successBanner && !urduCopyWired) {
+    urduCopyWired = true;
+    successBanner.addEventListener('click', (event) => {
+      if (!event.target?.closest?.('[data-qc-copy-urdu]')) return;
+      if (activeReceipt) copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount));
+    });
+  }
+  if (helpInfoBtn && helpPopover && !helpPopoverWired) {
+    helpPopoverWired = true;
+    let popoverOutsideCloser = null;
+    const closeHelpPopover = () => {
+      helpPopover.hidden = true;
+      if (popoverOutsideCloser && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('click', popoverOutsideCloser);
+        popoverOutsideCloser = null;
+      }
+    };
+    helpInfoBtn.addEventListener('click', (event) => {
+      if (!modal.classList?.contains?.('qc-success-open')) return;
+      event.stopPropagation();
+      if (!helpPopover.hidden) { closeHelpPopover(); return; }
+      helpPopover.innerHTML = `<strong>${escapeHtml(t('help_collect_payment_title'))}</strong><br>${escapeHtml(t('qc_success_help_summary'))}`;
+      helpPopover.hidden = false;
+      popoverOutsideCloser = (docEvent) => {
+        if (docEvent.target?.closest?.('#qcSuccessHelpPopover') || docEvent.target?.closest?.('.help-info-btn')) return;
+        closeHelpPopover();
+      };
+      if (typeof document.addEventListener === 'function') document.addEventListener('click', popoverOutsideCloser);
     });
   }
 

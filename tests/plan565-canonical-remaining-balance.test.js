@@ -177,7 +177,9 @@ function imageFills(receipt) {
   }
 }
 
-const imageBalanceOf = (fills) => fills.find((f) => f.x === 330 && f.y === 379)?.text ?? null;
+// The balance is right-aligned to the 470 edge now (2026-12-05,
+// tweak 2), so it is looked up by its row + text, not by x=330.
+const imageBalanceOf = (fills) => fills.find((f) => f.y === 379 && typeof f.text === 'string' && f.text.startsWith('PKR '))?.text ?? null;
 const imageStatusOf = (fills) => fills.find((f) => /Bill Settled|Partial payment/.test(f.text))?.text ?? null;
 
 /* ---------------- Fixture A: real receipt ---------------- */

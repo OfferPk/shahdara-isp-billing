@@ -73,13 +73,20 @@
 // log 6664→6665). The heading itself is untouched — only the line
 // numbers move, with this comment as the reason.
 //
+// RE-PINNED 2026-12-04 by Total Installation: its index.html edit above
+// the uptime section (the new Home dashboard section after Hisaab,
+// 29 lines) shifts all three pins by +29 (6661→6690, 6660→6689, manual
+// log 6665→6694; the manual-log section opens at 6693). The heading
+// itself is untouched — only the line numbers move, with this comment
+// as the reason.
+//
 // Census on this base (measured): source-level 8 <h3>s in the Info
 // panel as built after this plan (view heading 1 + 7 detail-section
 // summaries; tenure is <h4> since 593, uptime is <h4> since this
 // plan); runtime 7 on the Info tab (the Financial section reads under
 // Billing). The remaining <h3>s, by name: view heading (app.js:8821),
 // 7 detail-section summaries (profile-sections.js:160), manual log
-// (index.html:6664, Complaints tab), receipts summary (app.js:4146),
+// (index.html:6693, Complaints tab), receipts summary (app.js:4146),
 // current bill (app.js:10503).
 //
 // One re-pin, forced by the demotion itself: the 593 census file
@@ -155,7 +162,10 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // Receipt customer number — one "Business identity" button line in the
   // More menu above this section, so the pinned lines move +1
   // (6660→6661, 6659→6660, 6664→6665); the lines themselves are unchanged.
-  assert.equal(lineNo, 6661, 'the uptime heading sits on index.html:6661');
+  // Total Installation — the new Home dashboard section after Hisaab
+  // (29 lines) above this section, so the pinned lines move +29
+  // (6661→6690, 6660→6689, 6665→6694); the lines themselves are unchanged.
+  assert.equal(lineNo, 6690, 'the uptime heading sits on index.html:6690');
   assert.ok(indexLines[lineNo - 1].includes('<h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4>'), 'the heading is an h4 with the same text and key');
   assert.ok(!indexSrc.includes('<h3 id="uptimeHeading"'), 'no h3 uptime heading remains anywhere');
   assert.ok(indexLines[lineNo - 2].includes('<section class="incident-section uptime-section" aria-labelledby="uptimeHeading">'), 'the section keeps its classes and aria-labelledby');
@@ -180,8 +190,8 @@ test('Plan 594: CLV and package history stay h4 (520/509 pins re-asserted)', () 
 // G2 — The demotion itself: byte-identical except the tag, no line shift.
 
 test('Plan 594: the demoted heading line is byte-identical to the base line except the tag name', () => {
-  assert.equal(indexLines[6660], EXPECTED_UPTIME_LINE, 'the :6661 line matches the pinned line in full');
-  const restored = indexLines[6660]
+  assert.equal(indexLines[6689], EXPECTED_UPTIME_LINE, 'the :6690 line matches the pinned line in full');
+  const restored = indexLines[6689]
     .replace('<h4 id="uptimeHeading"', '<h3 id="uptimeHeading"')
     .replace('Online / offline time</h4>', 'Online / offline time</h3>');
   assert.ok(restored.includes('<h3 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h3>'), 'swapping the tag back restores the base heading exactly');
@@ -189,7 +199,7 @@ test('Plan 594: the demoted heading line is byte-identical to the base line exce
 
 test('Plan 594: the heading sits on the same line number — no line shift, no panel move', () => {
   const sectionNo = indexLines.findIndex((l) => l.includes('<section class="incident-section uptime-section"')) + 1;
-  assert.equal(sectionNo, 6660, 'the section still opens at :6660');
+  assert.equal(sectionNo, 6689, 'the section still opens at :6689');
   // Plan 617: the share-draft host joins the info group FIRST, so the
   // uptime section is now third in Info, not second — its panel is
   // unchanged (still Info), only its position within the group moved.
@@ -199,7 +209,7 @@ test('Plan 594: the heading sits on the same line number — no line shift, no p
 
 test('Plan 594: the manual-log heading stays h3 with its text unchanged', () => {
   const lineNo = indexLines.findIndex((l) => l.includes('id="incidentHeading"')) + 1;
-  assert.equal(lineNo, 6665, 'the manual-log heading sits on index.html:6665');
+  assert.equal(lineNo, 6694, 'the manual-log heading sits on index.html:6694');
   assert.ok(indexLines[lineNo - 1].includes('<h3 id="incidentHeading" data-i18n="prof_incident_heading">Complaints &amp; outages</h3>'), 'the manual log keeps its h3 and its text');
 });
 
@@ -269,8 +279,8 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN parity 5,302');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR parity 5,302');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5307, 'EN parity 5,307');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5307, 'UR parity 5,307');
   // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
@@ -290,6 +300,6 @@ test('Plan 594: no JS references #uptimeHeading', () => {
   assert.ok(!/uptimeHeading/.test(appSrc), 'app.js never dereferences the id — the fix needs no JS change');
   // The h3s left behind, by name: view heading (app.js:8821), 7
   // detail-section summaries (profile-sections.js:160), manual log
-  // (index.html:6664), receipts summary (app.js:4146), current bill
+  // (index.html:6693), receipts summary (app.js:4146), current bill
   // (app.js:10503). None of them is silently claimed fixed here.
 });

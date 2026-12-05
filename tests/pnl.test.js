@@ -567,7 +567,7 @@ test('hisaab H4 G3: buried triggers untouched and no Hisaab wiring in the engine
 
 // G4 — the binding is once-only, and parity moves with the 612 keys.
 // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
-// The parity digits are searched as a split literal ('53' + '02'): this
+// The parity digits are searched as a split literal ('53' + '07'): this
 // file must NOT contain the bare digits — 591's G5a sweep counts every
 // test file containing them and asserts 41, so a literal here would make
 // this the 42nd file and break the suite. The count below is 41 pinning
@@ -603,7 +603,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR; the pinning-file count holds at 41.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR; the pinning-file count holds at 41.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR; the pinning-file count holds at 41.
-  const parityDigits = '53' + '02';
+  // Re-pin (Total Installation 2026-12-04): parity 5,302 → 5,307 — the item adds 5 i18n keys, dash_total_install_*, EN + UR; the pinning-file count holds at 41.
+  const parityDigits = '53' + '07';
   const pinning = fs.readdirSync(path.join(__dirname)).filter((f) =>
     f.endsWith('.test.js') && fs.readFileSync(path.join(__dirname, f), 'utf8').includes(parityDigits));
   assert.equal(pinning.length, 41, `expected 41 test files containing the current parity digits (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's +1 key; the privacy canary holds the old digits), got ${pinning.length}: ${pinning.join(', ')}`);

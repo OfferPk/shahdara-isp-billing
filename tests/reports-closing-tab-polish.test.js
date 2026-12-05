@@ -196,8 +196,7 @@ test('parity: EN/UR stay equal at the new total after +1 key', () => {
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
-  // Re-pin (Total Installation 2026-12-04): parity 5,302 → 5,307 — the item adds 5 i18n keys, dash_total_install_*, EN + UR.
-  const expected = Number('53' + '07');  // Re-pin (Bill card rebase 2026-11-23): Bill card adds 2 keys → 5,231 (was 5,229 via Reports Closing).
+  const expected = Number('53' + '09');  // Re-pin (Bill card rebase 2026-11-23): Bill card adds 2 keys → 5,231 (was 5,307 via Reports Closing).
   assert.equal(Object.keys(TRANSLATIONS.en).length, expected, 'EN key count moved');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, expected, 'UR key count moved');
 });

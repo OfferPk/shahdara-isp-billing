@@ -273,8 +273,13 @@ test('month panel controls: two-column grid, Month row full-width', () => {
   // (margin-inline-start: 0) so it stays on its own row in Urdu mode.
   assert.equal(decl(month, 'margin-inline-start'), '0');
   assert.doesNotMatch(month, /margin-inline-start:\s*auto/, 'no margin-inline-start:auto left to strand the label');
-  const select = baseRule(styles, '.new-customers-month select');
-  assert.equal(decl(select, 'flex'), '1');
+  // The native <select> is gone (2026-12-04: it opened Android's dark OS
+  // radio popup) — the trigger button fills the row instead, keeping the
+  // select's own 38px height / 8px radius / white input look.
+  const trigger = baseRule(styles, '.new-customers-month-trigger');
+  assert.equal(decl(trigger, 'flex'), '1');
+  assert.equal(decl(trigger, 'height'), '38px');
+  assert.equal(decl(trigger, 'border-radius'), '8px');
   // The rest of the panel is untouched: same margin, same list height.
   assert.match(baseRule(styles, '.new-customers-panel'), /margin:\s*0 10px 14px/);
   assert.match(baseRule(styles, '.new-customers-list'), /max-height:\s*220px/);

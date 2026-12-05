@@ -18226,25 +18226,40 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .saad-payroll-card .saad-payroll-counts strong{font-size:12px}
 
 /* ---------- New customers by month (customer ledger) ---------- */
-.new-customers-panel{margin:0 10px 14px;padding:14px 15px;background:#f7faf8;border:1px solid var(--line);border-radius:12px}
+.new-customers-panel{margin:0 10px 14px;padding:16px 15px 14px 15px;background:#f7faf8;border:1px solid var(--line);border-radius:12px;scroll-margin-top:66px}
 .new-customers-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
 .new-customers-head h3{margin:0;font:700 15px Manrope,sans-serif}
-.new-customers-heading{margin:2px 0 0;font-size:12px;color:#5c6e66}
+.new-customers-heading{display:inline-flex;align-items:center;margin:2px 0 0;padding:2px 8px;border:1px solid var(--qc-mint-border);border-radius:999px;background:var(--qc-mint-bg);font-size:12px;font-weight:600;color:var(--qc-mint-strong-text)}
 .new-customers-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .new-customers-month{grid-column:1/-1;margin-inline-start:0;display:flex;gap:6px;align-items:center;font-size:12px;font-weight:700;color:#4b6259}
-.new-customers-month select{flex:1;min-width:0;height:38px;border:1px solid #dce6e1;border-radius:8px;background:#fff;padding:0 8px;color:var(--ink);font:600 12px 'DM Sans',sans-serif}
+.new-customers-month-trigger{flex:1;min-width:0;height:38px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #dce6e1;border-radius:8px;background:#fff;padding:0 8px;color:var(--ink);font:600 12px 'DM Sans',sans-serif;cursor:pointer;text-align:start}
+.new-customers-month-trigger-chevron{flex-shrink:0;color:#5c6e66}
 .new-customers-totals{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#5c6e66}
 .new-customers-totals strong{color:var(--green)}
 .new-customers-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;max-height:220px;overflow:auto}
-.new-customer-row{display:flex;flex-direction:column;gap:2px;width:100%;text-align:start;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;cursor:pointer;color:var(--ink);font:600 12px 'DM Sans',sans-serif}
+.new-customers-list { padding-bottom: 48px; scrollbar-width: thin; grid-template-columns: minmax(0, 1fr); }
+.new-customers-list::-webkit-scrollbar { width: 4px; }
+.new-customer-row{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:2px;width:100%;text-align:start;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;cursor:pointer;color:var(--ink);font:600 12px 'DM Sans',sans-serif}
 .new-customer-row:hover{background:#f4f8f6}
-.new-customer-meta,.new-customer-onb{font-weight:500;font-size:11px;color:#5c6e66}
+.new-customer-row--recorded::before{content:'';position:absolute;inset-inline-start:0;top:0;bottom:0;width:3px;background:var(--color-emerald)}
+.new-customer-head-row{display:flex;align-items:center;gap:8px}
+.new-customer-id{flex-shrink:0;font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:11px;font-weight:700;color:#5b7068;background:#eff4f1;border-radius:999px;padding:2px 7px}
+.new-customer-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.new-customer-date{flex-shrink:0;font-weight:600;font-size:11px;color:#5c6e66;font-variant-numeric:tabular-nums}
+.new-customer-area{align-self:flex-start;font-weight:600;font-size:11px;color:var(--ds-label);background:var(--ds-divider);border-radius:999px;padding:2px 8px}
+.new-customer-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.new-customer-chip{background:var(--ds-footer-good);color:var(--qc-mint-strong-text);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600}
+.new-customer-chip--amber{background:var(--qc-amber-soft-bg);color:var(--qc-amber-strong-text)}
+.new-customer-onb-badge{align-self:flex-start;margin-top:2px;background:var(--qc-amber-soft-bg);border:1px solid var(--ds-warning-border);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;color:var(--color-slate-500)}
 .new-customers-empty{margin:12px 0 0;font-size:12px;color:#5c6e66}
-.new-customers-note{margin:10px 0 0;font-size:11px;color:#5c6e66;line-height:1.5}
+.new-customers-note-box{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;background:var(--ds-nested);border:1px solid var(--ds-line);border-radius:10px;padding:10px 12px}
+.new-customers-note-icon{flex-shrink:0;margin-top:1px;color:var(--ds-label)}
+.new-customers-note{margin:0;font-size:11px;color:#5c6e66;line-height:1.5}
 [data-theme="dark"] .new-customers-panel{background:#182d27;border-color:#28443b}
-[data-theme="dark"] .new-customers-heading,[data-theme="dark"] .new-customers-totals,[data-theme="dark"] .new-customer-meta,[data-theme="dark"] .new-customer-onb,[data-theme="dark"] .new-customers-empty,[data-theme="dark"] .new-customers-note{color:#9ab4aa}
+[data-theme="dark"] .new-customers-totals,[data-theme="dark"] .new-customer-date,[data-theme="dark"] .new-customers-empty,[data-theme="dark"] .new-customers-note{color:#9ab4aa}
 [data-theme="dark"] .new-customer-row{background:#203932;border-color:#28443b}
-[data-theme="dark"] .new-customers-month select{background:#203932;border-color:#28443b;color:#9ab4aa}
+[data-theme="dark"] .new-customers-totals .ds-stat-box{background:#203932;border-color:#28443b}
+[data-theme="dark"] .new-customers-month-trigger{background:#203932;border-color:#28443b;color:#9ab4aa}
 
 /* Profile UI polish: compact grouped info (2-col on phones, long values span
    both columns) + dark-mode text on the newly tokenized card surfaces.
@@ -19095,13 +19110,45 @@ body.sr-screen-mode[data-screen="customers"] .app-footer { display: none; }
  * the #dmsMethodRows precedent): the base .ds-stat-box is a plain
  * block, so the two spans ran together as one inline run
  * ("NEW CUSTOMERS5", "CONNECTION FEESPKR 19,000"). */
-.new-customers-controls.ds-segmented { display: flex; gap: 4px; padding: 2px; }
+.new-customers-controls.ds-segmented { display: flex; gap: 4px; padding: 4px; background: var(--ds-divider); border-radius: 12px; }
 .new-customers-controls.ds-segmented .ds-segmented__button { min-height: 36px; padding: 4px 6px; font-size: 12px; }
+.new-customers-controls.ds-segmented .ds-segmented__button[aria-selected="true"] { box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04); }
 .new-customers-month { margin-top: 8px; }
 .new-customers-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.new-customers-totals .ds-stat-box { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 8px 10px; }
-.new-customers-totals .ds-stat-box__value { font-size: 15px; }
+/* New customers by month polish (2026-12-04): the 3 metrics are elevated
+   white mini-cards with a 3px top accent bar each (emerald = customers,
+   indigo = fees, amber = routers/fiber), 10px uppercase labels and bold
+   1.25rem tabular-nums values. At 360px every label wraps to 2 lines and
+   the strip is 167px tall — that IS the design (measured, not a
+   regression); do not shrink the values to "fix" the wrap. */
+.new-customers-totals .ds-stat-box { position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 12px 10px; overflow: hidden; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--white); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04); }
+.new-customers-totals .ds-stat-box::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; inset-inline-end: 0; height: 3px; }
+.new-customers-stat--customers::before { background: var(--color-emerald); }
+.new-customers-stat--fees::before { background: var(--qc-indigo-text); }
+.new-customers-stat--routers::before { background: var(--qc-amber-strong-border); }
+.new-customers-totals .ds-stat-box__label { font-size: 10px; }
+.new-customers-totals .ds-stat-box__value { font-size: 1.25rem; }
 .new-customers-stat-sub { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+
+/* New customers by month: bottom-sheet month picker (2026-12-04) — the
+   native <select> opened Android's dark OS radio popup. Scoped deltas
+   on the shared .mobile-action-sheet classes (nav.css): 18px top radius,
+   70dvh (70vh fallback), 0.2s slide-up, safe-area bottom padding, and a
+   z-index lift above the 64px bottom nav (z-1050) so the picker is truly
+   blocking — the safe-area padding clears the OS inset, NOT the in-app
+   nav; the lift is what clears the nav. Toasts (z-1060) sit behind the
+   sheet while it is open — acceptable for a transient picker. */
+.mobile-action-sheet-backdrop.newcust-month-sheet-backdrop { z-index: 1060; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.mobile-action-sheet.newcust-month-sheet { z-index: 1070; border-radius: 18px 18px 0 0; max-height: 70vh; max-height: 70dvh; padding-bottom: max(16px, env(safe-area-inset-bottom)); transition: transform 0.2s ease; }
+.newcust-month-sheet .sheet-header { position: sticky; top: 0; z-index: 1; background: inherit; margin-bottom: 8px; }
+.newcust-month-sheet-list { list-style: none; margin: 0; padding: 0; overscroll-behavior: contain; }
+.newcust-month-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: 0; border-bottom: 1px solid var(--ds-divider); background: transparent; color: var(--ink); font: 600 14px 'DM Sans', sans-serif; text-align: start; cursor: pointer; }
+.newcust-month-row-name { flex: 1; min-width: 0; }
+.newcust-month-row-count { flex-shrink: 0; background: var(--ds-divider); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--ds-label); font-variant-numeric: tabular-nums; }
+.newcust-month-row-check { flex-shrink: 0; visibility: hidden; color: var(--qc-mint-strong-text); font-weight: 700; }
+.newcust-month-row--active { background: var(--qc-mint-bg); color: var(--qc-mint-strong-text); font-weight: 600; }
+.newcust-month-row--active .newcust-month-row-count { background: var(--qc-mint-bg); color: var(--qc-mint-strong-text); }
+.newcust-month-row--active .newcust-month-row-check { visibility: visible; }
 
 /* (b) Trust footer: the 74px gap was main's bottom-nav clearance
  * (styles.css ~1511); the app footer already clears the nav itself

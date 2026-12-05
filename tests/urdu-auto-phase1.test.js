@@ -51,6 +51,8 @@ test('phase 1 dictionary: English pins are byte-identical to the pre-change stri
     cust_newcust_last_6_months: 'Last 6 months',
     cust_newcust_month_label: 'Month',
     cust_newcust_choose_month: 'Choose a month…',
+    cust_newcust_select_month: 'Select Month',
+    cust_newcust_router_one: 'router',
     cust_newcust_connection_fees: 'Connection fees',
     cust_newcust_empty: 'No new customers in this view.',
     cust_newcust_note: 'Join counts include customers archived later.',
@@ -122,6 +124,25 @@ test('phase 1 dictionary: interpolated keys keep their params in both languages'
   assert.equal(t('cust_th_balance', 'ur', { month: 'نومبر 2026' }), 'واجب الادا بیلنس · نومبر 2026');
   assert.equal(t('cust_table_empty_query_area', 'en', { query: 'Ali', area: 'Barrian' }), 'No customers matching "Ali" in Barrian.');
   assert.equal(t('cust_table_empty_query_area', 'ur', { query: 'Ali', area: 'Barrian' }), 'کوئی گاہک "Ali" سے Barrian میں مماثل نہیں ملا۔');
+});
+
+test('phase 1 render: new-customers rows show the short month label, not the raw month', () => {
+  // New customers by month polish (2026-12-04): the row date is the human
+  // short form ("Dec 2026", EN) / full month name (UR) — the old "joined
+  // 2026-12" shape is gone from the row builder. The cust_newcust_joined
+  // KEY is unchanged (pinned above); only the call site passes a formatted
+  // month now.
+  const root = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
+  const appSrc = readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("shortMonthLabel } from './owner-ui.js"), 'app.js must import shortMonthLabel from owner-ui.js');
+  const at = appSrc.indexOf('function renderNewCustomersPanel(');
+  assert.ok(at >= 0, 'renderNewCustomersPanel must exist in app.js');
+  const next = appSrc.indexOf('\nfunction ', at + 10);
+  const fn = appSrc.slice(at, next === -1 ? undefined : next);
+  assert.ok(fn.includes('shortMonthLabel(entry.month)'), 'row date must use shortMonthLabel ("Dec 2026") in EN mode');
+  assert.ok(fn.includes('displayMonthName(entry.month)'), 'row date must use displayMonthName (full month name) in UR mode');
+  assert.ok(!fn.includes("t('cust_newcust_joined'"), 'row must no longer render the raw "joined 2026-12" shape');
+  assert.ok(fn.includes('new-customer-date'), 'row date must live in its own right-aligned element');
 });
 
 const customer = {

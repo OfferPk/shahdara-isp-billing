@@ -75,10 +75,25 @@ function baseSplit(overrides = {}) {
 function customerRowOf(html) {
   const at = html.indexOf('>Customer<');
   if (at < 0) return '';
-  const start = html.lastIndexOf('<div', at);
-  const end = html.indexOf('</div>', at);
-  if (start < 0 || end < 0) return '';
-  return html.slice(start, end);
+  // Anchor on the row/item div itself: the single-card Customer row
+  // nests its two lines in inner divs (3 glitches, 2026-12-05), so
+  // the nearest '<div' before the label is Line 1, not the row. The
+  // anchor covers the single row (qc-receipt-amount-row) and the
+  // split item (qc-receipt-item).
+  const start = html.lastIndexOf('<div class="qc-receipt-', at);
+  if (start < 0) return '';
+  // Match the closing </div> by depth (the inner line divs nest).
+  // Rows without nested divs return the same slice as before.
+  let depth = 0;
+  let i = start;
+  while (i < html.length) {
+    const open = html.indexOf('<div', i);
+    const close = html.indexOf('</div>', i);
+    if (close < 0) return '';
+    if (open >= 0 && open < close) { depth++; i = open + 4; }
+    else { depth--; if (depth === 0) return html.slice(start, close); i = close + 6; }
+  }
+  return '';
 }
 
 test('name edit: pencil on the single card — before the crown, Change-pill treatment, Pencil icon', () => {

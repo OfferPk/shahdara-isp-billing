@@ -189,12 +189,17 @@ test('the other card rows are unchanged and in order around the new row', () => 
   }
   // QC success card number (2026-12-02, user) as redesigned
   // (2026-12-03, D-23 + D-33): the crown is a crown-SVG badge at the
-  // end of the name, and the single card's Customer row is one row —
-  // label left, badge + name + crown badge grouped right.
+  // end of the name. QC success modal 3 glitches (2026-12-05): the
+  // single card's Customer row is TWO lines — Line 1: label left,
+  // number badge + pencil + crown grouped right; Line 2: the full
+  // name on one clean line.
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'Customer row carries the plain-digit number badge');
   // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
   // between the name and the crown badge — the crown is still last.
-  assert.ok(html.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'Customer row reads name + pencil + crown badge on the value line');
+  // (3 glitches: the pencil sits in Line 1, between the number badge
+  // and the crown; the name moved to Line 2.)
+  assert.ok(html.includes('<span class="qc-num-badge">37</span><button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'Line 1 reads number badge + pencil + crown badge, pencil before crown');
+  assert.ok(html.includes('<div class="qc-cust-fullname">Test Customer</div>'), 'Line 2 carries the full name on its own line');
   assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(html.indexOf('>Customer<') < html.indexOf('qc-num-badge'), 'label must precede the badge in the DOM (label left, badge right)');
   assert.ok(html.includes('08/11/2026'), 'Date & Method row keeps the date (date now prints DD/MM/YYYY)');

@@ -2936,20 +2936,26 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
              The aria-label reuses the existing prof_edit_name_title
              key (no new i18n key). -->
         ${editingCustomerName ? `
-        <div class="qc-receipt-amount-row qc-receipt-detail-row">
-          <span class="qc-receipt-label">Customer</span>
-          <span class="qc-meta-val">
+        <div class="qc-receipt-amount-row qc-receipt-detail-row qc-cust-two-line">
+          <div class="qc-cust-top">
+            <span class="qc-receipt-label">Customer</span>
+            <span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span>
+          </div>
+          <div class="qc-cust-fullname">
             <input class="qc-input" data-qc-customer-name-input type="text" maxlength="100" value="${escapeHtml(customerNameEditValue)}" aria-label="Customer name" />
             ${customerNameEditError ? `<span class="qc-phone-error" data-qc-customer-name-error role="alert">${escapeHtml(customerNameEditError)}</span>` : ''}
             <span class="qc-phone-actions">
               <button type="button" class="secondary-button" data-qc-customer-name-save>Save</button>
               <button type="button" class="text-button" data-qc-customer-name-cancel>Cancel</button>
             </span>
-          </span>
+          </div>
         </div>` : `
-        <div class="qc-receipt-amount-row qc-receipt-detail-row">
-          <span class="qc-receipt-label">Customer</span>
-          <strong class="qc-meta-val"><span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}${escapeHtml(receipt.customerName)} ${receipt.customerId ? `<button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name aria-label="${escapeHtml(t('prof_edit_name_title'))}">${dsIcon('Pencil', 12)}</button>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span></strong>
+        <div class="qc-receipt-amount-row qc-receipt-detail-row qc-cust-two-line">
+          <div class="qc-cust-top">
+            <span class="qc-receipt-label">Customer</span>
+            <span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}${receipt.customerId ? `<button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name aria-label="${escapeHtml(t('prof_edit_name_title'))}">${dsIcon('Pencil', 12)}</button>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span>
+          </div>
+          <div class="qc-cust-fullname">${escapeHtml(receipt.customerName)}</div>
         </div>`}
         ${dateMethodRow}
         ${phoneRow}

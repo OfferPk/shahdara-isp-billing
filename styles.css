@@ -2012,6 +2012,7 @@ shortcut only; the Wada tile button keeps its existing look. */
    The spec's 16px radius is off the token scale, so the list and the
    delete row use var(--radius-md) (14px). */
 .profile-info-grouped-list{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden}
+.profile-info-grouped-list--top{margin-bottom:12px}
 .profile-info-row{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;padding:12px 14px;background:transparent;border:0;text-align:start;cursor:pointer}
 .profile-info-row + .profile-info-row{border-top:1px solid var(--line)}
 .profile-info-row:active{background:var(--ds-tabs-bg)}

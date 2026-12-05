@@ -1,10 +1,12 @@
-// Profile Info-tab redesign (user decision 2026-11-22) — the
-// Connection, Network, Hardware and History sections render as native
-// rows in ONE grouped inset list instead of four <details> boxes; a
-// row tap opens a bottom sheet with that section's fields; the Danger
-// zone box is gone, replaced by a slim standalone Delete Customer row
-// opening a confirmation bottom sheet; the top tabs lose their
-// number prefixes. NOT pinning, 0 parity literals.
+// Profile Info-tab redesign (user decision 2026-11-22) — the Network,
+// Hardware and History sections render as native rows in ONE grouped
+// inset list instead of three <details> boxes; Connection renders in
+// its own card above Customer Information (user decision 2026-12-04 —
+// moved up directly after the yellow Next due stat card). A row tap
+// opens a bottom sheet with that section's fields; the Danger zone box
+// is gone, replaced by a slim standalone Delete Customer row opening a
+// confirmation bottom sheet; the top tabs lose their number prefixes.
+// NOT pinning, 0 parity literals.
 //
 // Harness: source-level, like the neighbour pin tests — read app.js,
 // index.html, styles.css, nav.js, nav.css and profile-sections.js as
@@ -51,12 +53,15 @@ function deleteHandlerSlice() {
   return app.slice(start, end);
 }
 
-test('C1: the four sections render as rows in ONE grouped inset list, not four <details> boxes', () => {
+test('C1: Connection renders in its own card above Customer; Network, Hardware and History render as rows in ONE grouped inset list, not four <details> boxes', () => {
   const view = viewSlice();
-  // One container holds all four rows.
+  // Two containers hold the four rows: the standalone Connection card
+  // above Customer Information (user decision 2026-12-04 — moved up
+  // directly after the yellow Next due stat card) and the lower list
+  // with the other three rows.
   assert.ok(
     view.includes('profile-info-grouped-list'),
-    'the view must render a single grouped-list container for the four sections',
+    'the view must render grouped-list containers for the four sections',
   );
   for (const key of SECTION_KEYS) {
     assert.ok(
@@ -69,10 +74,31 @@ test('C1: the four sections render as rows in ONE grouped inset list, not four <
     );
   }
   assert.equal(
-    (view.match(/profile-info-grouped-list/g) || []).length >= 1 && (view.match(/<div class="profile-info-grouped-list"/g) || []).length,
-    1,
-    'exactly one grouped-list container',
+    (view.match(/<div class="profile-info-grouped-list/g) || []).length,
+    2,
+    'exactly two grouped-list containers (standalone Connection card + lower list)',
   );
+});
+
+test('C1b: the Connection card renders between the yellow Next due strip and Customer Information, and the lower list holds exactly Network, Hardware and History', () => {
+  // Source-level order pin (same assembly-line slice as the phase-A
+  // order test): strip < connection card < customer; no duplication.
+  const start = app.indexOf("$('#customerProfileView').innerHTML = ");
+  assert.notEqual(start, -1, 'view assembly must exist');
+  const assembly = app.slice(start, app.indexOf('\n', start));
+  const stripAt = assembly.indexOf('${profileHeaderStripSectionHtml}');
+  const connAt = assembly.indexOf('${profileInfoConnectionRowHtml}');
+  const customerAt = assembly.indexOf('${profileSectionCustomerHtml}');
+  assert.ok(stripAt !== -1 && connAt !== -1 && customerAt !== -1, 'strip, connection card and customer must all be in the assembly');
+  assert.ok(stripAt < connAt, 'the connection card must follow the header strip');
+  assert.ok(connAt < customerAt, 'the connection card must precede Customer Information');
+  const listAt = app.indexOf('const profileInfoGroupedListHtml = ');
+  assert.notEqual(listAt, -1, 'profileInfoGroupedListHtml must exist');
+  const list = app.slice(listAt, listAt + 4000);
+  for (const key of ['network', 'hardware', 'history']) {
+    assert.ok(list.includes(`data-profile-info-row="${key}"`), `${key} must stay in the lower grouped list`);
+  }
+  assert.ok(!list.includes('data-profile-info-row="connection"'), 'connection must not be duplicated in the lower list');
 });
 
 test('C2: each row is a 56px native touch target with squircle + title + subtitle + one right chevron, no Edit, no down-chevron', () => {

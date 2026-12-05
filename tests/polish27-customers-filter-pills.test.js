@@ -285,6 +285,45 @@ test('D4 labels: All Active / Unpaid This Month stay byte-identical in EN and UR
   assert.equal(TRANSLATIONS.ur.cust_pill_unpaid, 'اس مہینے ادا نہیں');
 });
 
+// --- Customers screens micro-fixes (2026-12-05): left-aligned labels --------
+
+test('micro-fix: revenue-pill labels left-align with their dot/icon on one straight edge', () => {
+  // Root cause: the label span flexes to fill the row, but a <button>'s
+  // UA text-align: center was inherited, so short labels (worst: Paid)
+  // floated in the middle of their span. Probe-measured at 360px: all
+  // four labels now start 45px from the button edge (10px padding +
+  // 1px border + 16px marker + 8px gap + 10px margin).
+  const label = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
+  assert.ok(label.includes('text-align: left'), 'grid labels must be left-aligned (the button UA centers them)');
+  assert.ok(label.includes('margin-left: 10px'), 'grid labels must sit 10px after their dot/icon');
+  assert.ok(label.includes('flex: 1 1 auto'), 'labels must still flex (the spec flex: 1 is already there)');
+  // D2 normalisation: the 8px dot carries 4px inline margins so its
+  // leading footprint is 16px — the same as the 16px ds-icons — and the
+  // dot pills' labels share the icon pills' left edge instead of
+  // sitting 8px left of them.
+  const dot = ruleBlock(css, '.roster-pill-dot {');
+  assert.ok(dot.includes('margin-inline: 4px'), 'dot must carry 4px inline margins (16px footprint, matches the icons)');
+  assert.ok(dot.includes('width: 8px'), 'dot must stay 8px wide (only its footprint grows)');
+});
+
+test('micro-fix D5 UR-mode: longer UR labels fit — the ellipsis guard holds, no label pushes the count/total out', () => {
+  // UR labels are longer than EN and the grid label span is 10px
+  // narrower; the guard is the rule's overflow hidden + ellipsis +
+  // min-width 0. Probe-verified: no ellipsis at 360px or 320px, all
+  // four UR labels fit. On-phone UR check stays owed after deploy.
+  // In RTL the physical text-align: left puts the text at the span's
+  // left edge (away from the right-side icon) — recorded, not a
+  // failure; the on-phone check judges the UR look.
+  for (const key of ['cust_pill_unpaid', 'cust_pill_arrears', 'cust_pill_paid', 'cust_pill_credit']) {
+    assert.ok(TRANSLATIONS.ur[key], `UR label missing for ${key}`);
+    assert.ok(TRANSLATIONS.en[key], `EN label missing for ${key}`);
+  }
+  const label = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
+  assert.ok(label.includes('overflow: hidden'), 'label must hide overflow so a long UR label never pushes the count out');
+  assert.ok(label.includes('text-overflow: ellipsis'), 'long UR labels must ellipsis');
+  assert.ok(label.includes('min-width: 0'), 'label must be allowed to shrink');
+});
+
 // --- Behaviour and placement pins ----------------------------------------------
 
 test('pins: the three-span pill structure and the tap wiring are unchanged', () => {

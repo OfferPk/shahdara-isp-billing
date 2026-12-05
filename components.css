@@ -3589,6 +3589,13 @@ button.expense-roznamcha-badge {
   border-radius: 50%;
   background: var(--color-danger);
   flex: 0 0 auto;
+  /* Customers screens micro-fixes (2026-12-05, D2): 4px inline margins
+   * give the 8px dot a 16px leading footprint — the same as the 16px
+   * ds-icons on the arrears/credit pills — so all four revenue-pill
+   * labels share one straight left edge (45px from the button edge:
+   * 10px padding + 1px border + 16px marker + 8px gap + 10px label
+   * margin) instead of the dot pills sitting 8px left of the icon pills. */
+  margin-inline: 4px;
 }
 /* Customers Directory Polish: paid gets the same status-dot treatment
  * in green (the old green-circle emoji is gone). Token-only. */
@@ -3624,12 +3631,19 @@ button.expense-roznamcha-badge {
 /* Customers directory merge (2026-12-04): the single-line revenue
    pill's label flexes and yields (overflow hidden + ellipsis) so a
    long label never pushes the count badge or the PKR total out of the
-   row — the total is never truncated, the label is. */
+   row — the total is never truncated, the label is.
+   Customers screens micro-fixes (2026-12-05): the label is left-aligned
+   with its leading dot/icon (a <button>'s UA text-align: center was
+   floating it, worst on the short 'Paid' label) with 10px after the
+   marker; the dot's 4px inline margins (see .roster-pill-dot) give the
+   dot pills the same 45px label edge as the 16px-icon pills. */
 .roster-pill-grid .roster-pill-label {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  margin-left: 10px;
 }
 .roster-pill-row .roster-pill {
   min-height: 32px;

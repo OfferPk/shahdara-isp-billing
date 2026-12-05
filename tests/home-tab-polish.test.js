@@ -268,10 +268,15 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // colour), tokens 117 -> 121, dashboard 85 -> 84 — while S itself adds
 // zero hex (verified: no hex literal in S's CSS diff). The intent is
 // unchanged: the polish must be token-only.
-test('B1: hex ratchets unchanged (styles 610 / nav 163 / dark 19 / comp 0 / tokens 121 / dashboard 84)', () => {
+// Total Installation animated card (2026-12-05): tokens 121 -> 123 —
+// the three new strip tokens add only TWO new distinct hexes
+// (blue, purple); the amber stop reuses the existing
+// --qc-amber-strong-border light value, and its dark value reuses the
+// existing pending dark amber — so the pin moves by two, not three.
+test('B1: hex ratchets unchanged (styles 610 / nav 163 / dark 19 / comp 0 / tokens 123 / dashboard 84)', () => {
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 121, dashboard: 84 },
+    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 123, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 

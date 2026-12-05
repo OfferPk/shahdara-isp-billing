@@ -266,7 +266,12 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
   // --roster-teal-800 #115e59).
-  assert.equal(hexCount('tokens.css'), 121);
+  // Total Installation animated card (2026-12-05): tokens 121 → 123 —
+  // the three new strip tokens add only two new distinct hexes
+  // (blue, purple); the amber stop reuses the existing
+  // --qc-amber-strong-border light value, and its dark value reuses
+  // the existing pending dark amber.
+  assert.equal(hexCount('tokens.css'), 123);
 });
 
 // ================= G3 — The labels in both languages =================

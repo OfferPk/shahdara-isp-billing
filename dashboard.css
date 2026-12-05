@@ -5019,6 +5019,164 @@
   overflow: visible;
   text-overflow: clip;
 }
+
+/* Total Installation animated card (2026-12-05): vibrant fintech
+   treatment — animated gradient strip, per-tile gradients + icons,
+   staggered pop-in, tap feedback, progress bar. Token-only: no hex
+   (the home-summary-style block assert scans from the 'Home summary
+   cards' comment to EOF). */
+/* 1. Strip: scoped override of the shared .home-today-card::before —
+   the shared rule + summary-line-flow + 7s duration stay exactly as
+   pinned; only this section's strip flows Emerald → Blue → Purple →
+   Amber over 6s. The scoped selector MUST also sit in the
+   reduced-motion block below (R1: a (1,1,1) override beats the
+   (0,1,1) gate otherwise). */
+#totalInstallationSection .home-today-card::before {
+  background: linear-gradient(90deg, var(--color-emerald), var(--ds-strip-blue), var(--ds-strip-purple), var(--ds-strip-amber), var(--color-emerald));
+  background-size: 200% 100%;
+  animation: total-install-strip-flow 6s linear infinite;
+}
+@keyframes total-install-strip-flow {
+  from { background-position: 0% 0; }
+  to { background-position: 200% 0; }
+}
+/* 2. Tiles: per-tile gradients + value colours. The .ds-stat chrome
+   stays (radius + shadow); only the surface + border + value colour
+   change. The collected tile's gradient end reuses --qc-mint-border
+   (not the spec's light-mint end, which has no dark value — a light
+   band in dark mode); the written tile's border reuses --qc-indigo-bg as the
+   border (a 1px border in the gradient-end colour). */
+#totalInstallationSection .total-install-collected {
+  background: linear-gradient(135deg, var(--qc-mint-bg), var(--qc-mint-border));
+  border-color: var(--qc-mint-border);
+  overflow: hidden;
+  position: relative;
+}
+#totalInstallationSection .total-install-collected .home-kpi-val {
+  color: var(--qc-emerald-text);
+}
+#totalInstallationSection .total-install-written {
+  background: linear-gradient(135deg, var(--qc-blue-bg), var(--qc-indigo-bg));
+  border-color: var(--qc-indigo-bg);
+}
+#totalInstallationSection .total-install-written .home-kpi-val {
+  color: var(--qc-indigo-text);
+}
+#totalInstallationSection .total-install-not-written {
+  background: linear-gradient(135deg, var(--qc-amber-soft-bg), var(--color-warning-bg));
+  border-color: var(--ds-warning-border);
+}
+#totalInstallationSection .total-install-not-written .home-kpi-val {
+  color: var(--ds-warning);
+}
+/* 3. Tile icons: bare 20px SVGs from the data-ds-icon hook (no 40px
+   .ds-stat__icon chip — it would dominate the 14px-value tiles),
+   coloured with the tile's number colour. */
+#totalInstallationSection .total-install-tile-icon {
+  display: inline-flex;
+  align-self: flex-start;
+  line-height: 0;
+}
+#totalInstallationSection .total-install-collected .total-install-tile-icon {
+  color: var(--qc-emerald-text);
+}
+#totalInstallationSection .total-install-written .total-install-tile-icon {
+  color: var(--qc-indigo-text);
+}
+/* 4. Pulse dot on the not-written tile: value + dot in one row so the
+   value's nowrap/ellipsis rule stays intact. The dot reuses the
+   existing ds-pulse (1.4s, opacity-only) — scoped under
+   no-preference because ds-pulse has no reduced-motion gate of its
+   own. */
+#totalInstallationSection .total-install-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#totalInstallationSection .total-install-value-row .home-kpi-val {
+  min-width: 0;
+}
+#totalInstallationSection .total-install-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ds-warning);
+}
+/* 5. Progress bar: the .route-progress-* classes give the 8px track +
+   radius + width transition; only the fill gradient is overridden
+   (indigo → emerald) with a 700ms duration to match the count-up.
+   The caption is the computed `written / total · percent` — numbers
+   + punctuation only, no new i18n key. */
+#totalInstallationSection .total-install-progress {
+  margin-top: 2px;
+}
+#totalInstallationSection .total-install-progress-fill {
+  background: linear-gradient(90deg, var(--qc-indigo-text), var(--color-emerald));
+  transition: width .7s ease;
+}
+#totalInstallationSection .total-install-progress-text {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+/* 6. Tactile tap feel (cosmetic — the tiles are display-only). The
+   transition lives on the tile so press AND release are smooth. */
+#totalInstallationSection .hisaab-metric {
+  transition: transform .12s ease;
+}
+#totalInstallationSection .hisaab-metric:active {
+  transform: scale(.96);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #totalInstallationSection .total-install-dot {
+    animation: ds-pulse 1.4s ease-in-out infinite;
+  }
+  /* Glass sheen on the collected tile: a diagonal translucent sweep
+     in the first ~20% of a 5s cycle, then hold; transform-only, so no
+     layout cost. The tile's overflow: hidden + position: relative
+     above keep the sweep inside the rounded corners. */
+  #totalInstallationSection .total-install-collected::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 45%;
+    background: linear-gradient(115deg, transparent, rgba(255, 255, 255, .35), transparent);
+    transform: translateX(0);
+    pointer-events: none;
+    animation: total-install-sheen 5s linear infinite;
+  }
+  /* 7. Staggered pop-in: applies ONLY under the IO-added in-view class
+     (the card sits ~2,500px down Home — a load-time animation would
+     finish before the user scrolls there). Delays exactly 0/90/180ms
+     via nth-child. `backwards` fill (not `both`): after the pop-in
+     ends the transform must release, or the :active tap scale above
+     could never apply. */
+  #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(1) {
+    animation: total-install-pop-in .45s ease-out 0ms backwards;
+  }
+  #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(2) {
+    animation: total-install-pop-in .45s ease-out 90ms backwards;
+  }
+  #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(3) {
+    animation: total-install-pop-in .45s ease-out 180ms backwards;
+  }
+}
+@keyframes total-install-sheen {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(420%); }
+  100% { transform: translateX(420%); }
+}
+@keyframes total-install-pop-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .hisaab-provider-line {
   overflow-wrap: anywhere;
 }
@@ -6036,7 +6194,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .summary-card::before,
-  .home-today-card::before {
+  .home-today-card::before,
+  /* Total Installation animated strip (2026-12-05): the scoped
+     override is (1,1,1) and beats this gate's (0,1,1) selectors, so
+     it must be listed here too or the 6s strip keeps animating
+     under reduced motion. */
+  #totalInstallationSection .home-today-card::before {
     animation: none;
   }
 }

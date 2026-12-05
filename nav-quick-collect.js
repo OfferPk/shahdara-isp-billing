@@ -1809,6 +1809,54 @@ function measureCanvasText(ctx, text) {
   return str.length * size * 0.55;
 }
 
+// Greedy word-wrap on spaces, measured with the font in force —
+// never splits mid-word, never truncates: the wrapped text is the
+// customer's package confirmation and must be complete. A single word
+// wider than maxWidth goes on its own line (no hyphenation, no cut).
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = String(text ?? '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const trial = line ? `${line} ${word}` : word;
+    if (measureCanvasText(ctx, trial) <= maxWidth || !line) {
+      line = trial;
+    } else {
+      lines.push(line);
+      line = word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * The Share Image filename + share-sheet title for a receipt, from
+ * its sequential display number (formatReceiptDisplayNumber — the
+ * same number the modal, the image and the WhatsApp draft already
+ * show). The filename strips the leading '#' (a '#' in a download
+ * name is confusing); the title keeps it ('Receipt #NNNN'). No
+ * sequence → the formatter returns the stored RCPT-… string, so the
+ * name degrades to the stored form, never blank; neither → 'slip' /
+ * the generic title. Extracted (2026-12-05) so the share name is
+ * unit-testable: the Share Image handler is a closure inside
+ * setupQuickCollectModal over module-level activeReceipt, and no
+ * existing test drives a full save to reach it — the handler's
+ * payload shape is pinned by a source assertion instead (the
+ * plan443 pattern).
+ *
+ * @param {Object} receipt
+ * @returns {{ filename: string, title: string }}
+ */
+export function qcImageShareName(receipt) {
+  const displayNumber = formatReceiptDisplayNumber(receipt) || receipt?.receiptNumber || '';
+  const namePart = displayNumber.replace(/^#/, '') || 'slip';
+  return {
+    filename: `Shahdara-Receipt-${namePart}.png`,
+    title: displayNumber ? `Receipt ${displayNumber}` : 'Payment Receipt',
+  };
+}
+
 export async function generateReceiptImageBlob(receipt) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -1826,6 +1874,13 @@ export async function generateReceiptImageBlob(receipt) {
   //   paid-by 454 · footer divider 478 · footer 508 · helpline 530.
   //   With a next-due date threaded: due row 454 · paid-by 478 ·
   //   divider 502 · footer 532 · helpline 554 (canvas 500x580).
+  //   Package box (2026-12-05): when the amount is an exact package
+  //   price, the Urdu package confirmation (the same
+  //   packageSuccessMessage the success screen shows) renders in a
+  //   lavender RTL box at 478+dueShift, and the divider / footer /
+  //   helpline shift down by its height (packageShift); the canvas
+  //   grows by the same amount (556+dueShift+packageShift). No
+  //   package match → packageShift 0, layout byte-identical to today.
   // Next due date (threaded at the Share Image call site as
   // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
   // grows one 24px row and the lower block shifts down by the same
@@ -1835,8 +1890,39 @@ export async function generateReceiptImageBlob(receipt) {
   const nextDueRaw = receipt.nextDueDate ? formatQcReceiptDate(receipt.nextDueDate) : '';
   const nextDueText = /^\d{2}\/\d{2}\/\d{4}$/.test(nextDueRaw) ? nextDueRaw : null;
   const dueShift = nextDueText ? 24 : 0;
+
+  // Package message box (WhatsApp receipt, 2026-12-05): the Urdu
+  // package confirmation the success screen shows — the SAME
+  // packageSuccessMessage function the modal calls (the modal and the
+  // image can never disagree: same function, same amount, same null
+  // rule). Exact package match only; anything else → no box and the
+  // layout below is byte-identical to today (packageShift = 0).
+  // The face is self-hosted (urdu-font.css) and the modal already
+  // called ensureUrduFont on open — this call is defensive (the image
+  // is also rendered from Transactions > Recent receipts, where the
+  // modal never opened). The fonts.load await is REQUIRED: the canvas
+  // is raster, so a box drawn before Nastaliq loads is permanently
+  // Naskh. Guarded: the unit-test fake document has no fonts object —
+  // an unguarded call crashes every existing image test. A failed load
+  // falls through to the Naskh fallback stack — the text never blanks.
+  const packageMessage = packageSuccessMessage(receipt.amount);
+  let packageLines = [];
+  let packageShift = 0;
+  if (packageMessage) {
+    ensureUrduFont();
+    try {
+      if (document.fonts && typeof document.fonts.load === 'function') {
+        await document.fonts.load('14px "Noto Nastaliq Urdu"', packageMessage);
+      }
+    } catch { /* fall through to the fallback stack below */ }
+    ctx.font = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+    packageLines = wrapCanvasText(ctx, packageMessage, 416);
+    // 29px line box (14px × 2.1, the modal's line-height), 10px top +
+    // bottom padding.
+    packageShift = 20 + packageLines.length * 29;
+  }
   canvas.width = 500;
-  canvas.height = 556 + dueShift;
+  canvas.height = 556 + dueShift + packageShift;
 
   // Plan 565: the image receipt reads the same canonical remaining
   // figure as the WhatsApp draft (firstFiniteRemainingPayable — Plan
@@ -2140,6 +2226,40 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 440), 30, 454 + dueShift);
   }
 
+  // Package message box — the Urdu package confirmation in a
+  // lavender RTL callout (the receipt's purple theme: fill #faf5ff is
+  // the VER strip's lavender, border #ddd6fe the package badge's
+  // border, accent #6d28d9 the package badge's purple). The text is
+  // the receipt's deep purple #4c1d95 — high contrast on #faf5ff,
+  // and the same dark value the receipt number / grid values use.
+  // Box top is fixed at 478+dueShift (immediately below paid-by's
+  // line, above the footer divider — the same top whether or not
+  // paid-by drew, because the divider was already there). Right
+  // edge: the accent bar is the RTL "border-right" — flush with the
+  // box's right edge, inset by the corner radius so it never pokes
+  // out of the rounded corners. Text is right-aligned by measure
+  // (the file's convention — never ctx.textAlign), right edge at
+  // x=458 (12px inset from the box edge, 9px clear of the accent
+  // bar). Baselines: first line at boxTop + 32, then +29 per line —
+  // the Nastaliq ink sits ~5px clear of the box edges top and bottom.
+  if (packageMessage) {
+    const boxTop = 478 + dueShift;
+    ctx.fillStyle = '#faf5ff';
+    ctx.strokeStyle = '#ddd6fe';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(30, boxTop, 440, packageShift, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6d28d9';
+    ctx.fillRect(467, boxTop + 8, 3, packageShift - 16);
+    ctx.fillStyle = '#4c1d95';
+    ctx.font = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+    packageLines.forEach((line, i) => {
+      ctx.fillText(line, 458 - measureCanvasText(ctx, line), boxTop + 32 + i * 29);
+    });
+  }
+
   // Footer divider — 1px dashed #e9d5ff lavender (Royal Purple
   // redesign 2026-12-05; was #cbd5e1): the solid #e2e8f0 hairline
   // washed out under WhatsApp compression. Same pattern as the VER
@@ -2149,8 +2269,8 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(30, 478 + dueShift);
-  ctx.lineTo(470, 478 + dueShift);
+  ctx.moveTo(30, 478 + dueShift + packageShift);
+  ctx.lineTo(470, 478 + dueShift + packageShift);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -2164,8 +2284,8 @@ export async function generateReceiptImageBlob(receipt) {
   const helpline = receipt.helpline || receiptSupportNumberSpaced();
   ctx.fillStyle = '#5b5270';
   ctx.font = '12px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift);
-  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift);
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift + packageShift);
+  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift + packageShift);
 
   return new Promise((resolve) => {
     try {
@@ -9478,17 +9598,25 @@ export function setupQuickCollectModal({
         if (typeof onToast === 'function') onToast(t('qc_toast_receipt_image_unsupported'), { type: 'warning' });
         return;
       }
-      const filename = `receipt-${activeReceipt.receiptNumber || 'slip'}.png`;
+      // Share filename + title from the sequential display number
+      // (qcImageShareName — the same number the modal, the image and
+      // the WhatsApp draft already show). The old filename/title read
+      // the raw stored RCPT-… number, so the share sheet showed the
+      // legacy "Payment Receipt RCPT-…" title. The PNG fallback below
+      // reuses this variable, so the download name is fixed free.
+      const { filename, title } = qcImageShareName(activeReceipt);
       const file = (typeof File === 'function') ? new File([blob], filename, { type: 'image/png' }) : null;
 
       let shared = false;
       if (file && typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
-          await navigator.share({
-            title: `Payment Receipt ${activeReceipt.receiptNumber}`,
-            text: `Receipt for ${activeReceipt.customerName} - PKR ${Number(activeReceipt.amount).toLocaleString('en-PK')}`,
-            files: [file]
-          });
+          // The payload is { files, title } ONLY — the old `text`
+          // field rode along with the files and made Android treat
+          // the share as a mixed text+file share, which hides
+          // image-only targets (WhatsApp) from the sheet. There was
+          // never a `url` field here (the spec's wording was
+          // inaccurate); `text` was the real extra payload.
+          await navigator.share({ title, files: [file] });
           shared = true;
         } catch (shareErr) {
           if (shareErr.name === 'AbortError') return;

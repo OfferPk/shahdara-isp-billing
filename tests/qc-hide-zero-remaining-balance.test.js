@@ -96,9 +96,12 @@ test('hide-zero-remaining: a partial payment still shows the row with its figure
   assert.ok(!html.includes('Remaining Balance'), 'no Remaining Balance row may remain');
   assert.ok(html.includes('Still owed'), 'partial must keep the row as Still owed');
   assert.ok(html.includes('PKR 1,000'), 'partial must keep the figure');
-  // The row keeps its place: after the Area row, before the terms.
+  // The row keeps its place: after the Area row, before the TID
+  // block. (Receipt-instructions move, 2026-12-05: the terms block
+  // left the card for the receipt image, so the pin re-points at the
+  // TID block — the row after the financial rows now.)
   assert.ok(html.indexOf('Area / Location') < html.indexOf('Still owed'), 'row still sits after Area');
-  assert.ok(html.indexOf('Still owed') < html.indexOf('receipt-urdu-notice'), 'row still sits before the terms');
+  assert.ok(html.indexOf('Still owed') < html.indexOf('qc-tid-block'), 'row still sits before the TID block');
 });
 
 test('hide-zero-remaining: a negative remainder (overpayment/credit) hides the row', () => {

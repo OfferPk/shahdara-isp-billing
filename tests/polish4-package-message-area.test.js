@@ -116,13 +116,18 @@ test('success screen receipt card renders the Area select', async () => {
   assert.equal(variant.includes('value="bani"'), false, 'a spelling variant must fold into the canonical spelling');
 });
 
-test('Quick Collect wires the package message and the area save', () => {
+test('Quick Collect wires the package message (canvas generator) and the area save', () => {
+  // Receipt-instructions move (2026-12-05): the modal no longer
+  // shows the package message — the canvas generator reads it now
+  // (generateReceiptImageBlob calls packageSuccessMessage on the
+  // receipt amount, plan576 G9 pins the box). applyPackageSuccess-
+  // Message and its call sites are gone; the area-save wiring below
+  // is untouched.
   const source = read('nav-quick-collect.js');
   assert.equal(source.includes("from './package-success-message.js'"), true);
-  assert.equal(source.includes('packageSuccessMessageOrDefault(amount)'), true);
-  assert.equal(source.includes('applyPackageSuccessMessage(totalCollected)'), true);
-  assert.equal(source.includes('applyPackageSuccessMessage(receipt.amount)'), true);
-  assert.equal(source.includes("document.getElementById('quickCollectSuccessMessage')"), true);
+  assert.equal(source.includes('packageSuccessMessage(receipt.amount)'), true);
+  assert.equal(source.includes('applyPackageSuccessMessage'), false);
+  assert.equal(source.includes("document.getElementById('quickCollectSuccessMessage')"), false);
   assert.equal(source.includes('quickCollectAreaSelectHtml(receipt.area)'), true);
   assert.equal(source.includes('[data-qc-area-select]'), true);
   assert.equal(source.includes('updateCustomerProfile(getState(), activeCustomerId, { mohalla: stored })'), true);
@@ -131,10 +136,14 @@ test('Quick Collect wires the package message and the area save', () => {
   assert.equal(split.includes("area: customer.mohalla || customer.area || 'Unassigned'"), true);
 });
 
-test('success message element keeps the default English line in index.html', () => {
+test('success message element is GONE from index.html (moved to the receipt image)', () => {
+  // Receipt-instructions move (2026-12-05): the <p> and its default
+  // English line left the modal with the message — the image carries
+  // the Urdu message now, and the English default line has no modal
+  // surface any more.
   const html = read('index.html');
-  assert.equal(html.includes('id="quickCollectSuccessMessage"'), true);
-  assert.equal(html.includes('The transaction is saved locally and ledger balances are updated.'), true);
+  assert.equal(html.includes('id="quickCollectSuccessMessage"'), false);
+  assert.equal(html.includes('The transaction is saved locally and ledger balances are updated.'), false);
 });
 
 test('styles.css styles the area select', () => {

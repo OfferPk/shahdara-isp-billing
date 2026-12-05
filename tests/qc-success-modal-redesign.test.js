@@ -98,11 +98,13 @@ function tidBlockOf(html) {
   return html.slice(start, end);
 }
 
-test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area, Next due, leftovers, TID block, terms', () => {
+test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area, Next due, leftovers, TID block (terms gone)', () => {
   // D-hero (b): the hero REPLACES the Amount Collected + Receipt No.
   // rows (no duplication); the six detail rows follow in the prep's
   // order, then the grid leftovers in their old order, then exactly
-  // one TID block, then the terms note last.
+  // one TID block. Receipt-instructions move (2026-12-05): the terms
+  // note is NO LONGER last in the card — it left the modal entirely
+  // (it renders only on the canvas receipt image now, plan576 G10).
   const html = cardHtml();
   const order = [
     'qc-hero',
@@ -114,7 +116,6 @@ test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area
     'Next due date',
     SALES_TAX_RECEIPT_LABEL,
     'qc-tid-block',
-    'receipt-urdu-notice',
   ];
   let last = -1;
   for (const marker of order) {
@@ -122,6 +123,7 @@ test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area
     assert.ok(at > last, `card must carry ${marker} after the previous block`);
     last = at;
   }
+  assert.ok(!html.includes('receipt-urdu-notice'), 'card must not carry the terms note any more (moved to the receipt image)');
   assert.ok(html.indexOf('qc-hero') < html.indexOf('qc-summary-container'), 'hero must sit before the container');
   assert.ok(!html.includes('qc-receipt-grid'), 'the two-column grid must be gone');
 });
@@ -289,31 +291,6 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   assert.ok(unassigned.includes('<option value="" selected>Unassigned</option>'), 'an Unassigned receipt must select the empty-value placeholder option (the tint hook)');
 });
 
-test('redesign: Urdu ::after bar + line-height 2.1 on the merged message', () => {
-  // Item 6: the curved right-border hook is replaced by a 4px
-  // ::after bar + overflow hidden; line-height 2.1 keeps the
-  // Nastaliq readable.
-  const msg = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage {');
-  assert.ok(msg.includes('line-height: 2.1'), 'Urdu message line-height must be 2.1');
-  assert.ok(msg.includes('overflow: hidden'), 'Urdu message must clip the ::after bar (overflow hidden)');
-  assert.ok(msg.includes('position: relative'), 'Urdu message must position the ::after bar');
-  // QC success modal 6 fixes (2026-12-05, bug 1): the RTL text starts
-  // flush at the message's right edge, directly under the 4px ::after
-  // bar — 16px inline-start padding clears it (logical property, so
-  // it stays correct if the message ever renders LTR).
-  assert.ok(msg.includes('padding-inline-start: 16px'), 'Urdu message must clear the ::after bar with 16px inline-start padding');
-  const after = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after {');
-  assert.ok(after.includes('width: 4px'), '::after bar must be 4px wide');
-  assert.ok(after.includes('top: 0'), '::after bar must span the full height (top 0)');
-  assert.ok(after.includes('bottom: 0'), '::after bar must span the full height (bottom 0)');
-  assert.ok(!stylesSrc.includes('.receipt-urdu-notice.qc-urdu-nastaliq { border-right'), 'no border-right hook may remain on the Urdu box');
-  assert.ok(pageSrc.includes('id="quickCollectSuccessMessage"'), 'message paragraph must exist in the banner');
-  const bannerAt = pageSrc.indexOf('class="qc-success-banner"');
-  const msgAt = pageSrc.indexOf('id="quickCollectSuccessMessage"');
-  assert.ok(msgAt > bannerAt, 'message paragraph must sit inside the merged banner');
-  assert.ok(!pageSrc.includes('class="qc-success-callout"'), 'standalone callout must be gone (merged into the banner)');
-});
-
 test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title chip 28x28', () => {
   const actionsAt = pageSrc.indexOf('class="qc-header-actions"');
   assert.ok(actionsAt >= 0, 'header actions group must exist');
@@ -428,11 +405,12 @@ test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; 
   assert.ok(copyBtn.includes('width: 28px') && copyBtn.includes('height: 28px'), 'copy buttons must be 28x28');
   assert.ok(copyBtn.includes('min-height: 28px'), 'copy buttons must beat the 44px floor via the modal-scoped rule');
   assert.ok(quickCollectSrc.includes("onToast('Copied ✓'"), 'copy feedback must be a toast reading Copied ✓');
-  assert.ok(quickCollectSrc.includes('copyQcSuccessText'), 'one shared copy helper must serve all three buttons');
-  // The Urdu copy button is appended at runtime (after textContent
-  // is set, or the button would be wiped) — pin its wiring in source.
-  assert.ok(quickCollectSrc.includes("urduCopyBtn.className = 'qc-copy-btn copy-btn qc-urdu-copy'"), 'Urdu copy button must carry the copy-button classes');
-  assert.ok(quickCollectSrc.includes('copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount))'), 'Urdu copy must use the STORED message string, never the <p> textContent');
+  assert.ok(quickCollectSrc.includes('copyQcSuccessText'), 'one shared copy helper must serve the copy buttons');
+  // Receipt-instructions move (2026-12-05): the Urdu copy button is
+  // gone with the message — the shared helper serves the Receipt No.
+  // + Mobile copy buttons only now.
+  assert.ok(!quickCollectSrc.includes('qc-urdu-copy'), 'no Urdu copy button wiring may remain');
+  assert.ok(!quickCollectSrc.includes('data-qc-copy-urdu'), 'no Urdu copy hook may remain');
   // No-number state: no value to copy, so no Mobile copy button —
   // but the "Add number" button must stay (the only way to add one).
   const noPhone = cardHtml(baseReceipt({ phone: '' }));
@@ -541,23 +519,6 @@ test('redesign: long-name no-break — a 28-char single-token name renders in fu
   assert.ok(row.includes('qc-receipt-amount-row qc-receipt-detail-row'), 'long-name Customer row must stay a container row');
   const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
   assert.ok(label.includes('flex-shrink: 0'), 'row labels must never shrink (item 17)');
-});
-
-test('redesign: Urdu copy — copies the STORED message string, never the <p> textContent', () => {
-  // Trap I18: the copy button is appended as a CHILD of the <p>
-  // after textContent is set — copying textContent would leak the
-  // button's glyph into the clipboard.
-  assert.ok(quickCollectSrc.includes('copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount))'), 'Urdu copy must use the stored message string');
-  assert.ok(!quickCollectSrc.includes('copyQcSuccessText(messageEl.textContent'), 'Urdu copy must never read the <p> textContent');
-  assert.ok(!quickCollectSrc.includes('copyQcSuccessText(quickCollectSuccessMessage.textContent'), 'Urdu copy must never read the message element textContent');
-  // The button is appended AFTER textContent is set (a static button
-  // in the HTML would be wiped on first render).
-  const applyAt = quickCollectSrc.indexOf('function applyPackageSuccessMessage');
-  assert.ok(applyAt >= 0, 'applyPackageSuccessMessage must exist');
-  const applySrc = quickCollectSrc.slice(applyAt, applyAt + 3000);
-  assert.ok(applySrc.includes('textContent'), 'message text must be set via textContent');
-  assert.ok(applySrc.includes('qc-urdu-copy'), 'Urdu copy button must be appended inside applyPackageSuccessMessage');
-  assert.ok(applySrc.indexOf('textContent') < applySrc.indexOf('qc-urdu-copy'), 'button append must come after the textContent assignment');
 });
 
 test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), gap 8px, header bottom border', () => {

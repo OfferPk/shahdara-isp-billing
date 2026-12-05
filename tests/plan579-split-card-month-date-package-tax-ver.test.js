@@ -286,11 +286,16 @@ test('plan579 G4: fully-paid card still hides Still-owed', () => {
   assert.ok(!html.includes('Still owed'), 'fully-paid split card must not carry a Still owed row');
 });
 
-test('plan579 G4: terms block still inside the card with Nastaliq + gradient classes', () => {
+test('plan579 G4: terms block GONE from the split card (moved to the image)', () => {
+  // Receipt-instructions move (2026-12-05): the split card no longer
+  // renders the terms block — no Nastaliq class, no gradient class,
+  // no receipt-urdu-notice. The text rides the canvas image instead
+  // (plan576 G10), the printed sheet and the WhatsApp draft
+  // (plan577/plan570 pins).
   const html = renderSplitReceiptCardHtml(taxed);
-  assert.ok(html.includes('qc-urdu-nastaliq'), 'terms block keeps the Nastaliq class');
-  assert.ok(html.includes('qc-urdu-gradient'), 'terms block keeps the gradient class');
-  assert.ok(html.includes('receipt-urdu-notice'), 'terms block still inside the card');
+  assert.ok(!html.includes('qc-urdu-nastaliq'), 'split card must not carry the Nastaliq class any more');
+  assert.ok(!html.includes('qc-urdu-gradient'), 'split card must not carry the gradient class any more');
+  assert.ok(!html.includes('receipt-urdu-notice'), 'split card must not carry the terms block any more');
 });
 
 test('plan579 G4: combined HTML sheet + WhatsApp text unchanged (557 precedent)', () => {

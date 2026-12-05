@@ -85,13 +85,13 @@ test('structure: the banner holds the heading row + the two-pill row, and the pi
   assert.ok(stillOwes > row, 'still-owes line must sit inside the pills row');
   assert.ok(badge > stillOwes, 'saved badge must sit inside the pills row, after the still-owes line');
   const rowClose = pageSrc.indexOf('</div>', badge);
-  // QC success modal redesign (2026-12-03, D-merge): the Urdu message
-  // <p> moved INSIDE the banner below the pills row, so the pills row
-  // must close before that paragraph (it used to close before the
-  // standalone callout div, which is gone).
-  const message = pageSrc.indexOf('id="quickCollectSuccessMessage"');
-  assert.ok(message > banner, 'message paragraph must sit inside the merged banner');
-  assert.ok(rowClose >= 0 && rowClose < message, 'pills row must close before the merged message paragraph');
+  // Receipt-instructions move (2026-12-05): the Urdu message <p>
+  // left the banner entirely (it now renders only on the canvas
+  // receipt image) — the pills row closes before the banner closes,
+  // and no message paragraph exists anywhere on the screen any more.
+  const card = pageSrc.indexOf('id="quickCollectReceiptCard"');
+  assert.ok(!pageSrc.includes('id="quickCollectSuccessMessage"'), 'message paragraph must be gone (moved to the receipt image)');
+  assert.ok(rowClose >= 0 && rowClose < card, 'pills row must close before the receipt card');
   const rowRule = stylesSrc.indexOf('.qc-success-pills-row:not(:has(> :not([hidden])))');
   assert.ok(rowRule >= 0, 'pills row must hide when both children are hidden');
   const rowBlock = stylesSrc.slice(stylesSrc.indexOf('.qc-success-pills-row {'), stylesSrc.indexOf('}', stylesSrc.indexOf('.qc-success-pills-row {')));
@@ -137,7 +137,12 @@ test('structure: the card has no header div any more — the number lives in the
   assert.ok(!html.includes('RCPT-12-202611-01'), 'badge must show the sequence, not the stored number');
 });
 
-test('structure: the terms sit inside the receipt card (last block of the card)', () => {
+test('structure: the receipt card carries NO terms block any more (moved to the image)', () => {
+  // Receipt-instructions move (2026-12-05): BOTH Urdu blocks left
+  // the modal — the terms block (receipt-urdu-notice) no longer
+  // renders in the receipt card at all; it renders only on the canvas
+  // receipt image (plan576 G10 pins it there). The printed receipt +
+  // WhatsApp draft keep the text (plan570/plan577 pins).
   const receipt = {
     id: 'receipt-12',
     receiptNumber: 'RCPT-12-202611-01',
@@ -151,12 +156,8 @@ test('structure: the terms sit inside the receipt card (last block of the card)'
     newTotalDues: 0,
   };
   const html = renderQuickCollectReceiptCardHtml(receipt);
-  assert.ok(html.includes('receipt-urdu-notice'), 'card must carry the terms block');
-  const cardStart = html.indexOf('qc-receipt-card');
-  const termsStart = html.indexOf('receipt-urdu-notice');
-  const gridEnd = html.lastIndexOf('</div>', termsStart);
-  assert.ok(cardStart >= 0 && termsStart > cardStart, 'terms must sit inside the receipt card');
-  assert.ok(termsStart > html.indexOf('qc-receipt-grid'), 'terms must sit after the receipt grid');
+  assert.ok(!html.includes('receipt-urdu-notice'), 'card must not carry the terms block any more (moved to the receipt image)');
+  assert.ok(!html.includes('qc-urdu-nastaliq') && !html.includes('qc-urdu-gradient'), 'card must not carry the Urdu classes any more');
 });
 
 test('structure: the merged Still-owed row is HIDDEN when fully paid, shown when anything is owed', () => {
@@ -244,13 +245,15 @@ test('fit budget: the compact header, banner, callout, card and action values th
   assert.ok(callout.includes('padding: 12px 16px'), 'callout padding must be 12px 16px');
   assert.ok(callout.includes('direction: rtl'), 'callout must be RTL');
 
-  // Message — Nastaliq 14px / line-height 2.1, margins 0 (in the callout).
-  const messageNastaliq = ruleBlock(stylesSrc, '#quickCollectSuccessMessage.qc-urdu-nastaliq {');
-  assert.ok(messageNastaliq.includes('font-size: 14px'), 'Urdu message must be 14px');
-  const nastaliq = stylesSrc.slice(stylesSrc.indexOf('#quickCollectSuccessMessage.qc-urdu-nastaliq,'), stylesSrc.indexOf('}', stylesSrc.indexOf('#quickCollectSuccessMessage.qc-urdu-nastaliq,')));
-  assert.ok(nastaliq.includes('line-height: 2.1'), 'Nastaliq line-height must be 2.1');
-  const message = ruleBlock(stylesSrc, '#quickCollectSuccessMessage {');
-  assert.ok(message.includes('margin: 0'), 'message margins must be 0');
+  // Message — GONE (receipt-instructions move, 2026-12-05): the
+  // Urdu message <p> left the modal entirely, so the Nastaliq rule
+  // and its 14px size rule are deleted with it — no Nastaliq rule
+  // may remain for the message anywhere in the sheet. (Rule-shaped
+  // matches only: a stale comment in the sheet still names the
+  // deleted rule — left in place, attached to the callout rule it
+  // describes.)
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage.qc-urdu-nastaliq {'), 'Nastaliq rule for the message must be gone (message moved to the receipt image)');
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage {'), 'message rule must be gone (message moved to the receipt image)');
 
   // C1 — card padding 10 → 8 (top + bottom).
   // (QC success-receipt polish, TOP, 2026-11-19.)
@@ -290,12 +293,13 @@ test('fit budget: the compact header, banner, callout, card and action values th
   assert.ok(areaSelect.includes('height: 30px'), 'C5: Area pill must be 30px tall on success');
   assert.ok(areaSelect.includes('min-height: 0'), 'C5: Area pill must beat the 44px select floor');
 
-  // T1 — terms block (margins, padding, <p> margins).
-  const terms = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq {');
-  assert.ok(terms.includes('margin: 10px 0'), 'T1: terms margin must be 10px 0 on success');
-  assert.ok(terms.includes('padding: 8px 10px'), 'T1: terms padding must be 8px 10px on success');
-  const termsP = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq p {');
-  assert.ok(termsP.includes('margin: 0'), 'T1: terms <p> margins must be 0 on success');
+  // T1 — terms block: GONE (receipt-instructions move, 2026-12-05).
+  // The card no longer renders the terms block, so the scoped T1
+  // margin/padding rules are deleted with it. The GLOBAL
+  // .receipt-urdu-notice rule stays (printed receipts still render
+  // it) — pinned by the compact test, not here.
+  assert.ok(!stylesSrc.includes('.qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq {'), 'T1 terms rule must be gone (card carries no terms block any more)');
+  assert.ok(!stylesSrc.includes('.qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq p {'), 'T1 terms <p> rule must be gone (card carries no terms block any more)');
 
   // G1 — step gap 8 → 6.
   // (QC success-receipt polish, TOP, 2026-11-19.)
@@ -530,14 +534,38 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   // while the user's live long-name case (4-line crush in the old
   // row) SHRINKS by the prep probe's −40px @360 / −64px @320.
   // Recorded, not blessed.
-  const MEASURED_360_PX = 1262;
-  const MEASURED_320_PX = 1234;
+  // Receipt-instructions move (2026-12-05): from the 3-glitches
+  // totals (1,262 @360 / 1,234 @320). MEASURED in real headless
+  // Chromium with the real code (probe page + real modal shell via
+  // file:// + CDP — the local-server harness stays blocked): the
+  // SAME shell + fixture rendered from the base tree (5aa9521d) and
+  // from the new tree, and the totals differ by the removal alone.
+  // Base shell totals: 1,235 @360 (short) / 1,354 @320 (short);
+  // new shell totals: 992 @360 / 1,081 @320. Delta −243 @360
+  // (banner 183.2 -> 78.0, −105.2: the 3-line message 97.2px + its
+  // 8px gap leaves; card 665.2 -> 526.7, −138.5: the terms block
+  // 112.5px + its 20px margins + one 6px card gap) and −273 @320
+  // (banner 260.6 -> 126.0, −134.6: the message wraps to 4 lines
+  // at 320px, 126.6px + 8px; card 706.2 -> 567.7, −138.5, same
+  // terms block). The change fixture measures the same −243 @360
+  // (1,239 -> 996) and −273 @320 (1,406 -> 1,133). The shell's
+  // absolute base totals differ from the chain (1,235 vs 1,262 @360;
+  // 1,354 vs 1,234 @320 — the chain is a composite built from the
+  // medium fixture's deltas, the shell measures the short fixture
+  // directly), but the DELTA is the removal alone on the same shell
+  // + fixture, so it stacks onto the chain the established way.
+  // New totals: 1,262 − 243 = 1,019 at 360px; 1,234 − 273 = 961 at
+  // 320px. Both are now WITHIN their budgets (≤1,050 @360,
+  // ≤1,075 @320) — the first time the success screen fits. Recorded,
+  // not blessed: the on-phone check still confirms it.
+  const MEASURED_360_PX = 1019;
+  const MEASURED_320_PX = 961;
   const BUDGET_360_PX = 1050;
   const BUDGET_320_PX = 1075;
-  assert.equal(MEASURED_360_PX, 1262, 'measured 360px total must be 1,262px (1,261px plus the 3-glitches +1: short Customer row 72 -> 73px)');
-  assert.equal(MEASURED_320_PX, 1234, 'measured 320px total must be 1,234px (1,257px minus the 3-glitches 23: short Customer row 96 -> 73px at 320px)');
-  assert.ok(MEASURED_360_PX > BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${MEASURED_360_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
-  assert.ok(MEASURED_320_PX > BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${MEASURED_320_PX - BUDGET_320_PX}px OVER the ${BUDGET_320_PX}px budget — recorded here, not waived`);
+  assert.equal(MEASURED_360_PX, 1019, 'measured 360px total must be 1,019px (1,262px minus the receipt-instructions −243: banner −105.2 + card −138.5)');
+  assert.equal(MEASURED_320_PX, 961, 'measured 320px total must be 961px (1,234px minus the receipt-instructions −273: banner −134.6 + card −138.5)');
+  assert.ok(MEASURED_360_PX <= BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${BUDGET_360_PX - MEASURED_360_PX}px UNDER the ${BUDGET_360_PX}px budget — the modal fits now (receipt-instructions move removed the message + terms)`);
+  assert.ok(MEASURED_320_PX <= BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${BUDGET_320_PX - MEASURED_320_PX}px UNDER the ${BUDGET_320_PX}px budget — the modal fits now (receipt-instructions move removed the message + terms)`);
   // The overflow fix itself holds: the draft <pre> was the ONE source
   // (+558px); the accordion preview never overflows horizontally.
   assert.ok(!stylesSrc.includes('.qc-success-status-row'), 'old status-row class must be gone');
@@ -574,6 +602,9 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   // QC success modal 3 glitches (2026-12-05): this fixture's
   // Customer row is the same pinned short 'Test Customer' row —
   // re-measured 72 -> 73px at 360px, so 1,235 + 1 = 1,236.
+  // Receipt-instructions move (2026-12-05): the change fixture
+  // measures the same −243 @360 in the probe (1,239 -> 996), so
+  // 1,236 − 243 = 993 — within the ≤1,050px budget too.
   const html = renderQuickCollectReceiptCardHtml({
     id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1000,
     customerId: 'cust-37', customerName: 'Test Customer', customerNumber: 12,
@@ -582,10 +613,10 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   }, { nextDueDateText: '05/12/2026' });
   assert.ok(html.includes('data-qc-edit-datemethod'), 'Date & Method Change must render when a customerId exists');
   assert.ok(html.includes('data-qc-edit-nextdue'), 'Next due Change must render when a customerId exists');
-  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1236;
+  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 993;
   const BUDGET_360_PX = 1050;
-  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1236, 'recorded 360px total with both Change buttons must be 1,236px (1,235px plus the 3-glitches +1: short Customer row 72 -> 73px)');
-  assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX > BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${MEASURED_360_WITH_CHANGE_BUTTONS_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
+  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 993, 'recorded 360px total with both Change buttons must be 993px (1,236px minus the receipt-instructions −243)');
+  assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX <= BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${BUDGET_360_PX - MEASURED_360_WITH_CHANGE_BUTTONS_PX}px UNDER the ${BUDGET_360_PX}px budget — the modal fits now (receipt-instructions move removed the message + terms)`);
 });
 
 test('fit guard: no success-scoped rule shrinks text below 11px', () => {
@@ -608,17 +639,21 @@ test('fit guard: no success-scoped rule shrinks text below 11px', () => {
 });
 
 test('fit guard: the success-screen change rewords no text and drops no block', () => {
-  // The heading, message, still-owes, badge, card, draft accordion and
+  // The heading, still-owes, badge, card, draft accordion and
   // actions all stay. The settle host, next-steps panel, repeat host
   // and Collect Another button are the deliberate removals (their
-  // content moved into the merged row / next-action row).
-  for (const id of ['quickCollectSuccessHeading', 'quickCollectSuccessMessage', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'quickCollectWhatsAppBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn', 'quickCollectDoneCloseBtn']) {
+  // content moved into the merged row / next-action row). The Urdu
+  // message paragraph is a deliberate removal too (receipt-
+  // instructions move, 2026-12-05 — it renders only on the canvas
+  // receipt image now, pinned by plan576 G9/G10).
+  for (const id of ['quickCollectSuccessHeading', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'quickCollectWhatsAppBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn', 'quickCollectDoneCloseBtn']) {
     assert.ok(pageSrc.includes(`id="${id}"`), `success step must keep #${id}`);
   }
+  assert.ok(!pageSrc.includes('id="quickCollectSuccessMessage"'), 'success step must NOT keep the Urdu message paragraph (moved to the receipt image)');
   for (const hook of ['data-qc-same-customer', 'data-qc-next-customer', 'data-qc-empty-amount']) {
     assert.ok(pageSrc.includes(hook), `success step must keep ${hook}`);
   }
   assert.ok(pageSrc.includes('Payment Recorded Successfully'), 'heading wording must stay');
   assert.ok(pageSrc.includes('class="qc-success-heading-row"'), 'heading-row wrapper must exist');
-  assert.ok(quickCollectSrc.includes("packageSuccessMessageOrDefault(amount)"), 'message source must stay the package message');
+  assert.ok(quickCollectSrc.includes('packageSuccessMessage(receipt.amount)'), 'the canvas generator must read the package message from the receipt amount (the modal no longer shows it)');
 });

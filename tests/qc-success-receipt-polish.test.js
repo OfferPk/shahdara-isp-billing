@@ -1,5 +1,10 @@
 // QC Success Receipt polish (TOP section) — user-told CSS polish, 2026-11-19.
 //
+// Receipt-instructions move (2026-12-05): spec item 1 below is
+// REVERSED — the English sync notice + its dir=ltr else-branch left
+// with the message <p> (applyPackageSuccessMessage deleted); the
+// callout's RTL stays. C1 + S4 below pin the new state.
+//
 // Four spec items, all real on the true base (main 7cb33103):
 //  1. The English sync notice inherited the callout's RTL, so its trailing
 //     period jumped to the start of line 2. The English else-branch now
@@ -103,12 +108,15 @@ const cardHtml1500 = renderQuickCollectReceiptCardHtml(
   { whatsappPhone: '03012345678', nextDueDateText: '5 Dec 2026' },
 );
 
-// --- C1: the English sync notice is explicitly LTR; the callout stays RTL ---
-test('C1 English fallback notice is explicitly LTR (JS dir=ltr), callout stays RTL', () => {
-  const elseSetsLtr = /else\s*\{[^}]*setAttribute\('dir',\s*'ltr'\)/s.test(qcJs);
-  assert.ok(elseSetsLtr, 'applyPackageSuccessMessage else-branch must setAttribute(dir, ltr)');
+// --- C1: the callout stays RTL (the English sync notice left with the message) ---
+test('C1 callout stays RTL (the English fallback notice left with the banner message)', () => {
+  // Receipt-instructions move (2026-12-05): applyPackageSuccessMessage
+  // is gone — the English fallback notice (and its dir=ltr else-branch)
+  // left with the message <p>. The callout box stays, and its RTL
+  // direction stays with it.
+  assert.ok(!qcJs.includes('applyPackageSuccessMessage'), 'applyPackageSuccessMessage must be gone');
   const callout = ruleBody('#quickCollectModal.qc-success-open .qc-success-callout');
-  assert.ok(has(callout, /direction:\s*rtl/), 'the callout must keep direction: rtl (Urdu package message needs it)');
+  assert.ok(has(callout, /direction:\s*rtl/), 'the callout rule must keep direction: rtl');
 });
 
 // --- C2: ref-only header at 360px — the ref sits on its own line ---
@@ -237,12 +245,6 @@ test('S3 header button is ✕ on every step (true close, PR #1365 reversed)', ()
     'no ↩ ternary may remain in showStep');
   assert.ok(qcJs.includes("closeBtn?.addEventListener('click', closeModal);"),
     'the header button must call closeModal directly on every step (true close)');
-});
-
-// --- Steady state: Urdu package message still RTL + Nastaliq ---
-test('S4 Urdu package message still dir=rtl + Nastaliq toggle', () => {
-  assert.ok(qcJs.includes("messageEl.setAttribute('dir', 'rtl')"), 'Urdu branch must still set dir=rtl');
-  assert.ok(qcJs.includes("messageEl.classList.toggle('qc-urdu-nastaliq', isUrdu)"), 'Nastaliq toggle must survive');
 });
 
 // --- Steady state: 44px button floor intact ---

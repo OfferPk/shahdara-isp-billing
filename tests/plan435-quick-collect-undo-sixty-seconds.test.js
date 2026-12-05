@@ -345,8 +345,11 @@ test('wiring: the single-payment save arms the reversal undo from the saved paym
   assert.ok(receiptAt > 0, 'single-payment save found');
   const armAt = wiringSrc.indexOf('armReversalUndo({', receiptAt);
   assert.ok(armAt > receiptAt, 'single-payment save arms the reversal undo');
-  const packageAt = wiringSrc.indexOf('applyPackageSuccessMessage(receipt.amount)', armAt);
-  assert.ok(packageAt > armAt, 'arming happens before the package message is applied');
+  // Receipt-instructions move (2026-12-05): the package-message call
+  // that used to follow the arming is gone — the message renders only
+  // on the canvas receipt image now. The arming order pin keeps its
+  // intent (arming happens at the save) without the message half.
+  assert.ok(!wiringSrc.includes('applyPackageSuccessMessage'), 'applyPackageSuccessMessage must be gone entirely (message moved to the receipt image)');
   const slice = wiringSrc.slice(armAt, armAt + 800);
   assert.match(slice, /savedPayment/);
   assert.match(slice, /ticketCharges: receipt\.ticketCharges/);

@@ -1849,16 +1849,23 @@ export async function generateReceiptImageBlob(receipt) {
   const remainingPayable = firstFiniteRemainingPayable(receipt);
   const settled = remainingPayable <= 0;
 
-  // Background
+  // Background — fills the full canvas height (556, or 580 when a
+  // next-due row is threaded); the old hardcoded 556 left the bottom
+  // 24px transparent on a 580 canvas (fix-while-here, 2026-12-05).
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 500, 556);
+  ctx.fillRect(0, 0, 500, canvas.height);
 
-  // 4px emerald top accent bar, above the dark header.
+  // 4px emerald top accent bar, above the purple header.
   ctx.fillStyle = '#10b981';
   ctx.fillRect(0, 0, 500, 4);
 
-  // Top header banner
-  ctx.fillStyle = '#0f172a';
+  // Top header banner — Royal Purple gradient. 135deg in CSS is the
+  // canvas diagonal from the header's top-left corner (0,4) to its
+  // bottom-right corner (500,94) — NOT a vertical gradient.
+  const headerGrad = ctx.createLinearGradient(0, 4, 500, 94);
+  headerGrad.addColorStop(0, '#2e1065');
+  headerGrad.addColorStop(1, '#4c1d95');
+  ctx.fillStyle = headerGrad;
   ctx.fillRect(0, 4, 500, 90);
 
   // Brand title
@@ -1880,16 +1887,18 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.fillStyle = '#ffffff';
   ctx.fillText(headerPillText, headerPillX + 10, 53);
 
-  // Subtitle — keeps #94a3b8: #475569 on the dark header would be
-  // unreadable (dark-on-dark). The #475569 contrast bump covers the
-  // body labels + footer only.
-  ctx.fillStyle = '#94a3b8';
+  // Subtitle — #cbd5e1: #94a3b8 drops to 4.27:1 on the purple
+  // gradient's light end (#4c1d95); #cbd5e1 holds 7.38:1 there
+  // (10.26:1 at the dark end). #475569 on the header would be
+  // unreadable (dark-on-dark).
+  ctx.fillStyle = '#cbd5e1';
   ctx.font = '14px system-ui, -apple-system, sans-serif';
   ctx.fillText('OFFICIAL PAYMENT RECEIPT / ادائیگی کی رسید', 30, 72);
 
   // Receipt Number & Date — the number is the global sequence as
   // #NNNN (bold monospace, the user spec), else the stored number.
-  ctx.fillStyle = '#64748b';
+  // Deep purple #4c1d95 for both (one fillStyle).
+  ctx.fillStyle = '#4c1d95';
   ctx.font = 'bold 13px monospace';
   ctx.fillText(`Receipt: ${formatReceiptDisplayNumber(receipt) || 'RCPT'}`, 30, 129);
   const dateText = `Date: ${formatQcReceiptDate(receipt.date)}`;
@@ -1903,8 +1912,8 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineTo(470, 144);
   ctx.stroke();
 
-  // Customer info
-  ctx.fillStyle = '#1e293b';
+  // Customer info — name in the darkest purple #3b0764 (15:1 on white).
+  ctx.fillStyle = '#3b0764';
   ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
   // Plan 576 (D5(a)): the name is clamped to the canvas (x=30..470) —
   // a long name ran past the edge (repro C1).
@@ -1912,12 +1921,14 @@ export async function generateReceiptImageBlob(receipt) {
 
   // Account line + package badge (user decision 2026-12-02 — this
   // CLOSES Plan 576's named D7(a) follow-up, "package line is OUT").
-  // The badge mirrors the directory card's package pill
-  // (styles.css:1279): #f5f3ff / #6d28d9 / #cbd5e1. It shows ONLY
-  // when the call site threaded a package label — no badge, no gap
-  // otherwise. The account text is clamped first so text + badge
-  // together never pass the right edge.
-  ctx.fillStyle = '#64748b';
+  // The badge's bg/text still mirror the directory card's package pill
+  // (#f5f3ff / #6d28d9) — but the border is #ddd6fe since the Royal
+  // Purple redesign (2026-12-05), not the card's #cbd5e1, so the two
+  // pills no longer match exactly. It shows ONLY when the call site
+  // threaded a package label — no badge, no gap otherwise. The
+  // account text is clamped first so text + badge together never pass
+  // the right edge.
+  ctx.fillStyle = '#5b5270';
   ctx.font = '14px system-ui, -apple-system, sans-serif';
   // The customer phone prints spaced (+92 301 2345678) — formatted at
   // draw time so the shared receipt object is untouched (the billing
@@ -1937,7 +1948,7 @@ export async function generateReceiptImageBlob(receipt) {
   if (packageLabel) {
     const badgeX = 30 + measureCanvasText(ctx, accountShown) + 10;
     ctx.fillStyle = '#f5f3ff';
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(badgeX, 190, packageBadgeW, 22, 11);
@@ -1957,10 +1968,10 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.fill();
   ctx.stroke();
 
-  // Amount label — #475569 at 600 weight: the Urdu half must stay
+  // Amount label — #5b5270 at 600 weight: the Urdu half must stay
   // sharp after WhatsApp compression (whole-label weight — canvas
   // cannot bold only the Urdu segment of one fillText).
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#5b5270';
   ctx.font = '600 13px system-ui, -apple-system, sans-serif';
   ctx.fillText('AMOUNT RECEIVED / وصول شدہ رقم', 50, 259);
 
@@ -2007,16 +2018,16 @@ export async function generateReceiptImageBlob(receipt) {
   // Plan 552 gate).
   const imageTaxCents = receipt.splitTender ? receipt.splitTender.salesTaxCents : receipt.salesTaxCents;
   if (Number(imageTaxCents) > 0) {
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#5b5270';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
     ctx.fillText(SALES_TAX_RECEIPT_LABEL, 30, 340);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#4c1d95';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
     ctx.fillText(`PKR ${formatReceiptMoneyFigure(imageTaxCents / 100)}`, 330, 340);
   }
 
   // Grid details — columns re-spaced for the 500px card (30 / 185 / 330).
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = '#5b5270';
   ctx.font = '13px system-ui, -apple-system, sans-serif';
   ctx.fillText('Payment Method', 30, 354);
   ctx.fillText('Billing Month', 185, 354);
@@ -2025,7 +2036,7 @@ export async function generateReceiptImageBlob(receipt) {
   // Date line and the VER strip's right edge.
   ctx.fillText('Remaining Balance', 470 - measureCanvasText(ctx, 'Remaining Balance'), 354);
 
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#4c1d95';
   ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
   // Plan 576 (D5(a)): the method is clamped to its column (x=30..185) —
   // a joined split method ran into the Month column (repro C2).
@@ -2069,11 +2080,16 @@ export async function generateReceiptImageBlob(receipt) {
   const txnText = receipt.transactionId ? `Txn ID: ${receipt.transactionId}` : '';
   const verText = verStamp || '';
   if (txnText || verText) {
-    ctx.fillStyle = '#f8fafc';
+    // Lavender strip (Royal Purple redesign 2026-12-05): #faf5ff fill
+    // + a 1px #f3e8ff border stroked on the same roundRect path.
+    ctx.fillStyle = '#faf5ff';
+    ctx.strokeStyle = '#f3e8ff';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(30, 394, 440, 38, 8);
     ctx.fill();
-    ctx.fillStyle = '#475569';
+    ctx.stroke();
+    ctx.fillStyle = '#4c1d95';
     ctx.font = '13px monospace';
     if (txnText) {
       ctx.fillText(clampCanvasText(ctx, txnText, 192), 44, 417);
@@ -2095,18 +2111,20 @@ export async function generateReceiptImageBlob(receipt) {
   }
 
   // Next due date — one row directly under the verification strip,
-  // above paid-by (user decision 2026-12-05): the date in the card's
-  // own next-due blue (#1d4ed8, --qc-blue-text), bold 15px after a
-  // 13px grey label — the same label/value sizes as the grid row.
+  // above paid-by (user decision 2026-12-05): the date in vibrant
+  // purple (#6d28d9, Royal Purple redesign 2026-12-05 — the #1658
+  // blue #1d4ed8 moved here; the DOM success-modal pill keeps its
+  // own blue --qc-blue-text), bold 15px after a 13px purple-slate
+  // label — the same label/value sizes as the grid row.
   // The label is measured in its own 13px font before the font
   // switches to the bold 15px date.
   if (nextDueText) {
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#5b5270';
     ctx.font = '13px system-ui, -apple-system, sans-serif';
     const dueLabel = 'Next due date:';
     const dueLabelW = measureCanvasText(ctx, dueLabel);
     ctx.fillText(dueLabel, 30, 454);
-    ctx.fillStyle = '#1d4ed8';
+    ctx.fillStyle = '#6d28d9';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
     ctx.fillText(nextDueText, 30 + dueLabelW + 8, 454);
   }
@@ -2114,20 +2132,20 @@ export async function generateReceiptImageBlob(receipt) {
   // Paid by — its own line below the strip (user decision 2026-12-02):
   // the old seat beside Txn ID (x=320) no longer exists now that Txn
   // ID lives in the strip, so the alone seat at x=30 is the only seat.
-  // (Colour is #64748b in both cases now — the old with-TID seat drew
+  // (Colour is #5b5270 in both cases now — the old with-TID seat drew
   // it in #475569.)
   if (receipt.paidBy) {
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#5b5270';
     ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
     ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 440), 30, 454 + dueShift);
   }
 
-  // Footer divider — 1px dashed #cbd5e1 (user decision 2026-12-05):
-  // the solid #e2e8f0 hairline washed out under WhatsApp
-  // compression. Same pattern as the VER strip's divider above:
-  // dash, stroke, reset (the reset is NOT optional — setLineDash
-  // persists on the context).
-  ctx.strokeStyle = '#cbd5e1';
+  // Footer divider — 1px dashed #e9d5ff lavender (Royal Purple
+  // redesign 2026-12-05; was #cbd5e1): the solid #e2e8f0 hairline
+  // washed out under WhatsApp compression. Same pattern as the VER
+  // strip's divider above: dash, stroke, reset (the reset is NOT
+  // optional — setLineDash persists on the context).
+  ctx.strokeStyle = '#e9d5ff';
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
@@ -2136,7 +2154,7 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Footer — #475569 for contrast after WhatsApp compression. Split
+  // Footer — #5b5270 for contrast after WhatsApp compression. Split
   // into two lines: the old single line is ~489px at 12px and the
   // card is only 440 wide, so 'Shukriya!' moves to the helpline line.
   // The helpline is threaded at the call site (Settings wins when
@@ -2144,7 +2162,7 @@ export async function generateReceiptImageBlob(receipt) {
   // receipt-terms.js (the single source — never re-type it here, the
   // privacy ratchet scans shipped source for phone numbers).
   const helpline = receipt.helpline || receiptSupportNumberSpaced();
-  ctx.fillStyle = '#475569';
+  ctx.fillStyle = '#5b5270';
   ctx.font = '12px system-ui, -apple-system, sans-serif';
   ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift);
   ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift);

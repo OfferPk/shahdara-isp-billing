@@ -1130,7 +1130,6 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
         ${legRows}
         ${splitCardExtraRows}
       </div>
-      ${receiptTermsNoteHtml({ contactActions: true }).replace('class="receipt-urdu-notice"', 'class="receipt-urdu-notice qc-urdu-nastaliq qc-urdu-gradient"')}
     </div>
   `;
 }

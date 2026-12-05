@@ -253,6 +253,16 @@
   --qc-indigo-text: #4338ca;
   --qc-purple-bg: #f5f3ff;
   --qc-purple-text: #6d28d9;
+  /* Total Installation animated strip (2026-12-05): the three spec
+     stops with no token — blue, purple, amber. Emerald reuses
+     --color-emerald. Dark values: blue/purple hold their light
+     values (saturated mid-tones, same precedent as --color-emerald);
+     amber dark reuses the existing --color-pending dark value
+     (proper amber in dark — NOT --qc-amber-strong-border, whose
+     dark value is teal). */
+  --ds-strip-blue: #3b82f6;
+  --ds-strip-purple: #8b5cf6;
+  --ds-strip-amber: #f59e0b;
   /* Customers stat cards (2026-11-21): soft semantic tints for the
      roster pill bar. --roster-sky-900 has no passing substitute
      (--qc-low-text fails 4.5:1 at 3.84:1) and there is no teal token
@@ -387,6 +397,12 @@
   --qc-indigo-text: #d5e2ff;
   --qc-purple-bg: #1d352e;
   --qc-purple-text: #d5e2ff;
+  /* Total Installation strip: dark values per the light-block comment
+     above (blue/purple hold light, amber is the existing pending
+     dark amber). */
+  --ds-strip-blue: #3b82f6;
+  --ds-strip-purple: #8b5cf6;
+  --ds-strip-amber: #fbbf24;
   /* Customers stat cards (2026-11-21): dark values for the --roster-*
      tokens reuse existing dark hexes (0 new distinct hex). The
      --roster-*-active tokens and --roster-slate-800 hold their light
@@ -504,6 +520,12 @@
     --qc-indigo-text: #d5e2ff;
     --qc-purple-bg: #1d352e;
     --qc-purple-text: #d5e2ff;
+    /* Total Installation strip: dark values per the light-block comment
+       above (blue/purple hold light, amber is the existing pending
+       dark amber). */
+    --ds-strip-blue: #3b82f6;
+    --ds-strip-purple: #8b5cf6;
+    --ds-strip-amber: #fbbf24;
     /* Customers stat cards (2026-11-21): same --roster-* dark values
        as the [data-theme="dark"] block above. */
     --roster-sky-900: #d5e2ff;

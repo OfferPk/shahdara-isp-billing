@@ -568,18 +568,29 @@
             </div>
           </div>
           <div class="hisaab-metric-grid" id="totalInstallGrid">
-            <article class="ds-stat hisaab-metric">
+            <article class="ds-stat hisaab-metric total-install-collected">
+              <span class="total-install-tile-icon" data-ds-icon="Wallet" aria-hidden="true"></span>
               <span class="home-kpi-label" data-i18n="dash_total_install_collected">Total fee collected</span>
               <strong class="home-kpi-val" id="totalInstallCollected">Not set</strong>
             </article>
-            <article class="ds-stat hisaab-metric">
+            <article class="ds-stat hisaab-metric total-install-written">
+              <span class="total-install-tile-icon" data-ds-icon="ClipboardCheck" aria-hidden="true"></span>
               <span class="home-kpi-label" data-i18n="dash_total_install_written">Fee written</span>
               <strong class="home-kpi-val" id="totalInstallWritten">Not set</strong>
             </article>
-            <article class="ds-stat hisaab-metric">
+            <article class="ds-stat hisaab-metric total-install-not-written">
               <span class="home-kpi-label" data-i18n="dash_total_install_not_written">Fee not written yet</span>
-              <strong class="home-kpi-val" id="totalInstallNotWritten">Not set</strong>
+              <span class="total-install-value-row">
+                <strong class="home-kpi-val" id="totalInstallNotWritten">Not set</strong>
+                <span class="total-install-dot" aria-hidden="true"></span>
+              </span>
             </article>
+          </div>
+          <div class="total-install-progress">
+            <div class="route-progress-track" id="totalInstallProgressTrack" role="progressbar" aria-labelledby="totalInstallProgressText" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="route-progress-fill total-install-progress-fill" id="totalInstallProgressFill" style="width: 0%;"></div>
+            </div>
+            <span id="totalInstallProgressText" class="total-install-progress-text">0 / 0 · 0%</span>
           </div>
         </div>
       </section>

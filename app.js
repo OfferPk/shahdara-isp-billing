@@ -118,6 +118,7 @@ import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaErro
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
 import { calculateDashboardKpis, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
 import { queueTelecomCharts } from './lazy-telecom.js';
+import { setupTotalInstallAnimation, cancelTotalInstallCountUp } from './total-install-animation.js';
 import { setupNavigationDrawer, updateNavigationBadges, setupSidebarRailToggle, setupScrollToTop, setupSpeedDialScrollHide, wireDsIcons, setupNetworkStatusIndicator, setupKeyboardShortcuts, setupMobileActionSheet, triggerHaptic, setupPullToRefresh, setupCommandPalette, setupSwipeNavigation, setupOfflineSyncBanner, setupMobileSpeedDial, setupOfflineQueueModal, setupMobileBreadcrumbs, setupTabSliderIndicator, setupCustomerEnrollmentWizard, startOfflineQueueAutoRetryEngine, setupFieldDiagnosticsModal, setupFieldRouteSheet, setupFieldWorkOrderSheet, setupSyncConflictModal, setupOpticalSignalMapModal, setupVehicleTransferModal, setupAerialAlertsModal, setupMobileOtdrTraceModal, setupMobileGpsBreadcrumbsModal, setupMobileOpmTestingModal, setupMobileVflModal, setupMobileFusionSpliceModal, setupMobileWifiSurveyModal, setupMobileOpticalBudgetModal, setupMobileFdtAllocationModal, setupMobileOntDiagnosticsModal, setupMobileFiberProbeModal, setupMobileSplitterTreeModal, setupMobileMacroBendModal, setupMobileAttenuatorModal, setupMobileOrlModal, setupMobileCleaverModal, setupMobileOltsModal, setupMobileFiberIdentifierModal, setupMobileMpoModal, setupMobileFastConnectorModal, setupMobileOtdrLaunchModal, setupMobileBareFiberAdapterModal, setupMobileSlsToneModal, setupMobileFiberTalksetModal, setupMobileWdmSpectrumModal, setupMobileMidspanAccessModal, setupMobilePowerLoggerModal, setupMobileDropRetentionModal, setupMobileRefJumpersModal, setupMobileRibbonSeparatorModal, setupMobileMechanicalSpliceModal, setupMobileFiberMicroscopeModal, setupMobileConnectorCleaningModal, setupMobileOtdrDeadzoneModal, setupMobileTubeShavingModal, setupQuickCollectModal, setupFastCustomerSearchModal, setupMobileQuickProfileModal, setupLanguageToggle, setupPendingActionsModal, setupPwaInstallPrompt, setupPwaStatusModal, setupPwaShortcuts, setupSwUpdatePrompt, createLazyModalController, deferLowPriorityInit, t } from './nav.js?v=1.11.0';
 import { dsIcon } from './ds-icons.js';
 
@@ -3019,6 +3020,9 @@ function renderHisaabSection(state, referenceDate) {
 function renderTotalInstallationSection(state) {
   const sectionEl = $('#totalInstallationSection');
   if (!sectionEl) return;
+  // A save mid-animation snaps the values to final (the count-up ends
+  // early, correctly) instead of re-counting on every render.
+  cancelTotalInstallCountUp();
   const summary = buildTotalInstallationSummary(state.customers);
   // Hisaab-home polish: the KPI values are bare numbers — 'PKR' lives
   // once in the section subtitle, so a 7-digit figure fits on one line
@@ -3034,6 +3038,19 @@ function renderTotalInstallationSection(state) {
   if (writtenEl) writtenEl.textContent = `${summary.recordedCount} / ${summary.totalCustomers}`;
   const notWrittenEl = $('#totalInstallNotWritten');
   if (notWrittenEl) notWrittenEl.textContent = String(summary.notRecordedCount);
+  // Progress bar: ONE rounded percent feeds the fill width, the
+  // aria-valuenow and the caption, so they can never disagree.
+  // Division-by-zero guard: an empty roster is 0%.
+  const percent = summary.totalCustomers > 0 ? Math.round((summary.recordedCount / summary.totalCustomers) * 100) : 0;
+  const barTrackEl = $('#totalInstallProgressTrack');
+  if (barTrackEl) barTrackEl.setAttribute('aria-valuenow', String(percent));
+  const barTextEl = $('#totalInstallProgressText');
+  if (barTextEl) barTextEl.textContent = `${summary.recordedCount} / ${summary.totalCustomers} · ${percent}%`;
+  const barFillEl = $('#totalInstallProgressFill');
+  // The fill stays 0% until the section is viewed (or the no-IO
+  // fallback marks it animated) so it can animate 0% -> final on
+  // scroll; after that, every render writes the final width.
+  if (barFillEl) barFillEl.style.width = sectionEl.dataset.totalInstallAnimated === '1' ? `${percent}%` : '0%';
 }
 
 function renderDashboard() {
@@ -17603,6 +17620,10 @@ if (storageAvailable) {
   } catch { /* id counters only: a failed seed leaves max-over-list behaviour */ }
 }
 renderDashboard();
+// Total Installation animated card: viewport-triggered count-up +
+// staggered pop-in + progress-bar fill (once per page load; the
+// section is static HTML, already rendered above).
+setupTotalInstallAnimation();
 renderGlobalSearch();
 renderCustomers();
 renderTransactions();

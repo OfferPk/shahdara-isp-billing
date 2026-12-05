@@ -196,7 +196,11 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
   // --roster-teal-800 #115e59); the other new --roster-* tokens reuse
   // values already in the file, so the count moves by exactly 4.
-  assert.equal(distinctHex(tokens).size, 121, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 121`);
+  // Total Installation animated card (2026-12-05): tokens 121 → 123 —
+  // the three new strip tokens add only two new distinct hexes
+  // (blue, purple); the amber stop reuses the existing
+  // --qc-amber-strong-border light value.
+  assert.equal(distinctHex(tokens).size, 123, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 123`);
   assert.equal(distinctHex(dark).size, 19, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 19`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });

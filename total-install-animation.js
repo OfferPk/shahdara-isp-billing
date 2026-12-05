@@ -1,0 +1,177 @@
+// Total Installation animated card (2026-12-05): viewport-triggered
+// count-up + staggered pop-in + progress-bar fill.
+//
+// The render (app.js renderTotalInstallationSection) ALWAYS writes the
+// FINAL values first — the count-up is an overlay that reads the final
+// strings and animates the display 0 → final. If IntersectionObserver
+// never fires (Node tests, old browsers), the values are already final
+// in textContent and the bar is set to its final width by the no-IO
+// fallback below — nothing can strand a 0 on screen.
+//
+// The pop-in shares the same observer: the card sits ~2,500px down
+// Home, so a load-time animation would finish before the user scrolls
+// there. Without IO the in-view class never lands and the tiles stay
+// visible at their final values (no pop-in — the safe fallback).
+//
+// Env-injected like lazy-telecom.js so Node tests can fake the
+// observer + rAF: env = { document, IntersectionObserver,
+// requestAnimationFrame, cancelAnimationFrame }.
+import { formatPKR } from './core.js';
+
+const SECTION_ID = 'totalInstallationSection';
+const IN_VIEW_CLASS = 'total-install-in-view';
+const COUNT_UP_MS = 700;
+
+function globalOf(name) {
+  return (typeof globalThis !== 'undefined' && globalThis[name]) || undefined;
+}
+
+let countUpRafId = null;
+
+/** Test-only reset (the rAF id is module state). */
+export function resetTotalInstallAnimationForTests() {
+  countUpRafId = null;
+}
+
+function parseBareNumber(text) {
+  const n = Number(String(text || '').replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n : null;
+}
+
+// The render strips the 'PKR ' prefix the same way (setBareMoney in
+// app.js) — intermediates must format through the same path, never a
+// hand-rolled formatter.
+function bareMoney(value) {
+  const text = formatPKR(value);
+  return text.startsWith('PKR ') ? text.slice(4) : text;
+}
+
+// Read the final strings out of the DOM and build one animation cell
+// per value. A cell whose text does not parse (e.g. the pre-render
+// "Not set") is skipped — its text stays exactly as rendered. The
+// "written / total" cell animates ONLY its first number; the "/ total"
+// suffix stays fixed each frame.
+function collectCells(doc) {
+  const cells = [];
+  const collectedEl = doc.getElementById('totalInstallCollected');
+  if (collectedEl) {
+    const target = parseBareNumber(collectedEl.textContent);
+    if (target !== null) {
+      cells.push({
+        el: collectedEl,
+        target,
+        final: collectedEl.textContent,
+        format: (v) => bareMoney(v),
+      });
+    }
+  }
+  const writtenEl = doc.getElementById('totalInstallWritten');
+  if (writtenEl) {
+    const m = String(writtenEl.textContent || '').match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+    if (m) {
+      const total = m[2];
+      cells.push({
+        el: writtenEl,
+        target: Number(m[1]),
+        final: writtenEl.textContent,
+        format: (v) => `${Math.round(v)} / ${total}`,
+      });
+    }
+  }
+  const notWrittenEl = doc.getElementById('totalInstallNotWritten');
+  if (notWrittenEl) {
+    const target = parseBareNumber(notWrittenEl.textContent);
+    if (target !== null) {
+      cells.push({
+        el: notWrittenEl,
+        target,
+        final: notWrittenEl.textContent,
+        format: (v) => String(Math.round(v)),
+      });
+    }
+  }
+  return cells;
+}
+
+// Ease-out count-up over 700ms. The last frame sets the EXACT final
+// string the render wrote (same format path), never a recomputation.
+// Without rAF there is no animation — the final strings stay in place.
+function runCountUp(env, cells) {
+  if (!cells.length) return;
+  const raf = env.requestAnimationFrame ?? globalOf('requestAnimationFrame');
+  if (typeof raf !== 'function') return;
+  let start = null;
+  const step = (ts) => {
+    const t = Number.isFinite(ts) ? ts : Date.now();
+    if (start === null) start = t;
+    const p = Math.min(1, Math.max(0, (t - start) / COUNT_UP_MS));
+    const eased = 1 - Math.pow(1 - p, 3);
+    for (const cell of cells) cell.el.textContent = cell.format(cell.target * eased);
+    if (p < 1) {
+      countUpRafId = raf(step);
+    } else {
+      countUpRafId = null;
+      for (const cell of cells) cell.el.textContent = cell.final;
+    }
+  };
+  countUpRafId = raf(step);
+}
+
+// A save mid-animation snaps the values to final: the render calls
+// this before rewriting textContent, so the animation ends early
+// (correctly) instead of re-counting on every render.
+export function cancelTotalInstallCountUp(env = {}) {
+  const cancel = env.cancelAnimationFrame ?? globalOf('cancelAnimationFrame');
+  if (countUpRafId !== null && typeof cancel === 'function') cancel(countUpRafId);
+  countUpRafId = null;
+}
+
+export function setupTotalInstallAnimation(env = {}) {
+  const doc = env.document ?? globalOf('document');
+  if (!doc || typeof doc.getElementById !== 'function') return;
+  const sectionEl = doc.getElementById(SECTION_ID);
+  if (!sectionEl) return;
+  // Idempotent: the boot call runs once per page load, but a second
+  // call must never observe twice.
+  if (sectionEl.dataset && sectionEl.dataset.totalInstallAnimationSetup === '1') return;
+  if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimationSetup = '1';
+
+  const fillEl = doc.getElementById('totalInstallProgressFill');
+  const trackEl = doc.getElementById('totalInstallProgressTrack');
+  const setBarFinal = () => {
+    // The render already wrote the rounded percent to aria-valuenow;
+    // the width, the aria value and the caption all come from that
+    // one number, so they can never disagree.
+    if (!fillEl || !trackEl || typeof trackEl.getAttribute !== 'function') return;
+    const pct = trackEl.getAttribute('aria-valuenow');
+    if (pct !== null && pct !== undefined) fillEl.style.width = `${pct}%`;
+  };
+
+  const fire = () => {
+    if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimated = '1';
+    if (sectionEl.classList && typeof sectionEl.classList.add === 'function') {
+      sectionEl.classList.add(IN_VIEW_CLASS);
+    }
+    setBarFinal();
+    runCountUp(env, collectCells(doc));
+  };
+
+  const IO = env.IntersectionObserver ?? globalOf('IntersectionObserver');
+  if (typeof IO === 'function') {
+    const observer = new IO((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        if (typeof observer.disconnect === 'function') observer.disconnect();
+        fire();
+      }
+    });
+    observer.observe(sectionEl);
+    return;
+  }
+  // No IntersectionObserver: the values are already final in
+  // textContent — set the bar to its final width now (never leave it
+  // at 0%) and mark the section animated so later renders keep the
+  // final width. No in-view class: a load-time pop-in would finish
+  // before the user scrolls to the card.
+  if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimated = '1';
+  setBarFinal();
+}

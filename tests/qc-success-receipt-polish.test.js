@@ -143,18 +143,22 @@ test('C2 ref-only header wraps cleanly at 360px (no badge; ref on its own right-
 });
 
 // --- C3: Change is an emerald link inline next to the phone ---
-test('C3 Change button inline next to the phone + emerald underline link style', () => {
+test('C3 Change button inline next to the phone + pill style matching the other Change buttons', () => {
   // QC success rows pill (user, 2026-11-21): Change moved INLINE next
   // to the phone number inside the Mobile Number pill row — the old
-  // "left-aligned under the phone" layout is gone by the user's spec,
-  // so the flex-start / left-align declarations go with it. The
-  // emerald underlined link style stays.
+  // "left-aligned under the phone" layout is gone by the user's spec.
+  // QC success modal 3 glitches (2026-12-05, glitch 2, user): the
+  // stale scoped [data-qc-edit-phone] underline rule is DELETED —
+  // the phone Change button now matches the other two pill Change
+  // buttons exactly (shared pill rule: no underline, #059669).
   const changeRule = ruleBody('#quickCollectModal.qc-success-open .qc-receipt-detail-row [data-qc-edit-phone]');
-  assert.ok(changeRule !== null, 'scoped Change rule must exist');
-  assert.ok(!has(changeRule, /align-self:\s*flex-start/) && !has(changeRule, /text-align:\s*left/),
-    'Change must not carry the under-phone left-align declarations any more');
-  assert.ok(has(changeRule, /color:\s*var\(--qc-emerald-text\)/), 'Change must use the emerald token');
-  assert.ok(has(changeRule, /text-decoration:\s*underline/), 'Change must be underlined');
+  assert.ok(changeRule === null, 'the scoped phone-Change underline rule must be gone (deleted by the 3-glitches fix)');
+  assert.ok(cardHtml.includes('data-qc-edit-phone'), 'the Change hook must still render on the card');
+  assert.ok(cardHtml.includes('<button type="button" class="qc-change-pill change-btn" data-qc-edit-phone'), 'phone Change must carry the shared pill classes');
+  const pillRule = ruleBody('#quickCollectModal.qc-success-open .qc-change-pill');
+  assert.ok(pillRule !== null, 'the shared pill rule must exist');
+  assert.ok(has(pillRule, /text-decoration:\s*none/), 'the pill rule must not underline');
+  assert.ok(has(pillRule, /color:\s*#059669/), 'the pill rule must use the pill green #059669');
   assert.ok(cardHtml.includes('data-qc-edit-phone'), 'the Change hook must still render on the card');
   // Inline: the button sits inside the phone value strong, right after
   // the number — not on its own line.

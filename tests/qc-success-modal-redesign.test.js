@@ -69,10 +69,23 @@ function cardHtml(receipt = baseReceipt(), opts = {}) {
 function rowOf(html, label) {
   const at = html.indexOf(label);
   if (at < 0) return '';
-  const start = html.lastIndexOf('<div', at);
-  const end = html.indexOf('</div>', at);
-  if (start < 0 || end < 0) return '';
-  return html.slice(start, end);
+  // Anchor on the row div itself: the Customer row nests its two lines
+  // in inner divs (3 glitches, 2026-12-05), so the nearest '<div'
+  // before the label is Line 1, not the row.
+  const start = html.lastIndexOf('<div class="qc-receipt-amount-row', at);
+  if (start < 0) return '';
+  // Match the closing </div> by depth (the inner line divs nest).
+  // Rows without nested divs return the same slice as before.
+  let depth = 0;
+  let i = start;
+  while (i < html.length) {
+    const open = html.indexOf('<div', i);
+    const close = html.indexOf('</div>', i);
+    if (close < 0) return '';
+    if (open >= 0 && open < close) { depth++; i = open + 4; }
+    else { depth--; if (depth === 0) return html.slice(start, close); i = close + 6; }
+  }
+  return '';
 }
 
 /** The TID block div (filled or empty) — the first qc-tid-block div. */
@@ -206,6 +219,14 @@ test('redesign: Change pills — all three Change controls + the split card’s 
   assert.ok(pill.includes('overflow: visible'), 'Change pill must be overflow visible (the ::before hit area needs it)');
   const before = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill::before {');
   assert.ok(before.includes('inset: -8px -5px'), 'Change pill hit area must extend 8px vertical / 5px horizontal (36px tall)');
+  // QC success modal 3 glitches (2026-12-05, glitch 2): the stale
+  // override singled out the phone Change (underline + squeezed
+  // padding) — it is deleted, so the shared pill rule covers all
+  // three buttons identically. The phone Change text colour moves
+  // from var(--qc-emerald-text) (#047857) to the pill's #059669 —
+  // that is the point (100% identical), not a regression.
+  assert.ok(!stylesSrc.includes('[data-qc-edit-phone]'), 'no style rule may single out the phone Change button (the stale underline override is gone)');
+  assert.ok(pill.includes('text-decoration: none'), 'Change pill must carry no underline');
 });
 
 test('redesign: container — one clean card, compact rows, hairline dividers, no border on the last row', () => {
@@ -256,6 +277,16 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   assert.ok(areaRow.includes('qc-area-chevron'), 'Area row must keep the custom chevron');
   // dsIcon renders an inline SVG (not the string "ChevronDown").
   assert.ok(areaRow.includes('<svg'), 'chevron must render the ChevronDown SVG');
+  // QC success modal 3 glitches (2026-12-05, glitch 3): an Unassigned
+  // area carries a soft amber tint (tokens, not literals) via a
+  // :has() rule on the selected empty-value option — zero JS, live
+  // on every change, covers the single + split cards (shared select).
+  const tint = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select:has(option[value=""]:checked) {');
+  assert.ok(tint.includes('background: var(--qc-amber-soft-bg)'), 'Unassigned area tint background must be the amber soft token (#fffbeb light)');
+  assert.ok(tint.includes('border-color: var(--ds-warning-border)'), 'Unassigned area tint border must be the warning border token (#fde68a light)');
+  assert.ok(tint.includes('color: var(--ds-warning)'), 'Unassigned area tint text must be the warning token (#b45309 light)');
+  const unassigned = cardHtml(baseReceipt({ area: 'Unassigned' }));
+  assert.ok(unassigned.includes('<option value="" selected>Unassigned</option>'), 'an Unassigned receipt must select the empty-value placeholder option (the tint hook)');
 });
 
 test('redesign: Urdu ::after bar + line-height 2.1 on the merged message', () => {
@@ -497,6 +528,10 @@ test('redesign: long-name no-break — a 28-char single-token name renders in fu
   // no horizontal overflow and a 69px Customer row at 360px — the
   // node test pins the render + the guards; the pixel measure lives
   // in the probe (measure-*.json in the prep scratch dir).
+  // QC success modal 3 glitches (2026-12-05): the Customer row is
+  // now two lines (label + badges / full name) with the row gap reset
+  // to 0 — re-measured in real headless Chromium (real modal shell,
+  // 266px slot): the 28-char token fits one line, row 73px at 360px.
   const token = 'Abcdefghijklmnopqrstuvwxyzab';
   assert.equal(token.length, 28, 'fixture must be exactly 28 chars');
   const html = cardHtml(baseReceipt({ customerName: token }));
@@ -567,10 +602,17 @@ test('redesign: VIP badge — crown SVG alone (no "VIP" text, no emoji); renders
   // #1623/#1635 crown detail, recorded in the PR body.
   const withNumber = cardHtml();
   assert.ok(withNumber.includes('<span class="qc-vip-badge"'), 'VIP badge must render');
-  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
-  // between the name and the crown badge — the crown is still last.
-  assert.ok(withNumber.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'VIP badge must sit after the name pencil');
+  // QC success modal 6 fixes (2026-12-05, item 6) + 3 glitches
+  // (2026-12-05, glitch 1): the pencil sits in Line 1 with the
+  // number badge, before the crown badge — the name moved to Line 2,
+  // so it is no longer adjacent to the pencil.
+  assert.ok(!withNumber.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'the name must no longer sit next to the pencil (Line 2 holds the name, Line 1 the pencil)');
   assert.ok(withNumber.indexOf('data-qc-edit-customer-name') < withNumber.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
+  const row = rowOf(withNumber, '>Customer<');
+  assert.ok(row, 'Customer row must exist');
+  assert.ok(row.includes('data-qc-edit-customer-name'), 'Line 1 must carry the name pencil');
+  assert.ok(row.includes('qc-vip-badge'), 'Line 1 must carry the crown badge');
+  assert.ok(row.includes('<div class="qc-cust-fullname">Test Customer</div>'), 'Line 2 must carry the full name on its own line');
   assert.ok(!withNumber.includes('👑'), 'no crown emoji anywhere on the card');
   assert.ok(!withNumber.includes('VIP'), 'no "VIP" text anywhere on the card');
   const withoutNumber = cardHtml(baseReceipt({ customerNumber: undefined }));

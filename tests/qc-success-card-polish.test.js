@@ -170,9 +170,11 @@ test('customer: orange Account-ID pill + name + crown badge grouped right — si
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'card must show the number as a plain-digit badge');
   assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'card must not show the old #N chip');
-  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
-  // between the name and the crown badge — the crown is still last.
-  assert.ok(html.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'card must show the name pencil between the name and the crown badge');
+  // QC success modal 6 fixes (2026-12-05, item 6) + 3 glitches
+  // (2026-12-05, glitch 1): the pencil sits in Line 1 with the
+  // number badge, before the crown badge — the name moved to Line 2.
+  assert.ok(html.includes('<div class="qc-cust-fullname">Test Customer</div>'), 'Line 2 must carry the full name on its own line');
+  assert.ok(!html.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'the name must no longer sit next to the pencil');
   assert.ok(html.indexOf('data-qc-edit-customer-name') < html.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
   assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('(#37)'), 'card must not show the old (#N) form');
@@ -226,9 +228,11 @@ test('customer: long UPPERCASE name reads name + crown only on the value line �
   // QC success modal redesign (2026-12-03, D-23): the crown is a
   // crown-SVG badge now, not the 👑 emoji.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ customerName: 'TEST CUSTOMER NAME' }));
-  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
-  // between the name and the crown badge.
-  assert.ok(html.includes('TEST CUSTOMER NAME <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'long uppercase name must read with the pencil + crown badge on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6) + 3 glitches
+  // (2026-12-05, glitch 1): the pencil sits in Line 1 with the
+  // number badge — the long name moved to Line 2, full width.
+  assert.ok(html.includes('<div class="qc-cust-fullname">TEST CUSTOMER NAME</div>'), 'long uppercase name must read on its own full-width line');
+  assert.ok(!html.includes('TEST CUSTOMER NAME <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'the long name must no longer sit next to the pencil');
   assert.ok(!html.includes('👑'), 'long uppercase name must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('qc-cust-num'), 'value line must carry no #N chip');
 });

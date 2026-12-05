@@ -10678,15 +10678,6 @@ button:not([hidden]).qc-date-chip {
 #quickCollectModal.qc-success-open .qc-receipt-card .qc-receipt-ref { gap: 4px; }
 #quickCollectModal.qc-success-open .qc-receipt-card .qc-receipt-header .qc-txnid-code { padding: 2px 4px; }
 
-/* QC success rows pill (user, 2026-11-21): Change sits INLINE next to
-   the phone number inside the Mobile Number pill row — it used to sit
-   left under the phone in the grid item, and that layout is gone by
-   the user's spec, so the flex-start / left-align declarations go
-   with it. Still an emerald underlined inline action link. Hook +
-   handler untouched; the Sharafat 96 44px floor still governs the
-   tap target. */
-#quickCollectModal.qc-success-open .qc-receipt-detail-row [data-qc-edit-phone] { color: var(--qc-emerald-text); text-decoration: underline; text-underline-offset: 2px; padding: 2px 0; }
-
 /* C4: amount 1.5rem → 1.3rem (still the largest figure on the card),
    amount row padding 4 → 2px. QC Success Card Polish (2026-11-13):
    the row is a pill now, so the success-open rule pins the PILL's
@@ -10716,6 +10707,17 @@ button:not([hidden]).qc-date-chip {
   color: var(--ds-brand);
   max-width: 100%;
 }
+/* QC success modal 3 glitches (2026-12-05, glitch 3): when the Area /
+   Location value is Unassigned, the select carries a soft amber
+   warning tint instead of mint green, so a missing area stands out.
+   CSS :has() on the selected empty-value option — zero JS, live on
+   every change, covers the single + split cards (the select is
+   shared). TOKENS, not literals: --qc-amber-soft-bg is #fffbeb,
+   --ds-warning-border is #fde68a, --ds-warning is #b45309 in light
+   mode. The chevron is a sibling span — its colour does not follow
+   the select (it keeps the brand green, eyeballed on the visual
+   check). The change handler is untouched. */
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select:has(option[value=""]:checked) { background: var(--qc-amber-soft-bg); border-color: var(--ds-warning-border); color: var(--ds-warning); }
 
 /* T1: terms block 184 → 108px (scoped override + <p> margins → 0).
    The global .receipt-urdu-notice rule is untouched. */
@@ -11664,6 +11666,22 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-tid-value-row .qc-tid-value { min-width: 0; }
 /* Customer right group (16:15 item 3). */
 .qc-cust-right { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* QC success modal 3 glitches (2026-12-05, glitch 1): the single-card
+   Customer row is two lines — Line 1: label left, number badge +
+   pencil + crown grouped right; Line 2: the full name on one clean
+   line, full width. The row becomes a column with gap reset to 0 so
+   the spec's 6px margin-top is the only spacing (73px row on the
+   short-name fixture — measured +1px @360 / −23px @320 on the
+   recorded totals; the +9px in the spawn brief is superseded, it
+   kept the 8px container gap the D7 reset removes). Line 2 keeps
+   16px (the row's inherited size) and the #0f172a literal —
+   var(--ink) is #172e29 in light mode, not #0f172a. Long names wrap
+   (the modal inherits overflow-wrap: anywhere); a 25-char name fits
+   one line at 360px and wraps to two at 320px. The split card is
+   untouched (D-split). */
+#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row.qc-cust-two-line { flex-direction: column; align-items: stretch; gap: 0; }
+#quickCollectModal.qc-success-open .qc-cust-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#quickCollectModal.qc-success-open .qc-cust-fullname { font-weight: 700; color: #0f172a; margin-top: 6px; }
 /* Area select compact (16:15 item 5 + item 24): radius 999px -> 8px, padding
    6px 10px; item 24 corrects the inline-end to 28px so the 14px chevron
    (inset-inline-end 8px) never sits on the text — the verbatim 6px 10px

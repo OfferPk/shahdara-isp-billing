@@ -509,12 +509,33 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   // sits inline in the existing Customer line) add 0px. Net +16px:
   // 1,245 + 16 = 1,261 at 360px; 1,241 + 16 = 1,257 at 320px.
   // Recorded, not blessed.
-  const MEASURED_360_PX = 1261;
-  const MEASURED_320_PX = 1257;
+  // QC success modal 3 glitches (2026-12-05, user): from the 6-fixes
+  // totals (1,261 @360 / 1,257 @320). MEASURED in real headless
+  // Chromium with the real code (probe page + real modal shell via
+  // file:// + CDP — the local-server harness stays blocked): the
+  // restructured Customer row measures 73px at BOTH widths on the
+  // pinned short fixture ('Test Customer'), against the old row's
+  // 72px @360 / 96px @320 (reproduced exactly in the same probe
+  // before the change, so the delta is apples-to-apples). At 360px
+  // the row grows +1px (72 -> 73); at 320px it SHRINKS −23px
+  // (96 -> 73 — the old single-line row wrapped at 320px, the new
+  // Line 2 fits one line). Glitch 2 (deleted underline rule) adds
+  // 0px (its padding was horizontal, height fixed 22px) and glitch 3
+  // (amber tint) adds 0px (colours only). Net: 1,261 + 1 = 1,262 at
+  // 360px; 1,257 − 23 = 1,234 at 320px. The spawn brief's +9px
+  // arithmetic (1,270 / 1,266) is superseded: it kept the prep
+  // probe's 8px container gap (81px row); D7 resets the gap to 0
+  // (73px row), and the 320px wrap was never in the +9. Asymmetry,
+  // recorded: the recorded totals move +1/−23 on the SHORT fixture
+  // while the user's live long-name case (4-line crush in the old
+  // row) SHRINKS by the prep probe's −40px @360 / −64px @320.
+  // Recorded, not blessed.
+  const MEASURED_360_PX = 1262;
+  const MEASURED_320_PX = 1234;
   const BUDGET_360_PX = 1050;
   const BUDGET_320_PX = 1075;
-  assert.equal(MEASURED_360_PX, 1261, 'measured 360px total must be 1,261px (1,245px plus the 6-fixes +16 arithmetic: actions margin +8, TID button +8)');
-  assert.equal(MEASURED_320_PX, 1257, 'measured 320px total must be 1,257px (1,241px plus the 6-fixes +16 arithmetic: actions margin +8, TID button +8)');
+  assert.equal(MEASURED_360_PX, 1262, 'measured 360px total must be 1,262px (1,261px plus the 3-glitches +1: short Customer row 72 -> 73px)');
+  assert.equal(MEASURED_320_PX, 1234, 'measured 320px total must be 1,234px (1,257px minus the 3-glitches 23: short Customer row 96 -> 73px at 320px)');
   assert.ok(MEASURED_360_PX > BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${MEASURED_360_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
   assert.ok(MEASURED_320_PX > BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${MEASURED_320_PX - BUDGET_320_PX}px OVER the ${BUDGET_320_PX}px budget — recorded here, not waived`);
   // The overflow fix itself holds: the draft <pre> was the ONE source
@@ -550,6 +571,9 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   // in the totals test above. Recorded, not blessed. The open editors
   // are transient (taller while editing) and are not part of this
   // resting total.
+  // QC success modal 3 glitches (2026-12-05): this fixture's
+  // Customer row is the same pinned short 'Test Customer' row —
+  // re-measured 72 -> 73px at 360px, so 1,235 + 1 = 1,236.
   const html = renderQuickCollectReceiptCardHtml({
     id: 'receipt-12', receiptNumber: 'RCPT-12-202611-01', amount: 1000,
     customerId: 'cust-37', customerName: 'Test Customer', customerNumber: 12,
@@ -558,9 +582,9 @@ test('fit budget: the two new Change buttons grow the resting card ~46px at 360p
   }, { nextDueDateText: '05/12/2026' });
   assert.ok(html.includes('data-qc-edit-datemethod'), 'Date & Method Change must render when a customerId exists');
   assert.ok(html.includes('data-qc-edit-nextdue'), 'Next due Change must render when a customerId exists');
-  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1235;
+  const MEASURED_360_WITH_CHANGE_BUTTONS_PX = 1236;
   const BUDGET_360_PX = 1050;
-  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1235, 'recorded 360px total with both Change buttons must be 1,235px (1,175px plus the redesign +60 measured in headless Chromium, change fixture)');
+  assert.equal(MEASURED_360_WITH_CHANGE_BUTTONS_PX, 1236, 'recorded 360px total with both Change buttons must be 1,236px (1,235px plus the 3-glitches +1: short Customer row 72 -> 73px)');
   assert.ok(MEASURED_360_WITH_CHANGE_BUTTONS_PX > BUDGET_360_PX, `360px total ${MEASURED_360_WITH_CHANGE_BUTTONS_PX}px is ${MEASURED_360_WITH_CHANGE_BUTTONS_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
 });
 

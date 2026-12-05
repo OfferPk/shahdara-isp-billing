@@ -107,10 +107,23 @@ function baseSplit(overrides = {}) {
 function rowOf(html, label) {
   const at = html.indexOf(label);
   if (at < 0) return '';
-  const start = html.lastIndexOf('<div', at);
-  const end = html.indexOf('</div>', at);
-  if (start < 0 || end < 0) return '';
-  return html.slice(start, end);
+  // Anchor on the row div itself: the Customer row nests its two lines
+  // in inner divs (3 glitches, 2026-12-05), so the nearest '<div'
+  // before the label is Line 1, not the row.
+  const start = html.lastIndexOf('<div class="qc-receipt-amount-row', at);
+  if (start < 0) return '';
+  // Match the closing </div> by depth (the inner line divs nest).
+  // Rows without nested divs return the same slice as before.
+  let depth = 0;
+  let i = start;
+  while (i < html.length) {
+    const open = html.indexOf('<div', i);
+    const close = html.indexOf('</div>', i);
+    if (close < 0) return '';
+    if (open >= 0 && open < close) { depth++; i = open + 4; }
+    else { depth--; if (depth === 0) return html.slice(start, close); i = close + 6; }
+  }
+  return '';
 }
 
 // --- (2) + (3): crown last, orange number badge above the label — both cards ---
@@ -125,9 +138,11 @@ test('crown + number: single card reads label left, badge + name + crown badge r
   const row = rowOf(html, '>Customer<');
   assert.ok(row, 'card must carry a Customer row');
   assert.ok(row.includes('<span class="qc-num-badge">37</span>'), 'row must carry the plain-digit number badge');
-  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
-  // between the name and the crown badge — the crown is still last.
-  assert.ok(row.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'row must read name + pencil + crown badge on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6) + 3 glitches
+  // (2026-12-05, glitch 1): the pencil sits in Line 1 with the
+  // number badge, before the crown badge — the name moved to Line 2.
+  assert.ok(row.includes('<div class="qc-cust-fullname">Test Customer</div>'), 'Line 2 must carry the full name on its own line');
+  assert.ok(!row.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'the name must no longer sit next to the pencil');
   assert.ok(row.indexOf('data-qc-edit-customer-name') < row.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
   assert.ok(!row.includes('👑'), 'row must carry no crown emoji (SVG badge instead)');
   assert.ok(row.indexOf('>Customer<') < row.indexOf('qc-num-badge'), 'label must precede the badge (label left, badge right)');

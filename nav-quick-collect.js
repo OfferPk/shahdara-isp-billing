@@ -107,6 +107,7 @@ import {
   recentQuickPickHtml
 } from './recent-quick-pick.js';
 import { rememberedPaymentMethod } from './remembered-method.js';
+import { tidPrefixForMethod } from './tid-prefix.js';
 import { cashChangeLineText, cashChangeShortfallCents, formatCashChangeAmount } from './cash-change-calculator.js';
 import { splitTotalLineText } from './split-total.js';
 import {
@@ -4122,6 +4123,106 @@ export function setupQuickCollectModal({
   // Plan 534: the leg-2 duplicate's one confirmed bypass — the
   // leg-2 key, exactly like duplicateBypassedForTxnKey for leg 1.
   let duplicateBypassedForLeg2TxnKey = null;
+
+  // TID prefix auto-fill (2026-12-05, D1–D3): the pre-filled prefix
+  // per leg, tracked so the D4 save guard and the method-change
+  // replacement can tell an UNTOUCHED prefix from a value the
+  // operator typed. A tracked prefix is cleared whenever the field
+  // is cleared or overwritten by anything else (open reset, Plan 625
+  // clear, draft / concession / package-change restore, scanner
+  // prefill) and whenever the operator types a different value
+  // (the input listeners below). The tracked value is the prefix
+  // itself — never the method it came from: on a method change, an
+  // untouched prefix is replaced by the new method's prefix whatever
+  // it is, and a typed value is left alone.
+  let trackedTidPrefixLeg1 = '';
+  let trackedTidPrefixLeg2 = '';
+
+  // Whether a TID value is still the untouched pre-filled prefix for
+  // its leg — the D4 save guard's definition of "not a TID yet".
+  function isUntouchedTidPrefix(leg, value) {
+    const tracked = leg === 2 ? trackedTidPrefixLeg2 : trackedTidPrefixLeg1;
+    return tracked !== '' && (value || '').trim() === tracked;
+  }
+
+  // Live 11-digit indicator (D6): red while incomplete, green at
+  // exactly 11 — Easypaisa / JazzCash only. Empty is NEUTRAL (the
+  // field starts empty on every open); other digital methods are
+  // NEUTRAL always (their TIDs are not 11-digit numeric). Border
+  // colour only, via tokens — never the -border tokens, which
+  // collapse to one colour in dark mode. No aria-invalid set live:
+  // the save-time code owns that. The #quickCollectModal
+  // :focus-visible rule wins while the field is focused, so the
+  // indicator shows on blur / typing (recorded, R8). The classes
+  // themselves carry !important in styles.css — the pre-existing
+  // dark `[data-theme="dark"] input` rule flattens every dark input
+  // border with !important, so without it the indicator would be
+  // invisible in dark mode (verified live).
+  function syncTidIndicator(input, method) {
+    if (!input || !input.classList) return;
+    const isEJ = method === 'Easypaisa' || method === 'JazzCash';
+    const value = (input.value || '').trim();
+    input.classList.remove('qc-tid-incomplete', 'qc-tid-complete');
+    if (!isEJ || value === '') return;
+    input.classList.add(/^\d{11}$/.test(value) ? 'qc-tid-complete' : 'qc-tid-incomplete');
+  }
+
+  // Both legs at once, after a programmatic set that touches both
+  // (open reset, concession restore).
+  function syncTidIndicators() {
+    syncTidIndicator(transactionIdInput, methodSelect?.value || '');
+    syncTidIndicator(splitTransactionIdInput, splitMethodSelect?.value || '');
+  }
+
+  // After a programmatic set that restores the operator's own value
+  // (draft / concession / package-change restore), the tracked
+  // prefix survives only when the restored value IS the prefix (a
+  // Back-to-pick draft that captured the pre-filled prefix itself) —
+  // otherwise the restored value is the operator's and the tracking
+  // clears. The indicator syncs to the restored value either way.
+  function syncTrackedTidPrefixAfterRestore(leg) {
+    const input = leg === 2 ? splitTransactionIdInput : transactionIdInput;
+    if (!input) return;
+    const tracked = leg === 2 ? trackedTidPrefixLeg2 : trackedTidPrefixLeg1;
+    if ((input.value || '').trim() !== tracked) {
+      if (leg === 2) trackedTidPrefixLeg2 = ''; else trackedTidPrefixLeg1 = '';
+    }
+    syncTidIndicator(input, leg === 2 ? (splitMethodSelect?.value || '') : (methodSelect?.value || ''));
+  }
+
+  // TID prefix pre-fill (D1–D3) for one leg: fill the leg's field
+  // with the first 7 digits of the most recent saved TID for its
+  // method — but only when the field is empty or still holds the
+  // UNTOUCHED prefix (a user-typed value is left alone). When the
+  // method is not Easypaisa / JazzCash, an untouched prefix must
+  // not ride onto it — it is cleared. The caret lands after the
+  // prefix so the operator types the last 4 straight away.
+  function refreshTidPrefixForLeg(leg) {
+    const input = leg === 2 ? splitTransactionIdInput : transactionIdInput;
+    if (!input) return;
+    const method = leg === 2 ? (splitMethodSelect?.value || '') : (methodSelect?.value || '');
+    const current = (input.value || '').trim();
+    if (current !== '' && !isUntouchedTidPrefix(leg, current)) {
+      // A typed value is left alone — but the indicator still follows
+      // the CURRENT method: a typed 11-digit TID under Raast is
+      // neutral, not green (D6).
+      syncTidIndicator(input, method);
+      return;
+    }
+    if (method !== 'Easypaisa' && method !== 'JazzCash') {
+      if (current !== '') {
+        input.value = '';
+        if (leg === 2) trackedTidPrefixLeg2 = ''; else trackedTidPrefixLeg1 = '';
+      }
+      syncTidIndicator(input, method);
+      return;
+    }
+    const prefix = tidPrefixForMethod(getState(), method);
+    input.value = prefix;
+    if (leg === 2) trackedTidPrefixLeg2 = prefix; else trackedTidPrefixLeg1 = prefix;
+    if (prefix && typeof input.setSelectionRange === 'function') input.setSelectionRange(prefix.length, prefix.length);
+    syncTidIndicator(input, method);
+  }
   // SISP-146: the double-tap guard's one confirmed bypass (key of
   // customer|amount|method|earlier payment id) — see the submit handler.
   let duplicatePaymentBypassedKey = null;
@@ -4323,6 +4424,11 @@ export function setupQuickCollectModal({
     // is a separate proof with its own lifecycle.
     if (!isDig) {
       if (transactionIdInput) transactionIdInput.value = '';
+      // TID prefix auto-fill (D3): leaving digital clears the field
+      // (Plan 625) — the tracked prefix and the live indicator clear
+      // with it, so a stale prefix can never ride onto a Cash payment.
+      trackedTidPrefixLeg1 = '';
+      syncTidIndicator(transactionIdInput, methodVal);
       if (senderNameInput) senderNameInput.value = '';
       if (senderDigitsInput) senderDigitsInput.value = '';
       if (overrideReasonInput) overrideReasonInput.value = '';
@@ -4473,12 +4579,21 @@ export function setupQuickCollectModal({
       }
       syncMethodChips(chosenMethod);
       updateDigitalVisibility(chosenMethod);
+      // TID prefix auto-fill (D3): a chip pick is a method change —
+      // an untouched prefix is replaced by the new method's, an
+      // empty field is filled, a typed value is left alone.
+      refreshTidPrefixForLeg(1);
     });
   });
 
   methodSelect?.addEventListener('change', () => {
     syncMethodChips(methodSelect.value);
     updateDigitalVisibility(methodSelect.value);
+    // TID prefix auto-fill (D3): a select change is a method change —
+    // an untouched prefix is replaced by the new method's, an empty
+    // field is filled, a typed value is left alone. Runs before the
+    // direct-save sync below, so the CTA re-check sees the prefix.
+    refreshTidPrefixForLeg(1);
     // Quick Collect polish (2026-11-17, D2): a method change re-checks
     // the direct-save CTA (the duplicate-TID gate reads the method).
     syncDirectSaveButton();
@@ -4744,10 +4859,21 @@ export function setupQuickCollectModal({
     // chars) still contains that call.
     if (on && !leg2Digital) {
       if (splitTransactionIdInput) splitTransactionIdInput.value = '';
+      // TID prefix auto-fill (D3/D6): the Plan 625 leg-2 clear, with
+      // the tracked prefix and the indicator clearing with the field.
+      trackedTidPrefixLeg2 = '';
+      syncTidIndicator(splitTransactionIdInput, splitMethodSelect?.value || '');
       if (splitSenderNameInput) splitSenderNameInput.value = '';
       if (splitSenderDigitsInput) splitSenderDigitsInput.value = '';
       if (splitOverrideReasonInput) splitOverrideReasonInput.value = '';
     }
+    // TID prefix auto-fill (D1–D3, leg 2): the split block is on and
+    // leg 2 is digital — fill the leg-2 prefix when the field is
+    // empty or still holds an untouched prefix. No new listener is
+    // added (Plan 527's five-listener pin): this runs inside the
+    // existing updateSplitVisibility, which the split toggle and the
+    // leg-2 method select already call.
+    if (on && leg2Digital) refreshTidPrefixForLeg(2);
   }
   splitToggle?.addEventListener('change', updateSplitVisibility);
   // Sharafat 1: splitting the payment no longer hides the choice —
@@ -5336,6 +5462,12 @@ export function setupQuickCollectModal({
     if (splitSenderNameInput) splitSenderNameInput.value = entries.splitSenderName || '';
     if (splitSenderDigitsInput) splitSenderDigitsInput.value = entries.splitSenderDigits || '';
     if (entries.splitOn === true) updateSplitVisibility();
+    // TID prefix auto-fill (D3/D6): the restored values are the
+    // operator's own — they win over any pre-filled prefix (the
+    // tracked prefix clears unless a restored value IS the prefix),
+    // and the indicators sync to the restored values.
+    syncTrackedTidPrefixAfterRestore(1);
+    syncTrackedTidPrefixAfterRestore(2);
     // Screenshot: the file input itself cannot be re-filled, but the
     // data URL is what the submit records — restore it and the
     // preview, so the proof survives the reopen.
@@ -5387,6 +5519,12 @@ export function setupQuickCollectModal({
       }
     }
     if (transactionIdInput) transactionIdInput.value = prefill.tid || '';
+    // TID prefix auto-fill (D3/D6): the scanner sets the FULL scanned
+    // TID — it wins over any pre-filled prefix, so the tracked prefix
+    // is cleared and the indicator syncs to the scanned value (green
+    // for a scanned 11-digit TID).
+    trackedTidPrefixLeg1 = '';
+    syncTidIndicator(transactionIdInput, method);
     if (senderNameInput) senderNameInput.value = prefill.senderName || '';
     if (senderDigitsInput) senderDigitsInput.value = prefill.senderDigits || '';
     if (paidByInput) paidByInput.value = prefill.senderName || '';
@@ -5841,6 +5979,12 @@ export function setupQuickCollectModal({
       updateDigitalVisibility(draft.method);
     }
     if (transactionIdInput) transactionIdInput.value = draft.transactionId;
+    // TID prefix auto-fill (D3/D6): the draft is the operator's typed
+    // value — it wins over any pre-filled prefix (the tracked prefix
+    // clears unless the restored value IS the prefix, e.g. a
+    // Back-to-pick draft that captured the pre-filled prefix itself),
+    // and the indicator syncs to the restored value.
+    syncTrackedTidPrefixAfterRestore(1);
     // Sender autofill follow-up: the typed sender rides the draft
     // like the TID — restored AFTER the method block above, whose
     // updateDigitalVisibility would otherwise wipe it on a
@@ -6201,6 +6345,13 @@ export function setupQuickCollectModal({
       if (splitOverrideReasonInput) splitOverrideReasonInput.value = '';
       if (splitSenderNameInput) splitSenderNameInput.value = '';
       if (splitSenderDigitsInput) splitSenderDigitsInput.value = '';
+      // TID prefix auto-fill (D3/D6): the reset above clears both TID
+      // fields programmatically (no `input` event), so the tracked
+      // prefixes and the live indicator reset here too — the classes
+      // would otherwise linger from the previous opening.
+      trackedTidPrefixLeg1 = '';
+      trackedTidPrefixLeg2 = '';
+      syncTidIndicators();
       updateSplitVisibility();
       // Plan 527: the reset above turns the split off WITHOUT a
       // change event, and the render at the top of this open ran
@@ -6228,6 +6379,16 @@ export function setupQuickCollectModal({
       // overwrites this with the operator's typed values.
       if (senderNameInput) senderNameInput.value = activeDefaults.lastSenderTitle || '';
       if (senderDigitsInput) senderDigitsInput.value = activeDefaults.lastSenderDigits || '';
+
+      // TID prefix auto-fill (D1–D3): the first 7 digits of the most
+      // recent saved TID for the current method, filled AFTER the
+      // reset and the visibility switch above (both clear the TID
+      // input) — and BEFORE the draft restore below, so a restored
+      // draft wins over the prefix. The field holds the prefix only
+      // when the method is Easypaisa / JazzCash and a previous TID
+      // exists; it stays editable, and the D4 guard blocks a save
+      // while only the prefix is in it.
+      refreshTidPrefixForLeg(1);
 
       // OWNER-CASH-SHOP: fresh "Cash received at" chips per open — the
       // default method above decides the row's visibility and which chip
@@ -6746,8 +6907,13 @@ export function setupQuickCollectModal({
     // the success step, so polish #21's tick re-trigger is untouched.
     // Cash flows as before: no switch, the submit runs from the one
     // screen.
+    // TID prefix auto-fill (D4/R9): an untouched prefix counts as
+    // "no TID" here too — otherwise the submit handler's guard
+    // would block on a hidden step with no visible error. Switching
+    // to the form step shows the prefix (red) and the guard's
+    // inline error where the operator can see it.
     if (isDigitalPaymentMethod(draft.method)
-      && !(transactionIdInput?.value || '').trim()
+      && (!(transactionIdInput?.value || '').trim() || isUntouchedTidPrefix(1, transactionIdInput?.value || ''))
       && !(overrideReasonInput?.value || '').trim()) {
       showStep('form');
     }
@@ -7032,6 +7198,11 @@ export function setupQuickCollectModal({
   transactionIdInput?.addEventListener('input', () => {
     duplicateBypassedForTxnKey = null;
     if (dupWarningCard) dupWarningCard.hidden = true;
+    // TID prefix auto-fill (D3/D6): typing anything other than the
+    // tracked prefix marks it touched, and the live indicator syncs
+    // to the typed value.
+    if ((transactionIdInput?.value || '').trim() !== trackedTidPrefixLeg1) trackedTidPrefixLeg1 = '';
+    syncTidIndicator(transactionIdInput, methodSelect?.value || '');
     // Quick Collect polish (2026-11-17, D2): typing a TID re-checks
     // the direct-save CTA (a duplicate TID hides it).
     syncDirectSaveButton();
@@ -7073,6 +7244,11 @@ export function setupQuickCollectModal({
   splitTransactionIdInput?.addEventListener('input', () => {
     duplicateBypassedForLeg2TxnKey = null;
     if (leg2DupCard) leg2DupCard.hidden = true;
+    // TID prefix auto-fill (D3/D6, leg 2): same as leg 1 — typing
+    // anything other than the tracked prefix marks it touched, and
+    // the live indicator syncs to the typed value.
+    if ((splitTransactionIdInput?.value || '').trim() !== trackedTidPrefixLeg2) trackedTidPrefixLeg2 = '';
+    syncTidIndicator(splitTransactionIdInput, splitMethodSelect?.value || '');
   });
 
   // Plan 446: fill the mohalla filter from the app's own mohalla
@@ -8823,7 +8999,13 @@ export function setupQuickCollectModal({
       const overrideReasonVal = (overrideReasonInput?.value || '').trim();
 
       if (isDig) {
-        if (!txnIdVal && !overrideReasonVal) {
+        // TID prefix auto-fill (D4): an untouched 7-digit prefix is
+        // NOT a TID — validation today is presence-only, so without
+        // this a prefix alone would save. The guard reuses the
+        // existing missing-TID error (same message, element and
+        // aria-invalid handling); an override reason still allows
+        // the save, exactly as for a missing TID.
+        if ((!txnIdVal || isUntouchedTidPrefix(1, txnIdVal)) && !overrideReasonVal) {
           const txnMsg = 'Please enter a Transaction ID or an override reason for digital payments.';
           // #292: show it next to the field too (a toast alone was hidden behind the sheet).
           if (transactionIdInput) {
@@ -9075,7 +9257,10 @@ export function setupQuickCollectModal({
           if (typeof onToast === 'function') onToast(t('adv_blocked_paid'), { type: 'error' });
           return;
         }
-        if (isDigitalPaymentMethod(leg2Method) && !leg2Txn && !leg2Override) {
+        // TID prefix auto-fill (D4, leg 2): same rule as leg 1 — an
+        // untouched prefix is not a TID. The existing leg-2
+        // missing-TID toast is reused.
+        if (isDigitalPaymentMethod(leg2Method) && (!leg2Txn || isUntouchedTidPrefix(2, leg2Txn)) && !leg2Override) {
           if (typeof onToast === 'function') onToast(t('split_leg2_tid_required'), { type: 'error' });
           splitTransactionIdInput?.focus();
           return;

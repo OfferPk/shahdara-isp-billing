@@ -69,10 +69,13 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // (Top Defaulters Modal Fix item 2), the Quick Collect modal
       // (QC Modal Overhaul 2 — '✕' on every step including success,
       // per the QC receipt micro-polish 2026-11-20 reversal of
-      // PR #1365) and the Pending Actions modal
+      // PR #1365), the Pending Actions modal
       // (Pending Actions Center Modal Compression — user-specified
-      // standard 32px neutral ✕ close).
-      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn') continue;
+      // standard 32px neutral ✕ close), and the profile section
+      // sheet (Connection & Installation sheet fix, user decision
+      // 2026-12-05 — user-specified standard 44px neutral ✕ close,
+      // the sixth documented exception).
+      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose') continue;
       checked += 1;
       assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
     }

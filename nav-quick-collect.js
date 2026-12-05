@@ -49,7 +49,7 @@ import { firstFiniteRemainingPayable, formatReceiptMoney, formatReceiptMoneyFigu
 // receipt uses (receipt.js:724), so the slip's code equals the profile
 // reprint's code for the same payment.
 import { receiptCodeForReceipt, verificationStampText } from './receipt-verifier.js';
-import { packageSuccessMessage, packageSuccessMessageOrDefault } from './package-success-message.js';
+import { packageSuccessMessage } from './package-success-message.js';
 import { handlingNoteAlertHtml, handlingNoteForCustomer } from './handling-note.js';
 // Quick Collect polish (2026-11-17, D6): the known-as name for the
 // Step 2 header — '(Darbar)' beside the customer's name.
@@ -172,7 +172,7 @@ import {
   formatDigitalPaymentWhatsAppText
 } from './digital-payments-settings.js';
 import { getReceiptFooter, buildReceiptFooterLines, buildReceiptFooterText } from './receipt-footer-studio.js';
-import { receiptTermsNoteHtml, receiptTermsNoteText, receiptSupportNumberSpaced } from './receipt-terms.js';
+import { receiptTermsNoteText, receiptSupportNumberSpaced } from './receipt-terms.js';
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
@@ -1810,6 +1810,33 @@ function measureCanvasText(ctx, text) {
   return str.length * size * 0.55;
 }
 
+// Draw one wrapped Urdu box line, right-aligned at rightX. A trailing
+// Latin digit run (the support line's international number) is drawn as
+// a separate LTR fillText at the line's left edge — canvas fillText in
+// an RTL line reverses the digit run (the visual probe showed the
+// digits in reverse order with the + at the end), so the number must
+// never ride inside the RTL fill. Lines without a digit run draw as a
+// single fill, exactly as before; a line that IS only digits draws as a
+// single fill too (digits alone render LTR either way). The number
+// keeps the same Nastaliq font stack (its glyphs fall back, as they
+// already did). (The digits themselves are never typed here — the
+// support number lives only in receipt-terms.js.)
+function drawUrduBoxLine(ctx, line, rightX, y) {
+  const match = /[+\d][\d ]*$/.exec(line);
+  if (!match || match.index === 0) {
+    ctx.fillText(line, rightX - measureCanvasText(ctx, line), y);
+    return;
+  }
+  const urduPart = line.slice(0, match.index).trimEnd();
+  const numPart = match[0];
+  const totalW = measureCanvasText(ctx, line);
+  const prevDirection = ctx.direction;
+  ctx.direction = 'ltr';
+  ctx.fillText(numPart, rightX - totalW, y);
+  ctx.direction = prevDirection;
+  if (urduPart) ctx.fillText(urduPart, rightX - measureCanvasText(ctx, urduPart), y);
+}
+
 // Greedy word-wrap on spaces, measured with the font in force —
 // never splits mid-word, never truncates: the wrapped text is the
 // customer's package confirmation and must be complete. A single word
@@ -1876,12 +1903,19 @@ export async function generateReceiptImageBlob(receipt) {
   //   With a next-due date threaded: due row 454 · paid-by 478 ·
   //   divider 502 · footer 532 · helpline 554 (canvas 500x580).
   //   Package box (2026-12-05): when the amount is an exact package
-  //   price, the Urdu package confirmation (the same
-  //   packageSuccessMessage the success screen shows) renders in a
-  //   lavender RTL box at 478+dueShift, and the divider / footer /
-  //   helpline shift down by its height (packageShift); the canvas
-  //   grows by the same amount (556+dueShift+packageShift). No
-  //   package match → packageShift 0, layout byte-identical to today.
+  //   price, the Urdu package confirmation (packageSuccessMessage)
+  //   renders in a lavender RTL box at 478+dueShift, and the divider
+  //   / footer / helpline shift down by its height (packageShift);
+  //   the canvas grows by the same amount (556+dueShift+packageShift).
+  //   No package match → packageShift 0 for that box. Terms box
+  //   (2026-12-05, receipt-instructions move): the terms + support
+  //   lines (receiptTermsNoteText) render in a second lavender box
+  //   10px below the package box — or at 478+dueShift+10 when there
+  //   is no package box — and the divider / footer / helpline shift
+  //   down by 10+termsShift more; the canvas grows by the same amount
+  //   (556+dueShift+packageShift+10+termsShift). The terms box is
+  //   ALWAYS drawn, so no receipt is ever byte-identical to the old
+  //   layout below the paid-by line.
   // Next due date (threaded at the Share Image call site as
   // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
   // grows one 24px row and the lower block shifts down by the same
@@ -1893,19 +1927,20 @@ export async function generateReceiptImageBlob(receipt) {
   const dueShift = nextDueText ? 24 : 0;
 
   // Package message box (WhatsApp receipt, 2026-12-05): the Urdu
-  // package confirmation the success screen shows — the SAME
-  // packageSuccessMessage function the modal calls (the modal and the
-  // image can never disagree: same function, same amount, same null
-  // rule). Exact package match only; anything else → no box and the
-  // layout below is byte-identical to today (packageShift = 0).
-  // The face is self-hosted (urdu-font.css) and the modal already
-  // called ensureUrduFont on open — this call is defensive (the image
-  // is also rendered from Transactions > Recent receipts, where the
-  // modal never opened). The fonts.load await is REQUIRED: the canvas
-  // is raster, so a box drawn before Nastaliq loads is permanently
-  // Naskh. Guarded: the unit-test fake document has no fonts object —
-  // an unguarded call crashes every existing image test. A failed load
-  // falls through to the Naskh fallback stack — the text never blanks.
+  // package confirmation — the SAME packageSuccessMessage function
+  // the image used to share with the modal (the modal no longer
+  // shows it; the image is now its only surface). Exact package
+  // match only; anything else → no box (packageShift = 0).
+  // The face is self-hosted (urdu-font.css). The modal no longer
+  // loads it on open, so this call is the loader for the package
+  // box — and the terms block below loads it for the terms text
+  // (the image is also rendered from Transactions > Recent receipts,
+  // where the modal never opened). The fonts.load await is REQUIRED:
+  // the canvas is raster, so a box drawn before Nastaliq loads is
+  // permanently Naskh. Guarded: the unit-test fake document has no
+  // fonts object — an unguarded call crashes every existing image
+  // test. A failed load falls through to the Naskh fallback stack —
+  // the text never blanks.
   const packageMessage = packageSuccessMessage(receipt.amount);
   let packageLines = [];
   let packageShift = 0;
@@ -1922,8 +1957,36 @@ export async function generateReceiptImageBlob(receipt) {
     // bottom padding.
     packageShift = 20 + packageLines.length * 29;
   }
+  // Terms box (2026-12-05, receipt-instructions move): BOTH Urdu
+  // instruction blocks left the success modal — the terms + support
+  // lines now render on the image too, in a second lavender box
+  // below the package box (10px gap). Block 2 is ALWAYS drawn
+  // (standing terms; partial payers need the 5th-date warning most)
+  // — it is NOT package-gated. The text is receiptTermsNoteText()
+  // (the same two paragraphs the printed receipt + WhatsApp draft
+  // carry), wrapped paragraph-by-paragraph so the support line never
+  // merges into the terms phrase. The face load runs for the terms
+  // text even with no package match — the package block above only
+  // loads when a package matches, and the modal no longer loads the
+  // face on open (the generator is now the sole loader for this
+  // surface; Urdu-UI mode loads it separately). Guarded the same
+  // way: the unit-test fake document has no fonts object.
+  const termsText = receiptTermsNoteText();
+  let termsLines = [];
+  let termsShift = 0;
+  if (!packageMessage) ensureUrduFont();
+  try {
+    if (document.fonts && typeof document.fonts.load === 'function') {
+      await document.fonts.load('14px "Noto Nastaliq Urdu"', termsText);
+    }
+  } catch { /* fall through to the fallback stack below */ }
+  ctx.font = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+  termsLines = termsText.split('\n').flatMap((paragraph) => wrapCanvasText(ctx, paragraph, 416));
+  // Same 29px line box as the package box (14px × 2.1), 10px top +
+  // bottom padding.
+  termsShift = 20 + termsLines.length * 29;
   canvas.width = 500;
-  canvas.height = 556 + dueShift + packageShift;
+  canvas.height = 556 + dueShift + packageShift + 10 + termsShift;
 
   // Plan 565: the image receipt reads the same canonical remaining
   // figure as the WhatsApp draft (firstFiniteRemainingPayable — Plan
@@ -2257,7 +2320,35 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#4c1d95';
     ctx.font = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
     packageLines.forEach((line, i) => {
-      ctx.fillText(line, 458 - measureCanvasText(ctx, line), boxTop + 32 + i * 29);
+      drawUrduBoxLine(ctx, line, 458, boxTop + 32 + i * 29);
+    });
+  }
+
+  // Terms box — the second lavender RTL callout (same style as the
+  // package box: fill #faf5ff, border #ddd6fe, 3px #6d28d9 accent,
+  // 14px Nastaliq, line-height 2.1×, right edge x=458). ALWAYS drawn,
+  // 10px below the package box (or 10px below paid-by when there is
+  // no package box). The text is the two receiptTermsNoteText()
+  // paragraphs, wrapped independently — the support line's digit run
+  // rides inside the wrapped lines; the visual check eyeballs its
+  // order (R6), it is not unit-asserted. (The number itself lives
+  // only in receipt-terms.js / the receipt footer — never re-typed
+  // here, not even in a comment: the privacy ratchet scans comments.)
+  {
+    const boxTop = 478 + dueShift + packageShift + 10;
+    ctx.fillStyle = '#faf5ff';
+    ctx.strokeStyle = '#ddd6fe';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(30, boxTop, 440, termsShift, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6d28d9';
+    ctx.fillRect(467, boxTop + 8, 3, termsShift - 16);
+    ctx.fillStyle = '#4c1d95';
+    ctx.font = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+    termsLines.forEach((line, i) => {
+      drawUrduBoxLine(ctx, line, 458, boxTop + 32 + i * 29);
     });
   }
 
@@ -2270,8 +2361,8 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(30, 478 + dueShift + packageShift);
-  ctx.lineTo(470, 478 + dueShift + packageShift);
+  ctx.moveTo(30, 478 + dueShift + packageShift + 10 + termsShift);
+  ctx.lineTo(470, 478 + dueShift + packageShift + 10 + termsShift);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -2285,8 +2376,8 @@ export async function generateReceiptImageBlob(receipt) {
   const helpline = receipt.helpline || receiptSupportNumberSpaced();
   ctx.fillStyle = '#5b5270';
   ctx.font = '12px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift + packageShift);
-  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift + packageShift);
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift + packageShift + 10 + termsShift);
+  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift + packageShift + 10 + termsShift);
 
   return new Promise((resolve) => {
     try {
@@ -3171,7 +3262,6 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         <span class="qc-tid-label">Transaction ID / Ref</span>
         <span class="qc-tid-empty">${escapeHtml(t('qc_tid_placeholder'))}</span>
       </div>`}
-      ${receiptTermsNoteHtml({ contactActions: true }).replace('class="receipt-urdu-notice"', 'class="receipt-urdu-notice qc-urdu-nastaliq qc-urdu-gradient"')}
     </div>
   `;
 }
@@ -4341,10 +4431,11 @@ export function setupQuickCollectModal({
   // BUT HOUSE fix: true once the success card's "Add number" click
   // listener has been wired (same once-only guard as the area select).
   let addPhoneWired = false;
-  // QC success modal redesign (2026-12-03): true once the Urdu-message
-  // copy listener (item 18) and the (i) popover wiring (D-25) have been
-  // attached (same once-only guard as the area select).
-  let urduCopyWired = false;
+  // QC success modal redesign (2026-12-03): the (i) popover wiring
+  // (D-25) has been attached (same once-only guard as the area
+  // select). The Urdu-message copy listener (item 18) left with the
+  // message itself (receipt-instructions move, 2026-12-05) — the
+  // urduCopyWired flag went with it.
   let helpPopoverWired = false;
   // LIVE FIX 3: the receipt's inline phone editor — true while the
   // Mobile Number row shows its input + Save / Cancel instead of the
@@ -6935,10 +7026,6 @@ export function setupQuickCollectModal({
 
   function openModal(defaultCustomerId = null) {
     closeCleanupHandled = false;
-    // Polish 17 (Req 1): load the already-bundled Nastaliq face when the
-    // modal opens, so it is ready by the success screen — the user's
-    // phone runs English UI, so Urdu mode never loads it on its own.
-    ensureUrduFont();
     // Plan 439: opening the sheet starts a new round — the round
     // total counts only the payments recorded from this instant on.
     roundStartMs = Date.now();
@@ -7825,7 +7912,6 @@ export function setupQuickCollectModal({
       activeReceipt = receipt;
       if (typeof onSaveState === 'function') onSaveState(nextState);
       renderActiveReceiptCard();
-      applyPackageSuccessMessage(receipt.amount);
       renderStillOwesLine();
       renderOfflineSavedBadge();
       renderReceiptShareDraft();
@@ -8006,55 +8092,14 @@ export function setupQuickCollectModal({
     }
   }
 
-  // Polish 4: the success line under the heading names the package that
-  // the amount just collected pays for, or keeps the existing English
-  // line when the amount matches no package.
-  // Polish 17 (Req 1): the Urdu package message renders in Nastaliq;
-  // the English default line (amount matches no package) keeps the
-  // system font. QC receipt-modal overhaul (§4.3.5): the animated
-  // mixed-colour gradient on the message is dropped — the message now
-  // sits in its own callout below the banner; the terms box keeps its
-  // gradient (applied by the card builder's own replace).
-  function applyPackageSuccessMessage(amount) {
-    const messageEl = document.getElementById('quickCollectSuccessMessage');
-    if (!messageEl) return;
-    messageEl.textContent = packageSuccessMessageOrDefault(amount);
-    const isUrdu = packageSuccessMessage(amount) !== null;
-    messageEl.classList.toggle('qc-urdu-nastaliq', isUrdu);
-
-    if (isUrdu) {
-      messageEl.setAttribute('dir', 'rtl');
-      messageEl.setAttribute('lang', 'ur');
-    } else {
-      messageEl.setAttribute('dir', 'ltr');
-      messageEl.setAttribute('lang', 'en');
-    }
-
-    // QC success modal redesign (2026-12-03, item 18): the Urdu copy
-    // button sits at the top-inline-end of the message (top-left in
-    // RTL) and copies the STORED message string — never the <p>'s
-    // textContent, which would include the button's own glyph. It is
-    // appended AFTER textContent is set (textContent wipes children,
-    // so a static button in the markup would vanish on the first
-    // render). Guarded for stub DOMs without createElement.
-    if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof messageEl.appendChild === 'function') {
-      const urduCopyBtn = document.createElement('button');
-      urduCopyBtn.type = 'button';
-      urduCopyBtn.className = 'qc-copy-btn copy-btn qc-urdu-copy';
-      urduCopyBtn.setAttribute('data-qc-copy-urdu', '');
-      urduCopyBtn.setAttribute('aria-label', 'Copy Urdu message');
-      urduCopyBtn.textContent = '⧉';
-      messageEl.appendChild(urduCopyBtn);
-    }
-  }
-
   // QC success modal redesign (2026-12-03, D-copy-helper): ONE shared
-  // copy helper for the three copy buttons (Receipt No., Mobile Number,
-  // Urdu message) — the Pending Actions guard (clipboard when present,
+  // copy helper for the two copy buttons (Receipt No., Mobile Number)
+  // — the Pending Actions guard (clipboard when present,
   // never throws) + a 'Copied ✓' toast via the injected onToast (the
   // modal's other toasts use onToast, not the global toast). The toast
   // text is hardcoded, matching the Pending Actions precedent (no new
-  // i18n key for the feedback).
+  // i18n key for the feedback). The Urdu-message button left with the
+  // message itself (receipt-instructions move, 2026-12-05).
   async function copyQcSuccessText(text) {
     const value = String(text ?? '');
     if (!value) return;
@@ -8546,27 +8591,17 @@ export function setupQuickCollectModal({
     });
   }
 
-  // QC success modal redesign (2026-12-03, item 18 + D-25): the Urdu
-  // copy button lives in the merged banner (not the card container),
-  // so it needs its own delegated listener on the banner — it copies
-  // the STORED message string for the active receipt's amount, never
-  // the <p>'s textContent. The (i) popover opens on the success step
-  // only: its button-level listener runs at target phase, before the
-  // document-level help-guide delegation, so stopPropagation() there
-  // keeps the shared help dialog from opening; on every other step
-  // the click bubbles through and the shared dialog opens as before.
-  // The popover closes on any outside tap (a document-level bubble
-  // listener, removed on close).
-  const successBanner = modal.querySelector('.qc-success-banner');
+  // QC success modal redesign (2026-12-03, D-25): the (i) popover
+  // opens on the success step only: its button-level listener runs at
+  // target phase, before the document-level help-guide delegation, so
+  // stopPropagation() there keeps the shared help dialog from opening;
+  // on every other step the click bubbles through and the shared
+  // dialog opens as before. The popover closes on any outside tap (a
+  // document-level bubble listener, removed on close). The Urdu copy
+  // button (item 18) left with the message itself
+  // (receipt-instructions move, 2026-12-05).
   const helpPopover = document.getElementById('qcSuccessHelpPopover');
   const helpInfoBtn = modal.querySelector('.help-info-btn');
-  if (successBanner && !urduCopyWired) {
-    urduCopyWired = true;
-    successBanner.addEventListener('click', (event) => {
-      if (!event.target?.closest?.('[data-qc-copy-urdu]')) return;
-      if (activeReceipt) copyQcSuccessText(packageSuccessMessageOrDefault(activeReceipt.amount));
-    });
-  }
   if (helpInfoBtn && helpPopover && !helpPopoverWired) {
     helpPopoverWired = true;
     let popoverOutsideCloser = null;
@@ -9453,7 +9488,6 @@ export function setupQuickCollectModal({
             });
           }
           renderActiveReceiptCard();
-          applyPackageSuccessMessage(totalCollected);
           renderStillOwesLine();
           renderOfflineSavedBadge();
           renderReceiptShareDraft();
@@ -9632,7 +9666,6 @@ export function setupQuickCollectModal({
 
       // Render success screen
       renderActiveReceiptCard();
-      applyPackageSuccessMessage(receipt.amount);
       renderStillOwesLine();
       renderOfflineSavedBadge();
       renderReceiptShareDraft();

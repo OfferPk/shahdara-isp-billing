@@ -163,7 +163,10 @@ test('phase A membership: the 3 section shells + grouped list exist, in the Req 
   const assembly = viewAssembly();
   // Profile Info-tab redesign (user decision 2026-11-22) — Connection,
   // Network, Hardware and History no longer have <details> shells:
-  // they render as rows in ONE grouped list, last in the assembly.
+  // Connection renders in its own card directly after the strip
+  // (user decision 2026-12-04 — moved up after the yellow Next due
+  // card); Network, Hardware and History render as rows in ONE grouped
+  // list, last in the assembly.
   const order = [
     'profile-view-heading',
     'profileQuickActionsRowMarkup',
@@ -382,12 +385,21 @@ test('phase A summaries: three shells plus the grouped list, each with a heading
     }
     assert.ok(call.includes('open: profileSectionOpenFor('), `${key} open state must come from the store`);
   }
-  // The four grouped rows carry the same heading keys and the same
-  // one-line summaries, via the subtitle helper.
+  // The grouped rows carry the same heading keys and the same
+  // one-line summaries, via the subtitle helper. Connection lives in
+  // its own card above Customer Information (user decision 2026-12-04
+  // — moved up directly after the yellow Next due card); Network,
+  // Hardware and History stay in the grouped list below.
+  const connAt = appSrc.indexOf('const profileInfoConnectionRowHtml = ');
+  assert.notEqual(connAt, -1, 'profileInfoConnectionRowHtml must exist');
+  const conn = appSrc.slice(connAt, connAt + 2000);
+  assert.ok(conn.includes('data-profile-info-row="connection"'), 'connection row must exist in its own card');
+  assert.ok(conn.includes("t('prof_sec_connection')"), 'connection row title must use its prof_sec_ key');
+  assert.ok(conn.includes("profileInfoRowSubtitle('connection'"), 'connection row subtitle must come from the subtitle helper');
   const listAt = appSrc.indexOf('const profileInfoGroupedListHtml = ');
   assert.notEqual(listAt, -1, 'profileInfoGroupedListHtml must exist');
   const list = appSrc.slice(listAt, listAt + 4000);
-  for (const key of ['connection', 'network', 'hardware', 'history']) {
+  for (const key of ['network', 'hardware', 'history']) {
     assert.ok(list.includes(`data-profile-info-row="${key}"`), `${key} row must exist in the grouped list`);
     assert.ok(list.includes(`t('prof_sec_${key}')`), `${key} row title must use its prof_sec_ key`);
     assert.ok(list.includes(`profileInfoRowSubtitle('${key}'`), `${key} row subtitle must come from the subtitle helper`);

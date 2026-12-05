@@ -91,10 +91,15 @@ test('phase C: sections S1–S3 pass an edit label in their shells, S4–S6 carr
       `${key} must pass the existing Edit label — the button text is the existing i18n key, not a new string`,
     );
   }
+  const connAt = app.indexOf('const profileInfoConnectionRowHtml = ');
+  assert.notEqual(connAt, -1, 'the standalone connection card must exist');
+  const conn = app.slice(connAt, connAt + 2000);
+  assert.ok(conn.includes('data-profile-info-row="connection"'), 'connection must render as a row in its own card above Customer');
+  assert.ok(!conn.includes('data-profile-section-edit="connection"'), 'connection row must carry no Edit button — Edit lives in the sheet');
   const listAt = app.indexOf('const profileInfoGroupedListHtml = ');
   assert.notEqual(listAt, -1, 'the grouped list must exist');
   const list = app.slice(listAt, listAt + 4000);
-  for (const key of ['connection', 'network', 'hardware']) {
+  for (const key of ['network', 'hardware']) {
     assert.ok(list.includes(`data-profile-info-row="${key}"`), `${key} must render as a grouped-list row`);
     assert.ok(!list.includes(`data-profile-section-edit="${key}"`), `${key} row must carry no Edit button — Edit lives in the sheet`);
   }

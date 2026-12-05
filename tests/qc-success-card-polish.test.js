@@ -6,16 +6,23 @@ import { renderSplitReceiptCardHtml } from '../split-tender-collect.js';
 import { shortReceiptNumber } from '../receipt.js';
 import { receiptShareDraftFor } from '../receipt-share-draft.js';
 
-// QC SUCCESS CARD POLISH (2026-11-13, user spec 2026-11-12 ~15:46 PKT):
-// (1) "Amount Collected" is one GREEN pill with the amount inside;
+// QC SUCCESS CARD POLISH (2026-11-13, user spec 2026-11-12 ~15:46 PKT),
+// as redesigned 2026-12-03 (Thread Z, 35-item QC success modal
+// redesign, D-hero (b)):
+// (1) the collected amount is a 1.75rem HERO figure at the top of the
+// summary card, with the Receipt # badge beside it (the "Amount
+// Collected" green pill row and the Receipt No. pill row are gone —
+// the hero REPLACES them, no duplication);
 // (2) receipt numbers show as the one global sequence 1, 2, 3, ... in
-// their own pill row in the same style (QC receipt numbering,
-// 2026-11-20 — the stored number is unchanged; a receipt without a
-// sequence falls back to its stored number);
-// (3) customer number as a plain-digit orange badge ABOVE the
-// "Customer" label, name GOLDEN with a KING 👑 at the END (QC success
-// card number, 2026-12-02 — the user reversed the 2026-11-29 #N chip
-// so a long name fits on one line; the crown stays at the end);
+// the hero badge (QC receipt numbering, 2026-11-20 — the stored
+// number is unchanged; a receipt without a sequence falls back to
+// its stored number in the badge);
+// (3) single card: Customer row is ONE row — label left, orange
+// Account-ID pill + name + crown-SVG badge grouped right, name
+// charcoal (not golden). Split card keeps the badge-above-label
+// stack and the golden name (D-split minimal scope); both cards
+// carry the crown as a SVG badge now (D-23 — the 👑 emoji is gone,
+// SVG alone, no "VIP" text);
 // (4) "Still owed" is HIDDEN entirely when fully paid;
 // (5) the account's last 4 digits are a separate small pill beside the
 // Sender name. Single + split cards, same rules where the split card
@@ -70,18 +77,16 @@ function baseSplit(overrides = {}) {
   };
 }
 
-// The amount pill div, or '' when the card has none. The card now
-// carries EIGHT amount-style pills on the single card (Receipt No.,
-// Amount Collected, then the six detail rows), so the helper can no
-// longer take the LAST pill — that is Next due date now. It finds the
-// Amount pill by its label; the split card has no 'Amount Collected'
-// label, so it keeps the last-pill rule (its only pill is the Total
-// Received pill).
+// The hero, or '' when the card has none. The card now carries the
+// collected amount as a 1.75rem hero figure (the Amount Collected
+// pill row is gone — D-hero (b), 2026-12-03) and the receipt badge
+// beside it. The split card has no hero — it keeps its Total
+// Received pill, so the last-pill rule still finds it there.
 function amountPillOf(html) {
-  const labelAt = html.indexOf('Amount Collected');
-  if (labelAt >= 0) {
-    const start = html.lastIndexOf('<div', labelAt);
-    const end = html.indexOf('</div>', labelAt);
+  const heroAt = html.indexOf('qc-hero');
+  if (heroAt >= 0) {
+    const start = html.lastIndexOf('<div', heroAt);
+    const end = html.indexOf('</div>', heroAt);
     return html.slice(start, end);
   }
   const at = html.lastIndexOf('qc-amount-pill');
@@ -111,15 +116,21 @@ test('shortReceiptNumber: anything outside the RCPT pattern is returned as-is', 
   assert.equal(shortReceiptNumber('<script>alert(1)</script>'), '<script>alert(1)</script>');
 });
 
-// --- (1) Amount Collected: one green pill, amount inside ---
+// --- (1) Amount Collected: the hero figure now (the green pill row is gone) ---
 
-test('amount: the Amount row is one green pill with the label and amount inside it', () => {
+test('amount: the hero carries the collected amount as a 1.75rem figure (the Amount Collected pill row is gone)', () => {
+  // QC success modal redesign (2026-12-03, D-hero (b)): the Amount
+  // Collected pill row is GONE — the hero REPLACES it (no duplication):
+  // a 1.75rem amount figure at the top of the summary card, with the
+  // Receipt # badge beside it.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
-  const pill = amountPillOf(html);
-  assert.ok(pill, 'card must carry an amount pill');
-  assert.ok(pill.includes('Amount Collected'), 'pill must carry the label');
-  assert.ok(pill.includes('PKR 3,000'), 'pill must carry the amount inside it');
-  assert.equal((html.match(/Amount Collected/g) || []).length, 1, 'Amount Collected must appear once');
+  const hero = amountPillOf(html);
+  assert.ok(hero, 'card must carry the hero');
+  assert.ok(hero.includes('PKR 3,000'), 'hero must carry the amount inside it');
+  assert.ok(hero.includes('qc-hero-amount'), 'hero amount must carry its class');
+  assert.ok(hero.includes('qc-receipt-badge'), 'hero must carry the receipt badge beside the amount');
+  assert.ok(!html.includes('Amount Collected'), 'the Amount Collected pill row must be gone (replaced by the hero)');
+  assert.equal((html.match(/Amount Collected/g) || []).length, 0, 'Amount Collected must appear nowhere on the card');
 });
 
 test('amount: the split card total is the same green pill', () => {
@@ -147,30 +158,36 @@ test('amount: pill CSS — mint palette, pill radius, emerald label, no new hex'
 
 // --- (3) Customer: plain number, golden name, crown ---
 
-test('customer: orange number badge above the label, golden name + crown last — single card', () => {
-  // QC success card number (2026-12-02, user): the number leaves the
-  // value line and becomes a plain-digit orange badge ABOVE the
-  // "Customer" label, so a long name fits on one line — the 2026-11-29
-  // #N chip (name + #N + crown) is reversed by the user's own ask,
-  // so this pin is updated, not waived. Crown stays at the end of
-  // the name (PR #1623).
+test('customer: orange Account-ID pill + name + crown badge grouped right — single card', () => {
+  // QC success modal redesign (2026-12-03, D-23 + D-33 + 16:15 item
+  // 3): the number badge no longer sits above the label — the
+  // Customer row is ONE row (label left; badge + name + crown badge
+  // grouped right), the name is charcoal per the colour hierarchy
+  // (not golden), and the 👑 emoji is a styled crown-SVG badge (SVG
+  // alone, no "VIP" text — the crown is unconditional, so the word
+  // "VIP" would be false). A deliberate change to the blessed
+  // #1623/#1635 crown detail, recorded in the PR body.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'card must show the number as a plain-digit badge');
   assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'card must not show the old #N chip');
-  assert.ok(html.includes('Test Customer 👑'), 'card must show name + crown last on the value line');
-  assert.ok(!html.includes('👑 Test Customer'), 'crown must no longer lead the name');
+  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'card must show name + crown badge last on the value line');
+  assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('(#37)'), 'card must not show the old (#N) form');
-  assert.ok(html.includes('qc-customer-golden'), 'name must carry the golden class');
-  assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'badge must precede the label in the DOM');
+  assert.ok(!html.includes('qc-customer-golden'), 'single-card name must no longer be golden (charcoal per the colour hierarchy)');
+  assert.ok(html.indexOf('>Customer<') < html.indexOf('qc-num-badge'), 'label must precede the badge in the DOM (label left, badge right)');
 });
 
-test('customer: orange number badge above the label, golden name + crown last — split card', () => {
+test('customer: orange number badge above the label, golden name + crown badge last — split card', () => {
+  // D-split (2026-12-03): the split card gets the Change pills ONLY
+  // — its Customer row keeps the badge-above-label stack and the
+  // golden name; only the 👑 emoji becomes the crown-SVG badge.
   const html = renderSplitReceiptCardHtml(baseSplit());
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'split card must show the number as a plain-digit badge');
   assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'split card must not show the old #N chip');
-  assert.ok(html.includes('Test Customer 👑'), 'split card must show name + crown last on the value line');
-  assert.ok(!html.includes('👑 Test Customer'), 'split crown must no longer lead the name');
+  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'split card must show name + crown badge last on the value line');
+  assert.ok(!html.includes('👑'), 'split card must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('(#37)'), 'split card must not show the old (#N) form');
+  assert.ok(html.includes('qc-customer-golden'), 'split name must keep the golden class (D-split minimal scope)');
   assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'split badge must precede the label in the DOM');
 });
 
@@ -203,8 +220,11 @@ test('customer: long UPPERCASE name reads name + crown only on the value line �
   // the number above the label, the value line carries only the name
   // + crown, so the same name fits on one line (the measured row
   // heights are pinned in tests/polish17-qc-success-fit.test.js).
+  // QC success modal redesign (2026-12-03, D-23): the crown is a
+  // crown-SVG badge now, not the 👑 emoji.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ customerName: 'TEST CUSTOMER NAME' }));
-  assert.ok(html.includes('TEST CUSTOMER NAME 👑'), 'long uppercase name must read with the crown on the value line');
+  assert.ok(html.includes('TEST CUSTOMER NAME <span class="qc-vip-badge"'), 'long uppercase name must read with the crown badge on the value line');
+  assert.ok(!html.includes('👑'), 'long uppercase name must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('qc-cust-num'), 'value line must carry no #N chip');
 });
 
@@ -246,24 +266,29 @@ test('still owed: charges pending keeps the charged label when the figure is > 0
 // number the WhatsApp draft carries; the stored RCPT-/REC- numbers
 // are unchanged) ---
 
-test('receipt number: the card shows the global sequence in an Amount-Collected-style pill row', () => {
+test('receipt number: the card shows the global sequence in the hero badge', () => {
+  // QC success modal redesign (2026-12-03, D-hero (b)): the Receipt
+  // No. pill row is GONE — the sequence lives in the hero badge
+  // (with its copy button), not in an Amount-Collected-style row.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ receiptSequence: 7 }));
-  const rowAt = html.indexOf('qc-receipt-number-row');
-  assert.ok(rowAt >= 0, 'card must carry a receipt-number pill row');
-  const row = html.slice(html.lastIndexOf('<div', rowAt), html.indexOf('</div>', rowAt));
-  assert.ok(row.includes('Receipt No.'), 'pill row must label the number');
-  assert.ok(row.includes('>7<'), 'pill row must show the global sequence');
-  assert.ok(row.includes('qc-amount-pill'), 'pill row must reuse the Amount Collected pill classes');
-  assert.ok(!html.includes('>RCPT-12-202611-01<'), 'the long stored number must not be the visible card text');
+  assert.ok(html.includes('qc-hero'), 'card must carry the hero');
+  const badgeAt = html.indexOf('qc-receipt-badge');
+  assert.ok(badgeAt >= 0, 'card must carry the receipt badge');
+  const badge = html.slice(html.lastIndexOf('<div', badgeAt), html.indexOf('</div>', badgeAt));
+  assert.ok(badge.includes('Receipt #7'), 'badge must show the global sequence');
+  assert.ok(badge.includes('data-qc-copy="7"'), 'badge must carry the receipt copy button');
+  assert.ok(!html.includes('qc-receipt-number-row'), 'the Receipt No. pill row must be gone (replaced by the hero badge)');
+  assert.ok(!html.includes('RCPT-12-202611-01'), 'the long stored number must not be the visible card text');
   assert.ok(!html.includes('data-full-receipt-number'), 'the header ref chip is gone');
 });
 
-test('receipt number: a receipt without a sequence falls back to its stored number in the pill row', () => {
+test('receipt number: a receipt without a sequence falls back to its stored number in the hero badge', () => {
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
-  const rowAt = html.indexOf('qc-receipt-number-row');
-  assert.ok(rowAt >= 0, 'card must carry a receipt-number pill row');
-  const row = html.slice(html.lastIndexOf('<div', rowAt), html.indexOf('</div>', rowAt));
-  assert.ok(row.includes('>RCPT-12-202611-01<'), 'legacy receipt shows its stored number, never blank');
+  const badgeAt = html.indexOf('qc-receipt-badge');
+  assert.ok(badgeAt >= 0, 'card must carry the receipt badge');
+  const badge = html.slice(html.lastIndexOf('<div', badgeAt), html.indexOf('</div>', badgeAt));
+  assert.ok(badge.includes('RCPT-12-202611-01'), 'legacy receipt shows its stored number in the badge, never blank');
+  assert.ok(badge.includes('data-qc-copy="RCPT-12-202611-01"'), 'legacy badge still carries the copy button (it copies the stored number)');
 });
 
 test('receipt number: split legs show the short form', () => {
@@ -336,15 +361,22 @@ test('sender: digits pill CSS — mint palette, small, no new hex', () => {
 
 // --- Wiring + fit arithmetic basis ---
 
-test('wiring: the single card renders the global sequence in its pill row; split legs show their own sequences', () => {
+test('wiring: the single card renders the global sequence in the hero badge; split legs show their own sequences', () => {
+  // QC success modal redesign (2026-12-03, D-hero (b)): the single
+  // card's pill rows are gone — the sequence lives in the hero badge,
+  // the amount is the hero figure, the name is charcoal (no golden
+  // class on the single card any more) and the crown is a SVG badge.
   assert.ok(!quickCollectSrc.includes('shortReceiptNumber(receipt.receiptNumber)'), 'single card must not shorten the header number');
-  assert.ok(quickCollectSrc.includes('qc-receipt-number-row'), 'single card must carry the receipt-number pill row');
-  assert.ok(quickCollectSrc.includes('receipt.receiptSequence'), 'single card must render the sequence in the pill row');
+  assert.ok(!quickCollectSrc.includes('qc-receipt-number-row'), 'single card must not carry the receipt-number pill row (replaced by the hero badge)');
+  assert.ok(quickCollectSrc.includes('qc-hero'), 'single card must carry the hero');
+  assert.ok(quickCollectSrc.includes('qc-receipt-badge'), 'single card must carry the receipt badge');
+  assert.ok(quickCollectSrc.includes('receipt.receiptSequence'), 'single card must render the sequence in the hero badge');
   assert.ok(!quickCollectSrc.includes('data-full-receipt-number'), 'the header ref chip must be gone');
   assert.ok(quickCollectSrc.includes('paymentSenderTitle'), 'single-card file must split the sender title');
   assert.ok(quickCollectSrc.includes('paymentSenderDigits'), 'single-card file must split the sender digits');
-  assert.ok(quickCollectSrc.includes('qc-amount-pill'), 'single card must carry the pill class');
-  assert.ok(quickCollectSrc.includes('qc-customer-golden'), 'single card must carry the golden class');
+  assert.ok(!quickCollectSrc.includes('qc-amount-pill'), 'single card must not carry the pill class any more (the pill rows are gone; the split card keeps it)');
+  assert.ok(!quickCollectSrc.includes('qc-customer-golden'), 'single card must not carry the golden class any more (charcoal per the colour hierarchy; the split card keeps it)');
+  assert.ok(quickCollectSrc.includes('qc-vip-badge'), 'single card must carry the crown badge');
   assert.ok(quickCollectSrc.includes('qc-sender-digits-pill'), 'single card must carry the digits pill');
   assert.ok(splitSrc.includes('shortReceiptNumber'), 'split-card file must import the helper');
   assert.ok(splitSrc.includes('leg.receiptSequence'), 'split legs must show their own sequence');
@@ -357,13 +389,16 @@ test('wiring: the single card renders the global sequence in its pill row; split
   assert.ok(!splitSrc.includes('SUCCESS_NEXT_STEPS_FULLY_PAID_TEXT'), 'split-card file must not reference the Fully paid text');
 });
 
-test('fit basis: a fully-paid TAXED card has 0 half-width items — the six detail rows are pill rows', () => {
+test('fit basis: a fully-paid TAXED card has 0 half-width items — the six detail rows are container rows', () => {
   // The hidden Still-owed row gives back one 43px grid row; the pill
   // border adds 2px to the amount row. The plan552 + polish17 fit
   // tests pin the derived totals; this test pins the structure they
   // derive from. QC success rows pill (user, 2026-11-21): Customer,
-  // Mobile, Date & Method, Month, Area, Next due = 6 pill rows now,
-  // 0 half-width items (was 6 items / 3 rows).
+  // Mobile, Date & Method, Month, Area, Next due = 6 detail rows,
+  // 0 half-width items (was 6 items / 3 rows). QC success modal
+  // redesign (2026-12-03): the 999px pills are gone — the six detail
+  // rows are compact container rows now, and the grid itself is gone
+  // (its leftovers are container rows too).
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ salesTaxCents: 4300 }));
   // Same counting as the plan552/polish17 fit tests: every
   // .qc-receipt-item minus the full-width ones (the tax row here).
@@ -372,6 +407,6 @@ test('fit basis: a fully-paid TAXED card has 0 half-width items — the six deta
   const halfWidth = all - full;
   assert.equal(halfWidth, 0, 'fully-paid taxed card must have 0 half-width items');
   assert.equal(Math.ceil(halfWidth / 2), 0, 'fully-paid taxed card must lay out in 0 grid rows');
-  const pills = (html.match(/qc-receipt-amount-row qc-amount-pill qc-receipt-detail-row/g) || []).length;
-  assert.equal(pills, 6, 'fully-paid taxed card must have 6 detail pill rows');
+  const rows = (html.match(/qc-receipt-amount-row qc-receipt-detail-row/g) || []).length;
+  assert.equal(rows, 7, 'fully-paid taxed card must have 7 detail container rows (six detail + tax)');
 });

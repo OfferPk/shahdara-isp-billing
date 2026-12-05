@@ -3,14 +3,19 @@
 // date row (single + split cards), exactly like the Mobile Number
 // row's — date/method and the next due date can be changed manually
 // after a payment is recorded;
-// (2) the king crown 👑 moves from the START of the customer name to
+// (2) the king crown moves from the START of the customer name to
 // the END (reversing the 2026-11-12 spec — the old pins in
 // qc-success-card-phone-row.test.js and qc-success-card-polish.test.js
-// are updated with that note, not waived);
+// are updated with that note, not waived). QC success modal redesign
+// (2026-12-03, D-23): the crown is a styled crown-SVG badge now
+// (SVG alone, no "VIP" text) — the 👑 emoji is gone from both cards;
 // (3) the customer number under the name is polished — a plain-digit
-// orange badge above the "Customer" label, so the row reads `6 /
-// Customer / Name 👑` (QC success card number, 2026-12-02 — the user
+// orange badge (QC success card number, 2026-12-02 — the user
 // reversed the 2026-11-29 #N chip because a long name wrapped).
+// Redesign (2026-12-03, 16:15 item 3): the SINGLE card's Customer
+// row is ONE row — label left, badge + name + crown badge grouped
+// right (the badge-above-label stack is gone there); the SPLIT card
+// keeps the badge-above-label stack (D-split minimal scope).
 //
 // Semantics pinned here:
 // - Date & Method Change rewrites the STORED payment via
@@ -110,35 +115,45 @@ function rowOf(html, label) {
 
 // --- (2) + (3): crown last, orange number badge above the label — both cards ---
 
-test('crown + number: single card reads badge above the label, name + crown last', () => {
+test('crown + number: single card reads label left, badge + name + crown badge right', () => {
+  // QC success modal redesign (2026-12-03, 16:15 item 3 + D-23 +
+  // D-33): the Customer row is ONE row — label left, orange
+  // Account-ID pill + name + crown-SVG badge grouped right. The
+  // badge-above-label stack is gone on the single card, the name is
+  // charcoal (not golden), and the 👑 emoji is a SVG badge.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   const row = rowOf(html, '>Customer<');
   assert.ok(row, 'card must carry a Customer row');
   assert.ok(row.includes('<span class="qc-num-badge">37</span>'), 'row must carry the plain-digit number badge');
-  assert.ok(row.includes('Test Customer 👑'), 'row must read name + crown last on the value line');
-  assert.ok(row.indexOf('qc-num-badge') < row.indexOf('>Customer<'), 'badge must precede the label');
+  assert.ok(row.includes('Test Customer <span class="qc-vip-badge"'), 'row must read name + crown badge last on the value line');
+  assert.ok(!row.includes('👑'), 'row must carry no crown emoji (SVG badge instead)');
+  assert.ok(row.indexOf('>Customer<') < row.indexOf('qc-num-badge'), 'label must precede the badge (label left, badge right)');
   assert.ok(row.indexOf('>Customer<') < row.indexOf('Test Customer'), 'label must precede the name');
-  assert.ok(!row.includes('👑 Test Customer'), 'crown must no longer lead the name');
-  assert.ok(row.includes('qc-customer-golden'), 'name must keep the golden class');
+  assert.ok(!row.includes('qc-customer-golden'), 'single-card name must no longer be golden (charcoal per the colour hierarchy)');
 });
 
-test('crown + number: split card reads badge above the label, name + crown last', () => {
+test('crown + number: split card reads badge above the label, name + crown badge last', () => {
+  // D-split (2026-12-03): the split card keeps the badge-above-label
+  // stack and the golden name; only the 👑 emoji becomes the
+  // crown-SVG badge.
   const html = renderSplitReceiptCardHtml(baseSplit());
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'split card must carry the plain-digit number badge');
-  assert.ok(html.includes('Test Customer 👑'), 'split card must read name + crown last on the value line');
+  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'split card must read name + crown badge last on the value line');
+  assert.ok(!html.includes('👑'), 'split card must carry no crown emoji (SVG badge instead)');
   assert.ok(html.indexOf('qc-num-badge') < html.indexOf('>Customer<'), 'split badge must precede the label');
-  assert.ok(!html.includes('👑 Test Customer'), 'split crown must no longer lead the name');
+  assert.ok(html.includes('qc-customer-golden'), 'split name must keep the golden class (D-split minimal scope)');
 });
 
-test('crown + number: a receipt without a number shows the name + crown, never "undefined"', () => {
+test('crown + number: a receipt without a number shows the name + crown badge, never "undefined"', () => {
   const receipt = baseReceipt();
   delete receipt.customerNumber;
   const html = renderQuickCollectReceiptCardHtml(receipt);
   assert.ok(!html.includes('undefined'), 'a missing number must never print as "undefined"');
   assert.ok(html.includes('Test Customer'), 'name must still show');
-  assert.ok(html.includes('👑'), 'crown must still show');
+  assert.ok(html.includes('qc-vip-badge'), 'crown badge must still show');
+  assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('qc-num-badge'), 'no number must render no badge');
-  assert.ok(html.includes('<span class="qc-cust-left"><span class="qc-receipt-label">Customer</span></span>'), 'no number must leave the label alone in the left stack (no badge, no gap)');
+  assert.ok(!html.includes('qc-cust-left'), 'no number must leave no left stack (the badge-above-label stack is gone — the row is label left, name right)');
 });
 
 // --- (1): Change buttons present on both rows, both cards ---

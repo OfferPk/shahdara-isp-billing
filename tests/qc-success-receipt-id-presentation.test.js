@@ -1,20 +1,16 @@
-// QC success card receipt-number presentation — the success card was
-// the ONLY receipt surface showing the receipt number with NO label at
-// all: a bare grey monospace span, no container, dead space next to
-// the shared pill. The stored number must NOT change (exact-match keys
-// for reprints/search, the Plan 381 preview contract, numbers already
-// on paper/PNG/drafts) — this fix is presentation-only: a labelled
-// chip, reusing the Transaction ID row's .qc-txnid-code idiom.
+// QC success modal redesign (2026-12-03, D-hero (b)): the pill row is
+// gone — the receipt badge REPLACES the Receipt No. row. The number
+// lives in the hero as "Receipt #<sequence>" with a copy button; the
+// full stored number stays stored (search, reprints, PNG, VER all read
+// it) and is no longer the visible card text. Split legs show their own
+// sequences, falling back to the short form when they have none.
+// The stored number must NOT change (exact-match keys for
+// reprints/search, the Plan 381 preview contract, numbers already on
+// paper/PNG/drafts) — this fix is presentation-only.
 //
-// Pins:
-//  - the header carries "Receipt No." immediately before a
-//    byte-identical id, inside one .qc-receipt-ref wrapper;
-//  - the wrapper carries margin-inline-start: auto (moved off .qc-receipt-id,
-//    whose success-open rule is now scoped to the split card's
-//    direct-child title so the split header stays right-aligned);
-//  - the id carries the existing .qc-txnid-code chip, whose dark
-//    variant already exists — which also fixes the id's missing dark
-//    rule, incidentally;
+// Pins (redesign):
+//  - the hero badge carries "Receipt #<sequence>" (fallback: the full
+//    stored number, escaped), with a copy button;
 //  - the WhatsApp draft still reads "🧾 *Receipt No:*
 //    RCPT-12-202611-01", and the PNG slip still reads "Receipt #:";
 //  - the split card header is untouched (a title, not a number);
@@ -74,13 +70,15 @@ const SPLIT_COMBINED = {
   status: 'PAID',
 };
 
-// The receipt-number pill row, from its opening tag to its closing
-// </div> — the row that carries the label + the global sequence.
-function numberRowOf(html) {
-  const start = html.indexOf('qc-receipt-number-row');
-  assert.ok(start >= 0, 'card must carry a receipt-number pill row');
-  const open = html.lastIndexOf('<div', start);
-  const end = html.indexOf('</div>', start);
+// The hero receipt badge, from its opening tag to its closing
+// </span> — the badge that carries "Receipt #<sequence>" + the copy
+// button. (QC success modal redesign 2026-12-03: replaces the old
+// .qc-receipt-number-row pill row — the badge is the number's home now.)
+function receiptBadgeOf(html) {
+  const start = html.indexOf('qc-receipt-badge');
+  assert.ok(start >= 0, 'card must carry a receipt badge');
+  const open = html.lastIndexOf('<span', start);
+  const end = html.indexOf('</span>', start);
   return html.slice(open, end);
 }
 
@@ -92,25 +90,25 @@ function ruleBlock(css, selectorWithBrace) {
   return css.slice(open + 1, close);
 }
 
-test('REPRO: the pill row carries a "Receipt No." label immediately before the sequence value', () => {
-  const row = numberRowOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptSequence: 7 })));
-  assert.ok(row.includes('Receipt No.'), 'pill row must label the number');
+test('REPRO: the hero badge carries "Receipt #" immediately before the sequence value', () => {
+  const badge = receiptBadgeOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptSequence: 7 })));
+  assert.ok(badge.includes('Receipt #'), 'badge must label the number');
   // QC receipt numbering (2026-11-20): the header chip is gone — the
-  // number lives in its own pill row, in the
-  // amount-pill style, as the one global sequence. The full stored
-  // number stays stored (search, reprints, PNG, VER all read it); it
-  // is no longer the visible card text. Split legs show their own
-  // sequences, falling back to the short form when they have none.
-  assert.ok(row.includes('>7<'), 'pill row must show the global sequence');
-  assert.ok(!row.includes('RCPT-12-202611-01'), 'pill row must not show the long stored number');
-  assert.ok(!row.includes('RCPT-12 · 202611 · 01'), 'id must never be respaced or regrouped');
-  const labelAt = row.indexOf('Receipt No.');
-  const idAt = row.indexOf('>7<');
+  // number lives in the hero badge as the one global sequence, with a
+  // copy button. The full stored number stays stored (search, reprints,
+  // PNG, VER all read it); it is no longer the visible card text.
+  // Split legs show their own sequences, falling back to the short form
+  // when they have none.
+  // QC success modal redesign (2026-12-03, D-hero (b)): the badge
+  // REPLACES the Receipt No. pill row — "Receipt #7" in the hero, not
+  // a "Receipt No." label + amount-style value in a pill row.
+  assert.ok(badge.includes('Receipt #7'), 'badge must show the global sequence');
+  assert.ok(!badge.includes('RCPT-12-202611-01'), 'badge must not show the long stored number');
+  assert.ok(!badge.includes('RCPT-12 · 202611 · 01'), 'id must never be respaced or regrouped');
+  const labelAt = badge.indexOf('Receipt #');
+  const idAt = badge.indexOf('7', labelAt);
   assert.ok(labelAt >= 0 && idAt > labelAt, 'label must sit immediately before the value');
-  assert.ok(
-    row.includes(`>Receipt No.</span>\n        <strong class="qc-receipt-amount">7</strong>`),
-    'label and value must be adjacent, label first, value in the amount style',
-  );
+  assert.ok(badge.includes('data-qc-copy="7"'), 'badge must carry the copy button for the sequence');
   // Numbering lands second (§0.4 empty-header rule): the header div is
   // gone entirely — the micro-polish removed the shared badge and
   // numbering removed the ref chip — so there is no header left to
@@ -119,15 +117,19 @@ test('REPRO: the pill row carries a "Receipt No." label immediately before the s
   assert.ok(!card.includes('qc-receipt-header'), 'card must not carry a receipt header any more');
 });
 
-test('the label and value live inside one .qc-receipt-number-row pill row', () => {
-  const row = numberRowOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptSequence: 7 })));
-  assert.equal((row.match(/qc-receipt-number-row/g) || []).length, 1, 'exactly one number row on the card');
-  // Match the label SPAN, not the bare words — the card comment above
-  // the pill row also mentions the number.
-  const labelAt = row.indexOf('>Receipt No.</span>');
-  const idAt = row.indexOf('>7<');
-  assert.ok(labelAt >= 0 && idAt > labelAt, 'row must open before the label and the value, label first');
-  assert.ok(row.includes('qc-amount-pill'), 'the row must reuse the Amount Collected pill classes');
+test('the label and value live inside one .qc-receipt-badge', () => {
+  const badge = receiptBadgeOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptSequence: 7 })));
+  assert.equal((badge.match(/qc-receipt-badge/g) || []).length, 1, 'exactly one receipt badge on the card');
+  // Match the label text, not the bare words — the hero comment above
+  // the badge also mentions the number.
+  const labelAt = badge.indexOf('Receipt #');
+  const idAt = badge.indexOf('7', labelAt);
+  assert.ok(labelAt >= 0 && idAt > labelAt, 'badge must open before the label and the value, label first');
+  // QC success modal redesign (2026-12-03, D-hero (b)): the hero badge
+  // replaces the Amount-Collected-style pill row — the badge carries the
+  // number, the hero carries the amount. The pill-row classes are gone.
+  assert.ok(!badge.includes('qc-amount-pill'), 'the badge must not reuse the Amount Collected pill classes');
+  assert.ok(!badge.includes('qc-receipt-number-row'), 'the pill row must be gone');
 });
 
 test('the wrapper carries margin-inline-start: auto and lays the group out in one row', () => {
@@ -157,14 +159,16 @@ test('the id chip has a dark variant rule (the id had none of its own)', () => {
   assert.ok(dark.includes('color: #f8fafc'), 'dark chip text must exist');
 });
 
-test('the receipt number is HTML-escaped — a hostile stored value cannot break the pill row', () => {
+test('the receipt number is HTML-escaped — a hostile stored value cannot break the badge', () => {
   // A legacy receipt without a sequence falls back to its stored
-  // number in the pill row, so the fallback value must be escaped
+  // number in the hero badge, so the fallback value must be escaped
   // exactly like the chip value was. (A sequence itself is an
   // integer and can never carry markup.)
-  const row = numberRowOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptNumber: '<script>alert(1)</script>' })));
-  assert.ok(!row.includes('<script>alert(1)</script>'), 'raw markup must never reach the pill row');
-  assert.ok(row.includes('&lt;script&gt;'), 'fallback value must be escaped');
+  // QC success modal redesign (2026-12-03, D-hero (b)): the badge
+  // carries the fallback now, not the pill row.
+  const badge = receiptBadgeOf(renderQuickCollectReceiptCardHtml(baseReceipt({ receiptNumber: '<script>alert(1)</script>' })));
+  assert.ok(!badge.includes('<script>alert(1)</script>'), 'raw markup must never reach the badge');
+  assert.ok(badge.includes('&lt;script&gt;'), 'fallback value must be escaped');
 });
 
 test('the WhatsApp draft still reads the labelled receipt number, byte-identical', () => {

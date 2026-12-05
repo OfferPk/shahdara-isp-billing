@@ -108,9 +108,9 @@ test('§8.4 pills: exactly two, settle badge absent, charged label when charges 
   assert.ok(uncharged.includes('Still owed') && !uncharged.includes('(incl. pending charges)'), 'uncharged label must be plain Still owed');
 });
 
-// 5. Receipt card: merged row, DD/MM/YYYY next due, Amount Collected
-// once, no second summary card.
-test('§8.5 receipt card: merged row hidden when fully paid, DD/MM/YYYY next due, Amount Collected once, no second card', () => {
+// 5. Receipt card: merged row, DD/MM/YYYY next due, hero carries the
+// amount (no Amount Collected row), no second summary card.
+test('§8.5 receipt card: merged row hidden when fully paid, DD/MM/YYYY next due, hero carries the amount, no second card', () => {
   // QC Success Card Polish (2026-11-13): the fully-paid FIXTURE hides
   // the merged Still-owed row entirely — the settled state is stated
   // by the still-owes pill, so no "Still owed" and no "Fully paid"
@@ -123,7 +123,13 @@ test('§8.5 receipt card: merged row hidden when fully paid, DD/MM/YYYY next due
   assert.ok(!html.includes('PKR 0'), 'no PKR 0 text may appear');
   assert.ok(html.includes('05/12/2026'), 'next due date must be DD/MM/YYYY');
   assert.ok(!html.includes('2026-12-05'), 'next due date must not be the raw ISO date');
-  assert.equal((html.match(/Amount Collected/g) || []).length, 1, 'Amount Collected must appear once');
+  // QC success modal redesign (2026-12-03, D-hero (b)): the hero
+  // REPLACES the Amount Collected row — the amount is the hero figure
+  // now, so "Amount Collected" must appear ZERO times, and the hero
+  // must carry the figure.
+  assert.equal((html.match(/Amount Collected/g) || []).length, 0, 'no Amount Collected row may remain — the hero carries the amount');
+  assert.ok(html.includes('qc-hero-amount'), 'hero must carry the amount');
+  assert.ok(html.includes('PKR 1,000'), 'hero must show the collected figure');
   assert.ok(!html.includes('Amount paid'), 'no Amount paid duplicate may appear');
   assert.ok(!pageSrc.includes('id="snsSuccessNextSteps"'), 'second summary card container must be absent');
   assert.ok(!pageSrc.includes('id="rptRepeatPayment"'), 'repeat host must be absent');
@@ -294,8 +300,22 @@ test('§8.9 ratchet: styles.css still 610 distinct hex; no new store key or elem
   }
   assert.ok(stepEnd > stepOpen, 'success step must close');
   const ids = [...pageSrc.slice(stepOpen, stepEnd).matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
-  const known = new Set(['quickCollectStepSuccess', 'quickCollectSuccessHeading', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'quickCollectSuccessMessage', 'pcfSuccessPendingClearanceFlag', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'sccSecondConnectionStep', 'quickCollectUndoBtn', 'quickCollectReversalUndoBtn', 'quickCollectWhatsAppBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn', 'quickCollectDoneCloseBtn']);
-  assert.deepEqual([...ids].sort(), [...known].sort(), 'success step must not add or drop an element id');
+  // QC success modal redesign (2026-12-03, item 3): WhatsApp Receipt +
+  // Done moved OUT of the scrolling step into the card-level sticky
+  // footer (.qc-success-footer, a direct child of the modal card) —
+  // so they are no longer inside the step's id set. They are pinned
+  // below as the footer's ids. The (i) popover (#qcSuccessHelpPopover,
+  // D-25) is the ONE new element id in the dialog; it lives in the
+  // modal header, outside the step, so it is not in this set either.
+  const known = new Set(['quickCollectStepSuccess', 'quickCollectSuccessHeading', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'quickCollectSuccessMessage', 'pcfSuccessPendingClearanceFlag', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'sccSecondConnectionStep', 'quickCollectUndoBtn', 'quickCollectReversalUndoBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn']);
+  assert.deepEqual([...ids].sort(), [...known].sort(), 'success step must not add or drop an element id (WhatsApp + Done moved to the card-level footer)');
+  // The sticky footer is a direct child of the modal card, after the
+  // step, carrying exactly the two moved buttons — no new ids.
+  const footerAt = pageSrc.indexOf('<div class="qc-success-footer">');
+  assert.ok(footerAt > stepEnd, 'sticky footer must sit after the scrolling step (outside it, so it stays fixed)');
+  const footerEnd = pageSrc.indexOf('</div>', footerAt);
+  const footerIds = [...pageSrc.slice(footerAt, footerEnd).matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(footerIds.sort(), ['quickCollectDoneCloseBtn', 'quickCollectWhatsAppBtn'], 'footer must carry exactly WhatsApp Receipt + Done');
 });
 
 // 10. Hex/token map: every touched rule uses var(--ds-*) tokens, not hex.

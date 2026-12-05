@@ -11360,6 +11360,202 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal .qc-txnid-code { word-break: break-word; }
 #quickCollectModal .qc-receipt-item .qc-meta-val { word-break: break-word; }
 
+/* QC success modal redesign (2026-12-03, 35 items): the governing
+   stylesheet, probe-verified in headless Chromium (see the prep file
+   ~/workspace/qc-success-card-reorder-logos-prep.md). The modal becomes
+   a 3-part flex layout (fixed header, scrollable body, sticky footer);
+   the success card becomes ONE container with compact rows, a hero
+   amount, method badges with logo marks, Change pills, copy buttons,
+   a VIP crown badge, a TID block and a merged banner. All hex values
+   already occur in this sheet — the distinct-hex count stays 610.
+   The only new value in the whole design is the focus-ring rgba
+   (16,185,129,0.18) (D-22), which is not a hex and trips no ratchet.
+   Deviations from the user's spec (recorded in the PR body): the
+   Next-due pill is 2px 6px, not 2px 8px (D-26, measured); the row
+   labels are #475569, not #64748b (D-28b, the user's own muted-text
+   minimum); the (i) button is 36px via a NEW rule here (the probe's
+   claim that FULL_CSS restyled it was wrong — no such rule existed);
+   the focus-ring + color-scheme selectors are widened to
+   .qc-receipt-card so the SPLIT card's editors get them too. */
+/* I3: 3-part flex — the card is already flex-column; the step becomes the scroller. */
+/* I30: 90vh fallback first, 90dvh after it (dvh tracks the visual viewport
+   incl. the virtual keyboard). I27: overscroll contain — the modal never
+   scrolls the page or pulls to refresh. */
+#quickCollectModal.qc-success-open .quick-collect-card { max-height: 90vh; max-height: 90dvh; }
+#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }
+#quickCollectModal.qc-success-open .qc-step--scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; min-height: 0; overscroll-behavior: contain; }
+/* I28a: color-scheme — the root declares BOTH (Android force-dark leaves the
+   modal alone); the native control popups stay light so inputs/selects
+   stay readable. The spec's literal 'color-scheme: light' on the root
+   would NOT prevent force-dark (it invites it) — see prep D-28a.
+   The selectors are widened to .qc-receipt-card (not just the detail
+   rows) so the SPLIT card's editor inputs/selects get them too. */
+#quickCollectModal { color-scheme: light dark; }
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-input,
+#quickCollectModal.qc-success-open .qc-receipt-card select { color-scheme: light; }
+#quickCollectModal.qc-success-open .qc-step--scroll::-webkit-scrollbar { width: 4px; }
+#quickCollectModal.qc-success-open .qc-step--scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+#quickCollectModal.qc-success-open .qc-success-footer { flex-shrink: 0; display: flex; gap: 8px; padding: 10px 0 max(14px, env(safe-area-inset-bottom)); background: #ffffff; box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06); }
+#quickCollectModal.qc-success-open .qc-success-footer .qc-wa-btn { flex: 1; }
+#quickCollectModal.qc-success-open .qc-success-footer .qc-done-btn { flex: 0 0 auto; }
+/* The footer is a direct child of the card (outside the scrolling step),
+   so it needs a hiding rule for every step except success — without it
+   the footer would show on the pick/form steps too. */
+#quickCollectModal:not(.qc-success-open) .qc-success-footer { display: none; }
+/* 16:15 item 7 + item 19: header actions grouped right; lightning chip 28x28.
+   The .qc-header-actions rule is UNSCOPED (all steps): moving the (i)
+   into the right group changes the pick/form header too, by design. */
+#quickCollectModal .qc-header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+#quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: #059669; border-radius: 8px; }
+#quickCollectModal #closeQuickCollectModalBtn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+/* The (i) button is 40px in the base (two rules: §4.1.3 + (9)); this
+   success-scoped rule brings it to 36px so it groups with the (X).
+   The min-height needs !important — the base carries it. */
+#quickCollectModal.qc-success-open .help-info-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px !important; }
+/* Banner merged (16:10) + I4: check left, white chips, Urdu ::after bar + 2.1. */
+#quickCollectModal.qc-success-open .qc-success-heading-row { display: flex; align-items: center; gap: 10px; }
+#quickCollectModal.qc-success-open .qc-success-heading-row .qc-success-check { margin-bottom: 0; flex-shrink: 0; }
+#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: #ffffff !important; border: 1px solid #bbf7d0; }
+#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }
+#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage { position: relative; border-top: 1px dashed var(--qc-mint-border); margin-top: 0; padding-top: 8px; padding-inline-end: 36px; font-size: 14px; line-height: 2.1; text-align: start; overflow: hidden; }
+#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ds-brand); }
+/* Hero (16:18 item 2, option b): replaces the Amount + Receipt rows. */
+.qc-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: #059669; font-variant-numeric: tabular-nums; }
+.qc-receipt-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Container (16:15 item 1) + hierarchy (16:18 item 1) + row flex (item 17). */
+.qc-summary-container { background: #ffffff; border: 1px solid #d1fae5; border-radius: 14px; padding: 4px 14px; }
+#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { padding: 10px 0; border-bottom: 1px solid #f1f5f9; gap: 8px; }
+/* Item 5 spec'd gap 12px for the Area row specifically — the other rows
+   were never spec'd a gap; 8px gives every value 4px more room, which is
+   what keeps the Next-due value (150px of content) on one line. The Area
+   row keeps its 12px via a 4px margin on its select wrapper (no :has()). */
+#quickCollectModal.qc-success-open .qc-summary-container .qc-area-pill { margin-inline-start: 4px; }
+#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row:last-child { border-bottom: 0; }
+#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: #475569; font-weight: 500; flex-shrink: 0; }
+#quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val { color: #0f172a; font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; }
+/* Change pill (16:15 item 2) — visual 22px, hit area 36px via ::before (item 15).
+   overflow: visible is REQUIRED: a native <button> clips an absolutely
+   positioned ::before to its border box, so without it the 36px hit area
+   never exists (probe: below/right hit-tests missed until this was added). */
+#quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -8px -5px; }
+#quickCollectModal.qc-success-open .qc-change-pill:active { transform: scale(0.96); transition: transform 0.1s ease; }
+/* Method badge (item 16): logo mark + name in one badge, existing chip colours, 6px radius. */
+.qc-method-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; color: #fff; vertical-align: middle; }
+.qc-method-mark--easypaisa { background: #047857; }
+.qc-method-mark--jazzcash { background: #dc2626; }
+.qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.qc-method-badge--easypaisa { background: #d1fae5; color: #065f46; }
+.qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
+.qc-method-badge--cash { background: #f1f5f9; color: #475569; }
+.qc-method-badge--raast { background: #fef3c7; color: #92400e; }
+.qc-method-badge--bank { background: #e0f2fe; color: #0369a1; }
+.qc-method-badge--other { background: #f1f5f9; color: #475569; }
+.qc-method-badge--nomark { padding-left: 8px; }
+/* Copy buttons (I5 + I18) — modal-scoped so the 28px min-height beats the
+   global 44px button floor (the unscoped rule lost on specificity). */
+#quickCollectModal.qc-success-open .qc-copy-btn { width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; color: #64748b; font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-copy-btn:active { transform: scale(0.96); transition: transform 0.1s ease; }
+.qc-urdu-copy { position: absolute; top: 8px; inset-inline-end: 0; }
+/* TID block (16:18 item 6). */
+.qc-tid-block { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; }
+.qc-tid-label { font-size: 0.72rem; color: #475569; display: block; margin-bottom: 2px; }
+.qc-tid-value { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: #0f172a; }
+/* Customer right group (16:15 item 3). */
+.qc-cust-right { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* Area select compact (16:15 item 5 + item 24): radius 999px -> 8px, padding
+   6px 10px; item 24 corrects the inline-end to 28px so the 14px chevron
+   (inset-inline-end 8px) never sits on the text — the verbatim 6px 10px
+   would have clobbered the base 26px clearance. */
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px 28px 6px 10px; border-radius: 8px !important; }
+/* Backdrop + shadow + enter animation (I7). */
+#quickCollectModal::backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+#quickCollectModal.qc-success-open .quick-collect-card { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22); animation: qc-modal-enter 0.22s ease-out; }
+@keyframes qc-modal-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+/* Item 21: compact horizontal padding at <=380px. */
+@media (max-width: 380px) {
+  #quickCollectModal { padding-left: 12px; padding-right: 12px; }
+}
+/* I22: emerald focus ring on the inline editors + compact Save/Cancel
+   (Change-pill look: 22px visual, 36px hit area via ::before). The base
+   .modal input:focus outline (3px #cce9dd) is replaced by the ring.
+   The focus-ring selector is widened to .qc-receipt-card (not just the
+   detail rows) so the SPLIT card's editor inputs get it too. */
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); outline: none; border-radius: 8px; }
+#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
+#quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button::before,
+#quickCollectModal.qc-success-open .qc-phone-actions .text-button::before { content: ''; position: absolute; inset: -8px -5px; }
+/* I23: gold VIP badge (replaces the raw crown emoji; crown SVG only, no "VIP"
+   text — the crown is unconditional, see prep D-23). */
+.qc-vip-badge { display: inline-flex; align-items: center; gap: 3px; background: #fef3c7; color: #b45309; border: 1px solid #fde68a; border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 700; line-height: 1.2; vertical-align: middle; flex-shrink: 0; }
+.qc-vip-badge svg { width: 12px; height: 12px; }
+/* I25: help popover — dark by design in BOTH themes, right-aligned to the
+   header (the (i) button opens a shared help DIALOG today, not a popover;
+   the popover is a NEW component for this modal — see prep D-25). */
+#quickCollectModal.qc-success-open .modal-heading { position: relative; }
+.qc-help-popover { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 20; background: #0f172a; color: #f8fafc; border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.5; max-width: 260px; width: max-content; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2); }
+/* I26: Next due date blue pill (existing tokens — dark variants built in).
+   Padding is 2px 6px, NOT the spec's 2px 8px (D-26, measured: the value
+   is 150px in a 147px slot, so 2px 8px would wrap it). */
+.qc-nextdue-pill { background: var(--qc-blue-bg); color: var(--qc-blue-text); border-radius: 6px; padding: 2px 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+/* I29: tel: link keeps the value look (no blue/underline); the WhatsApp
+   icon beside it opens wa.me (the number itself dials). */
+.qc-phone-link { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+.qc-wa-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; color: #059669; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+.qc-wa-icon svg { width: 15px; height: 15px; }
+/* I31: user-select — chrome none, data values text. (The copy buttons copy
+   via clipboard, not selection — no conflict.) */
+#quickCollectModal.qc-success-open .modal-heading,
+#quickCollectModal.qc-success-open .qc-receipt-label,
+#quickCollectModal.qc-success-open .qc-num-badge,
+#quickCollectModal.qc-success-open .qc-method-badge,
+#quickCollectModal.qc-success-open .qc-change-pill,
+#quickCollectModal.qc-success-open .qc-copy-btn,
+#quickCollectModal.qc-success-open .qc-success-banner,
+#quickCollectModal.qc-success-open .qc-vip-badge { user-select: none; }
+#quickCollectModal.qc-success-open .qc-meta-val,
+#quickCollectModal.qc-success-open .qc-hero-amount,
+#quickCollectModal.qc-success-open .qc-receipt-badge,
+#quickCollectModal.qc-success-open .qc-tid-value { user-select: text; }
+/* I32: TID empty state — same box, dashed border, muted italic placeholder.
+   The border colour is the spec's #cbd5e1 (item 32), not the container's
+   #e2e8f0 — #cbd5e1 already occurs in this sheet (grabber), so no new hex. */
+.qc-tid-block--empty { border-style: dashed; border-color: #cbd5e1; }
+.qc-tid-empty { font-style: italic; color: #475569; font-size: 0.82rem; }
+/* I33: Account ID pill — restyles the #1635 solid-orange .qc-num-badge
+   (deliberate change to a just-merged design; digits only, no '#' prefix). */
+#quickCollectModal.qc-success-open .qc-num-badge { font-family: ui-monospace, 'SF Mono', Menlo, monospace; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+/* I34: grabber — mobile only (<=500px, a NEW breakpoint), visual only
+   (the modal has no drag-to-dismiss today — none is added). */
+.qc-modal-grabber { display: none; }
+@media (max-width: 500px) {
+  #quickCollectModal.qc-success-open .qc-modal-grabber { display: block; width: 36px; height: 4px; margin: 0 auto 8px; background: #cbd5e1; border-radius: 999px; flex-shrink: 0; }
+}
+/* I35: capture/print hiding. .is-capturing has NO JS trigger today (the QC
+   share PNG is canvas-generated, not a DOM capture) — preparatory CSS;
+   the @media print rule is belt-and-braces (PR #1633 already hides the
+   whole modal in print). Hook classes are added to the four controls. */
+#quickCollectModal.qc-success-open.is-capturing .change-btn,
+#quickCollectModal.qc-success-open.is-capturing .copy-btn,
+#quickCollectModal.qc-success-open.is-capturing .info-btn,
+#quickCollectModal.qc-success-open.is-capturing .modal-close { display: none !important; }
+@media print {
+  #quickCollectModal.qc-success-open .change-btn,
+  #quickCollectModal.qc-success-open .copy-btn,
+  #quickCollectModal.qc-success-open .info-btn,
+  #quickCollectModal.qc-success-open .modal-close { display: none !important; }
+}
+/* I28c: reduced motion kills the 0.22s enter animation (the global rule at
+   styles.css:11 kills transitions only, not animations — the modal's own
+   block at styles.css:10532 already kills the tick/gradient animations;
+   this extends the same convention). The :active scale is a transition,
+   already killed by the global rule. */
+@media (prefers-reduced-motion: reduce) {
+  #quickCollectModal.qc-success-open .quick-collect-card { animation: none; }
+}
+
 /* End QC receipt-modal overhaul. */
 
 

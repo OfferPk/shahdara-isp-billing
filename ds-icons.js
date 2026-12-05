@@ -181,6 +181,14 @@ const DS_ICON_PATHS = Object.freeze({
    * when rebased onto main 2f7a08ca; total 95 (93 + 2). */
   Calculator: "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\" /> <line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\" /> <path d=\"M8 10h.01\" /> <path d=\"M12 10h.01\" /> <path d=\"M8 14h.01\" /> <path d=\"M12 14h.01\" /> <path d=\"M8 18h.01\" /> <path d=\"M12 18h.01\" />",
   Flame: "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\" />",
+  /* QC success modal redesign (2026-12-03, D-23): the raw 👑 emoji next
+   * to the customer name becomes a styled gold VIP badge carrying a
+   * crisp inline SVG crown — Lucide Crown, same 24x24 stroke set,
+   * same licence. The badge carries the SVG ALONE, no "VIP" text:
+   * the crown renders for EVERY customer (unconditional, carried over
+   * from the PR 1623 / PR 1635 crown detail), so the word "VIP" would be
+   * false. Rendered at 12px by the .qc-vip-badge rule. */
+  Crown: "<path d=\"M11.562 3.266a.5.5 0 0 1.876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1.798.519l-2.834 10.246a1 1 0 0 1-.956.735H5.81a1 1 0 0 1-.957-.735L2.02 6.02a.5.5 0 0 1.798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\" /> <path d=\"M5 21h14\" />",
 });
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));

@@ -27294,12 +27294,31 @@
   <!-- 2-Tap Quick Collect Mobile Field Flow Dialog (agent2 - shahdara-mobile-nav) -->
   <dialog id="quickCollectModal" class="modal quick-collect-modal" aria-labelledby="quickCollectTitle">
     <section class="quick-collect-card">
+      <!-- QC success modal redesign (2026-12-03, item 34): the grabber
+           handle — visual only, mobile screens only; the modal has no
+           drag-to-dismiss today, none is added. -->
+      <div class="qc-modal-grabber" aria-hidden="true"></div>
       <div class="modal-heading">
         <div>
           <p class="eyebrow">FIELD RECOVERY &amp; BILLING</p>
-          <h2 id="quickCollectTitle"><span class="qc-title-icon" data-ds-icon="Zap" aria-hidden="true"></span><span class="qc-title-text">Quick Collect (2-Tap Flow)</span></h2><button class="help-info-btn" type="button" data-help="collect_payment" aria-label="About this feature" data-i18n-aria-label="help_aria_label"><span data-ds-icon="Info"></span></button>
+          <h2 id="quickCollectTitle"><span class="qc-title-icon" data-ds-icon="Zap" aria-hidden="true"></span><span class="qc-title-text">Quick Collect (2-Tap Flow)</span></h2>
         </div>
-        <button id="closeQuickCollectModalBtn" class="close-button" type="button" aria-label="Close quick collect modal">✕</button>
+        <!-- QC success modal redesign (2026-12-03, item 7): the (i) and
+             (X) buttons group together on the right (gap 8px). The (i)
+             keeps its data-help on every step except success, where it
+             opens the 260px popover instead (D-25). The hook classes
+             .info-btn / .modal-close feed the capture/print hiding
+             rules (item 35). Moving the (i) out of the title div is a
+             deliberate consequence for the pick/form header too — the
+             (i) now sits in the right group on every step. -->
+        <div class="qc-header-actions">
+          <button class="help-info-btn info-btn" type="button" data-help="collect_payment" aria-label="About this feature" data-i18n-aria-label="help_aria_label"><span data-ds-icon="Info"></span></button>
+          <button id="closeQuickCollectModalBtn" class="close-button modal-close" type="button" aria-label="Close quick collect modal">✕</button>
+        </div>
+        <!-- QC success modal redesign (2026-12-03, D-25): the (i)
+             popover — a 260px dark card with a two-line summary;
+             hidden until the (i) button opens it on the success step. -->
+        <div class="qc-help-popover" id="qcSuccessHelpPopover" hidden></div>
       </div>
 
       <!-- Step 1: Customer Picker (Tap 1) -->
@@ -27893,23 +27912,26 @@
            settle badge, the second summary card and the repeat panel are
            gone (their fields/actions moved, spec 4.2-4.5); the 5s undo is
            untouched and sits above the primary while it is live. -->
-      <div id="quickCollectStepSuccess" class="qc-step" role="region" aria-label="Payment Confirmation and Receipt" hidden>
+      <!-- QC success modal redesign (2026-12-03, item 3): the success
+           step is the scrollable middle of the 3-part flex layout
+           (fixed header, scrollable body, sticky footer); the class
+           is static — the step is always the scroller when shown. -->
+      <div id="quickCollectStepSuccess" class="qc-step qc-step--scroll" role="region" aria-label="Payment Confirmation and Receipt" hidden>
         <div class="qc-success-banner" role="status">
-          <!-- Polish 21 (Req 1): the tick is inline in the heading row
-               (32px, after the heading) - the standalone hero tick row
-               is gone, so the screen starts at the heading. Tick-in-box
-               fix: the tick follows the heading so it sits INSIDE the
-               row's border box, on the right. QC modal overhaul: the
-               bordered heading-row box is gone - the banner IS the box
-               now, so the row is a plain flex row inside it. -->
+          <!-- QC success modal redesign (2026-12-03, item 4 + D-merge):
+               the circular green check badge sits LEFT of the heading
+               (it was after it), and the Urdu package note <p> moved
+               INSIDE the banner below the pills row — banner + Urdu
+               message are now ONE merged block, so the standalone
+               .qc-success-callout div below is gone. -->
           <div class="qc-success-heading-row">
-            <h3 id="quickCollectSuccessHeading" tabindex="-1">Payment Recorded Successfully</h3>
             <span class="qc-success-check" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
                 <path class="qc-check-draw" d="M5 12.5l4.5 4.5L19 7.5"
                   stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </span>
+            <h3 id="quickCollectSuccessHeading" tabindex="-1">Payment Recorded Successfully</h3>
           </div>
           <!-- The two remaining pills live in the banner's second row:
                the still-owes pill ("Bill dues fully paid") and the saved
@@ -27925,13 +27947,12 @@
               <!-- Populated dynamically: saved on this device, with the save time -->
             </div>
           </div>
-        </div>
-
-        <!-- The Urdu package note as its own soft callout below the banner
-             (Nastaliq, RTL). The animated gradient is dropped - the
-             callout's calm palette replaces it; the terms box keeps its
-             gradient via the card builder's replace. -->
-        <div class="qc-success-callout">
+          <!-- QC success modal redesign (2026-12-03, D-merge): the Urdu
+               package note lives inside the merged banner now (it was
+               its own .qc-success-callout div below the banner). The
+               copy button is appended here at runtime by
+               applyPackageSuccessMessage — after textContent is set,
+               so a static button in this markup would be wiped. -->
           <p id="quickCollectSuccessMessage">The transaction is saved locally and ledger balances are updated.</p>
         </div>
 
@@ -27962,9 +27983,6 @@
             ↩ Undo by reversal — original stays visible (60s)
           </button>
           <p class="field-help qc-undo-note" hidden>Only the 5-second undo is available — this payment settled charges, waived a late fee, or recorded a waada.</p>
-          <button id="quickCollectWhatsAppBtn" class="primary-button qc-wa-btn btn-neon-glass" type="button">
-            Send WhatsApp Receipt
-          </button>
           <div class="qc-output-grid">
             <button id="quickCollectShareImageBtn" class="secondary-button qc-output-btn btn-glass-secondary qc-btn-share" type="button">
               <span data-ds-icon="Image"></span><span class="qc-action-label">Share Image</span>
@@ -27987,10 +28005,22 @@
           <button class="secondary-button qc-empty-amount-btn" type="button" data-qc-empty-amount>
             Empty amount
           </button>
-          <button id="quickCollectDoneCloseBtn" class="secondary-button qc-done-btn btn-glass-secondary qc-btn-done" type="button">
-            Done
-          </button>
         </div>
+      </div>
+      <!-- QC success modal redesign (2026-12-03, item 3): the sticky
+           footer — WhatsApp Receipt + Done stay always reachable
+           without scrolling. The buttons moved here BY ID (their
+           handlers are wired by id, so the move is safe); the footer
+           is a direct child of the card so it sits outside the
+           scrolling step, and the CSS hides it on every step except
+           success. -->
+      <div class="qc-success-footer">
+        <button id="quickCollectWhatsAppBtn" class="primary-button qc-wa-btn btn-neon-glass" type="button">
+          Send WhatsApp Receipt
+        </button>
+        <button id="quickCollectDoneCloseBtn" class="secondary-button qc-done-btn btn-glass-secondary qc-btn-done" type="button">
+          Done
+        </button>
       </div>
     </section>
   </dialog>

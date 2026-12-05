@@ -66,6 +66,7 @@ import {
 } from './success-next-steps.js';
 import { formatReceiptMoney, formatReceiptMoneyFigure } from './receipt-money.js';
 import { SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
+import { dsIcon } from './ds-icons.js';
 // Plan 579 (D2(a)): the month NAME for the split card — the single
 // card's form (nav-quick-collect.js:2478), so the two cards beside
 // each other read alike. monthly-complaint-report.js imports only
@@ -1068,7 +1069,7 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
       <div class="qc-receipt-grid">
         <div class="qc-receipt-item">
           <span class="qc-cust-left">${combined.customerNumber !== undefined && combined.customerNumber !== null && String(combined.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(combined.customerNumber))}</span>` : ''}<span class="qc-meta-label">Customer</span></span>
-          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} 👑</strong>
+          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} <span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></strong>
         </div>
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>
@@ -1089,7 +1090,7 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
               <button type="button" class="secondary-button" data-qc-split-date-save>Save</button>
               <button type="button" class="text-button" data-qc-split-date-cancel>Cancel</button>
             </span>
-          </strong>` : `<strong class="qc-meta-val">${escapeHtml(combined.date)}${canEdit ? ` <button type="button" class="text-button" data-qc-edit-split-date>Change</button>` : ''}</strong>`}
+          </strong>` : `<strong class="qc-meta-val">${escapeHtml(combined.date)}${canEdit ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-split-date>Change</button>` : ''}</strong>`}
         </div>` : ''}
         ${splitPackage ? `
         <div class="qc-receipt-item">
@@ -1111,7 +1112,7 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
               <button type="button" class="text-button" data-qc-nextdue-cancel>Cancel</button>
               <button type="button" class="text-button" data-qc-nextdue-reset>Reset to auto</button>
             </span>
-          </strong>` : `<strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${canEdit ? ` <button type="button" class="text-button" data-qc-edit-nextdue>Change</button>` : ''}</strong>`}
+          </strong>` : `<strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${canEdit ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-nextdue>Change</button>` : ''}</strong>`}
         </div>
         ${taxCents > 0 ? `
         <div class="qc-receipt-item full-width">

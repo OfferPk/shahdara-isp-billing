@@ -81,9 +81,9 @@ test('card: a November bill shows Month / November after Date & Method', () => {
   const row = monthRowOf(html);
   assert.ok(row, 'card must carry a Month row for a 2026-11 bill');
   assert.ok(row.includes('>November<'), 'Month row must read November');
-  // QC success rows pill (user, 2026-11-21): the Month row is a
-  // full-width pill row now, not a half-width grid item.
-  assert.ok(row.includes('qc-amount-pill'), 'Month row must be a pill row');
+  // QC success modal redesign (2026-12-03): the 999px pill rows are
+  // gone — the Month row is a compact container row now, not a pill.
+  assert.ok(!row.includes('qc-amount-pill'), 'Month row must not be a pill row any more (container row now)');
   assert.ok(row.includes('qc-receipt-detail-row'), 'Month row must carry the compact detail-row class');
   const dateMethod = html.indexOf('Date &amp; Method');
   const month = html.indexOf('>Month<');

@@ -214,8 +214,8 @@ test('G self-guard — this file carries none of the parity bare digits', () => 
   const selfSrc = read('tests/qc-picker-overflow-fixes.test.js');
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  // Re-pin (New customers by month polish 2026-12-04): current 5,307 → 5,309, previous 5,302 → 5,307, older 5,271 → 5,302.
-  assert.ok(!selfSrc.includes('53' + '09'), 'this file must not carry the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '07'), 'this file must not carry the previous parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '02'), 'this file must not carry the older parity bare digits');
+  // Re-pin (QC success modal redesign 2026-12-03): current 5,311 → 5,313, previous 5,309 → 5,311, older 5,307 → 5,309.
+  assert.ok(!selfSrc.includes('53' + '13'), 'this file must not carry the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the previous parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '09'), 'this file must not carry the older parity bare digits');
 });

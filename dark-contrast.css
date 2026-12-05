@@ -463,3 +463,39 @@
 [data-theme="dark"] .dc-action-icon--whatsapp {
   border: 1px solid #8fe0b6 !important;
 }
+
+/* QC success modal redesign (2026-12-03): dark variants for the new
+   success-modal rules. The probe's dark values are expressed through
+   EXISTING tokens, never new hex literals (the dark-contrast ratchet
+   cap is 20, currently 19 — a literal here would spend the last slot):
+   --ds-nested is #1d352e in dark (container/chip/TID/copy backgrounds),
+   --dk-line is #2d4a40 (borders), --qc-mint-bg is #16362d in dark
+   (title chip / Change pill / Save-Cancel backgrounds), --qc-emerald-text
+   is #86dcbb in dark (hero amount / Change text / WhatsApp icon), and
+   --dk-ink (#e8f3ee) stands in for the probe's #f1f5f9 value text — the
+   house dark ink token, a near-white indistinguishable in practice.
+   The literals #9cc2f0 / #3a2c10 / #f6cf7a already occur in this sheet
+   and are used verbatim. */
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container { background: var(--ds-nested); border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { border-bottom-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val { color: var(--dk-ink); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .modal-heading { border-bottom-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-footer { background: var(--ds-nested); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-title-icon { background: var(--qc-mint-bg); color: var(--qc-emerald-text); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-change-pill { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-hero-amount { color: var(--qc-emerald-text); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-receipt-badge { border-color: var(--dk-line); color: var(--dk-ink); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--ds-nested) !important; border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--ds-nested) !important; border-color: var(--dk-line); color: var(--qc-emerald-text); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-block { background: var(--ds-nested); border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-value { color: var(--dk-ink); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-label { color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-empty { color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-copy-btn { background: var(--ds-nested); border-color: var(--dk-line); color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-vip-badge { background: #3a2c10; color: #f6cf7a; border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-num-badge { background: #3a2c10; color: #f6cf7a; border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-modal-grabber { background: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-icon { color: var(--qc-emerald-text); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .text-button { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border-color: var(--dk-line); }

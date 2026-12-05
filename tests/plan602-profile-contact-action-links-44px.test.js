@@ -154,9 +154,9 @@ test('G9 this file carries neither the current nor the previous parity bare digi
   const selfSrc = read('tests/plan602-profile-contact-action-links-44px.test.js');
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  // Re-pin (New customers by month polish 2026-12-04): current 5,307 → 5,309, previous 5,302 → 5,307, older 5,271 → 5,302.
-  assert.ok(!selfSrc.includes('53' + '09'), 'this file carries the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '07'), 'this file carries the previous parity bare digits');
+  // Re-pin (QC success modal redesign 2026-12-03): current 5,311 → 5,313, previous 5,309 → 5,311.
+  assert.ok(!selfSrc.includes('53' + '13'), 'this file carries the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the previous parity bare digits');
   // The import path is built from split literals too: the assertion string
   // itself must never contain the path it forbids.
   assert.ok(!selfSrc.includes("from '../nav-" + "language.js'"), 'this file must not touch the language dicts');

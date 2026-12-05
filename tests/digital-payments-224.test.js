@@ -234,5 +234,9 @@ test('Digital Payments Quick Collect (Issue #224): executeQuickCollection handle
   // Receipt HTML card includes transaction ID badge
   const cardHtml = renderQuickCollectReceiptCardHtml(receipt);
   assert.ok(cardHtml.includes('RAAST-88776655'));
-  assert.ok(cardHtml.includes('qc-txnid-code'));
+  // QC success modal redesign (2026-12-03): the TID block was
+  // restructured — the value chip is now <code class="qc-tid-value">
+  // (was .qc-txnid-code). The TID still renders, still monospace, still
+  // escaped; only the class name moved with the block.
+  assert.ok(cardHtml.includes('qc-tid-value'));
 });

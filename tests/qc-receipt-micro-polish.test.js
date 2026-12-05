@@ -48,11 +48,14 @@ const CARD_RECEIPT = {
   newTotalDues: 0,
 };
 
-test('micro-polish: Nastaliq line-height 2.1 in the shared rule (callout + terms box together)', () => {
-  const start = stylesSrc.indexOf('#quickCollectSuccessMessage.qc-urdu-nastaliq,');
-  assert.ok(start >= 0, 'shared Nastaliq rule missing');
-  const block = stylesSrc.slice(start, stylesSrc.indexOf('}', start));
-  assert.ok(block.includes('line-height: 2.1'), 'Nastaliq line-height must be 2.1 (was 2.0 — ascenders/descenders collided)');
+test('micro-polish: the shared Nastaliq rule is GONE (message + card terms left the modal)', () => {
+  // Receipt-instructions move (2026-12-05): the message + both card
+  // terms blocks left the modal, so the shared Nastaliq rule (and
+  // its 2.1 line-height) is deleted. Nastaliq on the receipt now
+  // lives only in the canvas font stack (plan576 pins the font names
+  // in the fills).
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage.qc-urdu-nastaliq,'), 'shared Nastaliq rule must be gone');
+  assert.ok(!stylesSrc.includes('font-family: var(--font-urdu)'), 'no rule may set the Urdu font family in the sheet any more');
 });
 
 test('micro-polish: callout padding 12px 16px with the accent on the RTL start (right) edge', () => {

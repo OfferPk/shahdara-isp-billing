@@ -108,12 +108,21 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     close for the Pending Actions modal (modal-scoped override
 //     mirroring the Quick Collect precedent) — the universal 48px red
 //     ↩ rule is NOT changed.
+//   - profileSectionSheet (Connection & Installation sheet fix, user
+//     decision 2026-12-05): the user asked for this sheet's close to
+//     be redesigned — the SIXTH documented exception. It is a 44px
+//     neutral ✕ square (id-scoped override in styles.css), NOT the
+//     shared 48px red circle. The sheet is an <aside>, not a <dialog>,
+//     so the per-dialog test never consults this map entry — the
+//     operative skips are the rule-3 inline skip and the
+//     BARE_GLYPH_ALLOWLIST entry below.
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
   topDefaultersModal: 'closeTopDefaultersModalBtn',
   quickCollectModal: 'closeQuickCollectModalBtn',
   pendingActionsModal: 'closePendingActionsModalBtn',
+  profileSectionSheet: 'profileSectionSheetClose',
 };
 
 const sourceFiles = ['index.html', ...readdirSync(root).filter((f) => f.endsWith('.js'))];
@@ -178,7 +187,7 @@ test('SISP-87 audit: every shared-class close button renders the back arrow with
       // success per PR #1365) and the Pending Actions modal's ✕ close
       // (Pending Actions Center Modal Compression — user-specified
       // standard 32px neutral ✕ close).
-      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn') continue;
+      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose') continue;
       checked += 1;
       assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
       assert.ok(ariaClose(b), `${name}: .${b.cls} button #${b.id || '?'} must carry a Close aria-label`);
@@ -247,6 +256,14 @@ const BARE_GLYPH_ALLOWLIST = [
   // 48px red ↩ rule is NOT changed; the 32px neutral ✕ is a
   // modal-scoped override mirroring the Quick Collect precedent.
   { file: 'index.html', id: 'closePendingActionsModalBtn', why: 'Pending Actions Center Modal Compression: the Pending Actions modal uses the user-specified standard 32px neutral ✕ close' },
+  // Connection & Installation sheet fix (user decision 2026-12-05): the
+  // ✕ on the profile section sheet IS a dialog close — the sixth
+  // documented exception to the ↩ rule, classified here so the audit
+  // enumerates it exactly once. Its class is the shared
+  // .sheet-close-btn, so the redesign scanner picks it up too (see its
+  // own exception). The universal 48px red ↩ rule is NOT changed; the
+  // 44px neutral ✕ square is an id-scoped override in styles.css.
+  { file: 'index.html', id: 'profileSectionSheetClose', why: 'Connection & Installation sheet fix: the profile section sheet uses the user-specified standard 44px neutral ✕ close' },
   // Plan 459: the × on a saved filter row removes only that filter —
   // an item-level micro-control, never a dialog close.
   { file: 'saved-search-filters.js', cls: 'fcs-clear-recent-btn', why: 'removes one saved filter row' },

@@ -49,7 +49,7 @@
 //     it; heading contains <bdi>; button order Cancel-then-Delete
 //     (Cancel 146px #f1f5f9/#334155, Delete 132px #dc2626 + Trash2);
 //     Delete :active transform matrix(0.97, ...) — it RENDERS.
-//     Fractions 1/1. After Cancel: ↩ restored, enabled, no SVG,
+//     Fractions 1/1. After Cancel: ✕ restored, enabled, no SVG,
 //     backdrop + sheet classes removed.
 //   360x360 extreme short viewport: sheet capped at 82vh = 295.2px,
 //     scrollHeight 331.6 > clientHeight 295.2 — it scrolls internally;
@@ -237,12 +237,14 @@ test('delete confirm polish: breathing room — width, max-width, margin, paddin
   assert.ok(sheet.includes('border-radius: 20px'), 'the 20px radius stays');
 });
 
-test('delete confirm polish: the top-right ↩ becomes a decorative soft-red trash badge', () => {
-  // Static markup keeps the ↩ (the modal-close audit pins it) — the
-  // swap is runtime-only, on the delete path.
+test('delete confirm polish: the top-right ✕ becomes a decorative soft-red trash badge', () => {
+  // Static markup is ✕ now (Connection & Installation sheet fix, user
+  // decision 2026-12-05 — the sixth documented ✕ exception) — the
+  // trash-badge swap is still runtime-only, on the delete path.
   const index = read('index.html');
   assert.ok(index.includes('id="profileSectionSheetClose"'), 'the sheet close button exists in the static markup');
-  assert.ok(index.includes('>↩</button>'), 'the static close button still shows ↩');
+  assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close">✕</button>'), 'the static close button shows ✕');
+  assert.ok(index.includes('id="newCustomersMonthSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>'), 'the month-picker sheet keeps its ↩');
   const open = functionSlice(
     'function openProfileDeleteConfirmSheet(options, onChoice)',
     'function requestDeleteCustomer(customer)',
@@ -251,14 +253,14 @@ test('delete confirm polish: the top-right ↩ becomes a decorative soft-red tra
   assert.ok(open.includes('closeBtn.disabled = true'), 'the badge is disabled — it cannot close the sheet');
   assert.ok(open.includes("setAttribute('aria-hidden', 'true')"), 'the badge is aria-hidden — decorative, not a control');
   // Restore on both close paths (the close fn and the section-sheet
-  // open), so the ↩ can never leak away.
+  // open), so the ✕ can never leak away.
   const close = functionSlice(
     'function closeProfileSectionSheet()',
     'function openProfileDeleteConfirmSheet(options, onChoice)',
   );
-  assert.ok(close.includes('restoreProfileSectionSheetCloseButton()'), 'the close path restores the ↩ button');
+  assert.ok(close.includes('restoreProfileSectionSheetCloseButton()'), 'the close path restores the ✕ button');
   const section = functionSlice('function openProfileSectionSheet(key)', '// Polish #28 Phase A');
-  assert.ok(section.includes('restoreProfileSectionSheetCloseButton()'), 'the section-sheet open restores the ↩ button');
+  assert.ok(section.includes('restoreProfileSectionSheetCloseButton()'), 'the section-sheet open restores the ✕ button');
   // The badge CSS: 44×44 soft-red circle, scoped (0,3,0) so it beats
   // the global close rule (0,1,0) without !important — and the global
   // disabled dimming must not apply to it.

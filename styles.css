@@ -2179,6 +2179,18 @@ shortcut only; the Wada tile button keeps its existing look. */
   cursor: default;
   box-shadow: none;
 }
+/* Connection & Installation sheet close (user decision 2026-12-05): the SIXTH documented ✕ exception (see DIALOG_CLOSE_EXCEPTIONS in tests/modal-close-audit.test.js) — the user asked for this sheet's close to be redesigned, so it is a neutral bordered square in the nav.css:1014 spirit, NOT the shared 48px red circle. Id-scoped (#profileSectionSheetClose) so the shared components.css:1865 rule and the SISP-87 audit are untouched, and the :not(.profile-delete-centered) guard keeps the soft-red Trash2 badge above (44x44, #fef2f2 / #dc2626) winning while the delete confirm is open. 44px keeps the sharafat-96 F2 >= 40px floor. The month-picker sheet (#newCustomersMonthSheetClose) shares the class but not the id, so it keeps its red circle + ↩. */
+.profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e2ece7);
+  background: transparent;
+  color: var(--muted, #5c6e66);
+  font-size: 18px;
+}
 /* Profile View Polish — smart Clear dues state: when the full payable
 total is 0 the button reads '✓ All Dues Cleared' and is disabled, in
 a quiet treatment from existing colours only (no new hex). */

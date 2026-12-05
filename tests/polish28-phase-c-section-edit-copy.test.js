@@ -117,7 +117,14 @@ test('phase C: sections S1–S3 pass an edit label in their shells, S4–S6 carr
 
 test('phase C: section Edit clicks open the form at the section without toggling the disclosure', () => {
   const app = read('app.js');
-  const wiring = app.match(/querySelectorAll\('\[data-profile-section-edit\]'\)[\s\S]*?openProfileFormAtSection\([\s\S]*?;/);
+  // Connection & Installation sheet fix (user decision 2026-12-05):
+  // there are TWO wiring sites for [data-profile-section-edit] now —
+  // the in-view one (pinned here) and the sheet one inside
+  // wireProfileSectionSheetFieldTaps (pinned in
+  // profile-install-sheet-tap.test.js). Only the in-view one sits
+  // inside <details> disclosures, so only it needs preventDefault /
+  // stopPropagation; the sheet wiring closes the sheet instead.
+  const wiring = app.match(/\$\('#customerProfileView'\)\.querySelectorAll\('\[data-profile-section-edit\]'\)[\s\S]*?openProfileFormAtSection\([\s\S]*?;/);
   assert.ok(wiring, 'the section Edit buttons must be wired by data attribute');
   assert.match(wiring[0], /preventDefault\(\)/, 'the click must not follow the summary toggle');
   assert.match(wiring[0], /stopPropagation\(\)/, 'the click must not reach the <details> toggle');
@@ -330,14 +337,17 @@ test('phase C: the sticky bar still reads the hint — its source did not move',
 
 test('phase C: the network rows carry a copy button for PPPoE username, static IP and MAC — and nothing else', () => {
   const app = read('app.js');
-  // Sharafat 77 — the fragment close is `]], 'profile-info-group--network')`,
+  // Sharafat 77 — the fragment close is `]], '', 'profile-info-group--network')`,
   // NOT `]])` : the rows array closes with `]],` (a fourth argument follows),
   // so the old `]])` end ran away ~524 KB to the next `]])` in the file and
   // swept in the whole edit-form block — any quoted 'pppoePassword' there
   // (e.g. a dirty-guard key) tripped the assertion although the network
   // rows never carried a copy button for it. The intent is unchanged: the
   // network rows must list exactly these three copy fields.
-  const network = app.match(/network: profileInfoGroupMarkup\(t\('prof_group_connection'\), \[\[[\s\S]*?\]\], 'profile-info-group--network'\)/);
+  // Connection & Installation sheet fix (user decision 2026-12-05): the
+  // class rides the 4th argument now (extraClass route) — it used to be
+  // the 3rd argument, which rendered as visible HTML in the sheet.
+  const network = app.match(/network: profileInfoGroupMarkup\(t\('prof_group_connection'\), \[\[[\s\S]*?\]\], '', 'profile-info-group--network'\)/);
   assert.ok(network, 'the network fragment must exist');
   assert.ok(network[0].includes("'pppoeUsername'"), 'the PPPoE row must carry its copy field');
   assert.ok(network[0].includes("'staticIp'"), 'the static IP row must carry its copy field');
@@ -350,8 +360,11 @@ test('phase C: a copy field renders a small button in the value row, disabled wh
   // Profile Polish D (16) — profileReadonlyField takes a fifth
   // parameter now (editTarget, the tap-to-edit control id); Profile Info
   // pills (2026-11-22) add a sixth (dotClass, the status-dot modifier).
-  // The copy field behaviour — the pinned intent — is unchanged.
-  const fn = app.match(/function profileReadonlyField\(label, value, wide = false, copyField = '', editTarget = '', dotClass = ''\) \{[\s\S]*?\n\}/);
+  // Connection & Installation sheet fix (user decision 2026-12-05)
+  // adds a seventh (sectionTarget, the section key a derived row opens
+  // the form at). The copy field behaviour — the pinned intent — is
+  // unchanged.
+  const fn = app.match(/function profileReadonlyField\(label, value, wide = false, copyField = '', editTarget = '', dotClass = '', sectionTarget = ''\) \{[\s\S]*?\n\}/);
   assert.ok(fn, 'profileReadonlyField must take the copy field');
   assert.match(
     fn[0],
@@ -363,11 +376,12 @@ test('phase C: a copy field renders a small button in the value row, disabled wh
   // Profile Polish D (16) — profileInfoGroupMarkup takes a fourth
   // parameter now (extraClass, the pill class), and the row tuple a
   // fifth element (editTarget); Profile Info pills (2026-11-22) add a
-  // sixth (dotClass). The copy-field passthrough — the pinned intent —
-  // is unchanged.
+  // sixth (dotClass). Connection & Installation sheet fix (user
+  // decision 2026-12-05) adds a seventh (sectionTarget). The
+  // copy-field passthrough — the pinned intent — is unchanged.
   const group = app.match(/function profileInfoGroupMarkup\(heading, rows, afterFirstRowHtml = '', extraClass = ''\) \{[\s\S]*?\n\}/);
   assert.ok(group, 'profileInfoGroupMarkup must exist');
-  assert.match(group[0], /\[label, value, wide, copyField, editTarget, dotClass\]/, 'the row tuple passes the copy field through');
+  assert.match(group[0], /\[label, value, wide, copyField, editTarget, dotClass, sectionTarget\]/, 'the row tuple passes the copy field through');
 });
 
 test('phase C: the copy wiring reads the value from the customer record, never the displayed text', () => {

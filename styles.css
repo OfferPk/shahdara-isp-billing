@@ -10515,46 +10515,6 @@ button:not([hidden]).qc-date-chip {
    moves. On-screen only: the PNG/print/WhatsApp surfaces keep their
    existing rendering. */
 
-/* Req 1 — Nastaliq: the Urdu package message and the QC card's terms
-   block render in Noto Nastaliq Urdu. !important beats the
-   body * { font-family: ... !important; } stack (Plan 487 precedent).
-   Line-height 2.1 (QC receipt micro-polish, 2026-11-20; was 2.0):
-   Nastaliq's tall glyphs clip below 2.0. The terms keep
-   their 12px size from the global rule; the message is 14px. */
-#quickCollectSuccessMessage.qc-urdu-nastaliq,
-.qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq {
-  font-family: var(--font-urdu) !important;
-  line-height: 2.1;
-}
-
-#quickCollectSuccessMessage.qc-urdu-nastaliq { font-size: 14px; }
-
-/* Req 1 — Animated gradient (Telegram style): slow background-position
-   drift over a 200% gradient, token stops only, zero new hex. The solid
-   token-green fallback lives OUTSIDE @supports: a WebView without
-   background-clip: text still shows the Urdu in solid green, never
-   invisible (never put color: transparent outside @supports). */
-.qc-urdu-gradient { color: var(--color-brand-600); }
-
-@supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  .qc-urdu-gradient {
-    background: linear-gradient(100deg,
-      var(--color-brand-600), var(--color-success),
-      var(--color-info), var(--color-pending));
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-    animation: qc-urdu-flow 8s ease-in-out infinite alternate;
-  }
-
-  @keyframes qc-urdu-flow {
-    from { background-position: 0% 0; }
-    to { background-position: 100% 0; }
-  }
-}
-
 /* Req 3 — Animated green tick: the check draws itself (~0.6s) and the
    circle pops once on arrival. The pop lives on the circle span only —
    putting it on the path too would double-scale the check.
@@ -10612,9 +10572,6 @@ button:not([hidden]).qc-date-chip {
 
 /* B3: heading explicit 18px, no margins (it inherits browser h3 sizing today). */
 #quickCollectSuccessHeading { display: inline; font-size: 14px; margin: 0; }
-
-/* M2: message <p> margins → 0 (the banner padding already gives the air). */
-#quickCollectSuccessMessage { margin: 0; }
 
 /* S1 (QC receipt-modal overhaul, §4.2.2): the two remaining pills live in
    the banner's second row — the still-owes pill and the saved badge. The
@@ -10719,18 +10676,11 @@ button:not([hidden]).qc-date-chip {
    check). The change handler is untouched. */
 #quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select:has(option[value=""]:checked) { background: var(--qc-amber-soft-bg); border-color: var(--ds-warning-border); color: var(--ds-warning); }
 
-/* T1: terms block 184 → 108px (scoped override + <p> margins → 0).
-   The global .receipt-urdu-notice rule is untouched. */
-#quickCollectModal.qc-success-open .qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq { margin: 10px 0; padding: 8px 10px; }
-#quickCollectModal.qc-success-open .qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq p { margin: 0; }
-
 /* G1: success step gap 12 → 8px. */
 #quickCollectModal.qc-success-open #quickCollectStepSuccess { gap: 6px; }
 
-/* Reduced motion: the gradient goes static (still multi-coloured) and
-   the tick shows drawn and unscaled. */
+/* Reduced motion: the tick shows drawn and unscaled. */
 @media (prefers-reduced-motion: reduce) {
-  .qc-urdu-gradient { animation: none; }
   .qc-check-draw, .qc-success-check { animation: none; stroke-dashoffset: 0; transform: none; }
 }
 
@@ -11296,7 +11246,6 @@ button:not([hidden]).eds-panel-dismiss {
   line-height: 1.7;
   direction: rtl;
 }
-#quickCollectModal.qc-success-open .qc-success-callout #quickCollectSuccessMessage { margin: 0; }
 
 /* §4.3.4 — Area pill wrapper: the chevron sits over the select's right
    edge (pointer-events: none, so the tap reaches the <select> and opens
@@ -11590,13 +11539,11 @@ button:not([hidden]).eds-panel-dismiss {
    success-scoped rule brings it to 36px so it groups with the (X).
    The min-height needs !important — the base carries it. */
 #quickCollectModal.qc-success-open .help-info-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px !important; }
-/* Banner merged (16:10) + I4: check left, white chips, Urdu ::after bar + 2.1. */
+/* Banner merged (16:10) + I4: check left, white chips. */
 #quickCollectModal.qc-success-open .qc-success-heading-row { display: flex; align-items: center; gap: 10px; }
 #quickCollectModal.qc-success-open .qc-success-heading-row .qc-success-check { margin-bottom: 0; flex-shrink: 0; }
 #quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: #ffffff !important; border: 1px solid #bbf7d0; }
 #quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }
-#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage { position: relative; border-top: 1px dashed var(--qc-mint-border); margin-top: 0; padding-top: 8px; padding-inline-start: 16px; padding-inline-end: 36px; font-size: 14px; line-height: 2.1; text-align: start; overflow: hidden; }
-#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ds-brand); }
 /* Hero (16:18 item 2, option b): replaces the Amount + Receipt rows. */
 .qc-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: #059669; font-variant-numeric: tabular-nums; }

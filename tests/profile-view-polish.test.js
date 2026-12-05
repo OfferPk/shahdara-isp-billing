@@ -97,12 +97,17 @@ test('profile view polish: Delete leaves the action group for the Info-tab delet
   assert.strictEqual((app.match(/deleteCustomerButton/g) || []).length, 2, 'exactly one rendered Delete button plus the delegation branch — no second copy');
   // Profile Info-tab redesign (user decision 2026-11-22) — the danger
   // zone box is gone; Delete is a slim standalone row at the bottom of
-  // the Info tab, and its help copy lives in the confirm sheet.
+  // the Info tab, and the duplicate help paragraph is GONE from the
+  // confirm sheet (delete-modal polish 2026-12-05 — the warning box
+  // carries the full copy now).
   const rowAt = app.indexOf('profile-delete-row');
   assert.ok(rowAt > app.indexOf('Object.entries(PROFILE_SECTION_TAB)'), 'the row is appended after the section-move loop (bottom of the Info tab)');
   assert.ok(app.includes("$('#customerProfileView')?.addEventListener('click'"), 'the binding is delegated on #customerProfileView');
   assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'delegation branches on the Delete id');
-  assert.ok(app.includes("t('prof_danger_zone_help')"), 'the delete help copy lives in the confirm sheet');
+  // Delete-confirm polish (user decision 2026-12-05): the duplicate
+  // first paragraph is GONE from the confirm template — the warning
+  // box carries the full permanent-deletion copy now.
+  assert.ok(!app.includes("t('prof_danger_zone_help')"), 'the duplicate help paragraph is gone from the confirm sheet');
 });
 
 // (5) Smart Clear dues: disabled + '✓ All Dues Cleared' when the FULL

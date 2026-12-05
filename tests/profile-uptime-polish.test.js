@@ -181,13 +181,14 @@ test('S4: the delete flow itself is unchanged — confirm + snapshot + 5s Undo',
     'the 5-second Undo toast survives the move');
   assert.ok(appSrc.includes('snapshotBeforeDestructiveAction'),
     'the pre-delete safety snapshot survives the move');
-  // RE-PINNED 2026-11-23 by the rebase (K overlap): the danger-zone box
-  // is gone (K redesign) — the Delete row keeps the id, and the help
-  // copy lives in the confirm sheet, not a zone heading.
+  // RE-PINNED 2026-12-05 by the delete-modal polish: the duplicate
+  // first paragraph is GONE from the confirm sheet — the warning box
+  // carries the full permanent-deletion copy now, and the
+  // prof_danger_zone_help key stays in the dictionaries (unused).
   assert.ok(appSrc.includes('profile-delete-row'),
     'Delete is the slim row (K redesign); no danger-zone box');
-  assert.ok(appSrc.includes("t('prof_danger_zone_help')"),
-    'the delete help copy survives in the confirm sheet');
+  assert.ok(!appSrc.includes("t('prof_danger_zone_help')"),
+    'the duplicate help paragraph is gone from the confirm sheet');
 });
 
 test('S5: the uptime help topic stays registered for the handbook', () => {

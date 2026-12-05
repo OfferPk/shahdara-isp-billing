@@ -153,7 +153,7 @@ test('the wiring no longer gates on the clean check — it confirms Delete/Cance
   assert.doesNotMatch(body, /window\.confirm\(/, 'delete must not use window.confirm');
   assert.ok(!body.includes('customerDeleteCleanCheck('), 'handler no longer runs the clean check');
   assert.ok(!body.includes('customerDeleteRefusalText('), 'handler no longer shows the refusal text');
-  assert.ok(body.includes("title:`Are you sure you want to delete ${customer.name}'s profile?`"), 'confirm asks the exact question with the customer name');
+  assert.ok(body.includes("title:`Are you sure you want to delete <bdi>${escapeHtml(customer.name)}</bdi>'s profile?`"), 'confirm asks the exact question with the customer name in <bdi>');
   assert.ok(body.includes("confirmLabel:'Delete'"), 'confirm button is Delete');
   assert.ok(body.includes("cancelLabel:'Cancel'"), 'cancel button is Cancel');
   assert.ok(!body.includes('Archive instead'), 'no Archive instead button on the delete confirm');

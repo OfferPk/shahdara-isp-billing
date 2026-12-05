@@ -233,7 +233,7 @@ test('Polish #24: the delete popup asks the exact question with Delete/Cancel an
   assert.ok(start > 0, 'shared delete routine exists');
   const body = app.slice(start, app.indexOf('\n});', start));
   assert.doesNotMatch(body, /window\.confirm\(/, 'delete must not use window.confirm');
-  assert.ok(body.includes("title:`Are you sure you want to delete ${customer.name}'s profile?`"), 'title stays byte-identical with the customer name');
+  assert.ok(body.includes("title:`Are you sure you want to delete <bdi>${escapeHtml(customer.name)}</bdi>'s profile?`"), 'title stays byte-identical with the customer name in <bdi>');
   assert.ok(body.includes("subject:`#${customer.customerNumber}`"), 'subject still carries the customer number');
   assert.ok(body.includes("confirmLabel:'Delete'"), 'confirm button says Delete');
   assert.ok(body.includes("cancelLabel:'Cancel'"), 'cancel button says Cancel');
@@ -243,7 +243,7 @@ test('Polish #24: the delete popup asks the exact question with Delete/Cancel an
   // The message must warn that the profile AND all its history go.
   assert.match(body, /message:'[^']*permanently[^']*history[^']*'/, 'the message warns the deletion is permanent and takes the history');
   assert.ok(body.includes('bills') && body.includes('payments'), 'the message names bills and payments');
-  assert.ok(body.includes("choice !== 'confirm'"), 'Cancel / Esc / ✕ resolves without deleting');
+  assert.ok(body.includes("choice !== 'confirm'"), 'Cancel / Esc / backdrop resolves without deleting');
   assert.ok(body.includes('snapshotBeforeDestructiveAction()'), 'the safety snapshot still runs before deleting');
   assert.match(body, /title:`#\$\{customer\.customerNumber\} \$\{customer\.name\} deleted`[^\n]*actionLabel:'Undo'/, 'delete keeps the 5-second Undo window');
 });

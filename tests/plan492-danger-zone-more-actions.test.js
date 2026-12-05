@@ -49,12 +49,18 @@ const ACTION_IDS = [
 // tap from wiping the profile is still two taps away (row, then the
 // confirmation sheet). The row is rendered by app.js (not static
 // markup), so its label key is the existing prof_action_delete; the
-// help copy lives in the confirm sheet, and the prof_danger_zone_*
-// keys stay in the dictionaries (title unused by the render now).
+// duplicate help paragraph is GONE from the confirm sheet (delete-modal
+// polish 2026-12-05 — the warning box carries the full copy now), and
+// the prof_danger_zone_* keys stay in the dictionaries (title unused
+// by the render now; help unused by the confirm now).
 test('Plan 492: the slim delete row STANDS at the Info-tab bottom — Delete lives there, not in the header action group (Profile Info-tab redesign reversal of the Profile View Polish danger zone)', () => {
   assert.ok(app.includes('class="profile-delete-row"'), 'the delete row is rendered by app.js');
   assert.ok(!app.includes("t('prof_danger_zone_title')"), 'the Danger zone heading is gone from the render — the row carries no heading');
-  assert.ok(app.includes("t('prof_danger_zone_help')"), 'the help copy lives in the confirm sheet');
+  // Delete-confirm polish (user decision 2026-12-05): the duplicate
+  // first paragraph is GONE from the confirm template — the warning
+  // box carries the full permanent-deletion copy now, and the
+  // prof_danger_zone_help key stays in the dictionaries (unused).
+  assert.ok(!app.includes("t('prof_danger_zone_help')"), 'the duplicate help paragraph is gone from the confirm sheet');
   assert.ok(lang.includes("prof_danger_zone_title: 'Danger zone'"), 'the zone title key exists in English');
   assert.ok(lang.includes("prof_danger_zone_title: 'خطرناک زون'"), 'the zone title key exists in Urdu');
   assert.ok(!lang.includes('prof_danger_title'), 'the dead danger-zone title key is gone from the dictionaries');

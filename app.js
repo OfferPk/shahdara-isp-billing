@@ -9995,6 +9995,8 @@ function renderCustomerProfileView(customer) {
     // close path removes it, but a second removal site makes a leak
     // impossible by construction.
     sheet.classList.remove('profile-delete-centered');
+    backdrop.classList.remove('profile-delete-centered');
+    restoreProfileSectionSheetCloseButton();
     showProfileSectionSheet();
   }
   // Polish #28 Phase A — a section toggle persists the operator's
@@ -17301,6 +17303,19 @@ function showProfileSectionSheet() {
   const focusable = sheet.querySelector('button:not([hidden]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
   if (focusable) focusable.focus();
 }
+// Delete-confirm polish (user decision 2026-12-05): while the delete
+// confirm is open the sheet's ↩ close button is a decorative soft-red
+// trash badge — aria-hidden and disabled, so it cannot close the sheet
+// (a trash icon that cancels is a mis-tap trap). Both the close path
+// and the section-sheet open restore the ↩, so the badge can never
+// leak into a later sheet.
+function restoreProfileSectionSheetCloseButton() {
+  const closeBtn = document.getElementById('profileSectionSheetClose');
+  if (!closeBtn) return;
+  closeBtn.textContent = '↩';
+  closeBtn.disabled = false;
+  closeBtn.removeAttribute('aria-hidden');
+}
 function closeProfileSectionSheet() {
   const sheet = document.getElementById('profileSectionSheet');
   const backdrop = document.getElementById('profileSectionSheetBackdrop');
@@ -17310,6 +17325,11 @@ function closeProfileSectionSheet() {
   // path removes the centred modifier, so it can never leak into a later
   // section-sheet open.
   sheet.classList.remove('profile-delete-centered');
+  // Delete-confirm polish (user decision 2026-12-05): the backdrop
+  // carries the same delete-scoped class (9999) — it must come off
+  // here too, or it would dim the next section sheet.
+  backdrop.classList.remove('profile-delete-centered');
+  restoreProfileSectionSheetCloseButton();
   backdrop.classList.remove('is-open');
   sheet.hidden = true;
   backdrop.hidden = true;
@@ -17376,20 +17396,40 @@ function openProfileDeleteConfirmSheet(options, onChoice) {
   const heading = document.getElementById('profileSectionSheetHeading');
   const content = document.getElementById('profileSectionSheetContent');
   const edit = document.getElementById('profileSectionSheetEdit');
-  if (heading) heading.textContent = options.title || '';
+  // The title is trusted HTML built by the caller — the customer name
+  // inside it is escapeHtml'd at the call site (it is user input), and
+  // the <bdi> around it keeps RTL names from breaking the punctuation.
+  if (heading) heading.innerHTML = options.title || '';
   if (edit) { edit.hidden = true; edit.onclick = null; }
   if (content) {
-    content.innerHTML = `<p class="profile-sheet-note">${escapeHtml(t('prof_danger_zone_help'))}</p><p class="profile-sheet-note">${escapeHtml(options.message || '')}</p><div class="profile-sheet-actions"><button id="profileDeleteConfirmButton" class="profile-delete-confirm" type="button">${escapeHtml(options.confirmLabel || '')}</button><button class="secondary-button" type="button" data-profile-sheet-cancel>${escapeHtml(options.cancelLabel || '')}</button></div>`;
+    content.innerHTML = `<div class="profile-delete-warning">${escapeHtml(options.message || '')}</div>${options.undoNote ? `<p class="profile-delete-undo">${escapeHtml(options.undoNote)}</p>` : ''}<div class="profile-sheet-actions"><button class="secondary-button" type="button" data-profile-sheet-cancel>${escapeHtml(options.cancelLabel || '')}</button><button id="profileDeleteConfirmButton" class="profile-delete-confirm" type="button">${dsIcon('Trash2', 14)}<span>${escapeHtml(options.confirmLabel || '')}</span></button></div>`;
     const confirmBtn = content.querySelector('#profileDeleteConfirmButton');
     if (confirmBtn) confirmBtn.addEventListener('click', () => { closeProfileSectionSheet(); onChoice('confirm'); });
     const cancelBtn = content.querySelector('[data-profile-sheet-cancel]');
     if (cancelBtn) cancelBtn.addEventListener('click', () => closeProfileSectionSheet());
+  }
+  // Delete-confirm polish (user decision 2026-12-05): the top-right ↩
+  // becomes a decorative soft-red trash badge (44×44, #fef2f2 /
+  // #dc2626 / 1px #fecaca) — disabled + aria-hidden, so it cannot close
+  // the sheet (a trash icon that cancels is a mis-tap trap). Close
+  // stays via Cancel / backdrop tap / Escape / swipe-down. Restored by
+  // closeProfileSectionSheet() (and openProfileSectionSheet()).
+  const closeBtn = document.getElementById('profileSectionSheetClose');
+  if (closeBtn) {
+    closeBtn.innerHTML = dsIcon('Trash2', 20);
+    closeBtn.disabled = true;
+    closeBtn.setAttribute('aria-hidden', 'true');
   }
   wireDsIcons();
   // Delete-confirm centring (user decision 2026-12-03): the confirm is a
   // CENTRED dialog, not a bottom sheet — added BEFORE showProfileSectionSheet()
   // so the open transition runs from the centred closed state.
   sheet.classList.add('profile-delete-centered');
+  // Delete-confirm polish (user decision 2026-12-05): the blurred dark
+  // backdrop must cover the whole screen INCLUDING the bottom nav
+  // (nav z-index 1050) — scoped to the delete path only, so the Task D
+  // month picker (backdrop 1060 / sheet 1070) is untouched.
+  backdrop.classList.add('profile-delete-centered');
   showProfileSectionSheet();
 }
 // Card Delete (user decision 2026-12-02) — ONE delete path for the
@@ -17417,7 +17457,7 @@ function requestDeleteCustomer(customer) {
   // literal's closing brace-paren-semicolon would truncate the
   // routine's source-slice assertions (profile-info-redesign C7,
   // polish24 popup-copy) before the delete/Undo lines.
-  openProfileDeleteConfirmSheet({ tone:'danger', title:`Are you sure you want to delete ${customer.name}'s profile?`, subject:`#${customer.customerNumber}`, message:'This permanently deletes the profile and all of its history — bills, payments, baqaya, wada promises and complaints. Nothing is kept. You can undo for 5 seconds.', confirmLabel:'Delete', cancelLabel:'Cancel' }, async (choice) => {
+  openProfileDeleteConfirmSheet({ tone:'danger', title:`Are you sure you want to delete <bdi>${escapeHtml(customer.name)}</bdi>'s profile?`, subject:`#${customer.customerNumber}`, message:'This permanently deletes the profile and all of its history — bills, payments, baqaya, wada promises and complaints. Nothing is kept.', undoNote:'You can undo for 5 seconds.', confirmLabel:'Delete', cancelLabel:'Cancel' }, async (choice) => {
     const current = state.customers.find(item => item.id === customer.id);
     if (choice !== 'confirm' || !current) return;
     await snapshotBeforeDestructiveAction();

@@ -276,7 +276,8 @@ test('G self-guard — this file carries none of the parity bare digits', () => 
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313, older 5,309 → 5,311.
-  assert.ok(!selfSrc.includes('53' + '14'), 'this file must not carry the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '13'), 'this file must not carry the previous parity bare digits');
+  // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314, older 5,311 → 5,313.
+  assert.ok(!selfSrc.includes('53' + '15'), 'this file must not carry the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '14'), 'this file must not carry the previous parity bare digits');
   assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the older parity bare digits');
 });

@@ -136,13 +136,16 @@ export function filterQuickCollectByMohalla(entries, mohalla) {
   return matches;
 }
 
-/** Plain-words summary of a filtered list, for the picker to show
- *  under the filter: how many customers, and in which mohalla. The
- *  mohalla is shown exactly as the operator chose it. */
+/** Summary line for the picker, as HTML: how many customers, and in
+ *  which mohalla. The mohalla is operator data and is ESCAPED (it is
+ *  interpolated into the string, so it must never reach the DOM raw).
+ *  The pending PKR, when present, rides bold in a <strong> (QC list
+ *  polish, 2026-12-05, item 6). Set with innerHTML, never textContent.
+ *  No trailing period (same polish). */
 export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPkr) {
   const count = Array.isArray(matches) ? matches.length : 0;
   const place = String(mohalla ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
-  const where = place ? ` in ${place}` : '';
+  const where = place ? ` in ${escapeHtml(place)}` : '';
   // QC picker overflow item 2 (2026-11-19): the pending PKR rides here
   // now that the option labels are count-only ("All (8)" fits the
   // 154px select; "All (8 · PKR 13,500)" clipped at every readable
@@ -150,10 +153,10 @@ export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPk
   // row's own total when one is. Omitted when absent or zero, so the
   // old callers' strings are unchanged.
   const pkr = Number(pendingPkr);
-  const money = Number.isFinite(pkr) && pkr > 0 ? ` · PKR ${pkr.toLocaleString('en-PK')}` : '';
-  if (count === 0) return `No customers${where}${money}.`;
-  if (count === 1) return `1 customer${where}${money}.`;
-  return `${count} customers${where}${money}.`;
+  const money = Number.isFinite(pkr) && pkr > 0 ? ` · <strong>PKR ${pkr.toLocaleString('en-PK')}</strong>` : '';
+  if (count === 0) return `No customers${where}${money}`;
+  if (count === 1) return `1 customer${where}${money}`;
+  return `${count} customers${where}${money}`;
 }
 
 /** Escapes HTML characters for safe template string interpolation. */

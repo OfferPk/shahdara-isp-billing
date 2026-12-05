@@ -193,11 +193,14 @@ test('filter: archived entries and entries without a usable id or name are skipp
 // --- Summary text ---
 
 test('summary: counts read plainly, with the mohalla exactly as chosen', () => {
-  assert.equal(quickCollectMohallaFilterSummaryText([], 'BANII'), 'No customers in BANII.');
-  assert.equal(quickCollectMohallaFilterSummaryText([{}], 'BANII'), '1 customer in BANII.');
-  assert.equal(quickCollectMohallaFilterSummaryText([{}, {}], 'BANII'), '2 customers in BANII.');
-  assert.equal(quickCollectMohallaFilterSummaryText([{}, {}], ''), '2 customers.');
-  assert.equal(quickCollectMohallaFilterSummaryText(null, 'BANII'), 'No customers in BANII.');
+  // QC list polish (2026-12-05, item 6): the trailing period is gone
+  // (the PKR, when present, rides bold in a <strong> — see
+  // qc-picker-overflow-fixes C2).
+  assert.equal(quickCollectMohallaFilterSummaryText([], 'BANII'), 'No customers in BANII');
+  assert.equal(quickCollectMohallaFilterSummaryText([{}], 'BANII'), '1 customer in BANII');
+  assert.equal(quickCollectMohallaFilterSummaryText([{}, {}], 'BANII'), '2 customers in BANII');
+  assert.equal(quickCollectMohallaFilterSummaryText([{}, {}], ''), '2 customers');
+  assert.equal(quickCollectMohallaFilterSummaryText(null, 'BANII'), 'No customers in BANII');
 });
 
 // --- Options markup ---
@@ -316,7 +319,9 @@ test('wiring: renderList passes the active mohalla to the picker and writes the 
   // QC picker overflow item 2 (2026-11-19): the summary call is now
   // 3-arg with the row PKR when filtered, the pool total with no
   // filter — the PKR moved off the clipped option labels onto this
-  // line ("8 customers · PKR 13,500.").
+  // line ("8 customers · PKR 13,500"). QC list polish (2026-12-05,
+  // item 6): the PKR rides bold in a <strong> and the trailing
+  // period is gone.
   assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0,?\s*\)/.test(renderList[0]), 'renderList must write the filtered count line with the row PKR');
   assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr,?\s*\)/.test(renderList[0]), 'renderList must write the pool total with no filter');
 });

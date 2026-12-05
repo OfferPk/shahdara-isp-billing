@@ -75,11 +75,15 @@ test('qc cash modal icons: the 6 new DS-0 names exist and render valid SVGs', ()
 
 // --- (1) Compact sticky header 44px ------------------------------------------
 
-test('picker header is one 44px row: eyebrow hidden, 16px ellipsised title', () => {
+test('picker header is one 58px row: eyebrow hidden, 16px ellipsised title', () => {
   const heading = ruleBlock(stylesSrc, '#quickCollectModal:not(.qc-success-open) .modal-heading {');
   assert.ok(heading.includes('align-items: center'), 'the picker header must centre its row (the base rule is flex-start)');
-  assert.ok(heading.includes('padding-top: 6px'), '6px top padding around the 32px buttons makes 44px');
-  assert.ok(heading.includes('padding-bottom: 6px'), '6px bottom padding around the 32px buttons makes 44px');
+  // QC list polish (2026-12-05, item 2, parent D2): 12px padding
+  // around the 34px buttons makes 58px — the 6px/32px/44px row is
+  // REVERSED (the 12px padding + sticky-top neutralisation fix the
+  // 10px/8px header clip the 44px row had at rest).
+  assert.ok(heading.includes('padding: 12px 16px'), '12px top/bottom padding around the 34px buttons makes 58px');
+  assert.ok(heading.includes('top: 0'), 'the sticky offset must be neutralised so the header never clips');
   const eyebrow = ruleBlock(stylesSrc, '#quickCollectModal:not(.qc-success-open) .modal-heading .eyebrow {');
   assert.ok(eyebrow.includes('display: none'), 'the eyebrow must hide on the picker steps (it is what made the header two lines)');
   const title = ruleBlock(stylesSrc, '#quickCollectModal:not(.qc-success-open) #quickCollectTitle {');
@@ -88,27 +92,30 @@ test('picker header is one 44px row: eyebrow hidden, 16px ellipsised title', () 
   // The approved 52px success header is untouched: its own rules stay.
   const success = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .modal-heading {');
   assert.ok(success.includes('align-items: center'), 'the success header rules must still exist');
-  // (i) and Close are already 32x32 on every step (§4.1.3/§4.1.4).
+  // (i) and Close are 34x34 on the picker steps now (item 2); the
+  // success header keeps its own 40px (i) (§4.1.3/§4.1.4).
   assert.ok(stylesSrc.includes('#quickCollectModal .help-info-btn {'), 'the (i) rule must still exist');
   assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {'), 'the close rule must still exist');
 });
 
 // --- (1) Bulk Collect + Tag 2-column compact card row ------------------------
 
-test('bulk + tag share one 2-column 44px button row, found or created by class', () => {
+test('bulk + tag share one 2-column 36px button row, found or created by class', () => {
   const row = ruleBlock(stylesSrc, '.qc-top-actions {');
   assert.ok(row.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'), 'the top-actions row must be two equal columns');
   assert.ok(row.includes('gap: 8px'), 'the two cards must keep an 8px gap');
-  // QC True 1-Row Tightening (item A, parent decision D-A12): 44px,
-  // not 40px and not the old 52px — the full titles do not fit the
-  // 153px columns on one line at 0.85rem, and phone fonts run wider
-  // than the harness, so 44px lets the titles wrap to two lines
-  // comfortably while matching the global 44px floor; still 59px
-  // shorter than the 103px cards they replace.
+  // QC list polish (2026-12-05, item 1, parent D1): 36px single-line
+  // 12px buttons — a modal-local density exception to the 44px floor
+  // (user-specified). The D-A12 44px two-line row is REVERSED: at
+  // 12px both titles fit on ONE line in the 153px columns (6-23px
+  // spare, EN + UR, probe-measured at 360px), so the 44px two-line
+  // row is no longer needed. No fixed height — the button grows
+  // past 36px instead of clipping.
   const rowBtns = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(rowBtns.includes('min-height: 44px !important'), 'the row buttons must be 44px');
-  assert.ok(rowBtns.includes('height: 44px'), 'the row buttons must be exactly 44px tall');
-  assert.ok(rowBtns.includes('font-size: 0.85rem'), 'the 0.85rem label keeps the titles legible at two lines in the 153px columns');
+  assert.ok(rowBtns.includes('min-height: 36px !important'), 'the row buttons must be 36px');
+  assert.ok(!/(^|[;\n])\s*height\s*:/.test(rowBtns.replace(/\/\*[\s\S]*?\*\//g, '')), 'the row buttons must carry NO fixed height declaration');
+  assert.ok(rowBtns.includes('font-size: 12px'), 'the 12px label keeps the titles on one line in the 153px columns');
+  assert.ok(rowBtns.includes('white-space: nowrap'), 'the labels must stay on one line');
   // Both modules find or create the same row by class — no new id.
   assert.ok(bulkSrc.includes("pick.querySelector('.qc-top-actions')"), 'bulk must find the shared row by class');
   assert.ok(bulkSrc.includes("row.insertBefore(btn, row.firstElementChild)"), 'bulk must prepend, so it lands first');
@@ -508,7 +515,10 @@ test('unpaid cards: Call / Map / Collect are ds-icons SVGs, Collect is solid Eme
   // help Got-it button keep it too (their own rules).
   assert.ok(collect.includes('background: var(--ds-brand)'), 'modal Collect must be flat dark emerald');
   assert.ok(!collect.includes('linear-gradient'), 'the modal Collect must not carry the bright-green gradient');
-  assert.ok(collect.includes('box-shadow: none'), 'the modal Collect must drop the gradient shadow');
+  // QC list polish (2026-12-05, item 7, parent D6): the modal Collect
+  // carries the subtle depth shadow now (user-specified) — the
+  // box-shadow: none pin is REVERSED for this button only.
+  assert.ok(collect.includes('box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12)'), 'the modal Collect must carry the subtle depth shadow');
   // QC True 1-Row Tightening (item A): the action row is a GRID
   // (auto auto 1fr) at 38px — Call / Map size to their labels,
   // Collect takes the rest. The flex 1 / 1 / 1.5 sizing is gone

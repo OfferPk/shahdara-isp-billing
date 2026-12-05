@@ -30,23 +30,28 @@ function ruleBlock(src, selector) {
   return src.slice(start, src.indexOf('}', start));
 }
 
-// 1. Tiles min-height 44px, no fixed height, icon inline-left —
+// 1. Tiles single-line 12px at 36px, no fixed height, icon inline-left —
 // QC picker overflow (2026-11-19, item 1) REVERSES parent decision
 // D-A12's fixed height: the 44px height clipped "Tag new
-// customers" to a 3rd line spilling below the border. The tiles keep
-// min-height: 44px (the global floor) but carry NO `height:`
-// declaration — the button grows to ~46-52px so both lines fit
-// INSIDE the border, and flex-wrap: nowrap + the icon's flex: none
-// put the icon inline-left of the text. Single-line is NOT
-// achievable at a readable size (Sharafat-97 11px floor).
+// customers" to a 3rd line spilling below the border. QC list polish
+// (2026-12-05, item 1, parent D1): the tiles are 12px single-line at
+// 36px now — a modal-local density exception to the 44px floor
+// (user-specified). The tiles carry NO `height:` declaration — the
+// button grows past 36px instead of clipping — and flex-wrap: nowrap
+// + the icon's flex: none put the icon inline-left of the text.
+// Single-line IS achievable at 12px (the 2026-11-19 "not achievable"
+// note was measured at 0.85rem; at 12px both labels fit with 6-23px
+// spare, EN + UR, probe-measured at 360px).
 // FALSE-GREEN TRAP (this test itself, fixed here): the old
 // assertion `tiles.includes('height: 44px')` matched
 // `min-height: 44px` too, so it passed on a rule with no fixed
 // height at all. The check is now declaration-aware: comments are
 // stripped and only a standalone `height:` declaration counts.
-test('1-row: tiles are min-height 44px, no fixed height, icon + title only, handlers untouched', () => {
+test('1-row: tiles are single-line 12px at 36px, no fixed height, icon + title only, handlers untouched', () => {
   const tiles = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(tiles.includes('min-height: 44px !important'), 'the tiles must keep the 44px floor');
+  assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
+  assert.ok(tiles.includes('font-size: 12px'), 'the tiles must be 12px single-line');
+  assert.ok(tiles.includes('white-space: nowrap'), 'the tiles must not wrap');
   const stripped = tiles.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/(^|[;\n])\s*height\s*:/.test(stripped), 'the tiles must carry NO fixed height declaration — min-height is the floor, the button grows');
   assert.ok(tiles.includes('flex-wrap: nowrap'), 'the icon must sit inline-left of the text');

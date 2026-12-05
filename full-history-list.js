@@ -328,6 +328,10 @@ export function fullHistoryEntries(input = {}) {
         note: cleanHistoryText(payment.note),
         method: cleanHistoryText(payment.method),
         ref: cleanHistoryText(payment.id),
+        // QC receipt numbering: the global sequence rides the payment
+        // entry so the ledger's Ref slot can show #NNNN — a positive
+        // integer, else null (the listTransactionsCompute pattern).
+        receiptSequence: Number.isSafeInteger(payment.receiptSequence) && payment.receiptSequence > 0 ? payment.receiptSequence : null,
         voided: isVoided,
         ...paymentConnectionTag,
       });

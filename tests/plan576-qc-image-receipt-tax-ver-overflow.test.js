@@ -426,6 +426,16 @@ test('plan576 G4: ordinary short receipt has exactly 19 fills', async () => {
   assert.match(ver.text, /^VER: [A-Z0-9]{4}-[A-Z0-9]{2}$/, 'VER stamp format');
 });
 
+test('plan576 G4: the header shows the sequence as #NNNN in bold monospace, stored number otherwise', async () => {
+  const { fills } = await imageFills({ ...ordinary, receiptSequence: 7 });
+  const header = fillAt(fills, 30, 129);
+  assert.ok(header, `no receipt header fill: ${JSON.stringify(fills)}`);
+  assert.equal(header.text, 'Receipt: #0007', 'header shows the formatted display number');
+  assert.equal(header.font, 'bold 13px monospace', 'header is bold monospace (user spec)');
+  const legacy = await imageFills(ordinary);
+  assert.equal(fillAt(legacy.fills, 30, 129)?.text, 'Receipt: RCPT-576-202611-01', 'a receipt without a sequence keeps its stored number');
+});
+
 /* ---------------- G5 — row placement + width ---------------- */
 
 test('plan576 G5: the rows sit in the decided slots of the new y-map', async () => {

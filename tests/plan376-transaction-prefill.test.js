@@ -282,7 +282,7 @@ test('wiring: the form imports the module, shows the subtitle line, and the amou
   // transactionPrefillLineHtml() or t('txp_line') — the five-line
   // bill explanation condenses to one muted subtitle
   // (renderFormSubtitle) in the same prefill host: 'Bill {month}
-  // (PKR {dues}) · Next: RCPT-{N}-{YYYYMM}-01'. The module function
+  // (PKR {dues}) · Next: #NNNN'. The module function
   // and the txp_line key stay (pure tests + the Plan 522 story pin),
   // only the controller's use of them goes.
   assert.ok(!quickCollectSrc.includes('transactionPrefillLineHtml('), 'the controller must not render the old prefill line');

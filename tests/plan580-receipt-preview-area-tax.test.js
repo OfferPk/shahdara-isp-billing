@@ -16,7 +16,7 @@ import {
   formatReceiptPreviewAmount,
 } from '../receipt-preview.js';
 import { amountInWords } from '../amount-in-words.js';
-import { nextReceiptSequence } from '../receipt-sequence.js';
+import { formatReceiptDisplayNumber, nextReceiptSequence } from '../receipt-sequence.js';
 import { buildPaymentReceipt } from '../receipt.js';
 
 const moduleSrc = readFileSync(new URL('../receipt-preview.js', import.meta.url), 'utf8');
@@ -122,10 +122,10 @@ test('html: the area value is escaped like every other user field', () => {
 
 test('match: a taxed preview matches the taxed receipt it previews', () => {
   // QC receipt numbering: the preview shows the next global sequence
-  // (a fresh customer previews 1); the taxed receipt's payment
-  // carries the same sequence, so the match compares sequences.
-  const receiptNumber = String(nextReceiptSequence({ customers: [taxedCustomer()] }));
-  assert.equal(receiptNumber, '1');
+  // as #NNNN (a fresh customer previews #0001); the taxed receipt's
+  // payment carries the same sequence, so the match compares digits.
+  const receiptNumber = formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence({ customers: [taxedCustomer()] }) });
+  assert.equal(receiptNumber, '#0001');
   const preview = receiptPreviewFor({
     customer: taxedCustomer(),
     amount: 3000,

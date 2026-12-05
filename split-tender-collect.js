@@ -55,6 +55,7 @@ import {
   manualBaqayaOutstandingCents
 } from './core.js';
 import { buildPaymentReceipt, RECEIPT_URDU_NOTE, shortReceiptNumber } from './receipt.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 import { receiptTermsNoteHtml, receiptTermsNoteText } from './receipt-terms.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { normalizeTid } from './wallet-reconciliation.js';
@@ -1030,7 +1031,7 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
     return `
         <div class="qc-receipt-item full-width">
           <span class="qc-meta-label">${escapeHtml(t('split_leg_label', null, { leg: leg.leg }))} · ${escapeHtml(leg.method)}${leg.voided ? ` (${escapeHtml(t('split_voided_leg'))})` : ''}</span>
-          <strong class="qc-meta-val">PKR ${Number(leg.amount).toLocaleString('en-PK')} · ${leg.receiptSequence != null ? escapeHtml(String(leg.receiptSequence)) : escapeHtml(shortReceiptNumber(leg.receiptNumber))}${leg.transactionId ? ` · TID ${escapeHtml(leg.transactionId)}` : ''}${legVerStamp ? ` · ${escapeHtml(legVerStamp)}` : ''}</strong>
+          <strong class="qc-meta-val">PKR ${Number(leg.amount).toLocaleString('en-PK')} · ${leg.receiptSequence != null ? escapeHtml(formatReceiptDisplayNumber(leg)) : escapeHtml(shortReceiptNumber(leg.receiptNumber))}${leg.transactionId ? ` · TID ${escapeHtml(leg.transactionId)}` : ''}${legVerStamp ? ` · ${escapeHtml(legVerStamp)}` : ''}</strong>
         </div>`;
   }).join('');
   // Sharafat 1: the waived-fee and remainder-waada rows, in the single

@@ -132,8 +132,8 @@ test('structure: the card has no header div any more — the number lives in the
   const hero = html.slice(html.lastIndexOf('<div', heroAt), html.indexOf('</div>', heroAt));
   assert.ok(hero.includes('PKR 1,000'), 'hero must show the collected amount');
   assert.ok(hero.includes('qc-receipt-badge'), 'hero must carry the receipt badge');
-  assert.ok(hero.includes('Receipt #12'), 'badge must show the global sequence');
-  assert.ok(hero.includes('data-qc-copy="12"'), 'badge must carry the receipt copy button');
+  assert.ok(hero.includes('Receipt #0012'), 'badge must show the global sequence');
+  assert.ok(hero.includes('data-qc-copy="#0012"'), 'badge must carry the receipt copy button');
   assert.ok(!html.includes('RCPT-12-202611-01'), 'badge must show the sequence, not the stored number');
 });
 

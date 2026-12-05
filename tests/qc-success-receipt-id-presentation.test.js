@@ -100,15 +100,15 @@ test('REPRO: the hero badge carries "Receipt #" immediately before the sequence 
   // Split legs show their own sequences, falling back to the short form
   // when they have none.
   // QC success modal redesign (2026-12-03, D-hero (b)): the badge
-  // REPLACES the Receipt No. pill row — "Receipt #7" in the hero, not
+  // REPLACES the Receipt No. pill row — "Receipt #0007" in the hero, not
   // a "Receipt No." label + amount-style value in a pill row.
-  assert.ok(badge.includes('Receipt #7'), 'badge must show the global sequence');
+  assert.ok(badge.includes('Receipt #0007'), 'badge must show the global sequence');
   assert.ok(!badge.includes('RCPT-12-202611-01'), 'badge must not show the long stored number');
   assert.ok(!badge.includes('RCPT-12 · 202611 · 01'), 'id must never be respaced or regrouped');
   const labelAt = badge.indexOf('Receipt #');
   const idAt = badge.indexOf('7', labelAt);
   assert.ok(labelAt >= 0 && idAt > labelAt, 'label must sit immediately before the value');
-  assert.ok(badge.includes('data-qc-copy="7"'), 'badge must carry the copy button for the sequence');
+  assert.ok(badge.includes('data-qc-copy="#0007"'), 'badge must carry the copy button for the sequence');
   // Numbering lands second (§0.4 empty-header rule): the header div is
   // gone entirely — the micro-polish removed the shared badge and
   // numbering removed the ref chip — so there is no header left to

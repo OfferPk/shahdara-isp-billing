@@ -325,14 +325,19 @@ test('html: user text is escaped before it reaches the page', () => {
 
 // --- Purity and fences ---
 
-test('purity: the module reads no storage, clock, or page and takes no other module', () => {
+test('purity: the module reads no storage, clock, or page and takes only the pure display formatter', () => {
   assert.doesNotMatch(moduleSrc, /localStorage/);
   assert.doesNotMatch(moduleSrc, /sessionStorage/);
   assert.doesNotMatch(moduleSrc, /fetch\(/);
   assert.doesNotMatch(moduleSrc, /new Date\(/);
   assert.doesNotMatch(moduleSrc, /Date\.now\(/);
   assert.doesNotMatch(moduleSrc, /document\./);
-  assert.doesNotMatch(moduleSrc, /^import /m);
+  // The one import is the pure display formatter (receipt-sequence.js),
+  // itself import-free — the only module this one takes.
+  assert.deepEqual(
+    [...moduleSrc.matchAll(/^import .*$/gm)].map((m) => m[0]),
+    ["import { formatReceiptDisplayNumber } from './receipt-sequence.js';"],
+  );
   assert.doesNotMatch(moduleSrc, /window\./);
 });
 

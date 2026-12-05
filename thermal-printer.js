@@ -21,6 +21,7 @@ import { formatReceiptMoneyFigure, netArrearsBalanceRupees } from './receipt-mon
 // receipt uses (receipt.js:724), so the slip's code equals the profile
 // reprint's code for the same payment.
 import { receiptCodeForReceipt, verificationStampText } from './receipt-verifier.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 export const THERMAL_WIDTH_CHARS = 32;
 export const PRINTER_STORAGE_KEY = 'shahdara_bt_printer';
@@ -262,7 +263,11 @@ export function escPosFieldsFromPaymentReceipt(receipt, { businessName = 'Shahda
   return {
     businessName,
     businessPhone,
-    receiptNumber: receipt.receiptNumber || receipt.permanentReceiptNumber || '',
+    // The display number: the global sequence as #NNNN when the
+    // receipt carries one, else the stored number — the same number
+    // the badge and the HTML slip show. The VER below still derives
+    // from the receipt's own (REC-) fields, never from this.
+    receiptNumber: formatReceiptDisplayNumber(receipt) || '',
     customerName: receipt.customerName || '',
     customerNumber: receipt.customerId || '',
     monthLabel: receipt.packageDate ? receipt.packageDate.slice(0, 7) : '',

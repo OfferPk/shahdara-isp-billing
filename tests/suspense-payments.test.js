@@ -113,6 +113,15 @@ test('PINNED: Rs. 3,000 unclaimed EasyPaisa entry, claimed & linked, clears the 
   assert.match(receipt.text, /Rs\. 3,000/);
   assert.match(receipt.text, /SUS-101/);
   assert.match(receipt.whatsappText, /Rs\. 3,000/);
+  // The issued receipt carries the global sequence — the suspense
+  // receipt shows #NNNN, the same number the badge and slip show.
+  assert.equal(result.paymentReceipt?.receiptSequence, 1);
+  const sequenced = buildSuspenseReceipt({
+    entry: result.entry, customerName: 'Customer 1', customerNumber: 1,
+    month, receiptNumber: result.paymentReceipt?.receiptNumber ?? '',
+    receiptSequence: result.paymentReceipt?.receiptSequence ?? null
+  });
+  assert.match(sequenced.text, /Receipt: #0001/);
 });
 
 test('logging validation: amount, wallet and date are required; wallet must be a digital wallet', () => {

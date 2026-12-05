@@ -156,6 +156,15 @@ test('billing & ledger: a receipt-shaped ref prints whole, an internal id prints
   assert.equal(historyEntryShortRef(null), '');
 });
 
+test('billing & ledger: a payment entry carrying the sequence shows #NNNN in the Ref slot', () => {
+  // The sequence wins over the internal id ref (a UUID never prints);
+  // a legacy entry without one keeps the RCPT-shaped ref rule above.
+  assert.equal(historyEntryShortRef({ ref: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890', receiptSequence: 276 }), '#0276');
+  assert.equal(historyEntryShortRef({ ref: 'RCPT-37-202611-01', receiptSequence: 1 }), '#0001');
+  assert.equal(historyEntryShortRef({ ref: 'RCPT-37-202611-01', receiptSequence: null }), 'RCPT-37-202611-01');
+  assert.equal(historyEntryShortRef({ ref: 'RCPT-37-202611-01', receiptSequence: 0 }), 'RCPT-37-202611-01');
+});
+
 test('billing & ledger: the running note is the entry\'s own settlement, never the final balance', () => {
   assert.equal(historyEntryRunningNoteText(entry({ runningBalanceCents: 250000 })), 'Still owed PKR 2,500');
   assert.equal(historyEntryRunningNoteText(entry({ runningBalanceCents: -100000 })), 'Credit PKR 1,000');

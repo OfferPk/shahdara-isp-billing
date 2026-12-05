@@ -142,6 +142,25 @@ test('receipt reference chain: stored receiptNumber, then permanentReceiptNumber
   assert.equal(history[2].receiptLabel, 'RCPT-42-2026-09-01');
 });
 
+test('receipt reference chain: a sequenced payment shows #NNNN, winning over its stored number', () => {
+  const current = payment('pay-now', 3000, '2026-10-04');
+  const { customer, bills } = ledger([
+    {
+      month: '2026-09',
+      payments: [
+        payment('pay-1', 3000, '2026-09-02', { receiptNumber: 'RCPT-42-2026-09-01', receiptSequence: 276 }),
+        payment('pay-2', 3000, '2026-09-10', { receiptNumber: 'RCPT-42-2026-09-02' }),
+      ]
+    },
+    { month: '2026-10', payments: [current] }
+  ]);
+  const history = buildPaymentReceipt(customer, bills[1], current).previousPayments;
+  assert.equal(history[0].receiptRef, 'RCPT-42-2026-09-02');
+  assert.equal(history[0].receiptLabel, 'RCPT-42-2026-09-02');
+  assert.equal(history[1].receiptRef, '#0276');
+  assert.equal(history[1].receiptLabel, '#0276');
+});
+
 test('amount is the payment record amount field; advance/prepay kinds count as payments', () => {
   const current = payment('pay-now', 3000, '2026-10-04');
   const { customer, bills } = ledger([

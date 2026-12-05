@@ -177,13 +177,14 @@ test('HTML escapes input, CSV quotes, filename', () => {
   assert.equal(receiptReprintFilename(), 'receipt-reprints.csv');
 });
 
-test('purity fence: exactly one import (the shared money formatter), no storage, DOM, network, or other-module identifiers', () => {
+test('purity fence: exactly two imports (the shared money formatter + the pure display formatter), no storage, DOM, network, or other-module identifiers', () => {
   const src = readFileSync(join(dir, '..', 'receipt-reprints.js'), 'utf8');
-  // Sharafat 49: the module may import exactly one thing — the pure
-  // money formatter from receipt-money.js (no storage, clock,
-  // network, or page). A second import still fails the fence.
+  // Sharafat 49: the module may import exactly two things — the pure
+  // money formatter from receipt-money.js and the pure display
+  // formatter from receipt-sequence.js (no storage, clock, network,
+  // or page). A third import still fails the fence.
   const imports = [...src.matchAll(/^import\s+\{[^}]*\}\s+from\s+'([^']+)';/gm)].map((m) => m[1]);
-  assert.deepEqual(imports, ['./receipt-money.js']);
+  assert.deepEqual(imports, ['./receipt-money.js', './receipt-sequence.js']);
   assert.ok(!src.includes('localStorage'));
   assert.ok(!src.includes('document.'));
   assert.ok(!src.includes('fetch('));

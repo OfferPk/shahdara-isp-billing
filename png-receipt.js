@@ -26,6 +26,7 @@ import { receiptHistoryHeading } from './receipt.js';
 import { buildReceiptFooterLines } from './receipt-footer-studio.js';
 import { brandTitleLine, DOCUMENT_TITLES, sanitizeBrand } from './document-branding.js';
 import { receiptCodeForReceipt } from './receipt-verifier.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 import { transactionPayerNameOf } from './transaction-payer-name.js';
 import { receiptLangPreference, sanitizeReceiptLang } from './receipt-preferences.js';
 // Plan 551: the sales-tax receipt label, shared with the HTML receipt
@@ -299,7 +300,11 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     // (the HTML receipts' default); the PNG previously defaulted to
     // plain 'Shahdara'. The area name is stored on the model, not
     // drawn — the drawn area line is the customer's own areaZone.
-    receiptNumber: text(receipt.receiptNumber),
+    // The display number: the global sequence as #NNNN when the
+    // receipt carries one, else the stored number — the same number
+    // the badge, the image and the slip show. The VER below still
+    // derives from the receipt's own (REC-) fields, never from this.
+    receiptNumber: formatReceiptDisplayNumber(receipt) || text(receipt.receiptNumber),
     // SISP-83: tamper-evident VER code, from the receipt snapshot when
     // present, else re-derived from the receipt's own fields.
     verificationCode: text(receipt.verificationCode) || receiptCodeForReceipt(receipt),

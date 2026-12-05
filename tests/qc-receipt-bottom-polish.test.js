@@ -154,10 +154,13 @@ test('C3 Empty amount: distinct handler + secondary-button treatment', () => {
 // --- C4: pill row shows the global sequence, same as the draft ---
 test('C4 pill row shows the global sequence, identical to the WhatsApp draft', () => {
   const sequenced = renderQuickCollectReceiptCardHtml({ ...baseReceipt(), receiptSequence: 83 });
-  assert.ok(sequenced.includes('>83<'), 'pill row must read the global sequence');
+  // The old pin ('>83<') matched the customer-number badge (the
+  // fixture's customerNumber is 83), not the receipt — the badge text
+  // is the honest pin for the sequence.
+  assert.ok(sequenced.includes('Receipt #0083'), 'pill row must read the global sequence');
   assert.ok(!sequenced.includes('>RCPT-83-202611-01<'), 'the long stored number must not be the visible card text');
   const draft = receiptShareDraftFor({ ...baseReceipt(), receiptSequence: 83 }, 'share text');
-  assert.ok(draft && draft.receiptNumber === '83', 'the draft must carry the same sequence');
+  assert.ok(draft && draft.receiptNumber === '#0083', 'the draft must carry the same sequence');
   const legacy = receiptShareDraftFor(baseReceipt(), 'share text');
   assert.ok(legacy && legacy.receiptNumber === 'RCPT-83-202611-01', 'a receipt without a sequence keeps the stored number in the draft');
   assert.ok(!cardHtml.includes('data-full-receipt-number'), 'the header ref chip is gone');

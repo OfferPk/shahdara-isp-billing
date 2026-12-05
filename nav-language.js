@@ -411,7 +411,7 @@ export const TRANSLATIONS = {
     ledger_filter_reference_ph: 'Reference number',
     ledger_filter_amount_min_ph: 'e.g. 1000',
     ledger_filter_amount_max_ph: 'e.g. 2000',
-    ledger_filter_receipt_ph: 'e.g. RCPT-41-202611-01',
+    ledger_filter_receipt_ph: 'e.g. #0276',
     ledger_filter_clear: 'Clear filters',
     ledger_filter_find_receipt: 'Find receipt',
     // Plan 585 (D1(a)/D4(a)/D5(a)/D6(a)) — global search combobox
@@ -5953,7 +5953,7 @@ export const TRANSLATIONS = {
     ledger_filter_reference_ph: 'حوالہ نمبر',
     ledger_filter_amount_min_ph: 'مثلاً 1000',
     ledger_filter_amount_max_ph: 'مثلاً 2000',
-    ledger_filter_receipt_ph: 'مثلاً RCPT-41-202611-01',
+    ledger_filter_receipt_ph: 'مثلاً #0276',
     ledger_filter_clear: 'فلٹر صاف کریں',
     ledger_filter_find_receipt: 'رسید تلاش کریں',
     // Plan 585 (D1(a)/D4(a)/D5(a)/D6(a)) — global search combobox:

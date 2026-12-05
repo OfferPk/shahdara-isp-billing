@@ -299,11 +299,16 @@ export function receiptPreviewMatchesReceipt(preview, receipt) {
   const paidCents = receiptPreviewFigureCents(receipt.paidAmount);
   if (paidCents === null || paidCents !== preview.amountCents) return false;
   if (preview.method !== text(receipt.paymentMethod)) return false;
-  // QC receipt numbering: the preview shows the global sequence, so the
-  // match compares against the receipt's sequence when it has one —
-  // the stored number stays the fallback for legacy receipts.
+  // QC receipt numbering: the preview shows the global sequence as
+  // #NNNN, so the match compares digits, not strings — '#0001' and
+  // '1' are the same receipt, and so are '0276' and '#276'. The
+  // stored number stays the fallback for legacy receipts. No import
+  // here: the 433 purity test pins this module import-free, so the
+  // digits are normalized inline (one leading '#' off, leading
+  // zeros off) instead of calling the shared formatter.
+  const digitsOf = (value) => text(value).replace(/^#/, '').replace(/^0+(?=\d)/, '');
   const receiptNo = receipt.receiptSequence != null ? String(receipt.receiptSequence) : text(receipt.receiptNumber);
-  if (preview.receiptNumber !== receiptNo) return false;
+  if (digitsOf(preview.receiptNumber) !== digitsOf(receiptNo)) return false;
   if (preview.date !== text(receipt.paymentDate)) return false;
   if (preview.billMonth !== text(receipt.servicePeriodStart).slice(0, 7)) return false;
   // Plan 580 (D1(a)/D5(a)/D6(a)): the area must agree exactly as the

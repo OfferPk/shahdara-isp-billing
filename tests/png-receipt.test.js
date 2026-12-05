@@ -187,6 +187,16 @@ test('render executes on a stub context and draws the seal circles + receipt num
   assert.ok(canvas.ctx.calls.some((c) => c[0] === 'rotate'), 'seal angled');
 });
 
+test('model: a sequenced receipt carries the formatted display number', () => {
+  const { customer, bill, payment } = paidFixture();
+  const sequenced = { ...payment, receiptSequence: 276 };
+  bill.payments = [sequenced];
+  const receipt = buildPaymentReceipt(customer, bill, sequenced);
+  assert.equal(receipt.receiptSequence, 276);
+  const model = buildPngReceiptModel(receipt, customer);
+  assert.equal(model.receiptNumber, '#0276');
+});
+
 test('generateReceiptPNG returns a valid image/png DataURL/Blob with non-zero dimensions', async () => {
   const { customer, bill, payment } = paidFixture();
   const receipt = buildPaymentReceipt(customer, bill, payment);

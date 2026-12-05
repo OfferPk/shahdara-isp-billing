@@ -47,7 +47,7 @@ test('gate: the next-receipt part drops from the subtitle while split is on', ()
   // — while split is on, the receipt part drops (the bill part
   // stays), so no single receipt number is ever quoted for a split.
   assert.ok(
-    quickCollectSrc.includes("const receipt = !splitToggle?.checked ? String(nextReceiptSequence(getState())) : '';"),
+    quickCollectSrc.includes("const receipt = !splitToggle?.checked ? formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence(getState()) }) : '';"),
     'renderFormSubtitle drops the receipt part while split is on',
   );
   assert.ok(
@@ -118,7 +118,7 @@ test('wiring: the preview uses the same split condition', () => {
   // on exactly the same condition, or the two would disagree.
   const previewAt = quickCollectSrc.indexOf('function buildReceiptPreview()');
   assert.ok(previewAt > 0, 'receipt preview builder exists');
-  const previewBody = quickCollectSrc.slice(previewAt, previewAt + 1200);
+  const previewBody = quickCollectSrc.slice(previewAt, previewAt + 1400);
   assert.ok(
     previewBody.includes('split: !!splitToggle?.checked'),
     'preview reads the same toggle',
@@ -131,12 +131,12 @@ test('wiring: the preview uses the same split condition', () => {
 
 test('boundary: receipt numbering is untouched — the pure module knows nothing about splits', () => {
   assert.ok(!moduleSrc.includes('split'), 'no split logic in the numbering module');
-  // QC Modal Overhaul 2: the wiring imports only the number
-  // (nextReceiptSequence) now — the old RCPT helpers are gone with
-  // their module.
+  // QC Modal Overhaul 2: the wiring imports the number
+  // (nextReceiptSequence) plus the display formatter that renders it
+  // as #NNNN — the old RCPT helpers are gone with their module.
   assert.ok(
-    quickCollectSrc.includes("import { nextReceiptSequence } from './receipt-sequence.js';"),
-    'module import is the number only',
+    quickCollectSrc.includes("import { formatReceiptDisplayNumber, nextReceiptSequence } from './receipt-sequence.js';"),
+    'module import is the number + its display formatter',
   );
   assert.ok(!quickCollectSrc.includes('nextReceiptNumberFor'), 'the old RCPT helper must not be imported');
   assert.ok(!quickCollectSrc.includes('nextReceiptNumberLineText'), 'the line-text helper must not be imported');

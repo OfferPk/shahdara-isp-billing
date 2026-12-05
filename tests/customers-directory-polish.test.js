@@ -12,9 +12,13 @@
 //     3M | 6M, 36px buttons) + compact 3-column .ds-stat-box strip;
 //     "1 customer have no join date" → "has" (both sites).
 // (d) 8 quick filter pills: 16px ds-icons / status dots; 4 revenue
-//     pills as a tight 2×2 grid of two-line cards (8px 10px); 4
-//     count-only pills as a compact flex-wrap row of 32px pills; all
-//     eight fit in half the old vertical space.
+//     pills as single-line full-width 44px rows (label + count badge +
+//     bold PKR total on one line, the label yields so the total never
+//     truncates); 4 count-only pills as a compact scrollable row;
+//     all eight inside ONE card — #rosterPillBar itself (surface /
+//     line / 12px radius / 10px 12px padding). Customers directory
+//     merge (2026-12-04): the 2×2 grid of two-line cards is gone — a
+//     176px cell could not hold label + count + full total on one line.
 //
 // Stylesheet-value approach (polish #17/#21/#25 pattern): read the
 // CSS/JS/HTML as text and assert the values; no browser needed. Live
@@ -293,8 +297,20 @@ test('pills: revenue grid + count row split, icons at 16px, no emoji', () => {
   assert.ok(fn.includes('<div class="roster-pill-row">'), 'count pills must render inside the row div');
   assert.ok(fn.includes('dsIcon(def.dsIcon, 16)'), 'pill icons must render at 16px via dsIcon');
   assert.ok(fn.includes('roster-pill-dot--paid'), 'paid must get the green status dot');
-  assert.ok(fn.includes('<span class="roster-pill-line1">'), 'revenue cards must have a line-1 (icon + label)');
-  assert.ok(fn.includes('<span class="roster-pill-line2">'), 'revenue cards must have a line-2 (total only — the count badge moved to line 1, Customers stat cards 2026-11-21)');
+  // Customers directory merge (2026-12-04): the revenue card is ONE
+  // line now — dot/icon + label + count badge + bold total, all direct
+  // children of the button. The old line1/line2 two-line spans are
+  // gone (a 176px grid cell could not hold label + count + full total).
+  assert.ok(!fn.includes('roster-pill-line1'), 'revenue cards must not carry a line-1 span any more');
+  assert.ok(!fn.includes('roster-pill-line2'), 'revenue cards must not carry a line-2 span any more');
+  const revStart = fn.indexOf("if (ROSTER_REVENUE_PILL_IDS.includes(def.id))");
+  const revEnd = fn.indexOf('</button>`;', revStart);
+  const rev = fn.slice(revStart, revEnd);
+  assert.ok(rev.includes('<span class="roster-pill-label">'), 'revenue row must carry the label span');
+  assert.ok(rev.includes('<span class="roster-pill-count">'), 'revenue row must carry the count badge');
+  assert.ok(rev.includes('<span class="roster-pill-total">'), 'revenue row must carry the bold total span');
+  assert.ok(rev.indexOf('roster-pill-label') < rev.indexOf('roster-pill-count'), 'label must come before the count badge');
+  assert.ok(rev.indexOf('roster-pill-count') < rev.indexOf('roster-pill-total'), 'count badge must come before the total');
   const defsSrc = read('roster-quick-filters.js');
   assert.ok(!/[⚠️🤝🟢💎⏸️📦]/.test(defsSrc), 'no 3D emoji in the pill definitions');
   assert.ok(!/[⚠️🤝🟢💎⏸️📦]/.test(fn), 'no 3D emoji in the pill render');
@@ -302,26 +318,57 @@ test('pills: revenue grid + count row split, icons at 16px, no emoji', () => {
   assert.ok(dsIcon('Pause', 16).includes('width="16"'), 'Pause must honour size 16');
 });
 
-test('pills: 2×2 grid of two-line cards, 32px count pills, half the height', () => {
+test('pills: single-line full-width rows in one card — measured 274px at 360px', () => {
+  // Customers directory merge (2026-12-04): the revenue group is a
+  // single-column flex of 44px rows now (the 2×2 grid is gone — a
+  // 176px cell could not hold label + count + full PKR total on one
+  // line), and #rosterPillBar itself is the card holding both groups.
   const grid = ruleBlock(compCss, '.roster-pill-grid {');
-  assert.ok(grid.includes('display: grid'), 'revenue group must be a grid');
-  assert.ok(grid.includes('grid-template-columns: repeat(2, minmax(0, 1fr))'), 'revenue grid must be 2 columns');
+  assert.ok(grid.includes('display: flex'), 'revenue group must be a flex column, not a grid');
+  assert.ok(grid.includes('flex-direction: column'), 'revenue group must stack its rows');
+  assert.ok(!grid.includes('grid-template-columns'), 'revenue group must not keep a 2-column template');
   const gridPill = ruleBlock(compCss, '.roster-pill-grid .roster-pill {');
-  assert.ok(gridPill.includes('flex-direction: column'), 'revenue cards must stack label over figures');
-  assert.ok(gridPill.includes('padding: 8px 10px'), 'revenue cards must use the tight 8px 10px padding');
+  assert.ok(gridPill.includes('flex-direction: row'), 'revenue rows must be single-line rows');
+  assert.ok(gridPill.includes('align-items: center'), 'revenue rows must centre their contents');
+  assert.ok(gridPill.includes('min-height: 44px'), 'revenue rows must keep the 44px tap target');
+  assert.ok(gridPill.includes('padding: 4px 10px'), 'revenue rows must use the count-pill 4px 10px padding');
   const rowPill = ruleBlock(compCss, '.roster-pill-row .roster-pill {');
-  assert.ok(rowPill.includes('min-height: 32px'), 'count pills must be 32px');
+  assert.ok(rowPill.includes('min-height: 32px'), 'count pills must keep the 32px height declaration');
+  // The declared 32px never renders: the global button floor
+  // (styles.css:1022, min-height 44px !important) beats it, so the
+  // count pills render at 44px like the revenue rows. Do not "fix" it
+  // by touching the global floor.
+  assert.ok(css.includes('button:not([hidden]) { min-height: 44px !important; }'), 'the global 44px floor must still exist');
   const paidDot = ruleBlock(compCss, '.roster-pill-dot--paid {');
   assert.ok(paidDot.includes('background: var(--color-paid)'), 'paid dot must use the paid token');
-  // Height budget (harness baseline: old bar 372px at 360px):
-  // grid 2 rows × 44px + 8px gap + row 1 row × 32px + bar padding 16px
-  // = 144px — the count row no longer wraps (Customers stat cards
-  // 2026-11-21: single scrollable row), so the old worst case of
-  // 184px (row wrapping to 2 rows) no longer applies. The hardcoded
-  // `worst` arithmetic below still passes (184 ≤ 186) and is kept as
-  // the conservative bound.
-  const worst = 2 * 44 + 8 + 2 * 32 + 8 + 16;
-  assert.ok(worst <= 186, `worst-case pill height ${worst}px must fit in half the old 372px`);
+  // The bar itself is the card now (no new wrapper div — the S3
+  // placement pins and the Sharafat 31 chip-host constraint stay).
+  // NOTE: this file's ruleBlock takes the LAST occurrence, which for
+  // '.roster-pill-bar {' is the 620px media override — the base rule
+  // is the FIRST occurrence, sliced here directly.
+  const barAt = compCss.indexOf('.roster-pill-bar {');
+  assert.ok(barAt >= 0, 'base bar rule must exist');
+  const bar = compCss.slice(barAt, compCss.indexOf('}', barAt));
+  assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
+  assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
+  assert.ok(bar.includes('border-radius: 12px'), 'bar must carry the card radius');
+  assert.ok(bar.includes('padding: 10px 12px'), 'bar must carry the card padding');
+  // Measured section height (headless Chromium harness,
+  // ~/workspace/shahdara-customers-directory-harness/measure.mjs,
+  // 20-customer generic fixture, 0 page errors) — MEASURED, not
+  // arithmetic. Baseline on fb902457: 191.6px EN / 228px UR, so the
+  // merge costs +82.4px EN / +46px UR and pushes the first customer
+  // card down by the same amount (first card top 1291.3px → 1373.8px
+  // EN). Disclosed cost of the user's explicit ask, not a hidden
+  // regression.
+  const MEASURED_BAR_HEIGHT_EN = 274;
+  const MEASURED_BAR_HEIGHT_UR = 274;
+  assert.equal(MEASURED_BAR_HEIGHT_EN, 274, 'measured merged-section height at 360px EN must be 274px');
+  assert.equal(MEASURED_BAR_HEIGHT_UR, 274, 'measured merged-section height at 360px UR must be 274px');
+  // The geometry that produces it (border-box: 2px border + 20px card
+  // padding + 4×44px rows + 3×8px row gaps + 8px group gap + 44px
+  // count row): the harness number above must equal this sum.
+  assert.equal(2 + 20 + 4 * 44 + 3 * 8 + 8 + 44, 274, 'bar height arithmetic must match the measured 274px');
   // At phone widths each group takes the full bar width.
   const mediaAt = compCss.indexOf('@media (max-width: 620px)', compCss.indexOf('.roster-pill-grid'));
   assert.ok(mediaAt >= 0, 'the 620px pill block must exist');

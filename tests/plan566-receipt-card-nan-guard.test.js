@@ -139,7 +139,11 @@ function imageFills(receipt) {
     // WhatsApp receipt design (user decision 2026-12-02, Q8): the
     // renderer draws pills + the strip with roundRect / setLineDash —
     // the fake implements them as no-ops so the function does not throw.
-    roundRect: () => {}, setLineDash: () => {}
+    // Royal Purple redesign (2026-12-05): the header is a canvas
+    // gradient now, so the fake also needs a createLinearGradient stub
+    // or the function throws (TypeError) instead of failing.
+    roundRect: () => {}, setLineDash: () => {},
+    createLinearGradient: () => ({ addColorStop: () => {} })
   };
   const canvas = {
     width: 0, height: 0, getContext: () => ctx,

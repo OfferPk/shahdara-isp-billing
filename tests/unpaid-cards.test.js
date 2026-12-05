@@ -117,17 +117,24 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid #adc9f1;[^}]*background: #e5efff;[^}]*color: #174b87;/s, 'tenure pill is the status-partial blue');
 });
 
-test('unpaid cards: Outstanding amount is yellow, Due badge stays pink', () => {
-  // User 2026-12-02: the Outstanding amount pill is yellow — the shared
-  // .status-pending pink (#fff0e8, styles.css:1825) reads as white on the
-  // card, so the pill gets a scoped stronger-yellow trio (#fde68a bg /
-  // #704600 text / #e7c77e border, all literals already in styles.css).
+test('unpaid cards: Outstanding amount is plain bold text inside the amber bar, Due badge stays pink', () => {
+  // User 2026-12-02: the Outstanding amount was yellow — the shared
+  // .status-pending pink (#fff0e8, styles.css:1825) reads as white on
+  // the card. Customer Cards 7 enhancements (item 3) moves the amber
+  // onto the ROW itself: the whole row is now a soft-amber bar
+  // (#fffbeb bg / #fde68a border), so the amount inside it is plain
+  // bold text (#704600) — keeping the yellow pill inside the bar
+  // would double the amber. The T8 scoped trio is deleted with the
+  // pill; the #704600 text colour survives on the strong.
   // The header Due pill shares the same classes but sits outside
   // .customer-card-row-amount, so it keeps the pink.
   // Sharafat 94: the outstanding amount is isolated in <bdi> so the
   // Latin "PKR 1,200" does not jump when the card renders in Urdu.
-  assert.ok(app.includes('<span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span>'), 'outstanding amount is a Due badge');
-  assert.match(styles, /\.customer-card-row-amount \.customer-billing-badge\.status-pending \{[^}]*background: #fde68a;[^}]*color: #704600;[^}]*border-color: #e7c77e;/s, 'Outstanding amount pill is the stronger yellow, scoped to its row');
+  assert.ok(app.includes('<strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong>'), 'outstanding amount is plain bold text, not a badge');
+  assert.ok(!app.includes('<span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span>'), 'the yellow pill markup is gone from the Outstanding row');
+  assert.ok(!/\.customer-card-row-amount \.customer-billing-badge\.status-pending \{/.test(styles), 'the T8 scoped trio rule is deleted with the pill');
+  assert.match(styles, /\.customer-card-row-amount strong \{[^}]*color: #704600;[^}]*font-size: 11px;/s, 'the amount keeps the #704600 text colour, now as bold text (bold comes from the <strong> element itself)');
+  assert.match(styles, /\.customer-card-row \{[^}]*background: #fffbeb;[^}]*border: 1px solid #fde68a;/s, 'the row itself is the soft-amber bar');
   assert.match(styles, /\.customer-billing-badge\.status-pending,[^{]*\{[^}]*background:\s*#fff0e8;/s, 'shared pending rule still pink, so the Due badge stays pink');
   assert.match(components, /\.additional-pending-btn \{[^}]*background: var\(--ds-success-bg\);[^}]*color: var\(--ink\);[^}]*font-weight: 800;/s, '+ Additional is green with black bold text (tokens only — components.css stays hex-free)');
 });

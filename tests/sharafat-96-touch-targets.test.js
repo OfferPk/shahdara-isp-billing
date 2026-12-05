@@ -246,6 +246,21 @@ test('F10 customer-card-action-btn is 36px by USER DECISION (Round 2 D1) — def
     'styles.css carries the 36px !important defeater for the action buttons');
 });
 
+test('F10b customer-card-delete-btn is 34px by DESIGN (7 enhancements item 1) — defeater pins it, floor stays intact', () => {
+  // Customer Cards 7 enhancements (item 1): the ~135px Delete label
+  // pill becomes a 34px icon-only button so the health + tenure pills
+  // render in full (the T4 tenure-crush). Same recorded-deviation
+  // treatment as the 24px Additional and the 36px action buttons:
+  // the 34px class rule alone would LOSE to the 44px global floor,
+  // so the 96-precedent !important defeater carries it. This test
+  // pins the DELIBERATE exception (34px + defeater), it does not
+  // bless it — do NOT copy this shape onto new controls.
+  assert.ok(hasProp(ruleBodies(compNC, '.customer-card-delete-btn'), /min-height\s*:\s*34px/),
+    'components.css .customer-card-delete-btn is min-height:34px');
+  assert.ok(/button:not\(\[hidden\]\)\.customer-card-delete-btn\s*\{[^}]*min-height\s*:\s*34px\s*!important/.test(compNC),
+    'components.css carries the 34px !important defeater for the Delete button');
+});
+
 test('F11 bare .edit-payment carries its own min-height >=40 (Plan 550 pattern)', () => {
   assert.ok(/\.edit-payment\{[^}]*min-height\s*:\s*(4[0-9]|[5-9][0-9])px/.test(stylesNC),
     'styles.css:1 bare .edit-payment has padding 6px 8px and no min-height (renders 44px tall via the floor — own-rule guarantee missing)');

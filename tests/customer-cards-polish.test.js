@@ -133,9 +133,9 @@ test('polish: the action row is the only new control — no service toggle', () 
   // (Round 2: the button moved from the Outstanding row / its own
   // paid-up row onto the health row — same additional-pending-btn,
   // same allowlist), archived cards keep their unarchive button.
-  // Card Delete (user decision 2026-12-02) adds the red Delete pill
-  // to the same health row — it joins the allowlist deliberately, it
-  // is not an unexpected control.
+  // Card Delete (user decision 2026-12-02) adds the red Delete
+  // icon-only button to the same health row — it joins the allowlist
+  // deliberately, it is not an unexpected control.
   // Unpaid Cards adds the green Clear dues seat in the header pill's
   // seat (D-B1).
   const buttonClasses = [...card.matchAll(/<button[^>]*class="([^"]*)"/g)].map(m => m[1]);

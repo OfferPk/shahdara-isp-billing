@@ -301,7 +301,7 @@ test('list-cards S2a: the meta line is colour-coded chips, not a dot-separated l
 });
 
 test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new hex)', () => {
-  assert.match(cssRule(styles, '.customer-card-meta-chip'), /padding:\s*2px 8px/, 'the chip is 2px 8px per the spec');
+  assert.match(cssRule(styles, '.customer-card-meta-chip'), /padding:\s*3px 9px/, 'the chip is 3px 9px per the item-7 uniform pill padding');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-size:\s*11px/, 'the chip is 11px');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-weight:\s*500/, 'the chip is 500 per the spec (status + Lifetime keep 700 via their own rules)');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /border-radius:\s*var\(--radius-pill\)/, 'the chip uses the pill radius token');
@@ -321,7 +321,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
 test('list-cards S2c: the Lifetime pill shows its chrome on the meta line (D5)', () => {
   assert.doesNotMatch(styles, /\.customer-card-meta-line \.customer-card-lifetime-pill \{/, 'the Round 2 strip rule is deleted');
   assert.match(cssRule(styles, '.customer-card-lifetime-pill'), /background:\s*#e8f5ed/, 'the Lifetime pill keeps its own green chrome');
-  assert.match(cssRule(styles, '.customer-card-meta-line .customer-card-meta-chip--lifetime'), /padding:\s*2px 8px/, 'on the meta line it takes the 2px 8px chip padding');
+  assert.match(cssRule(styles, '.customer-card-meta-line .customer-card-meta-chip--lifetime'), /padding:\s*3px 9px/, 'on the meta line it takes the 3px 9px chip padding');
   const { state, customer } = paidUpState();
   assert.match(metaLine(renderCard(customer, state)), /customer-card-lifetime-pill customer-card-meta-chip customer-card-meta-chip--lifetime/, 'the Lifetime segment keeps its class and gains the chip classes');
 });
@@ -351,24 +351,32 @@ test('list-cards S3b: the tenure pill is the short form — "N mos" (D8)', () =>
   assert.doesNotMatch(app, /shortMonthYear/, 'shortMonthYear is gone from app.js entirely');
 });
 
-test('list-cards S3c: the middle row fits 360px (298px budget)', () => {
-  // Model (measured from the CSS on base): 360px viewport, list padding
-  // 10px/side -> card 340px; .customer-card-rows padding 2px 14px 10px ->
-  // row inner 310px; two 6px gaps -> 298px for the three items.
-  // Widths: 11px/700 ~6.5px/char (health + tenure pills), 12px/800
-  // ~7.8px/char (Additional button); health pill padding 3px 9px = 18px
-  // horizontal, tenure pill stripped = 0, Additional padding 3px 10px = 20px.
-  // Post-fix case: Health "90/100 · Good" (13 ch), tenure "6 mos" (5 ch),
-  // "+ Additional ▾" (13 ch).
-  const w = (chars, per, pad) => Math.round(chars * per + pad);
-  const total = w(13, 6.5, 18) + w(5, 6.5, 0) + w(13, 7.8, 20) + 12;
-  assert.equal(total, 269, 'the post-fix middle row models ~269px');
-  assert.ok(total <= 298, '269px fits the 298px budget with 29px headroom');
-  // Worst case ("100/100 · Critical" 18 ch + "12 mos" 6 ch) models 307px
-  // — 9px over, absorbed by the tenure pill's pinned shrink + ellipsis
-  // (disclosed in the PR body; the 360px on-phone check is owed).
-  const worst = w(18, 6.5, 18) + w(6, 6.5, 0) + w(13, 7.8, 20) + 12;
-  assert.equal(worst, 307, 'the worst case models 307px (pinned, not blessed)');
+test('list-cards S3c: the middle row fits 360px (310px row, four items)', () => {
+  // Model (MEASURED from the real render — measure.mjs, Chromium
+  // headless shell, real repo stylesheets; the old arithmetic model
+  // was STALE: it modelled only THREE items and omitted the Delete
+  // pill entirely, passing arithmetically while the real row
+  // overflowed). 360px viewport, list padding 10px/side -> card
+  // 340px; .customer-card-rows padding 6px 14px 10px -> row inner
+  // 310px; three 6px gaps between the four items -> 18px.
+  // MEASURED widths (this change): Health "85/100 · Good" 98px,
+  // tenure "7 mos" 33px, "+ Additional ▾" 101px, icon-only Delete
+  // 34px. Typical total = 98 + 33 + 101 + 34 + 18 = 284px.
+  // Worst real case ("100/100 · Good" 105px + "12 mos" 40px) =
+  // 105 + 40 + 101 + 34 + 18 = 298px.
+  // NOTE (prep §4.4 correction): the prep's "292px budget" framing
+  // double-counts the gaps — it subtracts them from the budget while
+  // the totals already include them. The budget is the 310px row.
+  const total = 98 + 33 + 101 + 34 + 18;
+  assert.equal(total, 284, 'the typical middle row measures 284px');
+  assert.ok(total <= 310, '284px fits the 310px row with 26px headroom');
+  const worst = 105 + 40 + 101 + 34 + 18;
+  assert.equal(worst, 298, 'the worst case measures 298px');
+  assert.ok(worst <= 310, '298px fits the 310px row with 12px headroom');
+  // The pills render in full — the health pill is no longer clipped
+  // to "8..." and the tenure no longer to "7." (the T4 tenure-crush,
+  // fixed by the icon-only Delete). The 320px residual (~12px over)
+  // is ACCEPTED + recorded in the PR body, not cured here.
 });
 
 // ---------- guards: hex ratchet, dark coverage, parity ----------

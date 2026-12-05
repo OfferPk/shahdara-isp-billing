@@ -75,6 +75,16 @@ function rowOf(html, label) {
   return html.slice(start, end);
 }
 
+/** The TID block div (filled or empty) — the first qc-tid-block div. */
+function tidBlockOf(html) {
+  const at = html.indexOf('class="qc-tid-block');
+  if (at < 0) return '';
+  const start = html.lastIndexOf('<div', at);
+  const end = html.indexOf('</div>', at);
+  if (start < 0 || end < 0) return '';
+  return html.slice(start, end);
+}
+
 test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area, Next due, leftovers, TID block, terms', () => {
   // D-hero (b): the hero REPLACES the Amount Collected + Receipt No.
   // rows (no duplication); the six detail rows follow in the prep's
@@ -256,6 +266,11 @@ test('redesign: Urdu ::after bar + line-height 2.1 on the merged message', () =>
   assert.ok(msg.includes('line-height: 2.1'), 'Urdu message line-height must be 2.1');
   assert.ok(msg.includes('overflow: hidden'), 'Urdu message must clip the ::after bar (overflow hidden)');
   assert.ok(msg.includes('position: relative'), 'Urdu message must position the ::after bar');
+  // QC success modal 6 fixes (2026-12-05, bug 1): the RTL text starts
+  // flush at the message's right edge, directly under the 4px ::after
+  // bar — 16px inline-start padding clears it (logical property, so
+  // it stays correct if the message ever renders LTR).
+  assert.ok(msg.includes('padding-inline-start: 16px'), 'Urdu message must clear the ::after bar with 16px inline-start padding');
   const after = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after {');
   assert.ok(after.includes('width: 4px'), '::after bar must be 4px wide');
   assert.ok(after.includes('top: 0'), '::after bar must span the full height (top 0)');
@@ -420,6 +435,17 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   const filled = cardHtml();
   assert.ok(filled.includes('<code class="qc-tid-value">TXN123456</code>'), 'filled TID must render in the monospace code element');
   assert.ok(filled.includes('data-qc-receipt-txnid'), 'filled TID block must keep the txnid hook');
+  // QC success modal 6 fixes (2026-12-05, bug 5): the filled TID
+  // block carries the same compact one-tap copy button as the Receipt
+  // badge, the Mobile row and the Urdu box — value + button share one
+  // flex row, and the delegated [data-qc-copy] handler serves it.
+  assert.ok(filled.includes('data-qc-copy="TXN123456"'), 'filled TID must carry its copy button');
+  assert.ok(filled.includes('aria-label="Copy transaction ID"'), 'TID copy button must be labelled Copy transaction ID');
+  assert.ok(filled.includes('qc-tid-value-row'), 'TID value + button must share a flex row');
+  const valueRow = ruleBlock(stylesSrc, '.qc-tid-value-row {');
+  assert.ok(valueRow.includes('display: flex'), 'TID value row must be flex (value left, button right)');
+  assert.ok(valueRow.includes('justify-content: space-between'), 'TID value row must space the value and the button apart');
+  assert.ok(valueRow.includes('align-items: center'), 'TID value row must centre the button vertically');
   const longTid = cardHtml(baseReceipt({ transactionId: 'TXN1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCD' }));
   assert.ok(longTid.includes('TXN1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890ABCD'), 'long TID must render in full (no truncation)');
   const empty = cardHtml(baseReceipt({ transactionId: '' }));
@@ -431,6 +457,9 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   assert.ok(emptyText.includes('color: #475569'), 'empty TID placeholder must be muted #475569');
   assert.ok(empty.includes('Optional Txn ID / Ref...'), 'empty TID must show the placeholder text');
   assert.ok(!empty.includes('<code class="qc-tid-value">'), 'empty TID must carry no value element');
+  // QC success modal 6 fixes (2026-12-05, bug 5): the empty block
+  // carries no copy button — there is nothing to copy.
+  assert.ok(!tidBlockOf(empty).includes('data-qc-copy'), 'empty TID block must carry no copy button');
 });
 
 test('redesign: backdrop + animation — blurred backdrop, deep shadow, 0.22s slide-up fade-in', () => {
@@ -538,7 +567,10 @@ test('redesign: VIP badge — crown SVG alone (no "VIP" text, no emoji); renders
   // #1623/#1635 crown detail, recorded in the PR body.
   const withNumber = cardHtml();
   assert.ok(withNumber.includes('<span class="qc-vip-badge"'), 'VIP badge must render');
-  assert.ok(withNumber.includes('Test Customer <span class="qc-vip-badge"'), 'VIP badge must sit at the end of the name');
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
+  // between the name and the crown badge — the crown is still last.
+  assert.ok(withNumber.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'VIP badge must sit after the name pencil');
+  assert.ok(withNumber.indexOf('data-qc-edit-customer-name') < withNumber.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
   assert.ok(!withNumber.includes('👑'), 'no crown emoji anywhere on the card');
   assert.ok(!withNumber.includes('VIP'), 'no "VIP" text anywhere on the card');
   const withoutNumber = cardHtml(baseReceipt({ customerNumber: undefined }));
@@ -589,6 +621,17 @@ test('redesign: tooltip — 260px popover, right-aligned, closes on outside tap 
   assert.ok(quickCollectSrc.includes('event.stopPropagation()'), 'popover open must stop propagation (or the document handler closes the modal)');
   assert.ok(quickCollectSrc.includes("docEvent.target?.closest?.('#qcSuccessHelpPopover')"), 'outside-tap closer must ignore taps inside the popover');
   assert.ok(quickCollectSrc.includes('qc_success_help_summary'), 'popover content must use the short summary key');
+  // QC success modal 6 fixes (2026-12-05, bug 3): the empty hidden
+  // popover rendered anyway — the `.modal-heading > div` flex rules
+  // (display: flex !important) beat the UA [hidden] rule in the
+  // cascade, so it showed as a stray dark-navy pill under the (X).
+  // The guard out-specifies both flex rules (1,3,1 vs 1,2,1), so the
+  // hidden popover stays hidden on the success AND the pick/form
+  // steps; the bare `.qc-help-popover[hidden]` selector would LOSE
+  // (0,2,0), so the guard needs the modal-heading context.
+  assert.ok(stylesSrc.includes('#quickCollectModal .modal-heading > div.qc-help-popover[hidden] { display: none !important; }'), 'hidden popover must be forced display:none by a guard that out-specifies the > div flex rules');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading > div {'), 'success header flex rule must still exist (the guard only exempts the popover)');
+  assert.ok(stylesSrc.includes('#quickCollectModal:not(.qc-success-open) .modal-heading > div {'), 'pick/form header flex rule must still exist (the guard only exempts the popover)');
 });
 
 test('redesign: blue pill — Next-due value #eff6ff / #1d4ed8 via tokens; payment date stays charcoal/tabular', () => {

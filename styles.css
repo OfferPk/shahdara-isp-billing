@@ -10487,6 +10487,9 @@ button:not([hidden]).qc-date-chip {
   flex-direction: column;
   gap: 6px;
   margin-top: 6px;
+  /* QC success modal 6 fixes (2026-12-05, bug 4): breathing space
+     above the sticky Send WhatsApp Receipt footer. */
+  margin-bottom: 8px;
 }
 
 .qc-wa-btn {
@@ -11343,8 +11346,12 @@ button:not([hidden]).eds-panel-dismiss {
   justify-content: center;
   gap: 4px;
   min-height: 52px;
-  padding: 4px;
-  font-size: 12px;
+  /* QC success modal 6 fixes (2026-12-05, bug 4): 11.5px label +
+     8px vertical padding so "Thermal Print" stops crowding its
+     tile's borders; the 52px min-height is unchanged, so the tiles
+     do not grow. */
+  padding: 8px 4px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1.3;
 }
@@ -11551,7 +11558,7 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-success-heading-row .qc-success-check { margin-bottom: 0; flex-shrink: 0; }
 #quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: #ffffff !important; border: 1px solid #bbf7d0; }
 #quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }
-#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage { position: relative; border-top: 1px dashed var(--qc-mint-border); margin-top: 0; padding-top: 8px; padding-inline-end: 36px; font-size: 14px; line-height: 2.1; text-align: start; overflow: hidden; }
+#quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage { position: relative; border-top: 1px dashed var(--qc-mint-border); margin-top: 0; padding-top: 8px; padding-inline-start: 16px; padding-inline-end: 36px; font-size: 14px; line-height: 2.1; text-align: start; overflow: hidden; }
 #quickCollectModal.qc-success-open .qc-success-banner #quickCollectSuccessMessage::after { content: ''; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--ds-brand); }
 /* Hero (16:18 item 2, option b): replaces the Amount + Receipt rows. */
 .qc-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -11568,6 +11575,17 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row:last-child { border-bottom: 0; }
 #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: #475569; font-weight: 500; flex-shrink: 0; }
 #quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val { color: #0f172a; font-weight: 600; text-align: end; font-variant-numeric: tabular-nums; }
+/* QC success modal 6 fixes (2026-12-05, bug 2): the sender label
+   never hogs the row — max-width 45% makes the long label wrap
+   instead of squeezing the value — and the sender value never splits
+   mid-word: the modal inherits overflow-wrap: anywhere, which permits
+   a break at any point inside a word, so the value carries
+   word-break: normal + overflow-wrap: break-word (a long token wraps
+   only at spaces from here on). No label rename: the label is the
+   shared spay_sender_name_label key (form + profile too), so a rename
+   would need a new key — the CSS-only path keeps parity at 5,314. */
+#quickCollectModal.qc-success-open .qc-summary-container [data-qc-receipt-sender] .qc-receipt-label { max-width: 45%; }
+#quickCollectModal.qc-success-open .qc-summary-container [data-qc-receipt-sender] .qc-meta-val { word-break: normal; overflow-wrap: break-word; }
 /* Change pill (16:15 item 2) — visual 22px, hit area 36px via ::before (item 15).
    overflow: visible is REQUIRED: a native <button> clips an absolutely
    positioned ::before to its border box, so without it the 36px hit area
@@ -11575,6 +11593,13 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -8px -5px; }
 #quickCollectModal.qc-success-open .qc-change-pill:active { transform: scale(0.96); transition: transform 0.1s ease; }
+/* QC success modal 6 fixes (2026-12-05, item 6): the customer-name
+   pencil is an icon-only Change pill — inline-flex centres the 12px
+   Pencil SVG (a bare inline SVG would sit on the text baseline).
+   The pill treatment already carries flex-shrink: 0, so the pencil
+   never wraps alone under the name. */
+#quickCollectModal.qc-success-open .qc-change-pill.qc-name-edit-btn { display: inline-flex; align-items: center; justify-content: center; }
+#quickCollectModal.qc-success-open .qc-change-pill.qc-name-edit-btn svg { display: block; }
 /* Method badge (item 16): logo mark + name in one badge, existing chip colours, 6px radius. */
 .qc-method-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; color: #fff; vertical-align: middle; }
 .qc-method-mark--easypaisa { background: #047857; }
@@ -11596,6 +11621,12 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-tid-block { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; }
 .qc-tid-label { font-size: 0.72rem; color: #475569; display: block; margin-bottom: 2px; }
 .qc-tid-value { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: #0f172a; }
+/* QC success modal 6 fixes (2026-12-05, bug 5): the TID value and its
+   copy button share one flex row — value left, 28px button right,
+   vertically centred; min-width: 0 lets a long TID wrap instead of
+   pushing the button out of the block. */
+.qc-tid-value-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qc-tid-value-row .qc-tid-value { min-width: 0; }
 /* Customer right group (16:15 item 3). */
 .qc-cust-right { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* Area select compact (16:15 item 5 + item 24): radius 999px -> 8px, padding
@@ -11630,6 +11661,19 @@ button:not([hidden]).eds-panel-dismiss {
    the popover is a NEW component for this modal — see prep D-25). */
 #quickCollectModal.qc-success-open .modal-heading { position: relative; }
 .qc-help-popover { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 20; background: #0f172a; color: #f8fafc; border-radius: 10px; padding: 10px 12px; font-size: 12px; line-height: 1.5; max-width: 260px; width: max-content; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2); }
+/* QC success modal 6 fixes (2026-12-05, bug 3): the empty hidden
+   help popover must never render. The `.modal-heading > div` rules
+   (§4.1 + the non-success header) set `display: flex !important`
+   on EVERY direct div child, which beats the UA `[hidden]` rule in
+   the cascade — so the empty popover showed as a stray dark-navy
+   pill under the (X). This guard out-specifies both flex rules
+   (1,3,1 vs 1,2,1), so the hidden popover stays hidden on the
+   success AND the pick/form steps; removing `hidden` on (i) click
+   still shows it exactly as before. D3 deviation (cascade): the
+   parent's literal `.qc-help-popover[hidden]` selector is (0,2,0)
+   and would LOSE to the (1,2,1) flex rules — the guard needs the
+   modal-heading context to actually win. */
+#quickCollectModal .modal-heading > div.qc-help-popover[hidden] { display: none !important; }
 /* I26: Next due date blue pill (existing tokens — dark variants built in).
    Padding is 2px 6px, NOT the spec's 2px 8px (D-26, measured: the value
    is 150px in a 147px slot, so 2px 8px would wrap it). */

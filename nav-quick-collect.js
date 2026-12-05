@@ -2665,7 +2665,7 @@ export function qcPhoneTelHref(phone) {
   return intl ? `tel:+${intl}` : '';
 }
 
-export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '' } = {}) {
+export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
   // Plan 565: the card reads the same canonical remaining figure as
   // the WhatsApp draft (payableRemaining ?? newTotalDues ??
   // newBalanceDue ?? 0) — payableRemaining is the most complete
@@ -2861,10 +2861,34 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
              would be false; a deliberate change to the blessed #1623/#1635
              crown detail). The number badge is digits-only, restyled
              as an Account ID pill by CSS (D-33). -->
+        <!-- QC success modal 6 fixes, item 6: the Customer row
+             carries a pencil (✎) beside the name, before the crown
+             badge — the same Change pattern as the phone / date /
+             next-due rows. The pencil shows only when the receipt
+             carries a customerId (without one there is nobody to
+             edit). Clicking it swaps the value for an inline name
+             editor (input + Save / Cancel); Save writes the CUSTOMER
+             RECORD via updateCustomerProfile (like the phone edit), so
+             the corrected name sticks everywhere — directory, future
+             receipts, profile — never a receipt-only display override.
+             The aria-label reuses the existing prof_edit_name_title
+             key (no new i18n key). -->
+        ${editingCustomerName ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Customer</span>
-          <strong class="qc-meta-val"><span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}${escapeHtml(receipt.customerName)} <span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span></strong>
-        </div>
+          <span class="qc-meta-val">
+            <input class="qc-input" data-qc-customer-name-input type="text" maxlength="100" value="${escapeHtml(customerNameEditValue)}" aria-label="Customer name" />
+            ${customerNameEditError ? `<span class="qc-phone-error" data-qc-customer-name-error role="alert">${escapeHtml(customerNameEditError)}</span>` : ''}
+            <span class="qc-phone-actions">
+              <button type="button" class="secondary-button" data-qc-customer-name-save>Save</button>
+              <button type="button" class="text-button" data-qc-customer-name-cancel>Cancel</button>
+            </span>
+          </span>
+        </div>` : `
+        <div class="qc-receipt-amount-row qc-receipt-detail-row">
+          <span class="qc-receipt-label">Customer</span>
+          <strong class="qc-meta-val"><span class="qc-cust-right">${receipt.customerNumber !== undefined && receipt.customerNumber !== null && String(receipt.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(receipt.customerNumber))}</span>` : ''}${escapeHtml(receipt.customerName)} ${receipt.customerId ? `<button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name aria-label="${escapeHtml(t('prof_edit_name_title'))}">${dsIcon('Pencil', 12)}</button>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></span></strong>
+        </div>`}
         ${dateMethodRow}
         ${phoneRow}
         ${billMonthName ? `
@@ -2947,7 +2971,12 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
       ${receipt.transactionId ? `
       <div class="qc-tid-block" data-qc-receipt-txnid>
         <span class="qc-tid-label">Transaction ID / Ref</span>
-        <code class="qc-tid-value">${escapeHtml(receipt.transactionId)}</code>
+        <!-- QC success modal 6 fixes, bug 5: the TID block carries
+             the same compact one-tap copy button as the Receipt badge,
+             the Mobile row and the Urdu box — the delegated
+             [data-qc-copy] handler serves it, no new handler. The
+             empty block gets no button (nothing to copy). -->
+        <span class="qc-tid-value-row"><code class="qc-tid-value">${escapeHtml(receipt.transactionId)}</code> <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(receipt.transactionId)}" aria-label="Copy transaction ID">⧉</button></span>
       </div>` : `
       <div class="qc-tid-block qc-tid-block--empty">
         <span class="qc-tid-label">Transaction ID / Ref</span>
@@ -4064,6 +4093,17 @@ export function setupQuickCollectModal({
   let splitDateValue = '';
   let splitDateError = '';
   let lastNextDueDate = null;
+  // QC success modal 6 fixes (2026-12-05, item 6): the receipt's
+  // inline Customer name editor — same shape as the phone editor
+  // above: editingCustomerName shows the name input + Save / Cancel
+  // instead of the stamped name; customerNameEditValue tracks what
+  // the operator typed (delegated input listener, so a re-render
+  // never loses it); customerNameEditError carries the validation
+  // message, if any. It drops with the other editors whenever a
+  // different receipt lands.
+  let editingCustomerName = false;
+  let customerNameEditValue = '';
+  let customerNameEditError = '';
   let activeUndoContext = null;
   const UNDO_WINDOW_MS = 5000;
   let undoTimeoutId = null;
@@ -7201,6 +7241,9 @@ export function setupQuickCollectModal({
       editingSplitDate = false;
       splitDateValue = '';
       splitDateError = '';
+      editingCustomerName = false;
+      customerNameEditValue = '';
+      customerNameEditError = '';
     }
     // BUT HOUSE fix: resolve the receipt owner's WhatsApp number from
     // live state (whatsappPhone first, else the primary phone) — the
@@ -7237,8 +7280,8 @@ export function setupQuickCollectModal({
     const todayStr = getPakistanLocalDate();
     const tomorrowStr = getPakistanLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     receiptCardContainer.innerHTML = activeReceipt.splitTender
-      ? renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError })
-      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError });
+      ? renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError })
+      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
     // Plan 443: the card re-render refreshes the share draft too, so
     // an area change or a share never leaves a stale draft on screen.
     renderReceiptShareDraft();
@@ -7797,6 +7840,12 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-nextdue-input]')) {
         nextDueDateValue = event.target.value ?? '';
       }
+      // QC success modal 6 fixes (2026-12-05, item 6): the typed
+      // customer name rides in closure state, exactly like the phone
+      // editor above, so a re-render mid-edit never loses it.
+      if (event.target?.closest?.('[data-qc-customer-name-input]')) {
+        customerNameEditValue = event.target.value ?? '';
+      }
     });
     receiptCardContainer.addEventListener('change', (event) => {
       if (event.target?.closest?.('[data-qc-datemethod-method]')) {
@@ -7856,6 +7905,64 @@ export function setupQuickCollectModal({
         phoneEditError = '';
         renderActiveReceiptCard();
         onToast('Mobile number saved to the profile.', { type: 'success' });
+        return;
+      }
+      // QC success modal 6 fixes (2026-12-05, item 6): the Customer
+      // name row edits INLINE — the pencil opens a name input + Save
+      // / Cancel on the card itself. Save writes the CUSTOMER RECORD
+      // through updateCustomerProfile (the same canonical path as the
+      // phone edit; the name is the one field that may never be
+      // blanked, and the input caps at the 100-char profile cap) and
+      // spread-updates the receipt snapshot (single + split combined),
+      // so the card, the WhatsApp draft (rebuilt on every card
+      // re-render) and the receipt image (generated fresh per click)
+      // all carry the new name — never a card-display-only override.
+      // An empty name is refused inline (the draft builder returns
+      // null for an empty customerName).
+      if (event.target?.closest?.('[data-qc-edit-customer-name]')) {
+        editingPhone = false;
+        editingDateMethod = false;
+        editingNextDue = false;
+        editingSplitDate = false;
+        editingCustomerName = true;
+        customerNameEditValue = String(activeReceipt.customerName ?? '');
+        customerNameEditError = '';
+        renderActiveReceiptCard();
+        focusEditorInput('[data-qc-customer-name-input]');
+        return;
+      }
+      if (event.target?.closest?.('[data-qc-customer-name-cancel]')) {
+        editingCustomerName = false;
+        customerNameEditValue = '';
+        customerNameEditError = '';
+        renderActiveReceiptCard();
+        return;
+      }
+      if (event.target?.closest?.('[data-qc-customer-name-save]')) {
+        const value = String(customerNameEditValue ?? '').trim();
+        if (!value) {
+          customerNameEditError = 'Enter a customer name to save.';
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-customer-name-input]');
+          return;
+        }
+        try {
+          const next = updateCustomerProfile(getState(), activeReceipt.customerId, { name: value });
+          onSaveState(next);
+          activeReceipt = { ...activeReceipt, customerName: value };
+          if (activeReceipt.splitTender) {
+            activeReceipt = { ...activeReceipt, splitTender: { ...activeReceipt.splitTender, customerName: value } };
+          }
+          editingCustomerName = false;
+          customerNameEditValue = '';
+          customerNameEditError = '';
+          renderActiveReceiptCard();
+          onToast('Customer name updated.', { type: 'success' });
+        } catch (err) {
+          customerNameEditError = err?.message || 'Could not update the customer name.';
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-customer-name-input]');
+        }
         return;
       }
       // QC success card polish (2026-11-29): the Date & Method row

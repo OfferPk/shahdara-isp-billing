@@ -268,8 +268,13 @@ test('wiring: the receipt card still reads the payable remainder — the merged 
   // the Next due editor (editingNextDue, nextDueDateValue,
   // nextDueError) — the builder and its canonical remaining figure
   // still did not change.
-  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\' } = {})'), 'missing receipt card');
-  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\' } = {})');
+  // QC success modal 6 fixes (2026-12-05, item 6): the signature
+  // grows three more options for the Customer name editor
+  // (editingCustomerName, customerNameEditValue,
+  // customerNameEditError) — the builder and its canonical remaining
+  // figure still did not change.
+  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})'), 'missing receipt card');
+  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})');
   // The builder is a top-level export function — slice to the next
   // top-level function, not a fixed length (the merged row sits near
   // the builder's end).

@@ -493,12 +493,28 @@ test('fit budget: measured totals are recorded — 1,107px at 360px (57px over t
   // total; direct cross-check: medium new total 1168 @360 / 1281 @320,
   // minimal 1136 / 1250, rich 1327 / 1512): 1127 + 118 = 1,245 at
   // 360px; 1136 + 105 = 1,241 at 320px.
-  const MEASURED_360_PX = 1245;
-  const MEASURED_320_PX = 1241;
+  // QC success modal 6 fixes (2026-12-05, user): from the redesign
+  // totals (1,245 @360 / 1,241 @320). ARITHMETIC from the recorded
+  // totals, NOT a fresh harness run — the harness cannot run in this
+  // sandbox (Chrome 158 Local Network Access blocks the local-server
+  // measurement), so the next harness run / on-phone check must
+  // re-measure to confirm. Bug 4's actions margin adds 8px (the
+  // margin sits inside the scrolling step, above the sticky footer);
+  // bug 5's TID copy button adds ~8px (the filled TID block grows
+  // 36px -> 44px: one ~20px text line + 16px padding becomes a 28px
+  // button + 16px padding); bugs 1 (horizontal padding only), 2 (the
+  // recorded medium fixture carries no sender row, so the label cap
+  // and the break rule do not touch this total), 3 (the hidden
+  // popover is absolutely positioned, outside flow) and 6 (the pencil
+  // sits inline in the existing Customer line) add 0px. Net +16px:
+  // 1,245 + 16 = 1,261 at 360px; 1,241 + 16 = 1,257 at 320px.
+  // Recorded, not blessed.
+  const MEASURED_360_PX = 1261;
+  const MEASURED_320_PX = 1257;
   const BUDGET_360_PX = 1050;
   const BUDGET_320_PX = 1075;
-  assert.equal(MEASURED_360_PX, 1245, 'measured 360px total must be 1,245px (1,127px plus the redesign +118 measured in headless Chromium, medium fixture)');
-  assert.equal(MEASURED_320_PX, 1241, 'measured 320px total must be 1,241px (1,136px plus the redesign +105 measured in headless Chromium, medium fixture)');
+  assert.equal(MEASURED_360_PX, 1261, 'measured 360px total must be 1,261px (1,245px plus the 6-fixes +16 arithmetic: actions margin +8, TID button +8)');
+  assert.equal(MEASURED_320_PX, 1257, 'measured 320px total must be 1,257px (1,241px plus the 6-fixes +16 arithmetic: actions margin +8, TID button +8)');
   assert.ok(MEASURED_360_PX > BUDGET_360_PX, `360px total ${MEASURED_360_PX}px is ${MEASURED_360_PX - BUDGET_360_PX}px OVER the ${BUDGET_360_PX}px budget — recorded here, not waived`);
   assert.ok(MEASURED_320_PX > BUDGET_320_PX, `320px total ${MEASURED_320_PX}px is ${MEASURED_320_PX - BUDGET_320_PX}px OVER the ${BUDGET_320_PX}px budget — recorded here, not waived`);
   // The overflow fix itself holds: the draft <pre> was the ONE source

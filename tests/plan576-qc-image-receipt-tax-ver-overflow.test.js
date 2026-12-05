@@ -117,14 +117,28 @@ async function imageFills(receipt) {
   const fills = [];
   const roundRects = [];
   const dashes = [];
+  // Royal Purple redesign (2026-12-05): the harness also records
+  // fillRect fills (background / top bar / header gradient), the
+  // gradient's stops, and each roundRect's fill + border — the
+  // fillText-only recording could not see any of those surfaces.
+  const rectFills = [];
+  const gradients = [];
   const ctx = {
-    fillStyle: '', font: '',
+    fillStyle: '', strokeStyle: '', font: '',
     fillText: (text, x, y) => fills.push({ text: String(text), x, y, font: ctx.font, fill: ctx.fillStyle }),
-    fillRect: () => {}, strokeRect: () => {}, beginPath: () => {},
+    fillRect: (x, y, w, h) => rectFills.push({ x, y, w, h, fill: ctx.fillStyle }),
+    strokeRect: () => {}, beginPath: () => {},
     moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
-    roundRect: (x, y, w, h, r) => roundRects.push({ x, y, w, h, r }),
+    roundRect: (x, y, w, h, r) => roundRects.push({ x, y, w, h, r, fill: ctx.fillStyle, stroke: ctx.strokeStyle }),
     setLineDash: (d) => dashes.push([...d]),
     measureText: (t) => ({ width: estimateWidth(t, ctx.font) }),
+    // First canvas gradient in the codebase (the purple header) —
+    // the stub records its stops so the 135deg diagonal is pinned.
+    createLinearGradient: (x0, y0, x1, y1) => {
+      const g = { x0, y0, x1, y1, stops: [], addColorStop: (offset, color) => g.stops.push([offset, color]) };
+      gradients.push(g);
+      return g;
+    },
   };
   const canvas = {
     width: 0, height: 0, getContext: () => ctx,
@@ -134,7 +148,7 @@ async function imageFills(receipt) {
   globalThis.document = { createElement: () => canvas };
   try {
     const blob = await generateReceiptImageBlob(receipt);
-    return { blob, fills, roundRects, dashes, width: canvas.width, height: canvas.height };
+    return { blob, fills, roundRects, dashes, rectFills, gradients, width: canvas.width, height: canvas.height };
   } finally {
     globalThis.document = origDocument;
   }
@@ -213,7 +227,7 @@ test('plan576 G1: taxed image receipt shows the tax row with the exact bilingual
   assert.ok(label, `no tax label fill at (30,340): ${JSON.stringify(fills)}`);
   assert.equal(label.text, SALES_TAX_RECEIPT_LABEL, 'tax label is the bilingual SALES_TAX_RECEIPT_LABEL, pinned exactly (D3(a))');
   assert.equal(SALES_TAX_RECEIPT_LABEL, 'Sales tax / سیلز ٹیکس (19.5%)', 'label value pinned, never by substring');
-  assert.equal(label.fill, '#475569', 'tax label is #475569 for contrast after WhatsApp compression (user decision 2026-12-02)');
+  assert.equal(label.fill, '#5b5270', 'tax label is #5b5270 (purple-slate, Royal Purple redesign 2026-12-05)');
   assert.ok(label.font.startsWith('600 '), `tax label is 600 weight (whole-label bold, Q6): ${label.font}`);
   const value = fillAt(fills, 330, 340);
   assert.ok(value, `no tax value fill at (330,340): ${JSON.stringify(fills)}`);
@@ -248,7 +262,7 @@ test('plan576 G2: receipt carrying verificationCode prints it verbatim in the st
   assert.equal(ver.text, 'VER: AZQV-RX', 'carried code prints verbatim');
   assert.equal(ver.y, 417, 'VER sits in the verification strip (y417)');
   assert.ok(endX(ver) <= 456, `VER ends x≈${Math.round(endX(ver))}, past the strip's right padding (456): ${JSON.stringify(ver)}`);
-  assert.equal(ver.fill, '#475569', 'VER keeps the crisp monospace #475569');
+  assert.equal(ver.fill, '#4c1d95', 'VER is deep purple #4c1d95 on the lavender strip');
 });
 
 test('plan576 G2: QC-shaped receipt prints the derived VER, equal to the profile reprint\'s code', async () => {
@@ -292,7 +306,7 @@ test('plan576 G2: the strip shows Txn ID left and VER right with a dashed divide
   const { fills, roundRects, dashes } = await imageFills(qcShaped);
   const strip = roundRects.find((r) => r.y === 394 && r.h === 38);
   assert.ok(strip, `no verification strip roundRect (30,394,440,38,8): ${JSON.stringify(roundRects)}`);
-  assert.deepEqual(strip, { x: 30, y: 394, w: 440, h: 38, r: 8 }, 'strip is full-width #f8fafc with 8px corners');
+  assert.deepEqual(strip, { x: 30, y: 394, w: 440, h: 38, r: 8, fill: '#faf5ff', stroke: '#f3e8ff' }, 'strip is full-width lavender #faf5ff with a #f3e8ff border and 8px corners');
   const txn = fillWith(fills, /^Txn ID: /);
   assert.ok(txn, `no Txn ID fill: ${JSON.stringify(fills)}`);
   assert.equal(txn.x, 44, 'Txn ID sits at the strip\'s left padding (44)');
@@ -410,7 +424,7 @@ test('plan576 G4: ordinary short receipt is a 500x556 card with every row at its
   assert.ok(helpline, `no helpline fill: ${JSON.stringify(fills)}`);
   assert.equal(helpline.y, 530, 'helpline sits on the footer\'s second line (y530)');
   assert.equal(helpline.text, `Support / Helpline: ${receiptSupportNumberSpaced()} · Shukriya!`, 'helpline is the published support number (from receipt-terms.js, never re-typed)');
-  assert.equal(helpline.fill, '#475569', 'footer text is #475569 for contrast after WhatsApp compression');
+  assert.equal(helpline.fill, '#5b5270', 'footer text is #5b5270 (purple-slate) for contrast after WhatsApp compression');
   assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
 
@@ -474,11 +488,11 @@ test('plan576 G6: the amount box is soft green with 10px corners and the status 
   const { fills, roundRects } = await imageFills(ordinary);
   const box = roundRects.find((r) => r.y === 229 && r.h === 90);
   assert.ok(box, `no amount box roundRect (30,229,440,90,10): ${JSON.stringify(roundRects)}`);
-  assert.deepEqual(box, { x: 30, y: 229, w: 440, h: 90, r: 10 }, 'amount box is 440 wide with 10px corners');
+  assert.deepEqual(box, { x: 30, y: 229, w: 440, h: 90, r: 10, fill: '#f0fdf4', stroke: '#bbf7d0' }, 'amount box is 440 wide with 10px corners, mint fill #f0fdf4 / border #bbf7d0');
   const label = fillAt(fills, 50, 259);
   assert.ok(label, `no amount label fill at (50,259): ${JSON.stringify(fills)}`);
   assert.equal(label.text, 'AMOUNT RECEIVED / وصول شدہ رقم', 'amount label text unchanged');
-  assert.equal(label.fill, '#475569', 'amount label is #475569 for contrast');
+  assert.equal(label.fill, '#5b5270', 'amount label is #5b5270 (purple-slate) for contrast');
   assert.ok(label.font.startsWith('600 '), `amount label is 600 weight (whole-label bold, Q6): ${label.font}`);
   const pill = roundRects.find((r) => r.y === 280 && r.h === 28);
   assert.ok(pill, `no status pill roundRect (y280, h28): ${JSON.stringify(roundRects)}`);
@@ -537,6 +551,8 @@ test('plan576 G6: the package badge sits next to the account line only when a pa
   assert.ok(endX(badge) <= 470, `badge ends x≈${Math.round(endX(badge))}, past the edge`);
   const badgeRect = roundRects.find((r) => r.h === 22 && r.r === 11);
   assert.ok(badgeRect, `no package badge roundRect (h22, r11): ${JSON.stringify(roundRects)}`);
+  assert.equal(badgeRect.fill, '#f5f3ff', 'badge fill stays #f5f3ff');
+  assert.equal(badgeRect.stroke, '#ddd6fe', "badge border is #ddd6fe (Royal Purple redesign — no longer the card's #cbd5e1)");
   const account = fillAt(fills, 30, 206);
   assert.ok(account, `no account fill at (30,206): ${JSON.stringify(fills)}`);
   assert.equal(badgeRect.x, 30 + estimateWidth(account.text, account.font) + 10,
@@ -560,17 +576,18 @@ test('plan576 G6: a long account line is clamped so text + badge still end insid
   assert.ok(badgeRect.x + badgeRect.w > 455, `badge sits at the edge when the account line is clamped (ends x≈${Math.round(badgeRect.x + badgeRect.w)})`);
 });
 
-test('plan576 G6: the top accent bar and the header keep their colours', async () => {
+test('plan576 G6: the top accent bar stays emerald and the title stays white on the purple header', async () => {
   const { fills } = await imageFills(ordinary);
   const title = fillAt(fills, 30, 44);
   assert.ok(title, `no title fill at (30,44): ${JSON.stringify(fills)}`);
   assert.equal(title.text, 'SHAHDARA FIBER NETWORK', 'brand title unchanged');
-  assert.equal(title.fill, '#ffffff', 'title stays white on the dark header');
+  assert.equal(title.fill, '#ffffff', 'title stays white on the purple header');
   const subtitle = fillAt(fills, 30, 72);
   assert.ok(subtitle, `no subtitle fill at (30,72): ${JSON.stringify(fills)}`);
-  // Q3 TRAP: the subtitle keeps #94a3b8 — #475569 on the dark header
-  // would be unreadable.
-  assert.equal(subtitle.fill, '#94a3b8', 'subtitle keeps #94a3b8 (never #475569 on the dark header)');
+  // Q3 TRAP (purple header): the subtitle is #cbd5e1 — #94a3b8 drops
+  // to 4.27:1 on the gradient's light end (#4c1d95); #cbd5e1 holds
+  // 7.38:1 there. #475569 on the header would be unreadable.
+  assert.equal(subtitle.fill, '#cbd5e1', 'subtitle is #cbd5e1 on the purple header (never #475569, never the 4.27:1 #94a3b8)');
 });
 
 /* ---------------- G7 — the 2026-12-05 micro-tweaks ---------------- */
@@ -597,19 +614,19 @@ test('plan576 G7: footer divider is dashed [4,4] and reset even without a strip 
   assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; the strip has no divider without a Txn ID');
 });
 
-test('plan576 G7: receipt with a next-due date grows to 500x580 with the due row at y454 in bold blue', async () => {
+test('plan576 G7: receipt with a next-due date grows to 500x580 with the due row at y454 in bold purple', async () => {
   const { fills, width, height } = await imageFills(withDueDate);
   assert.equal(width, 500, 'canvas stays 500 wide');
   assert.equal(height, 580, 'canvas grows to 580 with a due date (+24)');
   const label = fillAt(fills, 30, 454);
   assert.ok(label, `no due-date label fill at (30,454): ${JSON.stringify(fills)}`);
   assert.equal(label.text, 'Next due date:', 'due label text');
-  assert.equal(label.fill, '#64748b', 'due label is the grid grey');
+  assert.equal(label.fill, '#5b5270', 'due label is the purple-slate');
   assert.equal(label.font, '13px system-ui, -apple-system, sans-serif', 'due label is 13px like the grid labels');
   const date = fillWith(fills, /^05\/01\/2027$/);
   assert.ok(date, `no due date fill: ${JSON.stringify(fills)}`);
   assert.equal(date.y, 454, 'due date sits on the due row (y454)');
-  assert.equal(date.fill, '#1d4ed8', "due date is the card's next-due blue (#1d4ed8)");
+  assert.equal(date.fill, '#6d28d9', "due date is vibrant purple (#6d28d9, Royal Purple redesign — the #1658 blue moved here)");
   assert.ok(date.font.startsWith('bold 15px'), `due date is bold 15px: ${date.font}`);
   assert.equal(date.x, 30 + estimateWidth('Next due date:', '13px system-ui, -apple-system, sans-serif') + 8, 'due date sits 8px after the label');
   const paidBy = fillWith(fills, /Paid by:/);
@@ -632,4 +649,53 @@ test('plan576 G7: receipt without a next-due date stays 500x556 with no due row'
   const empty = await imageFills({ ...ordinary, nextDueDate: null });
   assert.equal(empty.height, 556, 'an explicit null due date keeps 556');
   assert.equal(fillWith(empty.fills, /Next due date/), undefined, 'no due row for a null date');
+});
+
+/* ---------------- G8 — the Royal Purple + Emerald Green redesign (2026-12-05) ---------------- */
+
+test('plan576 G8: header is a 135deg purple gradient with an emerald top bar, and the background covers the full canvas', async () => {
+  const { rectFills, gradients, height } = await imageFills(ordinary);
+  // The header gradient is the FIRST canvas gradient in the codebase —
+  // the harness records its stops so the 135deg diagonal is pinned.
+  assert.equal(gradients.length, 1, 'one header gradient');
+  const g = gradients[0];
+  assert.deepEqual([g.x0, g.y0, g.x1, g.y1], [0, 4, 500, 94], 'gradient runs the header diagonal (0,4)->(500,94), the 135deg equivalent');
+  assert.deepEqual(g.stops, [[0, '#2e1065'], [1, '#4c1d95']], 'gradient stops are midnight purple #2e1065 -> #4c1d95');
+  const headerRect = rectFills.find((r) => r.y === 4 && r.h === 90);
+  assert.ok(headerRect, `no header fillRect: ${JSON.stringify(rectFills)}`);
+  assert.ok(headerRect.fill === g, 'the header fillRect uses the gradient (not a solid)');
+  const bar = rectFills.find((r) => r.y === 0 && r.h === 4);
+  assert.ok(bar, `no top accent bar fillRect: ${JSON.stringify(rectFills)}`);
+  assert.equal(bar.fill, '#10b981', 'top accent bar stays emerald #10b981 (Purple + Emerald pairing)');
+  const bg = rectFills.find((r) => r.y === 0 && r.h === height);
+  assert.ok(bg, `no background fillRect: ${JSON.stringify(rectFills)}`);
+  assert.equal(bg.fill, '#ffffff', 'background stays white');
+  // D7(a) fix-while-here: the background fill used to hardcode 556 —
+  // on a 580 canvas the bottom 24px stayed transparent. It now fills
+  // canvas.height.
+  const due = await imageFills(withDueDate);
+  assert.equal(due.height, 580, 'due-date canvas is 580');
+  const dueBg = due.rectFills.find((r) => r.y === 0 && r.h === 580);
+  assert.ok(dueBg, `no background fillRect on the 580 canvas: ${JSON.stringify(due.rectFills)}`);
+  assert.equal(dueBg.fill, '#ffffff', 'background stays white on the 580 canvas');
+  assert.equal(dueBg.h, 580, 'background fill covers the full 580 canvas (not the old hardcoded 556)');
+});
+
+test('plan576 G8: recolored text fills are the Royal Purple values', async () => {
+  const { fills } = await imageFills(qcShaped);
+  assert.equal(fillAt(fills, 30, 129)?.fill, '#4c1d95', 'receipt no. + date are deep purple #4c1d95');
+  assert.equal(fillAt(fills, 30, 179)?.fill, '#3b0764', 'customer name is the darkest purple #3b0764');
+  assert.equal(fillAt(fills, 30, 206)?.fill, '#5b5270', 'account line is purple-slate #5b5270');
+  assert.equal(fillAt(fills, 30, 340)?.fill, '#5b5270', 'tax label is purple-slate #5b5270');
+  assert.equal(fillAt(fills, 330, 340)?.fill, '#4c1d95', 'tax figure is deep purple #4c1d95');
+  assert.equal(fillAt(fills, 30, 354)?.fill, '#5b5270', 'grid labels are purple-slate #5b5270');
+  assert.equal(fillAt(fills, 30, 379)?.fill, '#4c1d95', 'grid values are deep purple #4c1d95');
+  const txn = fillWith(fills, /^Txn ID: /);
+  assert.ok(txn, `no Txn ID fill: ${JSON.stringify(fills)}`);
+  assert.equal(txn.fill, '#4c1d95', 'Txn ID is deep purple #4c1d95');
+  assert.equal(fillAt(fills, 30, 508)?.fill, '#5b5270', 'footer line is purple-slate #5b5270');
+  const dueRun = await imageFills(withDueDate);
+  const paidBy = fillWith(dueRun.fills, /Paid by:/);
+  assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(dueRun.fills)}`);
+  assert.equal(paidBy.fill, '#5b5270', 'paid-by is purple-slate #5b5270');
 });

@@ -9158,6 +9158,12 @@ html, body {
    keeps 12px. */
 #quickCollectModal .qc-search-input {
   padding-inline-start: 38px;
+  /* QC list polish (2026-12-05, item 1, parent D1): 36px search —
+     a modal-local density exception to the 44px floor. padding-block
+     6px so the 1rem text is not clipped in the 36px box. */
+  height: 36px !important;
+  min-height: 36px !important;
+  padding-block: 6px;
 }
 
 .qc-search-clear {
@@ -9181,6 +9187,14 @@ html, body {
      thick scrollbar is hidden — same pair as .qc-customer-list /
      .profile-tabs / .recovery-priority-pills. The row still scrolls. */
   scrollbar-width: none;
+  /* QC list polish (2026-12-05, item 5, parent D4): a subtle
+     right-edge fade so a partially visible off-screen pill looks
+     scrollable instead of abruptly cut off. The fade starts at 96%,
+     NOT the spec's 92% — at 92% the 'All 99' count badge fades to
+     near-invisible at rest (measured); at 96% the badge stays
+     readable while the off-screen Paid pill still fades smoothly. */
+  mask-image: linear-gradient(to right, #000 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 96%, transparent);
 }
 
 .qc-filter-pills::-webkit-scrollbar {
@@ -9502,12 +9516,15 @@ html, body {
   flex-shrink: 0;
 }
 /* QC True 1-Row Tightening (item A): the modal's card rows sit
-   6px apart instead of 8px — the shared rule above stays for
+   4px apart instead of 8px — the shared rule above stays for
    Field Mode (this is a modal-only tightening, not a Field Mode
-   change). Together with the 10px card padding this is the −8px
-   per card the 3-cards gate needs. */
+   change). QC list polish (2026-12-05, D3): gap 6px -> 4px and
+   card vertical padding 10px -> 8px — part of the compensating
+   tightening that recovers the +10.8px/card item 4 adds, so
+   ≥2.75 cards stay visible in the 460px list. */
 #quickCollectModal .qc-customer-card.qc3-card {
-  gap: 6px;
+  gap: 4px;
+  padding: 8px 12px;
 }
 .qc3-card-main {
   display: flex;
@@ -9540,6 +9557,15 @@ html, body {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+/* QC list polish (2026-12-05, item 4): the DUE badge stacks UNDER
+   the PKR amount so short names get the full row width (one line).
+   CSS-only — no render change. D3: gap 4px -> 2px, part of the
+   compensating tightening that recovers item 4's +10.8px/card. */
+#quickCollectModal .qc3-figure-value {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 /* QC Modal Overhaul 2: the .qc3-package-val rule is deleted with
    the Monthly column it styled — the modal card no longer renders
@@ -9810,6 +9836,14 @@ html, body {
 .mhf-summary {
   margin: 4px 0 0;
   font-size: 12px;
+}
+/* QC list polish (2026-12-05, item 6): the pending PKR rides bold in
+   #0f172a (the app's --text-main; no new hex). The <strong> is built
+   by quickCollectMohallaFilterSummaryText (mohalla escaped there);
+   tabular-nums is already app-wide (body rule), so no-op here. */
+#quickCollectModal .mhf-summary strong {
+  color: var(--text-main, #0f172a);
+  font-weight: 700;
 }
 
 /* QC-12 — bill-status dropdown above the Quick Collect search:
@@ -10799,8 +10833,13 @@ button:not([hidden]).qc-date-chip {
    zero new hex. */
 #quickCollectModal:not(.qc-success-open) .modal-heading {
   align-items: center !important;
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
+  /* QC list polish (2026-12-05, item 2, parent D2): balanced 12px 16px
+     padding so the (i)/(X) circles are not clipped at the top, and the
+     sticky top offset neutralised (top: 0) — the 12px padding alone
+     leaves a 4px residual clip against the -16px sticky pull, so the
+     offset must go too (mirrors the success header at §4.1). */
+  padding: 12px 16px !important;
+  top: 0 !important;
 }
 #quickCollectModal:not(.qc-success-open) .modal-heading > div {
   display: flex !important;
@@ -10843,6 +10882,39 @@ button:not([hidden]).qc-date-chip {
   white-space: nowrap;
 }
 
+/* QC list polish (2026-12-05, item 2, parent D2): the header (i) and
+   (X) are 34x34 and grouped on the right in .qc-header-actions
+   (DOM move in index.html). 34px reverses Sharafat 96's pinned 40px
+   floor for the (i) — accepted per the user's explicit spec; the
+   test pin is updated with a why-comment. The success header keeps
+   its 40px (i) / 32px (X) — this rule is :not(.qc-success-open).
+   Note: the (i) moves right on the success header too (shared DOM),
+   only its seat changes; the success 52px header is untouched. */
+#quickCollectModal:not(.qc-success-open) .help-info-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px !important;
+}
+#quickCollectModal:not(.qc-success-open) #closeQuickCollectModalBtn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+}
+/* The right-side action group: flex-none so the phone media rule's
+   `.modal-heading > div { flex: 1 1 auto }` cannot stretch it
+   mid-header; the two circles sit 8px apart at the right edge.
+   Rebase onto 9dd6fa16: #1646's redesign already groups (i)+(X) as
+   .qc-header-actions, so this rule targets that class instead of
+   introducing .qc-heading-actions — same declarations, same intent. */
+#quickCollectModal .modal-heading .qc-header-actions {
+  flex: none !important;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
 /* QC Cash Modal Overhaul — the two filter selects share one
    2-column row, so the picker shows both controls without a
    stacked filter tower. QC True 1-Row Tightening (item A): the
@@ -10862,6 +10934,18 @@ button:not([hidden]).qc-date-chip {
    unshortened labels still clip (141px / 126px). */
 .qc-filter-row-2col .qc-input {
   font-size: 13px;
+  /* QC list polish (2026-12-05, item 1, parent D1): 36px controls —
+     a modal-local density exception to the 44px floor. */
+  height: 36px !important;
+  min-height: 36px !important;
+}
+/* QC list polish (2026-12-05, item 1, parent D7): the sort select
+   needs the flex override too — `flex: 1` inside the column label
+   clamps it to ~42px (automatic minimum size) despite the 36px
+   height above; `flex: none` + `min-height: 0` lets the 36px win. */
+.qc-filter-row-2col .qsf-status-filter {
+  flex: none;
+  min-height: 0;
 }
 .qc-filter-row-2col .qsf-status-filter-row {
   flex-direction: column;
@@ -10871,17 +10955,17 @@ button:not([hidden]).qc-date-chip {
 }
 
 /* QC Cash Modal Overhaul — Bulk Collect + Tag New Customers share
-   one 2-column compact button row. QC True 1-Row Tightening (item
-   A, parent decision D-A12): min-height 44px, NOT a fixed 44px
-   height — the fixed height clipped the 3rd line ("Tag new
-   customers" wraps to two text lines under its icon on phone
-   fonts, and "customers" spilled below the border). The full
-   titles ("Bulk Collect Cash" needs ~176px) do not fit the 153px
-   columns on one line at 0.85rem, so the icon sits inline-left
-   (flex-wrap: nowrap) and the titles wrap to two lines INSIDE the
-   border while matching the global 44px floor; still 59px shorter than
-   the 103px cards they replace. The subtitles are deleted from
-   the two modules, so only icon + title render. */
+   one 2-column compact button row. QC list polish (2026-12-05,
+   item 1, parent D1): sleek single-line 12px buttons — a
+   modal-local density exception to the 44px touch-target floor
+   (user-specified 36-38px controls). 12px keeps both labels on ONE
+   line in EN and UR (measured: 'Tag new customers' ~124px, UR
+   'یکمشت نقد وصولی' ~80px, against ~129px content boxes). No fixed
+   height (the C1 invariant stays: the button grows instead of
+   clipping). This SUPERSEDES the 2026-11-19 note that single-line
+   was not achievable — that was measured at 0.85rem; at 12px it fits.
+   The subtitles stay deleted from the two modules, so only icon +
+   title render. */
 .qc-top-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -10890,23 +10974,11 @@ button:not([hidden]).qc-date-chip {
 }
 #quickCollectModal .qc-top-actions .bc-open-btn,
 #quickCollectModal .qc-top-actions .nct-open-btn {
-  min-height: 44px !important;
-  /* QC picker overflow item 1 (2026-11-19): the fixed 44px height is
-     GONE — with flex-wrap: wrap the icon took its own line and "Tag
-     new customers" (151.6px at 0.85rem, DejaVu-bold phone proxy)
-     wrapped to two text lines, so the 3rd line spilled below the
-     border. flex-wrap: nowrap puts the icon inline-left and the text
-     wraps to at most two lines INSIDE the border; the button grows
-     past 44px instead of clipping (grid stretch keeps both equal).
-     Single-line is NOT achievable: "Bulk Collect Cash" alone needs
-     ~136px beside the 26px icon in a 134px content box. */
+  min-height: 36px !important;
   flex-wrap: nowrap;
-  /* 4px vertical padding, not the user's 8px: the titles wrap to
-     two lines in the 153px columns, and two 0.85rem lines need
-     34px of content height — 8px padding would push the text
-     outside the 44px box. The titles still read clearly. */
-  padding: 4px 10px;
-  font-size: 0.85rem;
+  white-space: nowrap;
+  padding: 7px 10px;
+  font-size: 12px;
 }
 #quickCollectModal .qc-top-actions .bc-open-btn > span,
 #quickCollectModal .qc-top-actions .nct-open-btn > span {
@@ -11058,10 +11130,14 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal .qc3-card-main {
   flex-wrap: wrap;
   /* QC modal pills polish (2026-11-22, D7): gap 12px -> 8px so the
-     name column gets ~4px more room. Added in place to this existing
-     rule — never a second rule with this selector, because the
-     one-row test reads this block first-occurrence for flex-wrap. */
-  gap: 8px;
+     name column gets ~4px more room. QC list polish (2026-12-05,
+     D3): gap 8px -> 6px — part of the compensating tightening that
+     recovers item 4's +10.8px/card; the name column is ~60px wider
+     now that the figures stack (item 4), so the 2px room loss is
+     harmless. Added in place to this existing rule — never a second
+     rule with this selector, because the one-row test reads this
+     block first-occurrence for flex-wrap. */
+  gap: 6px;
 }
 /* Quick Collect CSS tightening (user instruction 2026-11-13): the
    chips row — priority badge, High-balance tag and tier labels on
@@ -11952,6 +12028,11 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-customer-card.qc3-card {
   background: var(--white);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  /* QC list polish (2026-12-05, item 3): position + overflow for the
+     tier ::before strip below — the strip's square corners clip to
+     the card's 8px radius. */
+  position: relative;
+  overflow: hidden;
 }
 
 /* (7) Priority tier: 4px left accent + tier colours on the card, the
@@ -11959,18 +12040,33 @@ button:not([hidden]).eds-panel-dismiss {
    badge class rides on the badge itself (beside the .ds-chip variant
    it already carries). The tier background replaces the QC-2 inset
    accent on tiered cards — one accent, not two. */
+/* QC list polish (2026-12-05, item 3): the tier accent is a 4px
+   ::before strip — razor-straight with no curved corner hooks (the
+   old border-inline-start followed the 8px card radius). Tier
+   colours ride the existing tier classes; the strip uses
+   inset-inline-start so RTL keeps the bar on the right. */
+.qc-customer-card.qc2-priority--high::before,
+.qc-customer-card.qc2-priority--medium::before,
+.qc-customer-card.qc2-priority--low::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 4px;
+}
+.qc-customer-card.qc2-priority--high::before { background: var(--qc-high-border); }
+.qc-customer-card.qc2-priority--medium::before { background: var(--qc-amber-strong-border); }
+.qc-customer-card.qc2-priority--low::before { background: var(--qc-low-border); }
 .qc-customer-card.qc2-priority--high {
-  border-inline-start: 4px solid var(--qc-high-border);
   background: var(--ds-footer-bad);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .qc-customer-card.qc2-priority--medium {
-  border-inline-start: 4px solid var(--qc-amber-strong-border);
   background: var(--qc-amber-soft-bg);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
 .qc-customer-card.qc2-priority--low {
-  border-inline-start: 4px solid var(--qc-low-border);
   background: var(--qc-low-bg);
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
 }
@@ -12135,12 +12231,18 @@ button:not([hidden]).eds-panel-dismiss {
   min-height: 38px !important;
   height: 38px;
   padding: 8px 10px;
+  /* QC list polish (2026-12-05, item 7): subtle button depth. */
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 #quickCollectModal .qc3-collect {
   min-height: 38px !important;
   height: 38px;
   background: var(--ds-brand);
-  box-shadow: none;
+  /* QC list polish (2026-12-05, item 7, parent D6): the subtle
+     depth shadow the user asked for — this REPLACES the
+     box-shadow: none pin (the test is updated with a why-comment).
+     The gradient stays dropped (see the test's gradient pins). */
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
 }
 #quickCollectModal .qc3-advance {
   min-height: 38px !important;

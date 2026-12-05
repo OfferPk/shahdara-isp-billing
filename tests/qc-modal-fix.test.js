@@ -196,14 +196,29 @@ test('(6) the action buttons are solid fills', () => {
 });
 
 test('(7) the priority tiers carry a 4px start accent and tier colours', () => {
-  // Sharafat 95: the tier accents are logical borders now
-  // (border-inline-start) so they stay on the card's start edge in Urdu mode.
-  assert.match(styles, /\.qc-customer-card\.qc2-priority--high\s*\{[^}]*border-inline-start:\s*4px solid var\(--qc-high-border\)/, 'High accent must be 4px red');
-  assert.match(styles, /\.qc-customer-card\.qc2-priority--medium\s*\{[^}]*border-inline-start:\s*4px solid var\(--qc-amber-strong-border\)/, 'Medium accent must be 4px amber');
-  assert.match(styles, /\.qc-customer-card\.qc2-priority--low\s*\{[^}]*border-inline-start:\s*4px solid var\(--qc-low-border\)/, 'Low accent must be 4px sky blue');
+  // Sharafat 95: the tier accents are logical now (inset-inline-start)
+  // so they stay on the card's start edge in Urdu mode.
+  assert.ok(styles.includes('.qc-customer-card.qc2-priority--high::before { background: var(--qc-high-border); }'), 'High accent must be a 4px red strip');
+  assert.ok(styles.includes('.qc-customer-card.qc2-priority--medium::before { background: var(--qc-amber-strong-border); }'), 'Medium accent must be a 4px amber strip');
+  assert.ok(styles.includes('.qc-customer-card.qc2-priority--low::before { background: var(--qc-low-border); }'), 'Low accent must be a 4px sky blue strip');
   assert.match(styles, /\.qc2-badge--high\s*\{[^}]*color:\s*var\(--ds-danger-strong\)/, 'High badge must be red');
   assert.match(styles, /\.qc2-badge--medium\s*\{[^}]*color:\s*var\(--qc-amber-strong-text\)/, 'Medium badge must be amber');
   assert.match(styles, /\.qc2-badge--low\s*\{[^}]*color:\s*var\(--qc-low-text\)/, 'Low badge must be sky blue');
+});
+
+test('(7b) the tier accent is a 4px ::before strip, not a border — QC list polish item 3', () => {
+  // QC list polish (2026-12-05, item 3): the accent is a 4px ::before
+  // strip now, not a border-inline-start — the border followed the
+  // 8px card radius (curved corner hooks); the strip + overflow:
+  // hidden is razor-straight. inset-inline-start keeps it on the
+  // start edge in Urdu mode (the Sharafat 95 RTL intent stays).
+  assert.match(styles, /\.qc-customer-card\.qc2-priority--high::before,\s*\.qc-customer-card\.qc2-priority--medium::before,\s*\.qc-customer-card\.qc2-priority--low::before\s*\{[^}]*width:\s*4px/, 'the shared strip rule must be 4px wide');
+  assert.match(styles, /\.qc-customer-card\.qc2-priority--high::before,\s*\.qc-customer-card\.qc2-priority--medium::before,\s*\.qc-customer-card\.qc2-priority--low::before\s*\{[^}]*inset-inline-start:\s*0/, 'the strip must sit on the start edge (RTL-safe)');
+  assert.ok(!/\.qc-customer-card\.qc2-priority--high\s*\{[^}]*border-inline-start/.test(styles), 'the old border accent must be gone from the High tier');
+  assert.ok(!/\.qc-customer-card\.qc2-priority--medium\s*\{[^}]*border-inline-start/.test(styles), 'the old border accent must be gone from the Medium tier');
+  assert.ok(!/\.qc-customer-card\.qc2-priority--low\s*\{[^}]*border-inline-start/.test(styles), 'the old border accent must be gone from the Low tier');
+  assert.match(styles, /\.qc-customer-card\.qc3-card\s*\{[^}]*position:\s*relative/, 'the card must position the strip');
+  assert.match(styles, /\.qc-customer-card\.qc3-card\s*\{[^}]*overflow:\s*hidden/, 'the card must clip the strip to its radius');
 });
 
 test('(8) the scroll container is tinted and the #ID badge is an emerald-tint pill', () => {
@@ -220,10 +235,16 @@ test('(9) the High filter pill is rose and the counts are counter badges', () =>
   assert.match(styles, /\.qc-count-badge\s*\{[^}]*border-radius:\s*999px/, 'counts must be rounded badges');
   assert.match(html, /<span class="qc-count-badge" id="quickCollectDuesCount">0<\/span>/, 'Pending count must be a badge, not parens');
   assert.equal(html.includes('(<span id="quickCollectDuesCount">'), false, 'no parens around the counts');
-  // Sharafat 96: the QC header (i) is 40px now (was 36px) — the 40px
-  // touch-target floor for the help affordances.
-  assert.match(styles, /#quickCollectModal \.help-info-btn\s*\{[^}]*width:\s*40px/, 'header info button must be 40px');
-  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*36px !important/, 'header close button must be 36px');
+  // QC list polish (2026-12-05, item 2, parent D2): the PICKER
+  // header (i)/(X) are 34px now — the user-specified picker density
+  // (Sharafat 96's 40px floor is REVERSED for the picker only). The
+  // 34px sizes live in picker-scoped :not(.qc-success-open) rules;
+  // the unscoped §4.1.3/(9) rules still say 40px/36px, and the
+  // SUCCESS header keeps those sizes.
+  assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) \.help-info-btn\s*\{[^}]*width:\s*34px/, 'picker header info button must be 34px');
+  assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px !important/, 'picker header close button must be 34px');
+  assert.match(styles, /#quickCollectModal \.help-info-btn\s*\{[^}]*width:\s*40px/, 'success header info button must stay 40px');
+  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*36px !important/, 'success header close button must stay 36px');
 });
 
 test('(10) Day Summary is a borderless mint button and the footer is a slate segmented bar', () => {

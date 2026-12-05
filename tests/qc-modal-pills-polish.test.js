@@ -52,6 +52,13 @@ test('pills: the filter row hides its scrollbar but still scrolls', () => {
   assert.ok(stylesSrc.includes('.qc-filter-pills::-webkit-scrollbar {'), 'the pills row must hide its scrollbar in WebKit');
   const webkit = ruleBlock(stylesSrc, '.qc-filter-pills::-webkit-scrollbar {');
   assert.ok(webkit.includes('display: none'), 'the WebKit pills scrollbar must be display:none');
+  // QC list polish (2026-12-05, item 5, parent D4): the right-edge
+  // fade starts at 96%, NOT 92% — at 92% the 'All 99' count badge
+  // fades to near-invisible at rest (probe-measured at 360px); at
+  // 96% the badge stays readable while the off-screen Paid pill
+  // still fades smoothly.
+  assert.ok(pills.includes('mask-image: linear-gradient(to right, #000 96%, transparent)'), 'the pills row must fade its right edge from 96%');
+  assert.ok(pills.includes('-webkit-mask-image: linear-gradient(to right, #000 96%, transparent)'), 'the WebKit fade must match the standard fade');
   // Same pair as the in-repo precedent (.qc-customer-list,
   // .profile-tabs, .recovery-priority-pills).
   assert.ok(stylesSrc.includes('.qc-customer-list::-webkit-scrollbar {'), 'the precedent rules must still exist');
@@ -229,15 +236,18 @@ test('name: the modal name wraps between words, never mid-word, and the clamp st
 test('name: the modal-scoped tightening gives the name column ~6px more room, and the base rules stay untouched', () => {
   // Badge padding 4px 6px -> 3px 5px (saves ~2px) + card-main gap
   // 12px -> 8px (saves ~4px), both modal-scoped so Field Mode is
-  // untouched. The gap is added IN PLACE to the existing
-  // #quickCollectModal .qc3-card-main rule — never a second rule with
-  // that selector, because the one-row test reads this block
-  // first-occurrence for flex-wrap.
+  // untouched. QC list polish (2026-12-05, item 4 + D3): the card-main
+  // gap tightens 8px -> 6px (saves ~4px — two wrapped row-gaps) to
+  // recover item 4's +10.8px/card; the name column is ~60px wider now
+  // that the figures stack, so the 2px room loss is harmless. The gap
+  // is added IN PLACE to the existing #quickCollectModal .qc3-card-main
+  // rule — never a second rule with that selector, because the one-row
+  // test reads this block first-occurrence for flex-wrap.
   const badge = ruleBlock(stylesSrc, '#quickCollectModal .qc-cust-num {');
   assert.ok(badge.includes('padding: 3px 5px'), 'the modal #ID badge must tighten to 3px 5px');
   const main = ruleBlock(stylesSrc, '#quickCollectModal .qc3-card-main {');
   assert.ok(main.includes('flex-wrap: wrap'), 'the card-main rule must keep its pinned flex-wrap');
-  assert.ok(main.includes('gap: 8px'), 'the card-main gap must tighten to 8px');
+  assert.ok(main.includes('gap: 6px'), 'the card-main gap must tighten to 6px');
   // The base (unscoped) rules stay untouched — Field Mode shares them.
   const baseBadge = ruleBlock(stylesSrc, '.qc-cust-num {');
   assert.ok(baseBadge.includes('padding: 4px 6px'), 'the base #ID badge must stay 4px 6px for Field Mode');

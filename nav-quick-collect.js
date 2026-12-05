@@ -4712,11 +4712,14 @@ export function setupQuickCollectModal({
         const row = (Array.isArray(counts.rows) ? counts.rows : []).find(
           (r) => r && quickCollectMohallaFilterKey(r.mohalla) === quickCollectMohallaFilterKey(activeMohallaFilter),
         );
-        mohallaFilterSummary.textContent = quickCollectMohallaFilterSummaryText(
+        // QC list polish (2026-12-05, item 6): innerHTML, not
+        // textContent — the summary is HTML now (the PKR rides bold
+        // in a <strong>; the mohalla is escaped inside the builder).
+        mohallaFilterSummary.innerHTML = quickCollectMohallaFilterSummaryText(
           picked.customers, activeMohallaFilter, row ? row.pendingPkr : 0,
         );
       } else {
-        mohallaFilterSummary.textContent = quickCollectMohallaFilterSummaryText(
+        mohallaFilterSummary.innerHTML = quickCollectMohallaFilterSummaryText(
           picked.customers, '', counts.totalPendingPkr,
         );
       }

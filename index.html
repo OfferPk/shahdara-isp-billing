@@ -27311,6 +27311,10 @@
              rules (item 35). Moving the (i) out of the title div is a
              deliberate consequence for the pick/form header too — the
              (i) now sits in the right group on every step. -->
+        <!-- Rebase onto 9dd6fa16 (PR #1655, QC list polish item 2): the
+             same grouping carries the picker's 34x34 (i)/(X) at an 8px
+             gap (D2) — #1646's .qc-header-actions class is reused, so
+             no second .qc-heading-actions group is introduced. -->
         <div class="qc-header-actions">
           <button class="help-info-btn info-btn" type="button" data-help="collect_payment" aria-label="About this feature" data-i18n-aria-label="help_aria_label"><span data-ds-icon="Info"></span></button>
           <button id="closeQuickCollectModalBtn" class="close-button modal-close" type="button" aria-label="Close quick collect modal">✕</button>

@@ -6,8 +6,12 @@
 //     to a 3rd line spilling below the border. The height is gone
 //     (min-height 44px stays), the icon sits inline-left
 //     (flex-wrap: nowrap + icon flex: none) and the text wraps to
-//     at most 2 lines INSIDE the border. Single-line is NOT
-//     achievable at a readable size (Sharafat-97 11px floor).
+//     at most 2 lines INSIDE the border. QC list polish (2026-12-05,
+//     item 1, parent D1): the buttons are sleek single-line 12px at
+//     36px now — a modal-local density exception to the 44px floor.
+//     Single-line IS achievable at 12px (the 2026-11-19 "not
+//     achievable" note was measured at 0.85rem; at 12px both labels
+//     fit with 6-23px spare, EN + UR, probe-measured at 360px).
 //  2. Filter dropdowns: native <select>s clip — the fix is label text
 //     + font, not CSS. Sort labels shortened EN+UR, 13px scoped to
 //     the filter row only; mohalla options are count-only and the
@@ -70,14 +74,20 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const hasStandaloneHeight = (block) => /(^|[;\n])\s*height\s*:/.test(stripComments(block));
 
 // --- Item 1: top buttons ----------------------------------------------
-test('C1 top buttons carry no fixed height; min-height 44px + nowrap icon inline-left', () => {
+test('C1 top buttons are sleek single-line 12px at 36px; no fixed height, nowrap icon inline-left', () => {
+  // QC list polish (2026-12-05, item 1, parent D1): 12px single-line
+  // buttons at 36px — a modal-local density exception to the 44px
+  // floor (user-specified). Single-line IS achievable at 12px (the
+  // 2026-11-19 "not achievable" note was measured at 0.85rem).
   const tiles = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn,');
-  assert.ok(tiles.includes('min-height: 44px !important'), 'the tiles must keep the 44px floor');
-  assert.ok(!hasStandaloneHeight(tiles), 'the tiles must carry NO fixed height declaration — the button grows past 44px instead of clipping');
+  assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
+  assert.ok(!hasStandaloneHeight(tiles), 'the tiles must carry NO fixed height declaration — the button grows past 36px instead of clipping');
   assert.ok(tiles.includes('flex-wrap: nowrap'), 'the icon must sit inline-left, not on its own line');
+  assert.ok(tiles.includes('white-space: nowrap'), 'the label must stay on one line');
+  assert.ok(tiles.includes('font-size: 12px'), 'the labels must be 12px');
   const icon = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn > span,');
   assert.ok(icon.includes('flex: none'), 'the icon span must not shrink');
-  assert.ok(!styles.includes('height: 44px;\n  /* 4px vertical padding'), 'the old fixed-height line must be gone from the override');
+  assert.ok(!styles.includes('Single-line is NOT achievable'), 'the stale 2026-11-19 comment must be gone');
 });
 
 test('C1 labels unchanged: Bulk Collect Cash + Tag new customers still render', () => {
@@ -116,17 +126,17 @@ test('C2 mohalla options are count-only; the pending PKR rides the summary line'
   assert.ok(!options.includes('PKR'), 'no PKR may remain in any option label');
   assert.equal(
     quickCollectMohallaFilterSummaryText(pickerEntries(), '', counts.totalPendingPkr),
-    '3 customers · PKR 6,500.',
+    '3 customers · <strong>PKR 6,500</strong>',
     'no filter: the summary line reads the pool total',
   );
   assert.equal(
     quickCollectMohallaFilterSummaryText(pickerEntries(), 'BANII', 5000),
-    '3 customers in BANII · PKR 5,000.',
+    '3 customers in BANII · <strong>PKR 5,000</strong>',
     'filtered: the summary line reads that mohalla total',
   );
   assert.equal(
     quickCollectMohallaFilterSummaryText(pickerEntries(), 'BANII'),
-    '3 customers in BANII.',
+    '3 customers in BANII',
     'no PKR passed: the old callers strings are unchanged',
   );
   assert.ok(
@@ -198,8 +208,10 @@ test('S2 no Rs. token anywhere in nav-language.js (Sharafat 85)', () => {
 });
 
 test('S3 the summary helper keeps its old shape when no PKR is passed', () => {
-  assert.equal(quickCollectMohallaFilterSummaryText([], ''), 'No customers.', 'zero customers reads the same');
-  assert.equal(quickCollectMohallaFilterSummaryText([{ id: 'x' }], ''), '1 customer.', 'one customer reads the same');
+  // QC list polish (2026-12-05, item 6): the trailing period is gone
+  // (the PKR, when present, rides bold in a <strong> — see C2).
+  assert.equal(quickCollectMohallaFilterSummaryText([], ''), 'No customers', 'zero customers reads the same');
+  assert.equal(quickCollectMohallaFilterSummaryText([{ id: 'x' }], ''), '1 customer', 'one customer reads the same');
   assert.ok(mohallaFilterSrc.includes('function quickCollectMohallaCountLabel'), 'the count-label helper stays — its shape is the summary line shape');
 });
 

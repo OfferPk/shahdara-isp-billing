@@ -331,8 +331,8 @@ test('redesign: hero — 1.75rem/800 amount + receipt badge; the Amount/Receipt 
   const hero = html.slice(html.lastIndexOf('<div', heroAt), html.indexOf('</div>', heroAt));
   assert.ok(hero.includes('<strong class="qc-hero-amount">PKR 1,195</strong>'), 'hero must show the collected amount');
   assert.ok(hero.includes('qc-receipt-badge'), 'hero must carry the receipt badge');
-  assert.ok(hero.includes('Receipt #42'), 'badge must show the global sequence');
-  assert.ok(hero.includes('data-qc-copy="42"'), 'badge must carry the receipt copy button');
+  assert.ok(hero.includes('Receipt #0042'), 'badge must show the global sequence');
+  assert.ok(hero.includes('data-qc-copy="#0042"'), 'badge must carry the receipt copy button');
   const amount = ruleBlock(stylesSrc, '.qc-hero-amount {');
   assert.ok(amount.includes('font-size: 1.75rem'), 'hero amount must be 1.75rem');
   assert.ok(amount.includes('font-weight: 800'), 'hero amount must be weight 800');
@@ -389,7 +389,7 @@ test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; 
   // text swap). The Urdu copy uses the STORED message string, not
   // the <p>'s textContent (the button's glyph would leak in).
   const html = cardHtml();
-  assert.ok(html.includes('data-qc-copy="42"'), 'receipt badge must carry its copy button');
+  assert.ok(html.includes('data-qc-copy="#0042"'), 'receipt badge must carry its copy button');
   const phoneRow = rowOf(html, 'Mobile Number');
   assert.ok(phoneRow.includes(`data-qc-copy="${FAKE_PHONE}"`), 'Mobile row must carry its copy button');
   assert.ok(phoneRow.includes('qc-phone-link'), 'Mobile row must carry the tel: link');

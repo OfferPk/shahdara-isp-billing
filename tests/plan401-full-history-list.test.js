@@ -262,6 +262,19 @@ test('Plan 401: refund records for another customer are excluded', () => {
 
 // --- Order and running balance ---
 
+test('Plan 401: a payment entry carries its global sequence for the ledger Ref slot', () => {
+  const entries = fullHistoryEntries({
+    customerId: CUSTOMER,
+    bills: [bill({ payments: [payment({ receiptSequence: 276 }), payment({ id: 'PAY-2', receiptSequence: 0 })] })],
+  });
+  const payments = entries.filter((entry) => entry.type === 'payment');
+  assert.equal(payments.length, 2);
+  assert.equal(payments[0].receiptSequence, 276);
+  // A zero sequence is not a sequence — null, so the Ref slot falls
+  // back to the RCPT-shaped ref rule instead of printing #0000.
+  assert.equal(payments[1].receiptSequence, null);
+});
+
 test('Plan 401: entries sort by date and undated entries sort last', () => {
   const entries = fullHistoryEntries({
     customerId: CUSTOMER,

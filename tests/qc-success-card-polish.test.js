@@ -280,8 +280,8 @@ test('receipt number: the card shows the global sequence in the hero badge', () 
   const badgeAt = html.indexOf('qc-receipt-badge');
   assert.ok(badgeAt >= 0, 'card must carry the receipt badge');
   const badge = html.slice(html.lastIndexOf('<div', badgeAt), html.indexOf('</div>', badgeAt));
-  assert.ok(badge.includes('Receipt #7'), 'badge must show the global sequence');
-  assert.ok(badge.includes('data-qc-copy="7"'), 'badge must carry the receipt copy button');
+  assert.ok(badge.includes('Receipt #0007'), 'badge must show the global sequence');
+  assert.ok(badge.includes('data-qc-copy="#0007"'), 'badge must carry the receipt copy button');
   assert.ok(!html.includes('qc-receipt-number-row'), 'the Receipt No. pill row must be gone (replaced by the hero badge)');
   assert.ok(!html.includes('RCPT-12-202611-01'), 'the long stored number must not be the visible card text');
   assert.ok(!html.includes('data-full-receipt-number'), 'the header ref chip is gone');
@@ -312,7 +312,7 @@ test('receipt number: the stored number is UNCHANGED — the draft carries the s
   // the sequence, without one it carries the stored number.
   const sequenced = receiptShareDraftFor(baseReceipt({ receiptSequence: 7 }), 'share text');
   assert.ok(sequenced, 'draft must build from the receipt');
-  assert.equal(sequenced.receiptNumber, '7', 'draft must carry the sequence when the receipt has one');
+  assert.equal(sequenced.receiptNumber, '#0007', 'draft must carry the sequence when the receipt has one');
   const legacy = receiptShareDraftFor(baseReceipt(), 'share text');
   assert.ok(legacy, 'draft must build from the legacy receipt');
   assert.equal(legacy.receiptNumber, 'RCPT-12-202611-01', 'draft must carry the stored number when the receipt has no sequence');
@@ -399,7 +399,7 @@ test('wiring: the single card renders the global sequence in the hero badge; spl
   assert.ok(!quickCollectSrc.includes('qc-receipt-number-row'), 'single card must not carry the receipt-number pill row (replaced by the hero badge)');
   assert.ok(quickCollectSrc.includes('qc-hero'), 'single card must carry the hero');
   assert.ok(quickCollectSrc.includes('qc-receipt-badge'), 'single card must carry the receipt badge');
-  assert.ok(quickCollectSrc.includes('receipt.receiptSequence'), 'single card must render the sequence in the hero badge');
+  assert.ok(quickCollectSrc.includes('formatReceiptDisplayNumber(receipt)'), 'single card must render the sequence in the hero badge');
   assert.ok(!quickCollectSrc.includes('data-full-receipt-number'), 'the header ref chip must be gone');
   assert.ok(quickCollectSrc.includes('paymentSenderTitle'), 'single-card file must split the sender title');
   assert.ok(quickCollectSrc.includes('paymentSenderDigits'), 'single-card file must split the sender digits');

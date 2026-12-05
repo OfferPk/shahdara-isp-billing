@@ -17,7 +17,7 @@ import {
   formatReceiptPreviewAmount,
 } from '../receipt-preview.js';
 import { amountInWords } from '../amount-in-words.js';
-import { nextReceiptSequence } from '../receipt-sequence.js';
+import { formatReceiptDisplayNumber, nextReceiptSequence } from '../receipt-sequence.js';
 import { buildPaymentReceipt } from '../receipt.js';
 
 const moduleSrc = readFileSync(new URL('../receipt-preview.js', import.meta.url), 'utf8');
@@ -251,11 +251,11 @@ test('html: every field shows, user text is escaped, nothing when there is no pr
 
 test('acceptance: the previewed receipt matches the issued receipt on the same fixture', () => {
   // QC receipt numbering: the preview shows the next global sequence
-  // (a fresh customer with no payments previews 1), while the issued
-  // receipt keeps its stored number. The match compares the preview
-  // against the receipt's sequence (receipt-preview.js).
-  const receiptNumber = String(nextReceiptSequence({ customers: [preSaveCustomer()] }));
-  assert.equal(receiptNumber, '1');
+  // as #NNNN (a fresh customer with no payments previews #0001),
+  // while the issued receipt keeps its stored number. The match
+  // compares the preview against the receipt's sequence (receipt-preview.js).
+  const receiptNumber = formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence({ customers: [preSaveCustomer()] }) });
+  assert.equal(receiptNumber, '#0001');
   const preview = receiptPreviewFor({
     customer: preSaveCustomer(),
     amount: 3000,
@@ -414,8 +414,10 @@ test('wiring: the controller imports the receipt preview module and the next rec
   // into ONE muted subtitle, so nextReceiptNumberLineText is no longer
   // imported — the subtitle (renderFormSubtitle) renders the next
   // receipt sequence directly from nextReceiptSequence, and the confirm
-  // preview still uses it too. The old RCPT module is deleted.
-  assert.match(wiringSrc, /import \{ nextReceiptSequence \} from '\.\/receipt-sequence\.js';/);
+  // preview still uses it too. The old RCPT module is deleted. The
+  // preview and the prefill both format the next sequence through
+  // the shared display formatter (#NNNN).
+  assert.match(wiringSrc, /import \{ formatReceiptDisplayNumber, nextReceiptSequence \} from '\.\/receipt-sequence\.js';/);
   assert.doesNotMatch(wiringSrc, /nextReceiptNumberLineText/);
   assert.doesNotMatch(wiringSrc, /nextReceiptNumberFor/);
 });
@@ -423,7 +425,7 @@ test('wiring: the controller imports the receipt preview module and the next rec
 test('wiring: the preview builder reads the same figures the save posts with', () => {
   assert.match(wiringSrc, /function buildReceiptPreview\(\)/);
   const start = wiringSrc.indexOf('function buildReceiptPreview()');
-  const slice = wiringSrc.slice(start, start + 1200);
+  const slice = wiringSrc.slice(start, start + 1400);
   assert.match(slice, /nextReceiptSequence\(getState\(\)\)/);
   assert.match(slice, /amountInWords\(amountVal\)/);
   assert.match(slice, /dateInput\?\.value \|\| getPakistanLocalDate\(\)/);

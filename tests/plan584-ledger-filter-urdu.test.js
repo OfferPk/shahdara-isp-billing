@@ -284,7 +284,7 @@ test('Plan 584 G3: all 5 placeholders are wired with keys in both dicts', () => 
   // The three e.g. examples are translated too (D4(a)).
   assert.equal(TRANSLATIONS.ur.ledger_filter_amount_min_ph, 'مثلاً 1000');
   assert.equal(TRANSLATIONS.ur.ledger_filter_amount_max_ph, 'مثلاً 2000');
-  assert.equal(TRANSLATIONS.ur.ledger_filter_receipt_ph, 'مثلاً RCPT-41-202611-01');
+  assert.equal(TRANSLATIONS.ur.ledger_filter_receipt_ph, 'مثلاً #0276');
 });
 
 test('Plan 584 G3: switching to Urdu applies the help text and placeholders, back restores English', () => {

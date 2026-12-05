@@ -22,6 +22,7 @@
 import { isDigitalPaymentMethod } from './core.js';
 import { FULL_HISTORY_TYPE_LABELS, fullHistoryRunningNote } from './full-history-list.js';
 import { formatMonthlyGroupingAmount, historyMonthlyGroupingTotals } from './history-monthly-grouping.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 // A receipt-shaped reference: RCPT-<customer number>-<YYYYMM>-<seq>,
 // the only entry reference the operator can read back. Anything
@@ -135,11 +136,16 @@ export function historyTypeLegendText(shown) {
 
 /**
  * Short entry reference (§2.3): a receipt-shaped ref prints whole;
- * an internal id prints nothing. The annotation key ({type}:{ref})
- * and the receipt-number search already use the same ref, so the
- * rule stays in one place.
+ * an internal id prints nothing. A payment entry carrying the global
+ * sequence shows it as #NNNN — the Ref slot takes the sequence
+ * directly, so the RCPT pattern below needs no change. The annotation
+ * key ({type}:{ref}) and the receipt-number search already use the
+ * same ref, so the rule stays in one place.
  */
 export function historyEntryShortRef(entry) {
+  if (entry && Number.isSafeInteger(entry.receiptSequence) && entry.receiptSequence > 0) {
+    return formatReceiptDisplayNumber(entry);
+  }
   const ref = String(entry?.ref ?? '').trim();
   return RECEIPT_REF_PATTERN.test(ref) ? ref : '';
 }

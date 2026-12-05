@@ -80,6 +80,19 @@ const ROW_UNNUMBERED = {
   month: '2026-11',
   voided: false,
 };
+const ROW_SEQUENCED = {
+  paymentId: 'p-5',
+  id: 'p-5',
+  receiptNumber: 'RCPT-41-202611-05',
+  receiptSequence: 276,
+  customerNumber: 41,
+  customerName: 'Customer One',
+  amount: 2000,
+  date: '2026-11-09',
+  method: 'Cash',
+  month: '2026-11',
+  voided: false,
+};
 
 function bill(month, dueAmount, payments = []) {
   const paid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
@@ -126,6 +139,7 @@ test('Plan 392: normalizeReceiptNumber strips surrounding and inner spaces', () 
 test('Plan 392: normalizeReceiptNumber returns empty for nothing usable', () => {
   assert.equal(normalizeReceiptNumber(''), '');
   assert.equal(normalizeReceiptNumber('   '), '');
+  assert.equal(normalizeReceiptNumber('#'), '');
   assert.equal(normalizeReceiptNumber(null), '');
   assert.equal(normalizeReceiptNumber(undefined), '');
   assert.equal(normalizeReceiptNumber(123), '123');
@@ -189,6 +203,23 @@ test('Plan 392: findTransactionByReceiptNumber returns null for an empty query o
   assert.equal(findTransactionByReceiptNumber([ROW_ONE], '   '), null);
   assert.equal(findTransactionByReceiptNumber(null, 'RCPT-41-202611-01'), null);
   assert.equal(findTransactionByReceiptNumber('nope', 'RCPT-41-202611-01'), null);
+});
+
+test('Plan 392: 276, 0276, #276 and #0276 all find the same sequenced row', () => {
+  const rows = [ROW_ONE, ROW_SEQUENCED];
+  for (const query of ['276', '0276', '#276', '#0276']) {
+    assert.equal(findTransactionByReceiptNumber(rows, query), ROW_SEQUENCED, `query ${query}`);
+  }
+});
+
+test('Plan 392: a bare hash asks for a number, like an empty query', () => {
+  assert.equal(findTransactionByReceiptNumber([ROW_SEQUENCED], '#'), null);
+  assert.equal(receiptNumberSearchLineText('#', null), 'Type a receipt number.');
+  assert.equal(receiptNumberSearchLineText('#', ROW_SEQUENCED), 'Type a receipt number.');
+});
+
+test('Plan 392: a sequenced row is still found by its stored number', () => {
+  assert.equal(findTransactionByReceiptNumber([ROW_SEQUENCED], 'RCPT-41-202611-05'), ROW_SEQUENCED);
 });
 
 test('Plan 392: findTransactionByReceiptNumber takes the first match on duplicates', () => {
@@ -258,6 +289,17 @@ test('Plan 392: the row markup shows the receipt number on the transaction', () 
   assert.equal(receiptNumberSearchRowMarkup(ROW_ONE), ' · Receipt RCPT-41-202611-01');
 });
 
+test('Plan 392: the row markup shows the formatted sequence for a sequenced row', () => {
+  assert.equal(receiptNumberSearchRowMarkup(ROW_SEQUENCED), ' · Receipt #0276');
+});
+
+test('Plan 392: the found line shows the formatted sequence for a sequenced row', () => {
+  const line = receiptNumberSearchLineText('#0276', ROW_SEQUENCED);
+  assert.ok(line.includes('Receipt #0276'), line);
+  assert.ok(!line.includes('RCPT-41-202611-05'), line);
+  assert.ok(line.includes('Customer One'), line);
+});
+
 test('Plan 392: the row markup escapes a crafted receipt number', () => {
   const crafted = { ...ROW_ONE, receiptNumber: 'RCPT-<41>&' };
   assert.equal(receiptNumberSearchRowMarkup(crafted), ' · Receipt RCPT-&lt;41&gt;&amp;');
@@ -306,6 +348,18 @@ test('Plan 392: listTransactions carries the receipt number on a voided row too'
   assert.equal(rows.length, 1);
   assert.equal(rows[0].receiptNumber, 'RCPT-41-202611-02');
   assert.equal(rows[0].voided, true);
+});
+
+test('Plan 392: listTransactions carries the receipt sequence on the row', () => {
+  const payment = {
+    id: 'P-5', date: '2026-11-09', amount: 2000, method: 'Cash',
+    receiptNumber: 'RCPT-41-202611-05', receiptSequence: 276,
+  };
+  const state = stateWith(customerWithBills([bill('2026-11', 3000, [payment])]));
+  const rows = listTransactions(state);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].receiptSequence, 276);
+  assert.equal(rows[0].receiptNumber, 'RCPT-41-202611-05');
 });
 
 test('Plan 392: listTransactions gives an empty receipt number when the payment has none', () => {

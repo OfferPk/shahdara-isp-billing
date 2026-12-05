@@ -38,8 +38,11 @@
 //   - it never invents a figure: a receipt with no usable number,
 //     amount, method, date, or month, or with no text to share,
 //     yields no draft at all, never a guessed one;
-//   - it never reads storage, the clock, or the page, takes no other
-//     module, and never mutates an input.
+//   - it never reads storage, the clock, or the page, takes one
+//     other module — the pure display formatter (receipt-sequence.js)
+//     — and never mutates an input.
+
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 const RECEIPT_SHARE_DRAFT_DATE_RE = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/;
 const RECEIPT_SHARE_DRAFT_MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -144,17 +147,17 @@ function receiptShareDraftNumbers(receipt) {
   if (split && Array.isArray(split.legs)) {
     return {
       receiptNumber: '',
-      // QC receipt numbering: each leg shows its own global sequence;
-      // a leg without one falls back to its stored number, never blank.
-      // (text() takes strings only — the integer is stringified first.)
-      receiptNumbers: split.legs.map((leg) => text(leg?.receiptSequence != null ? String(leg.receiptSequence) : leg?.receiptNumber)).filter(Boolean),
+      // QC receipt numbering: each leg shows its own global sequence
+      // as #NNNN; a leg without one falls back to its stored number,
+      // never blank. (text() takes strings only — the formatter
+      // already returns a string.)
+      receiptNumbers: split.legs.map((leg) => text(formatReceiptDisplayNumber(leg))).filter(Boolean),
     };
   }
-  // QC receipt numbering: the draft carries the global sequence when
-  // the receipt has one; the stored number stays the fallback for
-  // legacy receipts recorded before the feature. (text() takes strings
-  // only — the integer is stringified first.)
-  return { receiptNumber: text(receipt?.receiptSequence != null ? String(receipt.receiptSequence) : receipt?.receiptNumber), receiptNumbers: [] };
+  // QC receipt numbering: the draft carries the global sequence as
+  // #NNNN when the receipt has one; the stored number stays the
+  // fallback for legacy receipts recorded before the feature.
+  return { receiptNumber: text(formatReceiptDisplayNumber(receipt)), receiptNumbers: [] };
 }
 
 // The sales tax recorded on the receipt's bill, in integer cents —

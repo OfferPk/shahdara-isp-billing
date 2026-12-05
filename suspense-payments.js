@@ -76,6 +76,7 @@
 import { normalizeTid, findPaymentsByTid } from './wallet-reconciliation.js';
 import { t } from './nav-language.js';
 import { findRecentDuplicate, buildDuplicatePaymentConfirmOptions } from './duplicate-payment-guard.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 export const SUSPENSE_PAYMENTS_KEY = 'sisp_suspense_payments_v1';
 
@@ -450,8 +451,12 @@ export function claimSuspensePayment(state, entries, suspenseId, { customerId, m
 }
 
 /** Receipt for a claimed entry: plain thermal/print text + WhatsApp draft. */
-export function buildSuspenseReceipt({ entry, customerName, customerNumber, month, receiptNumber }) {
+export function buildSuspenseReceipt({ entry, customerName, customerNumber, month, receiptNumber, receiptSequence }) {
   const amountLine = formatSuspensePKR(entry?.amount);
+  // The display number: the global sequence as #NNNN when the issued
+  // receipt carries one, else the stored number — the same number
+  // the badge, the image and the slip show.
+  const displayNumber = formatReceiptDisplayNumber({ receiptSequence, receiptNumber });
   const text = [
     'SHAHDARA FIBER NET — Payment Receipt',
     `Customer: ${customerName} (#${customerNumber})`,
@@ -459,7 +464,7 @@ export function buildSuspenseReceipt({ entry, customerName, customerNumber, mont
     `Date: ${entry?.date || ''} · Method: ${entry?.wallet || ''}`,
     ...(entry?.tid ? [`TID: ${entry.tid}`] : []),
     `Suspense entry: ${entry?.suspenseId || ''} (claimed & linked)`,
-    ...(receiptNumber ? [`Receipt: ${receiptNumber}`] : []),
+    ...(displayNumber ? [`Receipt: ${displayNumber}`] : []),
     '--------------------------------',
     `TOTAL: ${amountLine}`,
     'Unidentified wallet transfer — now linked to this customer.'

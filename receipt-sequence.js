@@ -39,6 +39,37 @@
 // Pure and import-free; storage is injected, so tests run without it.
 export const RECEIPT_SEQUENCE_KEY = 'shahdara_receipt_sequence_next_v1';
 
+// The display number for one receipt: the global sequence as a
+// zero-padded 4-digit number (#0001 … #0276 … #10000 past 9999).
+// One number everywhere — the badge, the image, WhatsApp text, the
+// preview, print, the ledger, search rows — all call this, so no
+// surface invents its own padding. A receipt with no sequence yet
+// (legacy, or a reprint keyed by its stored string) falls back to
+// its stored number, never mutated; neither → ''. The stored
+// number stays the identity underneath (reprint register, VER,
+// gap audit); this is display only.
+//
+// The user's `lastReceiptNo` concept maps to the counter this
+// formatter reads: `receiptSequenceNext` (the live next number)
+// mirrored in the `shahdara_receipt_sequence_next_v1` key — the
+// names are kept as-is, no rename, no migration.
+export function formatReceiptDisplayNumber(receipt) {
+  const seq = typeof receipt === 'number' || typeof receipt === 'string'
+    ? receipt
+    : receipt?.receiptSequence;
+  const n = typeof seq === 'number'
+    ? seq
+    : (typeof seq === 'string' && /^\d+$/.test(seq.trim()) ? Number(seq.trim()) : NaN);
+  if (Number.isSafeInteger(n) && n > 0) return `#${String(n).padStart(4, '0')}`;
+  if (receipt && typeof receipt === 'object') {
+    const stored = typeof receipt.receiptNumber === 'string' && receipt.receiptNumber
+      ? receipt.receiptNumber
+      : (typeof receipt.permanentReceiptNumber === 'string' ? receipt.permanentReceiptNumber : '');
+    if (stored) return stored;
+  }
+  return '';
+}
+
 // The stored NEXT number, or null when the key is absent / corrupt.
 // Never throws — a missing key just means "not seeded yet".
 export function readReceiptSequenceCounter(storage) {

@@ -30,6 +30,7 @@
 //     the plan121 purity fence asserts exactly this one import.
 
 import { formatReceiptMoney } from './receipt-money.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -224,8 +225,12 @@ export function receiptReprintSummaryText(list) {
 export function receiptReprintHtml(reprint) {
   const clean = normalizeReceiptReprint(reprint);
   if (!clean) return '';
+  // Display only: a reprint item carries no sequence today (keyed by
+  // its stored string), so the formatter returns the stored number —
+  // a no-op now, future-proof if a sequence ever rides the item. The
+  // register key and the CSV stay on the stored string.
   return `<div class="receipt-reprint-row"><strong>REPRINT</strong> — receipt ` +
-    `${escapeHtml(clean.receiptNumber)} — ${formatReceiptMoney(clean.amountCents / 100)} — ` +
+    `${escapeHtml(formatReceiptDisplayNumber(clean) || clean.receiptNumber)} — ${formatReceiptMoney(clean.amountCents / 100)} — ` +
     `reprinted ${escapeHtml(clean.reprintDate)}` +
     `${clean.operator ? ` by ${escapeHtml(clean.operator)}` : ''}` +
     `${clean.note ? ` — ${escapeHtml(clean.note)}` : ''}</div>`;
@@ -234,8 +239,11 @@ export function receiptReprintHtml(reprint) {
 export function originalReceiptHtml(view) {
   if (!view) return '';
   const rows = view.reprints.map((item) => receiptReprintHtml(item)).join('');
+  // Display only, same as receiptReprintHtml above: the formatter is
+  // a no-op for a view without a sequence (stored string), and the
+  // register key stays on the stored string.
   return `<div class="receipt-original-row">Original receipt ` +
-    `${escapeHtml(view.receiptNumber)} — ${formatReceiptMoney(view.amountCents / 100)} — ` +
+    `${escapeHtml(formatReceiptDisplayNumber(view) || view.receiptNumber)} — ${formatReceiptMoney(view.amountCents / 100)} — ` +
     `${view.reprintCount} reprint(s)` +
     `${view.lastReprintDate ? `, last reprinted ${escapeHtml(view.lastReprintDate)}` : ', never reprinted'}</div>${rows}`;
 }

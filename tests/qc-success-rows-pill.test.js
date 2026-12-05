@@ -201,7 +201,7 @@ test('S1: the hero replaces the Receipt No. + Amount Collected pill rows', () =>
   assert.ok(!html.includes('Amount Collected'), 'Amount Collected pill row must be gone (replaced by the hero amount)');
   assert.ok(html.includes('qc-hero'), 'card must carry the hero');
   assert.ok(html.includes('qc-receipt-badge'), 'hero must carry the receipt badge');
-  assert.ok(html.includes('Receipt #246'), 'badge must show the global sequence');
+  assert.ok(html.includes('Receipt #0246'), 'badge must show the global sequence');
   assert.ok(html.includes('PKR 1,000'), 'hero must show the amount');
 });
 

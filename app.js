@@ -266,7 +266,7 @@ import { isButtonSoundEnabled, setButtonSoundEnabled, setupButtonPressFeedback }
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
 import { TICKETS_KEY, applyTicketStockBridge, billedTicketChargesPending, buildTicketSummary, buildVisitPrefillFromTicket, computeTicketSeed, hasRecurringFaultWarning, loadTickets, readTicketCounter, saveTickets, seedTicketCounter, setupFieldTicketsModal, ticketFaultLabel, ticketsForCustomer, unsettleTicketChargesForPayment, writeTicketCounter } from './complaint-tickets.js';
-import { computeReceiptSequenceSeed, ensureReceiptSequences, readReceiptSequenceCounter, writeReceiptSequenceCounter } from './receipt-sequence.js';
+import { computeReceiptSequenceSeed, ensureReceiptSequences, formatReceiptDisplayNumber, readReceiptSequenceCounter, writeReceiptSequenceCounter } from './receipt-sequence.js';
 import { assignTicketForComplaint, bulkAssignTicketsForComplaints, collectTechnicianNames, linkedTicketSummary, openUnlinkedComplaints, syncComplaintTicketLinks } from './complaint-ticket-sync.js?v=1.11.0';
 import { buildCustomerDowntimeSummary, buildMonthlyDowntimeAnalytics, setupDowntimeAnalyticsModal } from './downtime-analytics.js';
 import { buildConcessionSuggestion, concessionBadgeText, netDueAfterConcession, roundedConcessionSuggestion } from './concession-helper.js?v=1.11.0';
@@ -5709,7 +5709,7 @@ function receiptSmsSlipMarkup(customer, receipt) {
     customerName: customer.name || '',
     amount: receipt.amount,
     balanceDue: receipt.balanceDueCents === null || receipt.balanceDueCents === undefined ? null : receipt.balanceDueCents / 100,
-    receiptNumber: receipt.receiptNumber || ''
+    receiptNumber: formatReceiptDisplayNumber(receipt) || ''
   });
   if (!sms.valid) return '';
   return `<a class="receipt-whatsapp-action receipt-sms-action" href="${escapeHtml(sms.url)}" aria-label="${escapeHtml(t('sms_slip_aria', null, { number: customer.customerNumber, name: customer.name }))}">${escapeHtml(t('sms_slip_btn'))}</a>`;
@@ -5825,6 +5825,11 @@ function renderProfileShareDraft() {
   if (action.type !== 'draft') { clear(); return; }
   const draft = receiptShareDraftFor({
     receiptNumber: receiptData.receiptNumber,
+    // QC receipt numbering: the built receipt carries the sequence —
+    // thread it through so the draft shows #NNNN, not the stored
+    // string (the profile draft passes a hand-built object, not the
+    // receipt itself).
+    receiptSequence: receiptData.receiptSequence,
     amount: payment.amount,
     method: payment.method,
     date: payment.date,
@@ -8236,8 +8241,10 @@ function receiptFinderRowHtml(transaction, customerIndex, imageMetaById) {
   // The receipt ID is wrapped at the finder call site only — the shared
   // receiptNumberSearchRowMarkup stays plain text (the Transactions
   // "Find by receipt number" flow pins it), and the ID is displayed
-  // as-is: stored numbers win over derived ones, nothing is renumbered.
-  const receiptRef = receiptNumberOfRow(transaction, generateReceiptNumber);
+  // as the formatted sequence (#0276) when the transaction carries
+  // one, else as-is: stored numbers win over derived ones for the
+  // identity underneath, nothing is renumbered.
+  const receiptRef = formatReceiptDisplayNumber(transaction) || receiptNumberOfRow(transaction, generateReceiptNumber);
   const receiptBadge = receiptRef ? ` · <span class="receipt-finder-receipt-id">Receipt ${escapeHtml(receiptRef)}</span>` : '';
   // Receipt screenshot history: a row whose payment has a saved image
   // carries a badge (tap opens the image) plus a VOID mark when the
@@ -14712,9 +14719,12 @@ function openVoidPaymentDialogUnlocked(customerId, month, paymentId) {
   const bill = customer.bills.find(item => item.month === month);
   // Sharafat 63: name the receipt + TID in the summary, so two
   // same-amount same-day rows are distinguishable before Confirm.
-  // Stored RCPT- number first, derived REC- fallback second — the
-  // same order as receiptNumberOfRow; TID only when one was recorded.
-  const receiptNo = receiptNumberOfRow({ ...payment, customerNumber: customer.customerNumber, paymentId: payment.id, month }, generateReceiptNumber);
+  // The formatted sequence (#0276) first when the payment carries
+  // one, else the stored RCPT- number, derived REC- fallback second
+  // — the same order as receiptNumberOfRow; TID only when one was
+  // recorded.
+  const receiptRow = { ...payment, customerNumber: customer.customerNumber, paymentId: payment.id, month };
+  const receiptNo = formatReceiptDisplayNumber(receiptRow) || receiptNumberOfRow(receiptRow, generateReceiptNumber);
   const tid = typeof payment.transactionId === 'string' && payment.transactionId
     ? payment.transactionId
     : (typeof payment.reference === 'string' && payment.reference ? payment.reference : '');
@@ -15087,7 +15097,7 @@ async function openReceiptImageDialog(paymentId) {
   const img = document.getElementById('receiptImageImage');
   if (img) img.src = receiptImageDialogObjectUrl;
   const metaEl = document.getElementById('receiptImageMeta');
-  if (metaEl) metaEl.textContent = `#${meta.customerNumber} ${meta.customerName} · ${humanDate(meta.date)} · ${formatAmount(meta.amount)} · ${meta.method} · Receipt ${meta.receiptNumber ?? meta.receiptSequence}${meta.note ? ` · ${meta.note}` : ''}`;
+  if (metaEl) metaEl.textContent = `#${meta.customerNumber} ${meta.customerName} · ${humanDate(meta.date)} · ${formatAmount(meta.amount)} · ${meta.method} · Receipt ${formatReceiptDisplayNumber(meta)}${meta.note ? ` · ${meta.note}` : ''}`;
   const noteInput = document.getElementById('receiptImageNote');
   if (noteInput) noteInput.value = meta.note || '';
   if (dialog.showModal) dialog.showModal();
@@ -18541,7 +18551,7 @@ window.fieldModeController = setupFieldMode({
     customerName: receipt.customerName || '',
     amount: receipt.amount,
     balanceDue: receipt.newTotalDues ?? receipt.payableRemaining ?? null,
-    receiptNumber: receipt.receiptNumber || ''
+    receiptNumber: formatReceiptDisplayNumber(receipt) || ''
   }).url
 });
 // Setup Mobile Customer Quick Profile Sheet & WhatsApp Delivery (agent2 - shahdara-mobile-nav)
@@ -49655,7 +49665,8 @@ if (typeof document !== 'undefined') {
           customerName: customer?.name ?? result.entry.claimedCustomerName,
           customerNumber: customer?.customerNumber ?? '',
           month,
-          receiptNumber: result.paymentReceipt?.receiptNumber ?? ''
+          receiptNumber: result.paymentReceipt?.receiptNumber ?? '',
+          receiptSequence: result.paymentReceipt?.receiptSequence ?? null
         })
       };
     }

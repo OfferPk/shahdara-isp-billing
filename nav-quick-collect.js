@@ -175,7 +175,7 @@ import { receiptTermsNoteHtml, receiptTermsNoteText, receiptSupportNumberSpaced 
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
-import { nextReceiptSequence } from './receipt-sequence.js';
+import { formatReceiptDisplayNumber, nextReceiptSequence } from './receipt-sequence.js';
 import { normalizeCollectionPlace } from './collection-place-note.js';
 import { normalizeSaveConfirmationSummary, saveConfirmationSummaryHtml, saveConfirmationSummaryKey } from './save-confirmation-summary.js';
 import { receiptPreviewFor, receiptPreviewHtml } from './receipt-preview.js';
@@ -1709,7 +1709,7 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     `━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*${L.title}*`,
     ``,
-    `🧾 *${L.receiptNo}:* ${receipt.receiptSequence ?? receipt.receiptNumber}`,
+    `🧾 *${L.receiptNo}:* ${formatReceiptDisplayNumber(receipt)}`,
     `📅 *${L.date}:* ${formatQcReceiptDate(receipt.date)}`,
     `👤 *${L.customer}:* ${receipt.customerName} (#${receipt.customerNumber})`,
     receipt.phone ? `📱 *${L.phone}:* ${receipt.phone}` : null,
@@ -1887,10 +1887,11 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.font = '14px system-ui, -apple-system, sans-serif';
   ctx.fillText('OFFICIAL PAYMENT RECEIPT / ادائیگی کی رسید', 30, 72);
 
-  // Receipt Number & Date
+  // Receipt Number & Date — the number is the global sequence as
+  // #NNNN (bold monospace, the user spec), else the stored number.
   ctx.fillStyle = '#64748b';
-  ctx.font = '13px monospace';
-  ctx.fillText(`Receipt: ${receipt.receiptNumber || 'RCPT'}`, 30, 129);
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText(`Receipt: ${formatReceiptDisplayNumber(receipt) || 'RCPT'}`, 30, 129);
   const dateText = `Date: ${formatQcReceiptDate(receipt.date)}`;
   ctx.fillText(dateText, 470 - measureCanvasText(ctx, dateText), 129);
 
@@ -2882,7 +2883,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
            are gone, their values live here. -->
       <div class="qc-hero">
         <strong class="qc-hero-amount">PKR ${formatReceiptMoneyFigure(receipt.amount)}</strong>
-        <span class="qc-receipt-badge">Receipt #${escapeHtml(String(receipt.receiptSequence ?? receipt.receiptNumber))} <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(String(receipt.receiptSequence ?? receipt.receiptNumber))}" aria-label="Copy receipt number">⧉</button></span>
+        <span class="qc-receipt-badge">Receipt ${escapeHtml(formatReceiptDisplayNumber(receipt))} <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(formatReceiptDisplayNumber(receipt))}" aria-label="Copy receipt number">⧉</button></span>
       </div>
 
       <!-- QC success modal redesign (2026-12-03, item 1): ONE clean card
@@ -3448,7 +3449,7 @@ export function setupQuickCollectModal({
       prefillLine.hidden = true;
       return;
     }
-    const receipt = !splitToggle?.checked ? String(nextReceiptSequence(getState())) : '';
+    const receipt = !splitToggle?.checked ? formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence(getState()) }) : '';
     const billPart = `Bill ${month} (PKR ${dues.toLocaleString('en-PK')})`;
     prefillLine.textContent = receipt ? `${billPart} · Next: ${receipt}` : billPart;
     prefillLine.hidden = false;
@@ -3817,7 +3818,7 @@ export function setupQuickCollectModal({
       amount: amountVal,
       amountWords: amountInWords(amountVal),
       method: methodSelect?.value || 'Cash',
-      receiptNumber: customer && month ? String(nextReceiptSequence(getState())) : '',
+      receiptNumber: customer && month ? formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence(getState()) }) : '',
       date: dateInput?.value || getPakistanLocalDate(),
       billMonth: month,
       remainingBalanceCents,
@@ -9561,7 +9562,7 @@ export function setupQuickCollectModal({
         }));
         const { bytes } = buildEscPosReceipt({
           businessName: 'Shahdara ISP',
-          receiptNumber: activeReceipt.receiptNumber || '',
+          receiptNumber: formatReceiptDisplayNumber(activeReceipt) || '',
           customerName: activeReceipt.customerName || '',
           customerNumber: activeReceipt.customerNumber ? String(activeReceipt.customerNumber) : '',
           monthLabel: activeReceipt.month || '',

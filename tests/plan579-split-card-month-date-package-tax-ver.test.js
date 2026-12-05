@@ -266,11 +266,11 @@ test('plan579 G3: invalid month shows no Month row (monthName returns empty)', (
 test('plan579 G4: leg rows unchanged — receipt numbers, TIDs and methods still present', () => {
   // QC receipt numbering: the taxed legs are built through the real
   // collection path, so each carries a global sequence — the leg row
-  // shows the sequence (1, 2) where it used to show the stored number.
-  // TIDs and methods are unchanged.
+  // shows the sequence as #NNNN (#0001, #0002) where it used to show
+  // the stored number. TIDs and methods are unchanged.
   const html = renderSplitReceiptCardHtml(taxed);
-  assert.ok(html.includes('PKR 1,000 · 1'), 'leg 1 shows its receipt sequence');
-  assert.ok(html.includes('PKR 195 · 2'), 'leg 2 shows its receipt sequence');
+  assert.ok(html.includes('PKR 1,000 · #0001'), 'leg 1 shows its receipt sequence');
+  assert.ok(html.includes('PKR 195 · #0002'), 'leg 2 shows its receipt sequence');
   assert.ok(html.includes('TID EP99887766'), 'leg TID still shows');
   assert.ok(html.includes('Cash'), 'leg 1 method still shows');
   assert.ok(html.includes('Easypaisa'), 'leg 2 method still shows');

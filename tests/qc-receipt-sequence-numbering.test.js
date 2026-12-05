@@ -17,6 +17,7 @@ import {
   backfillReceiptSequences,
   computeReceiptSequenceSeed,
   ensureReceiptSequences,
+  formatReceiptDisplayNumber,
   maxReceiptSequence,
   nextReceiptSequence,
   readReceiptSequenceCounter,
@@ -48,6 +49,23 @@ test('counter: empty state issues 1, highest assigned + 1 otherwise', () => {
   assert.equal(nextReceiptSequence({ customers: [] }), 1);
   assert.equal(nextReceiptSequence(stateWithSeqs([1, 2, 5])), 6);
   assert.equal(nextReceiptSequence({ receiptSequenceNext: 4, customers: [] }), 4);
+});
+
+test('display: the sequence formats as a zero-padded 4-digit #NNNN', () => {
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: 1 }), '#0001');
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: 276 }), '#0276');
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: 10000 }), '#10000');
+  assert.equal(formatReceiptDisplayNumber(276), '#0276');
+  // Legacy fallback: no sequence → the stored number, never mutated.
+  assert.equal(formatReceiptDisplayNumber({ receiptNumber: 'RCPT-41-202611-01' }), 'RCPT-41-202611-01');
+  assert.equal(formatReceiptDisplayNumber({ permanentReceiptNumber: 'REC-2611-0041-ABCD' }), 'REC-2611-0041-ABCD');
+  // A sequence wins over a stored string — one number everywhere.
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: 276, receiptNumber: 'RCPT-41-202611-01' }), '#0276');
+  // Neither → '' — never an invented number.
+  assert.equal(formatReceiptDisplayNumber({}), '');
+  assert.equal(formatReceiptDisplayNumber(null), '');
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: 0 }), '');
+  assert.equal(formatReceiptDisplayNumber({ receiptSequence: -5 }), '');
 });
 
 test('counter: the stored key holds the NEXT number to issue (ticket pattern)', () => {
@@ -149,8 +167,8 @@ test('WhatsApp draft carries the sequence when present, stored number otherwise'
   };
   const shareText = 'PAYMENT RECEIPT\nReceipt No: RCPT-41-202611-01';
   const withSeq = receiptShareDraftFor({ ...base, receiptSequence: 1 }, shareText);
-  assert.equal(withSeq.receiptNumber, '1');
-  assert.ok(receiptShareDraftLineText(withSeq).includes('Receipt 1'));
+  assert.equal(withSeq.receiptNumber, '#0001');
+  assert.ok(receiptShareDraftLineText(withSeq).includes('Receipt #0001'));
   const withoutSeq = receiptShareDraftFor(base, shareText);
   assert.equal(withoutSeq.receiptNumber, 'RCPT-41-202611-01');
   const split = receiptShareDraftFor({
@@ -166,7 +184,7 @@ test('WhatsApp draft carries the sequence when present, stored number otherwise'
       month: '2026-11',
     },
   }, shareText);
-  assert.deepEqual(split.receiptNumbers, ['2', '3']);
+  assert.deepEqual(split.receiptNumbers, ['#0002', '#0003']);
 });
 
 test('finder matches a typed sequence, and the sequence wins over a stored book integer', () => {
@@ -185,12 +203,13 @@ test('card shows the sequence as the hero receipt badge; the header ref chip is 
   const qcSrc = readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8');
   // QC success modal redesign (2026-12-03, D-hero (b)): the receipt
   // badge REPLACES the Receipt No. pill row — the sequence lives in the
-  // hero as "Receipt #<sequence>" with a copy button. The pill-row
-  // classes (qc-receipt-amount-row / qc-amount-pill /
+  // hero as "Receipt #NNNN" (the shared formatter) with a copy button.
+  // The pill-row classes (qc-receipt-amount-row / qc-amount-pill /
   // qc-receipt-number-row) are gone; the "Receipt No." label is gone
-  // from the card (the badge says "Receipt #").
+  // from the card (the badge shows the formatted number).
   assert.ok(qcSrc.includes('qc-receipt-badge'), 'hero badge carries the sequence');
-  assert.ok(qcSrc.includes('Receipt #'), 'badge labels the number');
+  assert.ok(qcSrc.includes('formatReceiptDisplayNumber(receipt)'), 'badge shows the formatted display number');
+  assert.ok(qcSrc.includes('data-qc-copy'), 'badge copy button carries the number');
   assert.ok(!qcSrc.includes('qc-receipt-number-row'), 'pill row must be gone');
   assert.ok(!qcSrc.includes('qc-receipt-amount-row qc-amount-pill qc-receipt-number-row'), 'pill row must not reuse the Amount Collected classes');
   assert.ok(!qcSrc.includes('<span class="qc-receipt-label">Receipt No.</span>'), 'pill-row label must be gone');

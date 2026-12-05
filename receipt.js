@@ -17,6 +17,7 @@ import { remainderWaadaOf } from './waada-queue.js';
 import { evaluateStarTimelyPayer, starReceiptThankYouNote } from './star-subscribers.js';
 import { brandHeaderContentHtml, brandHeaderHtml, documentFooterHtml } from './document-branding.js';
 import { receiptCodeForReceipt, receiptVerificationCode, verificationStampText } from './receipt-verifier.js';
+import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 import { applyReceiptScript } from './receipt-script.js';
 import { transactionPayerNameOf, transactionPayerReceiptField, transactionPayerReceiptFieldHtml } from './transaction-payer-name.js';
 import { renderCustomWaTemplate } from './whatsapp-templates.js';
@@ -112,10 +113,11 @@ export function receiptHistoryHeading() {
  *    kist-carrying) — they are all payments in the ledger. The amount
  *    shown is the payment's own recorded `amount` (for a SISP-61 prepay
  *    that is the net cash, exactly what the profile history shows).
- *  - receiptRef is the reference the record itself carries — stored
- *    receiptNumber, else permanentReceiptNumber, else ''. receiptLabel
- *    is the same reference, or '' when the record stored none — never
- *    a date, never a generated number.
+ *  - receiptRef is the display number — the global sequence as
+ *    #NNNN when the record carries one, else the stored
+ *    receiptNumber, else permanentReceiptNumber, else ''.
+ *    receiptLabel is the same reference, or '' when the record
+ *    stored none — never a date, never a generated number.
  *
  * @returns {Array<{date, amount, method, receiptRef, receiptLabel}>}
  *   newest first, at most 3 rows.
@@ -155,7 +157,7 @@ export function buildReceiptPaymentHistory(customer, currentPayment = null, curr
       if (!before) continue;
     }
     const amount = Number(entry.payment.amount);
-    const receiptRef = text(entry.payment.receiptNumber) || text(entry.payment.permanentReceiptNumber);
+    const receiptRef = formatReceiptDisplayNumber(entry.payment);
     rows.push({
       date,
       amount: Number.isFinite(amount) ? amount : 0,
@@ -708,7 +710,7 @@ export function generatePaymentReceiptHtml(receipt, {
   // below is passed to every header/footer builder in this function.
   const brand = { businessName, businessPhone, areaName };
   const headerFor = (documentNumberLabel, variant, extra = {}) => brandHeaderContentHtml(brand, {
-    document: 'payment-receipt', documentNumber: receipt.receiptNumber,
+    document: 'payment-receipt', documentNumber: formatReceiptDisplayNumber(receipt) || receipt.receiptNumber,
     documentNumberLabel, variant, ...extra
   });
   const footerFor = (thankYou) => documentFooterHtml(receiptFooter, { thankYou });
@@ -744,7 +746,7 @@ export function generatePaymentReceiptHtml(receipt, {
   // the original sheet, so the stamp is '' there and non-reprint
   // layouts stay byte-identical. It carries the original receipt
   // number and the count (REPRINT ×1 on the second sheet, D3(a)).
-  const reprintStampHtml = reprintCount > 0 ? `<div class="receipt-reprint-stamp">REPRINT ×${reprintCount} — Receipt #: ${escapeHtml(receipt.receiptNumber)}</div>` : '';
+  const reprintStampHtml = reprintCount > 0 ? `<div class="receipt-reprint-stamp">REPRINT ×${reprintCount} — Receipt #: ${escapeHtml(formatReceiptDisplayNumber(receipt) || receipt.receiptNumber)}</div>` : '';
   // Plan 555: an unknown balance is a dash, never an invented PKR 0.
   const balanceStr = receipt.balanceDueCents === null ? '—' : formatAmount(receipt.balanceDueCents / 100);
   const balanceLabel = receipt.balanceDueCents === 0 ? 'PKR 0 (مکمل ادا شدہ / Paid)' : `${balanceStr} (بقایا جات / Due)`;
@@ -917,7 +919,7 @@ export function generatePaymentReceiptHtml(receipt, {
   // kist row below explaining the split.
   const arrearsPrintsPackagePriceAlone = receipt.arrearsBreakdown && !(receipt.arrearsBreakdown.kistAmount > 0);
   const fields = [
-    ['Receipt Number / رسید نمبر', receipt.receiptNumber],
+    ['Receipt Number / رسید نمبر', formatReceiptDisplayNumber(receipt) || receipt.receiptNumber],
     ['Customer Name / صارف کا نام', displayName],
     // User ask 2026-12-02: the customer number prints only when the
     // customer has one — the Plan 554 hasA4FieldValue filter below hides

@@ -102,7 +102,7 @@ import { indexCustomers, resolveTransactionCustomer } from './list-rendering.js'
 import { buildCustomerHealthScore, buildCustomerPaymentBehavior, buildCustomerLifetimeValue, buildMohallaAnalytics, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './owner-insights.js?v=1.11.0';
 import { setupOpsAccordions } from './ops-accordions.js?v=1.11.0';
 import { customerNameOptions, collectorNameOptions, recordIdOptions, paymentIdOptions, billIdOptions, allPaymentsWithCustomer, fillSelectOptions } from './ops-id-selects.js?v=1.11.0';
-import { setupOwnerCenter, syncAreaNetworkTabs } from './owner-ui.js?v=1.11.0';
+import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';
 import {
   createLocalBackupStore, isAutomaticBackupDue, DEFAULT_BACKUP_FREQUENCY,
   checkStoragePersistence, requestStoragePersistence,
@@ -4966,39 +4966,55 @@ function renderNewCustomersPanel() {
   const rows = shown.flatMap(entry => entry.customers.map(customer => {
     const onboarding = [];
     const panelIsUr = currentAppLanguage() === 'ur';
-    if (customer.connectionFee !== null && customer.connectionFee !== undefined && Number(customer.connectionFee) > 0) onboarding.push(t('cust_newcust_fee', null, { amount: formatAmount(customer.connectionFee) }));
-    if (String(customer.routerModel ?? '').trim()) onboarding.push(t('cust_newcust_router', null, { model: escapeHtml(customer.routerModel) }) + (customer.routerPrice !== null && customer.routerPrice !== undefined && Number(customer.routerPrice) > 0 ? ` (${formatAmount(customer.routerPrice)})` : ''));
-    if (customer.fiberMeters !== null && customer.fiberMeters !== undefined && Number(customer.fiberMeters) > 0) onboarding.push(t('cust_newcust_fiber_m', null, { meters: customer.fiberMeters }));
+    if (customer.connectionFee !== null && customer.connectionFee !== undefined && Number(customer.connectionFee) > 0) onboarding.push({ text: t('cust_newcust_fee', null, { amount: formatAmount(customer.connectionFee) }), tone: 'emerald' });
+    if (String(customer.routerModel ?? '').trim()) onboarding.push({ text: t('cust_newcust_router', null, { model: escapeHtml(customer.routerModel) }) + (customer.routerPrice !== null && customer.routerPrice !== undefined && Number(customer.routerPrice) > 0 ? ` (${formatAmount(customer.routerPrice)})` : ''), tone: 'emerald' });
+    if (customer.fiberMeters !== null && customer.fiberMeters !== undefined && Number(customer.fiberMeters) > 0) onboarding.push({ text: t('cust_newcust_fiber_m', null, { meters: customer.fiberMeters }), tone: 'emerald' });
     // SISP-23: per-installation subsidy/surplus badge on the ledger row.
     const installCost = calculateInstallationCost(customer);
-    if (installCost.status === 'surplus') onboarding.push(t('cust_newcust_install_surplus', null, { amount: formatAmount(installCost.net) }));
-    else if (installCost.status === 'subsidy') onboarding.push(t('cust_newcust_install_subsidy', null, { amount: formatAmount(installCost.subsidy) }) + (installCost.breakEvenMonths !== null ? (panelIsUr ? t('cust_newcust_install_breakeven_suffix', null, { months: installCost.breakEvenMonths }) : ` · break-even ${installCost.breakEvenMonths} bill${installCost.breakEvenMonths === 1 ? '' : 's'}`) : ''));
-    else if (installCost.status === 'break-even') onboarding.push(t('cust_newcust_install_breakeven'));
-    else if (installCost.status === 'unknown') onboarding.push(t('cust_newcust_install_unknown', null, { cost: formatAmount(installCost.totalCost) }));
-    return `<li><button class="new-customer-row" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-name">#${escapeHtml(customer.customerNumber)} ${escapeHtml(customer.name)}</span><span class="new-customer-meta">${escapeHtml(customer.mohalla || t('cust_newcust_area_not_set'))} · ${t('cust_newcust_joined', null, { month: entry.month })}</span><span class="new-customer-onb">${onboarding.length ? onboarding.join(' · ') : t('cust_newcust_onboarding_none')}</span></button></li>`;
+    if (installCost.status === 'surplus') onboarding.push({ text: t('cust_newcust_install_surplus', null, { amount: formatAmount(installCost.net) }), tone: 'emerald' });
+    else if (installCost.status === 'subsidy') onboarding.push({ text: t('cust_newcust_install_subsidy', null, { amount: formatAmount(installCost.subsidy) }) + (installCost.breakEvenMonths !== null ? (panelIsUr ? t('cust_newcust_install_breakeven_suffix', null, { months: installCost.breakEvenMonths }) : ` · break-even ${installCost.breakEvenMonths} bill${installCost.breakEvenMonths === 1 ? '' : 's'}`) : ''), tone: 'amber' });
+    else if (installCost.status === 'break-even') onboarding.push({ text: t('cust_newcust_install_breakeven'), tone: 'amber' });
+    else if (installCost.status === 'unknown') onboarding.push({ text: t('cust_newcust_install_unknown', null, { cost: formatAmount(installCost.totalCost) }), tone: 'amber' });
+    // New customers by month polish (2026-12-04): recorded cards carry the
+    // emerald strip (modifier class) + one tinted chip per onboarding item;
+    // unrecorded cards carry the muted badge. "Recorded" is exactly
+    // onboarding.length > 0 — the 'unknown' install status (cost known, fee
+    // missing) counts as recorded. The join date is the short human form
+    // ("Dec 2026", EN) / full month name (UR); the area is its own tag row.
+    const joinLabel = panelIsUr ? displayMonthName(entry.month) : shortMonthLabel(entry.month);
+    const chips = onboarding.map(item => `<span class="new-customer-chip new-customer-chip--${item.tone}">${item.text}</span>`).join('');
+    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name">${escapeHtml(customer.name)}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area">${escapeHtml(customer.mohalla || t('cust_newcust_area_not_set'))}</span>${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
   })).join('');
-  const monthOptions = report.months.map(entry => `<option value="${escapeHtml(entry.month)}"${entry.month === newCustomersMonth ? ' selected' : ''}>${escapeHtml(displayMonthName(entry.month))} (${entry.totals.count})</option>`).join('');
   const panelIsUr = currentAppLanguage() === 'ur';
   mount.innerHTML = `<div class="new-customers-head"><div><p class="eyebrow">${t('cust_new_customers_eyebrow')}</p><h3>${t('cust_new_customers_by_month')}</h3></div><p class="new-customers-heading">${escapeHtml(heading)}</p></div>`
     + `<div class="new-customers-controls ds-segmented" role="group" aria-label="${t('cust_newcust_quick_views_aria')}">`
     + Object.entries(ranges).map(([key, range]) => `<button class="customer-filter-button ds-segmented__button" type="button" data-newcust-view="${key}" aria-pressed="${newCustomersView === key ? 'true' : 'false'}" aria-selected="${newCustomersView === key ? 'true' : 'false'}">${t(NEWCUST_RANGE_SHORT_KEYS[key])}</button>`).join('')
     + `</div>`
-    + `<label class="new-customers-month" for="newCustomersMonthSelect">${t('cust_newcust_month_label')} <select id="newCustomersMonthSelect"><option value="">${t('cust_newcust_choose_month')}</option>${monthOptions}</select></label>`
-    + `<div class="new-customers-totals" role="status"><div class="ds-stat-box"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_count', null, { count: '' }).trim())}</span><span class="ds-stat-box__value">${totals.count}</span></div><div class="ds-stat-box"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_connection_fees'))}</span><span class="ds-stat-box__value">${formatAmount(totals.connectionFees)}</span></div><div class="ds-stat-box"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_routers'))} · ${escapeHtml(t('cust_newcust_fiber'))}</span><span class="ds-stat-box__value">${totals.routersIssued} ${escapeHtml(t('cust_newcust_routers'))} · ${formatAmount(totals.routerTotal)}</span><span class="new-customers-stat-sub">${escapeHtml(t('cust_newcust_fiber'))} ${t('cust_newcust_fiber_meters', null, { meters: totals.fiberMeters })}</span></div></div>`
+    + `<label class="new-customers-month">${t('cust_newcust_month_label')} <button type="button" class="new-customers-month-trigger" id="newCustomersMonthTrigger" aria-haspopup="dialog" aria-controls="newCustomersMonthSheet">${newCustomersMonth ? escapeHtml(displayMonthName(newCustomersMonth)) : t('cust_newcust_choose_month')}<svg class="new-customers-month-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label>`
+    + `<div class="new-customers-totals" role="status"><div class="ds-stat-box new-customers-stat--customers"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_count', null, { count: '' }).trim())}</span><span class="ds-stat-box__value">${totals.count}</span></div><div class="ds-stat-box new-customers-stat--fees"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_connection_fees'))}</span><span class="ds-stat-box__value">${formatAmount(totals.connectionFees)}</span></div><div class="ds-stat-box new-customers-stat--routers"><span class="ds-stat-box__label">${escapeHtml(t('cust_newcust_routers'))} · ${escapeHtml(t('cust_newcust_fiber'))}</span><span class="ds-stat-box__value">${totals.routersIssued} ${escapeHtml(totals.routersIssued === 1 ? t('cust_newcust_router_one') : t('cust_newcust_routers'))} · ${formatAmount(totals.routerTotal)}</span><span class="new-customers-stat-sub">${escapeHtml(t('cust_newcust_fiber'))} ${t('cust_newcust_fiber_meters', null, { meters: totals.fiberMeters })}</span></div></div>`
     + (rows ? `<ul class="new-customers-list">${rows}</ul>` : `<p class="new-customers-empty">${t('cust_newcust_empty')}</p>`)
-    + `<p class="new-customers-note">${t('cust_newcust_note')}${report.undatedCount ? ` ${t(report.undatedCount === 1 ? 'cust_newcust_undated_one' : 'cust_newcust_undated', null, { count: report.undatedCount })}` : ''}</p>`;
+    + `<div class="new-customers-note-box"><svg class="new-customers-note-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><p class="new-customers-note">${t('cust_newcust_note')}${report.undatedCount ? ` ${t(report.undatedCount === 1 ? 'cust_newcust_undated_one' : 'cust_newcust_undated', null, { count: report.undatedCount })}` : ''}</p></div>`;
   mount.querySelectorAll('[data-newcust-view]').forEach(button => button.addEventListener('click', () => {
     newCustomersView = button.dataset.newcustView;
     newCustomersMonth = '';
     renderNewCustomersPanel();
   }));
-  const monthSelect = $('#newCustomersMonthSelect');
-  if (monthSelect) monthSelect.addEventListener('change', () => {
-    if (!monthSelect.value) return;
-    newCustomersView = 'month';
-    newCustomersMonth = monthSelect.value;
-    renderNewCustomersPanel();
-  });
+  // Month picker bottom sheet (2026-12-04): the trigger opens the sheet;
+  // the sheet's rows are rendered from the same report (below) so the
+  // list is never stale. The sheet itself is static in index.html —
+  // never inside this panel's innerHTML, which re-renders on selection.
+  const monthTrigger = $('#newCustomersMonthTrigger');
+  if (monthTrigger) monthTrigger.addEventListener('click', () => openNewCustMonthSheet());
+  const monthSheetList = $('#newCustomersMonthSheetList');
+  if (monthSheetList) {
+    monthSheetList.innerHTML = report.months.map(entry => `<li><button type="button" class="newcust-month-row${entry.month === newCustomersMonth ? ' newcust-month-row--active' : ''}" data-newcust-month="${escapeHtml(entry.month)}"${entry.month === newCustomersMonth ? ' aria-current="true"' : ''}><span class="newcust-month-row-name">${escapeHtml(displayMonthName(entry.month))}</span><span class="newcust-month-row-count">${entry.totals.count}</span><span class="newcust-month-row-check" aria-hidden="true">✓</span></button></li>`).join('');
+    monthSheetList.querySelectorAll('[data-newcust-month]').forEach(button => button.addEventListener('click', () => {
+      newCustomersView = 'month';
+      newCustomersMonth = button.dataset.newcustMonth;
+      closeNewCustMonthSheet();
+      renderNewCustomersPanel();
+    }));
+  }
   mount.querySelectorAll('[data-customer-id]').forEach(button => button.addEventListener('click', () => selectCustomer(button.dataset.customerId)));
 }
 // SISP-136: the roster pill bar is re-rendered from the fresh pill
@@ -17281,6 +17297,59 @@ function closeProfileSectionSheet() {
   // path removes the centred modifier, so it can never leak into a later
   // section-sheet open.
   sheet.classList.remove('profile-delete-centered');
+  backdrop.classList.remove('is-open');
+  sheet.hidden = true;
+  backdrop.hidden = true;
+  sheet.setAttribute('aria-hidden', 'true');
+  backdrop.setAttribute('aria-hidden', 'true');
+}
+// New customers by month: bottom-sheet month picker (user decision
+// 2026-12-04) — the native <select> opened Android's dark OS radio
+// popup. Mirrors wireProfileSectionSheetOnce: hidden toggling + rAF
+// .is-open, backdrop click, Escape, swipe-down (> 75px) dismiss, focus
+// first focusable. The sheet + backdrop are static in index.html, so
+// the wiring runs once, lazily, on first open.
+let newCustMonthSheetWired = false;
+let newCustMonthSheetSwipeStartY = null;
+function wireNewCustMonthSheetOnce() {
+  if (newCustMonthSheetWired) return;
+  const sheet = document.getElementById('newCustomersMonthSheet');
+  const backdrop = document.getElementById('newCustomersMonthSheetBackdrop');
+  if (!sheet || !backdrop) return;
+  newCustMonthSheetWired = true;
+  backdrop.addEventListener('click', () => closeNewCustMonthSheet());
+  const closeBtn = document.getElementById('newCustomersMonthSheetClose');
+  if (closeBtn) closeBtn.addEventListener('click', () => closeNewCustMonthSheet());
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !sheet.hidden) closeNewCustMonthSheet();
+  });
+  sheet.addEventListener('touchstart', (event) => { newCustMonthSheetSwipeStartY = event.changedTouches?.[0]?.clientY ?? null; }, { passive: true });
+  sheet.addEventListener('touchmove', (event) => {
+    if (newCustMonthSheetSwipeStartY === null) return;
+    const y = event.changedTouches?.[0]?.clientY;
+    if (typeof y === 'number' && y - newCustMonthSheetSwipeStartY > 75) { newCustMonthSheetSwipeStartY = null; closeNewCustMonthSheet(); }
+  }, { passive: true });
+}
+function openNewCustMonthSheet() {
+  const sheet = document.getElementById('newCustomersMonthSheet');
+  const backdrop = document.getElementById('newCustomersMonthSheetBackdrop');
+  if (!sheet || !backdrop) return;
+  const heading = document.getElementById('newCustomersMonthSheetHeading');
+  if (heading) heading.textContent = t('cust_newcust_select_month');
+  wireNewCustMonthSheetOnce();
+  sheet.hidden = false;
+  backdrop.hidden = false;
+  sheet.setAttribute('aria-hidden', 'false');
+  backdrop.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => { sheet.classList.add('is-open'); backdrop.classList.add('is-open'); });
+  const focusable = sheet.querySelector('button:not([hidden]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (focusable) focusable.focus();
+}
+function closeNewCustMonthSheet() {
+  const sheet = document.getElementById('newCustomersMonthSheet');
+  const backdrop = document.getElementById('newCustomersMonthSheetBackdrop');
+  if (!sheet || !backdrop) return;
+  sheet.classList.remove('is-open');
   backdrop.classList.remove('is-open');
   sheet.hidden = true;
   backdrop.hidden = true;

@@ -194,10 +194,15 @@ test('new customers: 1-row segmented bar with short labels', () => {
   assert.ok(fn.includes('class="customer-filter-button ds-segmented__button"'), 'period buttons must be segmented buttons');
   assert.ok(fn.includes('t(NEWCUST_RANGE_SHORT_KEYS[key])'), 'buttons must use the short labels');
   assert.ok(fn.includes('aria-selected="${newCustomersView === key ? \'true\' : \'false\'}"'), 'buttons must sync aria-selected');
-  // The month select is its own row below the bar, not a 5th grid cell.
+  // The month picker is a trigger button (opens the bottom-sheet picker)
+  // on its own row below the bar, not a 5th grid cell — the native
+  // <select> is gone (2026-12-04: it opened Android's dark OS radio popup).
   const controlsAt = fn.indexOf('<div class="new-customers-controls ds-segmented"');
-  const monthAt = fn.indexOf('<label class="new-customers-month"');
-  assert.ok(monthAt > controlsAt && fn.indexOf('</div>', controlsAt) < monthAt, 'month label must follow the closed controls div');
+  const monthAt = fn.indexOf('<button type="button" class="new-customers-month-trigger"');
+  assert.ok(monthAt > controlsAt && fn.indexOf('</div>', controlsAt) < monthAt, 'month trigger must follow the closed controls div');
+  assert.ok(fn.includes('aria-haspopup="dialog"'), 'trigger must open a dialog (the bottom sheet)');
+  assert.ok(fn.includes("t('cust_newcust_choose_month')"), 'trigger must show the Choose-a-month placeholder before any selection');
+  assert.ok(fn.includes('displayMonthName(newCustomersMonth)'), 'trigger must show the selected month name once chosen');
   assert.equal(t('cust_newcust_this_month_short', 'en'), 'This Mo');
   assert.equal(t('cust_newcust_last_month_short', 'en'), 'Last Mo');
   assert.equal(t('cust_newcust_last_3_months_short', 'en'), '3M');
@@ -218,13 +223,23 @@ test('new customers: metrics live in a compact 3-column .ds-stat-box strip', () 
   assert.ok(fn.includes('<div class="new-customers-totals" role="status">'), 'totals strip must exist');
   const totalsAt = fn.indexOf('<div class="new-customers-totals"');
   const totals = fn.slice(totalsAt, fn.indexOf('</div>`', totalsAt));
-  assert.equal((totals.match(/class="ds-stat-box"/g) || []).length, 3, 'strip must have exactly 3 stat boxes');
+  assert.equal((totals.match(/<div class="ds-stat-box/g) || []).length, 3, 'strip must have exactly 3 stat boxes');
   assert.ok(totals.includes('ds-stat-box__label'), 'each box must have a label');
   assert.ok(totals.includes('ds-stat-box__value'), 'each box must have a value');
   assert.ok(totals.includes("t('cust_newcust_count'"), 'box 1 must be the new-customer count');
   assert.ok(totals.includes("t('cust_newcust_connection_fees')"), 'box 2 must be the connection fees');
   assert.ok(totals.includes("t('cust_newcust_routers')"), 'box 3 must cover routers');
   assert.ok(totals.includes("t('cust_newcust_fiber')"), 'box 3 must cover fiber');
+  // Accent bars: one per box (emerald = customers, indigo = fees, amber =
+  // routers/fiber, in spec order) — modifier classes on the same boxes.
+  assert.ok(totals.includes('new-customers-stat--customers'), 'box 1 must carry the customers accent class');
+  assert.ok(totals.includes('new-customers-stat--fees'), 'box 2 must carry the fees accent class');
+  assert.ok(totals.includes('new-customers-stat--routers'), 'box 3 must carry the routers accent class');
+  const bar = ruleBlock(css, '.new-customers-totals .ds-stat-box::before {');
+  assert.ok(bar.includes('height: 3px'), 'accent bar must be 3px tall');
+  for (const [cls, token] of [['.new-customers-stat--customers::before', 'var(--color-emerald)'], ['.new-customers-stat--fees::before', 'var(--qc-indigo-text)'], ['.new-customers-stat--routers::before', 'var(--qc-amber-strong-border)']]) {
+    assert.ok(ruleBlock(css, `${cls} {`).includes(`background: ${token}`), `${cls} must use ${token}`);
+  }
   const strip = ruleBlock(css, '.new-customers-totals {');
   assert.ok(strip.includes('display: grid'), 'strip must be a grid, not the old flex-wrap row');
   assert.ok(strip.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'), 'strip must be 3 columns');
@@ -241,7 +256,16 @@ test('new customers: KPI label sits above its value at 360px (no label/value col
   assert.ok(box.includes('flex-direction: column'), 'strip boxes must stack label over value');
   assert.ok(box.includes('gap: 2px'), 'stack gap must be 2px');
   assert.ok(box.includes('min-height: 0'), 'strip boxes must keep min-height 0');
-  assert.ok(box.includes('padding: 8px 10px'), 'strip boxes must keep the tight padding');
+  assert.ok(box.includes('padding: 12px 10px'), 'strip boxes must keep the mini-card padding');
+  assert.ok(box.includes('border-radius: 12px'), 'strip boxes must be 12px mini-cards');
+  assert.ok(box.includes('box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04)'), 'strip boxes must carry the mini-card shadow');
+  // Labels are 10px uppercase and values are bold 1.25rem tabular-nums
+  // (the 2026-12-04 analytics polish) — the scoped rules, not the base
+  // .ds-stat-box label/value sizes.
+  const label = ruleBlock(css, '.new-customers-totals .ds-stat-box__label {');
+  assert.ok(label.includes('font-size: 10px'), 'strip labels must be 10px');
+  const value = ruleBlock(css, '.new-customers-totals .ds-stat-box__value {');
+  assert.ok(value.includes('font-size: 1.25rem'), 'strip values must be 1.25rem');
   // The base .ds-stat-box (DS-0, shared by dozens of surfaces) stays
   // a plain block — the fix is scoped to this strip only. (The
   // newline-anchored selector skips the #dmsMethodRows scoped rule,
@@ -254,14 +278,14 @@ test('new customers: KPI label sits above its value at 360px (no label/value col
   // 10px each side -> ~77px inner.
   const inner = Math.floor((308 - 2 * 8) / 3) - 2 * 10;
   assert.equal(inner, 77, 'inner track width at 360px must be 77px');
-  // Longest EN label "Connection fees" (15 glyphs) at 12px (--text-xs)
-  // -> ~108px: it wraps to 2 lines inside its track, which is only
+  // Longest EN label "Connection fees" (15 glyphs) at 10px
+  // -> ~90px: it wraps to 2 lines inside its track, which is only
   // safe once stacked — inline it would run into the value.
   const labelLen = t('cust_newcust_connection_fees', 'en').length;
   assert.equal(labelLen, 15, 'longest label must be 15 glyphs');
-  assert.ok(labelLen * 7.2 > inner, 'longest label must wrap, not collide');
-  // Longest value "PKR 19,000" (10 glyphs) at 15px -> ~90px: also wraps.
-  assert.ok(10 * 9 > inner, 'longest value must wrap inside its track');
+  assert.ok(labelLen * 6.0 > inner, 'longest label must wrap, not collide');
+  // Longest value "PKR 19,000" (10 glyphs) at 1.25rem (20px) -> ~120px: also wraps.
+  assert.ok(10 * 12 > inner, 'longest value must wrap inside its track');
 });
 
 test('new customers: "1 customer has no join date" (singular fixed, plural kept)', () => {

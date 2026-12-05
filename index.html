@@ -15587,6 +15587,21 @@
     <div id="profileSectionSheetContent" class="profile-section-sheet-content"></div>
     <button id="profileSectionSheetEdit" class="secondary-button profile-section-sheet-edit" type="button" data-i18n="prof_view_edit">Edit</button>
   </aside>
+  <!-- New customers by month: month-picker bottom sheet (user decision
+    2026-12-04) — the native month <select> opened Android's dark OS radio
+    popup. Static here (never inside #newCustomersPanel's innerHTML, which
+    re-renders on every selection); rows are rendered into the list by
+    renderNewCustomersPanel(); open/close in app.js (openNewCustMonthSheet /
+    closeNewCustMonthSheet), mirroring the profile section sheet above. -->
+  <div id="newCustomersMonthSheetBackdrop" class="mobile-action-sheet-backdrop newcust-month-sheet-backdrop" aria-hidden="true" hidden></div>
+  <aside id="newCustomersMonthSheet" class="mobile-action-sheet newcust-month-sheet" role="dialog" aria-modal="true" aria-labelledby="newCustomersMonthSheetHeading" aria-hidden="true" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header newcust-month-sheet-header">
+      <h3 id="newCustomersMonthSheetHeading" class="sheet-title" data-i18n="cust_newcust_select_month">Select Month</h3>
+      <button id="newCustomersMonthSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>
+    </div>
+    <ul id="newCustomersMonthSheetList" class="newcust-month-sheet-list"></ul>
+  </aside>
   <div id="offlineSyncBanner" class="offline-sync-banner" role="status" aria-live="polite" hidden>
     <div class="offline-sync-content">
       <span id="offlineSyncIcon" class="offline-sync-icon" aria-hidden="true">⚡</span>

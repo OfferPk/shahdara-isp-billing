@@ -42,7 +42,10 @@
  *    129 · divider 144 · name 179 · account 206 · amount box 229..319
  *    · tax 340 · grid labels 354 / values 379 · verification strip
  *    394..432 · paid-by 454 · footer divider 478 · footer 508 ·
- *    helpline 530). The tax y is 340, not 342 — the same 1px-clear
+ *    helpline 530). With a next-due date threaded (2026-12-05): due
+ *    row 454 · paid-by 478 · divider 502 · footer 532 · helpline 554
+ *    (canvas 500x580); without one every row keeps the y-map above.
+ *    The tax y is 340, not 342 — the same 1px-clear
  *    reasoning as D1(a) (box bottom 319, descenders to ~344, grid
  *    ascenders from ~345).
  *  - D6(a) is SUPERSEDED: the account line is clamped (with the
@@ -186,6 +189,9 @@ const partial = { ...ordinary, payableRemaining: 500, newTotalDues: 500, newBala
 const withPackage = { ...qcShaped, packageLabel: '15Mbps Unlimited' };
 // Advance: the widest amount the flow can produce (12 x 3999).
 const advance = { ...ordinary, amount: 47988 };
+// Next due date: threaded at the Share Image call site (raw YYYY-MM-DD
+// or null) — the image grows one 24px row and the lower block shifts.
+const withDueDate = { ...qcShaped, paidBy: 'Synthetic Payer', nextDueDate: '2027-01-05' };
 
 // The profile reprint for the same stored payment as qcShaped — the
 // D4(a) acceptance is that the image VER EQUALS this code.
@@ -296,7 +302,10 @@ test('plan576 G2: the strip shows Txn ID left and VER right with a dashed divide
   assert.ok(endX(ver) === 456, `VER is right-aligned to the strip's right padding (456), ends x≈${Math.round(endX(ver))}`);
   assert.ok(txn.x + estimateWidth(txn.text, txn.font) < 250, 'Txn ID ends before the divider (x250)');
   assert.ok(ver.x > 250, 'VER starts after the divider (x250)');
-  assert.deepEqual(dashes, [[4, 4], []], 'the divider is dashed [4,4] and the dash is reset afterwards');
+  // Two dashed dividers now: the strip's internal divider AND the
+  // footer divider (tweak 3, 2026-12-05) — each dashed [4,4] and
+  // reset afterwards.
+  assert.deepEqual(dashes, [[4, 4], [], [4, 4], []], 'both dividers are dashed [4,4] and each dash is reset afterwards');
 });
 
 test('plan576 G2: split strip shows Txn ID alone — no VER, no divider', async () => {
@@ -305,7 +314,9 @@ test('plan576 G2: split strip shows Txn ID alone — no VER, no divider', async 
   assert.ok(strip, `no verification strip on a split: ${JSON.stringify(roundRects)}`);
   assert.ok(fillWith(fills, /^Txn ID: /), `no Txn ID fill on a split: ${JSON.stringify(fills)}`);
   assert.equal(fillWith(fills, /VER:/), undefined, 'no VER on a split');
-  assert.deepEqual(dashes, [], 'no dashed divider when only one side exists (Q7)');
+  // Only the footer divider dashes here (tweak 3, 2026-12-05) — the
+  // strip has no divider when only one side exists (Q7).
+  assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; no strip divider when only one side exists (Q7)');
 });
 
 /* ---------------- G3 — the overflow clamps ---------------- */
@@ -370,7 +381,17 @@ test('plan576 G4: ordinary short receipt is a 500x556 card with every row at its
   const { fills, width, height } = await imageFills(ordinary);
   assert.equal(width, 500, 'canvas is 500 wide (user decision 2026-12-02, Q4)');
   assert.equal(height, 556, 'canvas is 556 tall (computed from the new layout)');
-  assert.equal(fillAt(fills, 330, 379)?.text, 'PKR 0', 'balance stays at (330,379)');
+  // Tweak 2 (2026-12-05): the 3rd column is right-aligned to the 470
+  // edge (measure-based), flush with the Date line — it no longer
+  // starts at x=330.
+  const balance = fillWith(fills, /^PKR 0$/);
+  assert.ok(balance, `no balance fill: ${JSON.stringify(fills)}`);
+  assert.equal(balance.y, 379, 'balance stays on the grid values row (y379)');
+  assert.ok(endX(balance) === 470, `balance is right-aligned to the 470 edge, ends x≈${Math.round(endX(balance))}`);
+  const balanceLabel = fillWith(fills, /^Remaining Balance$/);
+  assert.ok(balanceLabel, `no Remaining Balance label fill: ${JSON.stringify(fills)}`);
+  assert.equal(balanceLabel.y, 354, 'balance label stays on the grid labels row (y354)');
+  assert.ok(endX(balanceLabel) === 470, `balance label is right-aligned to the 470 edge, ends x≈${Math.round(endX(balanceLabel))}`);
   assert.equal(fillAt(fills, 185, 379)?.text, 'Nov 2026', 'month prints short at (185,379)');
   assert.equal(fillAt(fills, 30, 179)?.text, 'Synthetic Customer', 'name stays at (30,179)');
   assert.equal(fillAt(fills, 30, 379)?.text, 'Cash', 'method stays at (30,379)');
@@ -424,7 +445,7 @@ test('plan576 G5: the rows sit in the decided slots of the new y-map', async () 
 });
 
 test('plan576 G5: every fill on every fixture ends inside x=470 — no exclusions', async () => {
-  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance];
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
   for (const receipt of fixtures) {
     const { fills } = await imageFills(receipt);
     for (const f of fills) {
@@ -540,4 +561,65 @@ test('plan576 G6: the top accent bar and the header keep their colours', async (
   // Q3 TRAP: the subtitle keeps #94a3b8 — #475569 on the dark header
   // would be unreadable.
   assert.equal(subtitle.fill, '#94a3b8', 'subtitle keeps #94a3b8 (never #475569 on the dark header)');
+});
+
+/* ---------------- G7 — the 2026-12-05 micro-tweaks ---------------- */
+
+test('plan576 G7: account line prints the customer phone spaced (+92 301 2345678)', async () => {
+  const { fills } = await imageFills(ordinary);
+  const account = fillAt(fills, 30, 206);
+  assert.ok(account, `no account fill at (30,206): ${JSON.stringify(fills)}`);
+  assert.equal(account.text, 'Account #42 · Charyaa · +92 301 2345678', 'phone prints in the spaced +92 form (tweak 1, draw-time format)');
+  assert.equal(fillWith(fills, /03012345678/), undefined, 'the raw unspaced phone never prints');
+});
+
+test('plan576 G7: a non-zero balance (PKR 500) is right-aligned to 470 too, and stays red', async () => {
+  const { fills } = await imageFills(partial);
+  const balance = fillWith(fills, /^PKR 500$/);
+  assert.ok(balance, `no PKR 500 balance fill: ${JSON.stringify(fills)}`);
+  assert.equal(balance.y, 379, 'balance stays on y379');
+  assert.ok(endX(balance) === 470, `partial balance ends at 470, ends x≈${Math.round(endX(balance))}`);
+  assert.equal(balance.fill, '#dc2626', 'non-zero balance stays red');
+});
+
+test('plan576 G7: footer divider is dashed [4,4] and reset even without a strip divider', async () => {
+  const { dashes } = await imageFills(ordinary);
+  assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; the strip has no divider without a Txn ID');
+});
+
+test('plan576 G7: receipt with a next-due date grows to 500x580 with the due row at y454 in bold blue', async () => {
+  const { fills, width, height } = await imageFills(withDueDate);
+  assert.equal(width, 500, 'canvas stays 500 wide');
+  assert.equal(height, 580, 'canvas grows to 580 with a due date (+24)');
+  const label = fillAt(fills, 30, 454);
+  assert.ok(label, `no due-date label fill at (30,454): ${JSON.stringify(fills)}`);
+  assert.equal(label.text, 'Next due date:', 'due label text');
+  assert.equal(label.fill, '#64748b', 'due label is the grid grey');
+  assert.equal(label.font, '13px system-ui, -apple-system, sans-serif', 'due label is 13px like the grid labels');
+  const date = fillWith(fills, /^05\/01\/2027$/);
+  assert.ok(date, `no due date fill: ${JSON.stringify(fills)}`);
+  assert.equal(date.y, 454, 'due date sits on the due row (y454)');
+  assert.equal(date.fill, '#1d4ed8', "due date is the card's next-due blue (#1d4ed8)");
+  assert.ok(date.font.startsWith('bold 15px'), `due date is bold 15px: ${date.font}`);
+  assert.equal(date.x, 30 + estimateWidth('Next due date:', '13px system-ui, -apple-system, sans-serif') + 8, 'due date sits 8px after the label');
+  const paidBy = fillWith(fills, /Paid by:/);
+  assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(fills)}`);
+  assert.equal(paidBy.y, 478, 'paid-by shifts to y478 under the due row');
+  const footer = fillAt(fills, 30, 532);
+  assert.ok(footer, `no footer fill at (30,532): ${JSON.stringify(fills)}`);
+  const helpline = fillWith(fills, /Support \/ Helpline:/);
+  assert.ok(helpline, `no helpline fill: ${JSON.stringify(fills)}`);
+  assert.equal(helpline.y, 554, 'helpline shifts to y554');
+});
+
+test('plan576 G7: receipt without a next-due date stays 500x556 with no due row', async () => {
+  const { height, fills } = await imageFills(ordinary);
+  assert.equal(height, 556, 'canvas stays 556 without a due date');
+  assert.equal(fillWith(fills, /Next due date/), undefined, 'no due row without a date');
+  const garbage = await imageFills({ ...ordinary, nextDueDate: 'not-a-date' });
+  assert.equal(garbage.height, 556, 'a garbage due date draws no row and keeps 556');
+  assert.equal(fillWith(garbage.fills, /Next due date/), undefined, 'no due row for a garbage date');
+  const empty = await imageFills({ ...ordinary, nextDueDate: null });
+  assert.equal(empty.height, 556, 'an explicit null due date keeps 556');
+  assert.equal(fillWith(empty.fills, /Next due date/), undefined, 'no due row for a null date');
 });

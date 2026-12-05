@@ -210,13 +210,15 @@ test('unified pill: the ≥2k-only tag gets its own scoped override, and the sha
 
 // --- Issue 3: banner gap ----------------------------------------------
 
-test('banner: Today and Round are separated by the 8px column gap alone (D4)', () => {
-  const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
-  assert.ok(banner.includes('gap: 4px 8px'), 'the banner column gap must be 8px so "Today: PKR 0" and "Round: 0" never collide');
-  assert.ok(banner.includes('justify-content: space-between'), 'the banner must keep space-between');
-  assert.ok(banner.includes('flex-wrap: wrap'), 'the banner must keep its wrap');
-  // No separator element was added — the button order stays 3 and
+test('banner: Today and Round are stacked rows separated by the 4px row gap (D4 + G2)', () => {
+  // QC list view 3 glitches (2026-12-05, parent G2): the banner is a
+  // grid now — Today (row 1) over Round (row 2), separated by the
+  // 4px row gap; the 8px column gap separates the left column from
+  // the Day Summary button. No separator element was added, and
   // the C5 ::before ban holds (the separator stays deleted).
+  const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
+  assert.ok(banner.includes('gap: 4px 8px'), 'the banner gaps must stay 4px rows / 8px columns');
+  assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
   assert.ok(!stylesSrc.includes('.qc-round-banner .rtt-round-totals::before {'), 'the deleted separator rule must stay deleted (C5)');
   assert.ok(!html.includes('qc-round-separator'), 'no separator element may be added to the banner');
 });

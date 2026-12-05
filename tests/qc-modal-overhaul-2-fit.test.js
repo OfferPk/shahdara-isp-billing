@@ -40,6 +40,14 @@
 //     (Today: PKR 30,800 · Round: 0) Today + Round do share row
 //     1; the button still wraps. The track sits below the row
 //     items now (order 4), never above them as it did before.
+//     QC list view 3 glitches (2026-12-05, parent G2): the
+//     banner is a GRID now — Today (row 1) over Round (row 2),
+//     Day Summary spanning both rows on the right — 46px tall
+//     at 360px with no day target (probe-measured; the prep's
+//     ~52px estimate was 6px high), one balanced bar at every
+//     amount. With a target set the track adds its own row 3
+//     below (unmeasured here). The 86.4px record above is the
+//     pre-G2 flex layout.
 //   Form 360x640: cardScrollH 1,146px vs cardClientH 589px — 557px
 //     OVER the one-screen budget. Recorded, not blessed (PR #1337
 //     precedent). The form has seven sections (back row, 71px
@@ -70,9 +78,9 @@
 //     saving 207.4px); tiles 44px (was 103px); filter row 46px
 //     (Sort + Mohalla bare selects, was 66px); Search-to-Recent
 //     gap 8px (was 44px); pills 96px, 2 rows with the 4th Paid pill
-//     (was 46px, +50px disclosed); banner 38px, ONE row (was
-//     70.4px — the three cells fit at 0.8rem: 78.8 + 71.6 + 129.3
-//     = 279.7 vs 292); cards 143.5px badged / 110px plain (was
+//     (was 46px, +50px disclosed); banner 46px, TWO stacked
+//     lines (was 38px, ONE row — G2 grid, 2026-12-05; the three
+//     cells no longer share one row by design); cards 143.5px badged / 110px plain (was
 //     151.5 / 118); list clientH 460px (cap 460); 3 FULLY visible
 //     (was 2) — the 3-cards gate is met (3 x 143.5 + 2 x 8 =
 //     446.5 <= 460). cardOverX 0, listOverX 0, dialogOverX 0;
@@ -101,15 +109,18 @@
 //     new heights.
 //     Action row: Call 67 / Map 71.4 / Collect 121.6 x 38px, one
 //     row. Long case 360x640: topTotal 471.2px (was 655.4px,
-//     saving 184.2px); banner 77.2px, 3 rows — the long case is
-//     NEVER one row (cells 419.5 vs 292), the wrap valve stays.
+//     saving 184.2px); banner 46px, the same two stacked lines
+//     (was 77.2px, 3 rows — G2 grid, 2026-12-05; the long case
+//     is one balanced bar now, the wrap valve is gone).
 //     Picker 320x640 short: topTotal 455.2px (was 706.4px, saving
-//     251.2px); banner 61.2px, 2 rows (the button drops, no
-//     overflow — the short case does not fit one row at 320px);
+//     251.2px); banner 46px (was 61.2px, 2 rows — G2 grid,
+//     2026-12-05; the grid stacks the same at 320px, no button
+//     drop, no overflow);
 //     action row one row via the 6px gap (Call 67 / Map 71.4 /
 //     Collect 85.6 x 38px); 3 fully visible (was 1). Long 320:
 //     topTotal 494.4px (was 746.8px, saving 252.4px); banner
-//     100.4px. Chips: the 3-chip case (High priority + ≥2k +
+//     46px (was 100.4px — G2 grid, 2026-12-05). Chips: the
+//     3-chip case (High priority + ≥2k +
 //     2+ mos arrears) fits one line at 360px (badge 87.6 + 36 +
 //     99.2, row 24px, card 143.5px) and wraps to 2 rows at 320px
 //     (card 173.5px) — no crush, no overflow at either width;
@@ -121,6 +132,13 @@
 //     short / 1043px long at 360px vs clientH 589px) — "3 cards
 //     on screen" means in the list viewport, not the first
 //     viewport; the top chrome is now ~432px, not ~578px.
+//     G2 topTotal caveat (2026-12-05): the topTotal figures
+//     above predate the grid banner — the banner was 38 / 77.2 /
+//     61.2 / 100.4px in the four cases and is 46px in all of
+//     them now, so by arithmetic every topTotal above moves to
+//     440px (432+8, 471.2−31.2, 455.2−15.2, 494.4−54.4).
+//     Arithmetic, not a harness re-run — the harness is the
+//     authority on a re-measure.
 // Pattern-fake data only: Customer A–F, RCPT-12-202611-01.
 import test from 'node:test';
 import assert from 'node:assert/strict';

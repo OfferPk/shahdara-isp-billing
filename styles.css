@@ -18757,7 +18757,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .new-customer-chip--amber{background:var(--qc-amber-soft-bg);color:var(--qc-amber-strong-text)}
 .new-customer-onb-badge{align-self:flex-start;margin-top:2px;background:var(--qc-amber-soft-bg);border:1px solid var(--ds-warning-border);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;color:var(--color-slate-500)}
 .new-customers-empty{margin:12px 0 0;font-size:12px;color:#5c6e66}
-.new-customers-note-box{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;background:var(--ds-nested);border:1px solid var(--ds-line);border-radius:10px;padding:10px 12px}
+.new-customers-note-box{display:flex;gap:8px;align-items:flex-start;margin:10px 0 20px;background:var(--ds-nested);border:1px solid var(--ds-line);border-radius:10px;padding:10px 12px}
 .new-customers-note-icon{flex-shrink:0;margin-top:1px;color:var(--ds-label)}
 .new-customers-note{margin:0;font-size:11px;color:#5c6e66;line-height:1.5}
 [data-theme="dark"] .new-customers-panel{background:#182d27;border-color:#28443b}

@@ -4,8 +4,9 @@
 //
 // Stylesheet-value approach (polish #17/#21/#25 pattern): read the
 // CSS/JS/HTML as text and assert the values; no browser needed. Live
-// 360px measurements live in the PR body (strip 167px tall at 360px —
-// the design, not a regression).
+// 360px measurements live in the PR body (strip 129px tall at 360px
+// for the zero-amount shape — 145.5px with a non-trivial router amount,
+// 145.5px at 320px — the design, not a regression).
 //
 // Fixture figures only. No customer data of any kind in this file, and
 // no parity total is named here (the plan591 G5a sweep counts every
@@ -75,6 +76,27 @@ test('mini-cards: 3 elevated white cards with 3px top accent bars, 10px labels, 
   assert.ok(label.includes('font-size: 10px'), 'strip labels must be 10px uppercase');
   const value = ruleBlock(css, '.new-customers-totals .ds-stat-box__value {');
   assert.ok(value.includes('font-size: 1.25rem'), 'strip values must be bold 1.25rem');
+});
+
+test('routers card: count-only big value, unit+amount and fiber as 11px sub-lines', () => {
+  // Customers screens micro-fixes (2026-12-05): the routers value broke
+  // into 3 big lines and made all three cards tall empty boxes. Only
+  // the count stays in the 1.25rem value; the unit + amount and the
+  // fiber length drop to compact 11px muted sub-lines. Probe-measured:
+  // strip 129px at 360px for the zero-amount shape (was 167px).
+  const totalsAt = fn.indexOf('<div class="new-customers-totals"');
+  const totals = fn.slice(totalsAt, fn.indexOf('</div>`', totalsAt));
+  const routersAt = totals.indexOf('new-customers-stat--routers');
+  const routers = totals.slice(routersAt);
+  assert.ok(routers.includes('<span class="ds-stat-box__value">${totals.routersIssued}</span>'), 'routers value must be the bare count (no unit, no amount)');
+  assert.equal((routers.match(/<span class="new-customers-stat-sub"/g) || []).length, 2, 'routers box must carry exactly two sub-lines');
+  assert.ok(routers.includes("totals.routersIssued === 1 ? t('cust_newcust_router_one') : t('cust_newcust_routers')"), 'first sub-line must reuse the singular/plural unit');
+  assert.ok(routers.includes('formatAmount(totals.routerTotal)'), 'first sub-line must carry the router amount');
+  assert.ok(routers.includes("t('cust_newcust_fiber_meters'"), 'second sub-line must carry the fiber length');
+  const sub = ruleBlock(css, '.new-customers-stat-sub {');
+  assert.ok(sub.includes('font-size: 11px'), 'sub-lines must be compact 11px');
+  assert.ok(sub.includes('font-weight: 600'), 'sub-lines must be semibold');
+  assert.ok(sub.includes('color: var(--muted)'), 'sub-lines must be muted');
 });
 
 test('recorded cards: emerald strip + tinted chips; unrecorded cards: muted badge', () => {
@@ -171,6 +193,13 @@ test('disclaimer note: soft info callout box with an inline info icon', () => {
   assert.ok(box.includes('border-radius:10px'), 'callout radius must be 10px');
   assert.ok(box.includes('padding:10px 12px'), 'callout padding must be 10px 12px');
   assert.ok(box.includes('display:flex'), 'icon must sit left of the text in a flex row');
+  // Customers screens micro-fixes (2026-12-05): 20px breathing room
+  // under the callout. Honest note: the margin sits between the note
+  // and the pill bar below it — it does not move the note relative to
+  // the fixed bottom nav (the note is not the screen's last element,
+  // and this screen zeroes main's bottom padding); the probe verified
+  // the note already scrolls fully clear of the nav at full scroll.
+  assert.ok(box.includes('margin:10px 0 20px'), 'callout must carry 20px breathing room below');
 });
 
 test('month picker sheet: static light sheet, sticky header, rows with count pills, active check', () => {

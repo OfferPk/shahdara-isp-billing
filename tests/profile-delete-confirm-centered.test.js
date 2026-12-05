@@ -36,6 +36,33 @@
 //   BUTTONS", reload race in the harness); the identical re-run passed
 //   and an independent diagnostic confirmed the list renders at
 //   640x360 — not an app defect.
+// Delete-modal POLISH (user decision 2026-12-05, 6 items) — measured
+// by the repro harness in ~/workspace/.delete-modal-polish-6-impl-scratch/
+// (probe.mjs, probe-360.png / probe-360x360.png / probe-320.png,
+// 0 page errors on all three runs):
+//   360x835: sheet x 16-344 (16px gutters), y 251.7-583.3, z 10000;
+//     backdrop z 9999, elementFromPoint at a nav button returns the
+//     BACKDROP; sheet margin resolves to 0px 16px, padding 20px,
+//     shadow 0 20px 45px rgba(15,23,42,0.25); badge 44×44 #fef2f2 /
+//     #dc2626 / 1px #fecaca, Trash2 SVG, disabled + aria-hidden,
+//     opacity 1; warning box 288px, undo line semibold #7f1d1d below
+//     it; heading contains <bdi>; button order Cancel-then-Delete
+//     (Cancel 146px #f1f5f9/#334155, Delete 132px #dc2626 + Trash2);
+//     Delete :active transform matrix(0.97, ...) — it RENDERS.
+//     Fractions 1/1. After Cancel: ↩ restored, enabled, no SVG,
+//     backdrop + sheet classes removed.
+//   360x360 extreme short viewport: sheet capped at 82vh = 295.2px,
+//     scrollHeight 331.6 > clientHeight 295.2 — it scrolls internally;
+//     after scrolling to the bottom (scrollTop 37) the fractions are
+//     1/1 (better than the #1645 baseline 0.84 — the polish content is
+//     shorter than the old two-paragraph sheet). Buttons reachable.
+//   320x700: sheet x 16-304, fractions 1/1, :active 0.97, restore OK.
+//   Known inherited quirk (NOT a regression): the two action buttons
+//   are uneven despite both flex: 1 — Delete 132 vs Cancel 146 at
+//   360px (Δ14, same Δ14 as the #1645 base 150 vs 164); their content
+//   widths are equal (120px each — Delete carries the UA 1px 6px
+//   padding, Cancel the .secondary-button 0 13px). The spec does not
+//   ask for equal widths; recorded, not fixed.
 // Harness: source-level, like the neighbour pin tests — read app.js,
 // styles.css and nav.css as text and assert on the shapes. The live
 // geometry above is harness-measured and RECORDED here (the suite's
@@ -124,7 +151,7 @@ test('delete confirm: the centred CSS rules exist in styles.css (top 50%, transl
   assert.ok(open.includes('transform: translateY(-50%)'), 'the open centred state must centre on translateY(-50%)');
   assert.ok(open.includes('opacity: 1'), 'the open centred state must be opaque');
   const handle = centredBlock('.mobile-action-sheet.profile-delete-centered .sheet-handle {');
-  assert.ok(handle.includes('display: none'), 'a centred dialog has no drag-down affordance — the handle must be hidden (the close button, backdrop tap and Escape still close it)');
+  assert.ok(handle.includes('display: none'), 'a centred dialog has no drag-down affordance — the handle must be hidden (Cancel, backdrop tap and Escape still close it; the top-right badge is decorative)');
   // The shared sheet itself is untouched: section sheets and Quick
   // Actions still anchor to the bottom.
   const shared = navCss.slice(navCss.indexOf('.mobile-action-sheet {'), navCss.indexOf('}', navCss.indexOf('.mobile-action-sheet {')) + 1);
@@ -133,13 +160,16 @@ test('delete confirm: the centred CSS rules exist in styles.css (top 50%, transl
 
 test('delete confirm: geometry probe — the centred sheet clears the nav band and scrolls internally when capped (harness-measured, recorded above)', () => {
   // The geometry that makes the recorded measurements true:
-  // vertical centring only (horizontal centring is already free via
-  // left: 0 / right: 0 / margin: auto on the base sheet), and the
+  // vertical centring (top: 50% + translateY(-50%)) AND horizontal
+  // centring (the centred block sets width + margin: 0 auto — the base
+  // sheet's computed margin is 0px, so centring is NOT free), and the
   // inherited 82vh cap + overflow-y: auto, so a sheet taller than the
   // viewport scrolls internally instead of pushing its buttons under
   // the nav.
   const base = centredBlock('.mobile-action-sheet.profile-delete-centered {');
   assert.ok(base.includes('top: 50%'), 'centring needs top: 50%');
+  assert.ok(base.includes('width: calc(100% - 32px)'), 'horizontal centring needs the definite width');
+  assert.ok(base.includes('margin: 0 auto'), 'horizontal centring needs margin: 0 auto');
   const open = centredBlock('.mobile-action-sheet.profile-delete-centered.is-open {');
   assert.ok(open.includes('transform: translateY(-50%)'), 'centring needs translateY(-50%) on the open state');
   const shared = navCss.slice(navCss.indexOf('.mobile-action-sheet {'), navCss.indexOf('}', navCss.indexOf('.mobile-action-sheet {')) + 1);
@@ -150,4 +180,161 @@ test('delete confirm: geometry probe — the centred sheet clears the nav band a
   // buttons; 640x360 landscape fractions 1/1; 360x360 after scrolling
   // to the bottom the buttons are reachable (elementFromPoint returns
   // them) at 0.84 visible — honestly recorded, not claimed as 1.
+});
+
+// Delete-confirm polish (user decision 2026-12-05, 6 items) —
+// measured by the repro harness in
+// ~/workspace/.delete-modal-polish-6-impl-scratch/ (probe.mjs,
+// 360×835 + 360×360 + 320px, 0 page errors; numbers recorded in the
+// file header after the probe run). Source-level pins below, same
+// pattern as the centred tests above.
+
+test('delete confirm polish: the backdrop gets the centred class on the delete path and loses it on every close path', () => {
+  const open = functionSlice(
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+    'function requestDeleteCustomer(customer)',
+  );
+  const sheetAddAt = open.indexOf("sheet.classList.add('profile-delete-centered')");
+  const backdropAddAt = open.indexOf("backdrop.classList.add('profile-delete-centered')");
+  assert.ok(sheetAddAt >= 0, 'the delete-confirm open must add the centred class to the sheet');
+  assert.ok(backdropAddAt >= 0, 'the delete-confirm open must add the centred class to the BACKDROP too (it must cover the nav)');
+  const showAt = open.indexOf('showProfileSectionSheet();');
+  assert.ok(showAt > backdropAddAt && backdropAddAt > sheetAddAt, 'both classes must be added before showProfileSectionSheet(), so the open transition runs from the centred state');
+  // No-leak: the single close path removes it, and the section-sheet
+  // open removes it too (belt-and-braces, like the sheet class).
+  const close = functionSlice(
+    'function closeProfileSectionSheet()',
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+  );
+  assert.ok(close.includes("backdrop.classList.remove('profile-delete-centered')"), 'the close path must remove the centred class from the backdrop');
+  const section = functionSlice('function openProfileSectionSheet(key)', '// Polish #28 Phase A');
+  assert.ok(section.includes("backdrop.classList.remove('profile-delete-centered')"), 'the section-sheet open must remove the centred class from the backdrop');
+  // TRAP (same as the sheet class): the toggle must NOT live inside
+  // requestDeleteCustomer — polish10/polish24 assert on that routine's
+  // source slice.
+  const routine = functionSlice('function requestDeleteCustomer(customer)', 'function requestDeleteCustomerFromCard');
+  assert.ok(!routine.includes('profile-delete-centered'), 'requestDeleteCustomer must not mention the centred class');
+});
+
+test('delete confirm polish: backdrop 9999 + sheet 10000, both delete-scoped in styles.css', () => {
+  // The sheet rise to 10000 is NOT optional: with the backdrop at 9999
+  // and the sheet at 960, the sheet falls UNDER its own backdrop —
+  // dimmed and unclickable.
+  assert.ok(!navCss.includes('profile-delete-centered'), 'the centred variant must not live in nav.css');
+  const backdrop = centredBlock('.mobile-action-sheet-backdrop.profile-delete-centered {');
+  assert.ok(backdrop.includes('z-index: 9999'), 'the delete backdrop must sit at 9999 (above the nav at 1050)');
+  const sheet = centredBlock('.mobile-action-sheet.profile-delete-centered {');
+  assert.ok(sheet.includes('z-index: 10000'), 'the delete sheet must rise to 10000 (above its own backdrop)');
+});
+
+test('delete confirm polish: breathing room — width, max-width, margin, padding, shadow', () => {
+  const sheet = centredBlock('.mobile-action-sheet.profile-delete-centered {');
+  assert.ok(sheet.includes('width: calc(100% - 32px)'), 'the sheet must leave 16px gutters each side');
+  assert.ok(sheet.includes('max-width: 380px'), 'the sheet caps at 380px');
+  assert.ok(sheet.includes('margin: 0 auto'), 'auto margins centre the definite width (the base sheet has margin: 0 — centring is NOT free)');
+  assert.ok(sheet.includes('padding: 20px'), 'the sheet pads 20px');
+  assert.ok(sheet.includes('box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25)'), 'the sheet carries the soft elevation shadow');
+  assert.ok(sheet.includes('border-radius: 20px'), 'the 20px radius stays');
+});
+
+test('delete confirm polish: the top-right ↩ becomes a decorative soft-red trash badge', () => {
+  // Static markup keeps the ↩ (the modal-close audit pins it) — the
+  // swap is runtime-only, on the delete path.
+  const index = read('index.html');
+  assert.ok(index.includes('id="profileSectionSheetClose"'), 'the sheet close button exists in the static markup');
+  assert.ok(index.includes('>↩</button>'), 'the static close button still shows ↩');
+  const open = functionSlice(
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+    'function requestDeleteCustomer(customer)',
+  );
+  assert.ok(open.includes("dsIcon('Trash2', 20)"), 'the delete open renders the Trash2 badge (20px)');
+  assert.ok(open.includes('closeBtn.disabled = true'), 'the badge is disabled — it cannot close the sheet');
+  assert.ok(open.includes("setAttribute('aria-hidden', 'true')"), 'the badge is aria-hidden — decorative, not a control');
+  // Restore on both close paths (the close fn and the section-sheet
+  // open), so the ↩ can never leak away.
+  const close = functionSlice(
+    'function closeProfileSectionSheet()',
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+  );
+  assert.ok(close.includes('restoreProfileSectionSheetCloseButton()'), 'the close path restores the ↩ button');
+  const section = functionSlice('function openProfileSectionSheet(key)', '// Polish #28 Phase A');
+  assert.ok(section.includes('restoreProfileSectionSheetCloseButton()'), 'the section-sheet open restores the ↩ button');
+  // The badge CSS: 44×44 soft-red circle, scoped (0,3,0) so it beats
+  // the global close rule (0,1,0) without !important — and the global
+  // disabled dimming must not apply to it.
+  const badge = centredBlock('.mobile-action-sheet.profile-delete-centered .sheet-close-btn {');
+  assert.ok(badge.includes('width: 44px') && badge.includes('height: 44px'), 'the badge is 44×44');
+  assert.ok(badge.includes('min-width: 44px') && badge.includes('min-height: 44px'), 'the badge overrides the global 48px min-size (components.css) — without this the used width is 48px');
+  assert.ok(badge.includes('background: #fef2f2'), 'the badge background is #fef2f2');
+  assert.ok(badge.includes('color: #dc2626'), 'the badge colour is #dc2626');
+  assert.ok(badge.includes('border: 1px solid #fecaca'), 'the badge border is 1px #fecaca');
+  const badgeDisabled = centredBlock('.mobile-action-sheet.profile-delete-centered .sheet-close-btn:disabled {');
+  assert.ok(badgeDisabled.includes('opacity: 1'), 'the disabled badge must stay fully opaque (the global disabled rule dims to .58)');
+});
+
+test('delete confirm polish: duplicate paragraph gone — warning box + undo line instead', () => {
+  const open = functionSlice(
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+    'function requestDeleteCustomer(customer)',
+  );
+  assert.ok(!open.includes("t('prof_danger_zone_help')"), 'the duplicate first paragraph is gone from the template');
+  assert.ok(open.includes('profile-delete-warning'), 'the permanent-deletion copy lives in the warning box');
+  assert.ok(open.includes('profile-delete-undo'), 'the undo window is its own line below the box');
+  assert.ok(open.includes('options.undoNote'), 'the undo line comes from the caller as undoNote');
+  // The warning box + undo line CSS (one-line rules — no space after
+  // the colon, matching the file's minified style).
+  const warning = centredBlock('.profile-delete-warning{');
+  assert.ok(warning.includes('background:#fef2f2'), 'the warning box background is #fef2f2');
+  assert.ok(warning.includes('border:1px solid #fecaca'), 'the warning box border is 1px #fecaca');
+  assert.ok(warning.includes('border-radius:12px'), 'the warning box radius is 12px');
+  assert.ok(warning.includes('padding:12px'), 'the warning box padding is 12px');
+  assert.ok(warning.includes('font-size:0.85rem'), 'the warning box font is 0.85rem');
+  assert.ok(warning.includes('color:#7f1d1d'), 'the warning box colour is #7f1d1d');
+  const undo = centredBlock('.profile-delete-undo{');
+  assert.ok(undo.includes('font-weight:600'), 'the undo line is semibold');
+  assert.ok(undo.includes('color:#7f1d1d'), 'the undo line is #7f1d1d');
+});
+
+test('delete confirm polish: the heading wraps the customer name in <bdi> via innerHTML', () => {
+  const routine = functionSlice('function requestDeleteCustomer(customer)', 'function requestDeleteCustomerFromCard');
+  assert.ok(routine.includes("title:`Are you sure you want to delete <bdi>${escapeHtml(customer.name)}</bdi>'s profile?`"), 'the title wraps the escaped name in <bdi>');
+  const open = functionSlice(
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+    'function requestDeleteCustomer(customer)',
+  );
+  assert.ok(open.includes('heading.innerHTML = options.title'), 'the heading is set via innerHTML so the <bdi> renders');
+  assert.ok(!open.includes('heading.textContent = options.title'), 'textContent would not render the <bdi>');
+});
+
+test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash icon + :active 0.97)', () => {
+  const open = functionSlice(
+    'function openProfileDeleteConfirmSheet(options, onChoice)',
+    'function requestDeleteCustomer(customer)',
+  );
+  // Button order in the template: Cancel first, Delete second.
+  const templateStart = open.indexOf('content.innerHTML = `');
+  const templateEnd = open.indexOf('`;', templateStart);
+  assert.ok(templateStart >= 0 && templateEnd > templateStart, 'the content template must exist');
+  const template = open.slice(templateStart, templateEnd);
+  const cancelAt = template.indexOf('data-profile-sheet-cancel');
+  const deleteAt = template.indexOf('profileDeleteConfirmButton');
+  assert.ok(cancelAt >= 0 && deleteAt >= 0 && cancelAt < deleteAt, 'Cancel must come first in the template, Delete second');
+  assert.ok(template.includes("dsIcon('Trash2', 14)"), 'the Delete button carries the Trash2 icon (14px, like the card Delete button)');
+  // Delete: solid #dc2626 (literal, not the shared --qc-rose-text
+  // token), white text, icon + label centred. (One-line rule — no
+  // space after the colon, matching the file's minified style.)
+  const del = centredBlock('.profile-delete-confirm{');
+  assert.ok(del.includes('background:#dc2626'), 'Delete background is #dc2626');
+  assert.ok(del.includes('color:#ffffff'), 'Delete text is #ffffff');
+  assert.ok(del.includes('display:inline-flex'), 'Delete centres its icon + label');
+  // The :active 0.97 must ACTUALLY render: the (0,3,0) selector beats
+  // Task F's global button:active (0,2,1). A plain (0,2,0) rule would
+  // lose and never render (Task E precedent).
+  assert.ok(styles.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}'), 'Delete :active is 0.97 via the winning (0,3,0) selector');
+  // Cancel: neutral fill, scoped to the actions row (never the global
+  // .secondary-button). (One-line rule — no space after the colon.)
+  const cancel = centredBlock('.profile-sheet-actions .secondary-button{');
+  assert.ok(cancel.includes('background:#f1f5f9'), 'Cancel background is #f1f5f9');
+  assert.ok(cancel.includes('color:#334155'), 'Cancel text is #334155');
+  assert.ok(cancel.includes('font-weight:600'), 'Cancel is semibold');
 });

@@ -2096,9 +2096,27 @@ shortcut only; the Wada tile button keeps its existing look. */
 .profile-section-sheet-content{display:grid;gap:12px}
 .profile-section-sheet-edit{width:100%;margin-top:14px}
 .profile-sheet-note{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.5}
+/* Delete-confirm polish (user decision 2026-12-05): the permanent
+   deletion list lives in a compact soft-red warning box, and the undo
+   window is a semibold red line directly below it. */
+.profile-delete-warning{margin:0 0 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:12px;font-size:0.85rem;color:#7f1d1d;line-height:1.5}
+.profile-delete-undo{margin:0 0 10px;color:#7f1d1d;font-size:14px;font-weight:600;line-height:1.5}
 .profile-sheet-actions{display:flex;gap:10px;margin-top:14px}
-.profile-sheet-actions .secondary-button{flex:1}
-.profile-delete-confirm{flex:1;min-height:44px;border:1px solid var(--qc-rose-border);border-radius:9px;background:var(--qc-rose-text);color:var(--white);font-size:14px;font-weight:700;cursor:pointer}
+/* Delete-confirm polish (user decision 2026-12-05): Cancel is the
+   neutral left button — scoped to the actions row, never the global
+   .secondary-button (used app-wide). */
+.profile-sheet-actions .secondary-button{flex:1;background:#f1f5f9;color:#334155;font-weight:600}
+/* Delete-confirm polish (user decision 2026-12-05): Delete is a solid
+   #dc2626 right button (literal, not the --qc-rose-text token — the
+   token is #be123c light / #ffb4a8 dark and shared by many rose
+   elements). Icon + label are centred with a 6px gap, like the card
+   Delete button. */
+.profile-delete-confirm{flex:1;min-height:44px;border:1px solid #dc2626;border-radius:9px;background:#dc2626;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.profile-delete-confirm svg{flex:0 0 auto}
+/* The Delete press is 0.97 — the (0,3,0) selector beats Task F's
+   global button:active (0,2,1), so it actually renders (a plain
+   (0,2,0) rule would lose and never render). */
+.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}
 /* Delete confirm (user decision 2026-12-03): the confirm is a CENTRED
    dialog, not a bottom sheet — as a bottom sheet its buttons sat under
    the fixed bottom nav (nav z-index 1050 > sheet 960) and only 4px of
@@ -2110,16 +2128,56 @@ shortcut only; the Wada tile button keeps its existing look. */
   transform: translateY(calc(-50% + 24px));
   opacity: 0;
   border-radius: 20px;
+  /* Delete-confirm polish (user decision 2026-12-05): breathing room —
+     the sheet never touches the phone's left/right edges, and it must
+     sit ABOVE its own 9999 backdrop (at 960 it would fall under it,
+     dimmed and unclickable). */
+  width: calc(100% - 32px);
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 20px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+  z-index: 10000;
   transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.26s ease;
 }
 .mobile-action-sheet.profile-delete-centered.is-open {
   transform: translateY(-50%);
   opacity: 1;
 }
-/* A centred dialog has no drag-down affordance; the ↩ button, backdrop
-   tap and Escape still close it. */
+/* Delete-confirm polish (user decision 2026-12-05): the blurred dark
+   backdrop covers the whole screen INCLUDING the bottom nav (1050) —
+   scoped to the delete path only, so the Task D month picker
+   (backdrop 1060 / sheet 1070) is untouched. */
+.mobile-action-sheet-backdrop.profile-delete-centered {
+  z-index: 9999;
+}
+/* A centred dialog has no drag-down affordance; Cancel, backdrop tap
+   and Escape still close it (the top-right badge is decorative). */
 .mobile-action-sheet.profile-delete-centered .sheet-handle {
   display: none;
+}
+/* Delete-confirm polish (user decision 2026-12-05): the top-right ↩
+   is a decorative soft-red trash badge — 44×44, #fef2f2 / #dc2626 /
+   1px #fecaca. The (0,3,0) selector beats the global close rule
+   (0,1,0) without !important. The badge is disabled + aria-hidden,
+   so the global disabled dimming must not apply to it. */
+.mobile-action-sheet.profile-delete-centered .sheet-close-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-action-sheet.profile-delete-centered .sheet-close-btn:disabled {
+  opacity: 1;
+  cursor: default;
+  box-shadow: none;
 }
 /* Profile View Polish — smart Clear dues state: when the full payable
 total is 0 the button reads '✓ All Dues Cleared' and is disabled, in

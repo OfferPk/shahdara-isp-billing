@@ -51,7 +51,7 @@ test('customer and payment flows use the in-app confirm, not window.confirm (#27
   // to delete <name>'s profile?" but the buttons are Delete/Cancel
   // now (user decision 2026-11-09) — Yes/No was the polish #10
   // wording, and the gate it guarded is removed with it.
-  assert.match(app, /title:`Are you sure you want to delete \$\{customer\.name\}'s profile\?`/);
+  assert.match(app, /title:`Are you sure you want to delete <bdi>\$\{escapeHtml\(customer\.name\)\}<\/bdi>'s profile\?`/);
   assert.match(app, /confirmLabel:'Delete'/);
   assert.match(app, /cancelLabel:'Cancel'/);
   assert.doesNotMatch(app, /altLabel: customer\.archived \? '' : 'Archive instead'/);

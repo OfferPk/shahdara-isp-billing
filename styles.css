@@ -12781,6 +12781,29 @@ dialog.help-guide-modal::backdrop {
   letter-spacing: 0.5px;
 }
 
+/* TID prefix auto-fill, live 11-digit indicator (2026-12-05, D6):
+   red while incomplete, green at exactly 11 — Easypaisa / JazzCash
+   only, border-colour only. Tokens, not literals: --ds-danger-strong
+   / --ds-success stay distinct in dark mode (the -border tokens
+   collapse to one colour there). (0,2,0) beats .qc-input (0,1,0) in
+   light mode; the !important is NOT optional — the pre-existing dark
+   rule `[data-theme="dark"] input { border-color: #28443b
+   !important; }` (styles.css:3079) flattens EVERY dark input border,
+   so without it both states collapse to #28443b in dark mode
+   (verified live in headless Chromium 158). The :focus-visible rule
+   (1,2,1, !important) still wins while the field is focused, so the
+   indicator shows on blur / typing. The failed-save red is NOT
+   owned here: the pre-existing `#quickCollectTransactionIdInput
+   [aria-invalid="true"]` rule (ui-feedback.css:176, (1,1,0),
+   #b3261e !important) already beats both classes — a (0,3,0) guard
+   here would be dead code, so there is none. */
+.qc-txnid-input.qc-tid-incomplete {
+  border-color: var(--ds-danger-strong) !important;
+}
+.qc-txnid-input.qc-tid-complete {
+  border-color: var(--ds-success) !important;
+}
+
 .qc-txnid-code {
   font-family: monospace;
   background: #e2e8f0;

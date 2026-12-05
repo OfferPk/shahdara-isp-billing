@@ -261,7 +261,7 @@ import { applyFifoPaymentEventToState, applicablePriceForMonth, arrearsAndAdvanc
 import { billClarityBreakdown, customerBillClarityBreakdowns } from './billing-clarity.js';
 import { sanitizeSubContributors } from './shared-router-contributors.js?v=1.11.0';
 import { setupMonthEndWizard } from './month-end-wizard.js';
-import { calculateInstallationCost } from './installation-cost.js?v=1.11.0';
+import { calculateInstallationCost, buildTotalInstallationSummary } from './installation-cost.js?v=1.11.0';
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
 import { TICKETS_KEY, applyTicketStockBridge, billedTicketChargesPending, buildTicketSummary, buildVisitPrefillFromTicket, computeTicketSeed, hasRecurringFaultWarning, loadTickets, readTicketCounter, saveTickets, seedTicketCounter, setupFieldTicketsModal, ticketFaultLabel, ticketsForCustomer, unsettleTicketChargesForPayment, writeTicketCounter } from './complaint-tickets.js';
@@ -3002,6 +3002,33 @@ function renderHisaabSection(state, referenceDate) {
 
 }
 
+// Total Installation (2026-12-04): the lifetime connection-fee
+// read-out directly after Hisaab — total fee collected (sum), fee
+// written (recorded / total non-archived customers), fee not written
+// yet. Display-only v1: no links, no editing from Home. The sum is
+// the collected connection fee ONLY, never the ISP's installation-
+// investment cost. Runs on every renderDashboard (every save), one
+// O(n) pass over the roster — trivial at ~99 customers.
+function renderTotalInstallationSection(state) {
+  const sectionEl = $('#totalInstallationSection');
+  if (!sectionEl) return;
+  const summary = buildTotalInstallationSummary(state.customers);
+  // Hisaab-home polish: the KPI values are bare numbers — 'PKR' lives
+  // once in the section subtitle, so a 7-digit figure fits on one line
+  // in the ~80px card at 360px.
+  const setBareMoney = (id, value) => {
+    const el = $(id);
+    if (!el) return;
+    const text = formatAmount(value);
+    el.textContent = text.startsWith('PKR ') ? text.slice(4) : text;
+  };
+  setBareMoney('#totalInstallCollected', summary.connectionFees);
+  const writtenEl = $('#totalInstallWritten');
+  if (writtenEl) writtenEl.textContent = `${summary.recordedCount} / ${summary.totalCustomers}`;
+  const notWrittenEl = $('#totalInstallNotWritten');
+  if (notWrittenEl) notWrittenEl.textContent = String(summary.notRecordedCount);
+}
+
 function renderDashboard() {
   const referenceDate = new Date();
   // SISP-27: upstream bandwidth bill due banner.
@@ -3815,6 +3842,9 @@ function renderDashboard() {
   // Hisaab H3: fill the Hisaab section (this month + lifetime + provider
   // lines) next to the Owner Khata block.
   renderHisaabSection(state, referenceDate);
+  // Total Installation (2026-12-04): the lifetime connection-fee
+  // read-out directly after Hisaab (display-only v1).
+  renderTotalInstallationSection(state);
   // SISP-21: digital wallet ledger card (this-month wallet totals + flags).
   const walletSummaryEl = $('#walletLedgerSummary');
   if (walletSummaryEl) {

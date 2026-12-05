@@ -277,6 +277,11 @@ export const DASHBOARD_WIDGET_SECTIONS = Object.freeze([
   // Summary (list index 5, 6th) — the design's "default 4th" is a
   // counting slip; the anchor is "directly after Today's Summary".
   { name: 'Hisaab — Kya khoya, kya paya', id: 'hisaabSection' },
+  // Total Installation (2026-12-04): the lifetime connection-fee
+  // read-out sits directly after Hisaab (list index 6, 7th) — without
+  // this entry a saved operator order would move Hisaab away while the
+  // new section stayed stranded in its DOM place.
+  { name: 'Total Installation', id: 'totalInstallationSection' },
   { name: 'Recent Payments', id: 'recentPaymentsSection' },
   { name: 'Expired Vacation Holds', id: 'expiredHoldsSection' },
   { name: 'WAPDA Outage — Running on Battery', id: 'powerOutageSection' },
@@ -285,7 +290,8 @@ export const DASHBOARD_WIDGET_SECTIONS = Object.freeze([
   { name: 'Pending Works', id: 'pendingWorksSection' },
   // Home Tab M3 polish (user decision 2026-11-22): System Health moved
   // into the More menu — it is no longer a dashboard child, so it leaves
-  // this list (12 sections now). The reorder anchor in app.js is guarded
+  // this list (12 sections then; Total Installation joined at index 6
+  // on 2026-12-04 — 13 now). The reorder anchor in app.js is guarded
   // for the same move.
 ]);
 

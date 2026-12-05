@@ -552,6 +552,35 @@
           </div>
         </div>
       </section>
+      <!-- Total Installation (2026-12-04): the lifetime connection-fee
+           read-out — total fee collected, fee written vs total customers,
+           fee not written yet. Display-only v1: no links, no editing
+           from Home. Sits directly after Hisaab (list index 6); the
+           saved widget order can move it. -->
+      <section class="home-today-section" id="totalInstallationSection" aria-labelledby="totalInstallationHeading">
+        <div class="home-today-card">
+          <div class="home-today-header">
+            <div class="home-today-title-wrap">
+              <h3 id="totalInstallationHeading" class="home-today-title" data-i18n="dash_total_install_title">Total Installation</h3>
+              <p class="home-today-subtitle" data-i18n="dash_total_install_subtitle">Installation fees across all customers · PKR</p>
+            </div>
+          </div>
+          <div class="hisaab-metric-grid" id="totalInstallGrid">
+            <article class="ds-stat hisaab-metric">
+              <span class="home-kpi-label" data-i18n="dash_total_install_collected">Total fee collected</span>
+              <strong class="home-kpi-val" id="totalInstallCollected">Not set</strong>
+            </article>
+            <article class="ds-stat hisaab-metric">
+              <span class="home-kpi-label" data-i18n="dash_total_install_written">Fee written</span>
+              <strong class="home-kpi-val" id="totalInstallWritten">Not set</strong>
+            </article>
+            <article class="ds-stat hisaab-metric">
+              <span class="home-kpi-label" data-i18n="dash_total_install_not_written">Fee not written yet</span>
+              <strong class="home-kpi-val" id="totalInstallNotWritten">Not set</strong>
+            </article>
+          </div>
+        </div>
+      </section>
       <!-- Home Dashboard overhaul: the duplicate bottom KPI grid is
            GONE. Its duplicate metric cards are deleted (each figure
            lives once in the KPI strip above); its registry and

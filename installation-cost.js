@@ -184,3 +184,30 @@ export function buildMonthlyInstallationSummary(customers, month) {
   result.subsidy = net < 0 ? roundMoney(-net) : 0;
   return result;
 }
+
+/**
+ * Pure: the LIFETIME installation-fee position over the non-archived
+ * roster — the Home "Total Installation" section's sibling to the
+ * month-scoped buildMonthlyInstallationSummary above. One pass; the
+ * function filters `!archived` itself so a caller can never pass the
+ * wrong list (the same rule as countActiveCustomers: the 99 the user
+ * sees). "Recorded" is the module's own rule (connectionFee !== null,
+ * via calculateInstallationCost) — a written 0 (free connection) counts
+ * as written; the sum counts fee > 0 only (a 0 fee adds 0 either way).
+ * `connectionFees` is rounded to 2dp, as elsewhere.
+ */
+export function buildTotalInstallationSummary(customers) {
+  const result = { totalCustomers: 0, recordedCount: 0, notRecordedCount: 0, connectionFees: 0 };
+  if (!Array.isArray(customers)) return result;
+  let fees = 0;
+  for (const customer of customers) {
+    if (!customer || customer.archived) continue;
+    result.totalCustomers += 1;
+    const cost = calculateInstallationCost(customer);
+    if (cost.connectionFee === null) { result.notRecordedCount += 1; continue; }
+    result.recordedCount += 1;
+    if (cost.connectionFee > 0) fees += cost.connectionFee;
+  }
+  result.connectionFees = roundMoney(fees);
+  return result;
+}

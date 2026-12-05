@@ -38,7 +38,8 @@ const selfSrc = read('tests/area-analytics-screen-polish.test.js');
 // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
-const PARITY = Number('53' + '02');
+// Re-pin (Total Installation 2026-12-04): parity 5,302 → 5,307 — the item adds 5 i18n keys, dash_total_install_*, EN + UR.
+const PARITY = Number('53' + '07');
 
 // ---- shared measurements (360px phone) -------------------------------------
 // .phase3-view padding at <=700px is 8px 12px 22px -> content width 336px.
@@ -163,7 +164,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'53' + '02'"), 'this file pins the total in the split form only');
+  assert.ok(selfSrc.includes("'53' + '07'"), 'this file pins the total in the split form only');
 });
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {

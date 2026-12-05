@@ -4999,6 +4999,16 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* Total Installation (2026-12-04): this section's labels are phrases
+   ("Total fee collected"), not Hisaab's single words —
+   the base .home-kpi-label ellipses them mid-word in the ~107px card,
+   so let them wrap onto a second line here instead. Token-only: no
+   new hex, no new colour. */
+#totalInstallationSection .home-kpi-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
 .hisaab-provider-line {
   overflow-wrap: anywhere;
 }

@@ -172,16 +172,19 @@ test('hisaab G3: duration is a calendar walk — "1 saal 6 mahine 13 din", same-
 
 /* ---------------- G4 — Section + order (D1(a), D4(a), D10(a)) ---------------- */
 
-test('hisaab G4: the widget order has 12 sections with Hisaab directly after Today\'s Summary (index 5, 6th)', () => {
+test('hisaab G4: the widget order has 13 sections with Hisaab directly after Today\'s Summary (index 5, 6th)', () => {
   // Home Tab M3 polish (user decision 2026-11-22): 13 -> 12 — the
   // System Health section left the reorderable list (it lives in the
   // More menu now). Hisaab's own position is unchanged: still index 5,
-  // directly after Today's Summary, before Recent Payments.
-  assert.equal(DASHBOARD_WIDGET_SECTIONS.length, 12, '11 + Hisaab');
+  // directly after Today's Summary, before Total Installation.
+  // Total Installation (2026-12-04): 12 -> 13 — the new section joins
+  // at index 6, directly after Hisaab; Recent Payments moves to 7.
+  assert.equal(DASHBOARD_WIDGET_SECTIONS.length, 13, '12 + Hisaab');
   assert.equal(DASHBOARD_WIDGET_SECTIONS[5].id, 'hisaabSection');
   assert.equal(DASHBOARD_WIDGET_SECTIONS[5].name, 'Hisaab — Kya khoya, kya paya');
   assert.equal(DASHBOARD_WIDGET_SECTIONS[4].id, 'homeTodaySection');
-  assert.equal(DASHBOARD_WIDGET_SECTIONS[6].id, 'recentPaymentsSection');
+  assert.equal(DASHBOARD_WIDGET_SECTIONS[6].id, 'totalInstallationSection');
+  assert.equal(DASHBOARD_WIDGET_SECTIONS[7].id, 'recentPaymentsSection');
   assert.ok(Object.isFrozen(DASHBOARD_WIDGET_SECTIONS), 'the section list stays frozen');
 });
 
@@ -249,8 +252,8 @@ test('hisaab G5: "Kharch dekhein" is bound once, with a guard flag, to the ledge
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5307, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5307, 'UR key count moved');
 });
 
 /* ---------------- G6 — H5 i18n + parity + munafa (D1(a)–D10(a)) ---------------- */
@@ -283,8 +286,8 @@ test('hisaab G6a: all 30 hisaab_* keys + exp_upstream_synced_hint exist in both 
   // exactly one i18n key, dash_khata_open ('Open Khata Closing ›'), EN + UR.
   // The Reports Register polish (+5 keys) merged first, so this re-pin lands at 5,231 (was 5,229 via Reports Closing).
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN parity 5,302');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR parity 5,302');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5307, 'EN parity 5,307');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5307, 'UR parity 5,307');
   // UR sentences end with ۔, fragments do not (591 bar).
   for (const key of ['hisaab_month_empty', 'hisaab_lifetime_empty', 'hisaab_provider_none', 'hisaab_honesty']) {
     assert.ok(TRANSLATIONS.ur[key].endsWith('۔'), `UR ${key} ends with ۔`);

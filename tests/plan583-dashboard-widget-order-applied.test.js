@@ -32,12 +32,14 @@ const PREF_A = { id: 'DWO-1', operator: 'Saad', widgets: ['Collections today', '
 const PREF_B = { id: 'DWO-2', operator: 'Bike', widgets: ['Overdue list', 'Collections today'], dateSet: '2026-11-06' };
 const DEFAULT_WIDGETS = ['Collections today', 'Overdue list', 'Due in 7 days', 'New customers'];
 
-// The 12 reorderable sections in static default order (D1(a) + D7(a)) —
+// The 13 reorderable sections in static default order (D1(a) + D7(a)) —
 // pinned exactly here, so a wrong list in the module cannot pass
 // trivially by being read back from itself.
 // (Hisaab H3 added the 13th entry directly after Today's Summary.)
+// (Total Installation added the 13th entry directly after Hisaab.)
 // Home Tab M3 polish (user decision 2026-11-22): System Health moved
-// into the More menu and leaves this list — 12 sections now.
+// into the More menu and leaves this list — 12 sections then;
+// Total Installation joined at index 6 — 13 now.
 const EXPECTED_SECTIONS = [
   { name: 'Key performance indicators', id: 'homeKpiStrip' },
   { name: 'Share / Digest', id: 'homeShareMenu' },
@@ -45,6 +47,7 @@ const EXPECTED_SECTIONS = [
   { name: 'Morning Briefing', id: 'morningBriefingSection' },
   { name: "Today's Summary", id: 'homeTodaySection' },
   { name: 'Hisaab — Kya khoya, kya paya', id: 'hisaabSection' },
+  { name: 'Total Installation', id: 'totalInstallationSection' },
   { name: 'Recent Payments', id: 'recentPaymentsSection' },
   { name: 'Expired Vacation Holds', id: 'expiredHoldsSection' },
   { name: 'WAPDA Outage — Running on Battery', id: 'powerOutageSection' },
@@ -69,12 +72,12 @@ function topLevelFunctionSource(src, name) {
 
 /* ---------------- G1 — The mapping (repro B5, as tests) ---------------- */
 
-test('plan583 G1: the mapping covers all 12 reorderable sections in default order', () => {
+test('plan583 G1: the mapping covers all 13 reorderable sections in default order', () => {
   assert.deepEqual(DASHBOARD_WIDGET_SECTIONS, EXPECTED_SECTIONS);
   const names = DASHBOARD_WIDGET_SECTIONS.map((section) => section.name);
   const ids = DASHBOARD_WIDGET_SECTIONS.map((section) => section.id);
-  assert.equal(new Set(names).size, 12, 'each section has exactly one display name');
-  assert.equal(new Set(ids).size, 12, 'each section has exactly one id');
+  assert.equal(new Set(names).size, 13, 'each section has exactly one display name');
+  assert.equal(new Set(ids).size, 13, 'each section has exactly one id');
   assert.ok(Object.isFrozen(DASHBOARD_WIDGET_SECTIONS), 'the section list is frozen');
 });
 
@@ -119,10 +122,10 @@ test('plan583 G1: no mapping entry points at a dialog, banner, heading, or the a
 
 test('plan583 G2: Overdue list first moves the today section first (PREF_B)', () => {
   const ordered = dashboardWidgetSectionIdsInPreferredOrder(PREF_B);
-  assert.equal(ordered.length, 12, 'no section vanishes');
+  assert.equal(ordered.length, 13, 'no section vanishes');
   assert.equal(ordered[0], 'homeTodaySection', 'the overdue preview\'s home goes first');
   assert.ok(ordered.indexOf('homeTodaySection') < DEFAULT_IDS.indexOf('homeTodaySection'), 'the today section moves ahead of its default position');
-  assert.deepEqual([...ordered].sort(), [...DEFAULT_IDS].sort(), 'the same 12 sections, only reordered');
+  assert.deepEqual([...ordered].sort(), [...DEFAULT_IDS].sort(), 'the same 13 sections, only reordered');
 });
 
 test('plan583 G2: Morning Briefing first moves it above Today\'s Summary (D4(a) restated acceptance)', () => {
@@ -149,7 +152,7 @@ test('plan583 G2: unknown names hide nothing (PREF_A + missing widget)', () => {
   // PREF_A names 'Due in 7 days' too — only its aliased names move.
   const orderedA = dashboardWidgetSectionIdsInPreferredOrder(PREF_A);
   assert.equal(orderedA[0], 'homeTodaySection', 'the aliased names move the today section first');
-  assert.deepEqual([...orderedA].sort(), [...DEFAULT_IDS].sort(), 'all 12 sections stay present');
+  assert.deepEqual([...orderedA].sort(), [...DEFAULT_IDS].sort(), 'all 13 sections stay present');
 });
 
 test('plan583 G2: the computation is idempotent — an applied order stays applied', () => {
@@ -230,6 +233,7 @@ test('plan583 G4: parity holds at 4,722/4,722 — the wiring adds no i18n keys',
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5302, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5302, 'UR key count moved');
+  // Re-pin (Total Installation 2026-12-04): parity 5,302 → 5,307 — the item adds 5 i18n keys, dash_total_install_* (title/subtitle/3 labels), EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5307, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5307, 'UR key count moved');
 });

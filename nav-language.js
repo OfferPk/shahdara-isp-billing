@@ -5301,6 +5301,15 @@ export const TRANSLATIONS = {
   hisaab_avg_bill: 'Avg bill {amount} · {count} payers',
   hisaab_expense_per_customer: 'Kharch {amount} / customer',
   hisaab_profit_per_customer: 'Munafa {amount} / customer',
+    // Total Installation (2026-12-04): the lifetime connection-fee
+    // read-out on Home, directly after Hisaab. EN values are the
+    // Roman-Urdu operator voice; the subtitle carries '· PKR' once so
+    // the sum cell shows a bare number (Hisaab convention).
+    dash_total_install_title: 'Total Installation',
+    dash_total_install_subtitle: 'Installation fees across all customers · PKR',
+    dash_total_install_collected: 'Total fee collected',
+    dash_total_install_written: 'Fee written',
+    dash_total_install_not_written: 'Fee not written yet',
   ach_days_1000: '🎉🎊 Congrats! Your business has 1000 days.',
   ach_days: '🎉 Congrats! Your business has {n} days.',
   ach_profit: '🎉 Congratulations! You made {amount} profit.',
@@ -10762,6 +10771,12 @@ export const TRANSLATIONS = {
   hisaab_avg_bill: 'اوسط بل {amount} · {count} ادا کنندگان',
   hisaab_expense_per_customer: 'خرچ {amount} فی گاہک',
   hisaab_profit_per_customer: 'منافع {amount} فی گاہک',
+    // Total Installation (2026-12-04): کل انسٹالیشن فیس کا خلاصہ — ہوم پر حساب کے فوراً بعد۔
+    dash_total_install_title: 'کل انسٹالیشن',
+    dash_total_install_subtitle: 'تمام گاہکوں کی انسٹالیشن فیس · PKR',
+    dash_total_install_collected: 'کل انسٹالیشن فیس وصول شدہ',
+    dash_total_install_written: 'فیس لکھی ہوئی',
+    dash_total_install_not_written: 'فیس ابھی نہیں لکھی',
   ach_days_1000: '🎉🎊 مبارک ہو! آپ کا کاروبار 1000 دن کا ہو گیا ہے۔',
   ach_days: '🎉 مبارک ہو! آپ کے کاروبار کے {n} دن مکمل ہو گئے۔',
   ach_profit: '🎉 مبارک ہو! آپ نے {amount} منافع کمایا۔',

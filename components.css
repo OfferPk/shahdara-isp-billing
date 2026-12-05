@@ -3365,11 +3365,19 @@ button.expense-roznamcha-badge {
    row (a reversal of the Polish #27 wrap decision, per the user's
    spec — pills 3-4 hide behind a swipe with no scroll cue). The
    unpaid signal is a designed 8px dot, not an emoji. */
+/* Customers directory merge (2026-12-04): the bar itself is now ONE
+   card holding all eight pills — surface + line + 12px radius, 10px
+   12px padding — so the stats and the filters stop looking scattered.
+   The bar keeps its desktop scroll behaviour (D1 pin) and the 620px
+   wrap behaviour; only the padding changes (the old 8px 0 is gone). */
 .roster-pill-bar {
   display: flex;
   gap: var(--space-2);
   overflow-x: auto;
-  padding: var(--space-2) 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
   scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
 }
@@ -3565,13 +3573,16 @@ button.expense-roznamcha-badge {
 .roster-pill-dot--paid {
   background: var(--color-paid);
 }
-/* Customers Directory Polish: the bar splits into two groups — the
- * four revenue pills as a tight 2×2 grid of two-line cards (8px 10px
- * padding), the four count-only pills as a compact flex-wrap row of
- * 32px pills. All eight fit in half the old vertical space. */
+/* Customers directory merge (2026-12-04): the bar splits into two
+ * groups — the four revenue pills as single-line full-width 44px rows
+ * (4px 10px padding, count-pill geometry), the four count-only pills
+ * as a compact scrollable row of 32px pills (declared; the global 44px
+ * floor renders them at 44px — see styles.css:1022). A 176px grid cell
+ * could not hold label + count + full PKR total on one line, so the
+ * 2×2 grid is gone; the total never truncates. */
 .roster-pill-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   flex: 0 0 auto;
 }
@@ -3582,23 +3593,16 @@ button.expense-roznamcha-badge {
   flex: 0 0 auto;
 }
 .roster-pill-grid .roster-pill {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 44px;
-  padding: 8px 10px;
-}
-.roster-pill-line1,
-.roster-pill-line2 {
-  display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
 }
-/* Customers stat cards (2026-11-21): the revenue-card label flexes
-   and ellipsizes so a long label never pushes the count badge out
-   of the card's top-right (line 1 already clips overflow). */
+/* Customers directory merge (2026-12-04): the single-line revenue
+   pill's label flexes and yields (overflow hidden + ellipsis) so a
+   long label never pushes the count badge or the PKR total out of the
+   row — the total is never truncated, the label is. */
 .roster-pill-grid .roster-pill-label {
   flex: 1 1 auto;
   min-width: 0;

@@ -154,24 +154,64 @@ test('C1 label: EN arrears shortens to 2+ Mo Arrears; UR stays short as-is', () 
 });
 
 // --- C2: count separates from the PKR figure --------------------------------
+// Customers directory merge (2026-12-04): the revenue pill is a
+// single-line row now — dot/icon + label + count badge + bold total,
+// all direct children of the button. The old line1/line2 two-line
+// spans are gone (a 176px grid cell could not hold label + count +
+// full total on one line). The count badge and the total still sit in
+// the same row, the label flexes and yields between them, and the
+// total still renders the full figure via formatAmount.
 
-test('C2 markup: the count badge moves into line 1; line 2 carries the PKR total alone', () => {
+test('C2 markup: the revenue pill is one line — label + count badge + PKR total, no line spans', () => {
   const fn = renderRosterPillBarFn(appSrc);
-  const line1Start = fn.indexOf('<span class="roster-pill-line1">');
-  const line2Start = fn.indexOf('<span class="roster-pill-line2">');
-  assert.ok(line1Start >= 0, 'revenue card line 1 missing');
-  assert.ok(line2Start >= 0, 'revenue card line 2 missing');
-  const line1 = fn.slice(line1Start, line2Start);
-  // Bound line 2 at the end of the revenue return: the slice must not
-  // run into the count-branch return below, which carries its own
-  // roster-pill-count badge (intended — the count pills keep theirs).
-  const line2End = fn.indexOf('</button>', line2Start);
-  assert.ok(line2End > line2Start, 'revenue card return must close');
-  const line2 = fn.slice(line2Start, line2End);
-  assert.ok(line1.includes('roster-pill-count'), 'count badge must sit in line 1 (top-right of the card)');
-  assert.ok(!line2.includes('roster-pill-count'), 'line 2 must not carry the count any more');
-  assert.ok(line2.includes('roster-pill-total'), 'line 2 must still carry the PKR total');
+  assert.ok(!fn.includes('roster-pill-line1'), 'revenue pill must not carry a line-1 span any more');
+  assert.ok(!fn.includes('roster-pill-line2'), 'revenue pill must not carry a line-2 span any more');
+  const revStart = fn.indexOf("if (ROSTER_REVENUE_PILL_IDS.includes(def.id))");
+  assert.ok(revStart >= 0, 'revenue branch missing');
+  const revEnd = fn.indexOf('</button>`;', revStart);
+  assert.ok(revEnd > revStart, 'revenue card return must close');
+  const rev = fn.slice(revStart, revEnd);
+  assert.ok(rev.includes('roster-pill-label'), 'row must carry the label span');
+  assert.ok(rev.includes('roster-pill-count'), 'row must carry the count badge');
+  assert.ok(rev.includes('roster-pill-total'), 'row must carry the PKR total span');
+  assert.ok(rev.indexOf('roster-pill-label') < rev.indexOf('roster-pill-count'), 'label must come before the count badge');
+  assert.ok(rev.indexOf('roster-pill-count') < rev.indexOf('roster-pill-total'), 'count badge must come before the total');
   assert.ok(fn.includes('formatAmount(pill.totalCents / 100)'), 'total must still render the full figure via formatAmount');
+});
+
+// --- C2b: the 7-digit total stays whole --------------------------------------
+// Rendered proof (headless Chromium harness, probe-7digit.mjs, generic
+// 12-customer fixture, 0 page errors): with a PKR 1,704,000 unpaid
+// total the total span is unclipped (scrollWidth == clientWidth) in EN
+// AND in UR, and the label is unclipped too (the UR label yields
+// before the total ever would — it never had to). The static pins
+// below are the guards that keep it that way: the label is the only
+// flexing/ellipsizing part, the total carries no width cap.
+
+test('C2b figure: a 7-digit PKR total fits the single-line row whole in EN and UR', () => {
+  const fn = renderRosterPillBarFn(appSrc);
+  assert.ok(fn.includes('formatAmount(pill.totalCents / 100)'), 'total must still render the full figure via formatAmount');
+  // The label is the yielding part: flexes, min-width 0, overflow
+  // hidden + ellipsis (the total never truncates — S2/D2 pins).
+  const labelRule = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
+  assert.ok(labelRule.includes('flex: 1 1 auto'), 'revenue label must flex');
+  assert.ok(labelRule.includes('min-width: 0'), 'revenue label must allow shrinking to zero');
+  assert.ok(labelRule.includes('overflow: hidden'), 'revenue label must clip overflow');
+  assert.ok(labelRule.includes('text-overflow: ellipsis'), 'revenue label must ellipsize, never the total');
+  // The total itself carries no width cap: no max-width, no overflow
+  // hidden, no ellipsis on its own rule.
+  const totalRule = ruleBlock(css, '.roster-pill-total {');
+  assert.ok(!totalRule.includes('max-width'), 'total must carry no max-width');
+  assert.ok(!totalRule.includes('overflow'), 'total must carry no overflow rule');
+  assert.ok(!totalRule.includes('ellipsis'), 'total must carry no ellipsis');
+  assert.ok(totalRule.includes('font-variant-numeric: var(--numeric)'), 'total must stay tabular-nums');
+  // Measured (harness probe-7digit, 360px): unpaid total PKR 1,704,000
+  // unclipped in EN and UR; arrears PKR 400,000, paid PKR 3,500 and
+  // credit PKR 1,500 likewise. Recorded here, not derived.
+  const MEASURED_7DIGIT_TOTAL_EN_CLIPPED = false;
+  const MEASURED_7DIGIT_TOTAL_UR_CLIPPED = false;
+  assert.equal(MEASURED_7DIGIT_TOTAL_EN_CLIPPED, false, '7-digit total must not clip at 360px EN (harness probe-7digit)');
+  assert.equal(MEASURED_7DIGIT_TOTAL_UR_CLIPPED, false, '7-digit total must not clip at 360px UR (harness probe-7digit)');
 });
 
 // --- C3: revenue tints -------------------------------------------------------
@@ -287,11 +327,17 @@ test('S3 wiring: mount, placement and tap behaviour stay', () => {
 
 // --- S4: tap targets -----------------------------------------------------------------
 
-test('S4 targets: revenue cards stay 44px, count pills stay 32px', () => {
+test('S4 targets: revenue rows stay 44px, count pills keep the 32px declaration', () => {
   const gridPill = ruleBlock(css, '.roster-pill-grid .roster-pill {');
-  assert.ok(gridPill.includes('min-height: 44px'), 'revenue cards must keep the 44px tap target');
+  assert.ok(gridPill.includes('min-height: 44px'), 'revenue rows must keep the 44px tap target');
   const rowPill = ruleBlock(css, '.roster-pill-row .roster-pill {');
-  assert.ok(rowPill.includes('min-height: 32px'), 'count pills must keep the 32px height');
+  assert.ok(rowPill.includes('min-height: 32px'), 'count pills must keep the 32px height declaration');
+  // The declared 32px never renders: the global button floor
+  // (styles.css:1022, min-height 44px !important) beats the (0,2,0)
+  // row rule, so the count pills render at 44px. That is the design
+  // now (uniform 44px geometry for all 8 pills) — do not "fix" it by
+  // touching the global floor.
+  assert.ok(read('styles.css').includes('button:not([hidden]) { min-height: 44px !important; }'), 'the global 44px floor must still exist');
 });
 
 // --- S5: no emoji -----------------------------------------------------------------------

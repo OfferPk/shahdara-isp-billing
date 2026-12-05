@@ -5004,10 +5004,13 @@ function renderNewCustomersPanel() {
 // SISP-136: the roster pill bar is re-rendered from the fresh pill
 // summary on every roster render, so counts/totals are always live.
 // Customers Directory Polish: the eight pills split into two groups —
-// the four revenue pills as a tight 2×2 grid of two-line cards, the
-// four count-only pills as a compact flex-wrap row. Group order follows
-// ROSTER_PILL_IDS; the revenue grid keeps the user's listed order
-// (unpaid, arrears, paid, credit).
+// the four revenue pills as single-line full-width 44px rows (label +
+// count badge + bold PKR total on one line, the label yields so the
+// total never truncates), the four count-only pills as a compact
+// scrollable row. Group order follows ROSTER_PILL_IDS; the revenue
+// rows keep the user's listed order (unpaid, arrears, paid, credit).
+// Customers directory merge (2026-12-04): the bar itself is now one
+// card holding both groups, so the pills stop looking scattered.
 const ROSTER_REVENUE_PILL_IDS = ['unpaid', 'arrears', 'paid', 'credit'];
 const ROSTER_COUNT_PILL_IDS = ['all', 'waada', 'paused', 'kist'];
 function renderRosterPillBar(summary) {
@@ -5025,10 +5028,11 @@ function renderRosterPillBar(summary) {
     const pressed = customerRosterPill === def.id ? 'true' : 'false';
     const ariaLabel = `${label}: ${pill.count}${totalText ? ` · ${totalText}` : ''}`;
     if (ROSTER_REVENUE_PILL_IDS.includes(def.id)) {
-      // Customers stat cards (2026-11-21): the count separates from
-      // the PKR figure — the count badge sits in line 1 (top-right of
-      // the card) and line 2 carries the bold total alone.
-      return `<button class="roster-pill" type="button" data-roster-pill="${def.id}" aria-pressed="${pressed}" aria-label="${escapeHtml(ariaLabel)}"><span class="roster-pill-line1">${dot}${icon}<span class="roster-pill-label">${escapeHtml(label)}</span><span class="roster-pill-count">${pill.count}</span></span><span class="roster-pill-line2">${totalText ? `<span class="roster-pill-total">${escapeHtml(totalText)}</span>` : ''}</span></button>`;
+      // Customers directory merge (2026-12-04): the revenue pill is a
+      // single-line row now — dot/icon + label (flexes, yields) + count
+      // badge + bold total. The label yields, the total never truncates
+      // (the old two-line card with its line1/line2 spans is gone).
+      return `<button class="roster-pill" type="button" data-roster-pill="${def.id}" aria-pressed="${pressed}" aria-label="${escapeHtml(ariaLabel)}">${dot}${icon}<span class="roster-pill-label">${escapeHtml(label)}</span><span class="roster-pill-count">${pill.count}</span>${totalText ? `<span class="roster-pill-total">${escapeHtml(totalText)}</span>` : ''}</button>`;
     }
     // Customers stat cards (2026-11-21): a 0-count status pill is
     // muted (roster-pill--zero) unless selected — count pills only.

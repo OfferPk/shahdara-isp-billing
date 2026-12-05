@@ -126,7 +126,12 @@ test('D1 pin: the base bar rule still scrolls on wide screens (desktop unchanged
   assert.ok(bar.includes('overflow-x: auto'), 'base bar rule must keep overflow-x: auto for wide screens');
   assert.ok(!bar.includes('flex-wrap'), 'base bar rule must not wrap (wrap is the 620px rule only)');
   assert.ok(bar.includes('gap: var(--space-2)'), 'bar gap must stay var(--space-2)');
-  assert.ok(bar.includes('padding: var(--space-2) 0'), 'bar padding must stay var(--space-2) 0');
+  // Customers directory merge (2026-12-04): the bar is a card now, so
+  // its padding is the card padding 10px 12px (the old 8px 0 is gone).
+  assert.ok(bar.includes('padding: 10px 12px'), 'bar padding must be the card padding 10px 12px');
+  assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
+  assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
+  assert.ok(bar.includes('border-radius: 12px'), 'bar must carry the card radius');
 });
 
 // --- D6: own 44 px tap-target guarantee -------------------------------------

@@ -112,20 +112,24 @@ test('Plan 552: an untaxed collection\'s card shows no tax row (never PKR 0)', (
   assert.ok(!renderQuickCollectReceiptCardHtml(taxedReceipt({ salesTaxCents: 0 })).includes('Remaining Balance'), 'a fully-paid card hides the Remaining Balance row');
 });
 
-test('Plan 552: the tax row sits in the container with the other financial rows, before the terms block', () => {
+test('Plan 552: the tax row sits in the container with the other financial rows, before the TID block', () => {
   // With a waived late fee present, the tax row follows it — the
   // financial rows stay together.
   const html = renderQuickCollectReceiptCardHtml(taxedReceipt({ waivedAmount: 100 }));
   // QC success modal redesign (2026-12-03): the grid is gone — the
   // tax row is a container row now, after the hero and after the
   // waived-fee row, before the terms block.
+  // Receipt-instructions move (2026-12-05): the terms block left the
+  // card for the receipt image — the row after the financial rows is
+  // now the TID block, so the pin re-points at it; the ordering
+  // intent (tax row last among the financial rows) is unchanged.
   const container = html.indexOf('qc-summary-container');
   const tax = html.indexOf(SALES_TAX_RECEIPT_LABEL);
   const waived = html.indexOf('Late Fee');
-  const terms = html.indexOf('receipt-urdu-notice');
+  const tid = html.indexOf('qc-tid-block');
   assert.ok(container >= 0 && container < tax, 'tax row must sit inside the summary container');
   assert.ok(waived >= 0 && waived < tax, 'tax row must follow the waived-fee row');
-  assert.ok(tax < terms, 'tax row must sit before the terms block');
+  assert.ok(tax < tid, 'tax row must sit before the TID block');
   assert.ok(html.indexOf('qc-hero') < tax, 'tax row must sit below the hero');
 });
 

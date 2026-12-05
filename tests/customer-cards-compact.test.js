@@ -300,23 +300,28 @@ test('cards: Additional stays on the card with the same dialog wiring', () => {
   assert.ok(additionalDef.includes('data-additional-pending'), 'the Additional button variable carries the dialog wiring');
 });
 
-test('cards: red Delete pill sits on the health row next to Additional (user decision 2026-12-02)', () => {
+test('cards: icon-only Delete button sits on the health row next to Additional (user decision 2026-12-02; 7 enhancements item 1)', () => {
   // The profile-bottom delete was hidden; the card now carries a
-  // visible red Delete pill in the empty space next to ＋ Additional,
-  // on the SAME health row (no new row, no height added). It routes
-  // through the shared profile-delete routine — one delete path, not
-  // a second implementation.
+  // visible red Delete control in the empty space next to ＋ Additional,
+  // on the SAME health row (no new row, no height added). Customer
+  // Cards 7 enhancements (item 1): the ~135px label pill becomes a
+  // compact 34px icon-only soft-red trash button — the label pill was
+  // unshrinkable, so all row overflow landed on the health + tenure
+  // pills (the T4 tenure-crush). It routes through the shared
+  // profile-delete routine — one delete path, not a second
+  // implementation.
   const healthRowAt = card.indexOf('customer-card-pill-row--spread');
   assert.ok(healthRowAt > -1, 'health row exists');
   const healthRow = card.slice(healthRowAt, card.indexOf('customer-card-actions'));
   assert.ok(healthRow.includes('${deleteButton}'), 'Delete lives on the health row');
   assert.ok(healthRow.indexOf('${deleteButton}') > healthRow.indexOf('${additionalButton}'), 'Delete sits after Additional');
-  assert.ok(!card.includes('customer-card-delete-row'), 'no standalone Delete row (the pill joins the existing row)');
+  assert.ok(!card.includes('customer-card-delete-row'), 'no standalone Delete row (the button joins the existing row)');
   const deleteDef = card.slice(card.indexOf('const deleteButton'), card.indexOf('const health =', card.indexOf('const deleteButton')));
   assert.ok(deleteDef.includes('data-card-delete-customer'), 'the Delete button is keyed by data attribute');
-  assert.ok(deleteDef.includes('customer-card-delete-btn'), 'the Delete button carries the red pill class');
-  assert.ok(deleteDef.includes("dsIcon('Trash2'"), 'Delete icon is the existing Trash2 (zero new icons)');
-  assert.ok(deleteDef.includes("t('prof_action_delete')"), 'Delete label reuses the existing Delete customer key');
+  assert.ok(deleteDef.includes('customer-card-delete-btn'), 'the Delete button carries the rose button class');
+  assert.ok(deleteDef.includes("dsIcon('Trash2', 16)"), 'Delete icon is the existing Trash2 at 16px for the 34px target (zero new icons)');
+  assert.ok(deleteDef.includes("t('prof_action_delete')"), 'Delete aria-label reuses the existing Delete customer key');
+  assert.ok(!deleteDef.includes('<span>'), 'no visible label span — the button is icon-only (the label lives in the aria-label)');
   assert.ok(card.includes('const deleteButton = !archived'), 'Delete renders on active cards only (archived cards keep Unarchive, delete stays on the profile)');
   assert.ok(!deleteDef.includes('canAddPending'), 'Delete is NOT gated on canAddPending');
   assert.ok(!deleteDef.includes('isFreeConnection'), 'Delete shows on free-connection cards too');
@@ -435,7 +440,15 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   // row is the ONE deliberate exception — a --spread modifier that
   // space-betweens the Health pill and the ＋ Additional micro-pill.
   // The BASE rules stay flex-start; only the modifier spreads.
-  assert.match(styles, /\.customer-card-row \{[^}]*justify-content: flex-start/, 'rows are flex-start, not space-between');
+  // Customer Cards 7 enhancements (item 3): the Outstanding row is
+  // the second deliberate exception — it becomes the full-width
+  // soft-amber bar (space-between: label left, bold amount right),
+  // so its rule moves to space-between with the bar geometry.
+  assert.match(styles, /\.customer-card-row \{[^}]*justify-content: space-between/, 'the Outstanding row is the space-between bar (label left, amount right)');
+  assert.match(styles, /\.customer-card-row \{[^}]*background: #fffbeb/, 'the bar is soft amber');
+  assert.match(styles, /\.customer-card-row \{[^}]*border: 1px solid #fde68a/, 'the bar carries the amber border');
+  assert.match(styles, /\.customer-card-row \{[^}]*border-radius: 10px/, 'the bar radius is 10px');
+  assert.match(styles, /\.customer-card-row \{[^}]*padding: 6px 12px/, 'the bar padding is 6px 12px');
   assert.match(styles, /\.customer-card-pill-row \{[^}]*justify-content: flex-start/, 'pill rows are flex-start, not space-between');
   assert.ok(styles.includes('.customer-card-pill-row--spread'), 'health-row spread modifier exists');
   assert.match(styles, /\.customer-card-pill-row--spread \{[^}]*justify-content: space-between/, 'only the spread modifier space-betweens');
@@ -444,9 +457,13 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   // Call + Profile are solid fills too (user ask 2026-12-02: the white
   // buttons should be colourful too, like Collect): info blue and
   // waada purple, both with white text — white buttons read as inactive.
-  assert.match(styles, /\.customer-card-action-call \{[^}]*background: var\(--color-info\)/, 'Call is solid info blue');
+  // Customer Cards 7 enhancements (item 5): each fill gains a subtle
+  // vertical gradient (same hue family, 88% token + black at the
+  // bottom via color-mix — zero new hex, theme-stable); the first stop
+  // is still the token, so the colour identity is unchanged.
+  assert.match(styles, /\.customer-card-action-call \{[^}]*background: linear-gradient\(180deg, var\(--color-info\), color-mix\(in srgb, var\(--color-info\) 88%, black\)/, 'Call is info blue with the subtle gradient');
   assert.match(styles, /\.customer-card-action-call \{[^}]*color: #fff/, 'Call text is white on the fill');
-  assert.match(styles, /\.customer-card-action-profile \{[^}]*background: var\(--roster-waada-active\)/, 'Profile is solid waada purple');
+  assert.match(styles, /\.customer-card-action-profile \{[^}]*background: linear-gradient\(180deg, var\(--roster-waada-active\), color-mix\(in srgb, var\(--roster-waada-active\) 88%, black\)/, 'Profile is waada purple with the subtle gradient');
   assert.match(styles, /\.customer-card-action-profile \{[^}]*color: #fff/, 'Profile text is white on the fill');
   // Deleted rules are gone.
   for (const gone of ['.customer-card-stat ', '.customer-card-stats ', '.customer-card-subline', '.customer-card-open-hint', '.customer-name-pill', '.customer-health-reasons', '.customer-health-reason-pill', '.customer-card-health-value', '.customer-card-meta-pill']) {
@@ -466,23 +483,33 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   assert.ok(dark.includes('.customer-service-active'), 'dark theme styles the service badge');
 });
 
-test('cards: Delete pill is the rose micro-pill (same geometry as Additional, token-only)', () => {
-  // Same 24px micro-pill geometry as ＋ Additional (padding 3px 10px,
-  // 0.75rem, weight 800, nowrap, radius 999px) with the rose tokens
+test('cards: Delete is a 34px icon-only soft-red button (7 enhancements item 1, token-only)', () => {
+  // Customer Cards 7 enhancements (item 1): the 24px label pill
+  // becomes a compact 34px icon-only button (width/height 34px,
+  // padding 0, flex-shrink: 0, margin-left: auto) with the rose tokens
   // the profile Delete row already uses — no new hex anywhere.
-  assert.ok(components.includes('.customer-card-delete-btn'), 'Delete pill rule exists');
+  // flex-shrink: 0 is REQUIRED — without it the icon button shrinks
+  // to 31px at 320px (measured). 34px is below the 44px floor, same
+  // recorded-deviation treatment as the 24px Additional (defeater
+  // rule, comment, do-not-copy note — pinned in sharafat-96).
+  assert.ok(components.includes('.customer-card-delete-btn'), 'Delete button rule exists');
   const ruleAt = components.indexOf('.customer-card-delete-btn');
   const rule = components.slice(ruleAt, components.indexOf('}', ruleAt));
   assert.ok(rule.includes('var(--qc-rose-border)'), 'rose border token');
   assert.ok(rule.includes('var(--qc-rose-bg)'), 'rose background token');
   assert.ok(rule.includes('var(--qc-rose-text)'), 'rose text token');
-  assert.ok(rule.includes('padding: 3px 10px'), 'same pill padding as Additional');
-  assert.ok(rule.includes('font-size: 0.75rem'), 'same pill text size as Additional');
+  assert.ok(rule.includes('padding: 0'), 'icon-only: no label padding');
+  assert.ok(rule.includes('width: 34px'), '34px wide');
+  assert.ok(rule.includes('height: 34px'), '34px tall');
+  assert.ok(rule.includes('flex-shrink: 0'), 'never shrinks under row pressure');
+  assert.ok(rule.includes('margin-left: auto'), 'pushed to the row end (spec)');
+  assert.ok(rule.includes('justify-content: center'), 'icon centred');
   assert.ok(rule.includes('font-weight: 800'), 'same pill weight as Additional');
-  assert.ok(rule.includes('min-height: 24px'), '24px micro-pill like Additional');
+  assert.ok(rule.includes('min-height: 34px'), '34px icon button like the 24px Additional was');
+  assert.ok(!rule.includes('font-size'), 'no text size — the button carries no label');
   assert.ok(rule.includes('white-space: nowrap'), 'label never wraps');
   assert.ok(rule.includes('border-radius: 999px'), 'pill radius');
-  assert.ok(components.includes('button:not([hidden]).customer-card-delete-btn { min-height: 24px !important; }'), 'the 24px defeater beats the 44px floor, same shape as Additional');
+  assert.ok(components.includes('button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }'), 'the 34px defeater beats the 44px floor, same shape as Additional');
   assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(rule.replace(/\/\*[\s\S]*?\*\//g, '')), 'the Delete rule carries no hex (tokens only)');
 });
 
@@ -510,14 +537,26 @@ test('cards: Delete pill is the rose micro-pill (same geometry as Additional, to
 // worst long name 189.7, Risk 63 / Critical 50 / Risk 75 189.7;
 // 320px — paid-up 158.7, paid-up+Ref 158.7, owed 189.7, baqaya 235.0,
 // worst long name 189.7, Risk 63 / Critical 50 / Risk 75 189.7.
-// 3-card stack thirdBottom 529 (was 649) against the 618px in-page
-// budget at 360x740 — 3 cards fit. Additional 24.2px, 1 rect, both
-// widths (was 40.4px wrapped at 320 widest). Name 95px at 320 (the
-// floor — ~10 visible chars for "Customer Risk75", ~11 for the worst
-// long name). Paid-up is UNDER the 165px cap at both widths; owed /
-// baqaya are a DISCLOSED exception (D8 — the Outstanding row is never
-// hidden to meet the cap). Risk pill bg rgb(255,251,235), Critical
-// rgb(255,235,234) — computed, not source-level. 0 errors, 0 overflow.
+// CUSTOMER CARDS 7 ENHANCEMENTS (measure.mjs, this change, Chromium
+// headless shell — real repo stylesheets, exact card markup, generic
+// placeholder data; the old-markup fixture measured under base CSS
+// for the before figures):
+// 360px — paid-up 199.5 (base 180.7, +18.8), owed 235.0 (base 211.7,
+// +23.3), baqaya 251.3 (base 228.0, +23.3); middle row typical 284px
+// vs 310px (health 98 full, tenure 33 full — the T4 tenure-crush is
+// fixed), worst 298px vs 310px (health 105, tenure 40); Outstanding
+// bar 30.5 tall (46.8 with the sub-breakdown); actions 68/142/84
+// unchanged; Urdu heading centerDelta 0 (was -1px).
+// 320px — paid-up 199.5, owed 235.0, baqaya 265.6; middle row
+// typical ~12px over (health 88, tenure 29 — vastly better than the
+// base 0px tenure, not cured; ACCEPTED + recorded in the PR body).
+// Paid-up 199.5 EXCEEDS the 165px cap (D8) — the cap was already
+// exceeded at base (180.7, pre-existing drift disclosed in PR #1634);
+// this item adds +18.8. Recorded, not blessed. The Phase-1 "paid-up
+// UNDER the cap" claim above is superseded by these figures (the cap
+// was already broken at base by the T4 Delete pill — 180.7 — before
+// this item). Still true from Phase 1: Additional 24px, 1 rect, both
+// widths; name 95px at 320 (the floor). 0 errors, 0 overflow.
 test('cards: card ends at the action row — no block may follow it', () => {
   const actionsAt = card.indexOf('customer-card-actions');
   const afterActions = card.slice(actionsAt);

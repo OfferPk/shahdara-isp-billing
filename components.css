@@ -3931,17 +3931,22 @@ button.field-dispatch-item { cursor: pointer; }
    (styles.css:923); without it the button renders 44px. Do not copy
    this pattern elsewhere. */
 button:not([hidden]).additional-pending-btn { min-height: 24px !important; }
-/* Card Delete (user decision 2026-12-02): the red Delete pill on the
-   health row, next to ＋ Additional. Same 24px micro-pill geometry as
-   .additional-pending-btn (padding 3px 10px, 0.75rem, weight 800,
-   nowrap, radius 999px) with the rose tokens — the same tokens the
-   profile Delete row uses (styles.css .profile-delete-row). Tokens
-   only: components.css must stay hex-free. The !important defeater
-   (same shape as the Additional rule above) lets the 24px class rule
-   beat the 44px floor (styles.css:923); without it the button
-   renders 44px. Do not copy this pattern elsewhere. */
-.customer-card-delete-btn { border: 1px solid var(--qc-rose-border); background: var(--qc-rose-bg); color: var(--qc-rose-text); border-radius: 999px; padding: 3px 10px; font-size: 0.75rem; font-weight: 800; cursor: pointer; min-height: 24px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
-button:not([hidden]).customer-card-delete-btn { min-height: 24px !important; }
+/* Card Delete (user decision 2026-12-02): the red Delete control on
+   the health row, next to ＋ Additional. Customer Cards 7
+   enhancements (item 1): the 24px label pill becomes a compact 34px
+   icon-only soft-red trash button (the ~135px pill was unshrinkable,
+   so all row overflow landed on the health + tenure pills — the T4
+   tenure-crush). The rose tokens are the same ones the profile Delete
+   row uses (styles.css .profile-delete-row). Tokens only:
+   components.css must stay hex-free. flex-shrink: 0 is REQUIRED —
+   without it the icon button shrinks to 31px at 320px. The
+   !important defeater (same shape as the Additional rule above) lets
+   the 34px class rule beat the 44px floor (styles.css:923); without
+   it the button renders 44px. Recorded, not blessed — 34px is below
+   the 44px floor, same treatment as the 24px Additional. Do not copy
+   this pattern elsewhere. */
+.customer-card-delete-btn { border: 1px solid var(--qc-rose-border); background: var(--qc-rose-bg); color: var(--qc-rose-text); border-radius: 999px; padding: 0; font-weight: 800; cursor: pointer; min-height: 34px; width: 34px; height: 34px; flex-shrink: 0; margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }
 .additional-pending-total { font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .additional-pending-breakdown { font-size: 12px; color: var(--muted); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .additional-pending-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }

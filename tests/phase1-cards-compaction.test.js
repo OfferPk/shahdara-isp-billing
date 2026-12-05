@@ -42,6 +42,16 @@
 // 529 (649) against the 618px in-page budget at 360x740 — 3 cards
 // fit. Additional 24.2px, 1 rect, both widths (was 40.4px wrapped
 // at 320 widest). Name 95px at 320 (the floor). 0 page errors.
+// CUSTOMER CARDS 7 ENHANCEMENTS (measure.mjs, this change, same
+// harness + real repo stylesheets; old-markup fixture under base CSS
+// for the before figures): 360px — paid-up 199.5 (base 180.7, +18.8),
+// owed 235.0 (base 211.7, +23.3), baqaya 251.3 (base 228.0, +23.3);
+// 320px — paid-up 199.5, owed 235.0, baqaya 265.6. Paid-up 199.5
+// EXCEEDS the 165px cap (D8) — the cap was already exceeded at base
+// (180.7, pre-existing drift disclosed in PR #1634); this item adds
+// +18.8. Recorded, not blessed; the "paid-up UNDER the cap" claim in
+// the Phase-1 paragraph above is superseded. The 3-card-stack fit
+// claim above is superseded too (3 × ~200px + gaps ≈ the budget).
 // FAB (scroll-fab probe, 10-card stack): hidden at scrollY 0/400;
 // visible after idle at 450–800; geometric overlap WHILE VISIBLE
 // (after idle) 33x30.4 at 550, 33x13.8 at 700 — disclosed: the FAB
@@ -292,7 +302,12 @@ test('p1 G1a: the card <li> carries the customer-card token (D11)', () => {
   const html = renderCard(customer, state);
   assert.ok(html.includes('<li class="customer-item customer-card'), 'active card <li> carries the customer-card token');
   const archivedHtml = renderCard(customer, state, 'en', true);
-  assert.ok(archivedHtml.includes('<li class="customer-item customer-card archived-customer-item'), 'archived card <li> keeps the token alongside archived-customer-item');
+  // 7 enhancements (item 2): the accent modifier (--paid here, the
+  // fixture is paid-up) sits between the token and archived-class,
+  // so the literal class order is no longer pinned — assert both
+  // classes on the same <li> instead.
+  assert.ok(archivedHtml.includes('<li class="customer-item customer-card'), 'archived card <li> keeps the token');
+  assert.ok(archivedHtml.includes('archived-customer-item'), 'archived card <li> keeps the archived class alongside the token');
 });
 
 test('p1 G1b: no standalone lifetime/tenure pill row in the markup (the row is deleted)', () => {
@@ -372,7 +387,7 @@ test('p1 G1g: the height budget rules are tight (margins 5px, rows pad 10px, act
   assert.match(cssRule(styles, '.customer-card-meta-line'), /margin-top:\s*5px/, 'meta line 8px -> 5px');
   assert.match(cssRule(styles, '.customer-card-pill-row'), /margin-top:\s*5px/, 'pill row 8px -> 5px');
   assert.match(cssRule(styles, '.customer-card-badge-strip'), /margin-top:\s*5px/, 'badge strip 8px -> 5px');
-  assert.match(cssRule(styles, '.customer-card-rows'), /padding:\s*2px 14px 10px/, 'rows bottom pad 13px -> 10px');
+  assert.match(cssRule(styles, '.customer-card-rows'), /padding:\s*6px 14px 10px/, 'rows top pad 2px -> 6px (7 enhancements item 4: the divider needs the air)');
   assert.match(cssRule(styles, '.customer-card-row'), /margin-top:\s*5px/, 'outstanding row 8px -> 5px');
   const actions = cssRule(styles, '.customer-card-actions');
   assert.match(actions, /margin-top:\s*2px/, 'actions row 8px -> 2px');

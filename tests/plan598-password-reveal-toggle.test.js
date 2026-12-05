@@ -276,8 +276,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
-  // Re-pin (QC success modal redesign 2026-12-03): parity 5,311 → 5,313 — the item adds two i18n keys, qc_tid_placeholder + qc_success_help_summary, EN + UR.
-  const total = Number('53' + '13');
+  // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
+  const total = Number('53' + '14');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
@@ -293,7 +293,7 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Billing history rebase 2026-11-23): current 5,231 → 5,234, previous 5,229 → 5,231.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): current 5,234 → 5,235, previous 5,231 → 5,234.
   // Re-pin (Receipt screenshot history 2026-12-01): current 5,235 → 5,254, previous 5,234 → 5,235.
-  // Re-pin (QC success modal redesign 2026-12-03): current 5,311 → 5,313, previous 5,309 → 5,311.
-  assert.ok(!selfSrc.includes('53' + '13'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('53' + '11'), 'this file must stay free of the previous-count literal');
+  // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
+  assert.ok(!selfSrc.includes('53' + '14'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('53' + '13'), 'this file must stay free of the previous-count literal');
 });

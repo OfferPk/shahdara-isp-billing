@@ -196,18 +196,22 @@ test('keeping without a viewport to listen to is a harmless no-op', () => {
   assert.doesNotThrow(stop);
 });
 
-test('wiring: the dashboard binds the keeping once, restores once, and offers a way back to the top', () => {
+test('wiring: the dashboard binds the keeping once, restores once, and the floating scroll-top is the way back to the top', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(page.includes('id="dplBackToTop"'), 'back-to-top button exists');
-  assert.ok(page.indexOf('id="dplBackToTop"') > page.indexOf('id="quickAddPaymentButton"'), 'button sits beside Add payment');
-  assert.ok(page.includes('data-i18n="dash_place_top"'), 'button label is translated');
-  assert.ok(page.includes('Back to top'), 'button label reads Back to top');
+  // Home Billing dashboard polish (2026-12-05, item 3, D3(b)): the
+  // in-flow #dplBackToTop is REMOVED — an in-flow button that only
+  // shows after scrollY > 300 is visible only in a narrow band (the
+  // header scrolls off-screen) and is mostly unreachable, and keeping
+  // it made the single header row ~350px vs 333px available. The
+  // floating #scrollTopButton already does the same job (hidden at
+  // top, shown after scrolling), so it is the way back now.
+  assert.ok(!page.includes('id="dplBackToTop"'), 'in-flow back-to-top button is gone');
+  assert.ok(page.includes('id="scrollTopButton"'), 'floating scroll-top button is the way back to the top');
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("from './dashboard-place.js?v=1.11.0'"), 'dashboard imports the place module at the pinned version');
   assert.ok(app.includes('bindDashboardPlaceKeeping(window, document, storageAvailable ? localStorage : null)'), 'keeping is bound once at startup');
-  assert.ok(app.includes("$('#dplBackToTop')?.addEventListener('click'"), 'back-to-top button is wired');
-  assert.ok(app.includes('clearDashboardPlace(storageAvailable ? localStorage : null)'), 'back-to-top clears the saved place');
+  assert.ok(!app.includes("$('#dplBackToTop')"), 'no wiring for the removed in-flow button remains');
   assert.ok(app.includes('let dashboardPlaceRestored = false;'), 'restore runs once per page load');
   // De-dup: the restore call gained a 4th argument (the tab-activation
   // callback) so a saved open section opens in its home tab — the pinned

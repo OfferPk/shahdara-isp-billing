@@ -292,7 +292,10 @@ test('apply stored: the stored choice and the app language are read from the sto
 test('wiring: the toggle sits beside Add payment, the render applies the stored choice', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(page.includes(`id="${DASHBOARD_LABELS_TOGGLE_ID}"`), 'toggle button exists');
-  assert.ok(page.indexOf(`id="${DASHBOARD_LABELS_TOGGLE_ID}"`) > page.indexOf('id="dplBackToTop"'), 'toggle sits beside Back to top');
+  // Home Billing dashboard polish (2026-12-05, item 3, D3(b)): the
+  // in-flow #dplBackToTop is gone, so the toggle now sits beside Add
+  // payment (Urdu toggle + (i) + Add payment share one row).
+  assert.ok(page.indexOf(`id="${DASHBOARD_LABELS_TOGGLE_ID}"`) > page.indexOf('id="quickAddPaymentButton"'), 'toggle sits beside Add payment');
   assert.ok(page.includes('اردو لیبل'), 'toggle reads Urdu labels while the dashboard reads Roman');
   assert.equal(page.includes(`data-i18n="dash_urdulabels`), false, 'the toggle carries no dictionary key — its text is stateful');
 

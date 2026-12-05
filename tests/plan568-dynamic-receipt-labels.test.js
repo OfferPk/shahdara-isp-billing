@@ -389,8 +389,8 @@ test('plan568 G4 parity: EN/UR stays 4,669/4,669 — the prefix table adds no i1
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5313, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5313, 'UR key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5314, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5314, 'UR key count moved');
   const en = Object.keys(TRANSLATIONS.en).sort();
   const ur = Object.keys(TRANSLATIONS.ur).sort();
   assert.deepEqual(en, ur, 'the two languages must carry exactly the same keys');

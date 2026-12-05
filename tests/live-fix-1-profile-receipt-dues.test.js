@@ -107,11 +107,15 @@ test('LIVE FIX 1: every profile Row 1 button stays one line at a 44px tap target
 });
 
 test('LIVE FIX 1: the scroll-top FAB sits above the speed dial — the D-T6 padding no longer exceeds its top edge (disclosed trade-off)', () => {
+  // Home Billing dashboard polish (2026-12-05, item 7): the FAB shrank
+  // 50px -> 46px, so the slot math and top edges move down 4px
+  // (desktop 134px / 174px, mobile 138px / 172px); the disclosed
+  // trade-off below is unchanged.
   // Pucho + Profile Header Polish moved the FAB above the speed-dial
   // trigger (their boxes overlapped; the dial paints above at z-index
-  // 1040). The FAB bottom is now a calc, not 74px: desktop 60+16+50+12
-  // = 138px, mobile 64+16+50+12 = 142px. Its top edge (138+40 = 178px
-  // desktop, 142+34 = 176px mobile) now sits ABOVE the ≤620px D-T6
+  // 1040). The FAB bottom is now a calc, not 74px: desktop 60+16+46+12
+  // = 134px, mobile 64+16+46+12 = 138px. Its top edge (134+40 = 174px
+  // desktop, 138+34 = 172px mobile) now sits ABOVE the ≤620px D-T6
   // detail-pane bottom padding (126px) — the old guarantee that the
   // padding exceeds the FAB top edge no longer holds, and the last
   // content can slide under the 34px FAB at the very bottom of a scroll
@@ -123,17 +127,17 @@ test('LIVE FIX 1: the scroll-top FAB sits above the speed dial — the D-T6 padd
   // so a later change cannot silently move it again.
   const fab = navCss.match(/\.scroll-top-button \{[^}]*\}/);
   assert.ok(fab, 'scroll-top button rule present');
-  assert.ok(fab[0].includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 50px + 12px)'), 'FAB bottom is the above-dial calc');
+  assert.ok(fab[0].includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)'), 'FAB bottom is the above-dial calc');
   const fabHeight = Number(fab[0].match(/height: (\d+)px/)?.[1]);
   assert.equal(fabHeight, 40, 'FAB height is 40px');
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 50px + 12px)'), 'mobile FAB bottom is the above-dial calc');
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px)'), 'mobile FAB bottom is the above-dial calc');
   const pane = styles.match(/\.detail-pane \{ padding: 18px 14px max\(96px, (\d+)px\); \}/);
   assert.ok(pane, 'D-T6 detail-pane bottom padding present');
   assert.equal(Number(pane[1]), 126, 'D-T6 padding is still 126px');
   // The disclosed trade-off, pinned as inequalities (recorded, not
-  // blessed): FAB top edge 178px desktop / 176px mobile exceeds 126px.
-  assert.ok(138 + fabHeight > Number(pane[1]), 'desktop FAB top edge now sits above the D-T6 padding (disclosed, see comment)');
-  assert.ok(142 + 34 > Number(pane[1]), 'mobile FAB top edge now sits above the D-T6 padding (disclosed, see comment)');
+  // blessed): FAB top edge 174px desktop / 172px mobile exceeds 126px.
+  assert.ok(134 + fabHeight > Number(pane[1]), 'desktop FAB top edge now sits above the D-T6 padding (disclosed, see comment)');
+  assert.ok(138 + 34 > Number(pane[1]), 'mobile FAB top edge now sits above the D-T6 padding (disclosed, see comment)');
 });
 
 // ---------------------------------------------------------------------------

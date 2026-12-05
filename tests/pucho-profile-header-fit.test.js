@@ -124,13 +124,15 @@ test('pucho fit: profile header top row is two columns at phone widths; no eyebr
 test('pucho fit: scroll-top button sits above the speed-dial trigger and hides while the dial is open', () => {
   // Before: scroll-top bottom 74px (desktop) / 60px (mobile) overlapped the
   // 50px dial trigger (bottom nav + 16px gap). After: 12px clearance above it.
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 50px + 12px)'), 'desktop scroll-top sits above the dial');
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 50px + 12px)'), 'mobile scroll-top sits above the dial');
-  // Slot math: dial trigger top edge = bottom nav + 16 gap + 50 trigger;
-  // scroll-top bottom must clear it: 60+16+50+12 = 138 > 126 (desktop),
-  // 64+16+50+12 = 142 > 130 (mobile).
-  assert.ok(60 + 16 + 50 + 12 > 60 + 16 + 50, 'desktop scroll-top clears the dial trigger');
-  assert.ok(64 + 16 + 50 + 12 > 64 + 16 + 50, 'mobile scroll-top clears the dial trigger');
+  // Dashboard polish D7: the dial trigger is 46px now, so the slot math
+  // follows (50→46) — clearance 134>126 desktop, 138>130 mobile, still clears.
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)'), 'desktop scroll-top sits above the dial');
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px)'), 'mobile scroll-top sits above the dial');
+  // Slot math: dial trigger top edge = bottom nav + 16 gap + 46 trigger;
+  // scroll-top bottom must clear it: 60+16+46+12 = 134 > 126 (desktop),
+  // 64+16+46+12 = 138 > 130 (mobile).
+  assert.ok(60 + 16 + 46 + 12 > 60 + 16 + 46, 'desktop scroll-top clears the dial trigger');
+  assert.ok(64 + 16 + 46 + 12 > 64 + 16 + 46, 'mobile scroll-top clears the dial trigger');
   // While the dial menu is open its white pills fan up into the same slot.
   assert.ok(navCss.includes('body:has(.mobile-speed-dial.is-open) #scrollTopButton'), 'scroll-top hides while the dial menu is open');
 });

@@ -61,20 +61,25 @@ test('(1) the round and Today texts are one short line each', () => {
   assert.equal(dailyTargetProgressText(dailyTargetProgress(0, null)), 'Today: PKR 0');
 });
 
-test('(1) the banner lays the two lines out in one row, Today first', () => {
-  assert.match(styles, /\.qc-round-banner\s*\{[^}]*display:\s*flex/, 'banner must be a flex row');
-  assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*order:\s*1/, 'Today line must come first');
-  assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*order:\s*2/, 'Round line must come second');
+test('(1) the banner stacks the two lines, Today first', () => {
+  // QC list view 3 glitches (2026-12-05, parent G2): the banner is
+  // a grid now, not a flex row — Today is row 1, Round is row 2
+  // (smaller, muted subtext), the Day Summary button spans both
+  // rows on the right.
+  assert.match(styles, /\.qc-round-banner\s*\{[^}]*display:\s*grid/, 'banner must be a grid');
+  assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*grid-row:\s*1/, 'Today line must sit on grid row 1');
+  assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*grid-row:\s*2/, 'Round line must sit on grid row 2');
   assert.match(styles, /\.qc-round-banner \.dtp-daily-target-progress\s*\{[^}]*display:\s*contents/, 'day-target host must not box the line');
   assert.match(styles, /\.qc-step\s*\{[^}]*margin-top:\s*12px/, 'picker step must clear the sticky heading');
   // QC True 1-Row Tightening (item A, spec §0.4 + parent decision
-  // D-A8): the banner is a true 38px row — padding 2px (the spec's
-  // 6px makes a 46px box) and all three cells at 0.8rem, so they
-  // fit one 292px row (at 0.85rem they total 293.8px and the button
-  // wraps to a second row). The harness measures the 38px box.
-  assert.match(styles, /\.qc-round-banner\s*\{[^}]*padding:\s*2px 10px/, 'the banner must be a true 38px row at 2px padding');
-  assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*font-size:\s*0\.8rem/, 'the Today line must be 0.8rem so the row fits');
-  assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*font-size:\s*0\.8rem/, 'the Round line must be 0.8rem so the row fits');
+  // D-A8): the banner keeps the 2px padding (the spec's 6px makes
+  // a 46px box); the stacked two-line bar is 46px by design
+  // (probe-measured at 360px), not the 38px one-line row the flex
+  // layout was. Today stays 0.8rem, Round drops to the 0.7rem
+  // subtext, the button stays 0.8rem.
+  assert.match(styles, /\.qc-round-banner\s*\{[^}]*padding:\s*2px 10px/, 'the banner must keep the 2px padding');
+  assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*font-size:\s*0\.8rem/, 'the Today line must stay 0.8rem');
+  assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*font-size:\s*0\.7rem/, 'the Round line must be the smaller 0.7rem subtext');
   assert.match(styles, /\.qc-round-banner \.eds-summary-button\s*\{[^}]*font-size:\s*0\.8rem/, 'the Day Summary button must be 0.8rem so the row fits');
 });
 

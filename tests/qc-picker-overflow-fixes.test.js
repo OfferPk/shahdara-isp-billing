@@ -74,17 +74,28 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const hasStandaloneHeight = (block) => /(^|[;\n])\s*height\s*:/.test(stripComments(block));
 
 // --- Item 1: top buttons ----------------------------------------------
-test('C1 top buttons are sleek single-line 12px at 36px; no fixed height, nowrap icon inline-left', () => {
+test('C1 top buttons are sleek single-line 11.5px at 36px; no fixed height, nowrap icon inline-left', () => {
   // QC list polish (2026-12-05, item 1, parent D1): 12px single-line
   // buttons at 36px — a modal-local density exception to the 44px
   // floor (user-specified). Single-line IS achievable at 12px (the
   // 2026-11-19 "not achievable" note was measured at 0.85rem).
+  // QC list view 3 glitches (2026-12-05, parent G4): 12px -> 11.5px,
+  // gap 8px -> 5px, padding 10px -> 8px — at 12px the Tag label's
+  // final 's' crowded the right edge (probe-measured at 360px);
+  // at 11.5px the 's' sits 9.5px clear of the border, so the
+  // CSS-only fix landed and the label stays 'Tag new customers'.
+  // display: inline-flex is REQUIRED: gap is inert without a flex
+  // container.
   const tiles = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn,');
   assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
   assert.ok(!hasStandaloneHeight(tiles), 'the tiles must carry NO fixed height declaration — the button grows past 36px instead of clipping');
   assert.ok(tiles.includes('flex-wrap: nowrap'), 'the icon must sit inline-left, not on its own line');
   assert.ok(tiles.includes('white-space: nowrap'), 'the label must stay on one line');
-  assert.ok(tiles.includes('font-size: 12px'), 'the labels must be 12px');
+  assert.ok(tiles.includes('font-size: 11.5px'), 'the labels must be 11.5px');
+  assert.ok(tiles.includes('gap: 5px'), 'the icon-label gap must be 5px');
+  assert.ok(tiles.includes('padding: 7px 8px'), 'the button padding must be 7px 8px');
+  assert.ok(tiles.includes('display: inline-flex'), 'the buttons must be inline-flex — gap is inert without a flex container');
+  assert.ok(tiles.includes('align-items: center'), 'the icon and label must centre vertically');
   const icon = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn > span,');
   assert.ok(icon.includes('flex: none'), 'the icon span must not shrink');
   assert.ok(!styles.includes('Single-line is NOT achievable'), 'the stale 2026-11-19 comment must be gone');
@@ -105,6 +116,15 @@ test('C2 sort labels are shortened EN+UR and the selects run at scoped 13px', ()
   assert.ok(html.includes('>Oldest due</option>'), 'the markup fallback must be the short label');
   const scoped = ruleBlock(styles, '.qc-filter-row-2col .qc-input {');
   assert.ok(scoped.includes('font-size: 13px'), 'the filter-row selects must be 13px');
+  // QC list view 3 glitches (2026-12-05, parent G3): the 10px
+  // vertical padding left a 14px content box for a ~15.6px line
+  // box, so the 'g' descender clipped. padding-block: 0 grows
+  // the content box to 34px (probe-measured at 360px, visually
+  // confirmed). The line-height is pinned as RULE TEXT, not
+  // computed style: Blink reports computed line-height "normal"
+  // for <select> even with an explicit value.
+  assert.ok(scoped.includes('padding-block: 0'), 'the filter-row selects must have no vertical padding — the descender needs the full 34px content box');
+  assert.ok(scoped.includes('line-height: 36px'), 'the filter-row selects must declare a 36px line-height');
   const base = ruleBlock(styles, '.qc-input {');
   assert.ok(base.includes('font-size: 1rem'), 'the shared .qc-input must stay 1rem — the 13px is scoped, never global');
 });
@@ -180,17 +200,46 @@ test('C4 the magnifier is a separate icon; the placeholder carries no 🔍; the 
 });
 
 // --- Item 5: summary banner ----------------------------------------------
-test('C5 the banner puts Day Summary on the right and keeps its wrap', () => {
+test('C5 the banner is a grid: Today over Round on the left, Day Summary spanning both rows on the right', () => {
+  // QC list view 3 glitches (2026-12-05, parent G2): the flex +
+  // wrap layout wrapped the button onto a second row once Today
+  // grew — the grid stacks Today (row 1) + Round (row 2) on the
+  // left and spans the Day Summary button across both rows on
+  // the right, vertically centred. The banner is 46px by design
+  // (probe-measured at 360px), not the 38px one-line row.
   const banner = ruleBlock(styles, '.qc-round-banner {');
-  assert.ok(banner.includes('justify-content: space-between'), 'the banner must push the button right');
-  assert.ok(banner.includes('flex-wrap: wrap'), 'the banner must keep its wrap — the long case must wrap, not overflow');
+  assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
+  assert.ok(banner.includes('grid-template-columns: minmax(0, 1fr) auto'), 'the banner must be one flexible column + the button column');
+  assert.ok(!banner.includes('flex-wrap'), 'the banner must carry no flex-wrap — the wrap valve is gone with the flex layout');
   assert.ok(!styles.includes('.qc-round-banner .rtt-round-totals::before {'), 'the • separator rule must be gone');
+  const line = ruleBlock(styles, '.qc-round-banner .dtp-line {');
+  assert.ok(line.includes('grid-row: 1'), 'Today must sit on grid row 1');
+  const round = ruleBlock(styles, '.qc-round-banner .rtt-round-totals {');
+  assert.ok(round.includes('grid-row: 2'), 'Round must sit on grid row 2');
+  assert.ok(round.includes('font-size: 0.7rem'), 'Round must be the smaller subtext');
   const button = ruleBlock(styles, '.qc-round-banner .eds-summary-button {');
-  assert.ok(button.includes('margin-inline-start: auto'), 'the button must right-align on its own wrapped row too');
+  assert.ok(button.includes('grid-row: 1 / span 2'), 'the button must span both rows');
+  assert.ok(button.includes('align-self: center'), 'the button must centre vertically against the two lines');
   assert.ok(button.includes('padding: 0 8px'), 'the button padding must be tightened to 0 8px');
   assert.ok(button.includes('min-height: 32px !important'), 'the button must stay 32px');
-  assert.ok(button.includes('order: 3'), 'the button must stay the third cell');
   assert.ok(html.includes('Day Summary'), 'the Day Summary label must stay');
+});
+
+// --- G1: hidden help popover stays hidden on the PICK step -----------
+test('G1 the hidden help popover is display:none on the pick step too (6-fixes guard dependency)', () => {
+  // QC list view 3 glitches (2026-12-05, parent G1): the blob under
+  // the X on the list view is the SAME single shared
+  // #qcSuccessHelpPopover — the 6-fixes guard kills it on every
+  // step, so this PR makes NO blob change. This test pins that the
+  // guard exists and is step-agnostic: it must NOT be qualified by
+  // .qc-success-open (that would leave the blob live on the pick
+  // step). DEPENDENCY: the guard lands with the 6-fixes PR
+  // (#1657) — this test FAILS until this branch is rebased onto
+  // that merge; that failure is expected, not a defect in this PR.
+  const guard = styles.match(/\.qc-help-popover\[hidden\]\s*\{[^}]*\}/);
+  assert.ok(guard, 'a [hidden] guard for the help popover must exist (6-fixes dependency — fails until rebased onto the #1657 merge)');
+  assert.ok(guard[0].includes('display: none !important'), 'the hidden popover must be display:none');
+  assert.ok(!guard[0].includes('.qc-success-open'), 'the guard must not be success-step-only — the pick step needs it too');
 });
 
 // --- Steady state ---------------------------------------------------------

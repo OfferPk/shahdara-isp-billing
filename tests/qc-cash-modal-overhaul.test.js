@@ -105,16 +105,18 @@ test('bulk + tag share one 2-column 36px button row, found or created by class',
   assert.ok(row.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'), 'the top-actions row must be two equal columns');
   assert.ok(row.includes('gap: 8px'), 'the two cards must keep an 8px gap');
   // QC list polish (2026-12-05, item 1, parent D1): 36px single-line
-  // 12px buttons — a modal-local density exception to the 44px floor
+  // 11.5px buttons — a modal-local density exception to the 44px floor
   // (user-specified). The D-A12 44px two-line row is REVERSED: at
-  // 12px both titles fit on ONE line in the 153px columns (6-23px
-  // spare, EN + UR, probe-measured at 360px), so the 44px two-line
-  // row is no longer needed. No fixed height — the button grows
-  // past 36px instead of clipping.
+  // 11.5px both titles fit on ONE line in the 153px columns (9.5-15px
+  // clear of the border, EN + UR, probe-measured at 360px), so the
+  // 44px two-line row is no longer needed. QC list view 3 glitches
+  // (2026-12-05, parent G4): 12px -> 11.5px — at 12px the Tag
+  // label's final 's' crowded the right edge. No fixed height —
+  // the button grows past 36px instead of clipping.
   const rowBtns = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
   assert.ok(rowBtns.includes('min-height: 36px !important'), 'the row buttons must be 36px');
   assert.ok(!/(^|[;\n])\s*height\s*:/.test(rowBtns.replace(/\/\*[\s\S]*?\*\//g, '')), 'the row buttons must carry NO fixed height declaration');
-  assert.ok(rowBtns.includes('font-size: 12px'), 'the 12px label keeps the titles on one line in the 153px columns');
+  assert.ok(rowBtns.includes('font-size: 11.5px'), 'the 11.5px label keeps the titles on one line in the 153px columns');
   assert.ok(rowBtns.includes('white-space: nowrap'), 'the labels must stay on one line');
   // Both modules find or create the same row by class — no new id.
   assert.ok(bulkSrc.includes("pick.querySelector('.qc-top-actions')"), 'bulk must find the shared row by class');
@@ -295,12 +297,15 @@ test('recent is an accordion: summary toggle first, rows hidden until tapped', (
 
 // --- (4) Round banner + actions row + eds card ---------------------------------
 
-test('round total + today collected + Day Summary share one compact 3-cell flex banner', () => {
-  // QC Modal Overhaul 2: the banner is a flex row (the dead grid rule
-  // is deleted), and the Day Summary button is its third cell — the
-  // separate .qc-picker-actions-row is gone. The two live lines keep
-  // their DOM order (round first, then the target) and their
-  // ds-stat-box cells; the button sits after them in the banner.
+test('round total + today collected + Day Summary share one compact 3-cell grid banner', () => {
+  // QC Modal Overhaul 2: the banner is a grid (the flex rule is
+  // replaced — QC list view 3 glitches, 2026-12-05, parent G2):
+  // Today is row 1, Round is row 2 on the left, and the Day
+  // Summary button spans both rows on the right, vertically
+  // centred. The separate .qc-picker-actions-row is gone. The two
+  // live lines keep their DOM order (round first, then the target)
+  // and their ds-stat-box cells; the button sits after them in
+  // the banner.
   const bannerAt = html.indexOf('class="qc-round-banner"');
   assert.ok(bannerAt >= 0, 'the round banner wrapper must exist');
   const rttAt = html.indexOf('id="rttRoundTotals"', bannerAt);
@@ -313,18 +318,20 @@ test('round total + today collected + Day Summary share one compact 3-cell flex 
   assert.ok(!html.includes('id="qc-round-banner"'), 'the banner wrapper must not be a new element id');
   assert.ok(!html.includes('class="qc-picker-actions-row"'), 'the separate actions row must be gone');
   const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
-  assert.ok(banner.includes('display: flex'), 'the banner must be a flex row');
-  assert.ok(banner.includes('padding: 2px 10px'), 'the banner must be a true 38px row (the spec\'s 6px makes a 46px box — see D-A8)');
+  assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
+  assert.ok(banner.includes('grid-template-columns: minmax(0, 1fr) auto'), 'the banner must be one flexible column + the button column');
+  assert.ok(banner.includes('padding: 2px 10px'), 'the banner must keep the 2px padding (D-A8: the spec\'s 6px padding made a 46px one-line box; the stacked two-line bar is 46px by design, probe-measured at 360px)');
   const cell = ruleBlock(stylesSrc, '.qc-round-banner .ds-stat-box {');
   assert.ok(cell.includes('min-height: 0'), 'the banner cells must be compact, not the 56px stat-box height');
   // QC Modal Overhaul 2: the old "padding: 8px 10px" assertion read
   // the DEAD grid block's cell rule (deleted with it) — the live
-  // flex cell rule is padding: 0, and the banner itself carries the
-  // 6px 10px padding. The dead rule is gone, so the pin follows the
+  // grid cell rule is padding: 0, and the banner itself carries the
+  // 2px 10px padding. The dead rule is gone, so the pin follows the
   // live rule.
   assert.ok(cell.includes('padding: 0'), 'the banner cells carry no padding of their own — the banner pads');
   const btn = ruleBlock(stylesSrc, '.qc-round-banner .eds-summary-button {');
-  assert.ok(btn.includes('order: 3'), 'the Day Summary button must be the banner third cell');
+  assert.ok(btn.includes('grid-row: 1 / span 2'), 'the Day Summary button must span both banner rows');
+  assert.ok(btn.includes('align-self: center'), 'the Day Summary button must centre vertically against the two lines');
   assert.ok(btn.includes('min-height: 32px !important'), 'the banner button must be compact at 32px');
 });
 
@@ -606,20 +613,22 @@ test('fences: no new element id, no new store key, no new hex in the new rules',
 // inner scrollbar. The one-row FIT at 360px is harness-measured,
 // not CSS-pinned — see tests/qc-modal-overhaul-2-fit.test.js.
 
-test('tightening: the round banner is one row with the progress track on its own strip below', () => {
-  // The banner keeps flex-wrap: wrap (nowrap would overflow the
-  // 100%-basis track); the track takes order 4 so it always sits
-  // BELOW the Today + Round + Day Summary row, never above it as
-  // it did before (it had the default order 0). The bar itself is
-  // slate-50 with a ds-border edge and a 10px radius.
+test('tightening: the round banner is two stacked lines with the progress track on its own strip below', () => {
+  // QC list view 3 glitches (2026-12-05, parent G2): the banner is
+  // a grid — Today (row 1) over Round (row 2) on the left, the Day
+  // Summary button spanning both rows on the right. The track takes
+  // grid row 3 so it always sits BELOW the two lines, never above
+  // them as it did before (it had the default order 0). The bar
+  // itself is slate-50 with a ds-border edge and a 10px radius,
+  // 46px tall by design (probe-measured at 360px).
   const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
-  assert.ok(banner.includes('align-items: center'), 'the banner cells must centre on one row');
+  assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
   assert.ok(banner.includes('background: var(--color-slate-50)'), 'the banner must be slate-50, not slate-100');
   assert.ok(banner.includes('border: 1px solid var(--ds-border)'), 'the banner must carry a ds-border edge');
   assert.ok(banner.includes('border-radius: 10px'), 'the banner radius must be 10px');
   const track = ruleBlock(stylesSrc, '.qc-round-banner .route-progress-track {');
-  assert.ok(track.includes('flex: 1 1 100%'), 'the track must take its own full-width row');
-  assert.ok(track.includes('order: 4'), 'the track must sit below the row (after the order-3 button)');
+  assert.ok(track.includes('grid-column: 1 / -1'), 'the track must take its own full-width row');
+  assert.ok(track.includes('grid-row: 3'), 'the track must sit below the two lines');
 });
 
 test('tightening: the modal title carries a Zap SVG and the language switcher writes into its text span', () => {

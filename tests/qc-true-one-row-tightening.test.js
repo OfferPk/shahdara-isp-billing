@@ -30,7 +30,7 @@ function ruleBlock(src, selector) {
   return src.slice(start, src.indexOf('}', start));
 }
 
-// 1. Tiles single-line 12px at 36px, no fixed height, icon inline-left —
+// 1. Tiles single-line 11.5px at 36px, no fixed height, icon inline-left —
 // QC picker overflow (2026-11-19, item 1) REVERSES parent decision
 // D-A12's fixed height: the 44px height clipped "Tag new
 // customers" to a 3rd line spilling below the border. QC list polish
@@ -42,15 +42,26 @@ function ruleBlock(src, selector) {
 // Single-line IS achievable at 12px (the 2026-11-19 "not achievable"
 // note was measured at 0.85rem; at 12px both labels fit with 6-23px
 // spare, EN + UR, probe-measured at 360px).
+// QC list view 3 glitches (2026-12-05, parent G4): 12px -> 11.5px,
+// gap 8px -> 5px, padding 10px -> 8px — at 12px the Tag label's
+// final 's' crowded the right edge (probe-measured at 360px: 's'
+// ~6.5px from the border); at 11.5px the 's' sits 9.5px clear, so
+// the CSS-only fix landed and the label stays 'Tag new customers'.
+// display: inline-flex is REQUIRED: gap is inert without a flex
+// container.
 // FALSE-GREEN TRAP (this test itself, fixed here): the old
 // assertion `tiles.includes('height: 44px')` matched
 // `min-height: 44px` too, so it passed on a rule with no fixed
 // height at all. The check is now declaration-aware: comments are
 // stripped and only a standalone `height:` declaration counts.
-test('1-row: tiles are single-line 12px at 36px, no fixed height, icon + title only, handlers untouched', () => {
+test('1-row: tiles are single-line 11.5px at 36px, no fixed height, icon + title only, handlers untouched', () => {
   const tiles = ruleBlock(stylesSrc, '#quickCollectModal .qc-top-actions .bc-open-btn,');
   assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
-  assert.ok(tiles.includes('font-size: 12px'), 'the tiles must be 12px single-line');
+  assert.ok(tiles.includes('font-size: 11.5px'), 'the tiles must be 11.5px single-line');
+  assert.ok(tiles.includes('gap: 5px'), 'the icon-label gap must be 5px');
+  assert.ok(tiles.includes('padding: 7px 8px'), 'the button padding must be 7px 8px');
+  assert.ok(tiles.includes('display: inline-flex'), 'the tiles must be inline-flex — gap is inert without a flex container');
+  assert.ok(tiles.includes('align-items: center'), 'the icon and label must centre vertically');
   assert.ok(tiles.includes('white-space: nowrap'), 'the tiles must not wrap');
   const stripped = tiles.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/(^|[;\n])\s*height\s*:/.test(stripped), 'the tiles must carry NO fixed height declaration — min-height is the floor, the button grows');

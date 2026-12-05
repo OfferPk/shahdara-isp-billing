@@ -28,6 +28,7 @@ export const STORAGE_KEYS_CATALOG = Object.freeze([
   { key: 'shahdara_data_integrity_audits_v1', label: 'Data Integrity Audit & Repair Log', critical: false, category: 'audit' },
   { key: 'shahdara_theme', label: 'User Theme Preference (Light/Dark)', critical: false, category: 'ui' },
   { key: 'shahdara_language', label: 'User Language Preference (English/Urdu)', critical: false, category: 'ui' },
+  { key: 'app_button_sound_enabled', label: 'Button Press Sound Preference', critical: false, category: 'ui' },
   { key: 'shahdara_digital_payments_settings_v1', label: 'Owner Digital Payment QR & Till Settings', critical: false, category: 'billing' },
   { key: 'shahdara_field_route_outcomes', label: 'Field Route Visit Outcomes Log', critical: false, category: 'billing' },
   // QC-8: the append-only multi-day visit history log (route-sheet

@@ -96,6 +96,8 @@ export const TRANSLATIONS = {
     more_menu_group_money: '💰 Money & Operations',
     more_menu_group_customers: '👥 Customers & Data',
     more_menu_group_settings: '⚙️ Settings & Tools',
+    more_menu_button_sound: 'Button Press Sound',
+    more_menu_button_sound_sub: 'Play tactile click sound & tap feel on buttons',
     more_backup: 'Backup & Restore',
     more_bills: 'Bills',
 
@@ -5639,6 +5641,8 @@ export const TRANSLATIONS = {
     more_menu_group_money: '💰 رقوم اور کیش آپریشنز',
     more_menu_group_customers: '👥 صارفین اور ڈیٹا کھاتہ',
     more_menu_group_settings: '⚙️ ترتیبات اور فیلڈ ٹولز',
+    more_menu_button_sound: 'بٹن دبانے کی آواز',
+    more_menu_button_sound_sub: 'بٹن دبانے پر ہلکی کلک آواز اور ٹچ کا احساس چلائیں',
     more_backup: 'بیک اپ اور بحالی',
     more_bills: 'بلز اور کھاتہ جات',
 

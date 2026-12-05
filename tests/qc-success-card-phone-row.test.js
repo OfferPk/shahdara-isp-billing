@@ -192,7 +192,9 @@ test('the other card rows are unchanged and in order around the new row', () => 
   // end of the name, and the single card's Customer row is one row —
   // label left, badge + name + crown badge grouped right.
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'Customer row carries the plain-digit number badge');
-  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'Customer row reads name + crown badge last on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
+  // between the name and the crown badge — the crown is still last.
+  assert.ok(html.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'Customer row reads name + pencil + crown badge on the value line');
   assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(html.indexOf('>Customer<') < html.indexOf('qc-num-badge'), 'label must precede the badge in the DOM (label left, badge right)');
   assert.ok(html.includes('08/11/2026'), 'Date & Method row keeps the date (date now prints DD/MM/YYYY)');

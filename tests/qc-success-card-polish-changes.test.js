@@ -125,7 +125,10 @@ test('crown + number: single card reads label left, badge + name + crown badge r
   const row = rowOf(html, '>Customer<');
   assert.ok(row, 'card must carry a Customer row');
   assert.ok(row.includes('<span class="qc-num-badge">37</span>'), 'row must carry the plain-digit number badge');
-  assert.ok(row.includes('Test Customer <span class="qc-vip-badge"'), 'row must read name + crown badge last on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
+  // between the name and the crown badge — the crown is still last.
+  assert.ok(row.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'row must read name + pencil + crown badge on the value line');
+  assert.ok(row.indexOf('data-qc-edit-customer-name') < row.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
   assert.ok(!row.includes('👑'), 'row must carry no crown emoji (SVG badge instead)');
   assert.ok(row.indexOf('>Customer<') < row.indexOf('qc-num-badge'), 'label must precede the badge (label left, badge right)');
   assert.ok(row.indexOf('>Customer<') < row.indexOf('Test Customer'), 'label must precede the name');

@@ -253,6 +253,20 @@ test('match: any tampered figure fails the match', () => {
   assert.equal(receiptShareDraftMatchesReceipt(base, null), false);
 });
 
+test('match: a draft rebuilt from a renamed receipt carries the new name', () => {
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil edit
+  // spread-updates the receipt snapshot and the card re-render
+  // rebuilds the draft — so the draft follows the rename, and the
+  // match check proves a stale (old-name) draft can never pass.
+  const renamed = receipt({ customerName: 'Customer Two' });
+  const renamedText = SHARE_TEXT.replace('Customer: Customer One (#41)', 'Customer: Customer Two (#41)');
+  const draft = receiptShareDraftFor(renamed, renamedText);
+  assert.ok(draft, 'a renamed receipt must still build a draft');
+  assert.ok(receiptShareDraftText(draft).includes('Customer: Customer Two (#41)'), 'the rebuilt draft must carry the new name');
+  assert.equal(receiptShareDraftMatchesReceipt(draft, renamed), true, 'the rebuilt draft must match the renamed receipt');
+  assert.equal(receiptShareDraftMatchesReceipt(draft, receipt()), false, 'the rebuilt draft must not match the old-name receipt');
+});
+
 test('match: a tampered split leg number fails the match', () => {
   const draft = receiptShareDraftFor(splitReceipt(), SPLIT_SHARE_TEXT);
   const tampered = { ...draft, receiptNumbers: ['RCPT-41-202611-01', 'RCPT-41-202611-99'] };

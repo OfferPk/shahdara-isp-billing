@@ -223,3 +223,19 @@ test('B3: every tint text/background pair reads >= 4.5:1 (the WA gradient is exc
     assert.ok(cr(a, b) >= 4.5, `${label} reads ${cr(a, b).toFixed(2)}:1, below 4.5:1`);
   }
 });
+
+test('C8: output tiles — 11.5px label + 8px 4px padding, 52px min-height kept, nowrap label', () => {
+  // QC success modal 6 fixes (2026-12-05, bug 4): the 12px label in
+  // a ~100px tile with only 4px side padding crowded "Thermal
+  // Print" against its borders. 11.5px + 8px vertical padding centres
+  // the label without widening the tile; the 52px min-height is
+  // unchanged, so the tiles do not grow (12px icon + 4px gap + ~15px
+  // label is ~31px of content + 16px padding = ~47px < 52px).
+  const block = ruleBlock(styles, `${SCOPE}.qc-output-btn {`);
+  assert.ok(block.includes('font-size: 11.5px'), 'tile labels must be 11.5px');
+  assert.ok(block.includes('padding: 8px 4px'), 'tiles must pad 8px 4px');
+  assert.ok(block.includes('min-height: 52px'), 'tiles must keep the 52px min-height');
+  assert.ok(block.includes('display: flex'), 'tiles must stay a flex column (icon above label)');
+  const label = ruleBlock(styles, `${SCOPE}.qc-output-btn .qc-action-label {`);
+  assert.ok(label.includes('white-space: nowrap'), 'tile labels must stay nowrap');
+});

@@ -170,7 +170,10 @@ test('customer: orange Account-ID pill + name + crown badge grouped right — si
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   assert.ok(html.includes('<span class="qc-num-badge">37</span>'), 'card must show the number as a plain-digit badge');
   assert.ok(!html.includes('<span class="qc-cust-num">#37</span>'), 'card must not show the old #N chip');
-  assert.ok(html.includes('Test Customer <span class="qc-vip-badge"'), 'card must show name + crown badge last on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
+  // between the name and the crown badge — the crown is still last.
+  assert.ok(html.includes('Test Customer <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'card must show the name pencil between the name and the crown badge');
+  assert.ok(html.indexOf('data-qc-edit-customer-name') < html.indexOf('qc-vip-badge'), 'pencil must sit before the crown badge');
   assert.ok(!html.includes('👑'), 'card must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('(#37)'), 'card must not show the old (#N) form');
   assert.ok(!html.includes('qc-customer-golden'), 'single-card name must no longer be golden (charcoal per the colour hierarchy)');
@@ -223,7 +226,9 @@ test('customer: long UPPERCASE name reads name + crown only on the value line �
   // QC success modal redesign (2026-12-03, D-23): the crown is a
   // crown-SVG badge now, not the 👑 emoji.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ customerName: 'TEST CUSTOMER NAME' }));
-  assert.ok(html.includes('TEST CUSTOMER NAME <span class="qc-vip-badge"'), 'long uppercase name must read with the crown badge on the value line');
+  // QC success modal 6 fixes (2026-12-05, item 6): the pencil sits
+  // between the name and the crown badge.
+  assert.ok(html.includes('TEST CUSTOMER NAME <button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name'), 'long uppercase name must read with the pencil + crown badge on the value line');
   assert.ok(!html.includes('👑'), 'long uppercase name must carry no crown emoji (SVG badge instead)');
   assert.ok(!html.includes('qc-cust-num'), 'value line must carry no #N chip');
 });
@@ -347,6 +352,30 @@ test('sender: a receipt with only the combined label falls back to it, pill-less
 test('sender: no sender at all hides the row', () => {
   const html = renderQuickCollectReceiptCardHtml(baseReceipt());
   assert.ok(!html.includes('data-qc-receipt-sender'), 'no sender must mean no sender row');
+});
+
+test('sender: label capped at 45% and value never splits mid-word', () => {
+  // QC success modal 6 fixes (2026-12-05, bug 2): the long label
+  // hogged ~55-60% of the row and the modal inherits overflow-wrap:
+  // anywhere, which permits a break at ANY point inside a word —
+  // that is what split a sender name mid-word. The label is capped
+  // at 45% (it wraps instead of hogging the row) and the value
+  // carries word-break: normal + overflow-wrap: break-word, so a
+  // name wraps only at spaces from here on. No label rename: the
+  // label is the shared spay_sender_name_label key (the form inputs
+  // and the profile payment form use it too), so a rename would need
+  // a new key — the CSS-only path keeps the parity total unchanged.
+  const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container [data-qc-receipt-sender] .qc-receipt-label {');
+  assert.ok(label.includes('max-width: 45%'), 'sender label must be capped at 45% of the row');
+  const value = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container [data-qc-receipt-sender] .qc-meta-val {');
+  assert.ok(value.includes('word-break: normal'), 'sender value must not break inside a word');
+  assert.ok(value.includes('overflow-wrap: break-word'), 'sender value must wrap only at spaces (overriding the inherited anywhere)');
+  assert.ok(quickCollectSrc.includes("t('spay_sender_name_label')"), 'sender label must stay the shared key (no rename, no new key)');
+  // A two-word name with the capped label still renders both words
+  // in full, in order, on the row.
+  const html = renderQuickCollectReceiptCardHtml(baseReceipt({ senderTitle: 'Hamza', senderDigits: '3310' }));
+  assert.ok(html.includes('Hamza'), 'sender name must still show');
+  assert.ok(html.indexOf('Hamza') < html.indexOf('…3310'), 'name must precede the digits pill');
 });
 
 test('sender: digits pill CSS — mint palette, small, no new hex', () => {

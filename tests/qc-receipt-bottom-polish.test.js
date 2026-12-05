@@ -198,3 +198,16 @@ test('G self-guard — this file carries neither the current nor the previous pa
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must not carry the current parity bare digits');
   assert.ok(!selfSrc.includes('51' + '45'), 'this file must not carry the previous parity bare digits');
 });
+
+test('actions block: 8px margin-bottom above the sticky footer', () => {
+  // QC success modal 6 fixes (2026-12-05, bug 4): the tiles crowded
+  // the sticky Send WhatsApp Receipt footer. The margin sits on the
+  // actions container (not the tiles — the tiles are not the last
+  // element of the block), inside the scrolling step, so the footer
+  // stays sticky and the space appears at the bottom of the scroll
+  // content.
+  assert.ok(/\.qc-success-actions\s*\{[^}]*margin-bottom:\s*8px/.test(styles),
+    'actions block must leave 8px breathing space above the sticky footer');
+  assert.ok(/\.qc-success-actions\s*\{[^}]*margin-top:\s*6px/.test(styles),
+    'actions block must keep its 6px top margin');
+});

@@ -262,7 +262,10 @@ test('wiring: success screen passes the Area select into the split card and sync
   // QC success card polish (2026-11-29): the third argument grows
   // the editor opts (canEdit, today/tomorrow, split-date + next-due
   // editor state) — the Area select pass-through is unchanged.
-  assert.ok(QUICK_COLLECT_SOURCE.includes('renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError })'));
+  // QC success modal 6 fixes (2026-12-05, item 6): the third
+  // argument grows the Customer name editor opts too — the Area
+  // select pass-through is unchanged.
+  assert.ok(QUICK_COLLECT_SOURCE.includes('renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError })'));
   assert.ok(QUICK_COLLECT_SOURCE.includes('splitTender: { ...activeReceipt.splitTender, area: stored }'));
   assert.ok(SPLIT_TENDER_SOURCE.includes('areaSelectHtml'));
   assert.ok(QUICK_COLLECT_SOURCE.includes("customer.mohalla || customer.area || 'Unassigned'"));

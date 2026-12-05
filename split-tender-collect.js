@@ -996,7 +996,7 @@ export function splitBadgeMarkup(payment) {
  * Area row shows that select instead of plain text; without it the
  * row stays plain text, exactly as before.
  */
-export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { nextDueDateText, chargesPending, canEdit = false, today = '', tomorrow = '', editingSplitDate = false, splitDateValue = '', splitDateError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '' } = {}) {
+export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { nextDueDateText, chargesPending, canEdit = false, today = '', tomorrow = '', editingSplitDate = false, splitDateValue = '', splitDateError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
   if (!combined) return '';
   // Sharafat 2: the still-owed row counts the canonical payable
   // remainder (bill dues + pending ticket/addon/baqaya) — a split
@@ -1069,7 +1069,14 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
       <div class="qc-receipt-grid">
         <div class="qc-receipt-item">
           <span class="qc-cust-left">${combined.customerNumber !== undefined && combined.customerNumber !== null && String(combined.customerNumber) !== '' ? `<span class="qc-num-badge">${escapeHtml(String(combined.customerNumber))}</span>` : ''}<span class="qc-meta-label">Customer</span></span>
-          <strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} <span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></strong>
+          ${editingCustomerName ? `<strong class="qc-meta-val qc-customer-golden">
+            <input class="qc-input" data-qc-customer-name-input type="text" maxlength="100" value="${escapeHtml(customerNameEditValue)}" aria-label="Customer name" />
+            ${customerNameEditError ? `<span class="qc-phone-error" data-qc-customer-name-error role="alert">${escapeHtml(customerNameEditError)}</span>` : ''}
+            <span class="qc-phone-actions">
+              <button type="button" class="secondary-button" data-qc-customer-name-save>Save</button>
+              <button type="button" class="text-button" data-qc-customer-name-cancel>Cancel</button>
+            </span>
+          </strong>` : `<strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} ${canEdit ? `<button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name aria-label="${escapeHtml(t('prof_edit_name_title'))}">${dsIcon('Pencil', 12)}</button>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></strong>`}
         </div>
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>

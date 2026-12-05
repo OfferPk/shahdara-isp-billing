@@ -314,7 +314,7 @@ test('wiring: the merged row renders on both success paths, single and split', (
   // next-due text + charges flag once and passes them to both builders.
   assert.match(wiringSrc, /const nextDueDateText = nextDueDate \? formatQcReceiptDate\(nextDueDate\) : null;/);
   assert.match(wiringSrc, /const chargesPending = successNextStepsChargesPending\(activeReceipt\);/);
-  assert.match(wiringSrc, /renderSplitReceiptCardHtml\(activeReceipt\.splitTender, quickCollectAreaSelectHtml\(activeReceipt\.splitTender\.area\), \{ nextDueDateText, chargesPending, canEdit: !!activeReceipt\.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError \}\)/);
+  assert.match(wiringSrc, /renderSplitReceiptCardHtml\(activeReceipt\.splitTender, quickCollectAreaSelectHtml\(activeReceipt\.splitTender\.area\), \{ nextDueDateText, chargesPending, canEdit: !!activeReceipt\.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError \}\)/);
   // LIVE FIX 1 (2026-11-12): the single-tender call also passes the
   // inline phone editor's state now (editingPhone + the typed value +
   // the validation error) — the nextDueDateText / whatsappPhone the
@@ -323,7 +323,10 @@ test('wiring: the merged row renders on both success paths, single and split', (
   // opts — Date & Method + Next due on the single card, split-date +
   // Next due on the split card — the merged-row inputs the pin watches
   // still ride the same calls, unchanged.
-  assert.match(wiringSrc, /renderQuickCollectReceiptCardHtml\(activeReceipt, \{ whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError \}\)/);
+  // QC success modal 6 fixes (2026-12-05, item 6): both calls grow
+  // the Customer name editor opts too — the merged-row inputs the pin
+  // watches still ride the same calls, unchanged.
+  assert.match(wiringSrc, /renderQuickCollectReceiptCardHtml\(activeReceipt, \{ whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError \}\)/);
 });
 
 test('wiring: collect again reopens the form for the same customer and posts nothing', () => {

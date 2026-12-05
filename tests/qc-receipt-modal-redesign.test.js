@@ -307,7 +307,10 @@ test('§8.9 ratchet: styles.css still 610 distinct hex; no new store key or elem
   // below as the footer's ids. The (i) popover (#qcSuccessHelpPopover,
   // D-25) is the ONE new element id in the dialog; it lives in the
   // modal header, outside the step, so it is not in this set either.
-  const known = new Set(['quickCollectStepSuccess', 'quickCollectSuccessHeading', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'quickCollectSuccessMessage', 'pcfSuccessPendingClearanceFlag', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'sccSecondConnectionStep', 'quickCollectUndoBtn', 'quickCollectReversalUndoBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn']);
+  // Receipt-instructions move (2026-12-05): quickCollectSuccessMessage
+  // leaves the set — the Urdu message <p> is gone from the modal
+  // (it renders only on the canvas receipt image now).
+  const known = new Set(['quickCollectStepSuccess', 'quickCollectSuccessHeading', 'sowStillOwesLine', 'osbOfflineSavedBadge', 'pcfSuccessPendingClearanceFlag', 'quickCollectReceiptCard', 'rsdReceiptShareDraft', 'sccSecondConnectionStep', 'quickCollectUndoBtn', 'quickCollectReversalUndoBtn', 'quickCollectShareImageBtn', 'quickCollectPrintReceiptBtn', 'quickCollectBluetoothPrintBtn']);
   assert.deepEqual([...ids].sort(), [...known].sort(), 'success step must not add or drop an element id (WhatsApp + Done moved to the card-level footer)');
   // The sticky footer is a direct child of the modal card, after the
   // step, carrying exactly the two moved buttons — no new ids.

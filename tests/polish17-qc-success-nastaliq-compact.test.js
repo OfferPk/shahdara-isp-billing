@@ -1,12 +1,16 @@
 // Polish 17 (Req 1) — Quick Collect success screen: the Urdu package
-// message and the receipt-card terms render in Noto Nastaliq Urdu in
-// mixed animated colours (Telegram style), on-screen only. The Nastaliq
-// face is the already-bundled urdu-font.css subset, loaded for this
-// screen by the existing ensureUrduFont(); the gradient uses token
-// var(...) stops only, with a solid token-green fallback outside
-// @supports, and prefers-reduced-motion renders it static.
-// Pure-module + wiring tests on pattern-fake data only: the real support
-// number lives solely in receipt-terms.js (a disclosed ratchet
+// message and the receipt-card terms USED TO render in Noto Nastaliq
+// Urdu in mixed animated colours (Telegram style), on-screen only.
+// Receipt-instructions move (2026-12-05): BOTH blocks left the modal
+// entirely — they now render only on the canvas receipt image
+// (plan576 G9/G10 pins them there). This file now pins the ABSENCE of
+// every modal surface they left behind, while the subset + font-face
+// + font-load pins stay: the Nastaliq face is the already-bundled
+// urdu-font.css subset, loaded for the canvas image by the generator's
+// ensureUrduFont() call; the subset must still cover every glyph the
+// six messages + the two terms lines need, because the canvas draws
+// them. Pure-module + wiring tests on pattern-fake data only: the real
+// support number lives solely in receipt-terms.js (a disclosed ratchet
 // exemption) and is never re-typed here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -134,7 +138,7 @@ test('subset coverage: every glyph in the six package messages + the two terms l
   assert.deepEqual(
     missing,
     [],
-    `subset is missing glyphs the success screen renders: ${missing.map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} ${JSON.stringify(ch)}`).join(', ')}`
+    `subset is missing glyphs the receipt image renders: ${missing.map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} ${JSON.stringify(ch)}`).join(', ')}`
   );
 });
 
@@ -146,18 +150,30 @@ test('subset face: the @font-face stays the Noto Nastaliq Urdu variable face (we
 
 // --- Font load: the QC modal loads the bundled Nastaliq face. ---
 
-test('font load: ensureUrduFont is imported and called when the QC modal opens', () => {
+test('font load: ensureUrduFont is imported and called by the canvas generator (the modal no longer loads it)', () => {
+  // Receipt-instructions move (2026-12-05): the modal no longer
+  // renders Nastaliq anywhere, so openModal no longer calls
+  // ensureUrduFont() — the canvas generator is now the sole loader
+  // for this surface (it draws both Urdu boxes, and the image is also
+  // rendered from Transactions > Recent receipts, where the modal
+  // never opened). The face must still be loaded before the boxes
+  // draw, or the raster canvas is permanently Naskh.
   assert.match(quickCollectSrc, /ensureUrduFont/, 'nav-quick-collect.js must reference ensureUrduFont');
   assert.match(
     quickCollectSrc,
     /from '\.\/nav-language\.js'/,
     'the import must come from nav-language.js'
   );
+  const genStart = quickCollectSrc.indexOf('export async function generateReceiptImageBlob(');
+  assert.ok(genStart >= 0, 'generateReceiptImageBlob missing');
+  const genEnd = quickCollectSrc.indexOf('\n}\n', genStart);
+  const genBody = quickCollectSrc.slice(genStart, genEnd === -1 ? undefined : genEnd);
+  assert.ok(genBody.includes('ensureUrduFont()'), 'generateReceiptImageBlob must call ensureUrduFont() so the face is ready before the Urdu boxes draw');
   const openStart = quickCollectSrc.indexOf('function openModal(');
   assert.ok(openStart >= 0, 'openModal missing');
   const openEnd = quickCollectSrc.indexOf('\n  function ', openStart + 1);
   const openBody = quickCollectSrc.slice(openStart, openEnd === -1 ? undefined : openEnd);
-  assert.ok(openBody.includes('ensureUrduFont()'), 'openModal must call ensureUrduFont() so the face is ready by the success screen');
+  assert.ok(!openBody.includes('ensureUrduFont()'), 'openModal must NOT call ensureUrduFont() any more (no modal surface renders Nastaliq)');
 });
 
 test('success scope: showStep toggles a qc-success-open class on the modal (the header/compact rules hang off it)', () => {
@@ -166,30 +182,22 @@ test('success scope: showStep toggles a qc-success-open class on the modal (the 
 
 // --- Nastaliq + gradient classes on the two Urdu elements. ---
 
-test('message: applyPackageSuccessMessage puts Nastaliq on the Urdu message only when the amount matches a package (no gradient)', () => {
-  const start = quickCollectSrc.indexOf('function applyPackageSuccessMessage(');
-  assert.ok(start >= 0, 'applyPackageSuccessMessage missing');
-  const end = quickCollectSrc.indexOf('\n  function ', start + 1);
-  const body = quickCollectSrc.slice(start, end === -1 ? undefined : end);
-  assert.ok(body.includes("packageSuccessMessage(amount) !== null"), 'the class decision must use the package match (not the default line)');
-  assert.ok(body.includes("classList.toggle('qc-urdu-nastaliq'"), 'message must get the Nastaliq class');
-  // QC receipt-modal overhaul: the animated gradient is dropped for the
-  // message — the callout's calm palette replaces it. The terms box
-  // keeps its gradient via the card builder's replace.
-  assert.ok(!body.includes("classList.toggle('qc-urdu-gradient'"), 'message must NOT get the gradient class');
-  assert.ok(!body.includes('qc-urdu-gradient'), 'message function must not mention the gradient');
-  assert.ok(body.includes("setAttribute('dir', 'rtl')"), 'Urdu message must be dir=rtl');
-  assert.ok(body.includes("setAttribute('lang', 'ur')"), 'Urdu message must be lang=ur');
-  // QC success-receipt polish (TOP, 2026-11-19): the English default
-  // no longer drops dir/lang (the callout is direction: rtl by design,
-  // so the English sentence inherited RTL and its trailing period
-  // jumped to the start of line 2). It sets dir=ltr + lang=en
-  // explicitly, symmetric with the Urdu branch.
-  assert.ok(body.includes("setAttribute('dir', 'ltr')"), 'English default must set dir=ltr');
-  assert.ok(body.includes("setAttribute('lang', 'en')"), 'English default must set lang=en');
-  // The toggle takes the package-match boolean, so the English default
-  // (no package match) never carries the class.
-  assert.match(body, /classList\.toggle\('qc-urdu-nastaliq', isUrdu\)/);
+test('message: the Urdu message is GONE from the modal — no applyPackageSuccessMessage, no Nastaliq toggle, no message element', () => {
+  // Receipt-instructions move (2026-12-05): the Urdu package message
+  // left the success modal entirely — it renders only on the canvas
+  // receipt image (plan576 G9 pins it there, via the same
+  // packageSuccessMessage function). The function, its call sites,
+  // the <p> element and the Nastaliq toggle are all gone; the
+  // package message must never be re-added to the modal.
+  assert.ok(!quickCollectSrc.includes('function applyPackageSuccessMessage('), 'applyPackageSuccessMessage must be gone');
+  assert.ok(!quickCollectSrc.includes('applyPackageSuccessMessage('), 'no call site of applyPackageSuccessMessage may remain');
+  assert.ok(!quickCollectSrc.includes('quickCollectSuccessMessage'), 'no reference to the message element may remain in the modal JS');
+  // Rule-shaped matches only: a stale comment in the sheet still
+  // names the deleted rule (left in place, attached to the callout
+  // rule it describes) — the rules themselves must be gone.
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage.qc-urdu-nastaliq {'), 'Nastaliq message rule must be gone');
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage {'), 'message rule must be gone');
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage::after'), 'message ::after bar rule must be gone');
 });
 
 // Pattern-fake receipt for the card builders: Test Customer, pattern-fake
@@ -207,10 +215,15 @@ const CARD_RECEIPT = {
   newTotalDues: 0,
 };
 
-test('terms: the ordinary QC receipt card carries Nastaliq + gradient on its terms block', () => {
+test('terms: the ordinary QC receipt card carries NO terms block any more (moved to the image)', () => {
+  // Receipt-instructions move (2026-12-05): the terms block left the
+  // modal entirely — the ordinary card renders no receipt-urdu-notice
+  // and no Urdu classes any more. The text renders only on the canvas
+  // receipt image (plan576 G10), the printed receipt and the WhatsApp
+  // draft (plan570/plan577 pins).
   const html = renderQuickCollectReceiptCardHtml(CARD_RECEIPT);
-  assert.ok(html.includes('class="receipt-urdu-notice qc-urdu-nastaliq qc-urdu-gradient"'), 'ordinary card terms must carry both classes');
-  assert.ok(html.indexOf('qc-receipt-card') < html.indexOf('receipt-urdu-notice'), 'terms must sit inside the receipt card');
+  assert.ok(!html.includes('receipt-urdu-notice'), 'ordinary card must not carry the terms block any more');
+  assert.ok(!html.includes('qc-urdu-nastaliq') && !html.includes('qc-urdu-gradient'), 'ordinary card must not carry the Urdu classes any more');
 });
 
 const SPLIT_COMBINED = {
@@ -234,13 +247,21 @@ const SPLIT_COMBINED = {
   status: 'PAID',
 };
 
-test('terms: the split-tender receipt card carries Nastaliq + gradient on its terms block too', () => {
+test('terms: the split-tender receipt card carries NO terms block any more either', () => {
+  // Receipt-instructions move (2026-12-05): same removal on the
+  // split card — no terms block, no Urdu classes. The split's printed
+  // sheet + WhatsApp draft keep the text (plan579/plan577 pins).
   const html = renderSplitReceiptCardHtml(SPLIT_COMBINED);
-  assert.ok(html.includes('class="receipt-urdu-notice qc-urdu-nastaliq qc-urdu-gradient"'), 'split card terms must carry both classes');
-  assert.ok(html.indexOf('qc-receipt-card') < html.indexOf('receipt-urdu-notice'), 'split terms must sit inside the receipt card');
+  assert.ok(!html.includes('receipt-urdu-notice'), 'split card must not carry the terms block any more');
+  assert.ok(!html.includes('qc-urdu-nastaliq') && !html.includes('qc-urdu-gradient'), 'split card must not carry the Urdu classes any more');
 });
 
-test('shared helper untouched: receiptTermsNoteHtml still returns the bare notice (the QC call sites add the classes)', () => {
+test('shared helper untouched: receiptTermsNoteHtml still returns the bare notice (no QC call site adds the classes any more)', () => {
+  // Receipt-instructions move (2026-12-05): the helper itself is
+  // untouched — it still returns the bare notice, and still adds
+  // neither class. What changed is the call sites: NO QC card adds
+  // the classes any more (both card terms lines are gone), so the
+  // helper's bare output is now what every remaining caller renders.
   const html = receiptTermsNoteHtml();
   assert.ok(html.startsWith('<div class="receipt-urdu-notice" dir="rtl" lang="ur">'), 'shared helper output must stay bare');
   assert.ok(!html.includes('qc-urdu-nastaliq'), 'shared helper must not add the Nastaliq class');
@@ -285,60 +306,63 @@ function extractBalanced(css, marker) {
   return '';
 }
 
-test('Nastaliq rule: scoped to the success message + the QC card terms, font-family !important, line-height 2.1, message 14px', () => {
-  const ruleStart = stylesSrc.indexOf('#quickCollectSuccessMessage.qc-urdu-nastaliq,');
-  assert.ok(ruleStart >= 0, 'Nastaliq rule missing');
-  const ruleEnd = stylesSrc.indexOf('}', ruleStart);
-  const rule = stylesSrc.slice(ruleStart, ruleEnd);
-  assert.ok(rule.includes('.qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq'), 'terms selector must be scoped to the QC card');
-  assert.ok(rule.includes('font-family: var(--font-urdu) !important'), 'Nastaliq rule must beat the body * !important stack');
-  assert.ok(rule.includes('line-height: 2.1'), 'Nastaliq line-height must be 2.1 (QC receipt micro-polish 2026-11-20; tall glyphs clip below 2.0)');
-  const messageSize = extractRule(stylesSrc, '#quickCollectSuccessMessage.qc-urdu-nastaliq {');
-  assert.ok(messageSize.includes('font-size: 14px'), 'Urdu message must be 14px Nastaliq');
+test('Nastaliq rule: GONE — no Nastaliq rule may remain for the message or the QC card terms', () => {
+  // Receipt-instructions move (2026-12-05): the message + both card
+  // terms blocks left the modal, so the grouped Nastaliq rule and
+  // the 14px message rule are deleted. Nastaliq on the receipt now
+  // lives only in the canvas font stack (plan576 pins the font names
+  // in the fills) — no stylesheet rule may re-add it to the modal.
+  // Rule-shaped matches only: a stale comment in the sheet still
+  // names the deleted rule (left in place, attached to the callout
+  // rule it describes).
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage.qc-urdu-nastaliq,'), 'grouped Nastaliq rule must be gone');
+  assert.ok(!stylesSrc.includes('.qc-receipt-card .receipt-urdu-notice.qc-urdu-nastaliq {'), 'terms Nastaliq rule must be gone');
+  assert.ok(!stylesSrc.includes('#quickCollectSuccessMessage.qc-urdu-nastaliq {'), 'message 14px Nastaliq rule must be gone');
+  assert.ok(!stylesSrc.includes('font-family: var(--font-urdu)'), 'no rule may set the Urdu font family in the sheet any more');
 });
 
-test('gradient rule: solid token-green fallback outside @supports; animated token gradient inside; zero new hex', () => {
-  const fallback = extractRule(stylesSrc, '.qc-urdu-gradient {');
-  assert.ok(fallback.includes('color: var(--color-brand-600)'), 'fallback must be solid token green');
-  assert.ok(!fallback.includes('transparent'), 'fallback must never be transparent (never invisible)');
-  const supports = extractBalanced(stylesSrc, '@supports ((background-clip: text)');
-  assert.ok(supports.includes('background: linear-gradient(100deg,'), 'gradient must be a 100deg linear gradient');
-  for (const stop of ['var(--color-brand-600)', 'var(--color-success)', 'var(--color-info)', 'var(--color-pending)']) {
-    assert.ok(supports.includes(stop), `gradient must include the token stop ${stop}`);
-  }
-  assert.ok(supports.includes('background-size: 200% 100%'), 'gradient must span 200% so every frame shows mixed colours');
-  assert.ok(supports.includes('-webkit-background-clip: text'), 'gradient needs -webkit-background-clip for the WebView');
-  assert.ok(supports.includes('background-clip: text'), 'gradient needs background-clip: text');
-  assert.ok(supports.includes('color: transparent'), 'gradient text must be transparent so the background shows through');
-  assert.ok(supports.includes('animation: qc-urdu-flow 8s ease-in-out infinite alternate'), 'gradient must drift slowly (8s, ease-in-out, infinite alternate)');
-  assert.ok(supports.includes('@keyframes qc-urdu-flow'), 'gradient keyframes must live with the gradient');
-  assert.ok(supports.includes('background-position: 0% 0'), 'flow must start at 0%');
-  assert.ok(supports.includes('background-position: 100% 0'), 'flow must end at 100%');
-  const hexInGradient = (fallback + supports).match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.deepEqual(hexInGradient, [], `gradient CSS must add zero hex literals (tokens only), found ${hexInGradient.join(', ')}`);
+test('gradient rule: GONE — no gradient fallback, no @supports gradient, no flow keyframes', () => {
+  // Receipt-instructions move (2026-12-05): the animated gradient
+  // lived only on the message + card terms classes — both are gone,
+  // so the fallback rule, the @supports block and the qc-urdu-flow
+  // keyframes are deleted with them. The canvas boxes use solid
+  // #4c1d95 text (plan576 pins the fill), never a gradient.
+  assert.ok(!stylesSrc.includes('.qc-urdu-gradient {'), 'gradient fallback rule must be gone');
+  assert.ok(!stylesSrc.includes('@keyframes qc-urdu-flow'), 'gradient keyframes must be gone');
+  assert.ok(!stylesSrc.includes('qc-urdu-flow'), 'no reference to the gradient flow may remain');
+  assert.ok(!stylesSrc.includes('background-clip: text'), 'no background-clip:text gradient may remain in the sheet');
 });
 
-test('reduced motion: the gradient goes static (still multi-coloured)', () => {
-  // The reduced-motion block lives inside the Polish 17 block (earlier
-  // blocks in styles.css cover other animations).
+test('reduced motion: the gradient line is gone; the tick still goes static', () => {
+  // Receipt-instructions move (2026-12-05): the gradient is gone, so
+  // the reduced-motion block no longer mentions it — but the tick
+  // half stays (the tick still animates on the success screen).
   const polishStart = stylesSrc.indexOf('/* Polish 17');
   assert.ok(polishStart >= 0, 'Polish 17 CSS block missing');
   const polishCss = stylesSrc.slice(polishStart, stylesSrc.indexOf('/* End Polish 17', polishStart));
   const reduced = extractBalanced(polishCss, '@media (prefers-reduced-motion: reduce)');
-  assert.ok(reduced.includes('.qc-urdu-gradient'), 'reduced-motion block must cover the gradient');
-  assert.ok(reduced.includes('animation: none'), 'reduced-motion must stop the gradient drift');
+  assert.ok(!reduced.includes('.qc-urdu-gradient'), 'reduced-motion block must not cover the gradient any more (gradient gone)');
+  assert.ok(reduced.includes('.qc-check-draw, .qc-success-check'), 'reduced-motion block must still cover the tick');
+  assert.ok(reduced.includes('animation: none'), 'reduced-motion must stop the tick animation');
 });
 
 // --- Scope guard: the gradient never touches amounts, labels, print or PNG. ---
 
-test('scope: the gradient class appears only at the two card terms call sites (message toggle dropped)', () => {
-  // QC receipt-modal overhaul: the message toggle is gone — the gradient
-  // survives only at the ordinary-card terms call site in this file.
+test('scope: the gradient + Nastaliq classes appear NOWHERE — the modal carries no Urdu surfaces any more', () => {
+  // Receipt-instructions move (2026-12-05): no call site adds the
+  // classes any more (both card terms lines + the message toggle are
+  // gone), so the class names must not occur in any of the five
+  // files — the canvas draws its Urdu boxes with the font stack in
+  // the generator, never with these classes. (The subset test above
+  // still pins the font coverage for the canvas.)
   const qcCount = (quickCollectSrc.match(/qc-urdu-gradient/g) || []).length;
-  assert.equal(qcCount, 1, `nav-quick-collect.js must mention qc-urdu-gradient exactly once (ordinary-card terms), found ${qcCount}`);
+  assert.equal(qcCount, 0, `nav-quick-collect.js must mention qc-urdu-gradient zero times (both card terms call sites gone), found ${qcCount}`);
   const splitCount = (splitSrc.match(/qc-urdu-gradient/g) || []).length;
-  assert.equal(splitCount, 1, `split-tender-collect.js must mention qc-urdu-gradient exactly once (split-card terms), found ${splitCount}`);
+  assert.equal(splitCount, 0, `split-tender-collect.js must mention qc-urdu-gradient zero times (split-card terms call site gone), found ${splitCount}`);
   assert.equal((receiptSrc.match(/qc-urdu-gradient/g) || []).length, 0, 'receipt.js (thermal/A4/print) must never get the gradient');
   assert.equal((pngReceiptSrc.match(/qc-urdu-gradient/g) || []).length, 0, 'png-receipt.js (canvas) must never get the gradient');
   assert.equal((termsSrc.match(/qc-urdu-gradient/g) || []).length, 0, 'receipt-terms.js must never get the gradient');
+  assert.equal((quickCollectSrc.match(/qc-urdu-nastaliq/g) || []).length, 0, 'nav-quick-collect.js must mention qc-urdu-nastaliq zero times');
+  assert.equal((splitSrc.match(/qc-urdu-nastaliq/g) || []).length, 0, 'split-tender-collect.js must mention qc-urdu-nastaliq zero times');
+  assert.equal((termsSrc.match(/qc-urdu-nastaliq/g) || []).length, 0, 'receipt-terms.js must never get the Nastaliq class');
 });

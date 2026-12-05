@@ -106,9 +106,13 @@ test('wiring: every receipt renderer imports the terms module and calls its help
 
   const qc = read('nav-quick-collect.js');
   assert.ok(qc.includes("from './receipt-terms.js'"));
-  // Polish 21: the ordinary QC card site passes { contactActions: true }
-  // too (see above).
-  assert.ok(qc.includes('receiptTermsNoteHtml('));
+  // Receipt-instructions move (2026-12-05): the ordinary QC card no
+  // longer renders the terms block at all, so its receiptTermsNoteHtml
+  // call site is gone by design — the modal card carries no Urdu
+  // blocks any more. The wiring intent for this module is now the
+  // TEXT helper: the canvas image (generateReceiptImageBlob, terms
+  // box) + the WhatsApp draft both call receiptTermsNoteText().
+  assert.ok(!qc.includes('receiptTermsNoteHtml('), 'the QC card terms HTML call site must be gone (modal carries no terms block any more)');
   assert.ok(qc.includes('receiptTermsNoteText()'));
 
   const profileUi = read('profile-ui.js');
@@ -162,19 +166,20 @@ const SPLIT_COMBINED = {
   status: 'PARTIAL'
 };
 
-test('Quick Collect success card shows the terms phrase and the support line (so a screenshot carries them)', () => {
+test('Quick Collect success card shows NEITHER the terms phrase nor the support line any more (they moved to the image)', () => {
+  // Receipt-instructions move (2026-12-05): the terms block left the
+  // modal entirely — the card carries no terms phrase, no support
+  // line, no local form and no contact links any more. The text
+  // renders on the canvas receipt image instead (plan576 G10 pins it
+  // there); the WhatsApp draft + printed receipt keep it (pinned
+  // below in this file).
   const html = renderQuickCollectReceiptCardHtml({ ...QC_RECEIPT });
-  assert.ok(html.includes(TERMS_PHRASE));
-  assert.ok(html.includes(SUPPORT_LABEL));
-  // Polish 21 (amended Req 4): the QC card shows the number in its
-  // simple local form (derived from the module, never re-typed) with
-  // tappable WhatsApp + call links — the international form with + and
-  // spaces no longer appears as the displayed number.
+  assert.ok(!html.includes(TERMS_PHRASE), 'card must not carry the terms phrase any more');
+  assert.ok(!html.includes(SUPPORT_LABEL), 'card must not carry the support line any more');
   const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
-  assert.ok(html.includes(local), 'QC card must show the local form');
-  assert.ok(!html.includes(RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/)[0]), 'QC card must not show the spaced international form');
-  assert.ok(html.includes('wa.me/') && html.includes('tel:+'), 'QC card must carry both contact links');
-  assert.ok(html.indexOf(TERMS_PHRASE) > html.indexOf('Remaining Balance'), 'the terms sit at the foot of the card');
+  assert.ok(!html.includes(local), 'card must not show the local form any more');
+  assert.ok(!html.includes(RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/)[0]), 'card must not show the spaced international form');
+  assert.ok(!html.includes('wa.me/') && !html.includes('tel:+'), 'card must not carry the contact links any more');
   assert.ok(html.includes('qc-receipt-card'));
 });
 
@@ -196,16 +201,18 @@ test('split-tender WhatsApp text carries the terms phrase and the support line',
   assert.ok(text.indexOf(TERMS_PHRASE) < text.lastIndexOf('━━━━━━━━━━━━━━━━━━━━━━━━'));
 });
 
-test('split-tender card and printable sheet both show the terms phrase and the support line', () => {
+test('split-tender card shows NEITHER terms line any more; the printable sheet still shows both', () => {
+  // Receipt-instructions move (2026-12-05): the split QC card lost
+  // its terms block too — no phrase, no support line, no local form,
+  // no contact links. The printable sheet keeps both lines (the move
+  // is modal → canvas image only; printed receipt + draft keep the
+  // text).
   const card = renderSplitReceiptCardHtml(SPLIT_COMBINED);
-  assert.ok(card.includes(TERMS_PHRASE));
-  assert.ok(card.includes(SUPPORT_LABEL));
-  // Polish 21 (amended Req 4): the split QC card shows the local form
-  // with the contact links (derived from the module, never re-typed);
-  // the printable sheet keeps the international form.
+  assert.ok(!card.includes(TERMS_PHRASE), 'split card must not carry the terms phrase any more');
+  assert.ok(!card.includes(SUPPORT_LABEL), 'split card must not carry the support line any more');
   const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
-  assert.ok(card.includes(local), 'split QC card must show the local form');
-  assert.ok(card.includes('wa.me/') && card.includes('tel:+'), 'split QC card must carry both contact links');
+  assert.ok(!card.includes(local), 'split QC card must not show the local form any more');
+  assert.ok(!card.includes('wa.me/') && !card.includes('tel:+'), 'split QC card must not carry the contact links any more');
 
   const sheet = generateSplitTenderReceiptHtml(SPLIT_COMBINED);
   assert.ok(sheet.includes(TERMS_PHRASE));

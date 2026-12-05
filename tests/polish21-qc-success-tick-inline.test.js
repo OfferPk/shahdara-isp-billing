@@ -72,7 +72,10 @@ test('tick inline: the tick sits inside a heading row beside the heading, 18px S
   assert.ok(row >= 0, 'heading row missing');
   const tick = pageSrc.indexOf('<span class="qc-success-check"', row);
   const heading = pageSrc.indexOf('id="quickCollectSuccessHeading"', row);
-  const message = pageSrc.indexOf('id="quickCollectSuccessMessage"', row);
+  // Receipt-instructions move (2026-12-05): the Urdu message <p> is
+  // gone — the heading row holds the tick + heading only, and the
+  // message sits on the receipt image now, not below the heading row.
+  assert.ok(!pageSrc.includes('id="quickCollectSuccessMessage"'), 'message paragraph must be gone (moved to the receipt image)');
   // QC success modal redesign (2026-12-03, item 4 + D-merge): the check
   // sits LEFT of the title now (was after it) — the user spec puts the
   // check left of the title in the merged banner. This supersedes the
@@ -80,7 +83,6 @@ test('tick inline: the tick sits inside a heading row beside the heading, 18px S
   // (the heading's focus outline is suppressed with !important).
   assert.ok(tick > row && tick < heading, 'tick must sit inside the heading row, before the heading (check left of title)');
   assert.ok(tick < heading, 'tick must precede the heading in the row');
-  assert.ok(message > heading, 'message must sit below the heading row');
   assert.equal((pageSrc.match(/class="qc-success-check"/g) || []).length, 1, 'exactly one tick on the screen — no hero row left');
   const spanEnd = pageSrc.indexOf('</span>', tick);
   const span = pageSrc.slice(tick, spanEnd);
@@ -157,26 +159,16 @@ test('tick re-trigger: showStep removes the trigger class, forces a reflow, re-a
   assert.ok(body.includes('modal') && body.includes('querySelector'), 're-trigger must be guarded for stub hosts (no modal / no querySelector / no tick → no throw)');
 });
 
-// --- Req 2: separation ---------------------------------------------------
-
-test('separation: the Urdu message gets 6px of air below the heading on success', () => {
-  // QC receipt-modal overhaul (§4.3.5): the message moved out of the
-  // banner into its own callout box below it — the air is structural
-  // (the success step gap), not a margin-top on the message.
-  // The message inside the callout keeps margin 0.
-  // QC success-receipt polish (TOP, 2026-11-19): callout padding
-  // 10px 14px → 8px 12px, step gap 8px → 6px — the air is 6px now.
-  // QC receipt micro-polish (2026-11-20): callout padding 8px 12px →
-  // 12px 16px (py-3 px-4 translated) — the air is still the 6px step
-  // gap; the callout's own padding is not the air.
+// --- Req 2: separation — REMOVED with the message -----------------------
+// Receipt-instructions move (2026-12-05): the Urdu message <p> left
+// the modal, so the separation test's subject is gone. The callout
+// box + step gap it also pinned stay — they are re-pinned here
+// without the message, so a regression in either still fails.
+test('separation: the callout box + 6px step gap survive the message removal', () => {
   const callout = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-callout {');
   assert.ok(callout.includes('padding: 12px 16px'), 'callout must carry its own padding');
-  const message = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-callout #quickCollectSuccessMessage {');
-  assert.ok(message.includes('margin: 0'), 'message margins stay 0 inside the callout');
   const step = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open #quickCollectStepSuccess {');
-  assert.ok(step.includes('gap: 6px'), 'success step gap must be 6px — the callout sits 6px below the banner');
-  const base = ruleBlock(stylesSrc, '#quickCollectSuccessMessage {');
-  assert.ok(base.includes('margin: 0'), 'base message margins stay 0');
+  assert.ok(step.includes('gap: 6px'), 'success step gap must stay 6px');
 });
 
 // --- Req 4: support number — one line + contact actions (amended) -------
@@ -223,14 +215,19 @@ test('terms contact actions: QC rendering shows the local form with tappable Wha
   assert.ok(html.includes(RECEIPT_TERMS_PHRASE), 'terms phrase unchanged in the contact-actions rendering');
 });
 
-test('terms contact actions: the two QC cards carry them; other surfaces do not', () => {
+test('terms contact actions: the two QC cards carry NO terms block any more; other surfaces unchanged', () => {
+  // Receipt-instructions move (2026-12-05): both QC cards lost their
+  // terms block entirely — no local form, no wa.me/tel: links, no
+  // icons on the cards any more. The split printable sheet + the
+  // printed receipt keep the international form (no icons) — the move
+  // is modal → canvas image only.
   const card = renderQuickCollectReceiptCardHtml(CARD_RECEIPT);
-  assert.ok(card.includes(`>${localForm}<`), 'ordinary QC card must show the local form');
-  assert.ok(card.includes('wa.me/') && card.includes('tel:+'), 'ordinary QC card must carry both contact links');
-  assert.ok(card.includes('receipt-support-action'), 'ordinary QC card must carry the icons');
+  assert.ok(!card.includes('receipt-urdu-notice'), 'ordinary QC card must not carry the terms block any more');
+  assert.ok(!card.includes('wa.me/') && !card.includes('tel:+'), 'ordinary QC card must not carry the contact links any more');
+  assert.ok(!card.includes('receipt-support-action'), 'ordinary QC card must not carry the icons any more');
   const split = renderSplitReceiptCardHtml(SPLIT_COMBINED);
-  assert.ok(split.includes(`>${localForm}<`), 'split QC card must show the local form');
-  assert.ok(split.includes('wa.me/') && split.includes('tel:+'), 'split QC card must carry both contact links');
+  assert.ok(!split.includes('receipt-urdu-notice'), 'split QC card must not carry the terms block any more');
+  assert.ok(!split.includes('wa.me/') && !split.includes('tel:+'), 'split QC card must not carry the contact links any more');
   const sheet = generateSplitTenderReceiptHtml(SPLIT_COMBINED);
   assert.ok(!sheet.includes('wa.me/') && !sheet.includes('receipt-support-action'), 'split printable sheet must not gain the icons');
   assert.ok(sheet.includes(intlForm), 'split printable sheet keeps the international form');

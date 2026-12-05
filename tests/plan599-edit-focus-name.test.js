@@ -119,6 +119,7 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
-  assert.ok(!selfSrc.includes('53' + '15'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('53' + '14'), 'this file must stay free of the previous-count literal');
+  // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
+  assert.ok(!selfSrc.includes('53' + '17'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('53' + '15'), 'this file must stay free of the previous-count literal');
 });

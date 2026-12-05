@@ -148,10 +148,14 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   }
 });
 
-test('G1b repo-wide 3px tally: 80 rules, 49 green, 12 distinct colours', () => {
+test('G1b repo-wide 3px tally: 81 rules, 50 green, 12 distinct colours', () => {
+  // Mohalla Analytics 6 upgrades: the new .mohalla-card-btn:focus-visible
+  // ring (3px var(--green), offset 2px) is the 81st rule and the 50th
+  // green one; the 12 distinct colours and the 5 two-px exceptions are
+  // unchanged.
   const got = tally(threePx(allFocus));
-  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 80);
-  assert.equal(got['var(--green)'], 49);
+  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 81);
+  assert.equal(got['var(--green)'], 50);
   assert.equal(Object.keys(got).length, 12);
   // Every remaining 2px focus rule is a named D5(a)/D2(b) exception.
   const twoPx = allFocus.filter((r) => r.info && r.info.width === '2px');
@@ -202,10 +206,12 @@ test('G2b no in-scope focus rule carries a literal hex or a fallback hex', () =>
   // in-scope, so the count below moves 46 → 47. Customer Cards 7
   // enhancements (item 5 / decision e): the combined delete + action
   // :focus-visible ring is the 49th green rule and is in-scope, so
-  // the count below moves 47 → 48.)
+  // the count below moves 47 → 48. Mohalla Analytics 6 upgrades: the
+  // new .mohalla-card-btn:focus-visible ring is the 50th green rule
+  // and is in-scope, so the count below moves 48 → 49.)
   const inScope = allFocus.filter((r) => r.info && r.info.width === '3px' && r.info.colour === GREEN
     && !(r.file === 'new-customer-tag.css' && r.sel.includes('.nct-search-input')));
-  assert.equal(inScope.length, 48);
+  assert.equal(inScope.length, 49);
   for (const r of inScope) {
     assert.ok(!r.info.outline.includes('#'),
       `${r.file} ${r.sel} carries a literal hex: ${r.info.outline}`);
@@ -363,8 +369,8 @@ test('G5b parity unchanged at 4,722/4,722 — no i18n key touched', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5315);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5315);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317);
 });
 
 test('G5c the baseline + QC comments tell the truth about the change', () => {

@@ -7757,6 +7757,12 @@ let reportSearchQuery = '';
 let reportCurrentPage = 1;
 let reportPageSize = 15;
 let reportSortBy = 'number-asc';
+// Area / Mohalla Analytics 6 upgrades (2026-12-05): sort for the
+// Collection-by-area card grid only (the monthly report rows keep
+// their own #reportSortSelect). 'pending' is today's builder order
+// (most pending first); 'collected' is collection-rate DESC. In-memory
+// only — no persistence.
+let mohallaSortBy = 'pending';
 
 function renderTransactions() {
   const date = $('#transactionDateFilter').value;
@@ -8392,6 +8398,36 @@ function reportStatusLabel(status) { return ({ paid:'Paid', pending:'Pending', u
 // left untouched: it also feeds the Transactions screen (a later phase).
 function billStatusLabel(status) { return ({ paid: t('bill_status_paid'), pending: t('bill_status_pending'), unpaid: t('bill_status_pending'), partial: t('bill_status_partial'), 'not-set': t('bill_status_notset') })[status] ?? t('bill_status_notset'); }
 // Part 4A — Area / Mohalla Analytics cards for the Monthly Report.
+// Area / Mohalla Analytics 6 upgrades (2026-12-05): performance band
+// for the collection bar + percentage + left accent. Boundaries belong
+// to the HIGHER band (40 → amber, 75 → emerald); a null rate (billed 0)
+// reads as 0 → red — the builder only includes priced bills, so this
+// is an edge, not a branch.
+function mohallaCollectionBand(rate) {
+  const value = rate ?? 0;
+  if (value >= 75) return 'high';
+  if (value >= 40) return 'mid';
+  return 'low';
+}
+
+// Sort the card grid for display only — the builder's own order stays
+// canonical (pinned by reports-tab-overhaul.test.js:327). 'pending'
+// returns the builder order untouched; 'collected' is rate DESC with a
+// null rate last, ties by outstanding DESC then label.
+function sortMohallaAreasForDisplay(areas, sortBy) {
+  const rows = [...areas];
+  if (sortBy === 'collected') rows.sort((a, b) => (b.collectionRate ?? -1) - (a.collectionRate ?? -1) || b.outstanding - a.outstanding || a.label.localeCompare(b.label));
+  return rows;
+}
+
+function syncMohallaSortPill() {
+  const pill = $('#mohallaSortPill');
+  if (!pill) return;
+  const key = mohallaSortBy === 'collected' ? 'mohalla_sort_collected' : 'mohalla_sort_pending';
+  pill.textContent = t(key);
+  pill.dataset.i18n = key;
+}
+
 // Figures come from buildMohallaAnalytics (pure); tapping a card drills
 // the customer list below down to that area's Pending/Partial customers.
 function renderMohallaAnalytics(month) {
@@ -8399,8 +8435,11 @@ function renderMohallaAnalytics(month) {
   if (!host) return;
   const result = buildMohallaAnalytics(state, month);
   if (!result.areas.length) { host.innerHTML = `<p class="transactions-empty">${escapeHtml(t('mohalla_analytics_empty'))}</p>`; return; }
-  host.innerHTML = result.areas.map(area => {
+  syncMohallaSortPill();
+  const displayAreas = sortMohallaAreasForDisplay(result.areas, mohallaSortBy);
+  host.innerHTML = displayAreas.map(area => {
     const rate = area.collectionRate ?? 0;
+    const band = mohallaCollectionBand(area.collectionRate);
     // Sharafat 40: above 100% the bar is full but the raw number beside it
     // contradicts it — show the over-100% note instead, in the visible text
     // AND the bar's aria-label. Key off the RAW collectionRate, never the
@@ -8408,7 +8447,7 @@ function renderMohallaAnalytics(month) {
     const rateOver100 = (area.collectionRate ?? 0) > 100;
     const rateText = rateOver100 ? t('mohalla_card_rate_over') : t('mohalla_card_rate', null, { rate });
     const popular = area.popularPackage ? t('mohalla_card_popular', null, { package: area.popularPackage }) : '';
-    return `<article class="mohalla-card"><button type="button" class="mohalla-card-btn" data-mohalla-drilldown="${escapeHtml(area.key)}" data-mohalla-label="${escapeHtml(area.label)}" aria-label="${escapeHtml(t('mohalla_card_aria', null, { area: area.label }))}"><span class="mohalla-card-head"><strong>${escapeHtml(area.label)}</strong><span>${escapeHtml(t('mohalla_card_count', null, { count: area.customers }))}</span></span><span class="mohalla-card-status">${escapeHtml(t('bill_service_active'))} ${area.activeCustomers} · ${escapeHtml(t('bill_service_offline'))} ${area.offlineCustomers}</span><span class="mohalla-card-metrics"><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_billed'))}</span><strong>${escapeHtml(formatAmount(area.billed))}</strong></span><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_collected'))}</span><strong${area.collected > 0 ? ' class="mohalla-metric-collected"' : ''}>${escapeHtml(formatAmount(area.collected))}</strong></span><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_pending'))}</span><strong${area.outstanding > 0 ? ' class="mohalla-metric-pending"' : ''}>${escapeHtml(formatAmount(area.outstanding))}</strong></span></span><span class="mohalla-card-rate"><span class="mohalla-rate-bar" role="img" aria-label="${escapeHtml(rateText)}"><span style="width:${Math.max(0, Math.min(100, rate))}%"></span></span><span>${escapeHtml(rateText)}</span></span>${popular ? `<span class="mohalla-card-package">${escapeHtml(popular)}</span>` : ''}</button></article>`;
+    return `<article class="mohalla-card"><button type="button" class="mohalla-card-btn mohalla-band-${band}" data-mohalla-drilldown="${escapeHtml(area.key)}" data-mohalla-label="${escapeHtml(area.label)}" aria-label="${escapeHtml(t('mohalla_card_aria', null, { area: area.label }))}"><span class="mohalla-card-head"><strong>${escapeHtml(area.label)}</strong><span class="mohalla-card-head-right"><span class="mohalla-card-customers">${escapeHtml(t('mohalla_card_count', null, { count: area.customers }))}</span><span class="mohalla-card-chevron" aria-hidden="true">›</span></span></span><span class="mohalla-card-status"><span class="mohalla-status-active"><span class="mohalla-status-dot"></span>${escapeHtml(t('bill_service_active'))} ${area.activeCustomers}</span> · <span class="mohalla-status-offline${area.offlineCustomers > 0 ? ' mohalla-status-offline--some' : ''}"><span class="mohalla-status-dot"></span>${escapeHtml(t('bill_service_offline'))} ${area.offlineCustomers}</span></span><span class="mohalla-card-metrics"><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_billed'))}</span><strong>${escapeHtml(formatAmount(area.billed))}</strong></span><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_collected'))}</span><strong${area.collected > 0 ? ' class="mohalla-metric-collected"' : ''}>${escapeHtml(formatAmount(area.collected))}</strong></span><span><span class="mohalla-metric-label">${escapeHtml(t('mohalla_card_pending'))}</span><strong${area.outstanding > 0 ? ' class="mohalla-metric-pending"' : ''}>${escapeHtml(formatAmount(area.outstanding))}</strong></span></span><span class="mohalla-card-rate"><span class="mohalla-rate-bar" role="img" aria-label="${escapeHtml(rateText)}"><span style="width:${Math.max(0, Math.min(100, rate))}%"></span></span><span class="mohalla-rate-text">${escapeHtml(rateText)}</span></span>${popular ? `<span class="mohalla-card-package">${escapeHtml(popular)}</span>` : ''}</button></article>`;
   }).join('');
 }
 
@@ -15990,6 +16029,15 @@ $('#mohallaAnalyticsList')?.addEventListener('click', (event) => {
 $('#reportAreaFilterChip')?.addEventListener('click', (event) => {
   if (!event.target.closest('[data-clear-area-filter]')) return;
   reportAreaFilter = null;
+  renderMonthlyReport();
+});
+// Area / Mohalla Analytics 6 upgrades (2026-12-05): the Sort pill
+// toggles the card grid between most-pending-first (today's order)
+// and highest-collection-%-first, then re-renders the report (which
+// re-renders the grid and syncs the pill label). It sorts the cards
+// only — the monthly report rows keep their own #reportSortSelect.
+$('#mohallaSortPill')?.addEventListener('click', () => {
+  mohallaSortBy = mohallaSortBy === 'collected' ? 'pending' : 'collected';
   renderMonthlyReport();
 });
 // One delegated listener for the per-card quick actions (Collect /

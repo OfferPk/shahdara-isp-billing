@@ -273,10 +273,16 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // (blue, purple); the amber stop reuses the existing
 // --qc-amber-strong-border light value, and its dark value reuses the
 // existing pending dark amber — so the pin moves by two, not three.
-test('B1: hex ratchets unchanged (styles 610 / nav 163 / dark 19 / comp 0 / tokens 123 / dashboard 84)', () => {
+// Area / Mohalla Analytics 6 upgrades (2026-12-05): tokens 123 -> 124 —
+// the Popular pill's border token --qc-purple-border adds the item's
+// ONLY new distinct hex (#ede9fe); the three band tokens reuse
+// existing hexes (--qc-high-border, --ds-strip-amber, --color-emerald
+// light; --qc-high-border, --ds-strip-amber, --ds-success dark), and
+// the card-shadow token is rgba, so they add 0.
+test('B1: hex ratchets unchanged (styles 610 / nav 163 / dark 19 / comp 0 / tokens 124 / dashboard 84)', () => {
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 123, dashboard: 84 },
+    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 124, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 
@@ -292,6 +298,7 @@ test('B3: this test file carries no parity-total literal', () => {
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
-  assert.ok(!selfSrc.includes('53' + '15'), 'test file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '14'), 'test file contains the previous parity total as a bare literal');
+  // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
+  assert.ok(!selfSrc.includes('53' + '17'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '15'), 'test file contains the previous parity total as a bare literal');
 });

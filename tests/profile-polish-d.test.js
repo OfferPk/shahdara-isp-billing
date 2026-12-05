@@ -188,6 +188,20 @@ test('Polish D (16): every editable service row maps to a real edit-form control
     package: "'packageSpeedInput'",
     expiry: "'expiryDateInput'",
     cancellation: "'cancellationDateInput'",
+    // Connection & Installation sheet fix (user decision 2026-12-05):
+    // the install rows tap to their controls too (fiber cost is derived
+    // — it taps to the meters control, the primary input; the rate has
+    // its own row). The three derived rows (install-cost line, total,
+    // recovery) carry no control id — they open the form at the section
+    // instead (see profile-install-sheet-tap.test.js).
+    connStart: "'connectionDateInput'",
+    connFee: "'connectionFeeInput'",
+    fiber: "'fiberMetersInput'",
+    lineman: "'linemanInstallFeeInput'",
+    fiberRate: "'fiberPerMeterRateInput'",
+    routerPrice: "'routerPriceInput'",
+    mcCost: "'mediaConverterCostInput'",
+    installOther: "'otherInstallCostInput'",
   };
   for (const [field, id] of Object.entries(targets)) {
     assert.ok(groups.includes(id), `${field} must tap to ${id}`);

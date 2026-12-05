@@ -348,12 +348,17 @@ test('phase B Req 3: lifecycle and install rows dash empty values', () => {
   assert.ok(lifecycle.includes("[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput']"), 'expiry must dash when empty');
   assert.ok(lifecycle.includes("[t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']"), 'cancellation date must dash when empty');
   const install = fragmentSlice(frags, 'install', 'network');
-  assert.ok(install.includes("[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH]"), 'connection start must dash when empty');
-  assert.ok(install.includes("[t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee)]"), 'connection fee must dash when empty');
-  assert.ok(install.includes("[t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters })]"), 'fiber meters must dash when empty');
-  assert.ok(install.includes("[t('prof_field_lineman_fee'), profileEmptyMoney(customer.linemanInstallFee)]"), 'lineman fee must dash when empty');
-  assert.ok(install.includes("[t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) })]"), 'fiber rate must dash when empty');
-  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer)]"), 'install line still renders through its own line helper');
+  // Connection & Installation sheet fix (user decision 2026-12-05) —
+  // the install rows carry a fifth tuple element now (the tap target:
+  // the edit-form control id); the derived install line carries the
+  // section marker as the seventh element instead. The value
+  // expressions — the pinned intent — are unchanged.
+  assert.ok(install.includes("[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH, false, '', 'connectionDateInput']"), 'connection start must dash when empty');
+  assert.ok(install.includes("[t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee), false, '', 'connectionFeeInput']"), 'connection fee must dash when empty');
+  assert.ok(install.includes("[t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters }), false, '', 'fiberMetersInput']"), 'fiber meters must dash when empty');
+  assert.ok(install.includes("[t('prof_field_lineman_fee'), profileEmptyMoney(customer.linemanInstallFee), false, '', 'linemanInstallFeeInput']"), 'lineman fee must dash when empty');
+  assert.ok(install.includes("[t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) }), false, '', 'fiberPerMeterRateInput']"), 'fiber rate must dash when empty');
+  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer), false, '', '', '', 'connection']"), 'install line still renders through its own line helper');
 });
 
 // Polish #28 Phase C — the three network rows carry a fourth tuple

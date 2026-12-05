@@ -107,9 +107,14 @@ test('Plan 491: the edit flows still switch to the info tab', () => {
   // Profile Inner Tabs Overhaul adds two more: openProfileFormAtSection
   // and the field-edit tap — the moved Financial section is editable
   // from the Billing tab, so both land on Info before opening the form.
+  // Connection & Installation sheet fix (user decision 2026-12-05)
+  // adds the eighth: the sheet field tap — tapping a field inside the
+  // sheet closes it and lands on Info before opening the form, exactly
+  // like the in-view field-edit tap. The pinned intent is unchanged:
+  // every edit flow lands on Info.
   const calls = appJs.match(/activateProfileTab\('info'\)/g) || [];
-  assert.equal(calls.length, 7,
-    `expected 7 activateProfileTab('info') call sites, found ${calls.length}`);
+  assert.equal(calls.length, 8,
+    `expected 8 activateProfileTab('info') call sites, found ${calls.length}`);
   assert.match(appJs,
     /function editCustomerProfile\(id[\s\S]*?activateProfileTab\('info'\)/,
     'edit flow still lands on info');

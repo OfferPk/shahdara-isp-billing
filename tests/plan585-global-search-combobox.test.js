@@ -547,7 +547,9 @@ test('G3: t() interpolates the params, and the UR showing line reorders them', (
 });
 
 test('G3: the static region is wired, with fallbacks byte-identical to the EN dict values', () => {
-  assert.match(html, /<label class="global-search-label" for="globalCustomerSearch" data-i18n="global_search_label">Search customers and ledger by name, phone, ID, status, amount, date or method<\/label>/);
+  // Dashboard polish D1: the label is sr-only (visually hidden, kept in
+  // the DOM with its key and fallback text) — the class gains sr-only.
+  assert.match(html, /<label class="global-search-label sr-only" for="globalCustomerSearch" data-i18n="global_search_label">Search customers and ledger by name, phone, ID, status, amount, date or method<\/label>/);
   assert.match(html, /<p class="global-search-help" data-i18n="global_search_help">Search saved customers, bill status and amounts, and every actual receipt\. Service\/billing filters and the transaction-date filter remain active only on their own lists\.<\/p>/);
   assert.ok(html.includes('<div id="globalCustomerOptionList" role="listbox" aria-label="Matching customers with billing and receipt detail" data-i18n-aria-label="global_search_list_aria">'), 'listbox carries data-i18n-aria-label');
   assert.ok(html.includes('<section class="global-search-region" aria-label="Global customer and ledger search" data-i18n-aria-label="global_search_region_aria">'), 'section carries data-i18n-aria-label');
@@ -596,8 +598,8 @@ test('G5: parity holds at 4,722/4,722 with equal key sets', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5313, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5313, 'UR keys');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5314, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5314, 'UR keys');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort(), 'no key is missing from either dict');
 });
 

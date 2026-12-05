@@ -41,7 +41,7 @@ import { calculatePendingClearance, renderDashboardPendingClearance } from './da
 import { calculateCreditBalances, renderDashboardCreditBalances } from './dashboard-credit-balances.js?v=1.11.0';
 import { calculateRefundsThisMonth, renderDashboardRefunds } from './dashboard-refunds.js?v=1.11.0';
 import { calculatePrintSummary, renderPrintSummary } from './dashboard-print-summary.js?v=1.11.0';
-import { bindDashboardPlaceKeeping, clearDashboardPlace, restoreDashboardPlace } from './dashboard-place.js?v=1.11.0';
+import { bindDashboardPlaceKeeping, restoreDashboardPlace } from './dashboard-place.js?v=1.11.0';
 import { dashboardChartsTabForSection, setDashboardChartsTab } from './dashboard-charts.js?v=1.11.0';
 import { applyStoredDashboardLabels, dashboardLabelsToggleText, getDashboardLabelScript, setDashboardLabelScript } from './dashboard-urdu-labels.js?v=1.11.0';
 import {
@@ -1480,6 +1480,12 @@ $('#homeBackupCriticalChipDismiss')?.addEventListener('click', () => {
   } catch (_) {}
   const chip = $('#homeBackupCriticalChip');
   if (chip) chip.hidden = true;
+});
+// Home Billing dashboard polish (2026-12-05, item 2, D2): the "Backup
+// now" pill reuses the chip's existing backup-download handler — no new
+// backup path.
+$('#homeBackupCriticalChipNow')?.addEventListener('click', () => {
+  $('#downloadJsonBackupButton')?.click();
 });
 
 function updateDataSafetyUi(status = null) {
@@ -3038,7 +3044,7 @@ function renderDashboard() {
     const dueStatus = bandwidthDueStatus(state, loadOverheads(), referenceDate);
     if (dueStatus.due) {
       overheadBannerEl.hidden = false;
-      overheadBannerEl.innerHTML = `<span>\u26a1 ${escapeHtml(t('dash_overhead_due', null, { month: displayMonthName(dueStatus.month) }))}</span><button id="overheadsDueBannerBtn" class="secondary-button" type="button">${t('dash_overhead_btn')}</button>`;
+      overheadBannerEl.innerHTML = `<span class="overheads-due-text">\u26a1 ${escapeHtml(t('dash_overhead_due', null, { month: displayMonthName(dueStatus.month) }))}</span><button id="overheadsDueBannerBtn" class="secondary-button" type="button">${t('dash_overhead_btn')}</button>`;
       $('#overheadsDueBannerBtn')?.addEventListener('click', () => { expenseActiveTab = 'overheads'; switchView('expenses'); syncExpenseTabs(); renderOverheads(); });
     } else {
       overheadBannerEl.hidden = true;
@@ -5544,6 +5550,7 @@ function globalSearchEscapeHasPriority() {
   return true;
 }
 function renderGlobalSearch() {
+  syncGlobalSearchClearVisibility();
   const input = $('#globalCustomerSearch');
   const box = $('#globalCustomerResults');
   const options = $('#globalCustomerOptionList');
@@ -15350,7 +15357,27 @@ $('#clearGlobalSearchChip')?.addEventListener('click', () => { $('#globalCustome
 // (which would double-bind a listener on every render, unlike the table
 // button, which innerHTML rebuilds fresh each time).
 $('#resetCustomerCardsFiltersBtn')?.addEventListener('click', resetCustomerRosterFilters);
+// Home Billing dashboard polish (2026-12-05, item 1): the Clear button
+// shows ONLY when the input has text. A separate small function, NOT a
+// new listener — the Sharafat 81 listener order is anchored by indexOf
+// (plan585), so no listener is added or moved. Called at the top of
+// renderGlobalSearch(), which every programmatic clear funnels through;
+// the input handler inlines the same two lines first (before the
+// unchanged-query early return, so a space-only query still syncs) —
+// the Sharafat 81 harness evals that handler in isolation and cannot
+// call this helper.
+function syncGlobalSearchClearVisibility() {
+  const clearBtn = $('#clearGlobalSearch');
+  if (!clearBtn) return;
+  clearBtn.hidden = String($('#globalCustomerSearch')?.value ?? '').trim() === '';
+}
 $('#globalCustomerSearch').addEventListener('input', () => {
+  // Clear-button sync, INLINED (mirrors syncGlobalSearchClearVisibility
+  // above): the Sharafat 81 harness evals this handler in isolation, so
+  // a call to the module-scope helper throws ReferenceError there.
+  // Same rule, same order — first, before the early return.
+  const clearBtn = $('#clearGlobalSearch');
+  if (clearBtn) clearBtn.hidden = String($('#globalCustomerSearch')?.value ?? '').trim() === '';
   const effectiveGlobalQuery = String(searchQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
   if (effectiveGlobalQuery === lastRenderedGlobalQuery) return;
   clearTimeout(globalSearchDebounceTimer);
@@ -15497,10 +15524,6 @@ $('#quickAddPaymentButton').addEventListener('click', () => openAddPayment());
 // on this device as the operator scrolls, and restored after a
 // reload. Nothing here touches a bill, a payment, or a customer.
 bindDashboardPlaceKeeping(window, document, storageAvailable ? localStorage : null);
-$('#dplBackToTop')?.addEventListener('click', () => {
-  clearDashboardPlace(storageAvailable ? localStorage : null);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-});
 // Plan 486: the print-summary action — one tap prints the summary
 // page only. The print-only class hides the rest of the dashboard
 // on paper, and the class comes off again once the print dialog

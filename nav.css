@@ -552,8 +552,8 @@ body.drawer-open {
      speed-dial trigger now: their boxes overlapped (mobile ~30×14px, more
      on desktop) and the dial paints above at z-index 1040, so the '^'
      button sat on top of the '+' trigger. Slot math: bottom nav 64px +
-     16px gap + 50px dial trigger + 12px clearance. */
-  bottom: calc(var(--bottom-nav-height, 60px) + 16px + 50px + 12px);
+     16px gap + 46px dial trigger + 12px clearance. */
+  bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px);
   inset-inline-end: 18px;
   width: 40px;
   height: 40px;
@@ -1732,7 +1732,7 @@ kbd {
   }
 
   .scroll-top-button {
-    bottom: calc(var(--bottom-nav-height, 64px) + 16px + 50px + 12px);
+    bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px);
     inset-inline-end: 12px;
     width: 34px;
     height: 34px;
@@ -1998,8 +1998,8 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .speed-dial-trigger {
-  width: 50px;
-  height: 50px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   background: var(--green, #0e5b4d);
   color: #ffffff;

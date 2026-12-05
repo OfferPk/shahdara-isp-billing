@@ -122,8 +122,11 @@ test('hisaab polish (3): the Nayatel footnote collapses into a 1-line expandable
   assert.ok(appJs.includes('hisaab_provider_pending'), 'summary reuses the pending template');
   assert.ok(appJs.includes('hisaab_provider_paid_total'), 'summary reuses the paid-total template');
   // The summary keeps 72px of right padding so its text never runs
-  // under the idle FAB (50px trigger + 16px inset + 6px clearance),
+  // under the idle FAB (46px trigger + 16px inset + 6px clearance),
   // and ellipses instead of wrapping.
+  // Home Billing dashboard polish (2026-12-05, item 7): the FAB
+  // shrank 50px -> 46px, so the 72px pin now clears the 68px zone
+  // with 4px to spare; the value stays.
   const summary = dashboardCss.match(/\.hisaab-provider-summary\s*\{([^}]*)\}/);
   assert.ok(summary, '.hisaab-provider-summary rule exists');
   assert.match(summary[1], /padding:\s*4px 72px 4px 0/, 'summary clears the idle FAB on the right');

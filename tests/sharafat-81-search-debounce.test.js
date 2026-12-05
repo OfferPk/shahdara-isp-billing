@@ -653,7 +653,11 @@ test('Sharafat 81: clear buttons still render synchronously (four-call mirror)',
     'renderTransactions();',
     'renderMonthlyReport();',
   ];
-  for (const anchor of ["$('#clearGlobalSearchChip')", "$('#clearGlobalSearch')"]) {
+  // Anchor on the CLICK handlers (not the bare selector): the dashboard
+  // polish Clear-sync helper + inline lines also carry
+  // $('#clearGlobalSearch'), and lines.find would return one of those
+  // instead of the handler this test means to check.
+  for (const anchor of ["$('#clearGlobalSearchChip')?.addEventListener('click',", "$('#clearGlobalSearch').addEventListener('click',"]) {
     const line = lines.find((l) => l.includes(anchor));
     assert.ok(line, `${anchor} wiring is missing`);
     let at = -1;

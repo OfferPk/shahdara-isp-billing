@@ -38,8 +38,8 @@ const selfSrc = read('tests/area-analytics-screen-polish.test.js');
 // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
-// Re-pin (QC success modal redesign 2026-12-03): parity 5,311 → 5,313 — the item adds two i18n keys, qc_tid_placeholder + qc_success_help_summary, EN + UR.
-const PARITY = Number('53' + '13');
+// Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
+const PARITY = Number('53' + '14');
 
 // ---- shared measurements (360px phone) -------------------------------------
 // .phase3-view padding at <=700px is 8px 12px 22px -> content width 336px.
@@ -164,7 +164,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'53' + '13'"), 'this file pins the total in the split form only');
+  assert.ok(selfSrc.includes("'53' + '14'"), 'this file pins the total in the split form only');
 });
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {
@@ -242,7 +242,10 @@ test('I4b: link card keeps its right edge clear of the 50px speed-dial FAB zone'
   assert.ok(m, 'the .analytics-link-card rule exists');
   const pr = m[1].match(/padding-right:\s*(\d+)px/);
   assert.ok(pr && Number(pr[1]) >= 56,
-    'the card needs padding-right >= 56px (FAB is 50px at 16px from the edge = 66px zone)');
+    'the card needs padding-right >= 56px (FAB is 46px at 16px from the edge = 62px zone)');
+    // Home Billing dashboard polish (2026-12-05, item 7): the FAB
+    // shrank 50px -> 46px, so the zone is 62px now; 62 - 12px card
+    // offset = 50px intrusion, still under the 56px pin.
 });
 
 test('I4c GUARD: the renamed link still switches to Transactions and scrolls to the Area module', () => {

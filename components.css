@@ -1779,7 +1779,19 @@ body.field-mode-open { overflow: hidden; }
   .partner-settlement-row strong { text-align: left; }
   .partner-settlement-actions .primary-button, .partner-settlement-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
 }/* SISP-27: fixed overheads due banner + template rows (theme tokens only). */
-.overheads-due-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--color-pending); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; color: var(--ink); }
+/* Home Billing dashboard polish (2026-12-05, item 4) — the upstream
+ * banner is slim now: 0.85rem text, a 4px ::before strip (replacing
+ * border-left, so no curved-corner hooks) + overflow: hidden, and a
+ * compact inline Post overhead button instead of the full-width bar.
+ * Same strip pattern as the QC-list polish item 3. The button opts
+ * out of the 44px floor (styles.css:1022) with a scoped
+ * min-height: 0 !important; the tint is the existing
+ * --qc-amber-soft-bg token (#fffbeb light / #3a2c10 dark), so no new
+ * hex anywhere in this item. */
+.overheads-due-banner { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--qc-amber-soft-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; color: var(--ink); overflow: hidden; }
+.overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--color-pending); }
+.overheads-due-banner .overheads-due-text { flex: 1 1 160px; min-width: 0; font-size: 0.85rem; line-height: 1.4; }
+.overheads-due-banner .secondary-button { flex: 0 0 auto; width: auto; min-height: 0 !important; margin-inline-start: auto; padding: 7px 14px; font-size: 0.82rem; white-space: nowrap; }
 .overheads-due-banner[hidden] { display: none; }
 .overheads-template-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
 .overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); }
@@ -1790,7 +1802,6 @@ body.field-mode-open { overflow: hidden; }
 @media (max-width: 480px) {
   .overheads-template-row { flex-direction: column; align-items: stretch; }
   .overheads-template-row .primary-button { width: 100%; text-align: center; justify-content: center; }
-  .overheads-due-banner .secondary-button { width: 100%; text-align: center; justify-content: center; }
 
 
 }

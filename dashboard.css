@@ -3572,15 +3572,25 @@
   min-width: 0;
 }
 
-/* Home Dashboard polish: 80px bottom padding on the Home container
-   so the floating + speed-dial FAB (nav 60px + 16px gap + 50px FAB
-   = 126px band) never covers the last card's buttons or text. The
-   main element already clears 74px; 74 + 80 = 154px clears the whole
-   FAB band with room — same trade-off as the Reports 142px rule
+/* Home Billing dashboard polish (2026-12-05, item 7): 84px bottom
+   padding on the Home container (was 80px) so the floating +
+   speed-dial FAB (nav 60px + 16px gap + 46px FAB = 122px band)
+   never covers the last card's buttons or text. The main element
+   already clears 74px; 74 + 84 = 158px clears the whole FAB band
+   with room — same trade-off as the Reports 142px rule
    (styles.css): page-end only, the fixed FAB still floats over
-   content mid-scroll. */
+   content mid-scroll. NOTE: this 84px does NOT fix the KPI overlap
+   at rest — items 1–5 moving the cards up is what fixes that. */
 #billingDashboard {
-  padding-bottom: 80px;
+  padding-bottom: 84px;
+}
+
+/* Home Billing dashboard polish (2026-12-05, item 3): the units
+   note ("All money shown in PKR · no conversion.") moved out of
+   the header actions row to its own muted line below the heading,
+   so the row holds only Add payment + Urdu-label + (i). */
+#billingDashboard > .dashboard-units {
+  margin: 0 0 10px;
 }
 
 /* Home Dashboard overhaul: the month KPI carries its own progress
@@ -3828,7 +3838,7 @@
     margin-bottom: 2px !important;
   }
   .global-search-main {
-    padding: var(--space-2) 10px !important;
+    padding: 10px 12px !important;
   }
   .global-search-help {
     display: none !important;

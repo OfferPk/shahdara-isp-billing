@@ -342,10 +342,12 @@ test('home dashboard polish: Share2 / Sun / Printer / Calendar hooks sit beside 
   assert.ok(home.includes('<span data-i18n="dash_today_badge">'), 'today badge keeps its own text span');
 });
 
-test('home dashboard polish: Home clears the FAB band with 80px bottom padding', () => {
+test('home dashboard polish: Home clears the FAB band with 84px bottom padding', () => {
   // Same trade-off as the Reports 142px rule: page-end clearance
   // only, the fixed FAB still floats over content mid-scroll.
+  // Home Billing dashboard polish (2026-12-05, item 7): 80px -> 84px
+  // (the FAB shrank 50px -> 46px; the band is 122px now).
   assert.ok(dashboardCss.includes('#billingDashboard {'), 'Home container carries its own padding rule');
   const rule = dashboardCss.slice(dashboardCss.indexOf('#billingDashboard {'), dashboardCss.indexOf('#billingDashboard {') + 120);
-  assert.ok(rule.includes('padding-bottom: 80px'), 'Home bottom padding is 80px');
+  assert.ok(rule.includes('padding-bottom: 84px'), 'Home bottom padding is 84px');
 });

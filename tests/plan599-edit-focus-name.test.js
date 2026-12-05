@@ -117,7 +117,7 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Billing history rebase 2026-11-23): current 5,231 → 5,234, previous 5,229 → 5,231.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
-  // Re-pin (QC success modal redesign 2026-12-03): current 5,311 → 5,313, previous 5,309 → 5,311.
-  assert.ok(!selfSrc.includes('53' + '13'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('53' + '11'), 'this file must stay free of the previous-count literal');
+  // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
+  assert.ok(!selfSrc.includes('53' + '14'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('53' + '13'), 'this file must stay free of the previous-count literal');
 });

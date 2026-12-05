@@ -343,10 +343,12 @@ test('DS-0 floating buttons: scroll-top is 40x40 on the inline-end, shown only p
   assert.ok(shown.includes('min-height: 40px !important'), 'scroll-top must clear the global 44px !important button floor when shown');
   // Pucho + Profile Header Polish: the scroll-top moved ABOVE the
   // speed-dial trigger (their boxes overlapped; the dial paints above at
-  // z-index 1040). Bottom is now a calc (60px nav + 16 gap + 50 dial +
-  // 12 clearance = 138px), not 74px — inset-inline-end: 18px stays
+  // z-index 1040). Bottom is now a calc (60px nav + 16 gap + 46 dial +
+  // 12 clearance = 134px), not 74px — inset-inline-end: 18px stays
   // (Sharafat 95: logical, so it mirrors to the left in Urdu mode).
-  assert.ok(button.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 50px + 12px)') && button.includes('inset-inline-end: 18px'), 'scroll-top must stay on the inline-end (right in LTR), above the dial');
+  // Home Billing dashboard polish (2026-12-05, item 7): the FAB shrank
+  // 50px -> 46px, so the slot math follows (134px).
+  assert.ok(button.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)') && button.includes('inset-inline-end: 18px'), 'scroll-top must stay on the inline-end (right in LTR), above the dial');
   assert.ok(button.includes('background: var(--ds-brand)'), 'scroll-top must use the brand token');
   assert.ok(navJsSrc.includes('scrollY > 400'), 'scroll-top must appear only when scrolled past 400px (was 300)');
   assert.ok(!navJsSrc.includes('scrollY > 300'), 'the old 300px threshold must be gone');

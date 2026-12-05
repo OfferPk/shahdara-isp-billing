@@ -200,7 +200,11 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // the three new strip tokens add only two new distinct hexes
   // (blue, purple); the amber stop reuses the existing
   // --qc-amber-strong-border light value.
-  assert.equal(distinctHex(tokens).size, 123, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 123`);
+  // Area / Mohalla Analytics 6 upgrades (2026-12-05): tokens 123 → 124 —
+  // the Popular pill's border token --qc-purple-border adds the item's
+  // ONLY new distinct hex (#ede9fe); the band tokens reuse existing
+  // hexes and the card-shadow token is rgba, so they add 0.
+  assert.equal(distinctHex(tokens).size, 124, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 124`);
   assert.equal(distinctHex(dark).size, 19, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 19`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });

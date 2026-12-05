@@ -292,7 +292,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
   assert.equal(btnSmCount, 1315, `.btn-sm count: ${btnSmCount}, expected 1315`);
-  // Hex ratchets: styles 610 / nav 163 / dark 19 / components 0 / tokens 123 (608 → 610 is the Customers List Cards polish, D2).
+  // Hex ratchets: styles 610 / nav 163 / dark 19 / components 0 / tokens 124 (608 → 610 is the Customers List Cards polish, D2).
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
@@ -302,10 +302,14 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // the three new strip tokens add only two new distinct hexes
   // (blue, purple); the amber stop reuses the existing
   // --qc-amber-strong-border light value.
+  // Area / Mohalla Analytics 6 upgrades (2026-12-05): tokens 123 → 124 —
+  // the Popular pill's border token --qc-purple-border adds the item's
+  // ONLY new distinct hex (#ede9fe); the band tokens reuse existing
+  // hexes and the card-shadow token is rgba, so they add 0.
   const distinctHex = (s) => new Set(stripComments(s).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss) },
-    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 123 },
+    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 124 },
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 
@@ -330,7 +334,8 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
-  assert.ok(!selfSrc.includes('53' + '15'), 'file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '14'), 'file contains the previous parity total as a bare literal');
+  // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
+  assert.ok(!selfSrc.includes('53' + '17'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '15'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

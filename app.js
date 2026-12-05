@@ -8694,7 +8694,7 @@ function serviceStatusDotClass(serviceStatus) {
   if (serviceStatus === 'active') return 'profile-info-status-dot--active';
   return 'profile-info-status-dot--not-chosen';
 }
-function profileReadonlyField(label, value, wide = false, copyField = '', editTarget = '', dotClass = '') {
+function profileReadonlyField(label, value, wide = false, copyField = '', editTarget = '', dotClass = '', sectionTarget = '') {
   // Polish #28 Phase B (Req 3) — the bare dash renders as a subtle
   // empty-value span; every other value escapes exactly as today.
   const display = value === PROFILE_EMPTY_DASH ? `<span class="profile-empty-value">${PROFILE_EMPTY_DASH}</span>` : escapeHtml(value);
@@ -8715,7 +8715,9 @@ function profileReadonlyField(label, value, wide = false, copyField = '', editTa
   // Rows without an edit control (a derived value such as Usual pay
   // day) pass none, so they stay plain text — never an invented link.
   const tap = editTarget ? ` data-profile-field-edit="${escapeHtml(editTarget)}" tabindex="0" role="button"` : '';
-  return `<div class="profile-readonly-field${wide ? ' profile-readonly-field-wide' : ''}${editTarget ? ' profile-readonly-field--tap' : ''}"${tap}><dt>${escapeHtml(label)}</dt><dd${ddClass}>${dot}${display}${copy}</dd></div>`;
+  // Connection & Installation sheet (user decision 2026-12-05) — sectionTarget is the 7th tuple element: a derived row with no edit control opens the edit form at that section instead (data-profile-section-edit, the same attribute the per-section Edit buttons carry). It renders tappable exactly like an editTarget row; rows with neither stay plain text.
+  const sectionTap = sectionTarget ? ` data-profile-section-edit="${escapeHtml(sectionTarget)}" tabindex="0" role="button"` : '';
+  return `<div class="profile-readonly-field${wide ? ' profile-readonly-field-wide' : ''}${editTarget || sectionTarget ? ' profile-readonly-field--tap' : ''}"${tap}${sectionTap}><dt>${escapeHtml(label)}</dt><dd${ddClass}>${dot}${display}${copy}</dd></div>`;
 }
 
 // Profile UI polish: compact grouped info. Related fields share one
@@ -8736,7 +8738,7 @@ function profileInfoGroupMarkup(heading, rows, afterFirstRowHtml = '', extraClas
   // number even when the number itself is the empty row.
   const isUnfilledRow = (row) => typeof row[1] === 'string' && row[1].startsWith(PROFILE_EMPTY_DASH);
   const sortedRows = [...rows.filter((row) => !isUnfilledRow(row)), ...rows.filter(isUnfilledRow)];
-  const fields = sortedRows.map(([label, value, wide, copyField, editTarget, dotClass]) => profileReadonlyField(label, value, wide, copyField, editTarget, dotClass));
+  const fields = sortedRows.map(([label, value, wide, copyField, editTarget, dotClass, sectionTarget]) => profileReadonlyField(label, value, wide, copyField, editTarget, dotClass, sectionTarget));
   if (afterFirstRowHtml) {
     const anchorIndex = rows.length ? sortedRows.indexOf(rows[0]) : -1;
     fields.splice(anchorIndex >= 0 ? anchorIndex + 1 : 0, 0, afterFirstRowHtml);
@@ -9170,7 +9172,7 @@ function renderCustomerProfileView(customer) {
   // prof_group_connection), so no group is renamed in this phase.
   // The <div class="profile-info-groups"> wrapper is dropped — each
   // section body provides the gap — its CSS rule stays, harmless.
-  const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(customer.mohalla)], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH], [t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee)], [t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters })], [t('prof_field_lineman_fee'), profileEmptyMoney(customer.linemanInstallFee)], [t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) })], [t('prof_field_install'), installationCostProfileLine(customer)], [t('prof_field_router_price'), breakdownRow(investmentBreakdown.router)], [t('prof_field_mc_cost'), breakdownRow(investmentBreakdown.mediaConverter)], [t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman)], [t('prof_field_fiber_cost'), breakdownRow(investmentBreakdown.fiber)], [t('prof_field_install_other'), breakdownRow(investmentBreakdown.other)], [t('prof_field_install_total'), investmentTotalDisplay], [t('prof_field_install_recovery'), investmentRecoveryDisplay]], 'profile-info-group--install'), network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], 'profile-info-group--hardware') };
+  const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(customer.mohalla)], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], '', 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH, false, '', 'connectionDateInput'], [t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee), false, '', 'connectionFeeInput'], [t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters }), false, '', 'fiberMetersInput'], [t('prof_field_lineman_fee'), profileEmptyMoney(customer.linemanInstallFee), false, '', 'linemanInstallFeeInput'], [t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) }), false, '', 'fiberPerMeterRateInput'], [t('prof_field_install'), installationCostProfileLine(customer), false, '', '', '', 'connection'], [t('prof_field_router_price'), breakdownRow(investmentBreakdown.router), false, '', 'routerPriceInput'], [t('prof_field_mc_cost'), breakdownRow(investmentBreakdown.mediaConverter), false, '', 'mediaConverterCostInput'], [t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman), false, '', 'linemanInstallFeeInput'], [t('prof_field_fiber_cost'), breakdownRow(investmentBreakdown.fiber), false, '', 'fiberMetersInput'], [t('prof_field_install_other'), breakdownRow(investmentBreakdown.other), false, '', 'otherInstallCostInput'], [t('prof_field_install_total'), investmentTotalDisplay, false, '', '', '', 'connection'], [t('prof_field_install_recovery'), investmentRecoveryDisplay, false, '', '', '', 'connection']], '', 'profile-info-group--install'), network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], '', 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware') };
   // SISP-19: profile hardware custody — ownership fields on the record,
   // plus the disconnection recovery checklist once archived (archive is
   // the app's disconnect action). Fiber drop length reuses fiberMeters.
@@ -10008,6 +10010,40 @@ function renderCustomerProfileView(customer) {
     if (group) group.scrollIntoView({ block: 'start' });
     if (firstField) firstField.focus({ preventScroll: true });
   }
+  // Connection & Installation sheet (user decision 2026-12-05) — the sheet content is injected into #profileSectionSheetContent, OUTSIDE #customerProfileView, at open time, so the per-render wiring below never sees it. Wire the sheet's tap targets here, per open (innerHTML is replaced on every open): direct rows open the edit form at their control (the same checklist jump as the in-view wiring), derived rows open the form at their section (the sheet Edit button's destination). The sheet closes first, or the form would open behind it. Keyboard users get the same jump via Enter/Space.
+  function wireProfileSectionSheetFieldTaps(content) {
+    if (!content) return;
+    content.querySelectorAll('[data-profile-field-edit]').forEach((field) => {
+      const openField = () => {
+        closeProfileSectionSheet();
+        activateProfileTab('info');
+        profileEditMode = true;
+        $('#customerProfileView').hidden = true;
+        $('#customerProfileForm').hidden = false;
+        jumpToProfileErrorTarget({ kind: 'field', id: field.dataset.profileFieldEdit });
+      };
+      field.addEventListener('click', openField);
+      field.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openField();
+        }
+      });
+    });
+    content.querySelectorAll('[data-profile-section-edit]').forEach((field) => {
+      const openSection = () => {
+        closeProfileSectionSheet();
+        openProfileFormAtSection(field.dataset.profileSectionEdit);
+      };
+      field.addEventListener('click', openSection);
+      field.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openSection();
+        }
+      });
+    });
+  }
   // Profile Info-tab redesign (user decision 2026-11-22) — a grouped
   // row tap opens the section in the shared bottom sheet (a second
   // element reusing the mobile Quick Actions sheet's classes; the
@@ -10028,6 +10064,7 @@ function renderCustomerProfileView(customer) {
     const edit = $('#profileSectionSheetEdit');
     if (heading) heading.textContent = titleByKey[key] || '';
     if (content) content.innerHTML = bodyByKey[key];
+    wireProfileSectionSheetFieldTaps(content);
     if (edit) {
       edit.hidden = key === 'history';
       edit.setAttribute('data-profile-section-edit', key);
@@ -17367,15 +17404,15 @@ function showProfileSectionSheet() {
   if (focusable) focusable.focus();
 }
 // Delete-confirm polish (user decision 2026-12-05): while the delete
-// confirm is open the sheet's ↩ close button is a decorative soft-red
+// confirm is open the sheet's ✕ close button is a decorative soft-red
 // trash badge — aria-hidden and disabled, so it cannot close the sheet
 // (a trash icon that cancels is a mis-tap trap). Both the close path
-// and the section-sheet open restore the ↩, so the badge can never
+// and the section-sheet open restore the ✕, so the badge can never
 // leak into a later sheet.
 function restoreProfileSectionSheetCloseButton() {
   const closeBtn = document.getElementById('profileSectionSheetClose');
   if (!closeBtn) return;
-  closeBtn.textContent = '↩';
+  closeBtn.textContent = '✕';
   closeBtn.disabled = false;
   closeBtn.removeAttribute('aria-hidden');
 }

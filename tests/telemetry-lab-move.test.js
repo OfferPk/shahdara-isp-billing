@@ -98,8 +98,8 @@ test('Lab: parity is the NEW total (this file is the pin)', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5309);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5309);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5311);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5311);
 });
 
 test('Lab: no in-SVG headers left on the seven fixed cards', () => {

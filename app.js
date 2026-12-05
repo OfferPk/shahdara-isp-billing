@@ -262,6 +262,7 @@ import { billClarityBreakdown, customerBillClarityBreakdowns } from './billing-c
 import { sanitizeSubContributors } from './shared-router-contributors.js?v=1.11.0';
 import { setupMonthEndWizard } from './month-end-wizard.js';
 import { calculateInstallationCost, buildTotalInstallationSummary } from './installation-cost.js?v=1.11.0';
+import { isButtonSoundEnabled, setButtonSoundEnabled, setupButtonPressFeedback } from './button-press-sound.js?v=1.11.0';
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
 import { TICKETS_KEY, applyTicketStockBridge, billedTicketChargesPending, buildTicketSummary, buildVisitPrefillFromTicket, computeTicketSeed, hasRecurringFaultWarning, loadTickets, readTicketCounter, saveTickets, seedTicketCounter, setupFieldTicketsModal, ticketFaultLabel, ticketsForCustomer, unsettleTicketChargesForPayment, writeTicketCounter } from './complaint-tickets.js';
@@ -48716,6 +48717,41 @@ if (typeof document !== 'undefined') {
   const startQaLoad = () => { ensureQaModals().catch(() => {}); };
   document.addEventListener('pointerdown', startQaLoad, { once: true, passive: true });
   document.addEventListener('keydown', startQaLoad, { once: true, passive: true });
+  // Global button-press feedback (sound + haptic): ONE delegated
+  // pointerdown listener on document — every button, nav item, tab,
+  // segmented control and modal button clicks automatically, including
+  // dynamically rendered ones. The visual :active press is unconditional
+  // CSS (styles.css) and is NOT gated by the setting. The helper is
+  // imported by app.js ONLY — importing it from a second esbuild entry
+  // would hoist a shared chunk and break the dist-25 pin.
+  const buttonSoundStorage = typeof localStorage !== 'undefined' ? localStorage : null;
+  const buttonPressFeedback = setupButtonPressFeedback({
+    document,
+    storage: buttonSoundStorage,
+    createAudioContext: () => new (window.AudioContext || window.webkitAudioContext)(),
+    vibrate: () => triggerHaptic('light')
+  });
+  // 'Button Press Sound' toggle in the More menu (Menu → Settings &
+  // Tools): the toggle is the single writer of the setting. The delegated
+  // pointerdown above fires BEFORE this click handler, so OFF→ON plays
+  // nothing there and the preview click is played explicitly here, AFTER
+  // the new value is stored; ON→OFF already clicked once via delegation,
+  // so nothing extra is played here — exactly one click per toggle tap.
+  const buttonSoundToggle = document.getElementById('buttonSoundToggle');
+  if (buttonSoundToggle) {
+    buttonPressFeedback.syncToggle(buttonSoundToggle);
+    buttonSoundToggle.addEventListener('click', () => {
+      const nextEnabled = !isButtonSoundEnabled(buttonSoundStorage);
+      setButtonSoundEnabled(buttonSoundStorage, nextEnabled);
+      buttonPressFeedback.syncToggle(buttonSoundToggle);
+      if (nextEnabled) buttonPressFeedback.playClick('standard');
+    });
+    // Belt-and-braces: re-sync when the menu opens (the toggle is the
+    // single writer, so the boot sync above is sufficient in practice).
+    document.getElementById('mobileMoreButton')?.addEventListener('click', () => {
+      buttonPressFeedback.syncToggle(buttonSoundToggle);
+    });
+  }
   dailyRegisterController = setupDailyRegisterModal({
     getState: () => state,
     storage: typeof localStorage !== 'undefined' ? localStorage : null,

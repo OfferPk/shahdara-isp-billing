@@ -6018,6 +6018,18 @@
 
       <!-- Group 3: ⚙️ Settings & Tools -->
       <div class="more-menu-section-label" data-i18n="more_menu_group_settings">⚙️ Settings &amp; Tools</div>
+      <!-- Button Press Sound toggle: a <button role="switch">, NOT a
+           [data-mobile-more] button — tapping it must NOT close the menu.
+           The delegated pointerdown listener (button-press-sound.js) fires
+           before this button's click handler; the handler plays the preview
+           click explicitly, only on OFF→ON (see app.js wiring). -->
+      <button type="button" role="switch" aria-checked="true" id="buttonSoundToggle" class="more-menu-toggle-row">
+        <span class="more-menu-toggle-text">
+          <span class="more-menu-toggle-label" data-i18n="more_menu_button_sound">Button Press Sound</span>
+          <span class="more-menu-toggle-sub" data-i18n="more_menu_button_sound_sub">Play tactile click sound &amp; tap feel on buttons</span>
+        </span>
+        <span class="more-menu-toggle-switch" aria-hidden="true"></span>
+      </button>
       <button type="button" data-mobile-more="digital-settings" id="mobileMoreDigitalSettingsBtn">💳 Digital Payments &amp; QR Settings</button>
       <button type="button" data-mobile-more="receipt-footer" id="mobileMoreReceiptFooterBtn" data-i18n="rcptfoot_menu">🧾 Receipt Footer Studio</button>
       <button type="button" data-mobile-more="business-identity" id="mobileMoreBusinessIdentityBtn" data-i18n="bizid_menu">🏢 Official Name &amp; Number</button>

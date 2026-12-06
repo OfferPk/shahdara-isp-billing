@@ -2250,6 +2250,19 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
         else if (action === 'next' || action === 'back') {
           resetSelection();
           render();
+          // Collect-next-after-success: 'next' only — the next
+          // pending customer must be unmissable. The Field Mode
+          // view has no own scroller (the document scrolls), and
+          // the first card sits below the fold even at the top, so
+          // scroll the window to the top AND bring the first
+          // pending card into view. Guarded: with no pending
+          // customer left the empty state is the answer and there
+          // is no card to scroll to. 'back' keeps the old
+          // behaviour (no scroll).
+          if (action === 'next') {
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+            listEl?.querySelector('.field-mode-customer-btn')?.scrollIntoView?.({ block: 'nearest' });
+          }
         }
         return;
       }

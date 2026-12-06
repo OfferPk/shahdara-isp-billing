@@ -6,7 +6,8 @@
 // summary the operator sees BEFORE the payment posts: customer name
 // and mohalla, amount in digits and words, method, and which bill
 // the payment settles — plus the second leg when the payment is
-// split across two methods.
+// split across two methods, and the excess over the dues (with the
+// disposition picked for it) when the payment exceeds them.
 //
 // This module confirms ONLY. It posts nothing, reserves nothing,
 // and changes no bill, payment, or customer record by itself: it is
@@ -84,6 +85,15 @@ function normalizeLeg(leg) {
   };
 }
 
+// Plan 630: the disposition picked for the excess over the dues —
+// 'advance' or 'credit', '' when none is picked yet (or the value is
+// not one of the two words). Kept local so this module stays pure
+// and import-free, like the rest of its normalization.
+function foldOverpaymentChoice(value) {
+  const choice = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return choice === 'advance' || choice === 'credit' ? choice : '';
+}
+
 /**
  * The normalized summary for one about-to-be-posted payment, or null
  * when the entry has nothing worth confirming (no customer, no
@@ -123,6 +133,17 @@ export function normalizeSaveConfirmationSummary(input) {
       legs.push(normalized);
     }
   }
+  // Plan 630: the excess over the dues, in integer cents, and the
+  // disposition picked for it. A choice on a payment that does not
+  // exceed the dues stores nothing — the choice is offered, never
+  // invented — so a zero extra forces the choice to ''. A non-number
+  // extra counts as no extra.
+  let overpaymentExtraCents = Number(input.overpaymentExtraCents);
+  if (!Number.isFinite(overpaymentExtraCents)) overpaymentExtraCents = 0;
+  overpaymentExtraCents = Math.max(0, Math.round(overpaymentExtraCents));
+  const overpaymentChoice = overpaymentExtraCents > 0
+    ? foldOverpaymentChoice(input.overpaymentChoice)
+    : '';
   return {
     customerId: String(input.customerId ?? ''),
     customerName,
@@ -135,13 +156,16 @@ export function normalizeSaveConfirmationSummary(input) {
     advance,
     advanceTargetMonth,
     legs,
+    overpaymentExtraCents,
+    overpaymentChoice,
   };
 }
 
 /**
  * The summary as display lines, in the order the operator reads
- * them: customer, mohalla, amount in digits, amount in words,
- * method, then which bill the payment settles. A split payment
+ * them: customer, mohalla, amount in digits, amount in words, then
+ * the excess over the dues when the payment exceeds them, method,
+ * then which bill the payment settles. A split payment
  * adds one block per extra leg after the method line, plus one Split
  * total row (leg 1 + every extra leg), so the summary always shows
  * every figure the save will record and the operator checks the
@@ -156,6 +180,23 @@ export function saveConfirmationSummaryLines(summary) {
   ];
   if (summary.amountWords) {
     lines.push({ label: 'Amount in words', value: summary.amountWords });
+  }
+  // Plan 630: the excess over the dues — shown only when the payment
+  // exceeds the payable total — with the disposition picked for it,
+  // so the operator confirms the exact figures including the extra
+  // before it becomes credit. The choice reads as the history line
+  // does ("as advance" / "held as credit"); no radio picked yet
+  // reads "(not chosen)" — the choice is optional, never invented.
+  if (Number(summary.overpaymentExtraCents) > 0) {
+    const choice = summary.overpaymentChoice === 'advance'
+      ? ' as advance'
+      : summary.overpaymentChoice === 'credit'
+        ? ' held as credit'
+        : ' (not chosen)';
+    lines.push({
+      label: 'Extra over dues',
+      value: `${amountDigits(summary.overpaymentExtraCents / 100)}${choice}`,
+    });
   }
   lines.push({ label: 'Method', value: summary.method });
   for (let i = 0; i < (summary.legs || []).length; i += 1) {

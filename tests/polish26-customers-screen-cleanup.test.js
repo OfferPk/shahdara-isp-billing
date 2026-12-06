@@ -196,9 +196,12 @@ test('toolbar: 2-column grid, no VIEW eyebrow; jump button unchanged', () => {
     'no toolbar eyebrow creation'
   );
   assert.doesNotMatch(uiFeedbackCss, /\.cust-list-toolbar \.eyebrow/, 'no toolbar eyebrow rule left');
-  // The toolbar itself is now a grid: two equal columns, same gap and padding.
-  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'display'), 'grid');
-  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'grid-template-columns'), '1fr 1fr');
+  // Customers reorder (user, 2026-12-06): the toolbar is now the spec's
+  // aligned flex row — the user explicitly overrode the deliberate
+  // 2026-11-21 2-column grid design. Same gap and padding; no grid columns.
+  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'display'), 'flex');
+  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'align-items'), 'center');
+  assert.doesNotMatch(baseRule(uiFeedbackCss, '.cust-list-toolbar'), /grid-template-columns/, 'no grid columns on the flex toolbar');
   assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'gap'), '8px');
   assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'padding'), '0 22px 10px');
 });

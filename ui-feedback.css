@@ -190,14 +190,22 @@ button.profile-action-btn:not([hidden]) { min-height: 48px !important; padding: 
    guarantee instead. Removed, zero visual change. */
 /* #311: the toolbar lines up with the pane heading and search box (same
    22px inner inset; 17px on small phones where the heading uses 17px). */
-/* Customers search toolbar (user, 2026-11-21): Compact list + Filters &
-   sort share one 2-column row — the VIEW eyebrow is gone, so the bar is
-   a grid, not a wrapping flex. Both children need min-width: 0 so the
-   wider jump ('⚙ Filters & sort ↓') cannot push the toggle off the row
-   at 360px. */
-.cust-list-toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 22px 10px; }
+/* Customers search toolbar (user, 2026-12-06 — overrides the deliberate
+   2026-11-21 2-column grid): Compact list + Filters & sort share one
+   aligned flex row. Both children keep min-width: 0 so a wide label
+   cannot push the other off the row at 360px (probe: jump + toggle + 8px
+   gap = 322px of 326px available). The jump's own reset is body-scoped
+   on purpose: screen-router.css gives it `margin: 0 0 10px` +
+   `align-self: flex-start` at (0,2,1), which beats the plain toolbar
+   rules — the probe showed the toggle sitting 5px below the jump (the
+   jump's 10px bottom margin inflates the flex line to 54px, and the
+   44px toggle centres in it). The old `.cust-list-toolbar .sr-filter-jump
+   { margin: 0 }` at (0,2,0) never won, so it is gone; this (0,3,1) rule
+   does. align-self: center keeps both buttons on one baseline even if a
+   label wraps and the row grows. */
+.cust-list-toolbar { display: flex; gap: 8px; align-items: center; padding: 0 22px 10px; }
 .cust-list-toolbar > * { min-width: 0; }
-.cust-list-toolbar .sr-filter-jump { margin: 0; }
+body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: center; }
 @media (max-width: 620px) {
   .cust-list-toolbar { padding-left: 17px; padding-right: 17px; }
 }

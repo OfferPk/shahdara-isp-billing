@@ -91,7 +91,12 @@ test('category totals: a compact list with unit labels, not a bare-count table',
   assert.ok(indexHtml.includes('id="expenseCategoryTotalsList"'), 'list exists');
   assert.ok(!indexHtml.includes('expenseCategoryTotalsBody'), 'table body is gone');
   assert.ok(app.includes("$('#expenseCategoryTotalsList')"), 'render targets the list');
-  assert.ok(app.includes('<li class="partner-share-row">'), 'rows reuse the partner-share row');
+  assert.ok(app.includes('<li class="partner-share-row expense-category-row">'), 'category rows reuse the partner-share row + bar class');
+  assert.ok(app.includes('<li class="partner-share-row partner-share-row--total">'), 'Total row reuses the partner-share row + strip class');
+  // Expenses 6-screens polish (2026-12-06, D2): the bare
+  // '<li class="partner-share-row">' is gone — category rows gain the
+  // expense-category-row class (share bar) and the Total row gains
+  // partner-share-row--total (bold tinted strip).
   assert.ok(app.includes("entr${entry.count === 1 ? 'y' : 'ies'}"), 'rows carry "N entry/entries"');
   assert.ok(app.includes("'<li class=\"empty-state\">No expenses match the current filters.</li>'"),
     'empty state is a list item, no amount');

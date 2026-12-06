@@ -189,6 +189,10 @@ const DS_ICON_PATHS = Object.freeze({
    * from the PR 1623 / PR 1635 crown detail), so the word "VIP" would be
    * false. Rendered at 12px by the .qc-vip-badge rule. */
   Crown: "<path d=\"M11.562 3.266a.5.5 0 0 1.876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1.798.519l-2.834 10.246a1 1 0 0 1-.956.735H5.81a1 1 0 0 1-.957-.735L2.02 6.02a.5.5 0 0 1.798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\" /> <path d=\"M5 21h14\" />",
+  /* Expenses 6-screens polish (2026-12-06, D1): the Photo se Hisaab
+   * scan button in the Expenses header gets a Lucide Camera icon —
+   * same 24x24 stroke set, same licence. Total 97 (96 + 1). */
+  Camera: "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\" /> <circle cx=\"12\" cy=\"13\" r=\"3\" />",
 });
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));

@@ -3272,7 +3272,11 @@ export function syncMobileBottomNav(screen, hash) {
     // floating button covers the KPI cards and table rows.
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen);
+    // WhatsApp Templates: the FAB stays hidden here too — the full-width
+    // Start campaign button below the filters is the one CTA, and the
+    // floating button covers the filter rows.
+    const isWaTemplatesScreen = String(screen || '').toLowerCase() === 'watemplates';
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isWaTemplatesScreen);
   }
 
   return targetTab;

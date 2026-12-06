@@ -267,3 +267,22 @@ export function clearWaStudioDrafts(drafts, id) {
   delete drafts[waStudioDraftKey(id, 'urdu')];
   return drafts;
 }
+
+/**
+ * Placeholder chips: insert a {token} into the active textarea at the
+ * caret (or replace the selection). Pure helper — the studio renderer in
+ * app.js calls it from the chip's mousedown handler (mousedown +
+ * preventDefault keeps the textarea focused so selectionStart survives;
+ * a plain click would blur it and lose the caret). Operates on any
+ * textarea-like object with value/selectionStart/selectionEnd/setRangeText,
+ * so the test drives it with a fake textarea (app.js cannot run under node).
+ */
+export function insertWaPlaceholder(area, key) {
+  if (!area || typeof area.value !== 'string' || typeof area.setRangeText !== 'function') return false;
+  const token = `{${key}}`;
+  const start = Number.isInteger(area.selectionStart) ? area.selectionStart : area.value.length;
+  const end = Number.isInteger(area.selectionEnd) ? area.selectionEnd : area.value.length;
+  area.setRangeText(token, start, end, 'end');
+  if (typeof area.focus === 'function') area.focus();
+  return true;
+}

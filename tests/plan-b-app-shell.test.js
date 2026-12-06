@@ -109,6 +109,18 @@ test('every router screen has one header spec: back, title, subtitle, action', (
       assert.ok(indexHtml.includes('data-mobile-more="alerts"'), 'alerts is reachable from the More menu');
       continue;
     }
+    // WhatsApp Templates 5 upgrades: the Templates screen has NO header
+    // action by design — the router action only clicked the Campaign tab
+    // (a stale no-op that never started a campaign). The intent of this pin
+    // (every screen has a reachable primary action) is preserved by
+    // asserting the in-panel Start button exists instead.
+    if (name === 'waTemplates') {
+      assert.equal(header.actionLabel, null, 'waTemplates has no header action');
+      assert.equal(header.actionKind, null);
+      assert.equal(header.actionTarget, null);
+      assert.ok(indexHtml.includes('id="waCampaignStart"'), 'waTemplates primary action lives in its panel');
+      continue;
+    }
     assert.ok(header.actionLabel, `${name} has a context action`);
     assert.ok(header.actionKind === 'click' || header.actionKind === 'focus', `${name} action kind`);
     assert.ok(header.actionTarget, `${name} action target`);
@@ -341,10 +353,11 @@ test('every header action target is a selector, never a bare id', () => {
     // Sync Sheet lives in the view's toolbar), so its target is null.
     const target = headerSpecForScreen(name).actionTarget;
     if (target === null) {
-      // Payments Inbox cleanup + Smart Alerts cleanup: easypaisa and alerts
-      // have no header action (their primary actions live in the view's
-      // toolbar / the More menu), so their targets are null.
-      assert.ok(name === 'easypaisa' || name === 'alerts', name);
+      // Payments Inbox cleanup + Smart Alerts cleanup + WhatsApp Templates
+      // 5 upgrades: easypaisa, alerts and waTemplates have no header action
+      // (their primary actions live in the view's toolbar / the More menu /
+      // the campaign panel), so their targets are null.
+      assert.ok(name === 'easypaisa' || name === 'alerts' || name === 'waTemplates', name);
       continue;
     }
     assert.ok(target.startsWith('#'), name);

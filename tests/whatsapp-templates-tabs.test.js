@@ -63,8 +63,12 @@ test('tabs: the two tab labels are keyed in EN + UR', () => {
   assert.ok(waView.includes('data-i18n="wa_tab_templates"'), 'Templates tab label is keyed');
 });
 
-test('tabs: the header action clicks the Campaign tab, and the tab wiring applies the tab state once', () => {
-  assert.deepEqual(SCREENS.waTemplates.action, { label: 'Start Campaign', click: '#waTabCampaign' });
+test('tabs: the header action is gone (the top Start Campaign only clicked the Campaign tab), and the tab wiring applies the tab state once', () => {
+  // The top 'Start Campaign' was a router header action that only clicked
+  // the Campaign tab — it never started a campaign. The toolbar's
+  // #waCampaignStart below the filters is the one CTA.
+  assert.equal(SCREENS.waTemplates.action, undefined, 'no header action on the WhatsApp Templates screen');
+  assert.doesNotMatch(routerSrc, /waTemplates: \{[^}]*action:/, 'no action entry in the router');
   assert.ok(!routerSrc.includes("focus: '#waCampaignStart'"), 'no focus action on the Start button remains');
   assert.ok(appSrc.includes('campaignTab.dataset.waWired'), 'Campaign tab wired once');
   assert.ok(appSrc.includes('templatesTab.dataset.waWired'), 'Templates tab wired once');
@@ -90,7 +94,16 @@ test('copy: the campaign helper sits above the Start button, and the no-campaign
   const toolbar = waView.indexOf('class="table-filter-toolbar"');
   const start = waView.indexOf('id="waCampaignStart"');
   assert.ok(help > -1 && toolbar > -1 && start > -1, 'helper, toolbar and Start button exist');
-  assert.ok(help < toolbar && toolbar < start, 'helper is above the toolbar that holds Start');
+  assert.ok(help < toolbar && toolbar < start, 'helper is above the toolbar; Start is below the filters');
+  // Start is a sibling below the toolbar, not inside it: the toolbar
+  // closes (the language toggle is its last child) before the Start button.
+  const langToggle = waView.indexOf('wa-campaign-lang');
+  const langClose = waView.indexOf('</div>', langToggle);
+  const toolbarClose = waView.indexOf('</div>', langClose + 6);
+  assert.ok(toolbarClose > -1 && toolbarClose < start, 'Start is below the toolbar, not inside it');
+  // Progress sits under Start, on its own line.
+  const progress = waView.indexOf('id="waCampaignProgress"');
+  assert.ok(progress > start, 'progress is under Start');
   assert.ok(waView.slice(help, waView.indexOf('</p>', help)).includes('Start a campaign to step through unpaid customers one by one.'), 'helper wording');
   assert.ok(!appSrc.includes('Start a campaign below'), 'the wrong "below" wording is gone');
   const cardFn = appSrc.slice(appSrc.indexOf('function waCampaignCardHtml()'), appSrc.indexOf('function waRenderCampaignCurrent()'));
@@ -133,7 +146,7 @@ test('accordion: six editors collapse into accordions, first open, one label eac
   assert.ok(studioSrc.includes('waStudioOpen === template.id'), 'open card follows the stored open id');
   assert.ok(appSrc.includes("let waStudioOpen = 'billGenerated';"), 'first template open by default');
   assert.ok(studioSrc.includes('<summary>${escapeHtml(WA_TEMPLATE_LABELS[template.id])}</summary>'), 'summary carries the label');
-  assert.ok(studioSrc.includes('<h3>${escapeHtml(WA_TEMPLATE_LABELS[template.id])}</h3>'), 'open title is the h3 inside the body');
+  assert.ok(!studioSrc.includes('<h3>${escapeHtml(WA_TEMPLATE_LABELS[template.id])}</h3>'), 'no duplicate h3 inside the body — the summary is the one label');
   assert.ok(!studioSrc.includes('<p class="eyebrow">'), 'no overline repeating the title');
   assert.ok(!studioSrc.includes('wa-template-card'), 'no fully-open card markup remains');
 });
@@ -155,7 +168,10 @@ test('textarea: the editor is a styled taller textarea, and hidden panels stay h
   const ruleStart = stylesSrc.indexOf('#waStudioCards textarea.wa-template-text{');
   const rule = stylesSrc.slice(ruleStart, stylesSrc.indexOf('}', ruleStart));
   assert.ok(rule.includes('border:1px solid #dce6e1'), 'standard border');
-  assert.ok(rule.includes('border-radius:9px'), 'standard radius');
+  assert.ok(rule.includes('border-radius:10px'), 'polished radius');
+  assert.ok(rule.includes('min-height:120px'), 'taller editor');
+  assert.ok(rule.includes('line-height:1.5'), 'roomier lines');
+  assert.ok(rule.includes('resize:none'), 'no resize handle');
   assert.ok(!stylesSrc.includes('#waStudioCards textarea.wa-template-text:focus'), 'no :focus rule — the global :focus-visible baseline (Plan 589) supplies the green ring, keeping the pinned 3px tally clean');
   assert.ok(stylesSrc.includes(':focus-visible {') && stylesSrc.includes('outline: 3px solid var(--green) !important'), 'global focus-visible baseline exists');
   assert.ok(stylesSrc.includes('.wa-tab-panel[hidden]{display:none!important}'), 'hidden panels stay hidden under .table-card display:grid');
@@ -180,7 +196,39 @@ test('parity: EN + UR key counts are the new total', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317);
+  // Re-pin (WhatsApp Templates 5 upgrades 2026-12-06): parity 5,317 → 5,320 — the item adds 3 i18n keys, select_zone + select_waada_tier + select_template, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5320);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5320);
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
+});
+
+test('pickers: the three filters are picker triggers over hidden value-store selects, and the language is a segmented toggle', () => {
+  // Zone / tier / template: the native <select> stays hidden as the value
+  // store; the visible control is a trigger button that opens the picker.
+  for (const [selectId, triggerId] of [['waCampaignZone', 'waCampaignZoneTrigger'], ['waCampaignTier', 'waCampaignTierTrigger'], ['waCampaignTemplate', 'waCampaignTemplateTrigger']]) {
+    assert.ok(waView.includes(`id="${selectId}"`), `${selectId} exists`);
+    const selectTag = waView.slice(waView.indexOf(`id="${selectId}"`), waView.indexOf('>', waView.indexOf(`id="${selectId}"`)));
+    assert.ok(selectTag.includes('hidden'), `${selectId} is hidden`);
+    assert.ok(waView.includes(`id="${triggerId}"`), `${triggerId} exists`);
+    assert.ok(waView.includes(`data-wa-picker-for="${selectId}"`), `${triggerId} is wired to ${selectId}`);
+  }
+  // The language select is gone — replaced by the studio's segmented toggle.
+  assert.ok(!waView.includes('id="waCampaignLang"'), 'no language <select> remains');
+  assert.ok(waView.includes('wa-campaign-lang'), 'campaign language toggle exists');
+  assert.ok(waView.includes('data-wa-campaign-lang="roman"'), 'Roman Urdu toggle button');
+  assert.ok(waView.includes('data-wa-campaign-lang="urdu"'), 'Urdu toggle button');
+  // Zone + tier share a 2-column row; template + toggle span both columns.
+  assert.equal((waView.match(/wa-toolbar-full/g) || []).length, 2, 'template + toggle span the full row');
+});
+
+test('studio: placeholders are tappable chips and Save is full-width 42px', () => {
+  assert.ok(studioSrc.includes('class="wa-placeholder-chips"'), 'chip row exists');
+  assert.ok(studioSrc.includes('class="wa-placeholder-chip"'), 'chip buttons exist');
+  assert.ok(studioSrc.includes('data-wa-placeholder="${key}"'), 'one chip per placeholder key');
+  assert.ok(studioSrc.includes("addEventListener('mousedown'"), 'chips use mousedown (keeps the caret)');
+  assert.ok(studioSrc.includes('event.preventDefault()'), 'mousedown prevents the blur');
+  assert.ok(studioSrc.includes('insertWaPlaceholder(area, chip.dataset.waPlaceholder)'), 'insert goes through the caret helper');
+  assert.ok(!studioSrc.includes('Placeholders: ${'), 'no plain-text placeholder line remains');
+  assert.ok(stylesSrc.includes('#waStudioCards [data-wa-save]{width:100%;height:42px}'), 'Save is full-width 42px');
+  assert.ok(stylesSrc.includes('button:not([hidden])[data-wa-save] { min-height: 42px !important; }'), 'Save defeater beats the 44px floor');
 });

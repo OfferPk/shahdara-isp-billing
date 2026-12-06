@@ -799,7 +799,7 @@ import {
   markCustomerLastReminded
 } from './reminder-queue.js?v=1.11.0';
 import { fixCollectInfo, runResolveAndCollect } from './fix-and-collect-bridge.js';
-import { WA_TEMPLATES_STORAGE_KEY, WA_TEMPLATE_LABELS, WA_TEMPLATE_DESCRIPTIONS, WA_PLACEHOLDER_KEYS, getWaTemplates, getStoredWaTemplates, saveWaTemplates, updateWaTemplate, renderWaTemplateFor, renderCustomWaTemplate, captureWaStudioDraft, waStudioDraftBody, clearWaStudioDrafts } from './whatsapp-templates.js?v=1.11.0';
+import { WA_TEMPLATES_STORAGE_KEY, WA_TEMPLATE_LABELS, WA_TEMPLATE_DESCRIPTIONS, WA_PLACEHOLDER_KEYS, getWaTemplates, getStoredWaTemplates, saveWaTemplates, updateWaTemplate, renderWaTemplateFor, renderCustomWaTemplate, captureWaStudioDraft, waStudioDraftBody, clearWaStudioDrafts, insertWaPlaceholder } from './whatsapp-templates.js?v=1.11.0';
 import { HANDLING_NOTE_STORE_KEY, normalizeHandlingNoteList, recordHandlingNote, removeHandlingNote, handlingNoteForCustomer, handlingNoteSectionHtml } from './handling-note.js';
 import { STANDING_INSTRUCTION_STORE_KEY, normalizeStandingInstructionList, recordStandingInstruction, removeStandingInstruction, standingInstructionForCustomer, standingInstructionSectionHtml } from './standing-instruction-note.js';
 import { SPOKEN_LANGUAGE_NOTE_STORE_KEY, normalizeSpokenLanguageNoteList, recordSpokenLanguageNote, removeSpokenLanguageNote, spokenLanguageNoteForCustomer, spokenLanguageNoteSectionHtml } from './spoken-language-note.js';
@@ -45349,6 +45349,10 @@ let waStudioOpen = 'billGenerated';
 let waShowTab = 'campaign';
 let waCampaign = null;
 let waCampaignSent = 0;
+// Campaign language: the Campaign Queue toggle is a state var, not a
+// <select> — it mirrors waStudioLang (the studio toggle's per-template
+// var). The Start handler reads this var, never a select value (D2).
+let waCampaignLang = 'roman';
 const waTierLabel = tier => tier === 'broken' ? 'Broken waada' : tier === 'promised' ? 'Promised waada' : tier === 'active' ? 'No waada' : '—';
 function waStudioVariant(id) { return waStudioLang[id] || 'roman'; }
 function waSetTab(name) {
@@ -45379,12 +45383,12 @@ function waRenderStudio() {
     const body = waStudioDraftBody(waStudioDrafts, template.id, variant, variant === 'urdu' ? template.urdu : template.roman);
     const open = waStudioOpen === template.id;
     return `<details class="profile-accordion wa-template-accordion" data-wa-accordion="${template.id}"${open ? ' open' : ''}><summary>${escapeHtml(WA_TEMPLATE_LABELS[template.id])}</summary>`
-      + `<div class="profile-accordion-body"><div class="table-heading"><div><h3>${escapeHtml(WA_TEMPLATE_LABELS[template.id])}</h3></div></div>`
+      + `<div class="profile-accordion-body">`
       + `<p class="phase3-note">${escapeHtml(WA_TEMPLATE_DESCRIPTIONS[template.id])}</p>`
       + `<div class="ds-segmented" role="group" aria-label="Template language"><button type="button" class="ds-segmented__button" data-wa-lang="roman" data-wa-id="${template.id}" aria-selected="${variant === 'roman'}" aria-pressed="${variant === 'roman'}">Roman Urdu</button>`
       + `<button type="button" class="ds-segmented__button" data-wa-lang="urdu" data-wa-id="${template.id}" aria-selected="${variant === 'urdu'}" aria-pressed="${variant === 'urdu'}">اردو</button></div>`
       + `<textarea id="waTemplateText-${template.id}" class="wa-template-text" data-wa-id="${template.id}" data-wa-variant="${variant}" rows="6" maxlength="1000" aria-label="${escapeHtml(WA_TEMPLATE_LABELS[template.id])} text">${escapeHtml(body)}</textarea>`
-      + `<p class="phase3-note">Placeholders: ${WA_PLACEHOLDER_KEYS.map(key => `{${key}}`).join(' ')}</p>`
+      + `<div class="wa-placeholder-chips" role="group" aria-label="Placeholders">${WA_PLACEHOLDER_KEYS.map(key => `<button type="button" class="wa-placeholder-chip" data-wa-placeholder="${key}">{${key}}</button>`).join('')}</div>`
       + `<div class="form-actions"><button type="button" class="primary-button" data-wa-save="${template.id}">Save template</button></div></div></details>`;
   }).join('');
   host.querySelectorAll('[data-wa-accordion]').forEach(card => card.addEventListener('toggle', () => {
@@ -45406,6 +45410,16 @@ function waRenderStudio() {
     clearWaStudioDrafts(waStudioDrafts, id);
     toast(`${WA_TEMPLATE_LABELS[id]} template saved.`);
     waRenderStudio();
+  }));
+  // Placeholder chips: mousedown + preventDefault keeps the textarea
+  // focused (a plain click blurs it and loses selectionStart). Insert at
+  // the caret via insertWaPlaceholder; never re-render the studio here
+  // (a re-render would wipe the edit — the draft-capture path only runs
+  // on language switch / save).
+  host.querySelectorAll('[data-wa-placeholder]').forEach(chip => chip.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+    const area = chip.closest('[data-wa-accordion]')?.querySelector('textarea.wa-template-text');
+    if (area) insertWaPlaceholder(area, chip.dataset.waPlaceholder);
   }));
 }
 function waCampaignTemplateFor(item) {
@@ -45458,6 +45472,80 @@ function waRenderCampaignCurrent() {
     if (skip) skip.addEventListener('click', () => { waCampaign.index++; waRenderCampaignCurrent(); });
   }
 }
+// Bottom-sheet picker (16th item): the three campaign filters open the
+// Light Emerald picker instead of the native Android <select>. The hidden
+// <select> stays as the value store (picker D4) — the picker writes
+// select.value + dispatches change, and the Start-click reads keep working
+// untouched. The picker module does not exist until the 16th merges, so it
+// is loaded through a loader that takes the URL as a PARAMETER
+// (customer-import.js pattern): the bundler cannot resolve a parameterised
+// import, so it stays a runtime import. A literal specifier — or a const
+// holding one, which the bundler follows into the import — would fail the
+// build-output reference scan while the file is absent (the reference
+// would not resolve to a file in dist). Prefer a global if the 16th item
+// exposes one.
+const waLoadPickerModule = (url) => import(/* @vite-ignore */ url);
+function waPickerOptions(select) {
+  return [...(select?.options || [])].map(option => ({ value: option.value, label: option.textContent }));
+}
+function waSyncPickerTrigger(select, trigger) {
+  const label = trigger?.querySelector('.wa-picker-trigger-label');
+  if (!select || !label) return;
+  const selected = select.options?.[select.selectedIndex];
+  label.textContent = selected ? selected.textContent : '';
+}
+async function waOpenPicker({ titleKey, select, trigger }) {
+  let open = typeof globalThis.openBottomSheetPicker === 'function' ? globalThis.openBottomSheetPicker : null;
+  if (!open) {
+    try {
+      const mod = await waLoadPickerModule('./bottom-sheet-picker.js?v=1.11.0');
+      open = mod.openBottomSheetPicker || mod.default;
+    } catch { open = null; }
+  }
+  if (typeof open !== 'function') {
+    // Picker not merged yet (this branch pre-dates the 16th item): fall
+    // back to the native select so the filter stays usable.
+    select.hidden = false;
+    select.focus();
+    return;
+  }
+  try {
+    await open({
+      title: t(titleKey),
+      options: waPickerOptions(select),
+      value: select.value,
+      onSelect: (selected) => {
+        const value = typeof selected === 'string' ? selected : (selected?.value ?? selected?.id);
+        if (value == null) return;
+        select.value = value;
+        select.dispatchEvent(new Event('change'));
+        waSyncPickerTrigger(select, trigger);
+      }
+    });
+  } catch {
+    // The picker failed to open: fall back to the native select.
+    select.hidden = false;
+    select.focus();
+  }
+}
+function waWirePickerTrigger(triggerId, selectId, titleKey) {
+  const trigger = $(`#${triggerId}`);
+  const select = $(`#${selectId}`);
+  if (!trigger || !select || trigger.dataset.waPickerWired) return;
+  trigger.dataset.waPickerWired = 'true';
+  trigger.addEventListener('click', () => {
+    waOpenPicker({ titleKey, select, trigger }).catch(() => {
+      select.hidden = false;
+      select.focus();
+    });
+  });
+  waSyncPickerTrigger(select, trigger);
+}
+function waSyncPickerTriggers() {
+  waSyncPickerTrigger($('#waCampaignZone'), $('#waCampaignZoneTrigger'));
+  waSyncPickerTrigger($('#waCampaignTier'), $('#waCampaignTierTrigger'));
+  waSyncPickerTrigger($('#waCampaignTemplate'), $('#waCampaignTemplateTrigger'));
+}
 function renderWaTemplates() {
   const zoneSelect = $('#waCampaignZone');
   if (zoneSelect) {
@@ -45474,6 +45562,10 @@ function renderWaTemplates() {
     // fixed template overrides auto for the whole run.
     templateSelect.innerHTML = '<option value="auto" selected>Auto — by risk segment</option>' + Object.keys(WA_TEMPLATE_LABELS).map(id => `<option value="${id}">${escapeHtml(WA_TEMPLATE_LABELS[id])}</option>`).join('');
   }
+  // Picker trigger labels follow the hidden selects (the zone options are
+  // re-derived live from the roster on every render, so the labels sync
+  // here too — not only at wire time).
+  waSyncPickerTriggers();
   waRenderStudio();
   waRenderCampaignCurrent();
   const campaignTab = $('#waTabCampaign');
@@ -45487,6 +45579,25 @@ function renderWaTemplates() {
     templatesTab.addEventListener('click', () => waSetTab('templates'));
   }
   waSetTab(waShowTab);
+  waWirePickerTrigger('waCampaignZoneTrigger', 'waCampaignZone', 'select_zone');
+  waWirePickerTrigger('waCampaignTierTrigger', 'waCampaignTier', 'select_waada_tier');
+  waWirePickerTrigger('waCampaignTemplateTrigger', 'waCampaignTemplate', 'select_template');
+  // Campaign language toggle (reuses the studio .ds-segmented control —
+  // same markup, same classes, same state shape; one toggle, not
+  // per-template, so no data-wa-id). Wired once on the panel; the Start
+  // handler reads waCampaignLang.
+  const langToggle = $('#waCampaignPanel');
+  if (langToggle && !langToggle.dataset.waCampaignLangWired) {
+    langToggle.dataset.waCampaignLangWired = 'true';
+    langToggle.querySelectorAll('[data-wa-campaign-lang]').forEach(btn => btn.addEventListener('click', () => {
+      waCampaignLang = btn.dataset.waCampaignLang;
+      langToggle.querySelectorAll('[data-wa-campaign-lang]').forEach(other => {
+        const active = other.dataset.waCampaignLang === waCampaignLang;
+        other.setAttribute('aria-selected', String(active));
+        other.setAttribute('aria-pressed', String(active));
+      });
+    }));
+  }
   const start = $('#waCampaignStart');
   if (start && !start.dataset.waWired) {
     start.dataset.waWired = 'true';
@@ -45496,7 +45607,7 @@ function renderWaTemplates() {
         waadaTier: $('#waCampaignTier')?.value || 'all',
         todayString: getTodayDateString()
       });
-      waCampaign = { items: queue.items, index: 0, templateId: $('#waCampaignTemplate')?.value || 'politeReminder', variant: $('#waCampaignLang')?.value || 'roman' };
+      waCampaign = { items: queue.items, index: 0, templateId: $('#waCampaignTemplate')?.value || 'politeReminder', variant: waCampaignLang };
       waCampaignSent = 0;
       if (!queue.items.length) toast('No unpaid customers match these filters.');
       waRenderCampaignCurrent();

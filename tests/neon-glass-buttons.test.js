@@ -335,7 +335,8 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
-  assert.ok(!selfSrc.includes('53' + '17'), 'file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '15'), 'file contains the previous parity total as a bare literal');
+  // Re-pin (WhatsApp Templates 5 upgrades 2026-12-06): current 5,317 → 5,320, previous 5,315 → 5,317.
+  assert.ok(!selfSrc.includes('53' + '20'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '17'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

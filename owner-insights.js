@@ -16,6 +16,20 @@ const dateFor = date => { const p=zonedParts(date,true); return `${p.year}-${p.m
 const shiftMonth = (month, delta) => { const [year, n]=month.split('-').map(Number); const index=year*12+n-1+delta; return `${Math.floor(index/12)}-${String(index%12+1).padStart(2,'0')}`; };
 const daysBetween = (later, earlier) => /^\d{4}-\d{2}-\d{2}$/.test(later ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(earlier ?? '') ? Math.floor((Date.parse(`${later}T00:00:00Z`)-Date.parse(`${earlier}T00:00:00Z`))/86400000) : null;
 const pkr = value => `PKR ${new Intl.NumberFormat('en-PK').format(amount(value))}`;
+// Smart Alerts 5 polishes: alert copy is English-only, so months render
+// short in EN ("Nov '26") — the Hisaab short-month form (app.js
+// shortHisaabPendingMonth). No shared helper exists (app.js month names
+// cannot be imported here — cycle), so this is local to the alerts.
+// A malformed key falls back to the raw value, never to an empty string.
+// UR users also see "Nov '26"; a UR month form is a separate item.
+const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortMonthLabel = month => {
+  const parts = String(month || '').match(/^(\d{4})-(\d{2})$/);
+  if (!parts) return String(month || '');
+  const monthIndex = Number(parts[2]) - 1;
+  if (monthIndex < 0 || monthIndex > 11) return String(month || '');
+  return `${SHORT_MONTH_NAMES[monthIndex]} '${parts[1].slice(2)}`;
+};
 
 function pricedBill(customer, bill, allocations) {
   if (!validPrice(bill?.dueAmount)) return null;
@@ -1150,7 +1164,7 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
   const byCustomer=new Map();
   for(const row of positiveBills){const entry=byCustomer.get(row.customer.id)??{customer:row.customer,months:new Map(),balanceCents:0};entry.months.set(row.bill.month,(entry.months.get(row.bill.month)??0)+row.balanceCents);entry.balanceCents+=row.balanceCents;byCustomer.set(row.customer.id,entry);}
   const multipleMonthCustomers=[...byCustomer.values()].filter(row=>row.months.size>=2).sort((a,b)=>b.balanceCents-a.balanceCents);
-  for(const row of multipleMonthCustomers){const months=[...row.months.keys()].sort();alerts.push({id:`unpaid-months-${row.customer.id}`,severity:'warning',title:`${row.customer.name||'Customer'} has balances in ${months.length} unpaid months`,detail:`Saved bill months: ${months.join(', ')} · ${pkr(row.balanceCents)} outstanding across those months.`,customerId:row.customer.id,customerName:row.customer.name||'Customer'});}
+  for(const row of multipleMonthCustomers){const months=[...row.months.keys()].sort();alerts.push({id:`unpaid-months-${row.customer.id}`,severity:'warning',title:`${row.customer.name||'Customer'} has balances in ${months.length} unpaid months`,detail:`Saved bill months: ${months.map(shortMonthLabel).join(', ')} · ${pkr(row.balanceCents)} outstanding across those months.`,customerId:row.customer.id,customerName:row.customer.name||'Customer'});}
   check('two-unpaid-months',multipleMonthCustomers.length?'alert':'clear',multipleMonthCustomers.length?'': 'No customer currently has positive saved balances in two or more distinct priced bill months.');
 
   const validExpenses=(state.expenses??[]).filter(row=>isCalendarDate(row.date)&&row.date<=asOf&&Number.isFinite(Number(row.amount))&&Number(row.amount)>0);
@@ -1163,9 +1177,9 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
     let missingExpenseBaseline=false;
     for(const category of expenseCategories){
       if(baselineMonths.length<2){missingExpenseBaseline=true;addInsufficient(`expense-baseline-${category}`,`No expense alert for “${category}”: only ${baselineMonths.length} prior month-to-date period(s) contain dated expense entries; at least 2 are required.`);continue;}
-      const baselineCents=Math.round(baselineMonths.reduce((sum,month)=>sum+(mtdByMonth.get(month).categories.get(category)??0),0)/baselineMonths.length),actualCents=currentExpenses.categories.get(category)??0;
+      const baselineCents=Math.round(baselineMonths.reduce((sum,month)=>sum+(mtdByMonth.get(month).categories.get(category)??0),0)/baselineMonths.length/100)*100,actualCents=currentExpenses.categories.get(category)??0;
       if(baselineCents<=0){missingExpenseBaseline=true;addInsufficient(`expense-baseline-${category}`,`No expense alert for “${category}”: recorded month-to-date spending in the ${baselineMonths.length} comparison month(s) provides no positive category baseline.`);continue;}
-      if(actualCents>=baselineCents*1.5&&actualCents-baselineCents>=50000)expenseAlerts.push({id:`expense-${category}`,severity:'notice',title:`${category} expenses are above their recent baseline`,detail:`This month to date: ${pkr(actualCents)} vs ${pkr(baselineCents)} average over ${baselineMonths.join(', ')} through the same day of month. Rule: at least 50% and PKR 500 above the recorded baseline.`});
+      if(actualCents>=baselineCents*1.5&&actualCents-baselineCents>=50000)expenseAlerts.push({id:`expense-${category}`,severity:'notice',title:`${category} expenses are above their recent baseline`,detail:`This month to date: ${pkr(actualCents)} vs ${pkr(baselineCents)} average over ${baselineMonths.map(shortMonthLabel).join(', ')} through the same day of month. Rule: at least 50% and PKR 500 above the recorded baseline.`});
     }
     alerts.push(...expenseAlerts);
     if(expenseAlerts.length)check('expense-baseline','alert','');else if(!missingExpenseBaseline)check('expense-baseline','clear',`No category is at least 50% and PKR 500 above its baseline from ${baselineMonths.length} comparable recorded-expense month(s).`);
@@ -1177,13 +1191,13 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
     packageMonthRows.push({month,rows});
   }
   const packageDataComplete=packageMonthRows.every(period=>period.rows.length>0&&period.rows.every(row=>row.name));
-  if(!packageDataComplete){const missing=packageMonthRows.filter(period=>!period.rows.length||period.rows.some(row=>!row.name)).map(period=>period.month);addInsufficient('package-counts',`Package trend is not shown: complete recorded package labels for all saved bill rows are unavailable in ${missing.join(' and ')}. Counts require dated bill package snapshots/history; current manual status is not substituted.`);}
+  if(!packageDataComplete){const missing=packageMonthRows.filter(period=>!period.rows.length||period.rows.some(row=>!row.name)).map(period=>period.month);addInsufficient('package-counts',`Package trend is not shown: complete recorded package labels for all saved bill rows are unavailable in ${missing.map(shortMonthLabel).join(' and ')}. Counts require dated bill package snapshots/history; current manual status is not substituted.`);}
   else {
     const counts=packageMonthRows.map(period=>{const map=new Map();for(const row of period.rows){const ids=map.get(row.name)??new Set();ids.add(row.customer.id);map.set(row.name,ids);}return{month:period.month,counts:new Map([...map].map(([name,ids])=>[name,ids.size]))};});
     const names=new Set([...counts[0].counts.keys(),...counts[1].counts.keys()]),declines=[];
     for(const name of names){const before=counts[0].counts.get(name)??0,after=counts[1].counts.get(name)??0;if(after<before)declines.push({name,before,after});}
-    for(const row of declines)alerts.push({id:`package-decline-${row.name}`,severity:'notice',title:`${row.name} billed-customer count declined`,detail:`${row.before} customer(s) in ${counts[0].month} → ${row.after} in ${counts[1].month}. This uses distinct customers with saved service-month bill package snapshots/history; it is not a verified count of active network connections.`});
-    check('package-counts',declines.length?'alert':'clear',declines.length?'':`No decline in recorded billed-customer counts between ${counts[0].month} and ${counts[1].month}.`);
+    for(const row of declines)alerts.push({id:`package-decline-${row.name}`,severity:'notice',title:`${row.name} billed-customer count declined`,detail:`${row.before} customer(s) in ${shortMonthLabel(counts[0].month)} → ${row.after} in ${shortMonthLabel(counts[1].month)}. This uses distinct customers with saved service-month bill package snapshots/history; it is not a verified count of active network connections.`});
+    check('package-counts',declines.length?'alert':'clear',declines.length?'':`No decline in recorded billed-customer counts between ${shortMonthLabel(counts[0].month)} and ${shortMonthLabel(counts[1].month)}.`);
   }
 
   const dailyReceipts=new Map();
@@ -1192,7 +1206,7 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
   const currentCollection=dailyReceipts.get(asOf)??0;
   if(matchingWeekdays.length<2)addInsufficient('collection-baseline',`No low-collection comparison yet: only ${matchingWeekdays.length} of the prior 4 same-weekday dates have saved receipts; at least 2 receipt-bearing comparison days are required.`);
   else {
-    const baselineCents=Math.round(matchingWeekdays.reduce((sum,date)=>sum+dailyReceipts.get(date),0)/matchingWeekdays.length);
+    const baselineCents=Math.round(matchingWeekdays.reduce((sum,date)=>sum+dailyReceipts.get(date),0)/matchingWeekdays.length/100)*100;
     if(baselineCents>0&&currentCollection<baselineCents*0.8)alerts.push({id:'collection-below-weekday-baseline',severity:'notice',title:'Today’s collection is below comparable prior weeks',detailLead:`Today: ${pkr(currentCollection)} vs ${pkr(baselineCents)} average across ${matchingWeekdays.length} receipt-bearing same-weekday date(s) in the prior 4 weeks.`,detail:`Alert threshold: below 80% of baseline.`});
     check('collection-baseline',baselineCents>0&&currentCollection<baselineCents*0.8?'alert':'clear',baselineCents>0&&currentCollection<baselineCents*0.8?'':`Today’s ${pkr(currentCollection)} is not below 80% of the ${matchingWeekdays.length}-sample comparable weekday baseline (${pkr(baselineCents)}).`);
   }

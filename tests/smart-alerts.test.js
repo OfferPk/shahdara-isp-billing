@@ -15,7 +15,8 @@ test('two positive balances in distinct bill months link the named customer and 
   assert.equal(result.asOf,'2026-10-07');
   const overdue=alert(result,'unpaid-months-c1');
   assert.ok(overdue);
-  assert.match(overdue.detail,/2026-08, 2026-09, 2026-10/);
+  // Smart Alerts 5 polishes: months render short ("Aug '26"), not raw YYYY-MM.
+  assert.match(overdue.detail,/Aug '26, Sep '26, Oct '26/);
   assert.equal(overdue.customerId,'c1');
   assert.equal(alert(result,'due-today'),undefined);
 });
@@ -38,7 +39,8 @@ test('expense alert compares month-to-date category spend to two or more recorde
     {date:'2026-10-07',amount:2200,category:'Cable'}
   ]);
   const result=buildSmartAlerts(state,referenceDate);
-  assert.match(alert(result,'expense-Cable').detail,/PKR 2,200 vs PKR 1,000 average over 2026-07, 2026-08, 2026-09/);
+  // Smart Alerts 5 polishes: months render short ("Jul '26"), not raw YYYY-MM.
+  assert.match(alert(result,'expense-Cable').detail,/PKR 2,200 vs PKR 1,000 average over Jul '26, Aug '26, Sep '26/);
   assert.match(alert(result,'expense-Cable').detail,/at least 50% and PKR 500/);
 });
 
@@ -56,7 +58,8 @@ test('package decline uses complete saved service-month labels, not the current 
     customer('c2','Bilal',[bill('2026-08',{packageName:'5 Mbps'})])
   ]);
   const result=buildSmartAlerts(state,referenceDate);
-  assert.match(alert(result,'package-decline-5 Mbps').detail,/2 customer\(s\) in 2026-08 → 1 in 2026-09/);
+  // Smart Alerts 5 polishes: months render short ("Aug '26"), not raw YYYY-MM.
+  assert.match(alert(result,'package-decline-5 Mbps').detail,/2 customer\(s\) in Aug '26 → 1 in Sep '26/);
   const incomplete=stateOf([customer('c1','Ali',[bill('2026-08'),bill('2026-09',{packageName:'5 Mbps'})])]);
   const withheld=buildSmartAlerts(incomplete,referenceDate);
   assert.equal(withheld.alerts.some(row=>row.id.startsWith('package-decline-')),false);
@@ -69,7 +72,9 @@ test('collection comparison uses saved same-weekday receipt days and the documen
   // Smart Alerts cleanup: the comparison sentence moved from .detail to
   // .detailLead (it renders bold as the card's lead line); .detail keeps
   // only the threshold sentence, and the footnote sentence is gone.
-  assert.match(alert(result,'collection-below-weekday-baseline').detailLead,/Today: PKR 1,000 vs PKR 10,333\.33 average across 3 receipt-bearing same-weekday/);
+  // Smart Alerts 5 polishes: the baseline average rounds to whole rupees
+  // (PKR 10,333), not cents (PKR 10,333.33).
+  assert.match(alert(result,'collection-below-weekday-baseline').detailLead,/Today: PKR 1,000 vs PKR 10,333 average across 3 receipt-bearing same-weekday/);
   assert.match(alert(result,'collection-below-weekday-baseline').detail,/below 80% of baseline/);
   assert.doesNotMatch(alert(result,'collection-below-weekday-baseline').detail,/no daily snapshots are saved/);
 });

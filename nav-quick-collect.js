@@ -3830,6 +3830,44 @@ export function setupQuickCollectModal({
     splitTotalLine.textContent = line;
     splitTotalLine.hidden = line === '';
   }
+  // Plan 633: the second leg shows its own remaining due — the amount
+  // leg 2 still has to cover after leg 1 — so the operator sees the
+  // target before typing leg 2. Display only: it never touches the
+  // amount logic, defaults, validation, or save. The figure is
+  // payableTotal (D1: the figure the 629 line, the 630 warning, the
+  // amount default and the header all use; Plan 523 precedent) minus
+  // LEG 1 only (D1(a) — the parent's accepted reading): the 629 line
+  // already reads the COMBINED tender, so a combined-tender figure
+  // here would duplicate it and add nothing. The two "remaining"
+  // numbers differ by design: the 629 line reads leg 1 + leg 2, this
+  // line reads leg 1 alone. A leg-1 overshoot clamps to 0 via
+  // underpaymentRemainingCents; a blank (or negative) leg 1 reads as
+  // the full bill — the helper returns 0 for a non-positive amount
+  // (its warning semantics: nothing typed, nothing to warn about),
+  // but this line states a target, not a warning, so a missing leg 1
+  // still owes the whole bill. It shows whenever the
+  // split is on + the customer has dues + Advance is not ticked —
+  // regardless of leg 1 typed. Typing leg 2 re-renders it (so it can
+  // never go stale) but does not change its value: the value is
+  // leg-1-determined. The design's acceptance clauses 2–3 ("typing
+  // leg 2 updates the remainder", "exact cover reads PKR 0
+  // remaining") assumed a single remaining readout and predate Plan
+  // 629 — they do not hold literally under this reading; the PR body
+  // corrects them.
+  function renderSplitLeg2Remaining() {
+    if (!splitLeg2RemainingLine) return;
+    let line = '';
+    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const leg1Cents = Math.round(Number(amountInput?.value || 0) * 100);
+    if (activeCustomerId && activeDefaults && splitToggle?.checked && payableCents > 0 && !advanceCheckbox?.checked) {
+      const remainingCents = leg1Cents > 0
+        ? underpaymentRemainingCents(payableCents, leg1Cents)
+        : payableCents;
+      line = `${formatPKR(remainingCents / 100)} remaining`;
+    }
+    splitLeg2RemainingLine.textContent = line;
+    splitLeg2RemainingLine.hidden = line === '';
+  }
   // Plan 385: the settlement preview always shows which bills the
   // amount currently typed will settle — the target bill first, then
   // later bills in month order, exactly as the allocation engine
@@ -4294,6 +4332,15 @@ export function setupQuickCollectModal({
   // without querySelector (polish #13 harness).
   const splitTotalLine = splitFields && typeof splitFields.querySelector === 'function'
     ? splitFields.querySelector('.qc-split-total-line')
+    : null;
+  // Plan 633: the leg-2 remaining line (null when the host page
+  // predates it) — "PKR X remaining" after leg 1, so the operator
+  // sees what leg 2 still has to cover before typing it. The line
+  // carries no id: it is found through the split fields block, never
+  // through the bare document, and the lookup is guarded for stub
+  // documents without querySelector (polish #13 harness).
+  const splitLeg2RemainingLine = splitFields && typeof splitFields.querySelector === 'function'
+    ? splitFields.querySelector('.qc-split-leg2-remaining-line')
     : null;
   // Plan 534: the leg-2 duplicate card (null when the host page
   // predates it) — the same treatment as the leg-1 duplicate card,
@@ -4944,6 +4991,9 @@ export function setupQuickCollectModal({
     // Plan 630: the overpayment warning belongs to the picked month
     // too — a month switch re-states it before anything is saved.
     renderOverpaymentWarningLine();
+    // Plan 633: the leg-2 remaining line belongs to the picked month
+    // too — a month switch re-states what leg 2 still has to cover.
+    renderSplitLeg2Remaining();
     // Plan 385: the settlement preview belongs to the picked month
     // too — a month switch re-settles it before anything is saved.
     renderSettlementPreview();
@@ -4985,6 +5035,11 @@ export function setupQuickCollectModal({
   // Plan 630: the overpayment warning follows every keystroke too —
   // changing the amount re-states the extra before anything is saved.
   amountInput?.addEventListener('input', () => renderOverpaymentWarningLine());
+  // Plan 633: the leg-2 line follows every keystroke too — changing
+  // leg 1 re-states what leg 2 still has to cover before anything is
+  // saved. No new listener type: this rides the existing amount
+  // input listener.
+  amountInput?.addEventListener('input', () => renderSplitLeg2Remaining());
   // Plan 432: the change follows every keystroke too — changing the
   // amount re-computes it before anything is saved.
   amountInput?.addEventListener('input', () => renderCashChange());
@@ -5020,6 +5075,9 @@ export function setupQuickCollectModal({
   // Plan 630: ticking Advance hides the warning too (the money is
   // already advance, not a dues payment), and clearing it re-shows it.
   advanceCheckbox?.addEventListener('change', () => renderOverpaymentWarningLine());
+  // Plan 633: ticking Advance hides the leg-2 line too (the money is
+  // already advance, not a dues payment), and clearing it re-shows it.
+  advanceCheckbox?.addEventListener('change', () => renderSplitLeg2Remaining());
   // Quick Collect polish (2026-11-17, D2): ticking Advance hides the
   // direct-save CTA (an advance is not a standard collection).
   advanceCheckbox?.addEventListener('change', () => syncDirectSaveButton());
@@ -5059,6 +5117,11 @@ export function setupQuickCollectModal({
   // No new listener type: this rides the existing leg-2 input
   // listener.
   splitAmountInput?.addEventListener('input', () => renderOverpaymentWarningLine());
+  // Plan 633: typing leg 2 re-renders the leg-2 line too, so it can
+  // never go stale — but the value is leg-1-determined, so typing
+  // leg 2 does not change it. No new listener type: this rides the
+  // existing leg-2 input listener.
+  splitAmountInput?.addEventListener('input', () => renderSplitLeg2Remaining());
   splitAmountInput?.addEventListener('input', () => {
     if (activeCustomerId) renderWaiverBox(activeCustomerId, monthSelect?.value || activeDefaults?.targetMonth);
   });
@@ -5100,6 +5163,11 @@ export function setupQuickCollectModal({
     // listener is added here either: the five-listener pin stays
     // exactly 5.
     renderOverpaymentWarningLine();
+    // Plan 633: toggling the split shows the leg-2 line (on) or hides
+    // it (off) with what leg 2 still has to cover. No new split
+    // change listener is added here either: the five-listener pin
+    // stays exactly 5.
+    renderSplitLeg2Remaining();
     // QC month-note: the split moves the tendered total, so the
     // excess-purpose row re-plans with it.
     renderMonthNoteConditionals();
@@ -6285,6 +6353,8 @@ export function setupQuickCollectModal({
     renderRemainingLine();
     // Plan 630: the restored amount re-states the warning the same way.
     renderOverpaymentWarningLine();
+    // Plan 633: the restored amount re-states the leg-2 line the same way.
+    renderSplitLeg2Remaining();
     renderRemainderWaadaRow();
     renderSplitTotal();
     // The prefill line names the oldest open bill as the amount's
@@ -6451,6 +6521,10 @@ export function setupQuickCollectModal({
       // the suggested amount exceeds the dues, so the operator sees
       // the excess before confirming.
       renderOverpaymentWarningLine();
+      // Plan 633: the form opens with the leg-2 line already shown
+      // when the split is on, so the operator sees what leg 2 still
+      // has to cover before typing it.
+      renderSplitLeg2Remaining();
       // Plan 388: the form opens with the warning already shown when
       // the picked customer holds an open suspension record.
       renderSuspendedWarning();
@@ -7734,6 +7808,8 @@ export function setupQuickCollectModal({
       renderRemainingLine();
       // Plan 630: a chip-set amount re-states the warning the same way.
       renderOverpaymentWarningLine();
+      // Plan 633: a chip-set amount re-states the leg-2 line the same way.
+      renderSplitLeg2Remaining();
       amountInput.focus();
       // SISP-126: a chip-set amount can reveal/clear the remainder row.
       renderRemainderWaadaRow();
@@ -7775,6 +7851,8 @@ export function setupQuickCollectModal({
     renderRemainingLine();
     // Plan 630: a keypad-set amount re-states the warning the same way.
     renderOverpaymentWarningLine();
+    // Plan 633: a keypad-set amount re-states the leg-2 line the same way.
+    renderSplitLeg2Remaining();
     // Plan 533: a keypad-set amount re-computes the split total the same way.
     renderSplitTotal();
     renderRemainderWaadaRow();
@@ -7828,6 +7906,8 @@ export function setupQuickCollectModal({
     renderRemainingLine();
     // Plan 630: a loose-change tap re-states the warning the same way.
     renderOverpaymentWarningLine();
+    // Plan 633: a loose-change tap re-states the leg-2 line the same way.
+    renderSplitLeg2Remaining();
     // Plan 533: a loose-change tap fills the amount, so the split
     // total refreshes explicitly too.
     renderSplitTotal();

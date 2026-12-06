@@ -10542,6 +10542,17 @@ export function setupQuickCollectModal({
     secondConnectionRecorded = false;
     hideSecondConnectionStep();
     renderList();
+    // Collect-next-after-success: the next pending customer must be
+    // unmissable on the pick list. The modal itself barely scrolls
+    // (its scrollHeight is ~its clientHeight) — the LIST container
+    // is the scroller — so reset both to the top and bring the first
+    // pending card into view. Guarded: with no pending customer left
+    // the empty state is the answer and there is no card to scroll
+    // to. The search focus below is kept; with the input already
+    // visible it scrolls nothing.
+    if (modal) modal.scrollTop = 0;
+    if (customerListContainer) customerListContainer.scrollTop = 0;
+    customerListContainer?.querySelector('.qc-customer-card')?.scrollIntoView?.({ block: 'nearest' });
     searchInput?.focus();
   }
 

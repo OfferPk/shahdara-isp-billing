@@ -571,10 +571,15 @@ test('r2 R6b: hex cap 613 holds — the Risk/Critical hexes are already in the s
   assert.equal(compDistinct.size, 0, 'components.css stays hex-free (token-only file)');
 });
 
-test('r2 R6c: the 44px floor is intact and the two defeaters are the ONLY new ones (D1)', () => {
+test('r2 R6c: the 44px floor is intact and the three defeaters are the ONLY new ones (D1)', () => {
   assert.match(styles, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/, 'floor intact');
   assert.match(styles, /button:not\(\[hidden\]\)\.customer-card-action-btn \{[^}]*min-height: 36px !important;/s, '36px action defeater present');
   assert.match(comp, /button:not\(\[hidden\]\)\.additional-pending-btn \{[^}]*min-height: 24px !important;/s, '24px Additional defeater present');
+  // Connection & Storage Health modal polish (user, 2026-12-06): the
+  // header close is the user-specified 34px soft-slate ✕ — an id-scoped
+  // defeater below the 44px floor (recorded deviation, mirroring the QC
+  // close precedent).
+  assert.match(styles, /#networkHealthModal #networkHealthModalClose \{[^}]*min-height: 34px !important;/s, '34px network-health close defeater present');
 });
 
 test('r2 R6d: the ▾ chevron is in the EN + UR addpend_add values', () => {

@@ -116,6 +116,11 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     so the per-dialog test never consults this map entry — the
 //     operative skips are the rule-3 inline skip and the
 //     BARE_GLYPH_ALLOWLIST entry below.
+//   - networkHealthModal (Connection & Storage Health modal polish,
+//     user decision 2026-12-06): the user asked for this modal's close
+//     to be redesigned — the SEVENTH documented exception. It is a 34px
+//     soft-slate ✕ circle (id-scoped override in styles.css), NOT the
+//     shared 48px red circle.
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
@@ -123,6 +128,7 @@ const DIALOG_CLOSE_EXCEPTIONS = {
   quickCollectModal: 'closeQuickCollectModalBtn',
   pendingActionsModal: 'closePendingActionsModalBtn',
   profileSectionSheet: 'profileSectionSheetClose',
+  networkHealthModal: 'networkHealthModalClose',
 };
 
 const sourceFiles = ['index.html', ...readdirSync(root).filter((f) => f.endsWith('.js'))];
@@ -186,8 +192,11 @@ test('SISP-87 audit: every shared-class close button renders the back arrow with
       // Modal Overhaul 2 — '✕' on picker/form/confirm, '↩' kept on
       // success per PR #1365) and the Pending Actions modal's ✕ close
       // (Pending Actions Center Modal Compression — user-specified
-      // standard 32px neutral ✕ close).
-      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose') continue;
+      // standard 32px neutral ✕ close) and the network health modal's
+      // ✕ close (Connection & Storage Health modal polish — user
+      // specified standard 34px soft-slate ✕ close, the seventh
+      // documented exception).
+      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'networkHealthModalClose') continue;
       checked += 1;
       assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
       assert.ok(ariaClose(b), `${name}: .${b.cls} button #${b.id || '?'} must carry a Close aria-label`);
@@ -264,6 +273,12 @@ const BARE_GLYPH_ALLOWLIST = [
   // own exception). The universal 48px red ↩ rule is NOT changed; the
   // 44px neutral ✕ square is an id-scoped override in styles.css.
   { file: 'index.html', id: 'profileSectionSheetClose', why: 'Connection & Installation sheet fix: the profile section sheet uses the user-specified standard 44px neutral ✕ close' },
+  // Connection & Storage Health modal polish (user decision 2026-12-06):
+  // the ✕ on the network health modal IS a dialog close — the seventh
+  // documented exception to the ↩ rule, classified here so the audit
+  // enumerates it exactly once. Its class is the shared .close-button,
+  // so the redesign scanner picks it up too (see its own exception).
+  { file: 'index.html', id: 'networkHealthModalClose', why: 'Connection & Storage Health modal polish: the network health modal uses the user-specified standard 34px soft-slate ✕ close' },
   // Plan 459: the × on a saved filter row removes only that filter —
   // an item-level micro-control, never a dialog close.
   { file: 'saved-search-filters.js', cls: 'fcs-clear-recent-btn', why: 'removes one saved filter row' },

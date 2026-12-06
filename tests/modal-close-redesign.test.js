@@ -74,8 +74,11 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // standard 32px neutral ✕ close), and the profile section
       // sheet (Connection & Installation sheet fix, user decision
       // 2026-12-05 — user-specified standard 44px neutral ✕ close,
-      // the sixth documented exception).
-      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose') continue;
+      // the sixth documented exception), and the network health modal
+      // (Connection & Storage Health modal polish, user decision
+      // 2026-12-06 — user-specified standard 34px soft-slate ✕ close,
+      // the seventh documented exception).
+      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'networkHealthModalClose') continue;
       checked += 1;
       assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
     }

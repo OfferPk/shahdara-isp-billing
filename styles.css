@@ -18632,7 +18632,11 @@ button:not([hidden]).quick-method-chip.bwb-big {
    panels live inside the tab wrappers, so these rules key off the wrappers
    (the tab bar, the non-Status panels, and the non-panel siblings inside
    Status) — never off .report-pane children. The reports screen shows
-   everything behind the four tabs, so it needs no rule here. */
+   everything behind the four tabs, so it needs no rule here. Collection
+   by area (.mohalla-analytics) belongs to Monthly Report only: it is
+   hidden on Bills (2026-12-06) so the Bills screen stays on billing; it
+   still renders into the hidden host, so the card-tap drill-down keeps
+   working from Reports. */
 #billingReportsView[data-report-screen="recovery"] .reports-tabs,
 #billingReportsView[data-report-screen="recovery"] .reports-tab-panel:not(#reportsTabStatus),
 #billingReportsView[data-report-screen="recovery"] #reportsTabStatus > :not(#duesRecoveryPanel),
@@ -18642,7 +18646,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 #billingReportsView[data-report-screen="bills"] .reports-tabs,
 #billingReportsView[data-report-screen="bills"] .reports-tab-panel:not(#reportsTabStatus),
 #billingReportsView[data-report-screen="bills"] #reportsTabStatus > #duesRecoveryPanel,
-#billingReportsView[data-report-screen="bills"] #reportsTabStatus > #smartAlertsPanel {
+#billingReportsView[data-report-screen="bills"] #reportsTabStatus > #smartAlertsPanel,
+#billingReportsView[data-report-screen="bills"] #reportsTabStatus > .mohalla-analytics {
   display: none !important;
 }
 .bills-actions-bar {

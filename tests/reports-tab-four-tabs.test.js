@@ -145,6 +145,10 @@ test('screen isolation: Issue-287 rules key off the tab wrappers, not .report-pa
     '#billingReportsView[data-report-screen="bills"] .reports-tab-panel:not(#reportsTabStatus)',
     '#billingReportsView[data-report-screen="bills"] #reportsTabStatus > #duesRecoveryPanel',
     '#billingReportsView[data-report-screen="bills"] #reportsTabStatus > #smartAlertsPanel',
+    // 2026-12-06: Collection by area belongs to Monthly Report only — it is
+    // hidden on Bills (the section still renders into the hidden host, so the
+    // card-tap drill-down keeps working from Reports).
+    '#billingReportsView[data-report-screen="bills"] #reportsTabStatus > .mohalla-analytics',
   ]) assert.ok(css.includes(sel), `wrapper-aware rule: ${sel}`);
 });
 

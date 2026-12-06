@@ -45755,22 +45755,33 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
   const filteredTotal = filteredRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const filteredTotalEl = $('#expenseFilteredTotal');
   if (filteredTotalEl) filteredTotalEl.textContent = formatAmount(filteredTotal);
+  const hasFilter = expenseMonthFilter !== 'all' || expenseCategoryFilter !== 'all' || Boolean(expenseSearchQuery) || expenseSourceFilter !== 'all' || expenseRoznamchaCategoryFilter !== 'all';
   const filteredHelpEl = $('#expenseFilteredHelp');
   if (filteredHelpEl) {
-    const hasFilter = expenseMonthFilter !== 'all' || expenseCategoryFilter !== 'all' || Boolean(expenseSearchQuery) || expenseSourceFilter !== 'all' || expenseRoznamchaCategoryFilter !== 'all';
     if (hasFilter) {
       filteredHelpEl.textContent = `${filteredRows.length} of ${allRows.length} entries matching filters`;
     } else {
       filteredHelpEl.textContent = allRows.length ? `${allRows.length} total entries` : 'No expense entries recorded';
     }
   }
+  // Expenses 6-screens polish (2026-12-06, D3): Clear only shows when a
+  // filter is active — reuse the same hasFilter the help text uses.
+  const clearExpenseFiltersBtn = $('#clearExpenseFilters');
+  if (clearExpenseFiltersBtn) clearExpenseFiltersBtn.hidden = !hasFilter;
 
   const categoryTotals = buildExpenseCategoryTotals(filteredRows);
   const categoryTotalsList = $('#expenseCategoryTotalsList');
   if (categoryTotalsList) {
-    const totalRow = `<li class="partner-share-row"><span>Total · ${filteredRows.length} entries</span><strong>${escapeHtml(formatAmount(filteredTotal))}</strong></li>`;
+    // Expenses 6-screens polish (2026-12-06, D2): a thin proportional
+    // bar per category (share of the filtered total) + the Total row as
+    // a bold tinted strip. The share is computed from the same totals,
+    // never hardcoded; a zero filtered total yields a 0-width bar.
+    const totalRow = `<li class="partner-share-row partner-share-row--total"><span>Total · ${filteredRows.length} entries</span><strong>${escapeHtml(formatAmount(filteredTotal))}</strong></li>`;
     categoryTotalsList.innerHTML = categoryTotals.length
-      ? categoryTotals.map(entry => `<li class="partner-share-row"><span>${escapeHtml(entry.category)} · ${entry.count} entr${entry.count === 1 ? 'y' : 'ies'}</span><strong>${escapeHtml(formatAmount(entry.total))}</strong></li>`).join('') + totalRow
+      ? categoryTotals.map(entry => {
+        const share = filteredTotal > 0 ? (entry.total / filteredTotal) * 100 : 0;
+        return `<li class="partner-share-row expense-category-row"><span>${escapeHtml(entry.category)} · ${entry.count} entr${entry.count === 1 ? 'y' : 'ies'}</span><strong>${escapeHtml(formatAmount(entry.total))}</strong><span class="expense-category-bar"><span style="width:${share.toFixed(1)}%"></span></span></li>`;
+      }).join('') + totalRow
       : '<li class="empty-state">No expenses match the current filters.</li>';
   }
 
@@ -45797,11 +45808,11 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
     // SISP-182: the Roznamcha badge is a button — clicking it opens the
     // Daily Cash Roznamcha on the day this expense came from (handler
     // attached after render). The Saad badge stays a plain label.
-    const notesCell = `${phase3Cell(row.notes || 'Not recorded')}${synced ? ` <button type="button" class="expense-roznamcha-badge" data-roznamcha-jump="${phase3Cell(row.id)}" title="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}" aria-label="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}">${escapeHtml(t('exp_roznamcha_badge'))}</button>` : ''}${saadSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_saad_badge'))}</span>` : ''}${supplierSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_supplier_badge'))}</span>` : ''}${upstreamSynced ? ' <span class="expense-roznamcha-badge">Upstream</span>' : ''}`;
+    const notesCell = `${row.notes ? phase3Cell(row.notes) : '<span class="expense-note-empty">(No note)</span>'}${synced ? ` <button type="button" class="expense-roznamcha-badge" data-roznamcha-jump="${phase3Cell(row.id)}" title="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}" aria-label="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}">${escapeHtml(t('exp_roznamcha_badge'))}</button>` : ''}${saadSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_saad_badge'))}</span>` : ''}${supplierSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_supplier_badge'))}</span>` : ''}${upstreamSynced ? ' <span class="expense-roznamcha-badge">Upstream</span>' : ''}`;
     const actionsCell = (synced || saadSynced || supplierSynced || upstreamSynced)
       ? `<span class="expense-roznamcha-hint">${escapeHtml(t(upstreamSynced ? 'exp_upstream_synced_hint' : synced ? 'exp_roznamcha_synced_hint' : saadSynced ? 'exp_saad_synced_hint' : 'exp_supplier_synced_hint'))}</span>`
       : `<button type="button" class="edit-payment" data-edit-expense="${phase3Cell(row.id)}">Edit</button> <button type="button" class="delete-incident" data-delete-expense="${phase3Cell(row.id)}">Delete</button>`;
-    return `<tr><td>${phase3Cell(row.date)}</td><th scope="row">${phase3Cell(row.category)}</th><td>${phase3Cell(formatAmount(row.amount))}</td><td>${row.area ? `<span class="expense-area-badge">${escapeHtml(row.area)}</span>` : '<span class="expense-area-unallocated">Unallocated</span>'}</td><td>${notesCell}</td><td class="expense-actions">${actionsCell}</td></tr>`;
+    return `<tr><td>${phase3Cell(formatDisplayDate(row.date))}</td><th scope="row">${phase3Cell(row.category)}</th><td>${phase3Cell(formatAmount(row.amount))}</td><td>${row.area ? `<span class="expense-area-badge">${escapeHtml(row.area)}</span>` : '<span class="expense-area-unallocated">Unallocated</span>'}</td><td>${notesCell}</td><td class="expense-actions">${actionsCell}</td></tr>`;
   }).join('');
   $('#expensesEmpty').hidden = allRows.length > 0;
   const filterEmpty = $('#expensesFilterEmpty');
@@ -45916,6 +45927,10 @@ function showExpenseInlineErrors(errors) {
 
 function resetExpenseForm() {
   $('#expenseForm').reset();
+  // Expenses 6-screens polish (2026-12-06, D5): the date input has no
+  // value on a fresh open — default it to today (PKT). Prefill/edit
+  // paths set their own date after calling reset, so they win.
+  $('#expenseDate').value = getPakistanLocalDate();
   $('#expenseId').value='';
   if($('#expenseArea'))$('#expenseArea').value='';
   $('#expenseSubmit').textContent='Record actual expense';
@@ -45987,6 +46002,12 @@ $('#expenseForm').addEventListener('submit',async event=>{
   }
 });
 $('#expenseCancel').addEventListener('click',resetExpenseForm);
+// Expenses 6-screens polish (2026-12-06, D5): resetExpenseForm() only
+// runs on submit/cancel/prefill — prefill the date once at load too, so
+// the form opens with today already set. A restored draft overwrites
+// this afterwards (see the draft restore below).
+const expenseDateInput = $('#expenseDate');
+if (expenseDateInput && !expenseDateInput.value) expenseDateInput.value = getPakistanLocalDate();
 document.querySelectorAll('[data-sort-expense]').forEach(th=>{
   const toggle=()=>{
     const key=th.dataset.sortExpense;

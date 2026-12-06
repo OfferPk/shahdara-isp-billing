@@ -17454,7 +17454,7 @@ dialog::backdrop {
     grid-area: amount;
     font-size: 15px;
     font-weight: 800;
-    color: var(--primary, #0e5b4d);
+    color: var(--qc-rose-text);
     text-align: right;
   }
 
@@ -17512,7 +17512,7 @@ dialog::backdrop {
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(3) {
-    color: #34d399;
+    color: var(--qc-rose-text);
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(5) {
@@ -18721,7 +18721,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 
 /* Partner share tabs (Expenses view): theme-token colours only, so both
    light and dark themes stay readable. Panels reuse .phase3-metric cards. */
-.expense-tabs{display:flex;gap:6px;overflow-x:auto;margin:2px 0 12px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);scrollbar-width:thin}
+.expense-tabs{display:flex;gap:6px;overflow-x:auto;margin:2px 0 12px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);scrollbar-width:none;mask-image:linear-gradient(to right,#000 96%,transparent);-webkit-mask-image:linear-gradient(to right,#000 96%,transparent)}
+.expense-tabs::-webkit-scrollbar{display:none}
 .expense-tab-button{flex:1 0 auto;min-height:44px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);padding:7px 12px;font:700 12px/1.2 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;touch-action:manipulation}
 .expense-tab-button[aria-selected=true]{border-color:var(--color-brand-700);background:var(--color-brand-700);color:#fff;box-shadow:0 2px 7px rgba(9,67,56,.15)}
 .expense-tab-button:focus-visible{outline:3px solid #397b5c;outline-offset:2px}
@@ -18742,6 +18743,44 @@ button:not([hidden]).quick-method-chip.bwb-big {
    2-col rule placed after every .phase3-metric-grid rule, so it wins at
    every width including 360px. */
 .expense-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Expenses 6-screens polish (2026-12-06, D1): KPI numbers left-aligned
+   + rose (green contradicts this section's rose=expense rule); rose
+   (This month) + amber (Filtered) 3px top bars. Scoped to the expense
+   KPI grid only — the shared .phase3-metric strong rule (income KPIs)
+   is untouched. */
+.expense-kpi-grid .phase3-metric strong{text-align:left;color:var(--qc-rose-text)}
+.expense-kpi-grid .phase3-metric:first-child{border-top:3px solid var(--qc-rose-text)}
+.expense-kpi-grid .phase3-metric:nth-child(2){border-top:3px solid var(--qc-amber-strong-text)}
+/* Expenses 6-screens polish (2026-12-06, D1): badge + scan button on one
+   clean row (the shared .phase3-heading column rule is untouched). */
+.expense-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* Expenses 6-screens polish (2026-12-06, D2): per-category share bar
+   (4px, track slate-100, fill rose) + the Total row as a bold tinted
+   strip. The row wraps so the bar sits on its own line. */
+.expense-category-list .partner-share-row{flex-wrap:wrap;row-gap:4px}
+.expense-category-bar{flex:0 0 100%;height:4px;background:var(--color-slate-100);border-radius:2px;overflow:hidden}
+.expense-category-bar>span{display:block;height:100%;background:var(--qc-rose-text)}
+.partner-share-row--total{background:var(--color-slate-50);border-radius:10px;padding:8px 10px;font-weight:800}
+/* Expenses 6-screens polish (2026-12-06, D3): month + category in a
+   2-col grid; Export / Voucher / Letterhead in a 3-col action grid. */
+.expense-filter-selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+.expense-filter-selects .table-filter-group{min-width:0}
+.expense-filter-selects .table-filter-select{width:100%;min-width:0}
+.expense-filter-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.expense-filter-actions .secondary-button{min-width:0}
+/* Expenses 6-screens polish (2026-12-06, D4): the expense Delete was an
+   unstyled default grey button — scope the soft-red colours to the
+   expense actions only (incident + inventory lists keep their own
+   rules). The 44px height comes from the grouped size rule; the dark
+   override already covers dark mode. */
+.expense-actions .delete-incident{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border:1px solid #fecaca}
+/* Expenses 6-screens polish (2026-12-06, D4): a missing note reads as a
+   muted italic "(No note)" instead of upright "Not recorded". */
+.expense-note-empty{color:var(--muted,#667a72);font-style:italic}
+/* Expenses 6-screens polish (2026-12-06, D5): Record full-width (46px);
+   Cancel also 100% when visible, stacking below. */
+#expenseSubmit{width:100%;min-height:46px !important} /* beats the global 44px !important floor (styles.css:1041) */
+#expenseCancel{width:100%}
 .expense-category-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .expense-category-list .partner-share-row strong{flex-shrink:0;font-variant-numeric:tabular-nums}
 /* Expenses 3-tab polish: the Saad payroll card is one compact metric

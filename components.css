@@ -3128,7 +3128,10 @@ button:not([hidden]).qc-shop-chip {
 
 /* SISP-182: expense source filter chips + clickable Roznamcha badge.
  * Token-only (components.css rule); dark theme follows the tokens. */
-.expense-source-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+/* Expenses 6-screens polish (2026-12-06, D3): the 3 source pills share
+   one equal-width row (repeat(3, 1fr)) — the short All/Manual/Roznamcha
+   labels fit a ~100px column; the long labels did not. */
+.table-filter-group.expense-source-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); width: 100%; }
 .expense-source-chip {
   font-family: var(--font-sans);
   font-size: var(--text-sm);

@@ -14883,7 +14883,7 @@
     </section>
     <section id="expensesView" class="phase3-view" aria-labelledby="expensesHeading" hidden>
       <div class="phase3-pane">
-        <div class="phase3-heading"><div><p class="eyebrow">LOCAL CASH EXPENSES</p><h2 id="expensesHeading">Expense manager</h2><p class="phase3-note">Only dated expense entries are counted. Recurring provider estimates, inventory value, and expected bills are not cash expenses.</p></div><p class="local-only-badge">PKR · local only</p><button id="expenseScanBillBtn" class="secondary-button btn-sm" type="button" data-i18n="photo_hisaab_scan">Photo se Hisaab</button></div>
+        <div class="phase3-heading"><div><p class="eyebrow">LOCAL CASH EXPENSES</p><h2 id="expensesHeading">Expense manager</h2><p class="phase3-note">Only dated expense entries are counted. Recurring provider estimates, inventory value, and expected bills are not cash expenses.</p></div><div class="expense-heading-actions"><p class="local-only-badge">PKR · local only</p><button id="expenseScanBillBtn" class="secondary-button btn-sm" type="button"><span class="ds-action-icon" data-ds-icon="Camera" aria-hidden="true"></span><span data-i18n="photo_hisaab_scan">Photo se Hisaab</span></button></div></div>
         <nav class="expense-tabs" role="tablist" aria-label="Expense sections">
           <button id="expenseTabLedger" class="expense-tab-button" type="button" role="tab" aria-controls="expensesLedgerPanel" aria-selected="true">Expense ledger</button>
           <button id="expenseTabPayroll" class="expense-tab-button" type="button" role="tab" aria-controls="payrollPanel" aria-selected="false">Payroll</button>
@@ -14908,38 +14908,42 @@
                 <option value="all">All roznamcha categories</option>
               </select>
             </div>
-            <div class="table-filter-group">
-              <label for="expenseMonthFilter" class="sr-only">Filter by month</label>
-              <select id="expenseMonthFilter" class="table-filter-select" aria-label="Filter by month">
-                <option value="all">All months</option>
-              </select>
-            </div>
-            <div class="table-filter-group">
-              <label for="expenseCategoryFilter" class="sr-only">Filter by category</label>
-              <select id="expenseCategoryFilter" class="table-filter-select" aria-label="Filter by expense category">
-                <option value="all">All categories</option>
-                <option value="Nayatel bill">Nayatel bill</option>
-                <option value="Electricity">Electricity</option>
-                <option value="Salary — Saad">Salary — Saad</option>
-                <option value="Salary — Umair">Salary — Umair</option>
-                <option value="Cable">Cable</option>
-                <option value="ONU">ONU</option>
-                <option value="Routers">Routers</option>
-                <option value="Charger">Charger</option>
-                <option value="Repairs">Repairs</option>
-                <option value="OLT">OLT</option>
-                <option value="Tools">Tools</option>
-                <option value="RADIUS server bill">RADIUS server bill</option>
-                <option value="Other expenses">Other expenses</option>
-              </select>
+            <div class="expense-filter-selects">
+              <div class="table-filter-group">
+                <label for="expenseMonthFilter" class="sr-only">Filter by month</label>
+                <select id="expenseMonthFilter" class="table-filter-select" aria-label="Filter by month">
+                  <option value="all">All months</option>
+                </select>
+              </div>
+              <div class="table-filter-group">
+                <label for="expenseCategoryFilter" class="sr-only">Filter by category</label>
+                <select id="expenseCategoryFilter" class="table-filter-select" aria-label="Filter by expense category">
+                  <option value="all">All categories</option>
+                  <option value="Nayatel bill">Nayatel bill</option>
+                  <option value="Electricity">Electricity</option>
+                  <option value="Salary — Saad">Salary — Saad</option>
+                  <option value="Salary — Umair">Salary — Umair</option>
+                  <option value="Cable">Cable</option>
+                  <option value="ONU">ONU</option>
+                  <option value="Routers">Routers</option>
+                  <option value="Charger">Charger</option>
+                  <option value="Repairs">Repairs</option>
+                  <option value="OLT">OLT</option>
+                  <option value="Tools">Tools</option>
+                  <option value="RADIUS server bill">RADIUS server bill</option>
+                  <option value="Other expenses">Other expenses</option>
+                </select>
+              </div>
             </div>
             <div class="table-filter-group search-group">
               <label for="expenseSearchInput" class="sr-only">Search expenses</label>
               <input id="expenseSearchInput" class="table-filter-input" type="search" placeholder="Search notes…" autocomplete="off">
               <button id="clearExpenseFilters" class="secondary-button table-filter-clear" type="button">Clear</button>
-              <button id="exportExpensesCsvBtn" class="secondary-button" type="button" title="Export expenses to CSV">Export CSV</button>
-              <button id="expenseVoucherOpenBtn" class="secondary-button" type="button" data-i18n="evouch_open_btn">🖨️ Voucher Book</button>
-              <button id="letterheadOpenBtn" class="secondary-button" type="button" data-i18n="lh_open_btn">🖨️ Letterhead Statement</button>
+            </div>
+            <div class="expense-filter-actions">
+              <button id="exportExpensesCsvBtn" class="secondary-button" type="button" title="Export expenses to CSV"><span class="ds-action-icon" data-ds-icon="Download" aria-hidden="true"></span><span>Export CSV</span></button>
+              <button id="expenseVoucherOpenBtn" class="secondary-button" type="button"><span class="ds-action-icon" data-ds-icon="Printer" aria-hidden="true"></span><span data-i18n="evouch_open_btn">Voucher Book</span></button>
+              <button id="letterheadOpenBtn" class="secondary-button" type="button"><span class="ds-action-icon" data-ds-icon="FileText" aria-hidden="true"></span><span data-i18n="lh_open_btn">Letterhead Statement</span></button>
             </div>
             <p id="expenseTableCount" class="table-filter-count" role="status" aria-live="polite"></p>
           </div>

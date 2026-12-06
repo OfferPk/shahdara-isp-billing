@@ -26,7 +26,10 @@ test('placement: the Home Hisaab button is gone; the two scan buttons exist', ()
   assert.ok(indexSrc.includes('id="expenseScanBillBtn"'), 'the Expenses scan button exists');
   // Both new buttons reuse the existing key — no new i18n key, parity stays 5,290.
   assert.ok(indexSrc.includes('id="quickCollectScanReceiptBtn" class="secondary-button" type="button" data-i18n="photo_hisaab_scan"'));
-  assert.ok(indexSrc.includes('id="expenseScanBillBtn" class="secondary-button btn-sm" type="button" data-i18n="photo_hisaab_scan"'));
+  // Expenses 6-screens polish (2026-12-06, D1): the scan button gains a
+  // Camera SVG + the data-i18n moves to an inner label span (a data-i18n
+  // on the button would wipe the icon on language apply).
+  assert.ok(indexSrc.includes('id="expenseScanBillBtn" class="secondary-button btn-sm" type="button"><span class="ds-action-icon" data-ds-icon="Camera" aria-hidden="true"></span><span data-i18n="photo_hisaab_scan">Photo se Hisaab</span>'));
 });
 
 test('placement: the QC scan button sits on the form step, before the digital fields', () => {

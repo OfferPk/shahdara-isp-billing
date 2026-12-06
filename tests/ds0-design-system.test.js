@@ -190,9 +190,12 @@ const EXPECTED_ICON_NAMES = [
   // gold VIP badge beside the customer name — the raw emoji becomes a
   // Lucide Crown SVG, badge alone, no "VIP" text); total 96 (95 + 1).
   'Crown',
+// Expenses 6-screens polish (2026-12-06, D1) adds 1: Camera (the Photo
+// se Hisaab scan button in the Expenses header); total 97 (96 + 1).
+'Camera',
 ];
 
-test('DS-0 icons: the full §3.2 path set is exported (96 names: 37 DS-0 + 6 profile redesign + 4 QC receipt-modal overhaul + 2 live visual bugs + 5 customers directory polish + 6 QC cash modal overhaul + 3 home dashboard polish + 10 collect tab polish + 19 More Tab & Wallet Inbox polish + 2 area analytics month-end close polish + 2 area & mohalla analytics compact module + 1 QC success modal redesign, Landmark shared — counted once)', () => {  assert.deepEqual([...DS_ICON_NAMES].sort(), [...EXPECTED_ICON_NAMES].sort(), 'ds-icons.js must export exactly the §3.2 icon set');
+test('DS-0 icons: the full §3.2 path set is exported (97 names: 37 DS-0 + 6 profile redesign + 4 QC receipt-modal overhaul + 2 live visual bugs + 5 customers directory polish + 6 QC cash modal overhaul + 3 home dashboard polish + 10 collect tab polish + 19 More Tab & Wallet Inbox polish + 2 area analytics month-end close polish + 2 area & mohalla analytics compact module + 1 QC success modal redesign + 1 Expenses 6-screens polish, Landmark shared — counted once)', () => {  assert.deepEqual([...DS_ICON_NAMES].sort(), [...EXPECTED_ICON_NAMES].sort(), 'ds-icons.js must export exactly the §3.2 icon set');
   for (const name of EXPECTED_ICON_NAMES) {
     assert.ok(isDsIconName(name), `${name} must be a known icon name`);
   }

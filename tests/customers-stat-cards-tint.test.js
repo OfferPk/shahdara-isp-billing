@@ -191,10 +191,12 @@ test('C2 markup: the revenue pill is one line — label + count badge + PKR tota
 test('C2b figure: a 7-digit PKR total fits the single-line row whole in EN and UR', () => {
   const fn = renderRosterPillBarFn(appSrc);
   assert.ok(fn.includes('formatAmount(pill.totalCents / 100)'), 'total must still render the full figure via formatAmount');
-  // The label is the yielding part: flexes, min-width 0, overflow
-  // hidden + ellipsis (the total never truncates — S2/D2 pins).
+  // The label is the yielding part: the 1fr grid track, min-width 0,
+  // overflow hidden + ellipsis (the total never truncates — S2/D2 pins).
+  // (Status summary pills alignment, 2026-12-06: the flex is gone — the
+  // grid's 1fr track is what yields now.)
   const labelRule = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
-  assert.ok(labelRule.includes('flex: 1 1 auto'), 'revenue label must flex');
+  assert.ok(!labelRule.includes('flex: 1 1 auto'), 'revenue label must not keep a dead flex (the 1fr track yields)');
   assert.ok(labelRule.includes('min-width: 0'), 'revenue label must allow shrinking to zero');
   assert.ok(labelRule.includes('overflow: hidden'), 'revenue label must clip overflow');
   assert.ok(labelRule.includes('text-overflow: ellipsis'), 'revenue label must ellipsize, never the total');

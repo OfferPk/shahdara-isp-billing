@@ -126,9 +126,12 @@ test('plan33: panel html never renders a raw mode string as markup', () => {
 });
 
 test('plan33: header toggle label follows the mode', () => {
-  assert.equal(operatorModeToggleLabel('owner'), 'Mode: Owner');
-  assert.equal(operatorModeToggleLabel('collector'), 'Mode: Collector');
-  assert.equal(operatorModeToggleLabel('bogus'), 'Mode: Owner');
+  // Menu emoji map (29th): the 👑 rides in the label value — the toggle is set
+  // via textContent (app.js syncOperatorModeNav), which would wipe a markup
+  // <span>. Values updated from 'Mode: Owner' / 'Mode: Collector'.
+  assert.equal(operatorModeToggleLabel('owner'), '👑 Mode: Owner');
+  assert.equal(operatorModeToggleLabel('collector'), '👑 Mode: Collector');
+  assert.equal(operatorModeToggleLabel('bogus'), '👑 Mode: Owner');
 });
 
 test('plan33: catalogues are frozen and never mutated by the helpers', () => {

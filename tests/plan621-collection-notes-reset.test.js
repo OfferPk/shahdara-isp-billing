@@ -22,8 +22,9 @@
  *    customer.
  *  - C2: the Urdu note is empty when the form opens for the second
  *    customer.
- *  - C3: the payment saved for the second customer carries no note
- *    from the first.
+ *  - C3: the payment saved for the second customer carries the
+ *    remembered operator (Plan 632), not the first customer's note —
+ *    the Urdu note still carries nothing.
  *  - C4 (behavioural): a concession Apply — and the Remove after it —
  *    keeps the collector (and the note) the operator typed before
  *    applying, driven through the real handlers with a seeded
@@ -211,11 +212,17 @@ function plan621Controller(initialState) {
     downtimeHours: 72, downtimeManual: false, status: 'Resolved',
     resolutionNote: '', createdAt: ''
   };
+  // Plan 632: the mock localStorage persists writes (Map-backed),
+  // like the real API — the remembered-operator key must survive from
+  // A's save to B's open inside one test. The complaint seed still
+  // reads from COMPLAINTS_KEY. Each controller gets a fresh store, so
+  // tests never leak an operator into each other.
+  const localStore = new Map();
   const origLocalStorage = globalThis.localStorage;
   globalThis.localStorage = {
-    getItem: (key) => (key === COMPLAINTS_KEY ? JSON.stringify([complaint]) : null),
-    setItem: () => {},
-    removeItem: () => {}
+    getItem: (key) => (key === COMPLAINTS_KEY ? JSON.stringify([complaint]) : (localStore.has(key) ? localStore.get(key) : null)),
+    setItem: (key, value) => { localStore.set(key, String(value)); },
+    removeItem: (key) => { localStore.delete(key); }
   };
 
   const origDocument = globalThis.document;
@@ -281,7 +288,11 @@ test('C2: the Urdu note is empty when the form opens for the second customer', a
   } finally { await h.restore(); }
 });
 
-test('C3: the payment saved for the second customer carries no note from the first', async () => {
+// Plan 632: C3's collectedBy half changed on purpose — B's form now
+// prefills the remembered operator, so B's saved payment carries
+// 'Saad' BY DESIGN (the operator, not the last customer). The Urdu
+// note still resets, so its half stays undefined.
+test('C3: the payment saved for the second customer carries the remembered operator, not the first note', async () => {
   const h = plan621Controller(plan621State());
   try {
     h.controller.open('seed-001');
@@ -297,8 +308,8 @@ test('C3: the payment saved for the second customer carries no note from the fir
     await submitAndConfirm(h);
     const paidB = paymentsOf(h.state, 'seed-002');
     assert.equal(paidB.length, 1, 'precondition: B paid once');
-    assert.equal(paidB[0].collectedBy, undefined,
-      `B's payment carries A's collector: ${paidB[0].collectedBy}`);
+    assert.equal(paidB[0].collectedBy, COLLECTOR,
+      `B's payment should carry the remembered operator: ${paidB[0].collectedBy}`);
     assert.equal(paidB[0].urduNote, undefined,
       `B's payment carries A's note: ${paidB[0].urduNote}`);
   } finally { await h.restore(); }

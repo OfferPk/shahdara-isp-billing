@@ -177,7 +177,7 @@ import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
 import { formatReceiptDisplayNumber, nextReceiptSequence } from './receipt-sequence.js';
-import { normalizeCollectionPlace } from './collection-place-note.js';
+import { normalizeCollectionNote, normalizeCollectionPlace } from './collection-place-note.js';
 import { normalizeSaveConfirmationSummary, saveConfirmationSummaryHtml, saveConfirmationSummaryKey } from './save-confirmation-summary.js';
 import { receiptPreviewFor, receiptPreviewHtml } from './receipt-preview.js';
 import { dsIcon } from './ds-icons.js';
@@ -246,6 +246,43 @@ import { qc3CardActions } from './qc3-customer-card.js';
 
 export const QUICK_COLLECT_STORAGE_KEY = 'shahdara_quick_collect_last_used_v1';
 export const QUICK_COLLECT_AUDIT_KEY = 'shahdara_quick_collect_audits_v1';
+
+// Plan 632: the last operator who collected — stored once on the
+// device, reused across customers ("Collected by" remembers the
+// operator, not the last customer). Written at a QC save only, read
+// at a fresh open only. A device key, like the last-used method
+// above: it is NOT part of the ledger backup, so after a restore, or
+// on a new device, the operator re-types once.
+export const QUICK_COLLECT_LAST_COLLECTOR_KEY = 'shahdara_quick_collect_last_collector_v1';
+
+// Plan 632: read the remembered operator — '' when nothing was ever
+// saved, or when the operator cleared the field and saved (a cleared
+// save is a deliberate clear). Storage issues read as no operator.
+export function readLastCollector() {
+  try {
+    const raw = localStorage.getItem(QUICK_COLLECT_LAST_COLLECTOR_KEY);
+    return typeof raw === 'string' ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+// Plan 632: remember the operator from a QC save — the CLEANED name
+// (trimmed, newlines stripped, ≤100 chars, via normalizeCollectionNote
+// — the same cleaning the payment validator applies), never raw
+// input, and EMPTY included, so clearing the field and saving clears
+// the memory. Called from the QC submits only: executeQuickCollection
+// is also called from the profile form and Field Mode, which carry no
+// collector field, so a write there would wipe the memory on every
+// field-mode collect. Storage issues are ignored, like the method key.
+export function rememberLastCollector(value) {
+  const cleaned = normalizeCollectionNote({ collectedBy: value })?.collectedBy ?? '';
+  try {
+    localStorage.setItem(QUICK_COLLECT_LAST_COLLECTOR_KEY, cleaned);
+  } catch {
+    // Ignore storage issues
+  }
+}
 
 // ------------------------------------------------------ Payment proof image --
 // Owner feature (2026-10-29): a payment can carry ONE proof screenshot —
@@ -6507,6 +6544,16 @@ export function setupQuickCollectModal({
       if (!options || options.amountOverride === undefined || options.amountOverride === null) {
         if (collectedByInput) collectedByInput.value = '';
         if (urduNoteInput) urduNoteInput.value = '';
+        // Plan 632: the operator is remembered, not the last customer —
+        // the last collector who saved a QC payment prefills here, so
+        // the operator does not re-type their own name on every
+        // payment. The Urdu note still resets to empty. An empty
+        // memory reads as no operator (first payment ever, or a
+        // cleared save) — the reset invents nothing. Never on a
+        // package-change reopen (same guard as the reset): the typed
+        // collector mid-payment must survive. The concession restore
+        // runs after this reopen and wins over the prefill.
+        if (collectedByInput) collectedByInput.value = readLastCollector();
       }
 
       // Populate billing month select — the visible label is the
@@ -9597,6 +9644,13 @@ export function setupQuickCollectModal({
             tickets: loadTickets()
           }, { execute: executeQuickCollection });
 
+          // Plan 632: the split recorded — remember the operator who
+          // collected, so the next customer's form prefills them.
+          // After the save succeeds only: a failed split restores the
+          // recorder's device side effects, and a collector that never
+          // saved must not be remembered.
+          rememberLastCollector(collectedByVal);
+
           if (splitResult.nextTickets) {
             saveTickets(splitResult.nextTickets);
           }
@@ -9739,6 +9793,12 @@ export function setupQuickCollectModal({
         // settle inside this same collection (see executeQuickCollection).
         tickets: loadTickets()
       });
+
+      // Plan 632: the payment recorded — remember the operator who
+      // collected, so the next customer's form prefills them. After
+      // the save succeeds only: a save that throws never reaches
+      // here, so a collector that never saved is never remembered.
+      rememberLastCollector(collectedByVal);
 
       // Sharafat 64: a remainder waada stamped by this collection is
       // mirrored into the wada-record store — the host saves the

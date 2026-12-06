@@ -2159,10 +2159,21 @@ body:has(dialog[open]) #mobileSpeedDial,
 .field-tools-body {
   padding: 16px 20px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
   max-height: calc(85vh - 75px);
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.field-tools-body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.field-tools-body::-webkit-scrollbar-thumb {
+  background: var(--line, #e2ece7);
+  border-radius: 4px;
 }
 
 .field-tools-group {
@@ -2218,6 +2229,24 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-size: 18px;
   line-height: 1;
   flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+}
+
+/* Category tint chips (variant D: 24px, not the spec's 30px — 30px costs +96px modal height, see prep §3). */
+.field-tools-group--ops .field-tools-btn-icon {
+  background: var(--qc-mint-bg);
+}
+
+.field-tools-group--fiber .field-tools-btn-icon {
+  background: var(--qc-indigo-bg);
+}
+
+.field-tools-group--plant .field-tools-btn-icon {
+  background: var(--qc-amber-bg);
 }
 
 .field-tools-btn-label {
@@ -2236,13 +2265,18 @@ body:has(dialog[open]) #mobileSpeedDial,
     max-height: 80vh;
   }
   .field-tools-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 8px;
   }
   .field-tools-btn {
-    padding: 8px 10px;
-    font-size: 12px;
+    padding: 8px 8px;
+    font-size: 12.5px;
     min-height: 44px;
+    min-width: 0;
+  }
+  /* Return Loss is the lone 9th item in Fiber & Optical Metrology: span it full-width (≤600px only). */
+  .field-tools-btn--span {
+    grid-column: 1 / -1;
   }
 }
 

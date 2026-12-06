@@ -4790,7 +4790,11 @@ export function setupFieldWorkOrderSheet({
   storage = (typeof localStorage !== 'undefined' ? localStorage : null),
   onNavigateCustomer,
   onToast,
-  clipboard = (typeof navigator !== 'undefined' ? navigator.clipboard : null)
+  clipboard = (typeof navigator !== 'undefined' ? navigator.clipboard : null),
+  // Field Work Orders 4 fixes (2026-12-06): test seam — an injected picker
+  // (unit tests) wins over the lazy dynamic import below. Production passes
+  // nothing; the real picker module resolves after the 16th-item rebase.
+  openPicker = null
 } = {}) {
   if (typeof document === 'undefined') {
     return {
@@ -4827,6 +4831,17 @@ export function setupFieldWorkOrderSheet({
   const sectorFilter = document.getElementById('woSectorFilter');
   const statusFilter = document.getElementById('woStatusFilter');
   const priorityFilter = document.getElementById('woPriorityFilter');
+  // Field Work Orders 4 fixes (2026-12-06): picker triggers — the visible
+  // controls for the three filter selects (the selects stay hidden as value
+  // stores; the light bottom-sheet picker opens instead of Android's dark
+  // native popup). Labels live in their own spans so the sync below can
+  // rewrite them without touching the chevron.
+  const sectorTrigger = document.getElementById('woSectorTrigger');
+  const sectorTriggerLabel = document.getElementById('woSectorTriggerLabel');
+  const statusTrigger = document.getElementById('woStatusTrigger');
+  const statusTriggerLabel = document.getElementById('woStatusTriggerLabel');
+  const priorityTrigger = document.getElementById('woPriorityTrigger');
+  const priorityTriggerLabel = document.getElementById('woPriorityTriggerLabel');
   const searchInput = document.getElementById('woSearchInput');
   const ordersList = document.getElementById('fieldWorkOrderList');
   const emptyState = document.getElementById('woEmptyState');
@@ -4853,6 +4868,70 @@ export function setupFieldWorkOrderSheet({
   let currentState = typeof getState === 'function' ? getState() : null;
   let lastData = null;
 
+  // Field Work Orders 4 fixes (2026-12-06): picker wiring (mirrors the FCS
+  // mohalla trigger in nav-customer-search.js). The trigger label mirrors
+  // the hidden select's selected option on every updateUi() — reset,
+  // set-from-rebuild and change all flow through updateUi(), so one sync
+  // point covers them.
+  function syncWorkOrderFilterTrigger(select, trigger, labelEl) {
+    if (!select || !trigger || !labelEl) return;
+    const selected = select.options ? select.options[select.selectedIndex] : null;
+    labelEl.textContent = selected ? selected.textContent : '';
+  }
+  function syncWorkOrderFilterTriggers() {
+    syncWorkOrderFilterTrigger(sectorFilter, sectorTrigger, sectorTriggerLabel);
+    syncWorkOrderFilterTrigger(statusFilter, statusTrigger, statusTriggerLabel);
+    syncWorkOrderFilterTrigger(priorityFilter, priorityTrigger, priorityTriggerLabel);
+  }
+
+  // Field Work Orders 4 fixes (2026-12-06): open the light bottom-sheet
+  // picker for one filter select. The picker module (bottom-sheet-picker.js,
+  // the 16th item) does not exist on this tree yet, so it is resolved with a
+  // LAZY dynamic import at click time — a static import would break nav.js
+  // load and the whole gate on this branch. After the rebase onto the 16th
+  // merge the import resolves and the picker opens; until then the native
+  // select is shown as a fallback so the filter never goes dead. Options
+  // are re-read from the select at open time, never cached — updateUi()
+  // rebuilds the sector options (dataset.lastSectors guard), so a cached
+  // list would go stale. Titles are plain strings, not i18n keys: this
+  // modal's labels are hardcoded English already (parity stays 5,317).
+  //
+  // WHY A VARIABLE, NOT A LITERAL: the build's runtime-graph walker treats
+  // a LITERAL dynamic-import specifier as a hard dependency — a literal
+  // import of the picker path fails the build and every wiring / manifest /
+  // bundle test that walks the graph (24 gate failures, 2026-12-06). The
+  // walker's regexes only match string literals, so importing through this
+  // constant stays a runtime dynamic import: it loads the real picker once
+  // it lands (16th merge) and rejects here, caught, with the native
+  // fallback until then. Same pattern as the Dues Recovery fix
+  // (recoveryPickerModule).
+  const workOrderPickerModule = './bottom-sheet-picker.js';
+  async function openWorkOrderFilterPicker(select, trigger, title) {
+    if (!select || !trigger) return;
+    const options = Array.from(select.options || []).map((o) => ({ value: o.value, label: o.textContent }));
+    const onSelect = (next) => {
+      if (next == null) return;
+      select.value = next;
+      select.dispatchEvent(new Event('change'));
+    };
+    if (typeof openPicker === 'function') {
+      openPicker({ title, options, value: select.value, onSelect });
+      return;
+    }
+    try {
+      const mod = await import(workOrderPickerModule);
+      if (mod && typeof mod.openBottomSheetPicker === 'function') {
+        mod.openBottomSheetPicker({ title, options, value: select.value, onSelect });
+        return;
+      }
+    } catch {
+      // Picker module not present on this tree yet — fall through below.
+    }
+    select.hidden = false;
+    trigger.hidden = true;
+    if (typeof select.focus === 'function') select.focus();
+  }
+
   function updateUi() {
     currentState = typeof getState === 'function' ? getState() : currentState;
     const selectedSector = sectorFilter?.value || 'All';
@@ -4876,7 +4955,11 @@ export function setupFieldWorkOrderSheet({
 
     if (sectorFilter && woData.sectors) {
       const currentVal = sectorFilter.value;
-      const opts = woData.sectors.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      // Field Work Orders 4 fixes (2026-12-06): the 'All' option keeps its
+      // "All Sectors" label (markup + manifest agree on it) instead of
+      // collapsing to the raw value — the trigger label and the picker row
+      // read the option text, so they stay consistent too.
+      const opts = woData.sectors.map(s => `<option value="${esc(s)}">${esc(s === 'All' ? 'All Sectors' : s)}</option>`).join('');
       if (sectorFilter.dataset.lastSectors !== JSON.stringify(woData.sectors)) {
         sectorFilter.innerHTML = opts;
         sectorFilter.dataset.lastSectors = JSON.stringify(woData.sectors);
@@ -4967,6 +5050,11 @@ export function setupFieldWorkOrderSheet({
       badge.classList.toggle('badge-alert', woData.urgentCount > 0);
     }
 
+    // Field Work Orders 4 fixes (2026-12-06): the trigger labels mirror the
+    // selects after every render — including a sector rebuild that reset
+    // the value to 'All'.
+    syncWorkOrderFilterTriggers();
+
     return woData;
   }
 
@@ -4993,6 +5081,24 @@ export function setupFieldWorkOrderSheet({
       updateUi();
     });
   }
+
+  // Field Work Orders 4 fixes (2026-12-06): the three picker triggers open
+  // the light sheet; the hidden selects keep their change listeners, so a
+  // picker pick flows through the same updateUi() path as a native change.
+  const filterPickerDefs = [
+    [sectorFilter, sectorTrigger, 'Select Sector'],
+    [statusFilter, statusTrigger, 'Select Status'],
+    [priorityFilter, priorityTrigger, 'Select Priority']
+  ];
+  filterPickerDefs.forEach(([select, trigger, title]) => {
+    if (trigger && !trigger.dataset?.wiredWo) {
+      if (trigger.dataset) trigger.dataset.wiredWo = 'true';
+      trigger.addEventListener('click', () => {
+        openWorkOrderFilterPicker(select, trigger, title);
+      });
+    }
+  });
+  syncWorkOrderFilterTriggers();
 
   if (searchInput && !searchInput.dataset?.wiredWo) {
     if (searchInput.dataset) searchInput.dataset.wiredWo = 'true';

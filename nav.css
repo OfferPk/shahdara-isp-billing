@@ -3806,6 +3806,10 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  /* Field Work Orders 4 fixes (2026-12-06): relative + hidden so the ::before
+     top bar's square corners clip to the pill's radius. */
+  position: relative;
+  overflow: hidden;
 }
 
 .work-order-metric-label {
@@ -3820,6 +3824,36 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   font-size: 18px;
   font-weight: 800;
   color: var(--ink, #12211c);
+}
+
+/* Field Work Orders 4 fixes (2026-12-06): 3px colour-coded top bars on the
+   KPI pills — ::before strip + overflow hidden (the Dues Recovery / Smart
+   Alerts precedent), NOT border-top (avoids a 3px layout shift). Colours
+   reuse the value colours, all tokens. Open-red vs Urgent-crimson are both
+   reds by the spec's own colours — the distinction is subtle, disclosed. */
+.work-order-metric-pill::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+.work-order-metric-pill:nth-child(1)::before { background: var(--ds-danger); }
+.work-order-metric-pill:nth-child(2)::before { background: var(--qc-amber-strong-text); }
+.work-order-metric-pill:nth-child(3)::before { background: var(--ds-danger-strong); }
+.work-order-metric-pill:nth-child(4)::before { background: var(--color-emerald-dark); }
+
+/* Field Work Orders 4 fixes (2026-12-06): the 4-line intro becomes a 12px
+   muted single-line subtitle (96px → ~18px). Id-scoped ONLY — .section-intro
+   is shared by 5 modals; a global rule would change the other four. */
+#fieldWorkOrderModal .section-intro {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted, #60756c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .work-order-controls-toolbar {
@@ -3860,6 +3894,40 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
 
 .work-order-search-group {
   flex: 2 1 220px;
+}
+
+/* Field Work Orders 4 fixes (2026-12-06): picker trigger buttons — the
+   visible control for the three filter selects (the selects stay hidden as
+   value stores; the light bottom-sheet picker opens instead of Android's
+   dark native popup). Same box as .work-order-select so the trigger is
+   visually identical to the select it replaces. */
+.work-order-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e2ece7);
+  background: var(--surface, #ffffff);
+  color: var(--ink, #12211c);
+  font-size: 13px;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.work-order-picker-trigger-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.work-order-picker-trigger-chevron {
+  flex-shrink: 0;
 }
 
 .work-order-new-panel {
@@ -4090,11 +4158,56 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
     padding-top: 8px;
     margin-top: 4px;
   }
-  .work-order-modal-actions {
-    flex-direction: column;
+  /* Field Work Orders 4 fixes (2026-12-06): the 3-button footer becomes ONE
+     row — + New Ticket flex:1, 💬 Dispatch flex:1, 📋 Copy 40px icon-only.
+     This REPLACES the column rule that used to live here. The id scope +
+     !important beat the sticky rule's flex-wrap: wrap !important
+     (styles.css). The shortened labels are REQUIRED for fit (~125px each
+     at 360px). Copy stays 44px tall via the 44px floor — 40px is its width,
+     not its height. */
+  #fieldWorkOrderModal .work-order-modal-actions {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
   }
-  .work-order-modal-actions button {
-    width: 100%;
+  #fieldWorkOrderModal .work-order-modal-actions button {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #fieldWorkOrderModal .work-order-modal-actions #copyWorkOrderManifestBtn {
+    flex: 0 0 40px;
+    width: 40px;
+    min-width: 40px;
+    padding-inline: 0;
+  }
+  /* Field Work Orders 4 fixes (2026-12-06): filter toolbar — STATUS FILTER
+     full-width above, SECTOR + PRIORITY side-by-side in a 2-col row, search
+     full-width below. Scoped to ≤640px: at desktop widths the four groups
+     already fit in one row. The DOM order is sector/status/priority/search,
+     so `order` puts status first — without it the full-width status sitting
+     between sector and priority would break the 2-col row into four stacked
+     rows (the DOM order is kept, so the tab order stays sector first). */
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-filter-group:nth-child(2) {
+    flex: 1 1 100%;
+    order: 1;
+  }
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-filter-group:nth-child(1),
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-filter-group:nth-child(3) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-filter-group:nth-child(1) {
+    order: 2;
+  }
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-filter-group:nth-child(3) {
+    order: 3;
+  }
+  #fieldWorkOrderModal .work-order-controls-toolbar .work-order-search-group {
+    flex: 1 1 100%;
+    order: 4;
   }
 }
 
@@ -4111,6 +4224,14 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
 [data-theme="dark"] .work-order-select,
 [data-theme="dark"] .work-order-input,
 [data-theme="dark"] .work-order-textarea {
+  background: #192e27;
+  color: #e6edea;
+  border-color: #253d35;
+}
+
+/* Field Work Orders 4 fixes (2026-12-06): picker trigger dark override,
+   mirroring the select it replaces. */
+[data-theme="dark"] .work-order-picker-trigger {
   background: #192e27;
   color: #e6edea;
   border-color: #253d35;

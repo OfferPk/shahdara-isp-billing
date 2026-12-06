@@ -626,6 +626,14 @@ export function setupCustomerSection(doc = document, win = window) {
   const list = doc.getElementById('customerList');
   const heading = doc.querySelector('#customerPane .pane-heading') || list?.closest('section, aside, div')?.querySelector('.pane-heading');
   if (!list || !heading) return null;
+  // Customers reorder (user, 2026-12-06, D4): the Filters & sort jump must
+  // land in the toolbar whenever it is found — not only when the bar is
+  // created. On re-entry the toggle already exists, so the creation block
+  // below is skipped and a jump outside the bar would otherwise never
+  // move in (the stacked, misaligned row on the user's phone).
+  const jump = doc.querySelector('.sr-filter-jump[data-sr-filters="customers"]');
+  let bar = doc.getElementById('customerListToolbar');
+  if (jump && bar && jump.parentElement !== bar) bar.appendChild(jump);
   // Polish #26: the header actions are grouped — ADD group (labelled
   // add, Bulk add, help) and the BULK TOOLS disclosure (Wizard + the
   // import tools). Buttons created or moved at runtime must land in
@@ -651,8 +659,6 @@ export function setupCustomerSection(doc = document, win = window) {
     toggle.id = 'customerDensityToggle';
     toggle.type = 'button';
     toggle.className = 'cust-density-toggle';
-    const jump = doc.querySelector('.sr-filter-jump[data-sr-filters="customers"]');
-    let bar = doc.getElementById('customerListToolbar');
     if (!bar) {
       bar = doc.createElement('div');
       bar.id = 'customerListToolbar';

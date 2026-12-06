@@ -277,7 +277,12 @@ test('§8.9 ratchet: styles.css still 610 distinct hex; no new store key or elem
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   assert.equal(distinct.size, 610, 'styles.css must stay at 610 distinct hex (608 + the two spec literals)');
   const storeKeys = [...new Set(quickCollectSrc.match(/shahdara_[a-z0-9_]+/g) || [])].sort();
-  assert.deepEqual(storeKeys, ['shahdara_quick_collect_audits_v1', 'shahdara_quick_collect_last_used_v1'], 'controller must add no store key (both are pre-existing)');
+  // Plan 632 (D1(a)) deliberately adds the remembered-collector device
+  // key beside the last-used method key: the operator typed at a QC
+  // save is stored once and prefilled on the next customer's fresh
+  // open. The ratchet still guards the set — a key added without a
+  // spec decision must fail here, not ride along silently.
+  assert.deepEqual(storeKeys, ['shahdara_quick_collect_audits_v1', 'shahdara_quick_collect_last_collector_v1', 'shahdara_quick_collect_last_used_v1'], 'controller must add no store key beyond the Plan 632 remembered-collector key');
   // The success step's element ids are exactly the known set (parsed
   // by div depth — the header buttons live outside the step, and the
   // pre-existing pcfSuccessPendingClearanceFlag + sccSecondConnectionStep

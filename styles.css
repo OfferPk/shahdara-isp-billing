@@ -12087,6 +12087,26 @@ button:not([hidden]).eds-panel-dismiss {
   color: var(--color-slate-700) !important;
 }
 
+/* Connection & Storage Health modal polish (user, 2026-12-06): the header
+   close is the user-specified 34px soft-slate ✕ (not the shared 48px red
+   ↩). Id-scoped + !important, mirroring the QC close above, so it beats
+   both the shared components.css rule and the ≤640px !important rule.
+   34px is below the 44px floor — recorded deviation, R6c updated.
+   (Correction: the QC close this mirrors is 36px, not 34px — the 34px
+   is this modal's own spec.) */
+#networkHealthModal #networkHealthModalClose {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  background: var(--color-slate-100) !important;
+  border-color: transparent !important;
+  color: var(--color-slate-700) !important;
+  font-size: 16px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+}
+
 /* (8) Scroll container tint (#F1F5F9) over the modal card tint
    (#F2F6F4); white cards with a soft shadow. */
 #quickCollectModal .quick-collect-card {

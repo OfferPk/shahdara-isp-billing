@@ -573,6 +573,7 @@ export function setupNetworkStatusIndicator({ onToast } = {}) {
   const healthNetworkState = document.getElementById('healthNetworkState');
   const healthNetworkDetail = document.getElementById('healthNetworkDetail');
   const healthStorageDetail = document.getElementById('healthStorageDetail');
+  const healthNetworkCard = document.getElementById('healthNetworkCard');
 
   function openHealthModal() {
     triggerHaptic('light');
@@ -580,6 +581,13 @@ export function setupNetworkStatusIndicator({ onToast } = {}) {
     if (healthNetworkState) {
       healthNetworkState.textContent = online ? 'Online · Connected' : 'Offline · Local Mode';
       healthNetworkState.style.color = online ? 'var(--green, #0e5b4d)' : 'var(--amber, #b45309)';
+    }
+    // Connection & Storage Health modal polish (user, 2026-12-06): the
+    // live dot's colour follows the card's is-online / is-offline class
+    // (the dot is a sibling of the value — textContent would wipe a child).
+    if (healthNetworkCard) {
+      healthNetworkCard.classList.toggle('is-online', online);
+      healthNetworkCard.classList.toggle('is-offline', !online);
     }
     if (healthNetworkDetail) {
       healthNetworkDetail.textContent = online
@@ -633,6 +641,11 @@ export function setupNetworkStatusIndicator({ onToast } = {}) {
       if (healthNetworkState) {
         healthNetworkState.textContent = online ? 'Online · Connected' : 'Offline · Local Mode';
         healthNetworkState.style.color = online ? 'var(--green, #0e5b4d)' : 'var(--amber, #b45309)';
+      }
+      // Same live-dot class sync as openHealthModal above.
+      if (healthNetworkCard) {
+        healthNetworkCard.classList.toggle('is-online', online);
+        healthNetworkCard.classList.toggle('is-offline', !online);
       }
       if (typeof onToast === 'function') {
         onToast(online ? 'Connection active. Service worker cache verified.' : 'Device currently offline. Safe to record transactions.');

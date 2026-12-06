@@ -1778,14 +1778,80 @@ kbd {
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  background: var(--mint, #f4faf7);
-  border: 1px solid var(--line, #e2ece7);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--ds-line);
   border-radius: 12px;
 }
 
+/* Connection & Storage Health modal polish (user, 2026-12-06): 3px
+   coloured left accent per card (inset shadow keeps the 12px radius
+   curve — the .qc2-tier-high precedent), matching the icon chips. */
+.health-stat-card--network {
+  box-shadow: inset 3px 0 0 var(--qc-mint-strong-text);
+}
+
+.health-stat-card--cache {
+  box-shadow: inset 3px 0 0 var(--qc-blue-text);
+}
+
+.health-stat-card--storage {
+  box-shadow: inset 3px 0 0 var(--qc-purple-text);
+}
+
 .health-stat-icon {
-  font-size: 22px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
   line-height: 1;
+}
+
+.health-stat-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.health-stat-card--network .health-stat-icon {
+  background: var(--qc-mint-bg);
+  color: var(--qc-mint-strong-text);
+}
+
+.health-stat-card--cache .health-stat-icon {
+  background: var(--qc-blue-bg);
+  color: var(--qc-blue-text);
+}
+
+.health-stat-card--storage .health-stat-icon {
+  background: var(--qc-purple-bg);
+  color: var(--qc-purple-text);
+}
+
+.health-stat-value-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Live pulsing dot beside the Network value — reuses the pulse-warn
+   keyframe (offline-sync banner). Colour follows the card's
+   is-online / is-offline class, set by nav.js where the state text is
+   set (open + Test Connection click). The dot is a sibling of the
+   value, never a child: the value is set via textContent, which wipes
+   children. */
+.health-live-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--green, #0e5b4d);
+  animation: pulse-warn 2s infinite ease-in-out;
+}
+
+.health-stat-card.is-offline .health-live-dot {
+  background: var(--color-overdue);
 }
 
 .health-stat-info {
@@ -1815,8 +1881,35 @@ kbd {
 .network-health-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 10px;
+  width: 100%;
+}
+
+/* Connection & Storage Health modal polish (user, 2026-12-06): balanced
+   full-width footer, porting the QC success footer pattern — Test
+   Connection stretches (flex: 1) beside a compact slate Close. */
+#healthCheckConnectionBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.health-test-icon {
+  display: inline-flex;
+}
+
+.health-test-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+#healthCloseBtn {
+  background: var(--color-slate-100);
+  border-color: var(--ds-line);
+  color: var(--color-slate-700);
+  min-height: 44px;
 }
 
 [data-theme="dark"] .network-health-modal {

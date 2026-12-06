@@ -252,8 +252,8 @@ test('hisaab G5: "Kharch dekhein" is bound once, with a guard flag, to the ledge
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5320, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5320, 'UR key count moved');
 });
 
 /* ---------------- G6 — H5 i18n + parity + munafa (D1(a)–D10(a)) ---------------- */
@@ -286,8 +286,8 @@ test('hisaab G6a: all 30 hisaab_* keys + exp_upstream_synced_hint exist in both 
   // exactly one i18n key, dash_khata_open ('Open Khata Closing ›'), EN + UR.
   // The Reports Register polish (+5 keys) merged first, so this re-pin lands at 5,231 (was 5,229 via Reports Closing).
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5320, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5320, 'UR parity 5,315');
   // UR sentences end with ۔, fragments do not (591 bar).
   for (const key of ['hisaab_month_empty', 'hisaab_lifetime_empty', 'hisaab_provider_none', 'hisaab_honesty']) {
     assert.ok(TRANSLATIONS.ur[key].endsWith('۔'), `UR ${key} ends with ۔`);

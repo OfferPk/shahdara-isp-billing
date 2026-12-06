@@ -571,10 +571,18 @@ test('r2 R6b: hex cap 613 holds — the Risk/Critical hexes are already in the s
   assert.equal(compDistinct.size, 0, 'components.css stays hex-free (token-only file)');
 });
 
-test('r2 R6c: the 44px floor is intact and the two defeaters are the ONLY new ones (D1)', () => {
+test('r2 R6c: the 44px floor is intact and the small-target defeaters are present (D1 + WhatsApp Templates)', () => {
   assert.match(styles, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/, 'floor intact');
   assert.match(styles, /button:not\(\[hidden\]\)\.customer-card-action-btn \{[^}]*min-height: 36px !important;/s, '36px action defeater present');
   assert.match(comp, /button:not\(\[hidden\]\)\.additional-pending-btn \{[^}]*min-height: 24px !important;/s, '24px Additional defeater present');
+  // WhatsApp Templates 5 upgrades: Save is 42px by the user's explicit
+  // decision (below the 44px floor — recorded deviation), and the
+  // placeholder chips are ~22px tall by design, so the floor must not
+  // stretch them. Both use the R6c precedent shape; a class-only defeater
+  // loses to the floor (picker Finding 1), so the (0,2,1) shape is pinned.
+  assert.match(styles, /button:not\(\[hidden\]\)\[data-wa-save\] \{ min-height: 42px !important; \}/, '42px Save defeater present');
+  assert.match(styles, /button:not\(\[hidden\]\)\.wa-placeholder-chip \{ min-height: 0 !important; \}/, 'chip defeater present');
+  assert.doesNotMatch(styles, /^\.wa-placeholder-chip \{[^}]*min-height: 0 !important;/m, 'no class-only chip defeater (it would lose to the floor)');
 });
 
 test('r2 R6d: the ▾ chevron is in the EN + UR addpend_add values', () => {

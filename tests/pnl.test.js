@@ -567,18 +567,20 @@ test('hisaab H4 G3: buried triggers untouched and no Hisaab wiring in the engine
 
 // G4 — the binding is once-only, and parity moves with the 612 keys.
 // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
-// The parity digits are searched as a split literal ('53' + '17'): this
+// The parity digits are searched as a split literal ('53' + '20'): this
 // file must NOT contain the bare digits — 591's G5a sweep counts every
-// test file containing them and asserts 41, so a literal here would make
-// this the 42nd file and break the suite. The count below is 41 pinning
-// files (41 re-pins — the Reports Register & audit polish's +5 keys, then
+// test file containing them and asserts 43, so a literal here would make
+// this the 44th file and break the suite. The count below is 43 pinning
+// files (41 re-pins + 2 coincidental — the Reports Register & audit polish's +5 keys, then
 // the Reports Closing polish's one new key moved the digits 5,228 → 5,229
-// with the count held); the privacy canary
+// with the count held; plus 2 files that coincidentally contain the digits
+// — plan235-vehicle-fuel (Rs. 5,320.00 fuel total) and
+// plan320-seasonal-comparison (532,000 collections)); the privacy canary
 // (tests/privacy-zero-pii-ratchet.test.js)
 // no longer holds the current digits — its invented CNIC holds the OLD
 // digits, so it is not counted. (The CNIC itself is spelled out in the
 // G5a comment — never spell the digits here, or this file becomes the
-// 42nd.)
+// 44th.)
 test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag, and parity stays steady', () => {
   const appJs = fs.readFileSync(path.resolve(__dirname, '../app.js'), 'utf8');
   const bindings = (appJs.match(/\$\('#hisaabOpenPnlBtn'\)\?\.addEventListener\('click'/g) || []).length;
@@ -606,7 +608,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR; the pinning-file count holds at 41.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR; the pinning-file count holds at 41.
-  const parityDigits = '53' + '17';
+  // Re-pin (WhatsApp Templates 5 upgrades 2026-12-06): parity 5,317 → 5,320 — the item adds 3 i18n keys, select_zone + select_waada_tier + select_template, EN + UR; the pinning-file count moves to 43 (41 re-pins + 2 files that coincidentally contain the digits).
+  const parityDigits = '53' + '20';
   // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the
@@ -614,5 +617,5 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
   const pinning = fs.readdirSync(path.join(__dirname)).filter((f) =>
     f.endsWith('.test.js') && !HEX_COLLISION_FILES.includes(f) && fs.readFileSync(path.join(__dirname, f), 'utf8').includes(parityDigits));
-  assert.equal(pinning.length, 41, `expected 41 test files containing the current parity digits (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's +1 key; the privacy canary holds the old digits), got ${pinning.length}: ${pinning.join(', ')}`);
+  assert.equal(pinning.length, 43, `expected 43 test files containing the current parity digits (41 re-pins + 2 coincidental — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's +1 key, then the WhatsApp Templates 5 upgrades' +3 keys (select_zone + select_waada_tier + select_template); plus 2 files that coincidentally contain the digits — plan235-vehicle-fuel (Rs. 5,320.00 fuel total) and plan320-seasonal-comparison (532,000 collections); the privacy canary holds the old digits), got ${pinning.length}: ${pinning.join(', ')}`);
 });

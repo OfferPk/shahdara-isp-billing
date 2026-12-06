@@ -19928,15 +19928,47 @@ body.sr-screen-mode[data-screen="customers"] .app-footer { display: none; }
  * so it stays below the topbar (z-index 50) while the operator scrolls
  * the 300+ tools. A collapsed card shows only its summary row; the
  * panel owns visibility, never the card sections themselves. */
-.analytics-tab-bar{position:sticky;top:78px;z-index:2;display:flex;gap:4px;overflow-x:auto;padding:4px;border:1px solid var(--ds-line);border-radius:12px;background:var(--ds-tabs-bg);backdrop-filter:blur(12px);scrollbar-width:none}
+.analytics-tab-bar{position:sticky;top:78px;z-index:2;display:flex;gap:4px;overflow-x:auto;padding:4px;border:1px solid var(--ds-line);border-radius:12px;background:var(--ds-tabs-bg);backdrop-filter:blur(12px);scrollbar-width:none;mask-image:linear-gradient(to right,#000 92%,transparent);-webkit-mask-image:linear-gradient(to right,#000 92%,transparent)}
 .analytics-tab-bar .profile-tab-button{flex:0 0 auto;font-size:var(--text-tab);display:flex;align-items:center;justify-content:center;min-width:0;padding:0 14px;border-radius:12px}
 /* Area Analytics screen polish: the topbar is 58px at <=620px
    (styles.css:10), so the sticky tab bar sticks flush under it
    instead of floating 20px below it. */
 @media(max-width:620px){.analytics-tab-bar{top:58px}}
 .analytics-tab-panel{display:grid;gap:16px;min-width:0}
-.analytics-link-card{display:grid;gap:4px;padding:10px 12px;padding-right:56px;border:1px solid var(--ds-line);border-radius:12px;background:var(--ds-card)}
+.analytics-link-card{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--ds-line);border-radius:12px;background:var(--ds-card)}
 .analytics-link-card .chart-caption{margin:0}
+/* Area Analytics sub-tabs (Overview/Health/Insights/Charts): the 4-tab
+   pill bar sits directly under the Network & revenue analytics heading,
+   sticky below the outer tab bar (outer bar 54px + topbar 58px at
+   <=620px = 112px; 78px + 54px = 132px above). Active tab is dark
+   emerald (--qc-mint-strong-text) with white text. Tokens only, no new
+   hex (#000 is already in the 610-hex set via the 96% mask at :9208). */
+.analytics-subtab-bar{position:sticky;top:132px;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border:1px solid var(--ds-line);border-radius:12px;background:var(--color-slate-100)}
+@media(max-width:620px){.analytics-subtab-bar{top:112px}}
+.analytics-subtab-btn{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:44px;padding:8px 4px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:700 12px/1.2 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.analytics-subtab-btn[aria-selected="true"]{background:var(--qc-mint-strong-text);color:var(--white)}
+.analytics-subtab-score{flex:none;font-weight:700}
+/* The sub-tab sync toggles hidden on [data-analytics-subtab]; the scoped
+   rule beats the display:grid on the metric/chart grids and the
+   business-health panel (the 6-tab precedent is
+   [data-area-network-tab][hidden]). */
+[data-analytics-subtab][hidden]{display:none!important}
+/* The analytics metric grid splits 4 (Overview) / 2 (Insights) behind
+   the sub-tabs, so it is 2 columns at every width — the Overview KPIs
+   read as a clean 2×2 and the Insights pair sits side by side. Scoped to
+   .analytics-metric-grid so the inventory, payroll, expense, overheads
+   and home-budget grids keep their own columns. */
+.analytics-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Overview compact Business Health Score hero: one flex row — the score
+   (reusing .business-health-score-value at a smaller size), the factor
+   availability line, and the "See breakdown →" link. */
+.business-health-compact{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px;border:1px solid var(--ds-line);border-radius:12px;background:var(--ds-card)}
+.business-health-compact-score{display:flex;align-items:baseline;gap:8px;min-width:0}
+.business-health-compact .business-health-score-value{font-size:22px}
+.business-health-compact .business-health-score-value span{font-size:11px}
+.business-health-compact-score>span{font-size:11px;font-weight:700;color:var(--muted);overflow-wrap:anywhere}
+.business-health-compact-note{flex:1 1 120px;margin:0;color:var(--muted);font-size:11px;line-height:1.4}
+.business-health-compact-link{flex:none;white-space:nowrap}
 .analytics-card-summary{display:flex;align-items:center;gap:8px;min-height:44px}
 .analytics-card-toggle{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;padding:0;border:0;background:transparent;cursor:pointer;text-align:left;color:inherit;font:inherit}
 .analytics-card-titles{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}

@@ -3272,7 +3272,10 @@ export function syncMobileBottomNav(screen, hash) {
     // floating button covers the KPI cards and table rows.
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen);
+    // Analytics sub-tabs: same treatment on the Analytics screen — the
+    // floating button covers the KPI cards and chart rows.
+    const isAnalyticsScreen = String(screen || '').toLowerCase() === 'analytics';
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isAnalyticsScreen);
   }
 
   return targetTab;

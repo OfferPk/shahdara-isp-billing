@@ -2590,6 +2590,40 @@ function setAnalyticsTab(tab) {
 // pattern as window.expandOwnerCommandCenter for the router).
 if (typeof window !== 'undefined') window.setAnalyticsTab = (tab) => setAnalyticsTab(tab);
 
+// Area Analytics sub-tabs (Overview/Health/Insights/Charts): the Areas
+// panel groups behind four sub-tabs; the sync mirrors syncAreaNetworkTabs
+// (owner-ui.js:27) and the outer syncAnalyticsTabs above — it toggles
+// hidden on [data-analytics-subtab] inside the view and aria-pressed /
+// aria-selected on the bar buttons. Default tab is Overview.
+let analyticsSubtab = 'overview';
+const ANALYTICS_SUBTABS = ['overview', 'health', 'insights', 'charts'];
+
+function syncAnalyticsSubtabs() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const view = document.getElementById('analyticsView');
+  if (!view) return;
+  view.querySelectorAll('[data-analytics-subtab]').forEach((el) => {
+    const tabs = String(el.getAttribute('data-analytics-subtab') || '').split(/\s+/).filter(Boolean);
+    el.hidden = !tabs.includes(analyticsSubtab);
+  });
+  view.querySelectorAll('[data-analytics-subtab-btn]').forEach((btn) => {
+    const active = btn.getAttribute('data-analytics-subtab-btn') === analyticsSubtab;
+    btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-selected', String(active));
+  });
+}
+
+function setAnalyticsSubtab(tab) {
+  if (!ANALYTICS_SUBTABS.includes(tab)) return;
+  analyticsSubtab = tab;
+  syncAnalyticsSubtabs();
+}
+
+// The compact Business Health Score hero's "See breakdown →" link
+// switches to the Health tab through this global (same pattern as
+// window.setAnalyticsTab for the router).
+if (typeof window !== 'undefined') window.setAnalyticsSubtab = (tab) => setAnalyticsSubtab(tab);
+
 // Which panel a pane child belongs to: its own data-analytics-tab, the
 // tab of the first tagged section inside a category <details>, the Lab
 // details, or Areas for everything else (header, charts, the 6-tab
@@ -2755,6 +2789,9 @@ function setupAnalyticsTabs() {
   });
   view.querySelectorAll('[data-analytics-tab-btn]').forEach((btn) => btn.addEventListener('click', () => {
     setAnalyticsTab(btn.getAttribute('data-analytics-tab-btn'));
+  }));
+  view.querySelectorAll('[data-analytics-subtab-btn]').forEach((btn) => btn.addEventListener('click', () => {
+    setAnalyticsSubtab(btn.getAttribute('data-analytics-subtab-btn'));
   }));
   const linkBtn = view.querySelector('#analyticsAreaModuleLinkBtn');
   if (linkBtn && !linkBtn.dataset.analyticsLinkWired) {
@@ -22637,6 +22674,7 @@ function renderAnalytics() {
   syncAreaNetworkTabs();
   setupAnalyticsTabs();
   syncAnalyticsTabs();
+  syncAnalyticsSubtabs();
   syncAnalyticsCardBadges();
 }
 // Plan 44: cost per customer and margin per package, read-only. The

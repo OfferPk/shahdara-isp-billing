@@ -39,8 +39,9 @@ const salesTaxJs = read('package-sales-tax.js');
 // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
 // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
+// Re-pin (Analytics sub-tabs 2026-12-06): parity 5,317 → 5,321 — the item adds four i18n keys, analytics_subtab_overview + analytics_subtab_health + analytics_subtab_insights + analytics_subtab_charts, EN + UR.
 // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
-const PARITY = Number('53' + '17');
+const PARITY = Number('53' + '21');
 
 function segment(source, startMarker, endMarker, fromIndex = 0) {
   const start = source.indexOf(startMarker, fromIndex);

@@ -192,8 +192,9 @@ test('EN/UR parity holds at the new total with the 8 new keys', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317);
+  // Re-pin (Analytics sub-tabs 2026-12-06): parity 5,317 → 5,321 — the item adds 4 i18n keys, analytics_subtab_overview/_health/_insights/_charts, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321);
   for (const key of ['dash_charts_tab_revenue', 'dash_charts_tab_customers', 'dash_charts_tab_network', 'dash_charts_tab_forecast', 'dash_upstream_primary_gateway', 'dash_upstream_redundancy', 'dash_acq_fastest_channel', 'dash_acq_portfolio_roi']) {
     assert.equal(typeof TRANSLATIONS.en[key], 'string');
     assert.ok(TRANSLATIONS.en[key].length > 0);

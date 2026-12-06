@@ -4,8 +4,9 @@
 // 'Network & revenue analytics' controls share one row, and the bottom
 // link card names the different ledger view it opens. Converted from
 // repro-area-analytics-screen.mjs (12 checks, 11 FAIL + 1 guard PASS on
-// base c17863f3) plus the Issue-3 row-fit measurement. No new i18n key,
-// so parity holds at the current total — written in the split form, never
+// base c17863f3) plus the Issue-3 row-fit measurement. This file's own
+// item added no i18n key; the Analytics sub-tabs re-pin (2026-12-06)
+// moves parity to the new total — written in the split form, never
 // the bare literal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +42,8 @@ const selfSrc = read('tests/area-analytics-screen-polish.test.js');
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
 // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
 // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
-const PARITY = Number('53' + '17');
+// Re-pin (Analytics sub-tabs 2026-12-06): parity 5,317 → 5,321 — the item adds 4 i18n keys, analytics_subtab_overview/_health/_insights/_charts, EN + UR.
+const PARITY = Number('53' + '21');
 
 // ---- shared measurements (360px phone) -------------------------------------
 // .phase3-view padding at <=700px is 8px 12px 22px -> content width 336px.
@@ -166,7 +168,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'53' + '17'"), 'this file pins the total in the split form only');
+  assert.ok(selfSrc.includes("'53' + '21'"), 'this file pins the total in the split form only');
 });
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {
@@ -185,8 +187,14 @@ test('I2c: analytics header is one row on phones — title left, pill action rig
 
 // ---- Issue 3: tighten 'Network & revenue analytics' controls ---------------
 test('I3a: badge + Owner Report Pack share one row wrapper in the analytics heading', () => {
-  const heading = html.match(/<div class="phase3-heading">([\s\S]*?)<\/div>\s*<div class="analytics-link-card">/);
-  assert.ok(heading, 'the analytics .phase3-heading exists just before the link card');
+  // Analytics sub-tabs (2026-12-06): the 4-tab sub-bar + compact hero host
+  // now sit between the heading and the link card, so the heading is
+  // matched on its own and the order is pinned separately (the old
+  // heading-then-link-card adjacency regex broke when the bar landed).
+  const heading = html.match(/<div class="phase3-heading">([\s\S]*?)<\/div>\s*<nav class="analytics-subtab-bar"/);
+  assert.ok(heading, 'the analytics .phase3-heading exists just before the sub-tab bar');
+  assert.ok(html.indexOf('analytics-subtab-bar') < html.indexOf('businessHealthScoreCompact'), 'the sub-tab bar sits before the compact hero host');
+  assert.ok(html.indexOf('businessHealthScoreCompact') < html.indexOf('analytics-link-card'), 'the compact hero host sits before the link card');
   assert.ok(/<div class="phase3-heading-actions">[\s\S]*local-only-badge[\s\S]*ownerReportPackBtn[\s\S]*<\/div>/.test(heading[1]),
     'badge + Owner Report Pack button must sit inside one .phase3-heading-actions row');
   // The four-tabs test computes headingEnd as the FIRST </div> after the heading
@@ -235,19 +243,24 @@ test('I4a: link card is renamed to the ledger view (not removed — the target i
   assert.ok(m, 'the link button exists');
   assert.equal(m[1], 'View Area Ledger in Transactions ›',
     'label must name the different ledger view');
-  assert.ok(html.includes('Area &amp; Mohalla Analytics — dues, collection and expansion, mohalla by mohalla — lives in Transactions.'),
-    'the caption stays: it explains the link');
+  // Analytics sub-tabs (2026-12-06): the slim link bar drops the caption
+  // paragraph — the bar is one line now (the button id + label +
+  // behaviour are unchanged, pinned above and in I4c).
+  assert.ok(!html.includes('Area &amp; Mohalla Analytics — dues, collection and expansion, mohalla by mohalla — lives in Transactions.'),
+    'the caption is gone: the slim bar is one line');
 });
 
-test('I4b: link card keeps its right edge clear of the 50px speed-dial FAB zone', () => {
+test('I4b: link card uses standard padding — the FAB zone reservation is gone with the FAB', () => {
   const m = styles.match(/\.analytics-link-card\{([^}]*)\}/);
   assert.ok(m, 'the .analytics-link-card rule exists');
-  const pr = m[1].match(/padding-right:\s*(\d+)px/);
-  assert.ok(pr && Number(pr[1]) >= 56,
-    'the card needs padding-right >= 56px (FAB is 46px at 16px from the edge = 62px zone)');
-    // Home Billing dashboard polish (2026-12-05, item 7): the FAB
-    // shrank 50px -> 46px, so the zone is 62px now; 62 - 12px card
-    // offset = 50px intrusion, still under the 56px pin.
+  // Analytics sub-tabs (2026-12-06, D4): the + FAB is suppressed on the
+  // Analytics screen, so the 56px right padding that reserved its zone is
+  // gone — the slim bar uses the standard 10px 12px padding instead.
+  // (The old pin: padding-right >= 56px, FAB 46px at 16px from the edge.)
+  assert.ok(!/padding-right:/.test(m[1]),
+    'no right-padding reservation: the FAB is suppressed on this screen');
+  assert.ok(/padding:10px 12px/.test(m[1]),
+    'the slim bar uses the standard padding');
 });
 
 test('I4c GUARD: the renamed link still switches to Transactions and scrolls to the Area module', () => {

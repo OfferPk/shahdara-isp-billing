@@ -3404,6 +3404,10 @@ export function setupQuickCollectModal({
   const paymentForm = document.getElementById('quickCollectPaymentForm');
   const amountInput = document.getElementById('quickCollectAmountInput');
   const dateInput = document.getElementById('quickCollectDateInput');
+  // Plan 631: the date label's text span (null when the host page
+  // predates it) — the label reads "Payment date (today)" when the
+  // field holds today, "Payment Date (PKT)" otherwise.
+  const dateLabel = typeof document !== 'undefined' ? document.getElementById('quickCollectDateLabel') : null;
   const methodSelect = document.getElementById('quickCollectMethodSelect');
   // Plan 438: the Other button — reveals the full method list for
   // anything the three big buttons do not cover (null when the host
@@ -4831,12 +4835,30 @@ export function setupQuickCollectModal({
   // comes from the same targets the taps use, so a lit chip always
   // agrees with what tapping it would set. Toggling classes only —
   // no focus moves, so Plan 540's focus restores are untouched.
+  // Plan 631: the date label says when the field holds today —
+  // "Payment date (today)" — so the operator can tell at a glance
+  // whether the payment is dated today or a leftover from a previous
+  // payment. The label follows the VALUE, never the open: a draft
+  // restore or a scanned prefill of a non-today date reads plain
+  // "Payment Date (PKT)". It never claims "(today)" when the input
+  // is empty. "Today" is always getPakistanLocalDate() (PKT), never
+  // a UTC date, and recomputed at sync time, as the chips do.
+  function syncDateLabel() {
+    if (!dateLabel) return;
+    const value = dateInput?.value || '';
+    dateLabel.textContent = value !== '' && value === getPakistanLocalDate()
+      ? 'Payment date (today)'
+      : 'Payment Date (PKT)';
+  }
+
   function syncDateChips() {
     if (!dateInput) return;
     const active = paymentDateChipForDate(dateInput.value, getPakistanLocalDate());
     dateChips.forEach(chip => {
       chip.classList.toggle('is-active', chip.getAttribute('data-qc-date-chip') === active);
     });
+    // Plan 631: the label follows the same date the chips just lit.
+    syncDateLabel();
   }
 
   // QC Modal Overhaul 2: the date picker shows only on Custom — the

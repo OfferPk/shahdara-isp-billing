@@ -11125,6 +11125,17 @@ button:not([hidden]).eds-panel-dismiss {
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
+  /* Recent collected 4 fixes (2026-12-06, user-told spec): the
+     expanded rows group inside a soft-mint accordion body so the
+     section reads as one group apart from the pending list below.
+     Spec literals — the background rides var(--ds-footer-good),
+     #f0fdf4 in light mode (tokens.css:208), and the border #bbf7d0
+     already occurs in this sheet, so the §8.9 ratchet stays at 610
+     distinct hex. */
+  background: var(--ds-footer-good);
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 6px;
 }
 .rqp-rows[hidden] {
   display: none;
@@ -11136,6 +11147,62 @@ button:not([hidden]).eds-panel-dismiss {
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
+}
+/* Recent collected 4 fixes (2026-12-06, user-told spec): the
+   collected amount rides the right side in bold emerald above the
+   date pill; the badge + right block never shrink on 2-line names;
+   a › chevron marks the row as tappable to open the customer. The
+   emerald #059669 is the spec literal — the .qc-hero-amount
+   precedent uses the same literal, bold + tabular-nums, with no
+   dark override — and it already occurs in this sheet, so the §8.9
+   ratchet stays at 610 distinct hex. */
+.rqp-collected-amount {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #059669;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* The modal's .qc-card-right is a horizontal row for the picker
+   card header badges — the Recent rows need a vertical stack
+   (amount above the date pill), right-aligned, so this scoped rule
+   restores the column for Recent rows only. margin-left: auto keeps
+   the amount/date block flush right once the chevron joins the row
+   as a third button child (space-between would otherwise drift it
+   toward the middle). */
+#quickCollectModal .rqp-row .qc-card-right {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.rqp-chevron {
+  flex-shrink: 0;
+  color: #94a3b8;
+  font-size: 1.25rem;
+  line-height: 1;
+  margin-inline-start: 2px;
+}
+/* The row pins align-items: center itself (the shared card rule
+   already centers, but the Recent rows do not depend on it) and the
+   badge never shrinks, so a 2-line name cannot push the badge down
+   or squeeze it. Scoped to .rqp-row: the badge class is shared with
+   Field Mode, which is untouched. */
+#quickCollectModal .rqp-row {
+  align-items: center;
+}
+.rqp-row .qc-cust-num {
+  flex-shrink: 0;
+}
+/* The global button press is (0,2,1) scale 0.95 — the Recent rows
+   press gentler at 0.98, so this rule needs the modal id (1,2,0) to
+   win; a plain (0,2,0) rule would lose and never render. */
+#quickCollectModal .rqp-row:active {
+  transform: scale(0.98);
+}
+[data-theme="dark"] .rqp-rows {
+  border-color: var(--ds-success-border);
 }
 
 /* QC Modal Overhaul 2: the picker card's figures go back INLINE on

@@ -11,8 +11,8 @@
 // here, and a customer paid at the counter without opening the
 // profile must. So this module adds only the missing piece: the last
 // ten customers collected from, latest first, with name, mohalla,
-// and dues — derived from the payment records the app already
-// projects, so no store of its own is needed, because the payments
+// dues status, and the collected amount — derived from the payment
+// records the app already projects, so no store of its own is needed, because the payments
 // already recorded on this device ARE the list.
 //
 // The row picks only. It never changes any bill, payment, or
@@ -116,20 +116,60 @@ function recentQuickPickDuesCents(duesCentsById, customerId) {
   return Math.max(0, finite);
 }
 
+// The collected amount of one payment, in cents: the projected
+// row carries rupees, the entry carries cents like duesCents. A
+// non-finite amount is "no figure", never zero — a missing amount
+// shows no amount line on the row (the module's own missing-figure
+// rule). A genuine finite 0 is a real figure and may show PKR 0.
+function recentQuickPickAmountCents(rupees) {
+  if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return null;
+  return Math.round(rupees * 100);
+}
+
+// The collected amount of one collection event, in cents. A single
+// payment contributes its own amount; a split tender records TWO
+// rows for ONE collection event (same group id, same date), so the
+// entry sums the legs — the row shows the whole collection, not one
+// leg. Grouped by the split group id (+ customer + date) ONLY, never
+// by date alone, so two separate same-day payments never merge into
+// one figure. Every leg must carry a finite amount, or the group
+// total is not trustworthy and reads as no figure (never a partial
+// sum, never PKR 0). Voided legs never count.
+function recentQuickPickCollectedCents(transactions, latest) {
+  if (!latest.splitGroupId) return latest.amountCents;
+  let total = 0;
+  let legs = 0;
+  for (const row of transactions) {
+    if (!row || typeof row !== 'object') continue;
+    if (row.voided === true) continue;
+    if (row.customerId !== latest.customerId) continue;
+    if (row.date !== latest.date) continue;
+    if (cleanRecentQuickPickText(row.splitGroupId) !== latest.splitGroupId) continue;
+    const cents = recentQuickPickAmountCents(row.amount);
+    if (cents === null) return null;
+    total += cents;
+    legs += 1;
+  }
+  return legs > 0 ? total : null;
+}
+
 /**
  * The last ten customers collected from, latest first.
  *
  * @param {Object[]} customers — the customer records.
  * @param {Object[]} transactions — the transaction rows the app
  *   already projects (one row per payment, with customerId, date,
- *   recordedAt, voided, paymentId).
+ *   recordedAt, voided, paymentId, amount in rupees, splitGroupId).
  * @param {Object|Map} duesCentsById — the caller's total dues per
  *   customer id, in cents (the picker's own shared total, bills plus
  *   unpaid manual baqaya). A customer with no figure reads as dues
  *   not recorded, never as zero.
  * @returns {Object[]} Entries { id, customerNumber, name, mohalla,
- *   duesCents, lastCollectedDate, lastCollectedRecordedAt }, at most
- *   ten, latest collected first, no duplicates.
+ *   duesCents, collectedCents, lastCollectedDate,
+ *   lastCollectedRecordedAt }, at most ten, latest collected first,
+ *   no duplicates. collectedCents is the amount of the latest
+ *   collection event in cents (both legs summed for a split), or
+ *   null when the payment carries no usable amount.
  */
 export function recentQuickPickEntries(customers, transactions, duesCentsById) {
   if (!Array.isArray(customers) || !Array.isArray(transactions)) return [];
@@ -141,7 +181,10 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
   }
   // Latest payment per customer. A voided payment never counts as
   // collected-from, and a payment with no strict date cannot be
-  // ranked, so it never places its customer on the row.
+  // ranked, so it never places its customer on the row. The latest
+  // row also keeps its collected amount + split link, so the entry
+  // can show what was actually collected — never a recomputed dues
+  // figure.
   const latestByCustomer = new Map();
   for (const row of transactions) {
     if (!row || typeof row !== 'object') continue;
@@ -155,6 +198,8 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
         customerId: row.customerId,
         date: row.date,
         recordedAt: String(row.recordedAt ?? ''),
+        amountCents: recentQuickPickAmountCents(row.amount),
+        splitGroupId: cleanRecentQuickPickText(row.splitGroupId),
         key,
       });
     }
@@ -171,6 +216,7 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
       name: customer.name.trim(),
       mohalla: recentQuickPickMohalla(customer),
       duesCents: recentQuickPickDuesCents(duesCentsById, latest.customerId),
+      collectedCents: recentQuickPickCollectedCents(transactions, latest),
       lastCollectedDate: latest.date,
       lastCollectedRecordedAt: latest.recordedAt,
     });
@@ -189,12 +235,16 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
 }
 
 export function recentQuickPickDuesText(entry) {
+  // Recent collected 4 fixes (2026-12-06, parent decision D1(b)):
+  // the subtext is the status only — the collected amount moved to
+  // the right side of the row, and a split collection has two
+  // methods, so no single method belongs here. The status is the
+  // LIVE dues signal: a collected customer can owe again next month.
   if (!entry || typeof entry !== 'object') return 'Dues not recorded';
   const finite = finiteRecentQuickPickCents(entry.duesCents);
   if (finite === null) return 'Dues not recorded';
-  const amount = formatRecentQuickPickAmount(finite);
-  if (finite === 0) return `${amount} · Settled`;
-  return `${amount} · Due`;
+  if (finite === 0) return '✓ Settled';
+  return 'Due';
 }
 
 export function recentQuickPickLineText(entry) {
@@ -233,6 +283,17 @@ export function recentQuickPickHtml(entries) {
     const dateBadge = shortDate !== null
       ? `<span class="qc-cust-meta rqp-date-badge">${escapeRecentQuickPickHtml(shortDate)}</span>`
       : `<span class="qc-cust-meta">Collected ${escapeRecentQuickPickHtml(entry.lastCollectedDate)}</span>`;
+    // Recent collected 4 fixes (2026-12-06): the row shows what was
+    // ACTUALLY collected — the amount of the latest collection event
+    // (both legs summed for a split) in bold emerald above the date
+    // pill. A missing amount shows no amount line, never PKR 0. The
+    // › chevron marks the row as tappable to open THIS CUSTOMER's
+    // collection form (the tap delegation opens the customer form —
+    // it does not reopen the receipt).
+    const collected = formatRecentQuickPickAmount(entry.collectedCents);
+    const amountLine = collected !== null
+      ? `<span class="rqp-collected-amount">${escapeRecentQuickPickHtml(collected)}</span>`
+      : '';
     return `
       <button type="button"
               class="qc-customer-card rqp-row"
@@ -246,8 +307,10 @@ export function recentQuickPickHtml(entries) {
           </div>
         </div>
         <div class="qc-card-right">
+          ${amountLine}
           ${dateBadge}
         </div>
+        <span class="rqp-chevron" aria-hidden="true">›</span>
       </button>
     `;
   }).join('');

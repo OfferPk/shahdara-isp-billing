@@ -164,12 +164,17 @@ test('the entry carries name, mohalla, and dues', () => {
     rows,
     duesCentsById([['CUST-2', 300000]]),
   );
+  // Recent collected 4 fixes (2026-12-06): the entry now also
+  // carries the collected amount of the latest collection event
+  // (null here — the fixture payment carries no amount, so no
+  // amount line renders, never PKR 0).
   assert.deepEqual(entries, [{
     id: 'CUST-2',
     customerNumber: 2,
     name: 'Customer 2',
     mohalla: 'Mohalla Bani',
     duesCents: 300000,
+    collectedCents: null,
     lastCollectedDate: '2026-11-03',
     lastCollectedRecordedAt: '',
   }]);
@@ -218,7 +223,9 @@ test('a negative dues figure reads as settled, never negative', () => {
     duesCentsById([['CUST-2', -500]]),
   );
   assert.equal(entries[0].duesCents, 0);
-  assert.equal(recentQuickPickDuesText(entries[0]), 'PKR 0 · Settled');
+  // Recent collected 4 fixes (2026-12-06, D1(b)): the subtext is the
+  // status only — the amount moved to the right side of the row.
+  assert.equal(recentQuickPickDuesText(entries[0]), '✓ Settled');
 });
 
 test('the amount formatter uses min-0 decimals', () => {
@@ -229,8 +236,11 @@ test('the amount formatter uses min-0 decimals', () => {
 });
 
 test('the dues line reads settled at zero and due above zero', () => {
-  assert.equal(recentQuickPickDuesText({ duesCents: 300000 }), 'PKR 3,000 · Due');
-  assert.equal(recentQuickPickDuesText({ duesCents: 0 }), 'PKR 0 · Settled');
+  // Recent collected 4 fixes (2026-12-06, D1(b)): the dues line is
+  // the status only — the PKR figure moved to the right side of the
+  // row as the collected amount, so the line never names a figure.
+  assert.equal(recentQuickPickDuesText({ duesCents: 300000 }), 'Due');
+  assert.equal(recentQuickPickDuesText({ duesCents: 0 }), '✓ Settled');
   assert.equal(recentQuickPickDuesText({ duesCents: null }), 'Dues not recorded');
   assert.equal(recentQuickPickDuesText(null), 'Dues not recorded');
 });
@@ -241,7 +251,7 @@ test('the line text names the customer, mohalla, and dues', () => {
   };
   assert.equal(
     recentQuickPickLineText(entry),
-    'Customer 2 — Mohalla Bani · PKR 3,000 · Due',
+    'Customer 2 — Mohalla Bani · Due',
   );
   assert.equal(recentQuickPickLineText(null), '');
 });
@@ -303,7 +313,7 @@ test('no entries renders nothing at all', () => {
 test('a row carries the customer id, name, mohalla, and dues', () => {
   const entries = recentQuickPickEntries(
     customers(),
-    [payment('CUST-2', '2026-11-03')],
+    [payment('CUST-2', '2026-11-03', { amount: 1500 })],
     duesCentsById([['CUST-2', 300000]]),
   );
   const html = recentQuickPickHtml(entries);
@@ -318,7 +328,14 @@ test('a row carries the customer id, name, mohalla, and dues', () => {
   assert.match(html, /data-customer-id="CUST-2"/);
   assert.match(html, /Customer 2/);
   assert.match(html, /Mohalla Bani/);
-  assert.match(html, /PKR 3,000 · Due/);
+  // Recent collected 4 fixes (2026-12-06, D1(b) + D2(ii)): the
+  // subtext is mohalla + status only, and the collected amount of
+  // the latest payment rides the right side above the date pill —
+  // the row never shows a PKR figure in the subtext again.
+  assert.match(html, /Mohalla Bani · Due/);
+  assert.doesNotMatch(html, /PKR 3,000 · Due/);
+  assert.match(html, /rqp-collected-amount">PKR 1,500</);
+  assert.match(html, /<span class="rqp-chevron" aria-hidden="true">›<\/span>/);
   // QC Cash Modal Overhaul: the right-side timestamp is a compact
   // "3 Nov" badge now, not the full "Collected 2026-11-03" line.
   assert.match(html, /rqp-date-badge">3 Nov</);

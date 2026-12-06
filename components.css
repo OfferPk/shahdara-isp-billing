@@ -3592,9 +3592,12 @@ button.expense-roznamcha-badge {
   /* Customers screens micro-fixes (2026-12-05, D2): 4px inline margins
    * give the 8px dot a 16px leading footprint — the same as the 16px
    * ds-icons on the arrears/credit pills — so all four revenue-pill
-   * labels share one straight left edge (45px from the button edge:
-   * 10px padding + 1px border + 16px marker + 8px gap + 10px label
-   * margin) instead of the dot pills sitting 8px left of the icon pills. */
+   * labels share one straight left edge (49px from the button edge:
+   * 10px padding + 1px border + 20px marker column + 8px gap + 10px
+   * label margin) instead of the dot pills sitting 8px left of the
+   * icon pills. (Status summary pills alignment, 2026-12-06: the rows
+   * are grids now, so the 16px marker footprint is the 20px column and
+   * the label edge moved 45px → 49px.) */
   margin-inline: 4px;
 }
 /* Customers Directory Polish: paid gets the same status-dot treatment
@@ -3621,24 +3624,55 @@ button.expense-roznamcha-badge {
   gap: 8px;
   flex: 0 0 auto;
 }
+/* Status summary pills alignment (2026-12-06): the revenue rows are a
+ * fixed-column grid — 20px marker / 1fr label / 38px count / 104px
+ * total — so the counts lock into one dead-straight column no matter
+ * how wide the PKR total is (the flex row let the count ride the
+ * total's varying width, drifting 11px across the rows at 360px).
+ * Disclosed cost: the label's content box is 100px (110px 1fr track
+ * minus its 10px left margin), so 'Unpaid This Month' ellipsizes by
+ * ~30px at 360px EN ('Advance Credit' ~3px; the UR unpaid label ~2px)
+ * — the pinned fallback (the label yields, the total never truncates),
+ * and no safe column set avoids it. The 104px total column keeps 9px
+ * slack on a 7-digit total; the 38px count column keeps 7px on a
+ * 3-digit count. The grid-scoped rules below centre the marker, centre
+ * the count inside its track, and right-align the total. */
 .roster-pill-grid .roster-pill {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: 20px 1fr 38px 104px;
   align-items: center;
   gap: 8px;
+  column-gap: 8px;
   min-height: 44px;
   padding: 4px 10px;
 }
+/* A grid item with a definite size does not stretch, so the 8px dot /
+ * 16px icon would sit at the track's start without this centring rule
+ * (the dot 2px off-centre, the icon 4px). The first child is always
+ * the marker — the render emits exactly one of dot/icon, first. */
+.roster-pill-grid .roster-pill > :first-child { justify-self: center; }
+/* Grid-scoped only: the count pills share .roster-pill-count, and the
+ * count-row pills keep their inline-flex layout. */
+.roster-pill-grid .roster-pill-count { text-align: center; }
+/* Grid-scoped only: the waada/kist count pills share .roster-pill-total.
+ * The span stretches to the 104px track, so text-align: right puts the
+ * amount at the row's right edge; nowrap is inherited from the button
+ * and pinned here so the figure can never wrap inside its column. */
+.roster-pill-grid .roster-pill-total { text-align: right; white-space: nowrap; }
 /* Customers directory merge (2026-12-04): the single-line revenue
-   pill's label flexes and yields (overflow hidden + ellipsis) so a
-   long label never pushes the count badge or the PKR total out of the
-   row — the total is never truncated, the label is.
+   pill's label yields (overflow hidden + ellipsis) so a long label
+   never pushes the count badge or the PKR total out of the row — the
+   total is never truncated, the label is.
    Customers screens micro-fixes (2026-12-05): the label is left-aligned
    with its leading dot/icon (a <button>'s UA text-align: center was
    floating it, worst on the short 'Paid' label) with 10px after the
    marker; the dot's 4px inline margins (see .roster-pill-dot) give the
-   dot pills the same 45px label edge as the 16px-icon pills. */
+   dot pills the same label edge as the 16px-icon pills.
+   Status summary pills alignment (2026-12-06): the rows are grids now,
+   so the label's flex is gone — the 1fr track is what yields. The label
+   edge moves 45px → 49px from the button edge (10px padding + 1px
+   border + 20px marker column + 8px gap + 10px label margin). */
 .roster-pill-grid .roster-pill-label {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

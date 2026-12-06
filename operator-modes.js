@@ -163,5 +163,8 @@ export function operatorModeHtml(mode) {
 
 /** Short label for the header toggle button. */
 export function operatorModeToggleLabel(mode) {
-  return `Mode: ${operatorModeLabel(normalizeOperatorMode(mode))}`;
+  // Menu emoji map (29th): the 👑 rides in the label value, not in markup —
+  // syncOperatorModeNav() (app.js) sets the button via textContent, which
+  // would wipe any child <span>. Renders at the button's 11px text size.
+  return `👑 Mode: ${operatorModeLabel(normalizeOperatorMode(mode))}`;
 }

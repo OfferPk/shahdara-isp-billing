@@ -231,6 +231,24 @@ body.drawer-open {
   flex-shrink: 0;
   color: currentColor;
 }
+/* Menu emoji map (29th): 28px emoji box for the top-level drawer rows + the
+   footer Backup button. Scoped so the technical-tools sublist rows (36px,
+   nav.css:418) and the 🔧 summary keep their 22px icons. The four unmapped
+   top-level rows (Smart Alerts, Dues Recovery, Backup & Restore, Field
+   Tools) also match — their 18×18 SVGs centre in the 28px box, which is
+   required: if only the 13 mapped rows grew, the label line would split
+   (mapped x=67, unmapped x=61). */
+.nav-drawer-list > .nav-drawer-item > button .nav-drawer-icon,
+.nav-drawer-footer-mode-row .nav-drawer-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
 
 .nav-drawer-badge {
   margin-inline-start: auto;

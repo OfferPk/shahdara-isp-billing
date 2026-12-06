@@ -598,8 +598,9 @@ test('G5: parity holds at 4,722/4,722 with equal key sets', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR keys');
+  // Re-pin (Analytics sub-tabs 2026-12-06): parity 5,317 → 5,321 — the item adds 4 i18n keys, analytics_subtab_overview/_health/_insights/_charts, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321, 'UR keys');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort(), 'no key is missing from either dict');
 });
 

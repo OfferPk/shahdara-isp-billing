@@ -244,6 +244,26 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // rules already cover it, and the panel already stacks to one column
     // at <=620px), so no new stylesheet rules are needed for this line.
     host.innerHTML=`<div class="business-health-heading"><div><p class="eyebrow">LOCAL-ONLY · ANALYTICAL INDICATOR</p><h3 id="businessHealthHeading">Business Health Score</h3><p>Last three completed Pakistan-local months: ${escapeHtml(period)} · calculated as of ${escapeHtml(result.asOf)}.</p></div><div class="business-health-score" aria-label="Business health score ${result.score===null?'not available':`${Math.round(result.score)} out of 100`}">${scoreMarkup}<span>${escapeHtml(result.category)}</span></div></div><details class="business-health-window"><summary>Window data &amp; coverage</summary><p class="business-health-availability" role="status">${escapeHtml(availability)}</p><p class="business-health-availability" role="status">${escapeHtml(coverageText)}</p><p class="business-health-disclaimer">This is an analytical indicator based on saved records—not a financial guarantee, credit decision, or forecast. Missing or unreliable measures are shown as Not available, not zero.</p></details>${group('positive','Positive factors')}${group('negative','Factors needing attention')}${group('neutral','Neutral factors')}${result.unavailableFactors.length?`<section class="business-health-group" aria-label="Unavailable measures"><h4>Not available · excluded from score</h4><div class="business-health-factor-grid">${result.unavailableFactors.map(unavailableCard).join('')}</div></section>`:''}<details class="business-health-formula"><summary>Weights, thresholds and interpretation</summary><p>Every factor has a quality score from 0 to 100. Available factors are combined using their original weights; when data is missing, the remaining weights are proportionally renormalized to 100%. The individual contributions reconcile to the overall score.</p><ul><li>Collection rate · 25%: 0% maps to 0 points; 90% or more maps to 100.</li><li>Outstanding ratio · 20%: 0% maps to 100 points; 50% or more maps to 0.</li><li>Cash-profit margin · 20%: −20% maps to 0; +30% or more maps to 100.</li><li>Recorded-expense ratio · 15%: 20% or less maps to 100; 70% or more maps to 0. This overlaps mathematically with cash-profit margin.</li><li>Dated customer growth · 10%: 0% maps to 50; 10% or more maps to 100.</li><li>Documented cancellation/archive rate · 10%: 0% maps to 100; 10% or more maps to 0. The rate uses dated profiles only; a window with no dated cancellation/archive event among dated profiles is 0% for that population, and undated profiles are disclosed and excluded, not counted as zero.</li></ul><p>All rates use the period and denominator stated under each factor. Collection is actual receipts by payment date divided by saved priced bill snapshots by service month and may exceed 100%. Profit is actual receipt-date cash minus dated recorded expenses; payroll estimates, bill charges and package-margin projections are excluded. Current manual Active/Offline status is never historical churn. Recorded-expense ratio and cash-profit margin are related measures, not independent evidence.</p></details>`;
+    // Analytics sub-tabs (Overview compact hero + Health tab badge): the
+    // compact hero renders from the same buildBusinessHealthScore result —
+    // a CSS-only split is impossible (the full card is one innerHTML
+    // write), so it gets its own host. The "See breakdown →" link switches
+    // to the Health tab through the app global; the button is re-created
+    // on every render, so its listener is bound here each time.
+    const compactHost = $('#businessHealthScoreCompact');
+    if (compactHost) {
+      const compactScore = result.score === null ? 'Not available' : `${Math.round(result.score)}<span>/100</span>`;
+      compactHost.innerHTML = `<div class="business-health-compact-score"><strong class="business-health-score-value">${compactScore}</strong><span>${escapeHtml(result.category)}</span></div><p class="business-health-compact-note">${result.availableFactorCount} of ${result.totalFactorCount} factors available</p><button type="button" class="text-button business-health-compact-link" data-analytics-subtab-goto="health">See breakdown →</button>`;
+      const breakdownBtn = compactHost.querySelector('[data-analytics-subtab-goto]');
+      if (breakdownBtn) breakdownBtn.addEventListener('click', () => { if (typeof window !== 'undefined' && typeof window.setAnalyticsSubtab === 'function') window.setAnalyticsSubtab('health'); });
+    }
+    // The Health tab carries a live score badge ("Health · {score}"); it
+    // updates on every render, so it never goes stale next to the card.
+    const healthScoreBadge = $('#analyticsSubtabHealthScore');
+    if (healthScoreBadge) {
+      if (result.score === null) { healthScoreBadge.hidden = true; healthScoreBadge.textContent = ''; }
+      else { healthScoreBadge.hidden = false; healthScoreBadge.textContent = `· ${Math.round(result.score)}`; }
+    }
   }
   function renderIspInsights() {
     const host=$('#ispInsights');if(!host)return;

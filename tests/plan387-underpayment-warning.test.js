@@ -256,7 +256,12 @@ test('Plan 387: acceptance — the warning never changes any bill, payment, or c
 // ---- Wiring: the entry form warns as the amount is typed ----
 
 test('Plan 387: the entry form imports the warning and renders it', () => {
-  assert.ok(navSrc.includes("import { underpaymentWarning, underpaymentWarningLineText } from './underpayment-warning.js';"));
+  // Plan 629: the import line grew one name — underpaymentRemainingCents,
+  // the same module's pure remainder helper, consumed by the remaining
+  // line — so the pin asserts the warning names and the module path
+  // instead of the exact line. The warning import itself is unchanged.
+  const importLine = navSrc.split('\n').find((line) => line.includes("from './underpayment-warning.js';"));
+  assert.ok(importLine && importLine.includes('underpaymentWarning') && importLine.includes('underpaymentWarningLineText'));
   assert.ok(navSrc.includes('function renderUnderpaymentWarning()'));
   assert.ok(navSrc.includes("document.getElementById('quickCollectUnderpaymentWarning')"));
   assert.ok(navSrc.includes('underpaymentWarningLine.textContent = line;'));

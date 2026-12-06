@@ -3520,6 +3520,9 @@ export function setupQuickCollectModal({
   // Plan 629: the always-visible bill + remaining line under the amount
   // field (null when the host page predates it).
   const remainingLine = typeof document !== 'undefined' ? document.getElementById('quickCollectRemainingLine') : null;
+  // Plan 630: the overpayment warning line beside the amount field
+  // (null when the host page predates it).
+  const overpaymentWarningLine = typeof document !== 'undefined' ? document.getElementById('quickCollectOverpaymentWarningLine') : null;
   // Plan 377: the live amount-in-words line beside the amount field
   // (null when the host page predates it).
   const wordsLine = typeof document !== 'undefined' ? document.getElementById('quickCollectAmountWordsLine') : null;
@@ -3743,6 +3746,36 @@ export function setupQuickCollectModal({
     }
     remainingLine.textContent = line;
     remainingLine.hidden = line === '';
+  }
+  // Plan 630: the operator is warned before recording a payment
+  // larger than the bill — "More than the bill — the extra becomes
+  // credit" plus the exact extra — so an accidental overpayment is
+  // flagged before it becomes credit, not after. Display only: it
+  // never touches the amount logic, defaults, validation, or save.
+  // The figure is payableTotal (D1: the figure the 386 box, the 629
+  // line, the amount default and the header all use; Plan 523
+  // precedent). The boundary is strict — extra > 0 only (R1, #1653):
+  // at or below the dues there is no warning, and a partial or full
+  // payment is never blocked. Sharafat 1: on a split the tender is
+  // both legs together (D4), the same figure the 386 box reads. The
+  // line hides while Advance is ticked (R10: the money is already
+  // advance, not a dues payment). Unlike the 629 line it does NOT
+  // hide when the customer has no dues (R11): a fully-paid customer
+  // has no bill, so any typed amount is all extra and the warning
+  // must show.
+  function renderOverpaymentWarningLine() {
+    if (!overpaymentWarningLine) return;
+    let line = '';
+    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const tenderCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
+    if (activeCustomerId && activeDefaults && tenderCents > 0 && !advanceCheckbox?.checked) {
+      const extraCents = overpaymentExtraCents(payableCents, tenderCents);
+      if (extraCents > 0) {
+        line = `More than the bill — the extra becomes credit · Extra ${formatPKR(extraCents / 100)}`;
+      }
+    }
+    overpaymentWarningLine.textContent = line;
+    overpaymentWarningLine.hidden = line === '';
   }
   // Plan 533: the live split total — leg 1 + leg 2 as typed, so the
   // operator checks the split against what the customer handed over
@@ -4038,6 +4071,21 @@ export function setupQuickCollectModal({
         method: splitMethodSelect?.value || 'Easypaisa',
       });
     }
+    // Plan 630: the excess over the dues rides the summary so the
+    // operator confirms the exact figures including the extra — never
+    // blocking a deliberate overpayment, only showing it. Combined
+    // tender (Sharafat 1); no extra while Advance is ticked (the money
+    // is already advance, not a dues payment). The choice is the
+    // checked radio through the box itself, the same read the submit
+    // handler uses; '' when no radio is picked yet.
+    const tenderCents = Math.round((amountVal + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
+    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const extraCents = advanceCheckbox?.checked ? 0 : overpaymentExtraCents(payableCents, tenderCents);
+    let overpaymentChoice = '';
+    if (extraCents > 0) {
+      const picked = overpaymentChoiceBox?.querySelector('input[name="quickCollectOverpaymentChoice"]:checked') ?? null;
+      overpaymentChoice = picked?.value || '';
+    }
     return normalizeSaveConfirmationSummary({
       customerId: activeCustomerId,
       customerName: activeDefaults.name,
@@ -4049,6 +4097,8 @@ export function setupQuickCollectModal({
       advance: !!advanceCheckbox?.checked,
       advanceTargetMonth: advanceTargetSelect?.value || '',
       legs,
+      overpaymentExtraCents: extraCents,
+      overpaymentChoice,
     });
   }
 
@@ -4832,6 +4882,9 @@ export function setupQuickCollectModal({
     // Plan 629: the bill + remaining line belongs to the picked month
     // too — a month switch re-states it before anything is saved.
     renderRemainingLine();
+    // Plan 630: the overpayment warning belongs to the picked month
+    // too — a month switch re-states it before anything is saved.
+    renderOverpaymentWarningLine();
     // Plan 385: the settlement preview belongs to the picked month
     // too — a month switch re-settles it before anything is saved.
     renderSettlementPreview();
@@ -4870,6 +4923,9 @@ export function setupQuickCollectModal({
   // changing the amount re-states the remaining figure before
   // anything is saved.
   amountInput?.addEventListener('input', () => renderRemainingLine());
+  // Plan 630: the overpayment warning follows every keystroke too —
+  // changing the amount re-states the extra before anything is saved.
+  amountInput?.addEventListener('input', () => renderOverpaymentWarningLine());
   // Plan 432: the change follows every keystroke too — changing the
   // amount re-computes it before anything is saved.
   amountInput?.addEventListener('input', () => renderCashChange());
@@ -4902,6 +4958,9 @@ export function setupQuickCollectModal({
   // Plan 629: ticking Advance hides the line (the money is already
   // advance, not a dues payment), and clearing it re-shows it.
   advanceCheckbox?.addEventListener('change', () => renderRemainingLine());
+  // Plan 630: ticking Advance hides the warning too (the money is
+  // already advance, not a dues payment), and clearing it re-shows it.
+  advanceCheckbox?.addEventListener('change', () => renderOverpaymentWarningLine());
   // Quick Collect polish (2026-11-17, D2): ticking Advance hides the
   // direct-save CTA (an advance is not a standard collection).
   advanceCheckbox?.addEventListener('change', () => syncDirectSaveButton());
@@ -4936,6 +4995,11 @@ export function setupQuickCollectModal({
   // does. No new listener type: this rides the existing leg-2 input
   // listener.
   splitAmountInput?.addEventListener('input', () => renderRemainingLine());
+  // Plan 630: leg 2 is half the tender — typing it re-states the
+  // warning over the combined total, exactly like typing leg 1 does.
+  // No new listener type: this rides the existing leg-2 input
+  // listener.
+  splitAmountInput?.addEventListener('input', () => renderOverpaymentWarningLine());
   splitAmountInput?.addEventListener('input', () => {
     if (activeCustomerId) renderWaiverBox(activeCustomerId, monthSelect?.value || activeDefaults?.targetMonth);
   });
@@ -4972,6 +5036,11 @@ export function setupQuickCollectModal({
     // change listener is added here either: the five-listener pin
     // stays exactly 5.
     renderRemainingLine();
+    // Plan 630: toggling the split re-states the warning over the
+    // combined tender (on) or leg 1 alone (off). No new split change
+    // listener is added here either: the five-listener pin stays
+    // exactly 5.
+    renderOverpaymentWarningLine();
     // QC month-note: the split moves the tendered total, so the
     // excess-purpose row re-plans with it.
     renderMonthNoteConditionals();
@@ -6155,6 +6224,8 @@ export function setupQuickCollectModal({
     // Plan 629: the restored amount re-states the bill + remaining
     // line the same way.
     renderRemainingLine();
+    // Plan 630: the restored amount re-states the warning the same way.
+    renderOverpaymentWarningLine();
     renderRemainderWaadaRow();
     renderSplitTotal();
     // The prefill line names the oldest open bill as the amount's
@@ -6317,6 +6388,10 @@ export function setupQuickCollectModal({
       // already shown for the suggested amount, so the operator sees
       // which bill the payment covers and what remains after it.
       renderRemainingLine();
+      // Plan 630: the form opens with the warning already shown when
+      // the suggested amount exceeds the dues, so the operator sees
+      // the excess before confirming.
+      renderOverpaymentWarningLine();
       // Plan 388: the form opens with the warning already shown when
       // the picked customer holds an open suspension record.
       renderSuspendedWarning();
@@ -7588,6 +7663,8 @@ export function setupQuickCollectModal({
       renderUnderpaymentWarning();
       // Plan 629: a chip-set amount re-states the bill + remaining line the same way.
       renderRemainingLine();
+      // Plan 630: a chip-set amount re-states the warning the same way.
+      renderOverpaymentWarningLine();
       amountInput.focus();
       // SISP-126: a chip-set amount can reveal/clear the remainder row.
       renderRemainderWaadaRow();
@@ -7627,6 +7704,8 @@ export function setupQuickCollectModal({
     renderUnderpaymentWarning();
     // Plan 629: a keypad-set amount re-states the bill + remaining line the same way.
     renderRemainingLine();
+    // Plan 630: a keypad-set amount re-states the warning the same way.
+    renderOverpaymentWarningLine();
     // Plan 533: a keypad-set amount re-computes the split total the same way.
     renderSplitTotal();
     renderRemainderWaadaRow();
@@ -7678,6 +7757,8 @@ export function setupQuickCollectModal({
     renderUnderpaymentWarning();
     // Plan 629: a loose-change tap re-states the bill + remaining line the same way.
     renderRemainingLine();
+    // Plan 630: a loose-change tap re-states the warning the same way.
+    renderOverpaymentWarningLine();
     // Plan 533: a loose-change tap fills the amount, so the split
     // total refreshes explicitly too.
     renderSplitTotal();

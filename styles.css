@@ -9789,6 +9789,21 @@ html, body {
   color: var(--muted);
 }
 
+/* Plan 630 — the overpayment warning line beside the amount field
+   ("More than the bill — the extra becomes credit · Extra PKR 500"),
+   so an accidental overpayment is flagged before it becomes credit.
+   Same amber treatment as the underpayment warning, so no new hex
+   colour is introduced. */
+.qc-overpayment-warning-line {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 /* Plan 377 — live amount-in-words line beside the amount field: the
    typed amount in plain words, so an extra zero is caught before the
    receipt is printed. No colour of its own, so no new hex colour is

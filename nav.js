@@ -3270,9 +3270,13 @@ export function syncMobileBottomNav(screen, hash) {
     // Payments Inbox cleanup: same treatment on the Inbox — the
     // toolbar already carries Sync / Paste / Settings, and the
     // floating button covers the KPI cards and table rows.
+    // Smart Alerts 5 polishes: same treatment as Transactions/Inbox — the
+    // floating button covers the last alert card's CTA (its right edge,
+    // where the chevron sits) mid-scroll.
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen);
+    const isAlertsScreen = String(screen || '').toLowerCase() === 'alerts';
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isAlertsScreen);
   }
 
   return targetTab;

@@ -62,7 +62,9 @@ test('collection card leads with the bold comparison and drops the footnote', ()
   const result = buildSmartAlerts(stateOf([customer('c1', 'Ali', [collectionBill])]), referenceDate);
   const row = alert(result, 'collection-below-weekday-baseline');
   assert.ok(row);
-  assert.match(row.detailLead, /Today: PKR 1,000 vs PKR 10,333\.33 average across 3 receipt-bearing same-weekday/);
+  // Smart Alerts 5 polishes: the baseline average rounds to whole rupees
+  // (PKR 10,333), not cents (PKR 10,333.33).
+  assert.match(row.detailLead, /Today: PKR 1,000 vs PKR 10,333 average across 3 receipt-bearing same-weekday/);
   assert.equal(row.detail, 'Alert threshold: below 80% of baseline.');
   assert.equal(row.detail.includes('no daily snapshots are saved'), false);
   assert.equal(row.detailLead.includes('below 80%'), false);

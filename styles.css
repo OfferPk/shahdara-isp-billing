@@ -2723,7 +2723,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details summary 
 section[aria-labelledby="customerRankingHeading"] .owner-filter-details[open] summary .owner-filter-details-caret{transform:rotate(180deg)}
 section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{display:grid;gap:9px;margin-top:8px}
 
-.smart-alert-list{display:grid;gap:10px;margin-top:10px}.smart-alert-card,.smart-alert-insufficient{min-width:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px}.smart-alert-card{border-inline-start:4px solid #4f8a70}.smart-alert-warning{border-inline-start-color:#b87916;background:#fffaf0}.smart-alert-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.smart-alert-heading strong{font-size:14px;line-height:1.45}.smart-alert-heading span{flex:0 0 auto;border-radius:999px;background:#edf5f0;color:#426459;padding:4px 8px;font-size:11px;font-weight:700}.smart-alert-warning .smart-alert-heading span{background:#fff0cf;color:#86520c}.smart-alert-card p,.smart-alert-insufficient li{color:#60736b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.smart-alert-card p{margin:8px 0 12px}.smart-alert-card .secondary-button{min-height:40px;white-space:normal;text-align:start}.smart-alert-insufficient{background:#f8faf9}.smart-alert-insufficient h4{margin:0 0 7px;font-size:12px}.smart-alert-insufficient ul{margin:0;padding-inline-start:20px;display:grid;gap:5px}.smart-alert-footnote{margin:4px 0 0;color:#7a8983;font-size:11px;line-height:1.5}@media(max-width:620px){.smart-alert-card,.smart-alert-insufficient{padding:12px}.smart-alert-heading{align-items:flex-start}.smart-alert-card .secondary-button{width:100%}}
+.smart-alert-list{display:grid;gap:10px;margin-top:10px}.smart-alert-card,.smart-alert-insufficient{min-width:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px}.smart-alert-card{position:relative;overflow:hidden;border-inline-start:0}.smart-alert-card::before{content:'';position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:#4f8a70}.smart-alert-warning{background:#fffaf0}.smart-alert-warning::before{background:#b87916}.smart-alert-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.smart-alert-heading strong{font-size:14px;line-height:1.45}.smart-alert-heading span{flex:0 0 auto;border-radius:999px;background:#edf5f0;color:#426459;padding:4px 8px;font-size:11px;font-weight:700}.smart-alert-warning .smart-alert-heading span{background:#fff0cf;color:#86520c}.smart-alert-card p,.smart-alert-insufficient li{color:#60736b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.smart-alert-card p{margin:8px 0 12px}.smart-alert-amount{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.smart-alert-card .secondary-button{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px;white-space:nowrap}.smart-alert-card .secondary-button svg{flex:0 0 auto}.smart-alert-insufficient{background:#f8faf9}.smart-alert-insufficient h4{margin:0 0 7px;font-size:12px}.smart-alert-insufficient ul{margin:0;padding-inline-start:20px;display:grid;gap:5px}.smart-alert-footnote{margin:4px 0 0;color:#7a8983;font-size:11px;line-height:1.5}@media(max-width:620px){.smart-alert-card,.smart-alert-insufficient{padding:12px}.smart-alert-heading{align-items:flex-start}.smart-alert-card .secondary-button{width:100%}}
 
 .smart-alert-rule-details{border:1px solid var(--line);border-radius:10px;background:#fbfcfb;padding:11px 13px}.smart-alert-rule-details summary{cursor:pointer;color:#36574b;font-size:12px;font-weight:700}.smart-alert-rule-details summary:focus-visible{outline:3px solid var(--green);outline-offset:2px}.smart-alert-rule-details ul{margin:8px 0 0;padding-inline-start:20px;display:grid;gap:6px}.smart-alert-rule-details li{color:#60736b;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 
@@ -18577,6 +18577,21 @@ button:not([hidden]).quick-method-chip.bwb-big {
 #billingReportsView[data-report-screen="bills"] #reportsTabStatus > #duesRecoveryPanel,
 #billingReportsView[data-report-screen="bills"] #reportsTabStatus > #smartAlertsPanel {
   display: none !important;
+}
+/* Smart Alerts 5 polishes: on the alerts screen the router header is the
+   title, so the panel's own h3 is a duplicate — hide it here only. The
+   Reports screen has no router header, so the h3 stays its label there. */
+#billingReportsView[data-report-screen="alerts"] #smartAlertsHeading {
+  display: none;
+}
+/* Same item: flatten the panel on the alerts screen — the pane is the
+   single frame, the panel's own border/padding/shadow is the double frame. */
+#billingReportsView[data-report-screen="alerts"] #reportsTabStatus > #smartAlertsPanel {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .bills-actions-bar {
   display: none;

@@ -14,8 +14,13 @@ import { createWhatsAppFollowupDraft } from './profile-ui.js';
 import { loadComplaints } from './complaint-register.js';
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
 import { t } from './nav-language.js';
+import { dsIcon } from './ds-icons.js';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// Smart Alerts 5 polishes: wrap every "PKR <amount>" in the already-escaped
+// alert copy in a nowrap/bold span, so the amount never splits across lines.
+// Runs on escaped text, where the only matchable pattern is the amount itself.
+const wrapAlertAmounts = text => String(text).replace(/PKR [\d,]+(?:\.\d+)?/g, match => `<span class="smart-alert-amount">${match}</span>`);
 const $ = (selector, root=document) => root.querySelector(selector);
 
 // Area Analytics 6-tab bar: the active tab + sync live at module top
@@ -543,7 +548,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const host=$('#smartAlertsList');if(!host)return;
     const result=buildSmartAlerts(getState(),new Date());
     setText('#smartAlertsSummary',`${result.alerts.length} alert${result.alerts.length===1?'':'s'} · checked ${formatHisaabDate(result.asOf)}`);
-    const alertMarkup=result.alerts.map(row=>`<article class="smart-alert-card smart-alert-${escapeHtml(row.severity)}"><div class="smart-alert-heading"><strong>${escapeHtml(row.title)}</strong><span>${row.severity==='warning'?'Attention':'Trend'}</span></div><p>${row.detailLead?`<strong>${escapeHtml(row.detailLead)}</strong> `:''}${escapeHtml(row.detail)}</p>${row.customerId?`<button class="secondary-button" type="button" data-open-smart-alert-customer="${escapeHtml(row.customerId)}">Open billing history for ${escapeHtml(row.customerName)}</button>`:''}</article>`).join('');
+    const alertMarkup=result.alerts.map(row=>`<article class="smart-alert-card smart-alert-${escapeHtml(row.severity)}"><div class="smart-alert-heading"><strong>${escapeHtml(row.title)}</strong><span>${row.severity==='warning'?'Attention':'Trend'}</span></div><p>${row.detailLead?`<strong>${wrapAlertAmounts(escapeHtml(row.detailLead))}</strong> `:''}${wrapAlertAmounts(escapeHtml(row.detail))}</p>${row.customerId?`<button class="secondary-button" type="button" data-open-smart-alert-customer="${escapeHtml(row.customerId)}"><span>Open billing history</span>${dsIcon('ChevronRight', 16)}</button>`:''}</article>`).join('');
     const unavailableMarkup=result.insufficient.length?`<details class="smart-alert-rule-details" aria-label="Comparisons with insufficient history"><summary>Some comparisons need more local history (${result.insufficient.length})</summary><ul>${result.insufficient.map(row=>`<li>${escapeHtml(row.note)}</li>`).join('')}</ul></details>`:'';
     const clearChecks=result.checks.filter(row=>row.status==='clear'&&row.note);
     const clearChecksMarkup=clearChecks.length?`<details class="smart-alert-rule-details"><summary>Show checks below their alert threshold (${clearChecks.length})</summary><ul>${clearChecks.map(row=>`<li>${escapeHtml(row.note)}</li>`).join('')}</ul></details>`:'';

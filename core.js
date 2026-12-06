@@ -4149,6 +4149,15 @@ function listTransactionsCompute(state, { customerQuery, date, recencyDays }, re
     recordedAt: String(payment.recordedAt ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, 64),
     amount: Number(payment.amount),
     method: payment.method,
+    // Recent collected 4 fixes (2026-12-06, parent decision D2(ii)):
+    // the split link rides the transaction row so the Recent list
+    // can sum a split collection's two legs into ONE collected
+    // amount — a shared group id (trimmed, else null) + leg 1 | 2
+    // (else null). Additive only: no other row field changes, and
+    // the search matcher reads an explicit field list, so these
+    // fields never change a search hit.
+    splitGroupId: typeof payment.splitGroupId === 'string' && payment.splitGroupId.trim() ? payment.splitGroupId.trim() : null,
+    splitLeg: payment.splitLeg === 1 || payment.splitLeg === 2 ? payment.splitLeg : null,
     paidBy: String(payment.paidBy ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, 100),
     // Plan 380: the method-detail note rides the transaction row so the
     // Transactions list can show the wallet/bank reference and the

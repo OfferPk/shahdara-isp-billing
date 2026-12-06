@@ -16550,14 +16550,16 @@
       <!-- Filter Controls Toolbar -->
       <div class="work-order-controls-toolbar">
         <div class="work-order-filter-group">
-          <label for="woSectorFilter">Sector / Area</label>
-          <select id="woSectorFilter" class="work-order-select">
+          <label for="woSectorTrigger">Sector / Area</label>
+          <button id="woSectorTrigger" class="work-order-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="woSectorTriggerLabel" class="work-order-picker-trigger-label">All Sectors</span><svg class="work-order-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <select id="woSectorFilter" class="work-order-select" hidden>
             <option value="All">All Sectors</option>
           </select>
         </div>
         <div class="work-order-filter-group">
-          <label for="woStatusFilter">Status Filter</label>
-          <select id="woStatusFilter" class="work-order-select">
+          <label for="woStatusTrigger">Status Filter</label>
+          <button id="woStatusTrigger" class="work-order-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="woStatusTriggerLabel" class="work-order-picker-trigger-label">Urgent &amp; Active (Open + In Progress)</span><svg class="work-order-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <select id="woStatusFilter" class="work-order-select" hidden>
             <option value="all">All Statuses</option>
             <option value="urgent" selected>Urgent &amp; Active (Open + In Progress)</option>
             <option value="open">Open Only</option>
@@ -16566,8 +16568,9 @@
           </select>
         </div>
         <div class="work-order-filter-group">
-          <label for="woPriorityFilter">Priority</label>
-          <select id="woPriorityFilter" class="work-order-select">
+          <label for="woPriorityTrigger">Priority</label>
+          <button id="woPriorityTrigger" class="work-order-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="woPriorityTriggerLabel" class="work-order-picker-trigger-label">All Priorities</span><svg class="work-order-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <select id="woPriorityFilter" class="work-order-select" hidden>
             <option value="all">All Priorities</option>
             <option value="urgent">Urgent</option>
             <option value="high">High</option>
@@ -16577,7 +16580,7 @@
         </div>
         <div class="work-order-filter-group work-order-search-group">
           <label for="woSearchInput">Search Tickets</label>
-          <input id="woSearchInput" class="work-order-input" type="search" placeholder="Search ticket #, customer, area, issue...">
+          <input id="woSearchInput" class="work-order-input" type="search" placeholder="Search ticket #, customer, area...">
         </div>
       </div>
 
@@ -16645,9 +16648,9 @@
 
       <!-- Action Footer -->
       <div class="modal-form-actions work-order-modal-actions">
-        <button id="woToggleNewBtn" class="secondary-button" type="button">➕ New Field Ticket</button>
-        <button id="copyWorkOrderManifestBtn" class="secondary-button" type="button">📋 Copy Manifest</button>
-        <button id="shareWorkOrderWhatsappBtn" class="primary-button" type="button">💬 WhatsApp Dispatch</button>
+        <button id="woToggleNewBtn" class="primary-button" type="button">+ New Ticket</button>
+        <button id="copyWorkOrderManifestBtn" class="secondary-button" type="button" aria-label="Copy Manifest">📋</button>
+        <button id="shareWorkOrderWhatsappBtn" class="secondary-button" type="button">💬 Dispatch</button>
       </div>
     </section>
   </dialog>

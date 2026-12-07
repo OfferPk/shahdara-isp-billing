@@ -106,7 +106,11 @@ test('receipt-send: the QC success screen can send the receipt to the customer',
   assert.ok(qcSrc.includes("getElementById('quickCollectShareImageBtn')"), 'the share button is wired');
   const shareAt = qcSrc.indexOf('// Share Receipt as Image / PNG download');
   assert.ok(shareAt !== -1, 'the share handler is present');
-  const shareBody = qcSrc.slice(shareAt, shareAt + 4000);
+  // Window 5000, not 4000: the 38th item's D5 overlay block (showSaveOverlay
+  // + paintYield before generateReceiptImageBlob, ~650 chars) pushed
+  // markReceiptShared to 4,213 chars past the comment, so the old window
+  // stopped 213 chars short of it. The share recording itself is unchanged.
+  const shareBody = qcSrc.slice(shareAt, shareAt + 5000);
   assert.ok(shareBody.includes('navigator.share'), 'the share uses the Web Share sheet (WhatsApp)');
   assert.ok(shareBody.includes('generateReceiptImageBlob'), 'the shared file is the rendered receipt PNG');
   assert.ok(shareBody.includes('markReceiptShared'), 'the share is recorded on the receipt');

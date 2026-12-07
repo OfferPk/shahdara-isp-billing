@@ -37,6 +37,11 @@ import {
   countCustomersWithoutFee,
   renderQuickCollectNeedsSetupHtml
 } from './nav-quick-collect.js';
+import { createDoubleTapSaveGuard, doubleTapSaveGuardTryStart, doubleTapSaveGuardFinish, doubleTapSaveGuardSetDisabled } from './double-tap-save-guard.js';
+// Save Payment spinner (38th queue item): the visible half of the Plan
+// 437 guard — the processing overlay, the paint yield and the save
+// button's label swap. One shared helper for all three save paths.
+import { showSaveOverlay, hideSaveOverlay, paintYield, swapSaveButtonToSaving, restoreSaveButtonLabel } from './save-payment-overlay.js';
 
 export const BULK_COLLECT_HASH = '#/bulk-collect';
 /** #/bulk-collect, plus the #collect/bulk and #/collect/bulk aliases (#263). */
@@ -461,6 +466,10 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   methodSelect.value = 'Cash';
 
   let batch = createBatch();
+  // Save Payment spinner (38th): Bulk had no double-tap guard at all —
+  // a module-local one (never shared with QC: a Bulk save must not
+  // block a QC save, and each modal is its own controller).
+  const bulkSaveGuard = createDoubleTapSaveGuard();
   let hashOnOpen = null;
   let resolveDup = null;
   const typed = new Map(); // customerId -> amount typed in its row (kept across re-renders)
@@ -701,10 +710,25 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     renderAll();
   });
 
-  saveBtn.addEventListener('click', () => {
+  saveBtn.addEventListener('click', async () => {
     const controller = getController();
     const st = state();
     if (!controller?.commitState || !st) { say('Payments are not ready yet — reload the app.', 'error'); return; }
+    // Save Payment spinner (38th): Bulk had no guard at all — arm the
+    // module-local one first (a second tap while saving is refused),
+    // disable + swap the label, show the overlay and yield one paint
+    // frame before the batch commits, so the spinner renders instead of
+    // the screen freezing. The batch commit is synchronous; the 4–5s
+    // receipt-image freeze does not exist here (Bulk generates no
+    // image), so the overlay is brief — stated in the PR body.
+    const totalsBefore = batchTotals(batch);
+    const bulkSaveKey = `bulk|${batch.date}|${totalsBefore.count}|${Math.round(totalsBefore.total * 100)}`;
+    if (!doubleTapSaveGuardTryStart(bulkSaveGuard, bulkSaveKey)) return;
+    doubleTapSaveGuardSetDisabled(saveBtn, true);
+    swapSaveButtonToSaving(saveBtn);
+    showSaveOverlay(modal, { amountText: pkr(totalsBefore.total) });
+    await paintYield();
+    let saved = false;
     try {
       const totals = batchTotals(batch);
       const { nextState, receipts } = commitBatch(st, batch);
@@ -715,8 +739,22 @@ export function setupBulkCollect({ win = window, doc = document, getController =
       searchInput.value = '';
       renderAll();
       say(`✓ ${receipts.length} payment${receipts.length === 1 ? '' : 's'} saved · ${pkr(totals.total)}`, 'success');
+      saved = true;
     } catch (err) {
       say(err.message, 'error');
+    } finally {
+      // The overlay hides and the guard clears on every exit. The label
+      // restores only on the error path: on success renderAll() already
+      // reset it (empty batch → 'Save payments'), and restoring the
+      // saved count/total label over that would lie about the batch.
+      // On error the batch is intact, so the button comes back enabled
+      // with its count/total label (D11: never hardcode 'Save payments').
+      hideSaveOverlay(modal);
+      doubleTapSaveGuardFinish(bulkSaveGuard);
+      if (!saved) {
+        restoreSaveButtonLabel(saveBtn);
+        saveBtn.disabled = batchTotals(batch).count === 0;
+      }
     }
   });
 

@@ -86,7 +86,7 @@ import {
   namePrefixLookupHtml,
   namePrefixLookupMatches
 } from './name-prefix-lookup.js';
-import { pickerDuesTextForMatches } from './picker-dues.js';
+import { pickerDuesTextForMatches, pickerRowStatusForMatches } from './picker-dues.js';
 import {
   LAST_FOUR_DIGITS_COUNT,
   findCustomersByLastFourDigits,
@@ -5458,7 +5458,10 @@ export function setupQuickCollectModal({
       return;
     }
     const matches = filterQuickCollectByMohalla(namePrefixLookupMatches(state?.customers ?? [], query), activeMohallaFilter);
-    namePrefixList.innerHTML = namePrefixLookupHtml(matches, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
+    // QC search + colours (user instruction 2026-12-08): the status
+    // labels ride beside the dues text, so the row can colour
+    // itself by state (overdue amber, paid-up name green).
+    namePrefixList.innerHTML = namePrefixLookupHtml(matches, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)), pickerRowStatusForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
   }
 
   // Plan 441: the last-four-digits lookup — four typed digits list
@@ -5472,7 +5475,10 @@ export function setupQuickCollectModal({
     const state = getState();
     const query = searchInput?.value ?? '';
     const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter);
-    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
+    // QC search + colours (user instruction 2026-12-08): the status
+    // labels ride beside the dues text, so the row can colour
+    // itself by state (overdue amber, paid-up name green).
+    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)), pickerRowStatusForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
   }
 
   // Plan 428: the recent-customers quick-pick — the last ten

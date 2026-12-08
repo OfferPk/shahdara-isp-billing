@@ -68,7 +68,12 @@ test('item 4: the DUE badge stacks under the PKR amount (column figures)', () =>
 test('item 6: the summary PKR rides bold; the period is gone; the mohalla stays escaped', () => {
   const strong = ruleBlock(styles, '#quickCollectModal .mhf-summary strong {');
   assert.ok(strong.includes('font-weight: 700'), 'the summary PKR must be bold');
-  assert.ok(strong.includes('color: var(--text-main, #0f172a)'), 'the summary PKR must be --text-main (#0f172a fallback, no new hex)');
+  // QC search + colours (user instruction 2026-12-08): the whole
+  // summary line reads yellow, so the strong PKR rides the same
+  // amber — superseding its earlier --text-main (#0f172a).
+  assert.ok(strong.includes('color: var(--amber)'), 'the summary PKR must be amber, with the whole line');
+  const summary = ruleBlock(styles, '#quickCollectModal .mhf-summary {');
+  assert.ok(summary.includes('color: var(--amber)'), 'the summary line must be amber');
   assert.ok(filterSrc.includes(' · <strong>PKR '), 'the summary builder must wrap the PKR in a <strong>');
   assert.ok(filterSrc.includes('escapeHtml(place)'), 'the mohalla must stay escaped in the new HTML path (normalised to `place`, then escaped)');
   assert.ok(!filterSrc.includes("customers.'"), 'no summary return may end with a period');

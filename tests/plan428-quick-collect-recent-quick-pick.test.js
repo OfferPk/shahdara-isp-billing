@@ -332,7 +332,10 @@ test('a row carries the customer id, name, mohalla, and dues', () => {
   // subtext is mohalla + status only, and the collected amount of
   // the latest payment rides the right side above the date pill —
   // the row never shows a PKR figure in the subtext again.
-  assert.match(html, /Mohalla Bani · Due/);
+  // QC search + colours (user instruction 2026-12-08): the mohalla
+  // rides its own blue span now, so the regex allows the inner
+  // span — the visible text is unchanged.
+  assert.match(html, /<span class="qc-mohalla">Mohalla Bani<\/span> · Due/);
   assert.doesNotMatch(html, /PKR 3,000 · Due/);
   assert.match(html, /rqp-collected-amount">PKR 1,500</);
   assert.match(html, /<span class="rqp-chevron" aria-hidden="true">›<\/span>/);
@@ -460,4 +463,31 @@ test('wiring: the quick-pick host sits on the pick step, after the lookup list',
 test('the rqp element-id prefix is used by this plan only', () => {
   const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal((page.match(/id="rqp/g) || []).length, 1);
+});
+
+test('a settled row carries the blue mohalla and the green settled status; a due row carries no green', () => {
+  const entries = recentQuickPickEntries(
+    customers(),
+    [
+      payment('CUST-2', '2026-11-03', { amount: 1500 }),
+      payment('CUST-1', '2026-11-02', { amount: 1000 }),
+    ],
+    duesCentsById([['CUST-2', 0], ['CUST-1', 300000]]),
+  );
+  const html = recentQuickPickHtml(entries);
+  // QC search + colours (user instruction 2026-12-08): the mohalla
+  // and the status ride separate inner spans, so the mohalla can
+  // be blue and a settled status green, while a due status stays
+  // the plain grey.
+  assert.match(html, /<span class="qc-mohalla">Mohalla Bani<\/span> · <span class="rqp-settled">✓ Settled<\/span>/);
+  assert.match(html, /<span class="qc-mohalla">Mohalla Dhok<\/span> · Due/);
+  assert.equal((html.match(/rqp-settled/g) || []).length, 1, 'only the settled row carries the green status span');
+  // The visible text is unchanged: name — mohalla · status.
+  assert.equal(recentQuickPickLineText(entries[0]), 'Customer 2 — Mohalla Bani · ✓ Settled');
+  assert.equal(recentQuickPickLineText(entries[1]), 'Customer 1 — Mohalla Dhok · Due');
+});
+
+test('wiring: the settled status rides the modal green, modal-scoped', () => {
+  const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(styles, /#quickCollectModal \.rqp-row \.rqp-settled \{ color: var\(--ds-success\); \}/);
 });

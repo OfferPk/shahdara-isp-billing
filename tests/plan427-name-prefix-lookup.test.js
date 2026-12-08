@@ -1,8 +1,8 @@
 // Plan 427 — Quick Collect customer lookup by name prefix as you type:
 // two letters are enough to find the customer at a busy counter.
-// The lookup lists every customer whose name starts with the typed
-// letters, in name order, with name and mohalla; clearing the field
-// clears the list. It looks up only and changes nothing.
+// The lookup lists every customer with a name word starting with
+// the typed letters, in name order, with name and mohalla;
+// clearing the field clears the list. It looks up only and changes nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,14 +40,45 @@ test('two letters list every matching customer', () => {
   assert.deepEqual(matches.map((m) => m.id), ['CUST-1', 'CUST-2', 'CUST-3', 'CUST-5']);
 });
 
-test('the lookup matches a name prefix, never a substring', () => {
-  // 'Kiran' contains 'an' but does not start with it, so it is not a match.
+test('the lookup matches a word start anywhere in the name, never a mid-word substring', () => {
+  // QC search + colours (user instruction 2026-12-08): a query
+  // matches the start of ANY word in the name, so a second-word
+  // query finds the customer; a mid-word fragment still matches
+  // nothing. This rewrites the old "name prefix, never a
+  // substring" pin, which required the query to match the start
+  // of the FULL name.
+  // 'Kiran' contains 'an' mid-word but no word starts with it, so it is not a match.
   assert.deepEqual(namePrefixLookupMatches(customers(), 'an'), []);
   // 'Kiran' does start with 'ki'.
   assert.deepEqual(namePrefixLookupMatches(customers(), 'ki').map((m) => m.id), ['CUST-4']);
   // 'Sara' starts with 'sa', not 'ar'.
   assert.deepEqual(namePrefixLookupMatches(customers(), 'ar'), []);
   assert.deepEqual(namePrefixLookupMatches(customers(), 'sa').map((m) => m.id), ['CUST-6']);
+  // 'ir' sits mid-word in 'Kiran' but starts no word.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'ir'), []);
+});
+
+test('a second-word query lists the customer', () => {
+  // 'Rani Two' — 'tw' and 'two' match the second word.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'tw').map((m) => m.id), ['CUST-5']);
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'two').map((m) => m.id), ['CUST-5']);
+  // 'Raja One' — 'on' matches the second word.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'on').map((m) => m.id), ['CUST-2']);
+  // 'th' matches the second word of both 'Kiran Three' and 'Raja Three', in name order.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'th').map((m) => m.id), ['CUST-4', 'CUST-3']);
+  // 'raja Four' — 'fo' matches the second word.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'fo').map((m) => m.id), ['CUST-1']);
+  // 'Sara Five' — 'fi' matches the second word.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'fi').map((m) => m.id), ['CUST-6']);
+});
+
+test('every query token must start some name word', () => {
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'raja one').map((m) => m.id), ['CUST-2']);
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'raja three').map((m) => m.id), ['CUST-3']);
+  // Token order does not matter: 'one raja' still finds 'Raja One'.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'one raja').map((m) => m.id), ['CUST-2']);
+  // 'Rani Two' carries no 'raja' word, so it never matches.
+  assert.deepEqual(namePrefixLookupMatches(customers(), 'raja two'), []);
 });
 
 test('matching is case-insensitive and trims the typed prefix', () => {

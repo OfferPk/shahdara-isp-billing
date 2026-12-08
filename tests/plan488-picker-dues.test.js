@@ -14,6 +14,7 @@ import {
   pickerDuesText,
   pickerDuesLineHtml,
   pickerDuesTextForMatches,
+  pickerRowStatusForMatches,
 } from '../picker-dues.js';
 import { customerStatusDuesCents } from '../customer-status-filter.js';
 import { searchResultAccountStatusLabels } from '../search-result-enrichment.js';
@@ -190,6 +191,79 @@ test('the per-match text covers each listed customer and skips unknown ids', () 
   assert.equal(pickerDuesTextForMatches(null, null, ctx).size, 0);
 });
 
+test('the per-match status labels cover each listed customer and skip unknown ids', () => {
+  const state = pickerState();
+  const ctx = context();
+  const matches = namePrefixLookupMatches(state.customers, 'ad');
+  assert.deepEqual(matches.map((m) => m.id), ['seed-488-01', 'seed-488-10']);
+  const labels = pickerRowStatusForMatches(state.customers, matches, ctx);
+  assert.equal(labels.size, 2);
+  assert.deepEqual(labels.get('seed-488-01'), ['Paid up']);
+  assert.deepEqual(labels.get('seed-488-10'), ['Due']);
+  // An unknown id gets no entry — its row renders as before, never
+  // with a guessed status.
+  const unknown = pickerRowStatusForMatches(state.customers, [{ id: 'no-such-customer' }], ctx);
+  assert.equal(unknown.size, 0);
+  assert.equal(pickerRowStatusForMatches([], matches, ctx).size, 0);
+  assert.equal(pickerRowStatusForMatches(null, null, ctx).size, 0);
+});
+
+test('the per-match status labels never mutate their inputs', () => {
+  const state = pickerState();
+  const before = JSON.parse(JSON.stringify(state.customers));
+  const matches = namePrefixLookupMatches(state.customers, 'ad');
+  const matchesBefore = JSON.parse(JSON.stringify(matches));
+  const labels = pickerRowStatusForMatches(state.customers, matches, context());
+  labels.get('seed-488-01').push('Tampered');
+  assert.deepEqual(state.customers, before);
+  assert.deepEqual(matches, matchesBefore);
+  assert.deepEqual(pickerDuesEnrichment(state.customers[0], context()).statusLabels, ['Paid up']);
+});
+
+test('name-prefix rows colour themselves by status: overdue dues amber, paid-up name green, mohalla blue', () => {
+  const state = pickerState();
+  const ctx = context();
+  // Overdue row: 'Danish Three' owes past due.
+  const overdueMatches = namePrefixLookupMatches(state.customers, 'da');
+  const overdueHtml = namePrefixLookupHtml(
+    overdueMatches,
+    pickerDuesTextForMatches(state.customers, overdueMatches, ctx),
+    pickerRowStatusForMatches(state.customers, overdueMatches, ctx),
+  );
+  assert.ok(overdueHtml.includes('Danish Three'));
+  assert.ok(overdueHtml.includes('class="qc-cust-meta qc-dues-overdue">PKR 2,000 bill dues · Overdue<'), 'the overdue dues line carries the amber class');
+  assert.ok(overdueHtml.includes('class="qc-cust-meta qc-mohalla">Mohalla Dhok<'), 'the mohalla carries the blue class');
+  assert.doesNotMatch(overdueHtml, /qc-name-paid-up/, 'an overdue name is never green');
+  // Paid-up + due rows: 'Adeel One' is paid up, 'Adeel Ten' owes.
+  const matches = namePrefixLookupMatches(state.customers, 'ad');
+  const html = namePrefixLookupHtml(
+    matches,
+    pickerDuesTextForMatches(state.customers, matches, ctx),
+    pickerRowStatusForMatches(state.customers, matches, ctx),
+  );
+  assert.ok(html.includes('class="qc-cust-name qc-name-paid-up">Adeel One<'), 'the paid-up name carries the green class');
+  assert.ok(html.includes('class="qc-cust-name">Adeel Ten<'), 'a due name keeps the plain name class');
+  assert.ok(html.includes('class="qc-cust-meta qc-mohalla">Mohalla Bani<'), 'both rows carry the blue mohalla class');
+  assert.doesNotMatch(html, /qc-dues-overdue/, 'no overdue line on paid-up or due rows');
+  // The base classes stay, so the meta-line pins still count them.
+  assert.equal((html.match(/qc-cust-meta/g) || []).length, 4, 'one mohalla line and one dues line per row');
+});
+
+test('last-four rows colour themselves by status, like the name-prefix rows', () => {
+  const state = pickerState();
+  const ctx = context();
+  const matches = findCustomersByLastFourDigits(state.customers, '5678');
+  const html = lastFourDigitsHtml(
+    matches, '5678',
+    pickerDuesTextForMatches(state.customers, matches, ctx),
+    pickerRowStatusForMatches(state.customers, matches, ctx),
+  );
+  assert.ok(html.includes('Iqra Eight'));
+  assert.ok(html.includes('class="qc-cust-meta qc-mohalla">Mohalla Bani<'), 'the mohalla carries the blue class');
+  assert.ok(html.includes('class="qc-cust-meta">PKR 1,200 bill dues · Due<'), 'a due line keeps the plain meta class');
+  assert.doesNotMatch(html, /qc-dues-overdue|qc-name-paid-up/, 'a due row carries no amber or green class');
+});
+
 test('the per-match text never mutates its inputs', () => {
   const state = pickerState();
   const before = JSON.parse(JSON.stringify(state.customers));
@@ -290,24 +364,55 @@ test('wiring: the controller imports the picker-dues module and passes the line 
   assert.match(wiring, /calculatePaymentAllocations\(state\)/);
   assert.match(wiring, /monthsForHistory\(referenceDate\)\[0\]/);
   const namePrefix = wiring.slice(wiring.indexOf('function renderNamePrefixList()'));
-  assert.match(namePrefix.slice(0, 800), /namePrefixLookupHtml\(matches, pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\)\)/);
+  // QC search + colours (user instruction 2026-12-08): the render
+  // passes the status labels beside the dues text, so the row can
+  // colour itself by state — the window is 1100 because the
+  // two-line why-comment above the call lengthened the function.
+  assert.match(namePrefix.slice(0, 1100), /namePrefixLookupHtml\(matches, pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\), pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\)\)/);
   const lastFour = wiring.slice(wiring.indexOf('function renderLastFourList()'));
-  assert.match(lastFour.slice(0, 800), /lastFourDigitsHtml\(matches, query, pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\)\)/);
+  assert.match(lastFour.slice(0, 800), /lastFourDigitsHtml\(matches, query, pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\), pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches, pickerLookupDuesContext\(state\)\)\)/);
   // Exactly three uses of the map builder: the import and the two
   // lookup renders — the main list and the recent row are untouched,
   // so no third render ever picks the line up.
   assert.equal((wiring.match(/pickerDuesTextForMatches/g) || []).length, 3);
+  // Exactly three uses of the status map builder: the import and
+  // the two lookup renders, same scope as the text map.
+  assert.equal((wiring.match(/pickerRowStatusForMatches/g) || []).length, 3);
+  assert.match(wiring, /pickerRowStatusForMatches/);
 });
 
-test('wiring: the lookup modules take the dues map, and the app shell does not', () => {
+test('wiring: the lookup modules take the dues map and the status map, and the app shell does not', () => {
   const namePrefix = readFileSync(new URL('../name-prefix-lookup.js', import.meta.url), 'utf8');
-  assert.match(namePrefix, /namePrefixLookupHtml\(matches, duesTextById\)/);
+  assert.match(namePrefix, /namePrefixLookupHtml\(matches, duesTextById, statusLabelsById\)/);
   const lastFour = readFileSync(new URL('../last-four-digits-search.js', import.meta.url), 'utf8');
-  assert.match(lastFour, /lastFourDigitsHtml\(matches, query, duesTextById\)/);
+  assert.match(lastFour, /lastFourDigitsHtml\(matches, query, duesTextById, statusLabelsById\)/);
   // Plan 488 wires the Quick Collect picker only — the app shell
   // and the main list renderer never import the picker-dues module.
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.equal(app.includes('picker-dues'), false, 'the app shell does not import the picker-dues module');
   const recent = readFileSync(new URL('../recent-quick-pick.js', import.meta.url), 'utf8');
   assert.equal(recent.includes('pickerDues'), false, 'the recent row keeps its own dues display');
+});
+
+test('wiring: the status colours live in the stylesheet, modal-scoped, no new hex', () => {
+  const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  // Overdue dues amber, on both lookup lists.
+  assert.match(styles, /#quickCollectModal \.npl-row \.qc-cust-meta\.qc-dues-overdue,[\s\S]*?color: var\(--amber\);/);
+  assert.match(styles, /#quickCollectModal \.lfd-row \.qc-cust-meta\.qc-dues-overdue \{ color: var\(--amber\); \}/);
+  // Mohalla blue on both lookup lists and the recent rows, with its
+  // own dark rule (the token is not redefined in dark mode).
+  // WHY the .rqp-row selectors are descendant (.qc-cust-meta
+  // .qc-mohalla), not compound: fix E nests the recent mohalla in
+  // an inner span inside the outer .qc-cust-meta, so the compound
+  // form never matches there — the rendered 360px check caught the
+  // recent mohalla staying grey on 2026-12-08.
+  assert.match(styles, /#quickCollectModal \.npl-row \.qc-cust-meta\.qc-mohalla,[\s\S]*?color: var\(--color-info-dark\);/);
+  assert.match(styles, /#quickCollectModal \.rqp-row \.qc-cust-meta \.qc-mohalla \{ color: var\(--color-info-dark\); \}/);
+  assert.match(styles, /\[data-theme="dark"\] #quickCollectModal \.rqp-row \.qc-cust-meta \.qc-mohalla \{ color: #7dd3fc; \}/);
+  // Paid-up name green, on both lookup lists.
+  assert.match(styles, /#quickCollectModal \.npl-row \.qc-cust-name\.qc-name-paid-up,[\s\S]*?color: var\(--ds-success\);/);
+  assert.match(styles, /#quickCollectModal \.lfd-row \.qc-cust-name\.qc-name-paid-up \{ color: var\(--ds-success\); \}/);
+  // The base rules are untouched: Field Mode shares them.
+  assert.match(styles, /\.qc-cust-meta \{\s*font-size: 0\.78rem;\s*color: var\(--text-muted, #64748b\);/);
+  assert.match(styles, /\.qc-cust-name \{\s*font-size: 0\.95rem;\s*font-weight: 600;\s*color: var\(--text-main, #0f172a\);/);
 });

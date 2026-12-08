@@ -15404,7 +15404,11 @@ test('Backlog Item 8: getMobileNavTabForScreen and syncMobileBottomNav handle co
   }
 });
 
-test('Transactions Screen Overhaul: syncMobileBottomNav hides the FAB on the Transactions view only', async () => {
+// FAB suppression is a per-screen list, not a Transactions-only rule: the
+// Inbox (Payments Inbox cleanup) and Home Budget (5 polishes D2 — the "+"
+// covered the Monthly totals hint) suppress it too, for the same reason
+// (a full-width CTA already sits at the top of each screen).
+test('syncMobileBottomNav hides the FAB on the Transactions, Inbox and Home Budget views only', async () => {
   const { syncMobileBottomNav } = await import('../nav.js');
 
   const suppressed = new Set();
@@ -15417,6 +15421,19 @@ test('Transactions Screen Overhaul: syncMobileBottomNav hides the FAB on the Tra
       contains(name) { return suppressed.has(name); },
     },
   };
+  // Home Budget 5 enhancements (D7): entering Home Budget hides the
+  // scroll-top button at once (its idle check keeps it hidden there).
+  const scrollTopVisible = new Set(['is-visible']);
+  const scrollTopBtn = {
+    hidden: false,
+    classList: {
+      toggle(name, force) {
+        if (force) scrollTopVisible.add(name);
+        else scrollTopVisible.delete(name);
+      },
+      contains(name) { return scrollTopVisible.has(name); },
+    },
+  };
   const prevDoc = globalThis.document;
   globalThis.document = {
     querySelector: (sel) => (sel === '.mobile-bottom-nav' ? { querySelectorAll: () => [] } : null),
@@ -15424,6 +15441,7 @@ test('Transactions Screen Overhaul: syncMobileBottomNav hides the FAB on the Tra
       // More menu closed and no dialog open, so the screen alone decides.
       if (id === 'mobileMoreMenu') return { hidden: true, querySelectorAll: () => [] };
       if (id === 'mobileSpeedDial') return speedDial;
+      if (id === 'scrollTopButton') return scrollTopBtn;
       return null;
     },
   };
@@ -15431,10 +15449,22 @@ test('Transactions Screen Overhaul: syncMobileBottomNav hides the FAB on the Tra
   try {
     syncMobileBottomNav('transactions');
     assert.equal(speedDial.classList.contains('is-suppressed'), true);
+    syncMobileBottomNav('easypaisa');
+    assert.equal(speedDial.classList.contains('is-suppressed'), true);
+    syncMobileBottomNav('homeBudget');
+    assert.equal(speedDial.classList.contains('is-suppressed'), true);
+    assert.equal(scrollTopBtn.hidden, true, 'entering Home Budget hides the scroll-top button');
+    assert.equal(scrollTopBtn.classList.contains('is-visible'), false, 'its visible class is removed too');
     syncMobileBottomNav('home');
     assert.equal(speedDial.classList.contains('is-suppressed'), false);
+    // Other screens never touch the scroll-top button: a visible button
+    // stays visible (the idle check owns it there).
+    scrollTopBtn.hidden = false;
+    scrollTopVisible.add('is-visible');
     syncMobileBottomNav('customers');
     assert.equal(speedDial.classList.contains('is-suppressed'), false);
+    assert.equal(scrollTopBtn.hidden, false, 'leaving Home Budget does not hide it');
+    assert.equal(scrollTopBtn.classList.contains('is-visible'), true);
   } finally {
     globalThis.document = prevDoc;
   }

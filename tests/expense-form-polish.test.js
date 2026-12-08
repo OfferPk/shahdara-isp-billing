@@ -384,7 +384,10 @@ test('expense form polish: FAB hides on the Expenses screen', async () => {
   const navJs = read('nav.js');
 
   assert.match(navJs, /const isExpensesScreen = String\(screen \|\| ''\)\.toLowerCase\(\) === 'expenses';/);
-  assert.match(navJs, /is-suppressed', isMoreOpen \|\| hasOpenDialog \|\| isTransactionsScreen \|\| isPaymentsInboxScreen \|\| isExpensesScreen\)/);
+  // Home Budget rebase (onto the #1696 merge): the Home Budget flag joined
+  // the same toggle between Inbox and Expenses — both screens suppress the
+  // FAB, and the order follows the const declarations.
+  assert.match(navJs, /is-suppressed', isMoreOpen \|\| hasOpenDialog \|\| isTransactionsScreen \|\| isPaymentsInboxScreen \|\| isHomeBudgetScreen \|\| isExpensesScreen\)/);
 
   // Behaviour: the speed dial suppresses on 'expenses' and not elsewhere.
   const speedDial = mockElement('mobileSpeedDial');

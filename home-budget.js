@@ -45,6 +45,31 @@ const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const ID_RE = /^HB-(\d+)$/;
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Short month label for a "YYYY-MM" month: '2026-12' -> 'Dec 2026'. Home
+ *  Budget 5 enhancements (D2): the right KPI's subtext when the filter is
+ *  'all'. Invalid input passes through unchanged (never throws). */
+export function shortMonthName(month) {
+  if (typeof month !== 'string' || !MONTH_RE.test(month)) return month;
+  const index = Number(month.slice(5, 7)) - 1;
+  if (!Number.isInteger(index) || index < 0 || index > 11) return month;
+  return `${MONTH_SHORT[index]} ${month.slice(0, 4)}`;
+}
+
+/** Title Case for a stored category label: 'EASY PAISA LOAN' -> 'Easy Paisa
+ *  Loan', 'Balla shop' -> 'Balla Shop'. The stored VALUE never changes —
+ *  only the displayed label is cased (the filter still matches exact
+ *  strings). Home Budget 5 enhancements (D4/D5): picker option labels,
+ *  trigger labels, and Top Categories pill names. */
+export function titleCaseText(value) {
+  if (typeof value !== 'string') return value;
+  return value
+    .toLowerCase()
+    .split(' ')
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
+    .join(' ');
+}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));

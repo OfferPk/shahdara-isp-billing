@@ -50,10 +50,16 @@ test('home budget records entries, totals, and a custom category without touchin
   await expect(page.locator('#homeBudgetAllTimeTotal')).toContainText('PKR 4,500');
 
   await expect(page.locator('#homeBudgetMonthTotals')).toContainText('PKR 4,500');
+  // Home Budget 5 enhancements: the filter selects are hidden value stores
+  // behind picker triggers; with the picker module unmerged the trigger tap
+  // falls back to the native select (unhidden at once), then selectOption
+  // works on it as before.
+  await page.locator('#homeBudgetMonthTrigger').click();
   await page.locator('#homeBudgetMonthFilter').selectOption('2026-10');
   await expect(page.locator('#homeBudgetMonthTotal')).toContainText('PKR 4,500');
   await expect(page.locator('#homeBudgetAllTimeTotal')).toContainText('PKR 4,500', 'the all-time total never changes under a month filter');
   await page.locator('#homeBudgetMonthFilter').selectOption('all');
+  await page.locator('#homeBudgetCategoryTrigger').click();
   await page.locator('#homeBudgetCategoryFilter').selectOption('School fees');
   await expect(page.locator('#homeBudgetList')).toContainText('School fees');
   await expect(page.locator('#homeBudgetList')).not.toContainText('Balla shop');

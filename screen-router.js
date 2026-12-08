@@ -54,7 +54,7 @@ export const SCREENS = {
   'diagnostics-lab': { view: 'analyticsView', title: 'Network Diagnostics Lab', subtitle: 'Carrier diagnostics: OTDR, DWDM, BGP, splicer and more', anchor: '#diagnosticsLabCollapsible', analyticsTab: 'lab', action: { label: 'Open Lab', focus: '#diagnosticsLabSummary' } },
   inventory: { view: 'inventoryView', tab: 'showInventoryButton', title: 'Inventory', subtitle: 'Stock items and movements', action: { label: '+ Add Item', click: '#inventoryItemCreateSummary' } },
   expenses: { view: 'expensesView', tab: 'showExpensesButton', title: 'Expenses', subtitle: 'Business expenses and payroll', action: { label: '+ Add Expense', focus: '#expenseForm' } },
-  homeBudget: { view: 'homeBudgetView', tab: 'showHomeBudgetButton', title: 'Home Budget', subtitle: 'Personal household expenses, kept apart from business money', action: { label: '+ Add Home Expense', focus: '#homeBudgetDate' } },
+  homeBudget: { view: 'homeBudgetView', tab: 'showHomeBudgetButton', title: 'Home Budget', subtitle: 'Personal household expenses, kept apart from business money', badge: '🏠', action: { label: '+ Add Home Expense', focus: '#homeBudgetDate' } },
   loans: { view: 'loanView', tab: 'showLoansButton', title: 'Loan Ledger', subtitle: 'Personal loans: dena hai and lena hai, kept apart from business money', action: { label: '+ Add Loan', focus: '#loanForm' } },
   waTemplates: { view: 'waTemplatesView', tab: 'showWaTemplatesButton', title: 'WhatsApp Templates', subtitle: 'Editable Urdu and Roman Urdu messages plus a 1-tap campaign queue', action: { label: 'Start Campaign', click: '#waTabCampaign' } },
   // Payments Inbox cleanup: no header action — the toolbar inside the
@@ -123,6 +123,7 @@ export function headerSpecForScreen(screen) {
     title,
     subtitle,
     hasBack: !spec.hideBack,
+    badge: spec.badge ?? null,
     actionLabel,
     actionKind: !spec.action ? null : (spec.action.click ? 'click' : 'focus'),
     actionTarget: spec.action?.click || spec.action?.focus || null
@@ -251,10 +252,11 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
   header.hidden = true;
   header.innerHTML = `
     <button type="button" class="sr-back-button" data-sr-home aria-label="Back to Home"><span aria-hidden="true">←</span><span>Home</span></button>
-    <div class="sr-title-block"><h1 id="srScreenTitle" class="sr-screen-title" tabindex="-1"></h1><p id="srScreenSubtitle" class="sr-screen-subtitle"></p></div>
+    <div class="sr-title-block"><div class="sr-title-row"><span id="srScreenBadge" class="sr-screen-badge" aria-hidden="true" hidden></span><h1 id="srScreenTitle" class="sr-screen-title" tabindex="-1"></h1></div><p id="srScreenSubtitle" class="sr-screen-subtitle"></p></div>
     <div class="sr-header-actions" role="group" aria-label="Screen actions"><button type="button" id="srPrimaryAction" class="sr-primary-action" hidden></button></div>`;
   main.insertBefore(header, main.firstChild);
   const titleEl = header.querySelector('#srScreenTitle');
+  const badgeEl = header.querySelector('#srScreenBadge');
   const subtitleEl = header.querySelector('#srScreenSubtitle');
   const actionBtn = header.querySelector('#srPrimaryAction');
   const backBtn = header.querySelector('.sr-back-button');
@@ -549,6 +551,13 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
       const spec = headerSpecForScreen(screen);
       if (spec) {
         titleEl.textContent = spec.title;
+        // Home Budget 5 polishes (D1): the 36px 🏠 badge beside the title.
+        // Only homeBudget carries a badge; every other screen keeps the
+        // badge hidden, so the header contract is unchanged elsewhere.
+        if (badgeEl) {
+          badgeEl.textContent = spec.badge || '';
+          badgeEl.hidden = !spec.badge;
+        }
         subtitleEl.textContent = spec.subtitle || '';
         // Area Analytics screen polish: analytics hides its Home back
         // button (Home is in the bottom nav) — the per-screen exception

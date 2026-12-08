@@ -2895,17 +2895,59 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
    phone widths never scroll sideways. Theme tokens only, so both light and
    dark themes stay readable. */
 .home-budget-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
-.home-budget-item{min-width:0;padding:12px 14px;border:1px solid var(--line,#dfe9e4);border-radius:12px;background:var(--surface,#fff)}
+.home-budget-item{min-width:0;padding:12px 14px;border:1px solid var(--line,#dfe9e4);border-radius:12px;background:var(--surface,#fff);border-left:3px solid var(--qc-indigo-text)}
 .home-budget-item-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
 .home-budget-item-category{font-size:11px;font-weight:700;color:var(--muted,#60756c);text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
 .home-budget-item-amount{flex:0 0 auto;font-size:15px;font-weight:700;color:var(--ink,#263f34);font-variant-numeric:tabular-nums}
 .home-budget-item-date{margin-top:2px;font-size:12px;color:var(--muted,#60756c)}
 .home-budget-item-notes{margin:6px 0 0;font-size:13px;color:var(--ink,#263f34);overflow-wrap:anywhere}
-.home-budget-item-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.home-budget-item-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:flex-end}
+/* Home Budget 5 polishes (D3 + D5): KPI numbers left-aligned + 3px top accent
+   bars; Delete is soft-red. The KPI override must be
+   id-scoped: the shared .phase3-metric strong rule (text-align: right) sits
+   later in this file and would otherwise beat a class-only override.
+   Home Budget 5 enhancements (D9): Edit + Delete are compact 32px buttons —
+   a scoped !important override of the 44px floor (styles.css:1041), the same
+   exception pattern the expense-cards item uses on the expense ledger. Edit
+   is soft green with a ✏️; Delete is the user-spec'd soft red with a 🗑️
+   (the user's 2026-12-08 follow-up supersedes the old "no glyph" note). */
+#homeBudgetView .phase3-metric strong{text-align:left}
+#homeBudgetView .phase3-metric:first-child{border-top:3px solid var(--qc-indigo-text)}
+#homeBudgetView .phase3-metric:nth-child(2){border-top:3px solid var(--roster-teal-800)}
+.home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;background:#f0fdf4;border-color:#bbf7d0;color:#15803d}
+.home-budget-item-actions [data-delete-home-budget]{min-height:32px !important;height:32px;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;background:#fef2f2;border-color:#fecaca;color:#dc2626}
+.home-budget-item-actions [data-delete-home-budget]:hover{background:var(--ds-danger-bg)}
+@media (max-width:620px){
+  /* Home Budget 5 polishes (D4): the two filter selects share one row
+     (month | category), search + Clear wrap below, count on its own line —
+     the toolbar drops from 4 stacked rows to 3. Follows the inventory
+     2-column precedent. */
+  #homeBudgetFilterToolbar{flex-direction:row;flex-wrap:wrap}
+  #homeBudgetFilterToolbar>.table-filter-group:not(.search-group){flex:1 1 0;min-width:0;width:auto}
+  #homeBudgetFilterToolbar>.table-filter-group:not(.search-group)>.table-filter-select{width:100%;min-width:0}
+  #homeBudgetFilterToolbar>.table-filter-group.search-group{flex:1 1 100%}
+  #homeBudgetFilterToolbar>.table-filter-count{flex:1 1 100%}
+}
 .home-budget-month-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
 .home-budget-month-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
 .home-budget-month-row>span{font-size:12px;font-weight:700;color:var(--muted,#60756c)}
 .home-budget-month-row>strong{font-size:13px;color:var(--ink,#263f34);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+/* Home Budget 5 enhancements (D3): the month row is a <button> — reset the
+   44px floor (scoped !important, same exception pattern as D9) so the row
+   stays compact, and wrap the proportional bar onto its own line. */
+button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border:0;background:none;cursor:pointer;text-align:left;flex-wrap:wrap}
+.home-budget-month-bar{display:block;flex:1 1 100%;height:4px;margin-top:6px;border-radius:999px;background:var(--line,#dfe9e4);overflow:hidden}
+.home-budget-month-bar>span{display:block;height:100%;border-radius:inherit;background:var(--qc-indigo-text)}
+/* Home Budget 5 enhancements (D4): compact Top Categories pills. */
+.home-budget-category-pills{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.home-budget-category-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line,#dfe9e4);border-radius:999px;background:var(--surface,#fff);font-size:12px;font-weight:600;color:var(--ink,#263f34)}
+.home-budget-category-pill>strong{font-variant-numeric:tabular-nums}
+/* Home Budget 5 enhancements (D5): picker triggers mirror the expense-form
+   .expense-picker-trigger look (a select-like 44px row with a chevron). */
+.home-budget-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line,#e2ece7);background:var(--surface,#fff);color:var(--ink,#12211c);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
+.home-budget-picker-trigger-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-budget-picker-trigger-chevron{flex-shrink:0}
+[data-theme="dark"] .home-budget-picker-trigger{background:#192e27;color:#e6edea;border-color:#253d35}
 .chart-bar-negative{fill:#cf685b}.category-chart-svg{min-height:130px}
 /* Loan ledger person cards: one card per person, always a single-column
    list (card internals reuse the theme-token .area-intel-card classes, so

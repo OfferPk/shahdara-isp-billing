@@ -459,7 +459,10 @@ export function setupScrollToTop() {
             const scrollY = typeof window !== 'undefined' ? (window.scrollY || document.documentElement?.scrollTop || 0) : 0;
             // DS-0: the brief shows the button only once the operator has
             // scrolled down >400px (was 300px).
-            const shouldShow = scrollY > 400;
+            // Home Budget 5 enhancements (D7): the scroll-top button stays
+            // hidden on the Home Budget screen — it covered the last entry
+            // card (the FAB hides there too, via syncMobileBottomNav).
+            const shouldShow = scrollY > 400 && String(document.body?.dataset?.screen || '').toLowerCase() !== 'homebudget';
             btn.hidden = !shouldShow;
             btn.classList.toggle('is-visible', shouldShow);
             ticking = false;
@@ -3270,15 +3273,31 @@ export function syncMobileBottomNav(screen, hash) {
     // Payments Inbox cleanup: same treatment on the Inbox — the
     // toolbar already carries Sync / Paste / Settings, and the
     // floating button covers the KPI cards and table rows.
+    // Home Budget 5 polishes (D2): same treatment on Home Budget —
+    // the green "+" covered the Monthly totals hint, and the header
+    // already carries the full-width "+ Add Home Expense" CTA.
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
+    const isHomeBudgetScreen = String(screen || '').toLowerCase() === 'homebudget';
     // Expense form polish (2026-12-08): same treatment on the Expenses
     // screen — the floating button overlaps the form's Record button and
     // the "No workday entries" card, and the speed dial carries no
     // Add-expense action, so hiding it removes no expense-entry path.
     // This also covers the Payroll tab's FAB complaint.
     const isExpensesScreen = String(screen || '').toLowerCase() === 'expenses';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isExpensesScreen);
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isHomeBudgetScreen || isExpensesScreen);
+  }
+
+  // Home Budget 5 enhancements (D7): hide the scroll-top button the moment
+  // the screen opens, so it never sits on the last entry card even before
+  // the next scroll event (setupScrollToTop's idle check keeps it hidden
+  // while homeBudget is the active screen).
+  if (String(screen || '').toLowerCase() === 'homebudget') {
+    const scrollTopBtn = typeof document.getElementById === 'function' ? document.getElementById('scrollTopButton') : null;
+    if (scrollTopBtn) {
+      scrollTopBtn.hidden = true;
+      if (scrollTopBtn.classList && typeof scrollTopBtn.classList.toggle === 'function') scrollTopBtn.classList.toggle('is-visible', false);
+    }
   }
 
   return targetTab;

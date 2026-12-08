@@ -26,11 +26,18 @@
 //        `.ds-btn--primary` still #145b4b, base rule + 44px floor
 //        unchanged, all 18 undefined vars still undefined (KNOWN-OPEN —
 //        the 5 named vars stay undefined by design under D1(b)), and
-//        the blast radius is ZERO: 148 repo-wide uses of the five
+//        the blast radius is ZERO: 147 repo-wide uses of the five
 //        variables remain, every one still resolving via its own
 //        fallback exactly as on the base (the D1(a) route would have
 //        recoloured 83 of them — parent-verified sweep 148/65/83 on the
 //        base — so the aliases were NOT defined; see the PR body).
+//        147, not 148: expense-cards-polish (2026-12-08) deliberately
+//        replaced ONE of the 148 — the mobile expense-amount rule's
+//        `var(--primary, #0e5b4d)` (green via fallback) with
+//        `var(--qc-rose-text)` (rose, user-spec'd) — so styles.css
+//        holds 99, not 100. That is the user-specified recolour of the
+//        amount, not a silent blast-radius change: every remaining use
+//        still resolves via its own fallback.
 //
 // D1(b) ROUTE NOTE (parent re-decision, 2026-11-18): the prep
 // recommended D1(a) (5 global aliases) on its sim-alias 8/0, which
@@ -41,7 +48,10 @@
 // the aliases would have recoloured 83 declarations app-wide, outside
 // "nav.css button classes only". D1(b) (8 in-place replaces) fixes
 // exactly the 8 undefined uses and changes nothing else. The 148 total
-// below is the post-rework count (156 − 8).
+// below is the post-rework count (156 − 8); expense-cards-polish
+// (2026-12-08) then replaced one more — the mobile expense-amount
+// `var(--primary, #0e5b4d)` — with `var(--qc-rose-text)`, so the
+// live total is 147 (156 − 8 − 1).
 //
 // Token-exact matching throughout — a substring grep counts
 // `var(--text-color` and `var(--text-muted` as `--text` (31, not 9),
@@ -481,7 +491,7 @@ test('G5: all 18 undefined vars are still undefined (KNOWN-OPEN — D2(a) under 
   }
 });
 
-test('G5: the blast radius is ZERO — all 148 repo-wide uses of the five variables still resolve via their own fallback, exactly as on the base', () => {
+test('G5: the blast radius is ZERO — all 147 repo-wide uses of the five variables still resolve via their own fallback, exactly as on the base', () => {
   // WHY (Plan 588 D1(b), parent re-decision — see the PR body): the
   // prep recommended D1(a) (5 global aliases) on sim-alias 8/0, which
   // sampled ONLY the 8 button uses. A repo-wide sweep on the base finds
@@ -515,9 +525,12 @@ test('G5: the blast radius is ZERO — all 148 repo-wide uses of the five variab
     if (n > 0) perFile[fname] = n;
     total += n;
   }
-  // 156 on the base − 8 replaced in place = 148.
-  assert.equal(total, 148, '148 repo-wide uses of the five variables remain (156 base − 8 replaced)');
-  assert.deepEqual(perFile, { 'nav.css': 38, 'styles.css': 100, 'dashboard.css': 10 }, 'per-file counts: nav.css 38 (46 − 8), styles.css 100, dashboard.css 10');
+  // 156 on the base − 8 replaced in place = 148, then − 1 more:
+  // expense-cards-polish (2026-12-08) replaced the mobile
+  // expense-amount rule's `var(--primary, #0e5b4d)` (green via
+  // fallback) with `var(--qc-rose-text)` (rose, user-spec'd), so 147.
+  assert.equal(total, 147, '147 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour)');
+  assert.deepEqual(perFile, { 'nav.css': 38, 'styles.css': 99, 'dashboard.css': 10 }, 'per-file counts: nav.css 38 (46 − 8), styles.css 99 (100 − 1 expense-amount recolour), dashboard.css 10');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;
@@ -529,7 +542,7 @@ test('G5: the blast radius is ZERO — all 148 repo-wide uses of the five variab
     nestedNoFallback += (css.match(/var\(--border-color\)/g) || []).length;
   }
   assert.equal(nestedNoFallback, 8, 'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 140, '140 uses carry a fallback (148 total − 8 nested)');
+  assert.equal(withFallback, 139, '139 uses carry a fallback (147 total − 8 nested)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');

@@ -119,6 +119,67 @@ test('generateExpensesCsv: produces RFC-4180 CSV with BOM, area, and quotes', ()
   assert.ok(lines.some(l => l.includes('Nayatel bill') && l.includes('Unallocated')));
 });
 
+test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () => {
+  const css = fs.readFileSync('styles.css', 'utf8');
+  const app = fs.readFileSync('app.js', 'utf8');
+
+  // Fix 1 — Edit/Delete matched at the user-spec'd 32px (deliberate
+  // exception to the 44px floor, disclosed in the PR body). The scoped
+  // !important beats the global button floor (higher specificity).
+  assert.match(css, /\.expense-actions \.edit-payment,\s*\.expense-actions \.delete-incident \{\s*min-height: 32px !important;\s*height: 32px;\s*border-radius: 8px;\s*padding: 0 12px;\s*font-size: 12\.5px;\s*font-weight: 600;/s, 'matched 32px/8px button rule');
+  assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid #e2e8f0;/s, 'Edit soft slate');
+  assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid #fecaca;/s, 'Delete soft red');
+  assert.match(css, /#expensesView \.table-scroll tbody td\.expense-actions button \{\s*min-height: 32px;\s*padding: 0 12px;\s*font-size: 12\.5px;/s, 'mobile action buttons match too');
+  // Text-only Delete on the expense row (the 🗑️ in the spec is the
+  // danger-style label, not a glyph; the one 🗑️ in app.js belongs to
+  // the transaction row, not the expense row).
+  const expenseRow = app.match(/return `<tr><td>\$\{phase3Cell\(formatDisplayDate\(row\.date\)\)\}[\s\S]*?`;/);
+  assert.ok(expenseRow, 'expense row renders with formatDisplayDate');
+  // The buttons live in actionsCell, not in the return line — pin the
+  // expense Delete button itself (the one 🗑️ in app.js belongs to the
+  // transaction row, not the expense row).
+  const expenseDeleteBtn = app.match(/<button type="button" class="delete-incident" data-delete-expense="\$\{phase3Cell\(row\.id\)\}">[^<]*<\/button>/);
+  assert.ok(expenseDeleteBtn, 'expense Delete button exists');
+  assert.match(expenseDeleteBtn[0], />Delete<\/button>/, 'expense Delete label present');
+  assert.doesNotMatch(expenseDeleteBtn[0], /🗑/, 'expense Delete is text-only');
+
+  // Fix 2 — rose outflow colour (light + dark) + 3px left accent strip.
+  assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(3\) \{\s*grid-area: amount;\s*font-size: 15px;\s*font-weight: 800;\s*color: var\(--qc-rose-text\);/s, 'mobile amount rose (light)');
+  assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(3\) \{\s*color: var\(--qc-rose-text\);/s, 'mobile amount rose (dark)');
+  assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td:nth-child\(3\) \{[^}]*var\(--primary, #0e5b4d\)/s, 'green amount gone (light)');
+  assert.doesNotMatch(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(3\) \{[^}]*#34d399/s, 'green amount gone (dark)');
+  assert.match(css, /#expensesView \.table-scroll tbody tr \{[^}]*position: relative;[^}]*overflow: hidden;/s, 'card row positioned + clipped for the strip');
+  assert.match(css, /#expensesView \.table-scroll tbody tr::before \{\s*content: "";\s*position: absolute;\s*left: 0;\s*top: 0;\s*bottom: 0;\s*width: 3px;\s*background: var\(--qc-rose-text\);/s, '3px rose accent strip');
+
+  // Fix 3 — double dividers gone; note rides in a subtle strip; empty
+  // note is a minimal muted "(No note)" (same literal #1679 uses).
+  assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(5\) \{\s*grid-area: notes;\s*font-size: 12px;\s*color: var\(--muted, #556b62\);\s*text-align: start;\s*\}/s, 'notes cell has no divider');
+  assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td\.expense-actions \{[^}]*border-top:/s, 'actions cell has no divider');
+  assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: 8px;\s*padding: 6px 10px;\s*font-size: 12\.5px;/s, 'note strip');
+  assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(5\) \.expense-note-text \{\s*background: var\(--color-slate-100\);/s, 'note strip dark');
+  assert.match(css, /\.expense-note-empty \{\s*color: var\(--muted, #667a72\);\s*font-style: italic;/s, 'empty-note style');
+  assert.match(app, /<span class="expense-note-text">/, 'note text wrapped in strip span');
+  assert.match(app, /<span class="expense-note-empty">\(No note\)<\/span>/, 'empty note span');
+  assert.doesNotMatch(app, /phase3Cell\(row\.notes \|\| 'Not recorded'\)/, '"Not recorded" literal gone from expense row');
+
+  // Fix 4 — readable date + pill badges.
+  assert.match(app, /phase3Cell\(formatDisplayDate\(row\.date\)\)/, 'row date via formatDisplayDate');
+  assert.doesNotMatch(app, /<td>\$\{phase3Cell\(row\.date\)\}<\/td><th scope="row">\$\{phase3Cell\(row\.category\)\}/, 'raw ISO date gone from expense row');
+  const badgeBlock = css.match(/\.expense-area-badge \{[^}]*\}/s);
+  assert.ok(badgeBlock, 'area badge rule exists');
+  assert.match(badgeBlock[0], /border-radius: 999px;/, 'area badge is a pill');
+  assert.match(css, /\.expense-area-unallocated \{\s*display: inline-block;\s*background: var\(--color-slate-100\);[^}]*border-radius: 999px;/s, 'Unallocated is a muted slate pill');
+  assert.match(css, /\[data-theme="dark"\] \.expense-area-unallocated \{\s*background: var\(--color-slate-100\);[^}]*color: #94a3b8;/s, 'Unallocated pill dark');
+
+  // Fix 5 — active sort highlight (desktop + mobile), scoped so the
+  // shared .sortable-th class on other tables is untouched.
+  assert.match(css, /th\[data-sort-expense\]\[aria-sort="ascending"\],\s*th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: #ecfdf5;\s*border-color: #6ee7b7;\s*color: #065f46;\s*font-weight: 700;/s, 'active sort emerald (desktop)');
+  assert.match(css, /\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="ascending"\],\s*\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: #064e3b;\s*border-color: #065f46;[^}]*color: #ecfdf5 !important;/s, 'active sort emerald (desktop dark — color !important beats the giant dark label rule)');
+  assert.match(css, /#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: #ecfdf5;/s, 'active sort emerald (mobile)');
+  assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: #064e3b;[^}]*color: #ecfdf5 !important;/s, 'active sort emerald (mobile dark — color !important beats the giant dark label rule)');
+  assert.doesNotMatch(css, /^\.sortable-th\[aria-sort/m, 'no generic .sortable-th aria-sort rule');
+});
+
 test('UI integrity: expense table headers, empty state clear button, and styles exist', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const css = fs.readFileSync('styles.css', 'utf8');

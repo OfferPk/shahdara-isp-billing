@@ -385,7 +385,10 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // styles.css 608 -> 610: exactly the two spec-literal name colours
   // (#1E3A5F navy + #9f1239 rose-800, D2). Every other colour reuses
   // hex already in the sheet.
-  assert.equal(hexCount(styles), 610, 'styles.css distinct hex is 610 (+2, the two spec literals)');
+  // Monthly staff salary cards (2026-12-08): 610 -> 611 — exactly the one
+  // user-specified indigo accent (#4f46e5) for the card top border; the
+  // other spec colours enter through their tokens, never as literals.
+  assert.equal(hexCount(styles), 611, 'styles.css distinct hex is 611 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 19, 'dark-contrast.css distinct hex stays 19 (0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',
@@ -406,6 +409,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '17'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('53' + '17'), 'UR parity');
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '21'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('53' + '21'), 'UR parity');
 });

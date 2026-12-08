@@ -157,8 +157,9 @@ test('G9 this file carries neither the current nor the previous parity bare digi
   // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
-  assert.ok(!selfSrc.includes('53' + '17'), 'this file carries the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '15'), 'this file carries the previous parity bare digits');
+  // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
+  assert.ok(!selfSrc.includes('53' + '21'), 'this file carries the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '17'), 'this file carries the previous parity bare digits');
   // The import path is built from split literals too: the assertion string
   // itself must never contain the path it forbids.
   assert.ok(!selfSrc.includes("from '../nav-" + "language.js'"), 'this file must not touch the language dicts');

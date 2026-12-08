@@ -352,10 +352,13 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   assert.ok(distinctHex('styles.css') <= 616, 'styles.css ratchet max 616');
   // 605 -> 607 with the Customers List Cards polish (D2): exactly the two
   // spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
+  // 607 -> 608 with the Monthly staff salary cards (2026-12-08): the
+  // user-specified #4f46e5 indigo top-border accent.
   // (This ratchet lowercases, so its base count is 605, not the 608 the
   // case-sensitive ratchets pin — 3 case-duplicate pairs: #0e5b4d, #14211e,
   // #3fbf9f. The +2 delta is the same either way.)
-  assert.equal(distinctHex('styles.css'), 607,
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — this lowercase-counting ratchet moves 607 → 608; the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinctHex('styles.css'), 608,
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   assert.equal(distinctHex('nav.css'), 163, 'nav.css stays 163 (588 dropped it from 164)');
@@ -369,8 +372,9 @@ test('G5b parity unchanged at 4,722/4,722 — no i18n key touched', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317);
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321);
 });
 
 test('G5c the baseline + QC comments tell the truth about the change', () => {

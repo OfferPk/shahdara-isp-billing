@@ -145,14 +145,15 @@ test('S4: dash_owner_heading key reused in both languages', () => {
 });
 
 // B1 — hex ratchets unchanged (pin method: exactly 3- or 6-digit hex,
-// comment-stripped): styles 610 / screen-router.css 43. Token-only fix —
+// comment-stripped): styles 611 / screen-router.css 43. Token-only fix —
 // no new hex anywhere.
 // Re-pin (header-pucho rebase 2026-11-23): styles 608 → 610 — the two added
 // literals (#1E3A5F + #9f1239) are #1613 Customers List Cards' billing-driven
 // name colours, not this PR; this PR's styles.css adds no hex (worktree
 // count == new-base count). screen-router.css stays 43.
 test('B1: hex ratchets unchanged', () => {
-  assert.equal(distinctHex(styles), 610, 'styles.css hex ratchet');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinctHex(styles), 611, 'styles.css hex ratchet');
   assert.equal(distinctHex(routerCss), 43, 'screen-router.css hex ratchet');
 });
 

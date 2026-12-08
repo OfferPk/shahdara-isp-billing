@@ -252,7 +252,7 @@ test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', ()
 
 // --- ratchets ---
 
-test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish adding #1E3A5F + #9f1239; nav.css 164 -> 163 is ONLY Plan 588 D5(b) dropping #094338', () => {
+test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish adding #1E3A5F + #9f1239, and 610 -> 611 is ONLY the Monthly staff salary cards adding the user-specified #4f46e5; nav.css 164 -> 163 is ONLY Plan 588 D5(b) dropping #094338', () => {
   const hexCount = (src) => {
     const stripped = src.replace(/\/\*[\s\S]*?\*\//g, '');
     return new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
@@ -265,7 +265,8 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Title + assert move together (Plan 586 rule).
-  assert.equal(hexCount(stylesSrc), 610, 'styles.css must stay at 610 distinct hex (608 + the two spec literals)');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(hexCount(stylesSrc), 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   // nav.css 162 -> 164: the two new hex are the fallbacks the spec
   // itself mandates — var(--ds-brand, #0F5338) on .pending-wa-btn and
   // var(--color-neutral-100, #f0f4f2) on the close override. Both values

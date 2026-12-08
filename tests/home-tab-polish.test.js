@@ -279,10 +279,11 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // existing hexes (--qc-high-border, --ds-strip-amber, --color-emerald
 // light; --qc-high-border, --ds-strip-amber, --ds-success dark), and
 // the card-shadow token is rgba, so they add 0.
-test('B1: hex ratchets unchanged (styles 610 / nav 163 / dark 19 / comp 0 / tokens 124 / dashboard 84)', () => {
+// Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+test('B1: hex ratchets unchanged (styles 611 / nav 163 / dark 19 / comp 0 / tokens 124 / dashboard 84)', () => {
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 610, nav: 163, dark: 19, comp: 0, tokens: 124, dashboard: 84 },
+    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 124, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 
@@ -299,6 +300,7 @@ test('B3: this test file carries no parity-total literal', () => {
 // Re-pin (Receipt screenshot history 2026-12-01): parity 5,235 → 5,254 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
-  assert.ok(!selfSrc.includes('53' + '17'), 'test file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '15'), 'test file contains the previous parity total as a bare literal');
+  // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
+  assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '17'), 'test file contains the previous parity total as a bare literal');
 });

@@ -325,9 +325,10 @@ test('G4: the 10 unstyled buttons inside .analytics-btn-row keep padding 0 8px /
 // ---------- G5 — Guards + completeness ----------
 
 // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
+// Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
 test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds dash_khata_open)', () => {
   // Current exact counts (ratchet ceilings in design-tokens-230):
-  // styles.css 610 (<=616), nav.css 164 (<=164), components.css 0 hex.
+  // styles.css 611 (<=616), nav.css 164 (<=164), components.css 0 hex.
   // (Customers List Cards polish adds the two spec literals navy #1E3A5F + rose-800 #9f1239, 608 → 610.)
   // Re-pin (Reports Closing polish, rebased onto the Reports Register merge): parity 5,228 → 5,229 — the item adds
   // exactly one i18n key, dash_khata_open ('Open Khata Closing ›'), EN + UR.
@@ -339,8 +340,9 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR keys');
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321, 'UR keys');
   assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),

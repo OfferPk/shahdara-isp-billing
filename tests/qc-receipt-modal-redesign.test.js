@@ -177,6 +177,7 @@ test('§8.7 draft accordion: collapsed by default, copy is the exact dispatch te
   assert.ok(draft.includes('data-rsd-body hidden'), 'accordion body must be hidden by default');
   assert.ok(draft.includes('data-rsd-copy'), 'accordion must carry a Copy Text button');
   assert.ok(draft.includes('Preview WhatsApp Message Text'), 'accordion must be titled Preview WhatsApp Message Text');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   assert.ok(draft.includes('RCPT-12-202611-01'), 'accordion preview must hold the receipt text');
   assert.ok(!draftSrc.includes('data-rsd-send'), 'draft Send button must be gone');
   assert.ok(!draftSrc.includes('data-rsd-dismiss'), 'draft Dismiss button must be gone');
@@ -265,7 +266,7 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
 // of them (#f8fbf9 background, #667b71 label) appeared nowhere else in
 // the sheet, so they left the distinct set entirely. The direction is
 // the ratchet's own: fewer hardcoded colours, never more.
-test('§8.9 ratchet: styles.css still 610 distinct hex; no new store key or element id', () => {
+test('§8.9 ratchet: styles.css still 611 distinct hex; no new store key or element id', () => {
   const stripped = stylesSrc.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -275,7 +276,7 @@ test('§8.9 ratchet: styles.css still 610 distinct hex; no new store key or elem
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinct.size, 610, 'styles.css must stay at 610 distinct hex (608 + the two spec literals)');
+  assert.equal(distinct.size, 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   const storeKeys = [...new Set(quickCollectSrc.match(/shahdara_[a-z0-9_]+/g) || [])].sort();
   // Plan 632 (D1(a)) deliberately adds the remembered-collector device
   // key beside the last-used method key: the operator typed at a QC
@@ -338,7 +339,7 @@ test('§8.10 hex/token map: the redesign rules use DS tokens, never hex literals
     const block = ruleBlock(stylesSrc, selector);
     // QC receipt buttons tint (2026-11-21): the WA block is the ONE
     // exception — it carries the user's specified #25d366 / #128c7e
-    // literals (lowercase; both already occur in styles.css, so the 610
+    // literals (lowercase; both already occur in styles.css, so the 611
     // distinct-hex count does not move). It is exempt from both the
     // no-hex check and the --ds-* check below; the other three blocks
     // stay token-only.

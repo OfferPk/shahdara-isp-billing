@@ -142,6 +142,21 @@ function lastFourDigitsDuesText(match, duesTextById) {
   return typeof text === 'string' ? text : '';
 }
 
+// QC search + colours (user instruction 2026-12-08): the status
+// labels for one row, when the caller supplies them (a Map or a
+// plain object keyed by customer id, built by the picker-dues
+// module from the same enrichment as the dues text). The renderer
+// only reads them to colour the row — overdue dues amber, paid-up
+// name green — and never changes a record. Without the map the
+// row renders exactly as before.
+function lastFourDigitsStatusLabels(match, statusLabelsById) {
+  if (!statusLabelsById || typeof statusLabelsById !== 'object') return [];
+  const id = String(match?.id ?? '').trim();
+  if (!id) return [];
+  const labels = typeof statusLabelsById.get === 'function' ? statusLabelsById.get(id) : statusLabelsById[id];
+  return Array.isArray(labels) ? labels.map((label) => String(label ?? '').trim()).filter(Boolean) : [];
+}
+
 // The live list markup: one row per match, each row carrying the
 // customer id so the caller can pick it exactly the way a picker
 // card is picked. Four typed digits with no match render the plain
@@ -149,8 +164,13 @@ function lastFourDigitsDuesText(match, duesTextById) {
 // at all. Plan 488: when the caller passes the dues-and-status text
 // per customer id, each row shows it beside the mohalla, in the
 // row's own meta styling; without it the row renders exactly as
-// before.
-export function lastFourDigitsHtml(matches, query, duesTextById) {
+// before. QC search + colours (user instruction 2026-12-08): when
+// the caller also passes the status labels, the row colours itself
+// by state — the mohalla rides the modal's blue, an overdue dues
+// line rides amber, and a paid-up name rides green. The base
+// classes never change, so the row keeps its shape and ellipsis in
+// both themes.
+export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsById) {
   const digits = lastFourDigitsQuery(query);
   if (!digits) return '';
   if (!Array.isArray(matches) || matches.length === 0) {
@@ -158,7 +178,10 @@ export function lastFourDigitsHtml(matches, query, duesTextById) {
   }
   return matches.map((match) => {
     const duesText = lastFourDigitsDuesText(match, duesTextById);
+    const labels = lastFourDigitsStatusLabels(match, statusLabelsById);
+    const isOverdue = labels.includes('Overdue');
+    const isPaidUp = labels.includes('Paid up');
     const label = duesText ? `${lastFourDigitsLineText(match)} · ${duesText}` : lastFourDigitsLineText(match);
-    return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
+    return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
   }).join('');
 }

@@ -179,7 +179,11 @@ test('the row stacks the amount above the date pill, with status subtext and a c
     html.indexOf('rqp-collected-amount') < html.indexOf('rqp-date-badge'),
     'the amount must sit above the date pill on the right side',
   );
-  assert.match(html, /Mohalla Bani · ✓ Settled/);
+  // WHY the settled line is matched with its inner spans (2026-12-08,
+  // QC search + colours fix E): the meta line is split into a mohalla
+  // span + a Settled span so each can carry its own colour; the visible
+  // text is unchanged.
+  assert.match(html, /<span class="qc-mohalla">Mohalla Bani<\/span> · <span class="rqp-settled">✓ Settled<\/span>/);
   assert.doesNotMatch(html, /PKR 0 · Settled/);
   assert.match(html, /<span class="rqp-chevron" aria-hidden="true">›<\/span>/);
 });

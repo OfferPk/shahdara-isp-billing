@@ -283,6 +283,17 @@ export function recentQuickPickHtml(entries) {
     const dateBadge = shortDate !== null
       ? `<span class="qc-cust-meta rqp-date-badge">${escapeRecentQuickPickHtml(shortDate)}</span>`
       : `<span class="qc-cust-meta">Collected ${escapeRecentQuickPickHtml(entry.lastCollectedDate)}</span>`;
+    // QC search + colours (user instruction 2026-12-08): the
+    // mohalla and the status ride separate inner spans, so the
+    // mohalla can be the modal's blue and a settled row's status
+    // its green, while a due row's status stays the plain grey.
+    // The inner spans are inline, so the outer meta span's nowrap
+    // + overflow + ellipsis keeps working exactly as before.
+    const statusText = recentQuickPickDuesText(entry);
+    const isSettled = finiteRecentQuickPickCents(entry.duesCents) === 0;
+    const statusHtml = isSettled
+      ? `<span class="rqp-settled">${escapeRecentQuickPickHtml(statusText)}</span>`
+      : escapeRecentQuickPickHtml(statusText);
     // Recent collected 4 fixes (2026-12-06): the row shows what was
     // ACTUALLY collected — the amount of the latest collection event
     // (both legs summed for a split) in bold emerald above the date
@@ -303,7 +314,7 @@ export function recentQuickPickHtml(entries) {
           ${number ? `<span class="qc-cust-num">${number}</span>` : ''}
           <div class="qc-cust-info">
             <span class="qc-cust-name">${escapeRecentQuickPickHtml(entry.name)}</span>
-            <span class="qc-cust-meta">${escapeRecentQuickPickHtml(entry.mohalla)} · ${escapeRecentQuickPickHtml(recentQuickPickDuesText(entry))}</span>
+            <span class="qc-cust-meta"><span class="qc-mohalla">${escapeRecentQuickPickHtml(entry.mohalla)}</span> · ${statusHtml}</span>
           </div>
         </div>
         <div class="qc-card-right">

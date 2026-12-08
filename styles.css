@@ -9379,6 +9379,34 @@ html, body {
   text-overflow: ellipsis;
 }
 
+/* QC search + colours (user instruction 2026-12-08): the lookup
+   lists and recent rows colour their rows by state — an overdue
+   dues line rides amber, every mohalla rides the modal's blue,
+   and a paid-up name / settled status rides green. Colour only,
+   no bold. The compound selectors (base class + modifier) beat
+   the later dark-mode base rules for .qc-cust-meta /
+   .qc-cust-name, so the colours hold in both themes; the mohalla
+   blue is the one exception — its token is not redefined in dark
+   mode, so it carries its own dark rule below. The Recent rows are
+   the second exception: fix E nests the mohalla in an INNER span
+   inside the outer .qc-cust-meta, so the .rqp-row selectors are
+   descendant (.qc-cust-meta .qc-mohalla), not compound — the
+   compound form never matches there (caught by the rendered 360px
+   check, 2026-12-08). Scoped to the
+   modal's lookup + recent rows only: Field Mode shares the base
+   classes and is untouched. */
+#quickCollectModal .npl-row .qc-cust-meta.qc-dues-overdue,
+#quickCollectModal .lfd-row .qc-cust-meta.qc-dues-overdue { color: var(--amber); }
+#quickCollectModal .npl-row .qc-cust-meta.qc-mohalla,
+#quickCollectModal .lfd-row .qc-cust-meta.qc-mohalla,
+#quickCollectModal .rqp-row .qc-cust-meta .qc-mohalla { color: var(--color-info-dark); }
+[data-theme="dark"] #quickCollectModal .npl-row .qc-cust-meta.qc-mohalla,
+[data-theme="dark"] #quickCollectModal .lfd-row .qc-cust-meta.qc-mohalla,
+[data-theme="dark"] #quickCollectModal .rqp-row .qc-cust-meta .qc-mohalla { color: #7dd3fc; }
+#quickCollectModal .npl-row .qc-cust-name.qc-name-paid-up,
+#quickCollectModal .lfd-row .qc-cust-name.qc-name-paid-up { color: var(--ds-success); }
+#quickCollectModal .rqp-row .rqp-settled { color: var(--ds-success); }
+
 /* QC speed pill (user, 2026-11-22; recoloured 2026-12-02): the area +
    speed line on a picker card is a pill with the speed's emoji before
    the speed. Two-tone since 2026-12-02 (user: the whitish pill looked
@@ -9875,12 +9903,17 @@ html, body {
   margin: 4px 0 0;
   font-size: 12px;
 }
-/* QC list polish (2026-12-05, item 6): the pending PKR rides bold in
-   #0f172a (the app's --text-main; no new hex). The <strong> is built
-   by quickCollectMohallaFilterSummaryText (mohalla escaped there);
-   tabular-nums is already app-wide (body rule), so no-op here. */
+/* QC list polish (2026-12-05, item 6): the pending PKR rides bold
+   in a <strong> built by quickCollectMohallaFilterSummaryText
+   (mohalla escaped there); tabular-nums is already app-wide
+   (body rule), so no-op here. QC search + colours (user
+   instruction 2026-12-08): the whole summary line — count and
+   total dues — reads yellow, so the filtered total is visible at
+   a glance; the <strong> rides the same amber, superseding its
+   earlier --text-main. No new hex. */
+#quickCollectModal .mhf-summary { color: var(--amber); }
 #quickCollectModal .mhf-summary strong {
-  color: var(--text-main, #0f172a);
+  color: var(--amber);
   font-weight: 700;
 }
 

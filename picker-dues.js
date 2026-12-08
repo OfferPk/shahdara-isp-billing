@@ -143,3 +143,34 @@ export function pickerDuesTextForMatches(customers, matches, context = {}) {
   }
   return lines;
 }
+
+/**
+ * QC search + colours (user instruction 2026-12-08): the account
+ * status labels for each listed customer, keyed by customer id —
+ * the parallel of pickerDuesTextForMatches, built from the same
+ * enrichment, so the lookup renderer can colour a row by state
+ * (overdue dues amber, paid-up name green) without re-reading the
+ * text it already prints. The labels are copied per row, so the
+ * caller can never mutate the enrichment through the map. A match
+ * with no record on file gets no entry — its row renders as
+ * before, never with a guessed status. The input lists are never
+ * mutated.
+ */
+export function pickerRowStatusForMatches(customers, matches, context = {}) {
+  const byId = new Map();
+  for (const customer of (Array.isArray(customers) ? customers : [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    if (typeof customer.id !== 'string' || !customer.id) continue;
+    if (!byId.has(customer.id)) byId.set(customer.id, customer);
+  }
+  const labelsById = new Map();
+  for (const match of (Array.isArray(matches) ? matches : [])) {
+    const id = String(match?.id ?? '').trim();
+    if (!id || labelsById.has(id)) continue;
+    const customer = byId.get(id);
+    if (!customer) continue;
+    const labels = pickerDuesEnrichment(customer, context).statusLabels;
+    labelsById.set(id, Array.isArray(labels) ? [...labels] : []);
+  }
+  return labelsById;
+}

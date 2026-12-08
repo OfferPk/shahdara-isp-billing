@@ -287,7 +287,8 @@ import { setupPostRepairCheckinModal } from './post-repair-checkin.js';
 import { ROZNAMCHA_KEY, buildRoznamchaDay, loadRoznamchaDays, pakistanToday, roznamchaSourceDateForExpense, saveRoznamchaDays, setupRoznamchaModal, syncRoznamchaExpenses } from './roznamcha.js';
 import { INVENTORY_ITEM_IDS, INVENTORY_KEY, addMovement, computeStock, loadInventory, saveInventory, setupInventoryBookModal } from './inventory-book.js';
 import { CONVERTER_SIDES_KEY, buildConverterReplacementSuggestion, converterSideLabel, converterSuggestionText, loadConverterSides, saveConverterSides, setupWdmConverterMatcher } from './wdm-converter-matcher.js';
-import { HOME_BUDGET_CATEGORIES, addHomeBudgetExpense, deleteHomeBudgetExpense, filterHomeBudget, homeBudgetCategories, homeBudgetMonths, loadHomeBudgetExpenses, pakistanDateNow, saveHomeBudgetExpenses, sortHomeBudgetEntries, summarizeHomeBudget, updateHomeBudgetExpense } from './home-budget.js?v=1.11.0';
+import { HOME_BUDGET_CATEGORIES, addHomeBudgetExpense, deleteHomeBudgetExpense, filterHomeBudget, homeBudgetCategories, homeBudgetMonths, loadHomeBudgetExpenses, pakistanDateNow, saveHomeBudgetExpenses, shortMonthName, sortHomeBudgetEntries, summarizeHomeBudget, titleCaseText, updateHomeBudgetExpense } from './home-budget.js?v=1.11.0';
+import { setupHomeBudgetPickers, syncHomeBudgetPickerTriggers } from './home-budget-picker.js';
 import { FIBER_ZONES, buildOutageQueue, buildUpstreamChainCheck, normalizeFeederFields, setupOutageImpactModal, summarizeFeederNetwork, traceDownstreamImpact } from './outage-impact.js';
 import { buildDaisyChainTree, setupDaisyChainTreeModal } from './daisy-chain-tree-view.js';
 import { SAAD_PAYMENTS_KEY, SAAD_VISITS_KEY, buildMonthlySaadSummary, formatHours, visitHours, loadSaadPayments, loadSaadVisits, saveSaadPayments, saveSaadVisits, setupSaadVisitsModal, syncSaadPaymentLedgers, visitTypeLabel, visitWhereLabel } from './saad-visits.js';
@@ -45560,6 +45561,20 @@ function renderWaTemplates() {
 let homeBudgetMonthFilter = 'all';
 let homeBudgetCategoryFilter = 'all';
 let homeBudgetSearchQuery = '';
+
+// Home Budget 5 enhancements (D4): one-glance icons for the known default
+// categories on the Top Categories strip; custom categories fall back to the
+// receipt glyph. The stored category name never changes — this is display only.
+const HOME_BUDGET_CATEGORY_ICONS = {
+  'Balla shop': '🛒',
+  'Waseem shop': '🛒',
+  'Milk expense': '🥛',
+  'Electricity bill': '⚡',
+  'Plumber': '🔧',
+  'Electrician maintenance': '💡',
+  'Wedding expense': '💍',
+  'Death expense': '🕊️',
+};
 function homeBudgetSelectedCategory() {
   const select = $('#homeBudgetCategory');
   if (!select) return '';
@@ -45598,16 +45613,28 @@ function renderHomeBudget() {
   if (allTimeEl) allTimeEl.textContent = formatAmount(summary.allTimeTotal);
   const allTimeHelp = $('#homeBudgetAllTimeHelp');
   if (allTimeHelp) allTimeHelp.textContent = summary.count ? `${summary.count} ${summary.count === 1 ? 'entry' : 'entries'} · all months` : 'No home entries recorded';
+  const currentMonth = pakistanMonthNow();
+  const currentMonthRow = summary.months.find(row => row.month === currentMonth);
   const monthRow = homeBudgetMonthFilter === 'all' ? null : summary.months.find(row => row.month === homeBudgetMonthFilter);
   const monthTotalEl = $('#homeBudgetMonthTotal');
-  if (monthTotalEl) monthTotalEl.textContent = formatAmount(homeBudgetMonthFilter === 'all' ? summary.allTimeTotal : (monthRow?.total ?? 0));
+  // Home Budget 5 enhancements (D2): when All months is selected the right
+  // card shows the CURRENT month's total instead of repeating the all-time
+  // total — the duplicate was by construction, not a data bug. A selected
+  // month keeps the selected-month total. A current month with no entries
+  // yet shows PKR 0 with the month subtext.
+  if (monthTotalEl) monthTotalEl.textContent = formatAmount(homeBudgetMonthFilter === 'all' ? (currentMonthRow?.total ?? 0) : (monthRow?.total ?? 0));
+  const monthLabel = $('#homeBudgetMonthLabel');
+  if (monthLabel) monthLabel.textContent = homeBudgetMonthFilter === 'all' ? 'Current month total' : 'Selected month total';
   const monthHelp = $('#homeBudgetMonthHelp');
-  if (monthHelp) monthHelp.textContent = homeBudgetMonthFilter === 'all' ? 'All months' : monthName(homeBudgetMonthFilter);
+  if (monthHelp) monthHelp.textContent = homeBudgetMonthFilter === 'all' ? shortMonthName(currentMonth) : monthName(homeBudgetMonthFilter);
   const monthFilter = $('#homeBudgetMonthFilter');
   if (monthFilter) {
     const months = homeBudgetMonths(entries);
     if (!months.includes(homeBudgetMonthFilter)) homeBudgetMonthFilter = 'all';
-    monthFilter.innerHTML = '<option value="all">All months</option>' + months.map(month => `<option value="${escapeHtml(month)}"${month === homeBudgetMonthFilter ? ' selected' : ''}>${escapeHtml(monthName(month))}</option>`).join('');
+    monthFilter.innerHTML = `<option value="all" data-count="${summary.count}">All months</option>` + months.map(month => {
+      const row = summary.months.find(entry => entry.month === month);
+      return `<option value="${escapeHtml(month)}" data-count="${row?.count ?? 0}"${month === homeBudgetMonthFilter ? ' selected' : ''}>${escapeHtml(monthName(month))}</option>`;
+    }).join('');
     monthFilter.value = homeBudgetMonthFilter;
   }
   const categoryFilter = $('#homeBudgetCategoryFilter');
@@ -45615,22 +45642,50 @@ function renderHomeBudget() {
     const customs = homeBudgetCategories(entries).filter(category => !HOME_BUDGET_CATEGORIES.includes(category));
     const options = [...HOME_BUDGET_CATEGORIES, ...customs];
     if (homeBudgetCategoryFilter !== 'all' && !options.includes(homeBudgetCategoryFilter)) homeBudgetCategoryFilter = 'all';
-    categoryFilter.innerHTML = '<option value="all">All categories</option>' + options.map(category => `<option value="${escapeHtml(category)}"${category === homeBudgetCategoryFilter ? ' selected' : ''}>${escapeHtml(category)}</option>`).join('');
+    categoryFilter.innerHTML = `<option value="all" data-count="${summary.count}">All categories</option>` + options.map(category => {
+      const row = summary.categories.find(entry => entry.category === category);
+      return `<option value="${escapeHtml(category)}" data-count="${row?.count ?? 0}"${category === homeBudgetCategoryFilter ? ' selected' : ''}>${escapeHtml(category)}</option>`;
+    }).join('');
     categoryFilter.value = homeBudgetCategoryFilter;
   }
   const monthTotalsEl = $('#homeBudgetMonthTotals');
   if (monthTotalsEl) {
-    monthTotalsEl.innerHTML = summary.months.map(row => `<li class="home-budget-month-row"><span>${escapeHtml(monthName(row.month))} · ${row.count} ${row.count === 1 ? 'entry' : 'entries'}</span><strong>${escapeHtml(formatAmount(row.total))}</strong></li>`).join('');
+    // Home Budget 5 enhancements (D3): each month row is a tappable button
+    // with a thin bar proportional to the MAX month total. Tap filters the
+    // entries below to that month and scrolls the ledger into view.
+    const maxTotal = summary.months.reduce((max, row) => Math.max(max, row.total), 0);
+    monthTotalsEl.innerHTML = summary.months.map(row => {
+      const pct = maxTotal > 0 ? Math.round((row.total / maxTotal) * 100) : 0;
+      const active = homeBudgetMonthFilter === row.month;
+      return `<li><button type="button" class="home-budget-month-row" data-home-budget-month="${escapeHtml(row.month)}" aria-pressed="${active ? 'true' : 'false'}"><span>${escapeHtml(monthName(row.month))} · ${row.count} ${row.count === 1 ? 'entry' : 'entries'}</span><strong>${escapeHtml(formatAmount(row.total))}</strong><span class="home-budget-month-bar" aria-hidden="true"><span style="width:${pct}%"></span></span></button></li>`;
+    }).join('');
+    monthTotalsEl.querySelectorAll('[data-home-budget-month]').forEach(button => button.addEventListener('click', () => {
+      homeBudgetMonthFilter = button.dataset.homeBudgetMonth;
+      renderHomeBudget();
+      document.getElementById('homeBudgetEntriesCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
   }
   const monthsCard = $('#homeBudgetMonthsCard');
   if (monthsCard) monthsCard.hidden = summary.months.length === 0;
+  const topCategoriesCard = $('#homeBudgetTopCategoriesCard');
+  const topCategoriesEl = $('#homeBudgetTopCategories');
+  if (topCategoriesCard && topCategoriesEl) {
+    // Home Budget 5 enhancements (D4): the top 4 spending categories for the
+    // current scope — all-time when All months is selected, that month when a
+    // month is selected — so the strip follows a month-row tap. Hidden when
+    // the scope has no entries.
+    const scoped = homeBudgetMonthFilter === 'all' ? entries : filterHomeBudget(entries, { month: homeBudgetMonthFilter });
+    const scopedCategories = summarizeHomeBudget(scoped).categories.slice(0, 4);
+    topCategoriesCard.hidden = scopedCategories.length === 0;
+    topCategoriesEl.innerHTML = scopedCategories.map(row => `<li><span class="home-budget-category-pill"><span aria-hidden="true">${HOME_BUDGET_CATEGORY_ICONS[row.category] ?? '🧾'}</span><span>${escapeHtml(titleCaseText(row.category))}</span><strong>${escapeHtml(formatAmount(row.total))}</strong></span></li>`).join('');
+  }
   const filterToolbar = $('#homeBudgetFilterToolbar');
   if (filterToolbar) filterToolbar.hidden = entries.length === 0;
   const filtered = filterHomeBudget(entries, { month: homeBudgetMonthFilter, category: homeBudgetCategoryFilter, query: homeBudgetSearchQuery });
   const sorted = sortHomeBudgetEntries(filtered);
   const listEl = $('#homeBudgetList');
   if (listEl) {
-    listEl.innerHTML = sorted.map(entry => `<li class="home-budget-item"><div class="home-budget-item-head"><span class="home-budget-item-category">${escapeHtml(entry.category)}</span><strong class="home-budget-item-amount">${escapeHtml(formatAmount(entry.amount))}</strong></div><div class="home-budget-item-date">${escapeHtml(entry.date)}</div>${entry.notes ? `<p class="home-budget-item-notes">${escapeHtml(entry.notes)}</p>` : ''}<div class="home-budget-item-actions"><button class="secondary-button btn-sm" type="button" data-edit-home-budget="${escapeHtml(entry.id)}">Edit</button><button class="secondary-button btn-sm" type="button" data-delete-home-budget="${escapeHtml(entry.id)}">Delete</button></div></li>`).join('');
+    listEl.innerHTML = sorted.map(entry => `<li class="home-budget-item"><div class="home-budget-item-head"><span class="home-budget-item-category">${escapeHtml(entry.category)}</span><strong class="home-budget-item-amount">${escapeHtml(formatAmount(entry.amount))}</strong></div><div class="home-budget-item-date">${escapeHtml(formatDisplayDate(entry.date))}</div>${entry.notes ? `<p class="home-budget-item-notes">${escapeHtml(entry.notes)}</p>` : ''}<div class="home-budget-item-actions"><button class="secondary-button btn-sm" type="button" data-edit-home-budget="${escapeHtml(entry.id)}">✏️ Edit</button><button class="secondary-button btn-sm" type="button" data-delete-home-budget="${escapeHtml(entry.id)}">🗑️ Delete</button></div></li>`).join('');
     listEl.querySelectorAll('[data-edit-home-budget]').forEach(button => button.addEventListener('click', () => {
       const row = entries.find(entry => entry.id === button.dataset.editHomeBudget);
       if (!row) return;
@@ -45666,7 +45721,7 @@ function renderHomeBudget() {
     listEl.querySelectorAll('[data-delete-home-budget]').forEach(button => button.addEventListener('click', async () => {
       const row = entries.find(entry => entry.id === button.dataset.deleteHomeBudget);
       if (!row) return;
-      if (!await appConfirm({ tone: 'danger', title: 'Delete this home expense?', subject: `${formatAmount(row.amount)} · ${row.category} · ${row.date}`, message: 'It will be removed from this device\'s home budget only. Business records are never touched.', confirmLabel: 'Delete home expense' })) return;
+      if (!await appConfirm({ tone: 'danger', title: 'Delete this home expense?', subject: `${formatAmount(row.amount)} · ${row.category} · ${formatDisplayDate(row.date)}`, message: 'It will be removed from this device\'s home budget only. Business records are never touched.', confirmLabel: 'Delete home expense' })) return;
       try {
         saveHomeBudgetExpenses(deleteHomeBudgetExpense(loadHomeBudgetExpenses(), row.id));
         toast('Home expense entry deleted from this device.');
@@ -45682,6 +45737,13 @@ function renderHomeBudget() {
   if (filterEmptyEl) filterEmptyEl.hidden = entries.length === 0 || sorted.length > 0;
   const countEl2 = $('#homeBudgetCount');
   if (countEl2) countEl2.textContent = entries.length ? `${sorted.length} of ${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} shown` : '';
+  // Home Budget 5 polishes (D4): Clear only when a filter or a search query is
+  // active. The button still resets the search too, so it stays in the markup.
+  const clearBtn = $('#homeBudgetClearFilters');
+  if (clearBtn) clearBtn.hidden = homeBudgetMonthFilter === 'all' && homeBudgetCategoryFilter === 'all' && !homeBudgetSearchQuery;
+  // Home Budget 5 enhancements (D5): the picker trigger labels mirror the
+  // hidden selects' values after every render.
+  syncHomeBudgetPickerTriggers();
   const dateInput = $('#homeBudgetDate');
   const idInput = $('#homeBudgetId');
   if (dateInput && !dateInput.value && !(idInput?.value)) dateInput.value = pakistanDateNow();
@@ -45722,6 +45784,10 @@ $('#homeBudgetCancel')?.addEventListener('click', resetHomeBudgetForm);
 $('#homeBudgetMonthFilter')?.addEventListener('change', event => { homeBudgetMonthFilter = event.currentTarget.value; renderHomeBudget(); });
 $('#homeBudgetCategoryFilter')?.addEventListener('change', event => { homeBudgetCategoryFilter = event.currentTarget.value; renderHomeBudget(); });
 $('#homeBudgetSearchInput')?.addEventListener('input', event => { homeBudgetSearchQuery = event.currentTarget.value.trim(); renderHomeBudget(); });
+// Home Budget 5 enhancements (D5): wire the filter triggers to the Light
+// Bottom-Sheet Picker (variable dynamic import + native fallback inside the
+// picker module; the ADD-form category select is never wired).
+setupHomeBudgetPickers();
 const resetHomeBudgetFiltersHandler = () => {
   homeBudgetMonthFilter = 'all';
   homeBudgetCategoryFilter = 'all';

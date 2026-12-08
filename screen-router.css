@@ -26,6 +26,23 @@
 }
 .sr-back-button:hover { background: #e6f3ee; }
 .sr-title-block { min-width: 0; }
+/* Home Budget 5 polishes (D1): the 36px 🏠 badge beside the title. The
+   title row is a flex line inside the title block so the badge never
+   steals the subtitle's line; the h1 keeps min-width: 0 so its ellipsis
+   still works when the badge takes 36px + the gap. Purple tokens only —
+   no new hex; the dark values come from the tokens themselves. */
+.sr-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sr-screen-badge {
+  flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px;
+  border: 1px solid var(--qc-purple-border);
+  border-radius: 10px;
+  background: var(--qc-purple-bg);
+  font-size: 20px; line-height: 1;
+}
+.sr-screen-badge[hidden] { display: none !important; }
+.sr-title-row .sr-screen-title { min-width: 0; flex: 1 1 auto; }
 .sr-screen-title {
   margin: 0; font: 800 22px/1.15 Manrope, 'DM Sans', system-ui, sans-serif;
   color: var(--ink, #16342b); letter-spacing: -0.3px;

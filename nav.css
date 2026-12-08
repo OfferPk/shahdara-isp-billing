@@ -3467,11 +3467,23 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   font: 600 13px Manrope, system-ui, sans-serif;
 }
 
+/* Field Collection Route 5 fixes (D5): one horizontal scroll row —
+   nowrap + overflow-x auto + no scrollbar + the 96% right-edge fade
+   (Bulk D6 precedent, styles.css:9208). The fade uses the keyword
+   `black`, NOT `#000` — `#000` is not otherwise in nav.css and would
+   move the nav hex ratchet 163 -> 164. */
 .route-filter-tabs {
   display: flex;
   gap: 8px;
   margin-bottom: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+}
+.route-filter-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .route-filter-tab {
@@ -3484,6 +3496,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   font-weight: 700;
   cursor: pointer;
   min-height: 36px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3529,15 +3542,18 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   gap: 8px;
 }
 
+/* Field Collection Route 5 fixes (D4): the card is a column at ALL
+   widths — header/meta/contact stack above the pills row and the
+   action row, so both are full-width. */
 .route-card {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
   border-radius: 10px;
   padding: 12px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
   transition: border-color 0.2s, background-color 0.2s;
 }
 
@@ -3607,11 +3623,31 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   flex-wrap: wrap;
 }
 
-.route-card-right {
+/* Field Collection Route 5 fixes (D4): contact links are 36px, no
+   underline. Anchors only — the global 44px !important floor is
+   button-only, and .action-btn-sm's 44px is not !important, so this
+   id-scoped rule wins without !important. (The WhatsApp Reminder
+   fallback is a real <button>, so it stays 44px.) */
+#fieldRouteModal .route-card-contact-row a.action-btn-sm {
+  min-height: 36px;
+  text-decoration: none;
+}
+
+/* Field Collection Route 5 fixes (D4): the 7 outcome pills live in
+   their own full-width row (between the contact row and the action
+   row), and the action row is one flex row. .route-card-right is
+   dead — the template no longer renders it. */
+.route-outcome-actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
+}
+.route-action-buttons-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .route-stop-toggle-label {
@@ -3656,26 +3692,116 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   margin-top: 14px;
 }
 
+/* Field Collection Route 5 fixes (D1): the footer is ONE row —
+   WhatsApp Dispatch flex:1 + Handover + ⋯ 44×44. The id scope beats
+   the sticky flex-wrap !important (styles.css:17250) and the ≤640px
+   column + 100%-width rules below. */
+#fieldRouteModal .route-modal-actions {
+  flex-direction: row;
+  flex-wrap: nowrap !important;
+  align-items: stretch;
+}
+#fieldRouteModal .route-modal-actions > button {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#fieldRouteModal #shareRouteWhatsappBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#fieldRouteModal #routeFooterMenuBtn {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+/* The ⋯ menu pops up above the sticky footer. It is position:absolute
+   so it takes no space in the footer row. */
+.route-footer-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--ds-line, #e2e8f0);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 8px;
+  z-index: 20;
+  min-width: 220px;
+}
+.route-footer-menu[hidden] {
+  display: none;
+}
+.route-footer-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+[data-theme="dark"] .route-footer-menu {
+  background: #14241e;
+  border-color: #253d35;
+}
+
+/* Field Collection Route 5 fixes (D2): the view toggle — Stops is the
+   working list, Summary & Target holds the figures. */
+.route-view-tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.route-view-tab {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #e2ece7);
+  background: var(--surface, #ffffff);
+  color: var(--ink, #182e2a);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.route-view-tab.is-active {
+  background: var(--primary, #047857);
+  color: #ffffff;
+  border-color: var(--primary, #047857);
+}
+[data-theme="dark"] .route-view-tab {
+  background: #14241e;
+  border-color: #253d35;
+  color: #f1f5f9;
+}
+[data-theme="dark"] .route-view-tab.is-active {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+/* Field Collection Route 5 fixes (D3): the intro is a 1-line 12px
+   muted subtitle, not a 4-line paragraph. Scoped to this modal —
+   .section-intro is shared by other modals. */
+#fieldRouteModal .section-intro {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted, #60756c);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 640px) {
-  .route-card {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .route-card-right {
-    width: 100%;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    border-top: 1px dashed var(--line, #e2ece7);
-    padding-top: 8px;
-    margin-top: 4px;
-  }
-  .route-modal-actions {
-    flex-direction: column;
-  }
-  .route-modal-actions button {
-    width: 100%;
-  }
+  /* Field Collection Route 5 fixes: the card is column + the footer is
+     one row at ALL widths now (base rules above) — no ≤640px overrides
+     remain for either. */
 }
 
 /* Dark mode overrides */

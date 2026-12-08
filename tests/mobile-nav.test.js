@@ -3260,12 +3260,13 @@ test('generateFieldRouteManifestText formats comprehensive dispatch text for fie
   const text = generateFieldRouteManifestText(mockRouteData);
   assert.match(text, /SHAHDARA FIBER NET - FIELD COLLECTION DISPATCH/);
   assert.match(text, /Date: 2026-10-16 \| 📍 Sector: Main Bazar/);
-  assert.match(text, /Target Dues: Rs\. 5,500 \(2 stops\)/);
-  assert.match(text, /Recovered: Rs\. 2,000 \(1\/2 stops - 50%\)/);
-  assert.match(text, /Pending: Rs\. 3,500 \(1 stops remaining\)/);
+  // Field Collection Route 5 fixes (D6): the manifest is PKR throughout — "Rs. " is gone.
+  assert.match(text, /Target Dues: PKR 5,500 \(2 stops\)/);
+  assert.match(text, /Recovered: PKR 2,000 \(1\/2 stops - 50%\)/);
+  assert.match(text, /Pending: PKR 3,500 \(1 stops remaining\)/);
   assert.match(text, /1\. ✅ \[COLLECTED\] Zahid Hussain/);
   assert.match(text, /2\. 🔴 \[OFFLINE\] Usman Ghani/);
-  assert.match(text, /Due: Rs\. 3,500 \| 📞 03214445566/);
+  assert.match(text, /Due: PKR 3,500 \| 📞 03214445566/);
 });
 
 test('index.html, nav.css, and app.js wire Technician Field Route Sheet modal and navigation triggers', () => {
@@ -14482,7 +14483,8 @@ test('Mobile Field Collection Rounds, Door-to-Door Dues Recovery & Dispatch Suit
   // 8. Text Manifest Generation
   const manifest = generateFieldRouteManifestText(progressRoute);
   assert.ok(manifest.includes('*SHAHDARA FIBER NET - FIELD COLLECTION DISPATCH*'));
-  assert.ok(manifest.includes('Target Dues: Rs. 12,500'));
+  // Field Collection Route 5 fixes (D6): PKR throughout the manifest.
+  assert.ok(manifest.includes('Target Dues: PKR 12,500'));
   assert.ok(manifest.includes('Malik Arshad'));
   assert.ok(manifest.includes('Sheikh Waqas'));
 
@@ -14491,9 +14493,10 @@ test('Mobile Field Collection Rounds, Door-to-Door Dues Recovery & Dispatch Suit
   assert.ok(slipHtml.includes('Door-to-Door Field Collection Manifest'));
   assert.ok(slipHtml.includes('SHAHDARA FIBER NET'));
   assert.ok(slipHtml.includes('Malik Arshad'));
-  assert.ok(slipHtml.includes('Rs. 5,000'));
-  assert.ok(slipHtml.includes('Rs. 4,000'));
-  assert.ok(slipHtml.includes('Rs. 3,500'));
+  // Field Collection Route 5 fixes (D6): the slip is PKR throughout.
+  assert.ok(slipHtml.includes('PKR 5,000'));
+  assert.ok(slipHtml.includes('PKR 4,000'));
+  assert.ok(slipHtml.includes('PKR 3,500'));
   assert.ok(slipHtml.includes('Collected by:'));
 
   // 10. DOM Setup and Interactive Controller Verification
@@ -14561,7 +14564,8 @@ test('Mobile Field Collection Rounds, Door-to-Door Dues Recovery & Dispatch Suit
 
     controller.open();
     assert.equal(mockElements.fieldRouteModal.open, true);
-    assert.equal(mockElements.routeMetricTarget.textContent, 'Rs. 12,500');
+    // Field Collection Route 5 fixes (D6): the metric renders PKR.
+    assert.equal(mockElements.routeMetricTarget.textContent, 'PKR 12,500');
     assert.equal(mockElements.fieldRouteStopsList.children.length, 3);
 
     // Simulate clicking "Receive Cash" on stop 1

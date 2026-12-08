@@ -85,7 +85,7 @@ function escapeHtml(value) {
 }
 
 function formatAmount(value) {
-  return `Rs. ${Math.round(num(value)).toLocaleString('en-US')}`;
+  return `PKR ${Math.round(num(value)).toLocaleString('en-US')}`;
 }
 
 /**

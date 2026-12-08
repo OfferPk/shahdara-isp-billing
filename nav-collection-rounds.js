@@ -28,9 +28,14 @@ import { loadTemporarilyAwayFlagList, temporarilyAwayFlagForCustomer, temporaril
 // per recorded visit).
 import { loadVisitLog, visitLogDates, visitLogEntriesForDate, visitHistoryDayHtml, visitHistoryDateOptionsHtml, recordVisitLogEntry, VISIT_LOG_OUTCOME_LABELS } from './route-visit-history.js';
 import { appendAuditEntry, normalizeAuditLog, AUDIT_LOG_STORAGE_KEY } from './audit-log.js';
+import { formatPKR } from './core.js';
 
 export const COLLECTION_PROMISES_STORAGE_KEY = 'shahdara_collection_promises_v1';
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
+
+// Field Route ⋯ menu: the document-level tap-outside listener binds once
+// per module load (setupFieldRouteSheet can run more than once).
+let routeFooterMenuOutsideBound = false;
 
 export const FIELD_ROUTE_OUTCOMES = Object.freeze({
   PENDING: 'pending',
@@ -966,9 +971,9 @@ export function generateFieldRouteManifestText(routeData, options = {}) {
   const lines = [
     `*SHAHDARA FIBER NET - FIELD COLLECTION DISPATCH*`,
     `📅 Date: ${date} | 📍 Sector: ${sector}`,
-    `🎯 Target Dues: Rs. ${totalDue.toLocaleString()} (${totalStops} stops)`,
-    `✅ Recovered: Rs. ${collectedAmount.toLocaleString()} (${collectedStops}/${totalStops} stops - ${completionRate}%)`,
-    `⏳ Pending: Rs. ${pendingAmount.toLocaleString()} (${pendingStops} stops remaining)`,
+    `🎯 Target Dues: ${formatPKR(totalDue)} (${totalStops} stops)`,
+    `✅ Recovered: ${formatPKR(collectedAmount)} (${collectedStops}/${totalStops} stops - ${completionRate}%)`,
+    `⏳ Pending: ${formatPKR(pendingAmount)} (${pendingStops} stops remaining)`,
     `----------------------------------------`
   ];
 
@@ -986,7 +991,7 @@ export function generateFieldRouteManifestText(routeData, options = {}) {
       else if (stop.isOffline) statusIcon = '🔴 [OFFLINE]';
 
       lines.push(`${stop.stopNumber}. ${statusIcon} ${stop.name} (@${stop.username})`);
-      lines.push(`   💰 Due: Rs. ${Number(stop.totalDue || 0).toLocaleString()} | 📞 ${stop.phone || 'No phone'}`);
+      lines.push(`   💰 Due: ${formatPKR(Number(stop.totalDue || 0))} | 📞 ${stop.phone || 'No phone'}`);
       if (stop.visitNote) {
         lines.push(`   📝 Visit Note: ${stop.visitNote}`);
       }
@@ -1021,7 +1026,7 @@ export function generateFieldRouteSlipHtml(routeData) {
         <div style="font-size: 10px; color: #64748b;">${escapeHtml(s.address)} · ${escapeHtml(s.phone || 'No phone')}</div>
       </td>
       <td style="padding: 6px 4px; text-align: right; font-weight: bold; font-size: 12px;">
-        Rs. ${Number(s.totalDue).toLocaleString()}
+        ${formatPKR(Number(s.totalDue))}
       </td>
     </tr>
   `).join('');
@@ -1035,8 +1040,8 @@ export function generateFieldRouteSlipHtml(routeData) {
       </div>
       <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 12px; background: #f1f5f9; padding: 8px; border-radius: 6px;">
         <div><strong>Stops:</strong> ${totalStops}</div>
-        <div><strong>Target:</strong> Rs. ${totalDue.toLocaleString()}</div>
-        <div><strong>Pending:</strong> Rs. ${pendingAmount.toLocaleString()}</div>
+        <div><strong>Target:</strong> ${formatPKR(totalDue)}</div>
+        <div><strong>Pending:</strong> ${formatPKR(pendingAmount)}</div>
       </div>
       <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
         <thead>
@@ -1130,12 +1135,68 @@ export function setupFieldRouteSheet({
   const copyBtn = document.getElementById('copyRouteManifestBtn');
   const shareWhatsappBtn = document.getElementById('shareRouteWhatsappBtn');
   const printSlipBtn = document.getElementById('printRouteSlipBtn');
+  const routeFooterMenuBtn = document.getElementById('routeFooterMenuBtn');
+  const routeFooterMenu = document.getElementById('routeFooterMenu');
+  const routeViewStopsPanel = document.getElementById('routeViewStops');
+  const routeViewSummaryPanel = document.getElementById('routeViewSummary');
 
   const openBtns = document.querySelectorAll('[data-open-field-route]');
 
   let currentState = state || (typeof getState === 'function' ? getState() : null);
   let lastRouteData = null;
   let currentFilterTab = 'all'; // 'all', 'pending', 'collected'
+  let currentRouteView = 'stops'; // 'stops' | 'summary' — which half of the sheet is visible
+
+  // Route sheet view toggle (Stops | Summary & Target): one sync, modal-scoped.
+  // Default Stops. Hidden panels still update (updateUi writes by id) — the
+  // toggle only changes visibility, never the data flow.
+  function syncRouteView() {
+    const view = currentRouteView === 'summary' ? 'summary' : 'stops';
+    if (routeViewStopsPanel) routeViewStopsPanel.hidden = view !== 'stops';
+    if (routeViewSummaryPanel) routeViewSummaryPanel.hidden = view !== 'summary';
+    if (modal && typeof modal.querySelectorAll === 'function') {
+      modal.querySelectorAll('[data-route-view]').forEach((tabBtn) => {
+        const isSelected = tabBtn.getAttribute('data-route-view') === view;
+        tabBtn.classList.toggle('is-active', isSelected);
+        tabBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+    }
+  }
+
+  // Field Route ⋯ menu (D1): Print / Copy / Reset live in the menu with
+  // their ids intact (the id-bound wiring below still binds at load).
+  // The menu closes on Escape / tap-outside / item tap and returns
+  // focus to the ⋯ button; it is hidden whenever the modal opens.
+  function setRouteFooterMenu(open) {
+    if (routeFooterMenu) routeFooterMenu.hidden = !open;
+    if (routeFooterMenuBtn) routeFooterMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeRouteFooterMenu(returnFocus) {
+    const wasOpen = routeFooterMenu && !routeFooterMenu.hidden;
+    setRouteFooterMenu(false);
+    if (wasOpen && returnFocus && routeFooterMenuBtn && typeof routeFooterMenuBtn.focus === 'function') {
+      routeFooterMenuBtn.focus();
+    }
+  }
+  // Document-level Escape + tap-outside: bound once per module load
+  // (setupFieldRouteSheet can run more than once). The mock document
+  // in the route unit tests has no addEventListener — guard it.
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !routeFooterMenuOutsideBound) {
+    routeFooterMenuOutsideBound = true;
+    document.addEventListener('click', (e) => {
+      if (!routeFooterMenu || routeFooterMenu.hidden) return;
+      const target = e.target;
+      if (target && typeof target.closest === 'function') {
+        if (target.closest('#routeFooterMenu') || target.closest('#routeFooterMenuBtn')) return;
+      }
+      setRouteFooterMenu(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && routeFooterMenu && !routeFooterMenu.hidden) {
+        closeRouteFooterMenu(true);
+      }
+    });
+  }
 
   function getCurrentState() {
     if (typeof getState === 'function') {
@@ -1229,10 +1290,14 @@ export function setupFieldRouteSheet({
       });
     }
 
-    if (targetVal) targetVal.textContent = `Rs. ${routeData.totalDue.toLocaleString()}`;
-    if (collectedVal) collectedVal.textContent = `Rs. ${routeData.collectedAmount.toLocaleString()}`;
-    if (pendingVal) pendingVal.textContent = `Rs. ${routeData.pendingAmount.toLocaleString()}`;
+    if (targetVal) targetVal.textContent = formatPKR(routeData.totalDue);
+    if (collectedVal) collectedVal.textContent = formatPKR(routeData.collectedAmount);
+    if (pendingVal) pendingVal.textContent = formatPKR(routeData.pendingAmount);
     if (stopsVal) stopsVal.textContent = `${routeData.pendingStops} / ${routeData.totalStops}`;
+    // Stops tab count = the stops currently listed (after sector / sort /
+    // search / status filtering), so the label always matches the list.
+    const routeViewStopsCountEl = document.getElementById('routeViewStopsCount');
+    if (routeViewStopsCountEl) routeViewStopsCountEl.textContent = String(routeData.stops.length);
 
     if (progressText) {
       progressText.textContent = `${routeData.completionRate}% Route Completed (${routeData.collectedStops}/${routeData.totalStops} stops)`;
@@ -1261,9 +1326,9 @@ export function setupFieldRouteSheet({
     const dayTargetVisitsEl = document.getElementById('dayTargetVisits');
     const dayTargetTextEl = document.getElementById('dayTargetText');
     const dayTargetBarFillEl = document.getElementById('dayTargetBarFill');
-    if (dayTargetAmountEl) dayTargetAmountEl.textContent = `Rs. ${dayTarget.targetAmount.toLocaleString()}`;
-    if (dayTargetCollectedEl) dayTargetCollectedEl.textContent = `Rs. ${dayTarget.collectedAmount.toLocaleString()}`;
-    if (dayTargetRemainingEl) dayTargetRemainingEl.textContent = `Rs. ${dayTarget.remainingToTarget.toLocaleString()}`;
+    if (dayTargetAmountEl) dayTargetAmountEl.textContent = formatPKR(dayTarget.targetAmount);
+    if (dayTargetCollectedEl) dayTargetCollectedEl.textContent = formatPKR(dayTarget.collectedAmount);
+    if (dayTargetRemainingEl) dayTargetRemainingEl.textContent = formatPKR(dayTarget.remainingToTarget);
     if (dayTargetVisitsEl) dayTargetVisitsEl.textContent = `${dayTarget.visitsDone}/${dayTarget.visitsPlanned} done, ${dayTarget.visitsRemaining} remaining`;
     if (dayTargetTextEl) dayTargetTextEl.textContent = dayTarget.targetSet
       ? `Day target set · ${dayTarget.statusLabel}`
@@ -1321,7 +1386,7 @@ export function setupFieldRouteSheet({
 
           const promiseDetails = (outcome === 'promised' && stop.promiseDate)
             ? `<div class="route-stop-promise-info" style="margin-top: 4px; font-size: 11px; color: #b45309; font-weight: 600;">
-                 📅 Promised Date: ${escapeHtml(stop.promiseDate)}${stop.promiseAmount ? ` · Rs. ${Number(stop.promiseAmount).toLocaleString()}` : ''}
+                 📅 Promised Date: ${escapeHtml(stop.promiseDate)}${stop.promiseAmount ? ` · ${formatPKR(Number(stop.promiseAmount))}` : ''}
                </div>`
             : '';
 
@@ -1346,7 +1411,7 @@ export function setupFieldRouteSheet({
               </div>
               <div class="route-card-meta">
                 <span class="route-card-addr">📍 ${escapeHtml(stop.address)} [${escapeHtml(stop.sector)}]</span>
-                <span class="route-card-due">💰 Due: <strong>Rs. ${Number(stop.totalDue).toLocaleString()}</strong></span>
+                <span class="route-card-due">💰 Due: <strong>${formatPKR(Number(stop.totalDue))}</strong></span>
               </div>
               ${promiseDetails}
               ${visitNoteInfo}
@@ -1360,21 +1425,19 @@ export function setupFieldRouteSheet({
                 <a href="${stop.mapsQueryUrl}" target="_blank" rel="noopener noreferrer" class="action-btn-sm" aria-label="Navigate to ${escapeHtml(stop.name)}">🗺️ Map</a>
               </div>
             </div>
-            <div class="route-card-right">
-              <div class="route-outcome-actions" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
-                ${fieldViewRouteOutcomeButtons({ activeOutcome: outcome, customerId: stop.id })}
-              </div>
-              <div class="route-action-buttons-row" style="display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-wrap: wrap;">
-                <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="up" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveUp ? 'disabled' : ''} title="Move Stop Up">▲</button>
-                <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="down" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveDown ? 'disabled' : ''} title="Move Stop Down">▼</button>
-                <label class="route-stop-toggle-label" style="display: inline-flex; align-items: center; gap: 3px; font-size: 11px;">
-                  <input type="checkbox" class="route-stop-checkbox" data-stop-toggle="${escapeHtml(stop.id)}" ${isStopCollected ? 'checked' : ''}>
-                  <span>Done</span>
-                </label>
-                <button type="button" class="action-btn-sm primary-sm" data-stop-collect="${escapeHtml(stop.id)}">Receive Cash</button>
-                <button type="button" class="action-btn-sm" data-stop-quick-profile="${escapeHtml(stop.id)}">ℹ️ Profile</button>
-                <button type="button" class="action-btn-sm" data-stop-note-btn="${escapeHtml(stop.id)}">📝 Note</button>
-              </div>
+            <div class="route-outcome-actions">
+              ${fieldViewRouteOutcomeButtons({ activeOutcome: outcome, customerId: stop.id })}
+            </div>
+            <div class="route-action-buttons-row">
+              <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="up" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveUp ? 'disabled' : ''} title="Move Stop Up">▲</button>
+              <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="down" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveDown ? 'disabled' : ''} title="Move Stop Down">▼</button>
+              <label class="route-stop-toggle-label" style="display: inline-flex; align-items: center; gap: 3px; font-size: 11px;">
+                <input type="checkbox" class="route-stop-checkbox" data-stop-toggle="${escapeHtml(stop.id)}" ${isStopCollected ? 'checked' : ''}>
+                <span>Done</span>
+              </label>
+              <button type="button" class="action-btn-sm primary-sm" data-stop-collect="${escapeHtml(stop.id)}">Receive Cash</button>
+              <button type="button" class="action-btn-sm" data-stop-quick-profile="${escapeHtml(stop.id)}">ℹ️ Profile</button>
+              <button type="button" class="action-btn-sm" data-stop-note-btn="${escapeHtml(stop.id)}">📝 Note</button>
             </div>
           `;
 
@@ -1584,6 +1647,24 @@ export function setupFieldRouteSheet({
     }
   });
 
+  // Route sheet view toggle (Stops | Summary & Target): the tabs only
+  // switch visibility — syncRouteView owns is-active/aria-selected and
+  // the hidden panels keep updating (updateUi writes by id).
+  const routeViewTabs = modal && typeof modal.querySelectorAll === 'function'
+    ? modal.querySelectorAll('[data-route-view]')
+    : [];
+  routeViewTabs.forEach(tabBtn => {
+    if (!tabBtn.dataset?.wiredRouteView) {
+      tabBtn.dataset.wiredRouteView = 'true';
+      tabBtn.addEventListener('click', () => {
+        const view = tabBtn.getAttribute('data-route-view') || 'stops';
+        currentRouteView = view === 'summary' ? 'summary' : 'stops';
+        syncRouteView();
+        triggerHaptic('selection');
+      });
+    }
+  });
+
   // QC-8: changing the history day re-renders only the history
   // list (the route figures are untouched).
   const historyDateEl = document.getElementById('routeHistoryDateFilter');
@@ -1614,6 +1695,26 @@ export function setupFieldRouteSheet({
         if (sec && typeof sec.scrollIntoView === 'function') {
           setTimeout(() => sec.scrollIntoView({ behavior: 'smooth' }), 100);
         }
+      }
+    });
+  }
+
+  // ⋯ menu button: toggles the footer menu. The menu itself closes
+  // on item tap (the item's own handler runs first — it is bound on
+  // the button, which fires before this bubbling listener).
+  if (routeFooterMenuBtn && !routeFooterMenuBtn.dataset?.wiredRouteMenu) {
+    if (routeFooterMenuBtn.dataset) routeFooterMenuBtn.dataset.wiredRouteMenu = 'true';
+    routeFooterMenuBtn.addEventListener('click', () => {
+      const willOpen = !routeFooterMenu || routeFooterMenu.hidden;
+      setRouteFooterMenu(willOpen);
+      triggerHaptic('selection');
+    });
+  }
+  if (routeFooterMenu && !routeFooterMenu.dataset?.wiredRouteMenu) {
+    if (routeFooterMenu.dataset) routeFooterMenu.dataset.wiredRouteMenu = 'true';
+    routeFooterMenu.addEventListener('click', (e) => {
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) {
+        closeRouteFooterMenu(false);
       }
     });
   }
@@ -1702,6 +1803,12 @@ export function setupFieldRouteSheet({
   }
 
   function open(preferredSector) {
+    closeRouteFooterMenu(false);
+    // Field Collection Route 5 fixes (D2): the sheet always opens on
+    // Stops (the working view) — a previous visit to Summary does not
+    // stick across opens.
+    currentRouteView = 'stops';
+    syncRouteView();
     if (preferredSector && sectorFilter) {
       sectorFilter.value = preferredSector;
     }

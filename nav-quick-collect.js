@@ -1941,20 +1941,27 @@ export async function generateReceiptImageBlob(receipt) {
   //   paid-by 454 · footer divider 478 · footer 508 · helpline 530.
   //   With a next-due date threaded: due row 454 · paid-by 478 ·
   //   divider 502 · footer 532 · helpline 554 (canvas 500x580).
+  //   With a sender label threaded: sender row 454 · due row 478 ·
+  //   paid-by 502 · divider 526 · footer 556 · helpline 578 (canvas
+  //   500x580 before the package/terms growth); every lower row
+  //   shifts down by the same 24px, and with no sender label the
+  //   layout is exactly as before.
   //   Package box (2026-12-05): when the amount is an exact package
   //   price, the Urdu package confirmation (packageSuccessMessage)
-  //   renders in a lavender RTL box at 478+dueShift, and the divider
-  //   / footer / helpline shift down by its height (packageShift);
-  //   the canvas grows by the same amount (556+dueShift+packageShift).
+  //   renders in a lavender RTL box at 478+senderShift+dueShift, and
+  //   the divider / footer / helpline shift down by its height
+  //   (packageShift); the canvas grows by the same amount
+  //   (556+senderShift+dueShift+packageShift).
   //   No package match → packageShift 0 for that box. Terms box
   //   (2026-12-05, receipt-instructions move): the terms + support
   //   lines (receiptTermsNoteText) render in a second lavender box
-  //   10px below the package box — or at 478+dueShift+10 when there
-  //   is no package box — and the divider / footer / helpline shift
-  //   down by 10+termsShift more; the canvas grows by the same amount
-  //   (556+dueShift+packageShift+10+termsShift). The terms box is
-  //   ALWAYS drawn, so no receipt is ever byte-identical to the old
-  //   layout below the paid-by line.
+  //   10px below the package box — or at 478+senderShift+dueShift+10
+  //   when there is no package box — and the divider / footer /
+  //   helpline shift down by 10+termsShift more; the canvas grows by
+  //   the same amount
+  //   (556+senderShift+dueShift+packageShift+10+termsShift). The
+  //   terms box is ALWAYS drawn, so no receipt is ever byte-identical
+  //   to the old layout below the paid-by line.
   // Next due date (threaded at the Share Image call site as
   // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
   // grows one 24px row and the lower block shifts down by the same
@@ -1964,6 +1971,17 @@ export async function generateReceiptImageBlob(receipt) {
   const nextDueRaw = receipt.nextDueDate ? formatQcReceiptDate(receipt.nextDueDate) : '';
   const nextDueText = /^\d{2}\/\d{2}\/\d{4}$/.test(nextDueRaw) ? nextDueRaw : null;
   const dueShift = nextDueText ? 24 : 0;
+
+  // Sender row (receipt sender name): when the receipt carries a
+  // sender label (buildPaymentReceipt's senderLabel, read back from
+  // the stored payment's senderTitle/senderDigits), the image grows
+  // one 24px row directly under the verification strip and the due
+  // row / paid-by line / boxes / footer shift down by the same
+  // amount; when absent every existing row keeps its exact y, so
+  // receipts without sender metadata stay byte-identical (the
+  // receipt.js senderLabel invariant).
+  const senderText = receipt.senderLabel || '';
+  const senderShift = senderText ? 24 : 0;
 
   // Package message box (WhatsApp receipt, 2026-12-05): the Urdu
   // package confirmation — the SAME packageSuccessMessage function
@@ -2039,7 +2057,7 @@ export async function generateReceiptImageBlob(receipt) {
   // is REQUIRED — 2.5 × an odd logical height is X.5 and a bare
   // assignment would truncate it.
   canvas.width = 1250;
-  canvas.height = Math.round(2.5 * (556 + dueShift + packageShift + 10 + termsShift));
+  canvas.height = Math.round(2.5 * (556 + senderShift + dueShift + packageShift + 10 + termsShift));
   // One guarded scale call: the stub canvas in the unit tests has no
   // scale method, so the guard keeps the generator resolving there.
   // All drawing below stays in LOGICAL coordinates — only the output
@@ -2061,7 +2079,8 @@ export async function generateReceiptImageBlob(receipt) {
   const settled = remainingPayable <= 0;
 
   // Background — fills the full canvas height (556, or 580 when a
-  // next-due row is threaded); the old hardcoded 556 left the bottom
+  // next-due row is threaded, or 580 with a sender row, 604 with
+  // both); the old hardcoded 556 left the bottom 24px transparent
   // 24px transparent on a 580 canvas (fix-while-here, 2026-12-05).
   // The height is divided by the 2.5x scale: fillRect draws in
   // LOGICAL coordinates after ctx.scale, so canvas.height (physical)
@@ -2324,6 +2343,28 @@ export async function generateReceiptImageBlob(receipt) {
     }
   }
 
+  // Sender — one row directly under the verification strip, above
+  // the next-due row: the label is the receipt language's Sender
+  // label (bilingual when no preference is threaded — the canvas is
+  // bilingual by design, and no call site threads receiptLang today)
+  // and the value is receipt.senderLabel verbatim. No colon on the
+  // label: the grid labels carry none either, and a trailing Latin
+  // colon would sit on the wrong side of a pure-Urdu label. The
+  // label is measured in its own 13px font before the font switches
+  // to the bold 15px value — the same label/value sizes as the grid
+  // and due rows — and the value is clamped to the remaining width
+  // so a long sender name can never run past the right edge.
+  if (senderText) {
+    const senderLabelText = (QC_RECEIPT_TEXT[sanitizeReceiptLang(receipt?.receiptLang)] ?? QC_RECEIPT_TEXT.bilingual).sender;
+    ctx.fillStyle = '#5b5270';
+    ctx.font = '13px system-ui, -apple-system, sans-serif';
+    const senderLabelW = measureCanvasText(ctx, senderLabelText);
+    ctx.fillText(senderLabelText, 30, 454);
+    ctx.fillStyle = '#4c1d95';
+    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText(clampCanvasText(ctx, senderText, 440 - senderLabelW - 8), 30 + senderLabelW + 8, 454);
+  }
+
   // Next due date — one row directly under the verification strip,
   // above paid-by (user decision 2026-12-05): the date in vibrant
   // purple (#6d28d9, Royal Purple redesign 2026-12-05 — the #1658
@@ -2337,10 +2378,10 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.font = '13px system-ui, -apple-system, sans-serif';
     const dueLabel = 'Next due date:';
     const dueLabelW = measureCanvasText(ctx, dueLabel);
-    ctx.fillText(dueLabel, 30, 454);
+    ctx.fillText(dueLabel, 30, 454 + senderShift);
     ctx.fillStyle = '#6d28d9';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(nextDueText, 30 + dueLabelW + 8, 454);
+    ctx.fillText(nextDueText, 30 + dueLabelW + 8, 454 + senderShift);
   }
 
   // Paid by — its own line below the strip (user decision 2026-12-02):
@@ -2351,7 +2392,7 @@ export async function generateReceiptImageBlob(receipt) {
   if (receipt.paidBy) {
     ctx.fillStyle = '#5b5270';
     ctx.font = 'italic 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 440), 30, 454 + dueShift);
+    ctx.fillText(clampCanvasText(ctx, `Paid by: ${receipt.paidBy}`, 440), 30, 454 + senderShift + dueShift);
   }
 
   // Package message box — the Urdu package confirmation in a white
@@ -2361,9 +2402,9 @@ export async function generateReceiptImageBlob(receipt) {
   // black-on-white sharp and eats colour detail; border #ddd6fe and
   // accent #6d28d9 are kept). Naskh 16px/600 (D1) replaces 14px
   // Nastaliq here.
-  // Box top is fixed at 478+dueShift (immediately below paid-by's
-  // line, above the footer divider — the same top whether or not
-  // paid-by drew, because the divider was already there). Right
+  // Box top is fixed at 478+senderShift+dueShift (immediately below
+  // paid-by's line, above the footer divider — the same top whether
+  // or not paid-by drew, because the divider was already there). Right
   // edge: the accent bar is the RTL "border-right" — flush with the
   // box's right edge, inset by the corner radius so it never pokes
   // out of the rounded corners. Text is right-aligned by measure
@@ -2372,7 +2413,7 @@ export async function generateReceiptImageBlob(receipt) {
   // bar). Baselines: first line at boxTop + 32, then +30 per line —
   // the Naskh ink sits ~5px clear of the box edges top and bottom.
   if (packageMessage) {
-    const boxTop = 478 + dueShift;
+    const boxTop = 478 + senderShift + dueShift;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
@@ -2400,7 +2441,7 @@ export async function generateReceiptImageBlob(receipt) {
   // only in receipt-terms.js / the receipt footer — never re-typed
   // here, not even in a comment: the privacy ratchet scans comments.)
   {
-    const boxTop = 478 + dueShift + packageShift + 10;
+    const boxTop = 478 + senderShift + dueShift + packageShift + 10;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
@@ -2426,8 +2467,8 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(30, 478 + dueShift + packageShift + 10 + termsShift);
-  ctx.lineTo(470, 478 + dueShift + packageShift + 10 + termsShift);
+  ctx.moveTo(30, 478 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.lineTo(470, 478 + senderShift + dueShift + packageShift + 10 + termsShift);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -2447,8 +2488,8 @@ export async function generateReceiptImageBlob(receipt) {
   const helpline = receipt.helpline || receiptSupportNumberSpaced();
   ctx.fillStyle = '#334155';
   ctx.font = '500 12px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + dueShift + packageShift + 10 + termsShift);
-  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + dueShift + packageShift + 10 + termsShift);
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + senderShift + dueShift + packageShift + 10 + termsShift);
 
   return new Promise((resolve) => {
     try {

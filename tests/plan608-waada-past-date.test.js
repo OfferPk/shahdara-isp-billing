@@ -70,8 +70,9 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
-  assert.equal(Object.keys(en).length, 5321, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5321, 'UR parity');
+  // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
+  assert.equal(Object.keys(en).length, 5327, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5327, 'UR parity');
 });
 
 test('G2: isWaadaDateInPast classifies past / today / future / invalid', () => {
@@ -170,7 +171,7 @@ test('G9: the collection-promise form is untouched (different store)', () => {
 
 test('G10: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes('5321'), 'this file pins the new total 5,315');
+  assert.ok(selfSrc.includes('5327'), 'this file pins the new total 5,315');
   // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');

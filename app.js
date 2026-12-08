@@ -45748,6 +45748,56 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
   // dead tap — hide it (the toast in the handler stays as a backstop).
   // Saad's button always stays: the 15,000 base guarantees amount > 0.
   $('#recordUmairSalaryExpenseBtn').hidden = payroll.umairWorkdayCount === 0;
+  // Payroll tab polish (user, 2026-12-08): Paid This Month strip per staff
+  // card. Sums are by entry (payment) date via filterExpenseRows directly —
+  // the salary-card item's month-parameterized helper is not on the remote
+  // yet, so this item does NOT introduce a second helper; the parent
+  // reconciles the helper at merge time (second merger generalizes).
+  // A salary recorded late counts in the month it was paid, never the
+  // month it was for. Amounts use formatAmount, the same as the estimate.
+  const paidSalaryRows = category => filterExpenseRows(state.expenses, { month: selectedPayrollMonth, category })
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const bareAmount = value => new Intl.NumberFormat('en-PK').format(Number(value) || 0);
+  const paidStripHtml = (category, estimated, rows) => {
+    const paid = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+    const sub = rows.length
+      ? `${rows.length} ${rows.length === 1 ? t('payroll_payment_one') : t('payroll_payment_many')}: ${rows.map(row => bareAmount(row.amount)).join(' + ')}`
+      : t('payroll_no_payments_yet');
+    // Overpayment is Paid, never a negative remaining: P > 0 and P >= E.
+    // Base + modifier (the app's convention: `report-status` carries the
+    // pill shape + nowrap; the modifier only colours it).
+    const badge = paid > 0 && paid >= estimated
+      ? `<span class="report-status report-status-paid">✓ ${escapeHtml(t('payroll_paid'))}</span>`
+      : `<span class="report-status report-status-partial">${escapeHtml(t('payroll_remaining'))}: ${escapeHtml(formatAmount(estimated - paid))}</span>`;
+    return `<div class="payroll-paid-cell"><span class="payroll-paid-label">${escapeHtml(t('payroll_estimated'))}</span><strong class="payroll-paid-amount">${escapeHtml(formatAmount(estimated))}</strong></div><div class="payroll-paid-cell"><span class="payroll-paid-label">${escapeHtml(`${t('payroll_paid')} · ${shortMonth(selectedPayrollMonth)} ${selectedPayrollMonth.slice(0, 4)}`)}</span><strong class="payroll-paid-amount">${escapeHtml(formatAmount(paid))}</strong><span class="payroll-paid-sub">${escapeHtml(sub)}</span>${badge}</div>`;
+  };
+  const saadPaidStrip = $('#saadPaidStrip');
+  if (saadPaidStrip) {
+    // Saad's strip always renders: the 15,000 base guarantees E > 0.
+    saadPaidStrip.innerHTML = paidStripHtml('Salary — Saad', payroll.saadMonthlySalary, paidSalaryRows('Salary — Saad'));
+    saadPaidStrip.hidden = false;
+  }
+  const umairPaidStrip = $('#umairPaidStrip');
+  if (umairPaidStrip) {
+    // Umair's strip renders only with logged workdays or paid rows for the
+    // month; otherwise his card's "No workday entries" stands alone.
+    const umairPaidRows = paidSalaryRows('Salary — Umair');
+    if (payroll.umairWorkdayCount > 0 || umairPaidRows.length > 0) {
+      umairPaidStrip.innerHTML = paidStripHtml('Salary — Umair', payroll.umairMonthlyExpense, umairPaidRows);
+      umairPaidStrip.hidden = false;
+    } else {
+      umairPaidStrip.innerHTML = '';
+      umairPaidStrip.hidden = true;
+    }
+  }
+  // Payroll tab polish: attendance / workday date inputs pre-fill with
+  // today's PKT date ONLY if empty — renderExpenses runs on every month
+  // change, so an unconditional assignment would clobber a date the user
+  // typed but has not logged yet.
+  const saadAttendanceInput = $('#saadAttendanceDate');
+  if (saadAttendanceInput && !saadAttendanceInput.value) saadAttendanceInput.value = localDate();
+  const umairWorkdayInput = $('#umairWorkdayDate');
+  if (umairWorkdayInput && !umairWorkdayInput.value) umairWorkdayInput.value = localDate();
   $('#saadAttendanceList').innerHTML=payroll.attendanceDays.map(date=>`<li><time datetime="${date}">${date}</time><button type="button" class="delete-incident" data-remove-attendance="${date}">Remove</button></li>`).join('');
   $('#saadAttendanceEmpty').hidden=payroll.attendanceDays.length>0;
   $('#umairWorkdaysList').innerHTML=payroll.umairWorkdays.map(date=>`<li><time datetime="${date}">${date}</time><button type="button" class="delete-incident" data-remove-workday="${date}">Remove</button></li>`).join('');

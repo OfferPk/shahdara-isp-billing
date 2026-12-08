@@ -2791,6 +2791,14 @@ export const TRANSLATIONS = {
     // other ~55 Upstream strings stay hardcoded — a named follow-up
     // (upstream_* keys), not this PR.
     exp_upstream_synced_hint: 'This expense is synced from the Upstream tab. Edit or delete the bill there so both ledgers stay in step.',
+    // Payroll tab polish (2026-12-08): Paid This Month strip labels, badge
+    // and empty text for the Saad / Umair payroll cards.
+    payroll_estimated: 'Estimated',
+    payroll_paid: 'Paid',
+    payroll_remaining: 'Remaining',
+    payroll_no_payments_yet: 'No payments yet',
+    payroll_payment_one: 'payment',
+    payroll_payment_many: 'payments',
     supkhata_btn_open: 'Supplier Khata',
     supkhata_title: '🏭 Supplier Khata — ادھار خریداری کھاتہ',
     supkhata_intro: 'Wholesale hardware bought on credit: log the purchase here — the stock enters the Stock Book, what you pay now is expensed at once, and the balance stays as a supplier payable until you pay it off here.',
@@ -8320,6 +8328,13 @@ export const TRANSLATIONS = {
     exp_supplier_edit_blocked_toast: 'یہ خرچ سپلائر کھاتے سے منسلک ہے۔ وہاں سپلائر ادائیگی درج یا درست کریں تاکہ دونوں کھاتے برابر رہیں۔',
     // حساب H5 (D2(b)): اپ اسٹریم انکار والا واحد جملہ، کنجی شدہ۔
     exp_upstream_synced_hint: 'یہ خرچ اپ اسٹریم ٹیب سے منسلک ہے۔ بل میں ترمیم یا اسے حذف وہیں کریں تاکہ دونوں کھاتے برابر رہیں۔',
+    // پے رول ٹیب پالش (2026-12-08): سعد / عمیر پے رول کارڈز کے لیے اس مہینے ادا شدہ رقم والی پٹی کے لیبل، بیج اور خالی متن۔
+    payroll_estimated: 'تخمینہ',
+    payroll_paid: 'ادا شدہ',
+    payroll_remaining: 'باقی',
+    payroll_no_payments_yet: 'ابھی تک کوئی ادائیگی نہیں',
+    payroll_payment_one: 'ادائیگی',
+    payroll_payment_many: 'ادائیگیاں',
     supkhata_btn_open: 'سپلائر کھاتہ',
     supkhata_title: '🏭 سپلائر کھاتہ — ادھار خریداری کھاتہ',
     supkhata_intro: 'ادھار پر لیا گیا تھوک ہارڈویئر یہاں درج کریں — اسٹاک اسٹاک بک میں شامل ہو جائے گا، جو رقم ابھی دیں گے وہ فوراً خرچ میں لگے گی، اور بقایا سپلائر کے کھاتے میں واجب الادا رہے گا یہاں تک کہ آپ یہیں ادا کر دیں۔',

@@ -124,7 +124,8 @@ test('C4 EN/UR parity holds (same keys — values only changed)', () => {
   // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '21'),
+    // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('53' + '27'),
     'parity total moved — the shortenings are values only, no key added or dropped');
 });
 

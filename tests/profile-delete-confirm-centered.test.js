@@ -238,12 +238,13 @@ test('delete confirm polish: breathing room — width, max-width, margin, paddin
 });
 
 test('delete confirm polish: the top-right ✕ becomes a decorative soft-red trash badge', () => {
-  // Static markup is ✕ now (Connection & Installation sheet fix, user
-  // decision 2026-12-05 — the sixth documented ✕ exception) — the
-  // trash-badge swap is still runtime-only, on the delete path.
+  // Static markup is a 16px SVG X now (Connection & Installation strip,
+  // user decision 2026-12-07 — supersedes the 44px neutral ✕ close of
+  // 2026-12-05) — the trash-badge swap is still runtime-only, on the
+  // delete path.
   const index = read('index.html');
   assert.ok(index.includes('id="profileSectionSheetClose"'), 'the sheet close button exists in the static markup');
-  assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close">✕</button>'), 'the static close button shows ✕');
+  assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>'), 'the static close button shows the SVG X');
   assert.ok(index.includes('id="newCustomersMonthSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>'), 'the month-picker sheet keeps its ↩');
   const open = functionSlice(
     'function openProfileDeleteConfirmSheet(options, onChoice)',
@@ -258,9 +259,9 @@ test('delete confirm polish: the top-right ✕ becomes a decorative soft-red tra
     'function closeProfileSectionSheet()',
     'function openProfileDeleteConfirmSheet(options, onChoice)',
   );
-  assert.ok(close.includes('restoreProfileSectionSheetCloseButton()'), 'the close path restores the ✕ button');
+  assert.ok(close.includes('restoreProfileSectionSheetCloseButton()'), 'the close path restores the X button');
   const section = functionSlice('function openProfileSectionSheet(key)', '// Polish #28 Phase A');
-  assert.ok(section.includes('restoreProfileSectionSheetCloseButton()'), 'the section-sheet open restores the ✕ button');
+  assert.ok(section.includes('restoreProfileSectionSheetCloseButton()'), 'the section-sheet open restores the X button');
   // The badge CSS: 44×44 soft-red circle, scoped (0,3,0) so it beats
   // the global close rule (0,1,0) without !important — and the global
   // disabled dimming must not apply to it.

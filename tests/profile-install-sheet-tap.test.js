@@ -92,9 +92,13 @@ test('install sheet: the three derived rows carry the section fallback marker, n
   const install = installSlice();
   const markers = install.split("'', '', 'connection'").length - 1;
   assert.equal(markers, 3, 'exactly the three derived rows (install-cost line, total, recovery) carry the section marker');
-  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer), false, '', '', '', 'connection']"),
+  // Connection & Installation strip (user decision 2026-12-07): the
+  // install-cost and total rows are full-width now and carry an 8th
+  // tuple element (the summary tint class); the section marker is
+  // unchanged and the recovery row is byte-identical to before.
+  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer), true, '', '', '', 'connection', 'profile-readonly-field--summary-emerald']"),
     'install-cost line opens the form at the connection section');
-  assert.ok(install.includes("[t('prof_field_install_total'), investmentTotalDisplay, false, '', '', '', 'connection']"),
+  assert.ok(install.includes("[t('prof_field_install_total'), investmentTotalDisplay, true, '', '', '', 'connection', investmentBreakdown.missing.length ? 'profile-readonly-field--summary-amber' : '']"),
     'total investment opens the form at the connection section');
   assert.ok(install.includes("[t('prof_field_install_recovery'), investmentRecoveryDisplay, false, '', '', '', 'connection']"),
     'investment recovery opens the form at the connection section');
@@ -157,23 +161,32 @@ test('install sheet: the sheet wires field taps per open, closing first (D1 wiri
   assert.ok(helper.includes("if (event.key === 'Enter' || event.key === ' ')"), 'keyboard users get the same jump via Enter/Space');
 });
 
-test('install sheet: the close button is a neutral ✕, 44px, with a Close label (D2)', () => {
-  assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close">✕</button>'),
-    'the static close button shows ✕');
+test('install sheet: the close button is a 34px soft-slate circle with a 16px SVG X (D2, superseded 2026-12-07)', () => {
+  // Connection & Installation strip (user decision 2026-12-07): the
+  // 44px neutral ✕ square is superseded by the global close sweep's
+  // unified form — a 34×34 circle with an SVG X. The static markup
+  // carries the SVG; the id rule carries the circle.
+  assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>'),
+    'the static close button shows the SVG X');
   const rule = styles.match(/\.profile-section-sheet:not\(\.profile-delete-centered\) #profileSectionSheetClose \{[^}]*\}/);
   assert.ok(rule, 'the id-scoped close override must exist');
-  assert.ok(rule[0].includes('width: 44px') && rule[0].includes('height: 44px'), 'the close is a 44px tap target');
-  assert.ok(rule[0].includes('border-radius: 8px'), 'the close is a square, not the shared red circle');
-  assert.ok(rule[0].includes('background: transparent'), 'the close background is transparent, not overdue-red');
-  assert.ok(!rule[0].includes('border-radius: 50%'), 'the override must not re-apply the circle');
+  assert.ok(rule[0].includes('width: 34px') && rule[0].includes('height: 34px'), 'the close is a 34px tap target');
+  assert.ok(rule[0].includes('min-height: 34px !important'), 'the 34px minimum beats the 44px !important floor (the probe measured 34×44 before the !important)');
+  assert.ok(rule[0].includes('border-radius: 50%'), 'the close is a circle');
+  assert.ok(rule[0].includes('background: #f1f5f9'), 'the close background is soft slate, not overdue-red');
+  assert.ok(rule[0].includes('color: #334155'), 'the close icon is slate');
+  assert.ok(!rule[0].includes('width: 44px'), 'the override must not keep the 44px square');
   assert.ok(!rule[0].includes('var(--color-overdue)'), 'the override must not re-apply the red token');
 });
 
-test('install sheet: the delete-confirm trash badge still swaps in and restores ✕ (D2 guard)', () => {
+test('install sheet: the delete-confirm trash badge still swaps in and restores the SVG X (D2 guard)', () => {
+  // Connection & Installation strip (user decision 2026-12-07): restore
+  // puts the SVG X back via innerHTML (the constant is byte-identical
+  // to the static markup) — the bare ✕ glyph is gone everywhere.
   assert.ok(app.includes("dsIcon('Trash2', 20)"), 'the delete open still renders the Trash2 badge (20px)');
   const restore = app.slice(app.indexOf('function restoreProfileSectionSheetCloseButton()'));
-  assert.ok(restore.startsWith("function restoreProfileSectionSheetCloseButton() {\n  const closeBtn = document.getElementById('profileSectionSheetClose');\n  if (!closeBtn) return;\n  closeBtn.textContent = '✕';"),
-    'the restore function puts ✕ back, not ↩');
+  assert.ok(restore.startsWith("function restoreProfileSectionSheetCloseButton() {\n  const closeBtn = document.getElementById('profileSectionSheetClose');\n  if (!closeBtn) return;\n  closeBtn.innerHTML = PROFILE_SHEET_CLOSE_SVG;"),
+    'the restore function puts the SVG X back, not ↩');
   const badge = styles.match(/\.mobile-action-sheet\.profile-delete-centered \.sheet-close-btn \{[^}]*\}/);
   assert.ok(badge && badge[0].includes('background: #fef2f2') && badge[0].includes('color: #dc2626'),
     'the soft-red badge rules are untouched');

@@ -265,10 +265,13 @@ test('S1 groups: service + lifecycle keep the class, stay adjacent', () => {
 // Re-pin (P/Q/R rebase 2026-11-23): 'money' drops out of this list —
 // PQR's Group 3 deliberately deletes the 999px pill for the --money
 // group only (its own new test C12 pins the key-value rows), so the
-// money rule no longer carries border-radius:999px. The other five
-// groups still keep their capsule pills.
-test('S2 scope: contact/location/install/network/hardware keep 999px pills', () => {
-  for (const group of ['contact', 'location', 'install', 'network', 'hardware']) {
+// money rule no longer carries border-radius:999px. Connection &
+// Installation strip (user decision 2026-12-07): 'install' drops out
+// too — the 999px green pill becomes a 12px neutral card (pinned in
+// profile-connection-strip.test.js). The other four groups still keep
+// their capsule pills.
+test('S2 scope: contact/location/network/hardware keep 999px pills', () => {
+  for (const group of ['contact', 'location', 'network', 'hardware']) {
     const rule = ruleBlock(stylesSrc, `.profile-info-group--${group} .profile-readonly-field{`);
     assert.ok(rule && rule.includes('border-radius:999px'), `${group} keeps its capsule pill`);
   }

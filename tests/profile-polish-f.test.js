@@ -66,6 +66,7 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
     '#fff0e8', '#8a2b12', '#dc9478', // location orange slot 7
     '#e7f2ec', '#0e5b4d', '#9acbad', // money teal slot 6
     '#dcfce7', '#145b38', '#5fa876', // install green slot 2
+    '#f8fafc', '#e2e8f0', '#64748b', '#0f172a', // install neutral card (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
     '#e5efff', '#174b87', '#adc9f1', // network info-blue slot 3
     '#334155', '#fff', // hardware slate slot 4
     '#fdeceb', '#a3433a', '#f0dbd8', // wada overdue red (root-cause banner)
@@ -121,14 +122,16 @@ test('Polish F: each group pill is a real pill in its rotation colour', () => {
   const pills = [
     ['contact', '#fef3c7', '#e7c77e', '#704600'],
     ['location', '#fff0e8', '#dc9478', '#8a2b12'],
-    ['install', '#dcfce7', '#5fa876', '#145b38'],
     ['network', '#e5efff', '#adc9f1', '#174b87'],
     ['hardware', '#334155', '#334155', '#fff'],
   ];
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
   // 'money' is out of this loop — its rows are a key-value list now,
-  // not oval pills (see the money test below). The other five groups
-  // keep their pills exactly.
+  // not oval pills (see the money test below). Connection &
+  // Installation strip (user decision 2026-12-07): 'install' is out
+  // too — its rows are 12px neutral cards now, not oval pills (see
+  // profile-connection-strip.test.js). The other four groups keep
+  // their pills exactly.
   for (const [group, bg, border, text] of pills) {
     const rule = styles.match(new RegExp(`\\.profile-info-group--${group} \\.profile-readonly-field\\{[^}]*\\}`));
     assert.ok(rule, `the ${group} pill rule must exist`);

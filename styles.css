@@ -17155,7 +17155,7 @@ dialog.help-guide-modal::backdrop {
   background: #e0f2fe;
   color: #0369a1;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
@@ -17211,13 +17211,24 @@ dialog.help-guide-modal::backdrop {
   color: #64748b;
 }
 
+/* Recorded-expenses card polish (2026-12-08, fix 4): Unallocated is a
+   muted slate pill too — "no area" must not read as an area (so not the
+   blue area pill). Dark keeps the lighter muted text for contrast on
+   the dark slate pill. */
 .expense-area-unallocated {
+  display: inline-block;
+  background: var(--color-slate-100);
   color: #94a3b8;
+  padding: 2px 7px;
+  border-radius: 999px;
   font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 [data-theme="dark"] .expense-area-unallocated {
-  color: #64748b;
+  background: var(--color-slate-100);
+  color: #94a3b8;
 }
 
 th[data-sort-expense] {
@@ -17241,6 +17252,64 @@ th[data-sort-expense]:focus-visible {
 
 [data-theme="dark"] th[data-sort-expense]:focus-visible {
   outline-color: #34d399;
+}
+
+/* Recorded-expenses card polish (2026-12-08, fix 5): the active sort
+   column reads at a glance — soft emerald (user-spec'd). Scoped to
+   th[data-sort-expense][aria-sort] only: generic .sortable-th is shared
+   with the area-intelligence, package-summary and inventory tables,
+   which must not gain an emerald highlight. Placed after the hover
+   rule so it wins the specificity tie when hovering the active column. */
+th[data-sort-expense][aria-sort="ascending"],
+th[data-sort-expense][aria-sort="descending"] {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+  font-weight: 700;
+}
+
+[data-theme="dark"] th[data-sort-expense][aria-sort="ascending"],
+[data-theme="dark"] th[data-sort-expense][aria-sort="descending"] {
+  background: #064e3b;
+  border-color: #065f46;
+  /* color needs !important: the giant dark label rule
+     ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
+     !important, which beats any non-important color here. */
+  color: #ecfdf5 !important;
+}
+
+/* Recorded-expenses card polish (2026-12-08, fix 1): Edit/Delete matched
+   at the user-spec'd 32px — a deliberate exception to the app-wide 44px
+   touch-target floor (styles.css:1041), disclosed in the PR body. The
+   scoped !important beats the global floor (higher specificity). Edit is
+   soft slate; Delete is soft red (danger). Text-only Delete, no glyph.
+   Dark keeps its existing overrides (later dark rules win for colours). */
+.expense-actions .edit-payment,
+.expense-actions .delete-incident {
+  min-height: 32px !important;
+  height: 32px;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.expense-actions .edit-payment {
+  background: var(--color-slate-50);
+  border: 1px solid #e2e8f0;
+}
+.expense-actions .delete-incident {
+  background: var(--ds-footer-bad);
+  color: var(--ds-danger-strong);
+  border: 1px solid #fecaca;
+}
+
+/* Recorded-expenses card polish (2026-12-08, fix 3): a missing note
+   reads as a muted italic "(No note)" instead of upright "Not
+   recorded" — the same literal #1679 uses, so its rebase drops the
+   duplicate. */
+.expense-note-empty {
+  color: var(--muted, #667a72);
+  font-style: italic;
 }
 
 #expenseTableCount {
@@ -17611,6 +17680,18 @@ dialog::backdrop {
     box-sizing: border-box;
   }
 
+  /* Recorded-expenses card polish (2026-12-08, fix 5): active sort on
+     mobile — same emerald as desktop. Scoped to the expense sort ths
+     (aria-sort is set by renderExpenses); the base mobile rule above
+     would otherwise win on specificity. */
+  #expensesView .table-scroll thead th.sortable-th[aria-sort="ascending"],
+  #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #065f46;
+    font-weight: 700;
+  }
+
   #expensesView .table-scroll thead th:not(.sortable-th) {
     display: none;
   }
@@ -17638,6 +17719,21 @@ dialog::backdrop {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     box-sizing: border-box;
     width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Recorded-expenses card polish (2026-12-08, fix 2): 3px rose left
+     accent — rose = expense, matching the amount. overflow: hidden
+     keeps the strip inside the card's 12px radius. */
+  #expensesView .table-scroll tbody tr::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--qc-rose-text);
   }
 
   #expensesView .table-scroll tbody td,
@@ -17659,7 +17755,7 @@ dialog::backdrop {
     grid-area: amount;
     font-size: 15px;
     font-weight: 800;
-    color: var(--primary, #0e5b4d);
+    color: var(--qc-rose-text);
     text-align: right;
   }
 
@@ -17679,10 +17775,24 @@ dialog::backdrop {
     grid-area: notes;
     font-size: 12px;
     color: var(--muted, #556b62);
-    border-top: 1px dashed var(--line, #e2ece7);
-    padding-top: 6px;
-    margin-top: 2px;
     text-align: start;
+  }
+
+  /* Recorded-expenses card polish (2026-12-08, fix 3): the note text
+     alone rides in a subtle strip — it replaces the old dashed divider
+     above. Inline-block so it wraps only the note text and the badges
+     stay inline after it. Mobile-card-only. Dark uses the slate-100
+     token (#1e293b) so the strip stays visible on the dark card. */
+  #expensesView .table-scroll tbody td:nth-child(5) .expense-note-text {
+    display: inline-block;
+    background: var(--color-slate-50);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+
+  [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(5) .expense-note-text {
+    background: var(--color-slate-100);
   }
 
   #expensesView .table-scroll tbody td.expense-actions {
@@ -17690,20 +17800,28 @@ dialog::backdrop {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line, #f0f4f2);
   }
 
   #expensesView .table-scroll tbody td.expense-actions button {
-    min-height: 44px;
-    padding: 0 16px;
-    font-size: 13px;
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   [data-theme="dark"] #expensesView .table-scroll thead th.sortable-th {
     background: #14241f;
     border-color: #253d35;
     color: #e8f3ee;
+  }
+
+  [data-theme="dark"] #expensesView .table-scroll thead th.sortable-th[aria-sort="ascending"],
+  [data-theme="dark"] #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
+    background: #064e3b;
+    border-color: #065f46;
+    /* color needs !important: the giant dark label rule
+       ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
+       !important, which beats any non-important color here. */
+    color: #ecfdf5 !important;
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody tr {
@@ -17717,15 +17835,7 @@ dialog::backdrop {
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(3) {
-    color: #34d399;
-  }
-
-  [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(5) {
-    border-top-color: #253d35;
-  }
-
-  [data-theme="dark"] #expensesView .table-scroll tbody td.expense-actions {
-    border-top-color: #253d35;
+    color: var(--qc-rose-text);
   }
 }
 

@@ -45925,11 +45925,15 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
     // SISP-182: the Roznamcha badge is a button — clicking it opens the
     // Daily Cash Roznamcha on the day this expense came from (handler
     // attached after render). The Saad badge stays a plain label.
-    const notesCell = `${phase3Cell(row.notes || 'Not recorded')}${synced ? ` <button type="button" class="expense-roznamcha-badge" data-roznamcha-jump="${phase3Cell(row.id)}" title="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}" aria-label="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}">${escapeHtml(t('exp_roznamcha_badge'))}</button>` : ''}${saadSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_saad_badge'))}</span>` : ''}${supplierSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_supplier_badge'))}</span>` : ''}${upstreamSynced ? ' <span class="expense-roznamcha-badge">Upstream</span>' : ''}`;
+    // Expense-cards polish (2026-12-08, fix 3): the note text alone rides
+    // in a subtle strip (badges stay outside it); an empty note reads as
+    // a minimal muted "(No note)" — the same literal #1679 uses, so its
+    // rebase drops the duplicate.
+    const notesCell = `${row.notes ? `<span class="expense-note-text">${phase3Cell(row.notes)}</span>` : '<span class="expense-note-empty">(No note)</span>'}${synced ? ` <button type="button" class="expense-roznamcha-badge" data-roznamcha-jump="${phase3Cell(row.id)}" title="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}" aria-label="${escapeHtml(t('exp_roznamcha_jump_title', null, { date: row.date }))}">${escapeHtml(t('exp_roznamcha_badge'))}</button>` : ''}${saadSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_saad_badge'))}</span>` : ''}${supplierSynced ? ` <span class="expense-roznamcha-badge">${escapeHtml(t('exp_supplier_badge'))}</span>` : ''}${upstreamSynced ? ' <span class="expense-roznamcha-badge">Upstream</span>' : ''}`;
     const actionsCell = (synced || saadSynced || supplierSynced || upstreamSynced)
       ? `<span class="expense-roznamcha-hint">${escapeHtml(t(upstreamSynced ? 'exp_upstream_synced_hint' : synced ? 'exp_roznamcha_synced_hint' : saadSynced ? 'exp_saad_synced_hint' : 'exp_supplier_synced_hint'))}</span>`
       : `<button type="button" class="edit-payment" data-edit-expense="${phase3Cell(row.id)}">Edit</button> <button type="button" class="delete-incident" data-delete-expense="${phase3Cell(row.id)}">Delete</button>`;
-    return `<tr><td>${phase3Cell(row.date)}</td><th scope="row">${phase3Cell(row.category)}</th><td>${phase3Cell(formatAmount(row.amount))}</td><td>${row.area ? `<span class="expense-area-badge">${escapeHtml(row.area)}</span>` : '<span class="expense-area-unallocated">Unallocated</span>'}</td><td>${notesCell}</td><td class="expense-actions">${actionsCell}</td></tr>`;
+    return `<tr><td>${phase3Cell(formatDisplayDate(row.date))}</td><th scope="row">${phase3Cell(row.category)}</th><td>${phase3Cell(formatAmount(row.amount))}</td><td>${row.area ? `<span class="expense-area-badge">${escapeHtml(row.area)}</span>` : '<span class="expense-area-unallocated">Unallocated</span>'}</td><td>${notesCell}</td><td class="expense-actions">${actionsCell}</td></tr>`;
   }).join('');
   $('#expensesEmpty').hidden = allRows.length > 0;
   const filterEmpty = $('#expensesFilterEmpty');

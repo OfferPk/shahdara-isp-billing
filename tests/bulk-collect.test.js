@@ -406,10 +406,12 @@ test('bulkMohallaPillsHtml: an empty pool renders no pills', () => {
   assert.equal(bulkMohallaPillsHtml(null, ''), '');
 });
 
-test('PIN: location placeholder is the Chamyaa / Shahdara round (item 1)', () => {
+test('PIN: location placeholder is the short Shahdara round (Bulk Collect 6 upgrades, fix #6)', () => {
+  // The user shortened it because the old text clipped mid-word
+  // ("...Shahdara roun…") in the field at 360px.
   const src = read('bulk-collect.js');
-  assert.ok(src.includes('placeholder="e.g. Saad · Chamyaa / Shahdara round"'), 'new placeholder');
-  assert.ok(!src.includes('e.g. Saad · Jia Musa round'), 'old placeholder is gone');
+  assert.ok(src.includes('placeholder="e.g. Saad · Shahdara round"'), 'new placeholder');
+  assert.ok(!src.includes('e.g. Saad · Chamyaa / Shahdara round'), 'old placeholder is gone');
 });
 
 test('PIN: the empty batch hides the whole review block (no placeholder box, no Undo)', () => {
@@ -434,10 +436,31 @@ test('PIN: search focus is one clean theme border, no double ring (item 5)', () 
   const css = read('bulk-collect.css');
   assert.ok(css.includes('#bulkCollectSearch.bc-search-input:focus { outline: none; border-color: var(--color-emerald);'), 'ID-scoped focus rule');
   assert.ok(!css.includes('.bc-search-input:focus { outline: 3px solid color-mix'), 'the 3px outline rule is gone');
+  // Bulk Collect 6 upgrades (fix #5): the :focus rule alone never fixed a
+  // real tap — the global :focus-visible baseline (!important) beat it, so
+  // the search showed two rings (2px emerald border + 3px outline). The
+  // :focus-visible exception below is what keeps one ring on a tap; it
+  // MUST carry !important and MUST cover the amount inputs too (the same
+  // latent defect). CSS-text alone cannot prove the rendered ring — the
+  // 360px probe (real touch tap) is the verification; its post-fix
+  // numbers are in the PR body.
+  assert.ok(css.includes('#bulkCollectSearch.bc-search-input:focus-visible,'), ':focus-visible exception exists for the search');
+  assert.ok(css.includes('#bulkCollectModal .bc-amount:focus-visible'), ':focus-visible exception covers the amount inputs too');
+  assert.ok(css.includes('border: 1.5px solid var(--color-success) !important;'), 'spec border via the success token');
+  assert.ok(css.includes('box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;'), 'spec ring via color-mix');
 });
 
 test('PIN: picker rows hold one line at phone widths (item 2)', () => {
   const css = read('bulk-collect.css');
   assert.ok(css.includes('.bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }'), 'phone rows stay 1-line');
   assert.ok(!css.includes('.bc-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }'), 'the old stacking rule is gone');
+  // Bulk Collect 6 upgrades (fix #1): the bare .bc-amount width NEVER held —
+  // styles.css `.modal input { width: 100% }` (0,1,1) beat it (0,1,0), so the
+  // input stretched to 276px and the name clamped to 0px at 360px. The
+  // ID-scoped rule (1,1,0) is what holds the 76px now, and the row's
+  // overflow containment keeps a future override from re-breaking it.
+  // CSS-text alone cannot prove the rendered width — the 360px probe is
+  // the verification; its post-fix numbers are in the PR body.
+  assert.ok(css.includes('#bulkCollectModal .bc-amount { flex: 0 0 auto; width: 76px; min-width: 0; }'), 'phone amount width is ID-scoped so it beats the .modal input rule');
+  assert.ok(/\.bc-row \{[^}]*overflow: hidden;/.test(css), 'row contains a future override');
 });

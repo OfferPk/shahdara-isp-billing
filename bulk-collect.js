@@ -37,6 +37,7 @@ import {
   countCustomersWithoutFee,
   renderQuickCollectNeedsSetupHtml
 } from './nav-quick-collect.js';
+import { computePaymentDateChip, paymentDateChipForDate } from './backdated-payment-helper.js';
 
 export const BULK_COLLECT_HASH = '#/bulk-collect';
 /** #/bulk-collect, plus the #collect/bulk and #/collect/bulk aliases (#263). */
@@ -287,13 +288,15 @@ function buildDialogs(doc) {
       </button>
       <div class="bc-settings" id="bulkCollectSettings" role="group" aria-label="Batch settings (method is the default for new lines)">
         <label class="bc-field bc-date">Date
-          <input id="bulkCollectDate" type="date" required>
+          <button id="bulkCollectDateBtn" class="bc-date-btn" type="button" aria-haspopup="dialog" aria-controls="bulkCollectDateSheet"><span id="bulkCollectDateText">—</span><span class="bc-field-caret" aria-hidden="true">▾</span></button>
+          <input id="bulkCollectDate" type="date" hidden required>
         </label>
         <label class="bc-field">Method (default)
-          <select id="bulkCollectMethod"></select>
+          <button id="bulkCollectMethodBtn" class="bc-batch-method-btn" type="button" aria-haspopup="dialog" aria-controls="bulkCollectMethodSheet"><span id="bulkCollectMethodText">Cash</span><span class="bc-field-caret" aria-hidden="true">▾</span></button>
+          <select id="bulkCollectMethod" hidden aria-hidden="true" tabindex="-1"></select>
         </label>
         <label class="bc-field bc-note"><span>Collected by / location <span class="bc-optional">(optional)</span></span>
-          <input id="bulkCollectNote" type="text" maxlength="120" placeholder="e.g. Saad · Chamyaa / Shahdara round">
+          <input id="bulkCollectNote" type="text" maxlength="120" placeholder="e.g. Saad · Shahdara round">
         </label>
       </div>
 
@@ -325,6 +328,42 @@ function buildDialogs(doc) {
         <button id="bulkCollectSaveBtn" class="primary-button" type="button" disabled>Save payments</button>
       </div>
     </section>
+
+    <!-- Bulk Collect 6 upgrades: the method + date pickers are light custom
+         bottom sheets, not the dark native OS dialogs. They live INSIDE this
+         dialog so they render above the modal content (a top-layer dialog
+         paints over anything in the body); the fixed .mobile-action-sheet
+         classes (nav.css) position them against the viewport. The hidden
+         select / date input stay the single value stores — the sheets only
+         write through their change listeners. -->
+    <div id="bulkCollectMethodSheetBackdrop" class="mobile-action-sheet-backdrop" aria-hidden="true" hidden></div>
+    <aside id="bulkCollectMethodSheet" class="mobile-action-sheet bc-method-sheet" role="dialog" aria-modal="true" aria-labelledby="bulkCollectMethodSheetTitle" aria-hidden="true" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3 id="bulkCollectMethodSheetTitle" class="sheet-title">Select Payment Method</h3>
+        <button id="bulkCollectMethodSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>
+      </div>
+      <div id="bulkCollectMethodSheetList" class="bc-sheet-list" role="group" aria-label="Payment methods"></div>
+    </aside>
+    <div id="bulkCollectDateSheetBackdrop" class="mobile-action-sheet-backdrop" aria-hidden="true" hidden></div>
+    <aside id="bulkCollectDateSheet" class="mobile-action-sheet bc-date-sheet" role="dialog" aria-modal="true" aria-labelledby="bulkCollectDateSheetTitle" aria-hidden="true" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3 id="bulkCollectDateSheetTitle" class="sheet-title">Select Date</h3>
+        <button id="bulkCollectDateSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>
+      </div>
+      <div class="bc-date-chips" role="group" aria-label="Quick date">
+        <button type="button" class="qc-date-chip" data-bulk-date-chip="today">Today</button>
+        <button type="button" class="qc-date-chip" data-bulk-date-chip="yesterday">Yesterday</button>
+      </div>
+      <div class="bc-cal-head">
+        <button type="button" id="bulkCollectCalPrev" class="bc-cal-nav" aria-label="Previous month">‹</button>
+        <strong id="bulkCollectCalTitle" class="bc-cal-title">December 2026</strong>
+        <button type="button" id="bulkCollectCalNext" class="bc-cal-nav" aria-label="Next month">›</button>
+      </div>
+      <div class="bc-cal-week" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div id="bulkCollectCalGrid" class="bc-cal-grid"></div>
+    </aside>
   </dialog>
 
   <dialog id="bulkDuplicateDialog" class="modal bulk-duplicate-modal" aria-labelledby="bulkDuplicateTitle" aria-describedby="bulkDuplicateBody">
@@ -348,16 +387,76 @@ export function methodOptionsHtml(selected) {
   return PAYMENT_METHODS.map(m => `<option value="${esc(m)}"${m === selected ? ' selected' : ''}>${esc(m)}</option>`).join('');
 }
 
+/** Group PAYMENT_METHODS for the method sheet: Digital / Bank first (the
+ *  methods that do NOT start with "Cash at "), then the Shop Cash counters
+ *  (the ones that do). Derived from the array by the prefix rule, never
+ *  hardcoded — so the sheet can never drift from the select it replaces. */
+export function bulkMethodGroups(methods = PAYMENT_METHODS) {
+  const list = Array.isArray(methods) ? methods : [];
+  return {
+    digital: list.filter(m => !String(m).startsWith('Cash at ')),
+    shop: list.filter(m => String(m).startsWith('Cash at '))
+  };
+}
+
+/** The method sheet's option list: the two groups with headings, every
+ *  method exactly once, the current default marked with an emerald ✓.
+ *  Rendered from PAYMENT_METHODS at open time, so the sheet and the hidden
+ *  select it writes through always agree. */
+export function bulkMethodSheetHtml(methods = PAYMENT_METHODS, selected = 'Cash') {
+  const { digital, shop } = bulkMethodGroups(methods);
+  const option = m => `<button type="button" class="bc-sheet-option${m === selected ? ' is-selected' : ''}" data-bulk-method-option="${esc(m)}"><span class="bc-sheet-option-label">${esc(m)}</span><span class="bc-sheet-option-check" aria-hidden="true">✓</span></button>`;
+  const group = (label, items) => items.length ? `<p class="bc-sheet-group">${esc(label)}</p>${items.map(option).join('')}` : '';
+  return `${group('Digital / Bank', digital)}${group('Shop Cash counters', shop)}`;
+}
+
+/** "December 2026" for the calendar title. */
+export function bulkCalendarTitle(year, month) {
+  const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${names[Number(month) - 1] ?? ''} ${year}`;
+}
+
+/** The date sheet's month grid: one cell per calendar day of `month`
+ *  (1–12), with leading blanks so the 1st lands under its weekday
+ *  (Sunday first, matching the sheet's S M T W T F S header). A day is
+ *  DISABLED when it is after `today` — the max=today guard, shown not
+ *  just refused on save; `selected` is the date the batch already holds.
+ *  Pure — the sheet only renders what this returns. */
+export function bulkCalendarHtml(year, month, { today = getPakistanLocalDate(), selected = '' } = {}) {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return '';
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); // 0 = Sunday
+  const key = d => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="bc-cal-blank" aria-hidden="true"></span>');
+  for (let d = 1; d <= daysInMonth; d++) {
+    const k = key(d);
+    const disabled = k > today;
+    const isToday = k === today;
+    const isSelected = k === selected;
+    cells.push(`<button type="button" class="bc-cal-day${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}" data-bulk-cal-day="${k}"${disabled ? ' disabled' : ''} aria-label="${k}"${isToday ? ' aria-current="date"' : ''}>${d}</button>`);
+  }
+  return cells.join('');
+}
+
 /** The 1-line batch-settings summary: `📅 11/13/2026 · 💵 Cash · 👤 Collector`.
  *  The date is the batch date (YYYY-MM-DD) shown M/D/YYYY; an empty note
  *  reads "Collector". Pure, so the collapsed bar and its tests agree. */
 export function bulkSettingsSummaryText({ date = '', method = 'Cash', note = '' } = {}) {
+  const who = String(note ?? '').trim() || 'Collector';
+  return `📅 ${bulkShortDate(date)} · 💵 ${method || 'Cash'} · 👤 ${who}`;
+}
+
+/** A YYYY-MM-DD date key as M/D/YYYY (the shape the summary bar and the
+ *  date button both show); an empty key reads "—", anything else passes
+ *  through untouched. Pure — the single formatting rule for batch dates. */
+export function bulkShortDate(date = '') {
   const d = String(date ?? '').trim();
-  const shown = /^\d{4}-\d{2}-\d{2}$/.test(d)
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)
     ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(0, 4)}`
     : (d || '—');
-  const who = String(note ?? '').trim() || 'Collector';
-  return `📅 ${shown} · 💵 ${method || 'Cash'} · 👤 ${who}`;
 }
 
 /** Mohalla filter pills for the Bulk picker, from the same counts the
@@ -456,6 +555,23 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   const undoBtn = $('bulkCollectUndoBtn');
   const saveBtn = $('bulkCollectSaveBtn');
   const statusEl = $('bulkCollectStatus');
+  // Bulk Collect 6 upgrades: the visible Date / Method controls are buttons;
+  // the hidden date input / method select stay the single value stores.
+  const dateBtn = $('bulkCollectDateBtn');
+  const dateText = $('bulkCollectDateText');
+  const methodBtn = $('bulkCollectMethodBtn');
+  const methodText = $('bulkCollectMethodText');
+  const methodSheet = $('bulkCollectMethodSheet');
+  const methodSheetBackdrop = $('bulkCollectMethodSheetBackdrop');
+  const methodSheetList = $('bulkCollectMethodSheetList');
+  const dateSheet = $('bulkCollectDateSheet');
+  const dateSheetBackdrop = $('bulkCollectDateSheetBackdrop');
+  const calGrid = $('bulkCollectCalGrid');
+  const calTitle = $('bulkCollectCalTitle');
+  const calPrev = $('bulkCollectCalPrev');
+  const calNext = $('bulkCollectCalNext');
+  let calYear = null;
+  let calMonth = null;
 
   methodSelect.innerHTML = PAYMENT_METHODS.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
   methodSelect.value = 'Cash';
@@ -545,13 +661,62 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   function syncSettingsSummary() {
     settingsText.textContent = bulkSettingsSummaryText({ date: dateInput.value || batch.date, method: methodSelect.value || 'Cash', note: noteInput.value });
   }
+  // Bulk Collect 6 upgrades: the visible Date / Method buttons mirror the
+  // hidden value stores, so the button text can never disagree with the
+  // value the save path reads.
+  function syncMethodButton() { if (methodText) methodText.textContent = methodSelect.value || 'Cash'; }
+  function syncDateButton() { if (dateText) dateText.textContent = bulkShortDate(dateInput.value || batch.date); }
+  // The two light bottom sheets (method + date) mirror the profile sheet's
+  // open/close wiring (app.js): hidden + aria-hidden off, then .is-open
+  // on the next frame so the sheet slides up; backdrop + ↩ close + Esc + a
+  // >75px swipe down all close it.
+  function showSheet(sheet, backdrop) {
+    if (!sheet || !backdrop) return;
+    sheet.hidden = false;
+    backdrop.hidden = false;
+    sheet.setAttribute('aria-hidden', 'false');
+    backdrop.setAttribute('aria-hidden', 'false');
+    const slideUp = () => { sheet.classList.add('is-open'); backdrop.classList.add('is-open'); };
+    if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(slideUp); else slideUp();
+    const focusable = sheet.querySelector('button:not([hidden])');
+    if (focusable) focusable.focus();
+  }
+  function hideSheet(sheet, backdrop) {
+    if (!sheet || !backdrop) return;
+    sheet.classList.remove('is-open');
+    backdrop.classList.remove('is-open');
+    sheet.hidden = true;
+    backdrop.hidden = true;
+    sheet.setAttribute('aria-hidden', 'true');
+    backdrop.setAttribute('aria-hidden', 'true');
+  }
+  const anySheetOpen = () => (methodSheet && !methodSheet.hidden) || (dateSheet && !dateSheet.hidden);
+  function closeOpenSheets() {
+    hideSheet(methodSheet, methodSheetBackdrop);
+    hideSheet(dateSheet, dateSheetBackdrop);
+  }
+  function wireSheetClose(sheet, backdrop, onClose) {
+    if (!sheet || !backdrop) return;
+    backdrop.addEventListener('click', onClose);
+    const closeBtn = sheet.querySelector('.sheet-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', onClose);
+    let swipeStartY = null;
+    sheet.addEventListener('touchstart', (event) => { swipeStartY = event.changedTouches?.[0]?.clientY ?? null; }, { passive: true });
+    sheet.addEventListener('touchmove', (event) => {
+      if (swipeStartY === null) return;
+      const y = event.changedTouches?.[0]?.clientY;
+      if (typeof y === 'number' && y - swipeStartY > 75) { swipeStartY = null; onClose(); }
+    }, { passive: true });
+  }
   settingsToggle.addEventListener('click', () => {
     const open = card.classList.toggle('bc-settings-open');
     settingsToggle.setAttribute('aria-expanded', String(open));
-    if (open) dateInput.focus({ preventScroll: true });
+    if (open) dateBtn?.focus({ preventScroll: true });
   });
   noteInput.addEventListener('input', syncSettingsSummary);
   syncSettingsSummary();
+  syncMethodButton();
+  syncDateButton();
 
   // Mohalla pills (item 4): tap a street to narrow the picker; tapping
   // the active pill (or All) clears the filter.
@@ -695,11 +860,95 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     syncSettingsSummary();
     renderAll();
   });
+  methodSelect.addEventListener('change', syncMethodButton);
   dateInput.addEventListener('change', () => {
     batch = { ...batch, date: dateInput.value || getPakistanLocalDate() };
     syncSettingsSummary();
     renderAll();
   });
+  dateInput.addEventListener('change', syncDateButton);
+
+  // Bulk Collect 6 upgrades: the light method sheet. The sheet renders from
+  // PAYMENT_METHODS at open time; a tap writes through the hidden select's
+  // change listener, so batchMethod / applyBatchMethod / the summary bar /
+  // addCustomer all keep working untouched. Batch default ONLY — the
+  // per-line review selects stay native (own item if wanted).
+  methodBtn?.addEventListener('click', () => {
+    if (!methodSheetList) return;
+    methodSheetList.innerHTML = bulkMethodSheetHtml(PAYMENT_METHODS, methodSelect.value || 'Cash');
+    showSheet(methodSheet, methodSheetBackdrop);
+  });
+  methodSheetList?.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-bulk-method-option]');
+    if (!opt) return;
+    methodSelect.value = opt.getAttribute('data-bulk-method-option');
+    methodSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    hideSheet(methodSheet, methodSheetBackdrop);
+    methodBtn?.focus();
+  });
+  wireSheetClose(methodSheet, methodSheetBackdrop, () => { hideSheet(methodSheet, methodSheetBackdrop); methodBtn?.focus(); });
+
+  // Bulk Collect 6 upgrades: the light date sheet — Today / Yesterday chips
+  // on top (the QC chip helpers, PKT via getPakistanLocalDate) + a month
+  // grid below. A tap writes YYYY-MM-DD through the hidden date input's
+  // change listener, so batch.date / the summary / the save path keep
+  // working untouched. Future days are DISABLED in the grid (the
+  // max=today guard, shown not just refused on save).
+  function syncDateSheetChips() {
+    if (!dateSheet) return;
+    const active = paymentDateChipForDate(dateInput.value, getPakistanLocalDate());
+    dateSheet.querySelectorAll('[data-bulk-date-chip]').forEach(chip => {
+      chip.classList.toggle('is-active', chip.getAttribute('data-bulk-date-chip') === active);
+    });
+  }
+  function renderCal() {
+    if (!calGrid || !calTitle) return;
+    const today = getPakistanLocalDate();
+    calTitle.textContent = bulkCalendarTitle(calYear, calMonth);
+    calGrid.innerHTML = bulkCalendarHtml(calYear, calMonth, { today, selected: dateInput.value });
+    // Next month is capped at the current month — every day past today is
+    // disabled anyway, so a future month would only show dead days.
+    const [ty, tm] = today.split('-').map(Number);
+    if (calNext) calNext.disabled = calYear === ty && calMonth === tm;
+    syncDateSheetChips();
+  }
+  function pickBulkDate(value) {
+    if (!value) return;
+    dateInput.value = value;
+    dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+    hideSheet(dateSheet, dateSheetBackdrop);
+    dateBtn?.focus();
+  }
+  function openDateSheet() {
+    const key = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value || '') ? dateInput.value : getPakistanLocalDate();
+    [calYear, calMonth] = key.split('-').map(Number);
+    renderCal();
+    showSheet(dateSheet, dateSheetBackdrop);
+  }
+  dateBtn?.addEventListener('click', openDateSheet);
+  dateSheet?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-bulk-date-chip]');
+    if (!chip) return;
+    const value = computePaymentDateChip(chip.getAttribute('data-bulk-date-chip'), getPakistanLocalDate(), dateInput.value);
+    if (value) pickBulkDate(value);
+  });
+  calPrev?.addEventListener('click', () => {
+    calMonth -= 1;
+    if (calMonth < 1) { calMonth = 12; calYear -= 1; }
+    renderCal();
+  });
+  calNext?.addEventListener('click', () => {
+    if (calNext.disabled) return;
+    calMonth += 1;
+    if (calMonth > 12) { calMonth = 1; calYear += 1; }
+    renderCal();
+  });
+  calGrid?.addEventListener('click', (e) => {
+    const day = e.target.closest('[data-bulk-cal-day]');
+    if (!day || day.disabled) return;
+    pickBulkDate(day.getAttribute('data-bulk-cal-day'));
+  });
+  wireSheetClose(dateSheet, dateSheetBackdrop, () => { hideSheet(dateSheet, dateSheetBackdrop); dateBtn?.focus(); });
 
   saveBtn.addEventListener('click', () => {
     const controller = getController();
@@ -725,6 +974,13 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     if (!batch.entries.length) batch = createBatch(today);
     dateInput.max = today;
     dateInput.value = batch.date;
+    // Bulk Collect 6 upgrades (D2(a)): every open starts with the settings
+    // collapsed — the reset the base never had, so opening the settings
+    // once kept every later open expanded for the whole session.
+    card.classList.remove('bc-settings-open');
+    settingsToggle.setAttribute('aria-expanded', 'false');
+    syncMethodButton();
+    syncDateButton();
     syncSettingsSummary();
     say('');
     const qc = getController();
@@ -748,7 +1004,13 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     if (modal.open) modal.close(); else modal.removeAttribute('open');
   }
   // Esc inside the search/amount boxes clears the search; it only closes the dialog when the search is empty.
+  // Bulk Collect 6 upgrades: Esc dismisses the TOP layer first — with a
+  // method/date sheet open it closes the sheet and leaves the modal (and
+  // the search) alone. (No separate document keydown handler: the dialog's
+  // own cancel event is the Esc path, and a keydown handler would race it
+  // and close the modal behind the sheet.)
   modal.addEventListener('cancel', e => {
+    if (anySheetOpen()) { e.preventDefault(); closeOpenSheets(); return; }
     if (searchInput.value) { e.preventDefault(); nextCustomer(); }
   });
   modal.addEventListener('close', () => {

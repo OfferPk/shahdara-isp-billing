@@ -351,14 +351,19 @@ test('phase B Req 3: lifecycle and install rows dash empty values', () => {
   // Connection & Installation sheet fix (user decision 2026-12-05) —
   // the install rows carry a fifth tuple element now (the tap target:
   // the edit-form control id); the derived install line carries the
-  // section marker as the seventh element instead. The value
+  // section marker as the seventh element instead. Connection &
+  // Installation strip (user decision 2026-12-07): the install-cost
+  // and total rows are full-width now and carry an eighth element (the
+  // summary tint class); the stored-field lineman row is gone — the
+  // breakdown row IS the stored fee verbatim and dashes when it is
+  // null (breakdownRow maps null to the empty dash). The value
   // expressions — the pinned intent — are unchanged.
   assert.ok(install.includes("[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH, false, '', 'connectionDateInput']"), 'connection start must dash when empty');
   assert.ok(install.includes("[t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee), false, '', 'connectionFeeInput']"), 'connection fee must dash when empty');
   assert.ok(install.includes("[t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters }), false, '', 'fiberMetersInput']"), 'fiber meters must dash when empty');
-  assert.ok(install.includes("[t('prof_field_lineman_fee'), profileEmptyMoney(customer.linemanInstallFee), false, '', 'linemanInstallFeeInput']"), 'lineman fee must dash when empty');
+  assert.ok(install.includes("[t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman), false, '', 'linemanInstallFeeInput']"), 'lineman fee must dash when empty');
   assert.ok(install.includes("[t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) }), false, '', 'fiberPerMeterRateInput']"), 'fiber rate must dash when empty');
-  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer), false, '', '', '', 'connection']"), 'install line still renders through its own line helper');
+  assert.ok(install.includes("[t('prof_field_install'), installationCostProfileLine(customer), true, '', '', '', 'connection', 'profile-readonly-field--summary-emerald']"), 'install line still renders through its own line helper');
 });
 
 // Polish #28 Phase C — the three network rows carry a fourth tuple

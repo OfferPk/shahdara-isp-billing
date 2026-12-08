@@ -108,14 +108,15 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     close for the Pending Actions modal (modal-scoped override
 //     mirroring the Quick Collect precedent) — the universal 48px red
 //     ↩ rule is NOT changed.
-//   - profileSectionSheet (Connection & Installation sheet fix, user
-//     decision 2026-12-05): the user asked for this sheet's close to
-//     be redesigned — the SIXTH documented exception. It is a 44px
-//     neutral ✕ square (id-scoped override in styles.css), NOT the
-//     shared 48px red circle. The sheet is an <aside>, not a <dialog>,
-//     so the per-dialog test never consults this map entry — the
-//     operative skips are the rule-3 inline skip and the
-//     BARE_GLYPH_ALLOWLIST entry below.
+//   - profileSectionSheet (Connection & Installation strip, user
+//     decision 2026-12-07 — supersedes the 2026-12-05 44px neutral ✕
+//     square): the user asked for this sheet's close to be the global
+//     close sweep's unified form — a 34px soft-slate circle with a
+//     16px SVG X (id-scoped override in styles.css), NOT the shared
+//     48px red circle. The sheet is an <aside>, not a <dialog>, so the
+//     per-dialog test never consults this map entry — the operative
+//     skip is the rule-3 inline skip (the button shows SVG, not ↩,
+//     and carries no bare glyph, so it needs no allowlist entry).
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
@@ -256,14 +257,16 @@ const BARE_GLYPH_ALLOWLIST = [
   // 48px red ↩ rule is NOT changed; the 32px neutral ✕ is a
   // modal-scoped override mirroring the Quick Collect precedent.
   { file: 'index.html', id: 'closePendingActionsModalBtn', why: 'Pending Actions Center Modal Compression: the Pending Actions modal uses the user-specified standard 32px neutral ✕ close' },
-  // Connection & Installation sheet fix (user decision 2026-12-05): the
-  // ✕ on the profile section sheet IS a dialog close — the sixth
-  // documented exception to the ↩ rule, classified here so the audit
-  // enumerates it exactly once. Its class is the shared
-  // .sheet-close-btn, so the redesign scanner picks it up too (see its
-  // own exception). The universal 48px red ↩ rule is NOT changed; the
-  // 44px neutral ✕ square is an id-scoped override in styles.css.
-  { file: 'index.html', id: 'profileSectionSheetClose', why: 'Connection & Installation sheet fix: the profile section sheet uses the user-specified standard 44px neutral ✕ close' },
+  // Connection & Installation strip (user decision 2026-12-07): the
+  // profile section sheet close carries NO bare glyph any more — it is
+  // a 16px SVG X in a 34px circle, so it needs no allowlist entry
+  // (the rule-3 skip and the DIALOG_CLOSE_EXCEPTIONS entry above
+  // still cover it: the button shows SVG, not ↩). The 2026-12-05
+  // allowlist entry for the 44px neutral ✕ square was removed with
+  // the glyph. SWEEP REBASE NOTE: when the global close sweep
+  // rebases onto a main containing this change, its own allowlist
+  // entry for this button must be dropped too (the rule-3 skip stays
+  // — the button shows SVG, not ↩).
   // Plan 459: the × on a saved filter row removes only that filter —
   // an item-level micro-control, never a dialog close.
   { file: 'saved-search-filters.js', cls: 'fcs-clear-recent-btn', why: 'removes one saved filter row' },

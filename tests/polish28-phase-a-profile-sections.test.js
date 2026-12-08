@@ -386,16 +386,14 @@ test('phase A summaries: three shells plus the grouped list, each with a heading
     assert.ok(call.includes('open: profileSectionOpenFor('), `${key} open state must come from the store`);
   }
   // The grouped rows carry the same heading keys and the same
-  // one-line summaries, via the subtitle helper. Connection lives in
-  // its own card above Customer Information (user decision 2026-12-04
-  // — moved up directly after the yellow Next due card); Network,
-  // Hardware and History stay in the grouped list below.
-  const connAt = appSrc.indexOf('const profileInfoConnectionRowHtml = ');
-  assert.notEqual(connAt, -1, 'profileInfoConnectionRowHtml must exist');
-  const conn = appSrc.slice(connAt, connAt + 2000);
-  assert.ok(conn.includes('data-profile-info-row="connection"'), 'connection row must exist in its own card');
-  assert.ok(conn.includes("t('prof_sec_connection')"), 'connection row title must use its prof_sec_ key');
-  assert.ok(conn.includes("profileInfoRowSubtitle('connection'"), 'connection row subtitle must come from the subtitle helper');
+  // one-line summaries, via the subtitle helper. Connection no longer
+  // lives in its own card (user spec 2026-12-07 — the one-tap strip
+  // below the phone in the top profile card replaced the row; one
+  // entry point only). Network, Hardware and History stay in the
+  // grouped list below.
+  assert.ok(!appSrc.includes('const profileInfoConnectionRowHtml = '), 'the standalone connection card is gone — the strip replaced it');
+  assert.ok(appSrc.includes("connectionStripTitle.textContent = t('prof_sec_connection')"), 'the strip title still uses its prof_sec_ key');
+  assert.ok(appSrc.includes("connectionStrip.onclick = () => openProfileSectionSheet('connection')"), 'the strip opens the connection sheet on tap');
   const listAt = appSrc.indexOf('const profileInfoGroupedListHtml = ');
   assert.notEqual(listAt, -1, 'profileInfoGroupedListHtml must exist');
   const list = appSrc.slice(listAt, listAt + 4000);

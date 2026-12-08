@@ -964,6 +964,19 @@ kbd {
   visibility: visible;
 }
 
+/* Connection & Installation sheet (user decision 2026-12-07): the sheet
+sat at z-index 960, BELOW the bottom nav (1050), so the nav overlapped
+the sheet's bottom edge. 1055 puts the sheet above the nav and below the
+toast (1060) — 9999 would have hidden toasts. Scoped to the profile
+sheet's ids: the shared sheet classes serve every bottom sheet. */
+#profileSectionSheet {
+  z-index: 1055;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+#profileSectionSheetBackdrop {
+  z-index: 1054;
+}
+
 .mobile-action-sheet {
   position: fixed;
   left: 0;

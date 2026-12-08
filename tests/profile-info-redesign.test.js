@@ -1,8 +1,8 @@
 // Profile Info-tab redesign (user decision 2026-11-22) — the Network,
 // Hardware and History sections render as native rows in ONE grouped
-// inset list instead of three <details> boxes; Connection renders in
-// its own card above Customer Information (user decision 2026-12-04 —
-// moved up directly after the yellow Next due stat card). A row tap
+// inset list instead of three <details> boxes; Connection renders as a
+// one-tap strip below the phone in the top profile card (user spec
+// 2026-12-07 — supersedes the 2026-12-04 own-card decision). A row tap
 // opens a bottom sheet with that section's fields; the Danger zone box
 // is gone, replaced by a slim standalone Delete Customer row opening a
 // confirmation bottom sheet; the top tabs lose their number prefixes.
@@ -53,17 +53,16 @@ function deleteHandlerSlice() {
   return app.slice(start, end);
 }
 
-test('C1: Connection renders in its own card above Customer; Network, Hardware and History render as rows in ONE grouped inset list, not four <details> boxes', () => {
+test('C1: Network, Hardware and History render as rows in ONE grouped inset list, not three <details> boxes; Connection is the strip below the phone', () => {
   const view = viewSlice();
-  // Two containers hold the four rows: the standalone Connection card
-  // above Customer Information (user decision 2026-12-04 — moved up
-  // directly after the yellow Next due stat card) and the lower list
-  // with the other three rows.
+  // One container holds the three rows now: the standalone Connection
+  // card is gone (user spec 2026-12-07 — the one-tap strip below the
+  // phone in the top profile card replaced it; one entry point only).
   assert.ok(
     view.includes('profile-info-grouped-list'),
-    'the view must render grouped-list containers for the four sections',
+    'the view must render the grouped-list container for the three sections',
   );
-  for (const key of SECTION_KEYS) {
+  for (const key of ['network', 'hardware', 'history']) {
     assert.ok(
       view.includes(`data-profile-info-row="${key}"`),
       `${key} must render as a grouped-list row`,
@@ -73,25 +72,40 @@ test('C1: Connection renders in its own card above Customer; Network, Hardware a
       `${key} must no longer render as a <details> section shell`,
     );
   }
+  assert.ok(
+    !view.includes('data-profile-info-row="connection"'),
+    'connection must no longer render as a grouped-list row — the strip replaced it',
+  );
+  assert.ok(
+    !view.includes(`profileDetailSectionHtml({ key: 'connection'`),
+    'connection must no longer render as a <details> section shell',
+  );
   assert.equal(
     (view.match(/<div class="profile-info-grouped-list/g) || []).length,
-    2,
-    'exactly two grouped-list containers (standalone Connection card + lower list)',
+    1,
+    'exactly one grouped-list container (the lower list)',
   );
+  const stripAt = index.indexOf('id="profileConnectionStrip"');
+  assert.notEqual(stripAt, -1, 'the connection strip must exist in the static header markup');
+  assert.ok(app.includes("connectionStrip.onclick = () => openProfileSectionSheet('connection')"), 'the strip opens the connection sheet on tap');
 });
 
-test('C1b: the Connection card renders between the yellow Next due strip and Customer Information, and the lower list holds exactly Network, Hardware and History', () => {
+test('C1b: the Connection strip replaces the card between the yellow Next due strip and Customer Information, and the lower list holds exactly Network, Hardware and History', () => {
   // Source-level order pin (same assembly-line slice as the phase-A
-  // order test): strip < connection card < customer; no duplication.
+  // order test): header strip < customer, no connection card between
+  // them; the strip itself is static HTML below the phone actions
+  // (user spec 2026-12-07 — the card is gone, one entry point only).
   const start = app.indexOf("$('#customerProfileView').innerHTML = ");
   assert.notEqual(start, -1, 'view assembly must exist');
   const assembly = app.slice(start, app.indexOf('\n', start));
   const stripAt = assembly.indexOf('${profileHeaderStripSectionHtml}');
-  const connAt = assembly.indexOf('${profileInfoConnectionRowHtml}');
   const customerAt = assembly.indexOf('${profileSectionCustomerHtml}');
-  assert.ok(stripAt !== -1 && connAt !== -1 && customerAt !== -1, 'strip, connection card and customer must all be in the assembly');
-  assert.ok(stripAt < connAt, 'the connection card must follow the header strip');
-  assert.ok(connAt < customerAt, 'the connection card must precede Customer Information');
+  assert.ok(stripAt !== -1 && customerAt !== -1, 'header strip and customer must both be in the assembly');
+  assert.ok(stripAt < customerAt, 'the header strip must precede Customer Information');
+  assert.ok(!assembly.includes('${profileInfoConnectionRowHtml}'), 'no connection card in the assembly — the strip replaced it');
+  const stripEl = index.indexOf('id="profileConnectionStrip"');
+  assert.notEqual(stripEl, -1, 'the strip must exist in the static header markup');
+  assert.ok(stripEl > index.indexOf('id="profileWhatsAppButtonDisabled"'), 'the strip must sit below the phone actions');
   const listAt = app.indexOf('const profileInfoGroupedListHtml = ');
   assert.notEqual(listAt, -1, 'profileInfoGroupedListHtml must exist');
   const list = app.slice(listAt, listAt + 4000);
@@ -101,9 +115,11 @@ test('C1b: the Connection card renders between the yellow Next due strip and Cus
   assert.ok(!list.includes('data-profile-info-row="connection"'), 'connection must not be duplicated in the lower list');
 });
 
-test('C2: each row is a 56px native touch target with squircle + title + subtitle + one right chevron, no Edit, no down-chevron', () => {
+test('C2: each row is a 56px native touch target with squircle + title + subtitle + one right chevron, no Edit, no down-chevron; Connection is the strip', () => {
   const view = viewSlice();
-  for (const key of SECTION_KEYS) {
+  // Connection is the strip below the phone now (user spec 2026-12-07),
+  // not a fourth row — the row shape pins cover the three live rows.
+  for (const key of ['network', 'hardware', 'history']) {
     const rowStart = view.indexOf(`data-profile-info-row="${key}"`);
     assert.notEqual(rowStart, -1, `${key} row must exist`);
     const rowEnd = view.indexOf('</button>', rowStart);
@@ -119,13 +135,25 @@ test('C2: each row is a 56px native touch target with squircle + title + subtitl
   assert.match(styles, /\.profile-info-row\{[^}]*min-height:\s*56px/, 'row rule must set the 56px touch target');
   assert.match(styles, /\.profile-info-row-icon\{[^}]*width:\s*36px/, 'squircle rule must be 36px (w-9)');
   assert.match(styles, /\.profile-info-row-subtitle\{[^}]*text-overflow:\s*ellipsis/, 'subtitle rule must truncate');
+  // The strip is the connection entry point now: a button with the
+  // plug glyph, the title, a live summary and the chevron.
+  const stripAt = index.indexOf('id="profileConnectionStrip"');
+  assert.notEqual(stripAt, -1, 'the connection strip must exist in the static header markup');
+  const strip = index.slice(stripAt, stripAt + 600);
+  assert.ok(strip.includes('🔌'), 'the strip carries the plug glyph');
+  assert.ok(strip.includes('id="profileConnectionStripTitle"'), 'the strip carries its title');
+  assert.ok(strip.includes('id="profileConnectionStripSummary"'), 'the strip carries its live summary');
+  assert.ok(strip.includes('›'), 'the strip carries the chevron');
 });
 
 test('C3: row subtitles show real values or muted Not set — never the bare dash pair', () => {
   // The subtitle helper is new code: it must exist, it must build the
-  // four subtitles from the same per-part dash expressions the old
+  // subtitles from the same per-part dash expressions the old
   // summaries used, and it must map a fully-empty subtitle to the
-  // muted Not set text instead of rendering '— · —'.
+  // muted Not set text instead of rendering '— · —'. The helper's
+  // connection branch is now unused (user spec 2026-12-07 — the strip
+  // uses profileConnectionStripSummary instead) but stays, with its
+  // per-part dash expressions pinned.
   const at = app.indexOf('profileInfoRowSubtitle');
   assert.notEqual(at, -1, 'a row-subtitle helper must exist');
   const helper = app.slice(at, at + 2500);
@@ -136,11 +164,14 @@ test('C3: row subtitles show real values or muted Not set — never the bare das
   assert.ok(helper.includes('profileEmptyText(customer.routerModel)'), 'hardware subtitle must still dash an empty router model per part');
   assert.ok(helper.includes('profileEmptyText(custodyFields.serialNumber)'), 'hardware subtitle must still dash an empty custody serial per part');
   assert.ok(helper.includes("t('prof_not_set')"), 'a fully-empty row subtitle must read the Not set text');
-  // …and the four rows must use the helper for their subtitles.
+  // …and the three live rows must use the helper for their subtitles.
+  // Connection is the strip now (user spec 2026-12-07) — its summary
+  // comes from profileConnectionStripSummary, not this helper.
   const view = viewSlice();
-  for (const key of SECTION_KEYS) {
+  for (const key of ['network', 'hardware', 'history']) {
     assert.ok(view.includes(`profileInfoRowSubtitle('${key}'`) || view.includes(`profileInfoRowSubtitle("${key}"`), `${key} row must use the subtitle helper`);
   }
+  assert.ok(app.includes('profileConnectionStripSummary(customer)'), 'the strip summary comes from its own builder');
 });
 
 test('C4: tapping a row opens a slide-up bottom sheet with drag handle + backdrop', () => {

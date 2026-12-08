@@ -91,11 +91,11 @@ test('phase C: sections S1–S3 pass an edit label in their shells, S4–S6 carr
       `${key} must pass the existing Edit label — the button text is the existing i18n key, not a new string`,
     );
   }
-  const connAt = app.indexOf('const profileInfoConnectionRowHtml = ');
-  assert.notEqual(connAt, -1, 'the standalone connection card must exist');
-  const conn = app.slice(connAt, connAt + 2000);
-  assert.ok(conn.includes('data-profile-info-row="connection"'), 'connection must render as a row in its own card above Customer');
-  assert.ok(!conn.includes('data-profile-section-edit="connection"'), 'connection row must carry no Edit button — Edit lives in the sheet');
+  // Connection & Installation strip (user spec 2026-12-07): the
+  // standalone connection card is gone — the strip below the phone is
+  // now the single entry point, and Edit still lives in the sheet.
+  assert.ok(!app.includes('const profileInfoConnectionRowHtml = '), 'the standalone connection card is gone — the strip replaced it');
+  assert.ok(app.includes("connectionStrip.onclick = () => openProfileSectionSheet('connection')"), 'the strip opens the connection sheet on tap');
   const listAt = app.indexOf('const profileInfoGroupedListHtml = ');
   assert.notEqual(listAt, -1, 'the grouped list must exist');
   const list = app.slice(listAt, listAt + 4000);
@@ -362,9 +362,11 @@ test('phase C: a copy field renders a small button in the value row, disabled wh
   // pills (2026-11-22) add a sixth (dotClass, the status-dot modifier).
   // Connection & Installation sheet fix (user decision 2026-12-05)
   // adds a seventh (sectionTarget, the section key a derived row opens
-  // the form at). The copy field behaviour — the pinned intent — is
-  // unchanged.
-  const fn = app.match(/function profileReadonlyField\(label, value, wide = false, copyField = '', editTarget = '', dotClass = '', sectionTarget = ''\) \{[\s\S]*?\n\}/);
+  // the form at). Connection & Installation strip (user decision
+  // 2026-12-07) adds an eighth (fieldClass, the extra row class for
+  // the install summary tints). The copy field behaviour — the pinned
+  // intent — is unchanged.
+  const fn = app.match(/function profileReadonlyField\(label, value, wide = false, copyField = '', editTarget = '', dotClass = '', sectionTarget = '', fieldClass = ''\) \{[\s\S]*?\n\}/);
   assert.ok(fn, 'profileReadonlyField must take the copy field');
   assert.match(
     fn[0],
@@ -377,11 +379,13 @@ test('phase C: a copy field renders a small button in the value row, disabled wh
   // parameter now (extraClass, the pill class), and the row tuple a
   // fifth element (editTarget); Profile Info pills (2026-11-22) add a
   // sixth (dotClass). Connection & Installation sheet fix (user
-  // decision 2026-12-05) adds a seventh (sectionTarget). The
-  // copy-field passthrough — the pinned intent — is unchanged.
+  // decision 2026-12-05) adds a seventh (sectionTarget). Connection &
+  // Installation strip (user decision 2026-12-07) adds an eighth
+  // (fieldClass). The copy-field passthrough — the pinned intent — is
+  // unchanged.
   const group = app.match(/function profileInfoGroupMarkup\(heading, rows, afterFirstRowHtml = '', extraClass = ''\) \{[\s\S]*?\n\}/);
   assert.ok(group, 'profileInfoGroupMarkup must exist');
-  assert.match(group[0], /\[label, value, wide, copyField, editTarget, dotClass, sectionTarget\]/, 'the row tuple passes the copy field through');
+  assert.match(group[0], /\[label, value, wide, copyField, editTarget, dotClass, sectionTarget, fieldClass\]/, 'the row tuple passes the copy field through');
 });
 
 test('phase C: the copy wiring reads the value from the customer record, never the displayed text', () => {

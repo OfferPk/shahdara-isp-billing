@@ -2049,6 +2049,22 @@ with the phone line when no phone is recorded; the WhatsApp anchor
 swaps for a disabled button when the number cannot do WhatsApp. */
 .detail-identity-actions{display:inline-flex;gap:6px;margin-top:6px}
 .detail-identity-actions[hidden]{display:none}
+/* Connection & Installation strip (user spec 2026-12-07): the one-tap
+shortcut directly below the phone in the top profile card. The text colour
+is explicit dark slate in BOTH themes — the pill keeps its light emerald
+background on dark too, like the install pills, so inherited light
+dark-mode text would be unreadable on it. The title truncates with an
+ellipsis before the summary ever wraps. */
+.profile-connection-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:8px;padding:9px 12px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4;color:#0f172a;font:600 12px/1.3 var(--font-sans);text-align:left;cursor:pointer}
+/* 13px clipped the title to "Connection & Install…" at 360px (the
+probe measured the full title at 157px against ~139px available);
+12px fits with room to spare. The family is the app body token
+(var(--font-sans), Inter) — the value the strip actually renders in;
+declaring DM Sans here did not take effect. The padding/border/radius
+stay exactly as the user specified. */
+.profile-connection-strip-left{display:inline-flex;align-items:center;gap:6px;min-width:0}
+#profileConnectionStripTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-connection-strip-right{display:inline-flex;align-items:center;gap:4px;flex:none;font-variant-numeric:tabular-nums}
 .detail-identity-action{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid #d8e6de;border-radius:8px;background:#fff;color:#185641;text-decoration:none;cursor:pointer}
 .detail-identity-action:disabled{opacity:.45;cursor:not-allowed}
 .detail-identity-action .ds-action-icon svg{width:18px;height:18px}
@@ -2108,7 +2124,6 @@ shortcut only; the Wada tile button keeps its existing look. */
    The spec's 16px radius is off the token scale, so the list and the
    delete row use var(--radius-md) (14px). */
 .profile-info-grouped-list{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden}
-.profile-info-grouped-list--top{margin-bottom:12px}
 .profile-info-row{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;padding:12px 14px;background:transparent;border:0;text-align:start;cursor:pointer}
 .profile-info-row + .profile-info-row{border-top:1px solid var(--line)}
 .profile-info-row:active{background:var(--ds-tabs-bg)}
@@ -2210,16 +2225,31 @@ shortcut only; the Wada tile button keeps its existing look. */
   box-shadow: none;
 }
 /* Connection & Installation sheet close (user decision 2026-12-05): the SIXTH documented ✕ exception (see DIALOG_CLOSE_EXCEPTIONS in tests/modal-close-audit.test.js) — the user asked for this sheet's close to be redesigned, so it is a neutral bordered square in the nav.css:1014 spirit, NOT the shared 48px red circle. Id-scoped (#profileSectionSheetClose) so the shared components.css:1865 rule and the SISP-87 audit are untouched, and the :not(.profile-delete-centered) guard keeps the soft-red Trash2 badge above (44x44, #fef2f2 / #dc2626) winning while the delete confirm is open. 44px keeps the sharafat-96 F2 >= 40px floor. The month-picker sheet (#newCustomersMonthSheetClose) shares the class but not the id, so it keeps its red circle + ↩. */
+/* Connection & Installation strip (user decision 2026-12-07): the sheet
+close is the global close sweep's unified form — a 34×34 soft-slate
+circle with a 16px SVG X (the static ✕ glyph is gone). The id rule
+already beats the 44px button floor (id > class), so no defeater is
+needed; the delete-confirm trash badge rule below still owns the
+centred delete state. */
 .profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 8px;
-  border: 1px solid var(--line, #e2ece7);
-  background: transparent;
-  color: var(--muted, #5c6e66);
-  font-size: 18px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px !important;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 16px;
+}
+/* The 34px minimum needs !important: the global 44px button floor is
+itself !important, so without it the close measured 34×44 in the 360px
+probe (width obeyed the id rule, height obeyed the floor). */
+.profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:hover {
+  background: #e2e8f0;
+}
+.profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:active {
+  transform: scale(0.95);
 }
 /* Profile View Polish — smart Clear dues state: when the full payable
 total is 0 the button reads '✓ All Dues Cleared' and is disabled, in
@@ -19096,9 +19126,19 @@ real pills. No new hex anywhere. */
 .profile-info-group--money .profile-readonly-field dd{flex:none;font-variant-numeric:tabular-nums;text-align:right}
 .profile-info-group--money .profile-readonly-field dt{color:#0e5b4d}
 .profile-info-group--money .profile-readonly-field dd{color:#0e5b4d}
-.profile-info-group--install .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid #5fa876;border-radius:999px;background:#dcfce7}
-.profile-info-group--install .profile-readonly-field dt{color:#145b38}
-.profile-info-group--install .profile-readonly-field dd{color:#145b38}
+/* Connection & Installation sheet (user spec 2026-12-07): the install
+cards were 999px oval pills that cut long values — 12px radius, 10px
+vertical padding, neutral slate labels, bold dark tabular values. The
+two summary rows keep a tint: soft emerald for the install-cost line,
+soft amber when the total is partial (a component cost is missing). */
+.profile-info-group--install .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
+.profile-info-group--install .profile-readonly-field dt{color:#64748b}
+.profile-info-group--install .profile-readonly-field dd{color:#0f172a;font-weight:700;font-variant-numeric:tabular-nums}
+.profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}
+.profile-info-group--install .profile-readonly-field--summary-emerald dt,.profile-info-group--install .profile-readonly-field--summary-emerald dd{color:#145b38}
+.profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:#e7c77e}
+.profile-info-group--install .profile-readonly-field--summary-amber dt,.profile-info-group--install .profile-readonly-field--summary-amber dd{color:#704600}
+[data-theme="dark"] .profile-info-group--install .profile-readonly-field dd{color:#0f172a}
 .profile-info-group--network .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border:1px solid #adc9f1;border-radius:999px;background:#e5efff}
 .profile-info-group--network .profile-readonly-field dt{color:#174b87}
 .profile-info-group--network .profile-readonly-field dd{color:#174b87}

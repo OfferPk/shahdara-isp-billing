@@ -74,10 +74,16 @@ test('C2b: the form h3 is a fresh key, not the receipts-context key', () => {
 
 test('S1: the view still opens with its own h3 and the six view headings in order', () => {
   assert.ok(appJs.includes("<h3>${t('prof_view_heading')}</h3>"), 'view template still opens with the prof_view_heading h3');
-  const viewKeys = ['prof_sec_customer', 'prof_sec_service', 'prof_sec_financial', 'prof_sec_connection', 'prof_sec_network', 'prof_sec_hardware'];
+  // The five section keys still render in order in the view assembly.
+  const viewKeys = ['prof_sec_customer', 'prof_sec_service', 'prof_sec_financial', 'prof_sec_network', 'prof_sec_hardware'];
   const positions = viewKeys.map((k) => appJs.indexOf(`t('${k}')`));
-  assert.ok(positions.every((i) => i >= 0), 'all six prof_sec_* keys still render in app.js');
-  assert.ok(positions.every((v, i, a) => i === 0 || v > a[i - 1]), 'the six prof_sec_* keys still render in order');
+  assert.ok(positions.every((i) => i >= 0), 'the five section keys still render in app.js');
+  assert.ok(positions.every((v, i, a) => i === 0 || v > a[i - 1]), 'the five section keys still render in order');
+  // prof_sec_connection no longer renders as a row in the view assembly:
+  // the Connection & Installation strip replaced the old standalone
+  // Connection row (one entry point only, user spec 2026-12-07), so the
+  // key now renders as the strip title, filled in renderDetail.
+  assert.ok(appJs.includes("if (connectionStripTitle) connectionStripTitle.textContent = t('prof_sec_connection');"), 'prof_sec_connection still renders as the strip title');
 });
 
 test('S2: the six pfh h4 section headings are unchanged', () => {

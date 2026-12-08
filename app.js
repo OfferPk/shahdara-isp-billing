@@ -666,6 +666,10 @@ import { historyRunningBalanceColumnHtml, historyRunningBalanceMatchesDues } fro
 import { historyMonthlyGroupingHtml } from './history-monthly-grouping.js';
 import { paymentMethodGroup, filterPaymentFormFieldsForMethod, filteredHistorySummaryText, historyTypeLegendText, historyEntryShortRef, historyEntryRunningNoteText, historyEntryTypeClass } from './billing-ledger-presentation.js';
 import { createDoubleTapSaveGuard, doubleTapSaveGuardKey, doubleTapSaveGuardTryStart, doubleTapSaveGuardFinish, doubleTapSaveGuardSetDisabled } from './double-tap-save-guard.js';
+// Save Payment spinner (38th queue item): the visible half of the Plan
+// 437 guard — the processing overlay, the paint yield and the save
+// button's label swap. One shared helper for all three save paths.
+import { showSaveOverlay, hideSaveOverlay, paintYield, swapSaveButtonToSaving, restoreSaveButtonLabel } from './save-payment-overlay.js';
 import { historyYearlySummaryHtml } from './history-yearly-summary.js';
 import { historyCsvExportButtonMarkup, historyCsvExportFilename, historyCsvExportText } from './history-csv-export.js';
 import { historyPrintedStatementButtonMarkup, buildHistoryPrintedStatementHtml } from './history-printed-statement.js';
@@ -14445,6 +14449,17 @@ async function onPaymentSubmit(event) {
       return;
     }
     if (submitBtn) { submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true'); }
+    // Save Payment spinner (38th): the overlay covers just this payment
+    // form (D12 — the form card is the positioning context), the button
+    // swaps to the mini-spinner + "Saving...", and one paint frame is
+    // yielded before the write, so the spinner renders instead of the
+    // screen freezing. Placed here, after every pre-check (duplicate
+    // prompts, proof compression, large-cash approval), so no prompt is
+    // ever blocked by the overlay. A non-numeric amount shows no pill.
+    const payAmountForOverlay = Number(data.get('amount'));
+    swapSaveButtonToSaving(submitBtn);
+    showSaveOverlay(form, { amountText: Number.isFinite(payAmountForOverlay) ? formatPKR(payAmountForOverlay) : '' });
+    await paintYield();
     const beforeIds = new Set((state.customers.find(c => c.id === customerId)?.bills.find(b => b.month === payMonth)?.payments || []).map(p => p.id));
     const stateBeforePayment = state;
     // Billing & ledger redesign §3.3: the mismatched group is
@@ -14571,7 +14586,14 @@ async function onPaymentSubmit(event) {
     if (added) receiptImageHistory.schedule({ customerId, month: payMonth, paymentId: added.id, source: 'record' });
   }
   catch (error) { toast(paymentSaveErrorMessage(error), { type:'error', title:'Payment not saved' }); }
-  finally { doubleTapSaveGuardFinish(profilePaymentSaveGuard); if (submitBtn && submitBtn.isConnected) { submitBtn.disabled = false; submitBtn.removeAttribute('aria-busy'); } }
+  finally {
+    doubleTapSaveGuardFinish(profilePaymentSaveGuard); if (submitBtn && submitBtn.isConnected) { submitBtn.disabled = false; submitBtn.removeAttribute('aria-busy'); }
+    // Save Payment spinner (38th): the overlay hides and the button's
+    // resting label comes back (the i18n value, never a hardcoded
+    // string, D7) — on every exit, posted or refused.
+    hideSaveOverlay(form);
+    if (submitBtn && submitBtn.isConnected) restoreSaveButtonLabel(submitBtn, t('prof_hist_pay_submit'));
+  }
 }
 // Profile "Clear dues" (2026-11-10): one green button pays the
 // customer's FULL due in one Cash payment — the payableTotal from

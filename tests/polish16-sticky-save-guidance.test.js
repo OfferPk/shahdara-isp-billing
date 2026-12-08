@@ -106,7 +106,11 @@ test('Polish #16: payment forms wire the guidance, and only the five guided fiel
 // clipped instead — same visual clipping, no scroll container.
 test('Polish #16: the payment submit is a direct child of the form and sticks', () => {
   assert.match(app, /<\/div><button class="primary-button" type="submit">\$\{t\('prof_hist_pay_submit'\)\}<\/button><\/form>/);
-  assert.equal((app.match(/prof_hist_pay_submit/g) || []).length, 1, 'exactly one payment submit');
+  // Count the submit BUTTON, not the bare key: the Save Payment spinner
+  // (38th) reuses t('prof_hist_pay_submit') to restore this button's
+  // label in app.js's finally block, so the bare key appears twice while
+  // there is still exactly one payment submit button.
+  assert.equal((app.match(/<button class="primary-button" type="submit">\$\{t\('prof_hist_pay_submit'\)\}<\/button>/g) || []).length, 1, 'exactly one payment submit');
   assert.match(profileUiCss, /\.payment-form > \.primary-button\[type="submit"\] \{/);
   assert.match(profileUiCss, /position: sticky;/);
   assert.match(profileUiCss, /bottom: calc\(var\(--bottom-nav-height, 60px\) \+ 8px\);/);

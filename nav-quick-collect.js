@@ -118,6 +118,16 @@ import {
   doubleTapSaveGuardIsSaving,
   doubleTapSaveGuardSetDisabled
 } from './double-tap-save-guard.js';
+// Save Payment spinner (38th queue item): the visible half of the Plan
+// 437 guard — the processing overlay, the paint yield and the save
+// button's label swap. One shared helper for all three save paths.
+import {
+  showSaveOverlay,
+  hideSaveOverlay,
+  paintYield,
+  swapSaveButtonToSaving,
+  restoreSaveButtonLabel
+} from './save-payment-overlay.js';
 import { bigWalletMethodIsOtherMethod } from './big-wallet-method-buttons.js';
 import { pendingClearanceFlagForMethod, pendingClearanceFlagForReceipt, pendingClearanceEntryFlagForMethod } from './pending-clearance-flag.js';
 import { DEFAULT_MOHALLAS, canonicalMohalla } from './phase3.js';
@@ -4536,6 +4546,27 @@ export function setupQuickCollectModal({
   const saveGuard = createDoubleTapSaveGuard();
   let saveGuardHeldForDialog = false;
 
+  // Save Payment spinner (38th queue item, D9): the one-screen save
+  // button lives in bindOneScreenControls' closure, so the submit
+  // handler reaches it through the step element — Plan 437 never
+  // disabled it, and a second tap on it during a save was refused
+  // only by the handler-level guard. The amount input rides along so
+  // the label restore can re-derive it, exactly like
+  // syncOneScreenSaveLabel does.
+  const oneScreenSaveButton = () => stepOneScreen?.querySelector('#qosOneScreenSaveBtn') ?? null;
+  const oneScreenAmountInput = () => stepOneScreen?.querySelector('#qosOneScreenAmount') ?? null;
+  // Restore the three save buttons' resting labels after a save
+  // settles (or a prompt cancels it). The direct-save and one-screen
+  // buttons re-derive their label from the amount (D7); the
+  // confirm-save button's label is static markup, so it restores the
+  // text saved at swap time. The Review button never swaps.
+  function restoreQuickCollectSaveLabels() {
+    restoreSaveButtonLabel(directSaveBtn, quickCollectOneScreenSaveLabel(amountInput?.value ?? ''));
+    restoreSaveButtonLabel(confirmSaveBtn);
+    const oneScreenBtn = oneScreenSaveButton();
+    if (oneScreenBtn) restoreSaveButtonLabel(oneScreenBtn, quickCollectOneScreenSaveLabel(oneScreenAmountInput()?.value ?? ''));
+  }
+
   let currentScreenshotDataUrl = '';
 
   // Success Elements
@@ -7491,6 +7522,11 @@ export function setupQuickCollectModal({
     doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
     doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
     doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+    // Save Payment spinner (38th): a close mid-save must not leave a
+    // swapped label or a stuck overlay for the next opening.
+    doubleTapSaveGuardSetDisabled(oneScreenSaveButton(), false);
+    hideSaveOverlay(modal);
+    restoreQuickCollectSaveLabels();
     if (dupWarningCard) dupWarningCard.hidden = true;
     if (leg2DupCard) leg2DupCard.hidden = true;
     // Closing during the undo window keeps the payment (it is NOT undone).
@@ -9226,7 +9262,7 @@ export function setupQuickCollectModal({
   }
 
   // Form submit
-  paymentForm?.addEventListener('submit', (e) => {
+  paymentForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!activeCustomerId) return;
     // Quick Collect polish (2026-11-17, D2): consume the one-shot
@@ -9251,6 +9287,15 @@ export function setupQuickCollectModal({
     doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, true);
     doubleTapSaveGuardSetDisabled(confirmSaveBtn, true);
     doubleTapSaveGuardSetDisabled(directSaveBtn, true);
+    // Save Payment spinner (38th): the 0ms label swap — the direct-save
+    // and confirm-save buttons read "Saving..." with a mini spinner
+    // while the save runs; the Review button keeps its label (it is not
+    // the save CTA). The one-screen save button joins the disable set
+    // here too (D9) — its label swaps with the rest.
+    doubleTapSaveGuardSetDisabled(oneScreenSaveButton(), true);
+    swapSaveButtonToSaving(directSaveBtn);
+    swapSaveButtonToSaving(confirmSaveBtn);
+    swapSaveButtonToSaving(oneScreenSaveButton());
 
     try {
       const state = getState();
@@ -9402,6 +9447,9 @@ export function setupQuickCollectModal({
               doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
               doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
               doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+              // Save Payment spinner (38th): restore the swapped labels now.
+              doubleTapSaveGuardSetDisabled(oneScreenSaveButton(), false);
+              restoreQuickCollectSaveLabels();
               if (!ok) { transactionIdInput?.focus(); return; }
               // Sharafat 8: arm the bypass as the key of THIS payment, never the raw TID.
               duplicateBypassedForTxnKey = duplicateTidBypassKey(activeCustomerId, txnIdVal, amountVal, methodVal);
@@ -9455,6 +9503,9 @@ export function setupQuickCollectModal({
             doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
             doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
             doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+            // Save Payment spinner (38th): restore the swapped labels now.
+            doubleTapSaveGuardSetDisabled(oneScreenSaveButton(), false);
+            restoreQuickCollectSaveLabels();
             if (!proceed) { amountInput?.focus(); return; }
             duplicatePaymentBypassedKey = bypassKey;
             if (typeof paymentForm?.requestSubmit === 'function') paymentForm.requestSubmit();
@@ -9665,6 +9716,15 @@ export function setupQuickCollectModal({
         return;
       }
       saveConfirmationArmedKey = null;
+      // Save Payment spinner (38th, D10): every pre-check has passed and
+      // the operator has confirmed — show the processing overlay and
+      // yield one paint frame before either ledger write (split or
+      // single), so the spinner renders instead of the screen freezing.
+      // The overlay hides in the finally below; the duplicate prompts
+      // above never see it, so they stay answerable. The pill names the
+      // exact amount being saved (both legs combined on a split).
+      showSaveOverlay(modal, { amountText: formatPKR(splitToggle?.checked ? amountVal + leg2Amount : amountVal) });
+      await paintYield();
       // SISP-121: split tender — leg 1 is the main form above (its TID
       // checks and duplicate card already ran), leg 2 is the split
       // block. The split validations (Advance conflict, leg-2
@@ -10025,6 +10085,13 @@ export function setupQuickCollectModal({
         doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
         doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
         doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+        // Save Payment spinner (38th): the one-screen button re-enables
+        // with the rest (D9), the overlay hides, and the resting labels
+        // come back — on every exit (posted, refused, or thrown), since
+        // the overlay is only ever shown after the pre-checks.
+        doubleTapSaveGuardSetDisabled(oneScreenSaveButton(), false);
+        hideSaveOverlay(modal);
+        restoreQuickCollectSaveLabels();
       }
     }
   });
@@ -10124,6 +10191,14 @@ export function setupQuickCollectModal({
             helpline: imageHelpline,
             nextDueDate: lastNextDueDate
           };
+      // Save Payment spinner (38th, D5): the receipt image is generated
+      // on share tap, not during the save — this is where the
+      // receipt-generation freeze actually lives, so the same overlay
+      // wraps it (a disclosed addition to the spec: the save itself
+      // never generated the image). The overlay hides in the finally
+      // below, on every exit including the AbortError return.
+      showSaveOverlay(modal, { amountText: Number.isFinite(Number(imageReceipt.amount)) ? formatPKR(imageReceipt.amount) : '', title: 'Preparing Receipt...', subtitle: 'Generating the receipt image — please wait' });
+      await paintYield();
       const blob = await generateReceiptImageBlob(imageReceipt);
       if (!blob) {
         if (typeof onToast === 'function') onToast(t('qc_toast_receipt_image_unsupported'), { type: 'warning' });
@@ -10181,6 +10256,10 @@ export function setupQuickCollectModal({
       }
     } catch (err) {
       if (typeof onToast === 'function') onToast(t('qc_toast_share_failed', null, { error: err.message }), { type: 'error' });
+    } finally {
+      // Save Payment spinner (38th, D5): the share overlay hides on
+      // every exit — shared, failed, or aborted.
+      hideSaveOverlay(modal);
     }
   });
 

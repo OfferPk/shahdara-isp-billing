@@ -81,6 +81,20 @@
   width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; font-size: var(--text-md);
   border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: var(--surface, #fff); color: var(--ink, #172e29);
 }
+/* Bulk Collect 6 upgrades: the Date / Method controls are buttons that open
+   light bottom sheets; the hidden date input / method select stay the
+   single value stores. The [hidden] guard is deliberate (the #1657
+   lesson): a bare [hidden] rule can lose to a competing display rule, so
+   the hidden stores are forced off here, scoped to this field grid. */
+.bc-field [hidden] { display: none !important; }
+.bc-date-btn, .bc-batch-method-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; min-height: 44px; padding: 0 10px;
+  font: inherit; font-size: var(--text-md); font-weight: 700; text-align: left;
+  border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm);
+  background: var(--surface, #fff); color: var(--ink, #172e29); cursor: pointer;
+}
+.bc-field-caret { flex: 0 0 auto; color: var(--muted, #586e65); font-size: 0.8rem; }
 
 /* Search */
 .bc-search { display: grid; gap: var(--space-1); }
@@ -91,11 +105,28 @@
   width: 100%; min-height: 52px; padding: 0 14px 0 42px !important; font-size: 17px; font-weight: 600;
   border: 2px solid var(--green, #0e5b4d); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29);
 }
-/* Item 5: one clean theme border on focus, no double ring. The ID+class
-   selector beats the global .modal input:focus rule (and the dark
-   input:focus rule only sets border/outline colours, never the style),
-   so the 3px light-green outline never renders on this input. */
+/* Item 5: one clean theme border on focus, no double ring.
+   CORRECTED 2026-12-06 (Bulk Collect 6 upgrades): the old comment claimed
+   this ID+class :focus rule "beats the global .modal input:focus rule, so
+   the 3px light-green outline never renders" — true for :focus, FALSE for
+   :focus-visible. On a REAL tap :focus-visible matches, and the global
+   baseline (styles.css :focus-visible, !important) beat this rule, so the
+   search showed TWO rings (2px emerald border + 3px #145b4b outline,
+   probe-measured on the base). The :focus-visible exception below is what
+   keeps one ring on a real tap: it MUST carry !important (the baseline
+   has it) and MUST target :focus-visible (the :focus rule alone already
+   loses there). Values are the user's spec, via tokens: border
+   var(--color-success) (#059669), ring color-mix(... 14%) =
+   rgba(5,150,105,0.14) exactly, no new hex. The same exception covers
+   the amount inputs, which had the identical latent defect (their
+   :focus outline also lost to the baseline on tap). */
 #bulkCollectSearch.bc-search-input:focus { outline: none; border-color: var(--color-emerald); box-shadow: none; }
+#bulkCollectSearch.bc-search-input:focus-visible,
+#bulkCollectModal .bc-amount:focus-visible {
+  outline: none !important;
+  border: 1.5px solid var(--color-success) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;
+}
 .bc-hint { margin: 0; font-size: 0.72rem; color: var(--muted, #586e65); }
 @media (pointer: coarse) { .bc-hint { display: none; } }
 
@@ -104,7 +135,14 @@
    (styles.css) with its .qc-count-badge counts; only the row layout and
    the compact 36px height are Bulk's own. */
 #bulkCollectMohallaPills:empty { display: none; }
-.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+/* Bulk Collect 6 upgrades (D6(a)): a subtle RIGHT-EDGE-ONLY fade so a
+   partially visible off-screen pill looks scrollable instead of abruptly
+   cut off — the QC precedent (styles.css:9208) at 96%, NOT 92%: a static
+   left fade would dim the "All" pill at scroll position 0, and at 92%
+   the 'All' count badge fades to near-invisible at rest. The mask uses
+   the `black` keyword (same opaque stop as the QC #000), so no hex enters
+   the 37-colour cap. */
+.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); }
 .bc-mohalla-pills::-webkit-scrollbar { display: none; }
 .bc-mohalla-pills .quick-collect-filter-chip { flex: 0 0 auto; min-height: 36px; }
 
@@ -114,9 +152,18 @@
 #bulkCollectModal .bulk-collect-card > .bc-pick-list { flex: 1 1 auto; min-height: 136px; }
 .bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; padding: 2px; min-width: 0; }
 .bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: 0.75rem; font-weight: 700; color: var(--muted, #586e65); }
+/* Bulk Collect 6 upgrades (D1(a)): the amount rule MUST beat styles.css
+   `.modal input { width: 100% }` (0,1,1). The bare .bc-amount rule (0,1,0)
+   lost the cascade, so the input stretched to 276px at 360px, the name
+   column clamped to 0px and the Add button clipped 60px off the row
+   (probe-measured on the base) — the "1-line row HOLDS" comment below was
+   wrong, the 76px width never applied in a real browser. The ID-scoped
+   rule (1,1,0) holds the intended 84px (76px at ≤560px); `overflow:
+   hidden` on the row contains any future override the same way. The
+   1-line row itself is the deliberate PR #1375 item-2 design and stays. */
 .bc-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
-  min-height: 52px; padding: 8px 10px; min-width: 0; flex: 0 0 auto;
+  min-height: 52px; padding: 8px 10px; min-width: 0; flex: 0 0 auto; overflow: hidden;
   border: 1px solid var(--line, #e2e8f0); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29);
 }
 .bc-row:focus-within { border-color: var(--green, #0e5b4d); box-shadow: inset 0 0 0 1px var(--green, #0e5b4d); }
@@ -129,8 +176,8 @@
 .bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: 0.72rem; font-weight: 800; }
 .bc-badge-added { background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
 .bc-row-entry { display: flex; align-items: center; gap: 6px; }
-.bc-amount {
-  width: 84px; min-height: 44px; padding: 0 8px; font-size: 17px; font-weight: 700; text-align: right;
+#bulkCollectModal .bc-amount {
+  flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 8px; font-size: 17px; font-weight: 700; text-align: right;
   border: 1px solid var(--line, #cbd5e1); border-radius: var(--radius-sm); background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
 }
 .bc-amount:focus { outline: 3px solid color-mix(in srgb, var(--green, #0e5b4d) 35%, transparent); border-color: var(--green, #0e5b4d); background: var(--surface, #fff); }
@@ -182,6 +229,41 @@
 #bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: 12px; }
 #bulkCollectSaveBtn:disabled { opacity: .5; cursor: not-allowed; }
 
+/* Bulk Collect 6 upgrades: the light method + date bottom sheets. The
+   container / backdrop / handle / header / close come from nav.css
+   (.mobile-action-sheet, .sheet-handle, .sheet-header, .sheet-title,
+   .sheet-close-btn) — only the option rows, chips and calendar are
+   Bulk's own. No new hex: every colour is a token. The filled selected
+   day uses #fff text — the same value the QC active chip uses, already
+   counted in this file's 27-hex baseline (fixed white reads on the
+   #065f46 fill in both themes; var(--surface) would go dark in dark
+   mode and vanish against it). */
+.bc-sheet-list { display: grid; gap: 2px; }
+.bc-sheet-group { margin: 10px 0 2px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #586e65); }
+.bc-sheet-group:first-child { margin-top: 0; }
+.bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line, #e2e8f0); background: transparent; color: var(--ink, #172e29); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
+.bc-sheet-option:last-child { border-bottom: 0; }
+.bc-sheet-option.is-selected { font-weight: 800; }
+.bc-sheet-option-check { flex: 0 0 auto; color: var(--color-success); font-weight: 800; visibility: hidden; }
+.bc-sheet-option.is-selected .bc-sheet-option-check { visibility: visible; }
+
+/* Date sheet: the two quick chips reuse the global .qc-date-chip
+   (styles.css, incl. its .is-active fill) — only the 2-column row is
+   Bulk's own. */
+.bc-date-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.bc-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.bc-cal-title { font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink, #172e29); }
+.bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: transparent; color: var(--ink, #172e29); font-size: 1.25rem; cursor: pointer; }
+.bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
+.bc-cal-week, .bc-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.bc-cal-week span { padding: 6px 0; font-size: 0.75rem; font-weight: 800; color: var(--muted, #586e65); }
+.bc-cal-day { min-height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink, #172e29); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+.bc-cal-day:disabled { opacity: 0.35; cursor: default; }
+.bc-cal-day.is-today { border: 2px solid var(--qc-mint-strong-text); }
+.bc-cal-day.is-selected { background: var(--qc-mint-strong-text); color: #fff; font-weight: 800; }
+.bc-cal-blank { min-height: 44px; }
+[data-theme="dark"] .bc-cal-day.is-today { border-color: var(--color-emerald); }
+
 #bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: #f0c36d; }
 #bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber, #9a5e06); }
 .bc-dup-body p { margin: 0 0 10px; font-size: 0.88rem; }
@@ -206,10 +288,15 @@
   .bc-settings .bc-note { grid-column: 1 / -1; }
   /* Item 2: the 1-line row HOLDS at phone widths — the old stack (entry
      under the name) is exactly what clipped the amount + Add off the
-     bottom. The amount narrows instead; the name truncates. */
+     bottom. The amount narrows instead; the name truncates. CORRECTED
+     2026-12-06 (Bulk Collect 6 upgrades): the bare .bc-amount width
+     below NEVER held — styles.css `.modal input { width: 100% }` (0,1,1)
+     beat it (0,1,0), so the input stretched to 276px and the name
+     clamped to 0px at 360px (probe-measured on the base). The ID-scoped
+     selector (1,1,0) is what holds the 76px now. */
   .bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
   .bc-row-entry { width: auto; }
-  .bc-amount { flex: 0 0 auto; width: 76px; min-width: 0; }
+  #bulkCollectModal .bc-amount { flex: 0 0 auto; width: 76px; min-width: 0; }
   .bc-row-add { flex: 0 0 auto; min-width: 56px; }
   /* QC-10: review lines go 2x2 (name + amount / method + Remove) so the method
      select stays tappable and untruncated at 360px. */

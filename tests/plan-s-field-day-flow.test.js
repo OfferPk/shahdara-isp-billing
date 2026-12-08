@@ -254,7 +254,8 @@ test('Plan S - strip HTML escapes a hostile collector name', () => {
 
 test('Plan S - strip HTML on an empty flow does not throw', () => {
   const html = fieldDayFlowStripHtml(buildFieldDayFlow());
-  assert.match(html, /Rs\. 0/);
+  // Field Collection Route 5 fixes (D6): the strip is PKR throughout.
+  assert.match(html, /PKR 0/);
   assert.match(html, /Continue the route/);
 });
 

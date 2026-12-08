@@ -42,7 +42,8 @@ const selfSrc = read('tests/area-analytics-screen-polish.test.js');
 // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
 // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
 // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
-const PARITY = Number('53' + '21');
+// Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
+const PARITY = Number('53' + '27');
 
 // ---- shared measurements (360px phone) -------------------------------------
 // .phase3-view padding at <=700px is 8px 12px 22px -> content width 336px.
@@ -167,7 +168,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'53' + '21'"), 'this file pins the total in the split form only');
+  assert.ok(selfSrc.includes("'53' + '27'"), 'this file pins the total in the split form only');
 });
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {

@@ -301,6 +301,7 @@ test('B3: this test file carries no parity-total literal', () => {
 // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
-  assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '17'), 'test file contains the previous parity total as a bare literal');
+  // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
+  assert.ok(!selfSrc.includes('53' + '27'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the previous parity total as a bare literal');
 });

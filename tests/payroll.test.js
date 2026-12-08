@@ -9,6 +9,7 @@ import {
   addSaadAttendanceDay, removeSaadAttendanceDay, addUmairWorkday, removeUmairWorkday,
   addExpense, buildPhase3Analytics, validatePhase3State
 } from '../phase3.js';
+import { filterExpenseRows } from '../form-validation.js';
 
 const SAMPLE_NAMES = Array.from({ length: 74 }, (_, i) => `Test Customer ${String(i + 1).padStart(2, '0')}`); // synthetic seed names (privacy cleanup: app ships an empty starter list)
 
@@ -175,4 +176,34 @@ test('backup merge fills missing added-on metadata for matching customers but pr
   const conflict=previewJsonBackupMerge(explicit,backup);
   assert.equal(conflict.state.customers.find(customer=>customer.id===id).addedOn,'2026-10-02');
   assert.ok(conflict.conflicts.some(item=>item.field==='addedOn'));
+});
+
+test('payroll Paid strip: Salary-category sums for the selected month (fake rows)', () => {
+  // Payroll tab polish (2026-12-08): the strip sums by entry (payment) date
+  // via filterExpenseRows — no new helper, no new storage. Fake rows only.
+  const rows = [
+    { date: '2026-12-03', amount: 4000, category: 'Salary — Saad', notes: 'fake a', area: 'General / Unallocated' },
+    { date: '2026-12-07', amount: 3500, category: 'Salary — Saad', notes: 'fake b', area: 'General / Unallocated' },
+    { date: '2026-11-20', amount: 4000, category: 'Salary — Saad', notes: 'fake old', area: 'General / Unallocated' },
+    { date: '2026-12-05', amount: 2000, category: 'Salary — Umair', notes: 'fake c', area: 'General / Unallocated' },
+    { date: '2026-12-06', amount: 1200, category: 'Electricity', notes: 'fake d', area: 'General / Unallocated' },
+  ];
+  const saadDec = filterExpenseRows(rows, { month: '2026-12', category: 'Salary — Saad' })
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  assert.equal(saadDec.length, 2);
+  assert.deepEqual(saadDec.map(row => row.amount), [4000, 3500]); // date order
+  assert.equal(saadDec.reduce((sum, row) => sum + row.amount, 0), 7500);
+  // A salary recorded late counts in the month it was paid, not the month
+  // it was for: the November slice holds only the older fake row.
+  assert.equal(filterExpenseRows(rows, { month: '2026-11', category: 'Salary — Saad' }).length, 1);
+  assert.equal(filterExpenseRows(rows, { month: '2026-12', category: 'Salary — Umair' })[0].amount, 2000);
+  // Other categories never enter a Salary sum.
+  assert.equal(filterExpenseRows(rows, { month: '2026-12', category: 'Electricity' }).length, 1);
+  assert.equal(filterExpenseRows(rows, { month: '2026-12', category: 'Salary — Saad' })
+    .filter(row => row.category === 'Electricity').length, 0);
+  // Overpayment case: the two fake December rows total 7500 against a 7000
+  // estimate — the strip's badge condition (paid > 0 && paid >= estimated)
+  // holds, so it shows ✓ Paid and never renders a negative remaining.
+  const overTotal = saadDec.reduce((sum, row) => sum + row.amount, 0);
+  assert.ok(overTotal > 0 && overTotal >= 7000);
 });

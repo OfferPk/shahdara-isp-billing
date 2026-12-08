@@ -272,8 +272,9 @@ test('G1: EN/UR parity stays 4,669/4,669 — the count keys changed values, not 
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321, 'UR key count moved');
+  // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5327, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5327, 'UR key count moved');
   const enKeys = new Set(Object.keys(TRANSLATIONS.en));
   const urKeys = new Set(Object.keys(TRANSLATIONS.ur));
   assert.deepEqual([...enKeys].filter((k) => !urKeys.has(k)), [], 'no EN-only keys');

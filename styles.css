@@ -1103,6 +1103,35 @@ button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
 .staff-salary-kpi small { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .staff-salary-empty { font-size:12px; font-weight:600; color:var(--muted); }
 @media(max-width:620px) { .payroll-summary .table-heading { align-items:stretch; flex-direction:column; } .payroll-month-label { min-width:0; } .payroll-date-list li { min-height:52px; } }
+/* Payroll tab polish (user, 2026-12-08): Paid This Month strip inside each
+   staff card; (i) inline in a header row; condensed disclaimer strip;
+   full-width 42px Log buttons. Tokens only — no new hex. The 42px Log
+   buttons are a deliberate scoped exception to the 44px floor (D4):
+   button:not([hidden]).payroll-log-btn outranks the global
+   button:not([hidden]) floor. The strip's [hidden] guard is explicit:
+   an author display:grid would otherwise beat the UA [hidden] rule.
+   The strip's label/sub/amount rules are scoped under .payroll-paid-strip
+   on purpose: the bare .phase3-metric span/strong rules (0,1,1) beat
+   unscoped single-class rules, and at 360px they render the label at 13px
+   (the "PAID · …" label wraps) and the amounts at 18px green. Scoped,
+   the label holds 11px and the sub 11px; the amounts DELIBERATELY inherit
+   the card's .phase3-metric strong (18px green, right-aligned per the
+   app's summary-value convention) — the left cell restates the green
+   headline and the right cell is the bold emerald Paid, exactly as
+   spec'd. 11px is the Sharafat-97 content-text floor — the label was 10px
+   in the first draft and tripped the floor sweep, so it is 11px and the
+   badge takes the modifier's own 11px (no scoped size override). */
+.payroll-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.payroll-card-head>span{min-width:0}
+.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--color-slate-50);border-radius:10px;padding:10px 12px}
+.payroll-paid-strip[hidden]{display:none}
+.payroll-paid-cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.payroll-paid-strip .payroll-paid-label{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;overflow-wrap:anywhere}
+.payroll-paid-strip .payroll-paid-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.payroll-paid-strip .payroll-paid-sub{font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.payroll-paid-strip .report-status{align-self:flex-start}
+.payroll-summary-note{font-size:11.5px;line-height:1.45;background:var(--color-slate-50);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;padding:6px 14px;font-size:12px}
 
 
 /* Customer profile cards: cash received and recorded ISP time stay distinct from the bill status. */

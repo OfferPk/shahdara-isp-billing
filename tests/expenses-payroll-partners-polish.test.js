@@ -21,6 +21,8 @@ const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8'
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const components = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const navCss = readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
+const navLang = readFileSync(new URL('../nav-language.js', import.meta.url), 'utf8');
 
 test('tabs: five in order Ledger | Payroll | Partners | Fixed overheads | Upstream', () => {
   const tabIds = [...new Set(indexHtml.match(/id="expenseTab[A-Z][a-z]+"/g) || [])];
@@ -138,4 +140,96 @@ test('partners detail + re-open: one shared detail from the settlement month; Re
   assert.ok(app.includes('renderPartnerShareDetail(report.month);'), 'settlement render drives the detail');
   assert.ok(indexHtml.includes('id="partnerSettlementReopenBtn"'), 'Re-open button exists');
   assert.ok(app.includes('if (reopenBtn) reopenBtn.hidden = !slip;'), 'Re-open hides when no slip is saved');
+});
+
+test('payroll tab polish: Paid This Month strip containers + header row + condensed disclaimer (2026-12-08)', () => {
+  // Fix 1 — one strip container per staff card, after the headline <strong>.
+  assert.ok(indexHtml.includes('<div id="saadPaidStrip" class="payroll-paid-strip" hidden></div>'),
+    'Saad strip container exists, hidden until renderExpenses fills it');
+  assert.ok(indexHtml.includes('<div id="umairPaidStrip" class="payroll-paid-strip" hidden></div>'),
+    'Umair strip container exists, hidden until renderExpenses fills it');
+  const saad = indexHtml.indexOf('saad-payroll-card');
+  assert.ok(saad > 0, 'Saad card exists');
+  assert.ok(indexHtml.indexOf('id="saadPaidStrip"') > indexHtml.indexOf('id="saadMonthlySalary"'),
+    'Saad strip sits after the headline estimate');
+  assert.ok(indexHtml.indexOf('id="umairPaidStrip"') > indexHtml.indexOf('id="umairWorkdayExpense"'),
+    'Umair strip sits after the headline workday amount');
+  // Fix 2 — title + (i) wrapped in a header row; the tooltip itself is untouched.
+  assert.ok(indexHtml.includes('<div class="payroll-card-head"><span>Saad · payroll</span><details class="help-tip">'),
+    '(i) sits inline beside the Saad title in a header row');
+  assert.ok(indexHtml.includes('<span id="saadSalaryDetail">'), 'tooltip detail text host is untouched');
+  assert.ok(styles.includes('.payroll-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}'),
+    'header-row rule');
+  // Fix 3 — disclaimer is the condensed 2-line strip, scoped class only.
+  // Trimmed 2026-12-08 after the rendered check measured the D3 draft at
+  // 4 lines: same three warnings (estimates ≠ cash, record only when paid,
+  // never double-count), 90 chars so it holds 2 lines at 360px.
+  assert.ok(indexHtml.includes('<p class="phase3-note payroll-summary-note">Estimates, not cash totals. Record salary only when actually paid — never count it twice.</p>'),
+    'condensed disclaimer text with the scoped class');
+  assert.ok(!indexHtml.includes('These calculated amounts are separate from actual cash expense totals'),
+    'old 6-line disclaimer text is gone');
+  assert.ok(styles.includes('.payroll-summary-note{font-size:11.5px;'),
+    'scoped disclaimer rule (shared .phase3-note is never restyled)');
+});
+
+test('payroll tab polish: strip wiring, badge logic, date pre-fill, Log buttons (2026-12-08)', () => {
+  // Fix 1 — renderExpenses sums by entry date via filterExpenseRows directly
+  // (the salary-card helper is not on the remote yet; no second helper here).
+  assert.ok(app.includes("filterExpenseRows(state.expenses, { month: selectedPayrollMonth, category })"),
+    'Paid sums slice by the selected payroll month + Salary category');
+  assert.ok(app.includes("paidStripHtml('Salary — Saad', payroll.saadMonthlySalary"),
+    'Saad strip reuses the headline estimate value');
+  assert.ok(app.includes("paidStripHtml('Salary — Umair', payroll.umairMonthlyExpense"),
+    'Umair strip reuses the headline workday amount');
+  // Badge logic (D1): overpayment is Paid, never a negative remaining.
+  assert.ok(app.includes('paid > 0 && paid >= estimated'), 'Paid badge condition');
+  assert.ok(app.includes('<span class="report-status report-status-paid">✓ '), '✓ Paid reuses .report-status + .report-status-paid (base + modifier)');
+  assert.ok(app.includes('<span class="report-status report-status-partial">'), 'Remaining reuses .report-status + .report-status-partial (base carries the pill + nowrap)');
+  // Umair strip renders only with workdays or paid rows (D2).
+  assert.ok(app.includes('payroll.umairWorkdayCount > 0 || umairPaidRows.length > 0'),
+    'Umair strip gate');
+  // Fix 4 — date inputs pre-fill with today PKT only if empty.
+  assert.ok(app.includes("if (saadAttendanceInput && !saadAttendanceInput.value) saadAttendanceInput.value = localDate();"),
+    'Saad attendance date pre-fills only when empty');
+  assert.ok(app.includes("if (umairWorkdayInput && !umairWorkdayInput.value) umairWorkdayInput.value = localDate();"),
+    'Umair workday date pre-fills only when empty');
+  // Fix 4 — Log buttons are full-width 42px via the scoped class (D4).
+  assert.ok(indexHtml.includes('<button class="primary-button payroll-log-btn" type="submit">Log attendance date</button>'),
+    'Log attendance date is a payroll-log-btn');
+  assert.ok(indexHtml.includes('<button class="primary-button payroll-log-btn" type="submit">Log workday</button>'),
+    'Log workday is a payroll-log-btn');
+  assert.ok(!indexHtml.includes('height: 38px;">Log attendance date'), 'inline 38px Log style is gone');
+  assert.ok(styles.includes('button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;'),
+    '42px scoped override of the 44px floor (deliberate exception, D4)');
+  // Fix 5 (D5) — NO FAB code in this PR: the hide is owned by the
+  // expense-form-polish item (JS suppression in syncMobileBottomNav).
+  assert.ok(!navCss.includes('#payrollPanel:not([hidden])'),
+    'no second :has() FAB rule here — one mechanism only');
+  assert.ok(!app.includes('payrollPanel') || !/is-suppressed[^]*payroll/i.test(app),
+    'no JS payroll suppression here either');
+  // Strip CSS: 2-col grid, slate token bg, explicit [hidden] guard.
+  assert.ok(styles.includes('.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--color-slate-50);border-radius:10px;padding:10px 12px}'),
+    'strip grid rule (token bg, no new hex)');
+  assert.ok(styles.includes('.payroll-paid-strip[hidden]{display:none}'),
+    'explicit [hidden] guard — author display:grid would beat the UA rule');
+  // Strip amounts deliberately inherit the card's .phase3-metric strong
+  // (18px green, right-aligned per the app's summary-value convention);
+  // the strip only adds tabular-nums. The dead .payroll-paid-amount-paid
+  // class is gone — no second green rule.
+  assert.ok(styles.includes('.payroll-paid-strip .payroll-paid-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}'),
+    'strip amounts inherit the card strong, strip adds tabular-nums');
+  assert.ok(!app.includes('payroll-paid-amount-paid') && !styles.includes('.payroll-paid-amount-paid'),
+    'dead payroll-paid-amount-paid class is gone from code + styles');
+  // Strip label is scoped under the strip so it beats .phase3-metric span
+  // (13px) and holds 11px — the Sharafat-97 content-text floor; 10px
+  // tripped the floor sweep. The label uses the short month so it fits
+  // one line at 360px.
+  assert.ok(styles.includes('.payroll-paid-strip .payroll-paid-label{font-size:11px;'),
+    'scoped label rule beats .phase3-metric span');
+  assert.ok(app.includes("shortMonth(selectedPayrollMonth)"), 'strip label uses the short month');
+  // i18n (D6): six payroll_* keys, each in EN + UR.
+  for (const key of ['payroll_estimated', 'payroll_paid', 'payroll_remaining',
+    'payroll_no_payments_yet', 'payroll_payment_one', 'payroll_payment_many']) {
+    assert.equal(navLang.split(`${key}:`).length - 1, 2, `${key} exists in EN + UR`);
+  }
 });

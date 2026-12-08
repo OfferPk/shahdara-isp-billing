@@ -3272,7 +3272,13 @@ export function syncMobileBottomNav(screen, hash) {
     // floating button covers the KPI cards and table rows.
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen);
+    // Expense form polish (2026-12-08): same treatment on the Expenses
+    // screen — the floating button overlaps the form's Record button and
+    // the "No workday entries" card, and the speed dial carries no
+    // Add-expense action, so hiding it removes no expense-entry path.
+    // This also covers the Payroll tab's FAB complaint.
+    const isExpensesScreen = String(screen || '').toLowerCase() === 'expenses';
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isExpensesScreen);
   }
 
   return targetTab;

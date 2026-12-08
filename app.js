@@ -90,6 +90,7 @@ import { buildKhataCardModel, buildKhataCardPrintHtml, drawQrToCanvas, encodeQrM
 import { buildWelcomeSlipModel, buildWelcomeSlipPreviewHtml, buildWelcomeSlipPrintHtml, buildWelcomeSlipWhatsAppText } from './welcome-agreement-slip.js';
 import { thermalPrinter, buildEscPosReceipt, escPosFieldsFromPaymentReceipt, isWebBluetoothAvailable } from './thermal-printer.js?v=1.11.0';
 import { customerHasMonthlyFee, executeQuickCollection, getCustomerPaymentDefaults, compressPaymentProofImage, getPakistanLocalDate } from './nav-quick-collect.js';
+import { setupExpenseFormPickers, syncExpenseFormControls } from './expense-form-picker.js';
 import { buildClearDuesConfirm, clearDuesRemainderLine } from './profile-clear-dues.js';
 import { setupFieldMode, speakCustomerDue } from './field-mode.js?v=1.11.0';
 import { QUICK_UNDO_WINDOW_MS, createQuickUndoController, findCollectedPayment, quickUndoReceiptRef, reverseCollectedPayment } from './quick-undo-toast.js';
@@ -45847,6 +45848,7 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
     $('#expenseSubmit').textContent='Save expense correction';
     $('#expenseCancel').hidden=false;
     clearExpenseInlineErrors();
+    syncExpenseFormControls();
     const notice=$('#expensePayrollPrefillNotice');if(notice)notice.hidden=true;
     $('#expenseForm').scrollIntoView({behavior:'smooth',block:'center'});
   }));
@@ -45869,6 +45871,10 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
   }));
   updateNavigationBadges(state);
   syncExpenseTabs();
+  // Expense form polish (2026-12-08): renderExpenses rebuilds the Area
+  // options above, so the Area trigger label must follow the live select
+  // (a rebuilt list can reset the value to unallocated).
+  syncExpenseFormControls();
   if (expenseActiveTab === 'partners') renderPartnerSettlement();
   if (expenseActiveTab === 'overheads') renderOverheads();
   if (expenseActiveTab === 'upstream') renderUpstream();
@@ -45918,6 +45924,11 @@ function resetExpenseForm() {
   $('#expenseForm').reset();
   $('#expenseId').value='';
   if($('#expenseArea'))$('#expenseArea').value='';
+  // Expense form polish (2026-12-08): the date input has no value on a
+  // fresh open — default it to today (PKT) when empty. Prefill/edit paths
+  // set their own date after calling reset, so they win.
+  const expenseDateInput=$('#expenseDate');
+  if(expenseDateInput&&!expenseDateInput.value)expenseDateInput.value=getPakistanLocalDate();
   $('#expenseSubmit').textContent='Record actual expense';
   $('#expenseCancel').hidden=true;
   const expNotice=$('#expenseDraftNotice');
@@ -45925,6 +45936,7 @@ function resetExpenseForm() {
   const prefillNotice=$('#expensePayrollPrefillNotice');
   if(prefillNotice)prefillNotice.hidden=true;
   clearExpenseInlineErrors();
+  syncExpenseFormControls();
 }
 $('#inventoryItemForm').addEventListener('submit',event=>{event.preventDefault();const data=new FormData(event.currentTarget),fields={name:data.get('name'),category:data.get('category'),unit:data.get('unit'),minimumStock:data.get('minimumStock'),unitCost:data.get('unitCost')||null,createdDate:data.get('createdDate')||null,notes:data.get('notes')};try{const id=data.get('itemId');state=id?updateInventoryItem(state,id,fields):addInventoryItem(state,fields);save();resetInventoryForm();toast(id?'Inventory item updated on this device.':'Item definition saved; no stock was added.');}catch(error){toast(error.message);}});
 $('#inventoryItemCancel').addEventListener('click',resetInventoryForm);
@@ -45987,6 +45999,14 @@ $('#expenseForm').addEventListener('submit',async event=>{
   }
 });
 $('#expenseCancel').addEventListener('click',resetExpenseForm);
+// Expense form polish (2026-12-08): resetExpenseForm() only runs on
+// submit/cancel/prefill — prefill the date once at load too, so the form
+// opens with today already set. Only when empty, and a restored draft
+// overwrites this afterwards (the draft restore runs below at
+// wireFormDraftAutosave).
+const expenseDateInput=$('#expenseDate');
+if(expenseDateInput&&!expenseDateInput.value)expenseDateInput.value=getPakistanLocalDate();
+setupExpenseFormPickers({ getToday: getPakistanLocalDate });
 document.querySelectorAll('[data-sort-expense]').forEach(th=>{
   const toggle=()=>{
     const key=th.dataset.sortExpense;
@@ -46282,6 +46302,7 @@ $('#recordSaadSalaryExpenseBtn')?.addEventListener('click',()=>{
   $('#expenseSubmit').textContent='Record actual expense';
   $('#expenseCancel').hidden=false;
   clearExpenseInlineErrors();
+  syncExpenseFormControls();
   const notice = $('#expensePayrollPrefillNotice');
   const prefillText = $('#expensePayrollPrefillText');
   if (notice) {
@@ -46319,6 +46340,7 @@ $('#recordUmairSalaryExpenseBtn')?.addEventListener('click',()=>{
   $('#expenseSubmit').textContent='Record actual expense';
   $('#expenseCancel').hidden=false;
   clearExpenseInlineErrors();
+  syncExpenseFormControls();
   const notice = $('#expensePayrollPrefillNotice');
   const prefillText = $('#expensePayrollPrefillText');
   if (notice) {
@@ -46566,6 +46588,7 @@ function prefillExpenseFormFromScan(prefill) {
   $('#expenseCategory').value = prefill.category || 'Other expenses';
   if ($('#expenseArea')) $('#expenseArea').value = '';
   $('#expenseNotes').value = prefill.notes || '';
+  syncExpenseFormControls();
   const notice = $('#expensePayrollPrefillNotice');
   const prefillText = $('#expensePayrollPrefillText');
   if (notice) {
@@ -46689,6 +46712,11 @@ expenseDraftController = wireFormDraftAutosave($('#expenseForm'), 'expenseForm',
   onRestore: () => {
     const notice = $('#expenseDraftNotice');
     if (notice) notice.hidden = false;
+    // Expense form polish (2026-12-08): the restore sets the fields
+    // directly (no 'change' event), so the trigger labels + date chips
+    // must follow explicitly — a restored non-today date must never show
+    // a stale lit "Today" chip.
+    syncExpenseFormControls();
   },
   onClear: () => {
     const notice = $('#expenseDraftNotice');

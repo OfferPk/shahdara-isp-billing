@@ -46,7 +46,7 @@ function fBlock() {
 
 // ------------------------------------------------------------ ratchets
 
-test('Polish F: styles.css stays at exactly 610 distinct hex colours — no new hex anywhere', () => {
+test('Polish F: styles.css stays at exactly 611 distinct hex colours — no new hex anywhere', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
@@ -55,7 +55,8 @@ test('Polish F: styles.css stays at exactly 610 distinct hex colours — no new 
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinct.size, 610, `styles.css has ${distinct.size} distinct hex colours, expected exactly 610`);
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinct.size, 611, `styles.css has ${distinct.size} distinct hex colours, expected exactly 611`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {

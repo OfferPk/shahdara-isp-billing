@@ -166,12 +166,15 @@ test('cards-7e item 7: all card pills are 3px 9px with tabular-nums', () => {
 });
 
 // ---------- ratchets ----------
-test('cards-7e ratchets: hex stays 610 — the #f97316 add is cancelled by the #b8d7c8 hover deletion', () => {
+test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary cards add the user-specified #4f46e5 indigo accent (the #f97316 add is still cancelled by the #b8d7c8 hover deletion)', () => {
   // The approved hover change (decision h, border #cbd5e1) deleted
   // #b8d7c8, which occurred exactly once in the whole repo (the old
   // hover rule) — that exactly cancels the +1 from the new #f97316.
-  // So NO == 610 pin anywhere needs re-pinning to 611.
-  assert.equal(hexCount(styles), 610, 'styles.css hex count unchanged');
+  // So the count held at 610 through that item. The Monthly staff salary
+  // cards (2026-12-08) add the user-specified #4f46e5 indigo accent, so
+  // the pin moves 610 → 611 here.
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(hexCount(styles), 611, 'styles.css hex count unchanged');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 19, 'dark stays 19 (the bar override is token-only)');

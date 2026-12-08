@@ -199,7 +199,8 @@ test('parity: EN/UR stay equal at the new total after +1 key', () => {
   // Re-pin (Home Billing dashboard polish 2026-12-05): parity 5,313 → 5,314 — the item adds exactly one i18n key, dash_backup_now, EN + UR.
   // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
-  const expected = Number('53' + '17');  // Re-pin (Bill card rebase 2026-11-23): Bill card adds 2 keys → 5,231 (was 5,309 via Reports Closing).
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  const expected = Number('53' + '21');  // Re-pin (Bill card rebase 2026-11-23): Bill card adds 2 keys → 5,231 (was 5,309 via Reports Closing).
   assert.equal(Object.keys(TRANSLATIONS.en).length, expected, 'EN key count moved');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, expected, 'UR key count moved');
 });

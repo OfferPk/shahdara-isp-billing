@@ -598,8 +598,9 @@ test('G5: parity holds at 4,722/4,722 with equal key sets', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR keys');
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321, 'UR keys');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort(), 'no key is missing from either dict');
 });
 
@@ -616,7 +617,8 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinct.size, 610, 'styles.css stays at 610 distinct hex (608 + the two spec literals)');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinct.size, 611, 'styles.css stays at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

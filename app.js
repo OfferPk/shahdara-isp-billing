@@ -208,6 +208,7 @@ import {
   isSaadMirrorExpense,
   listExpenseRoznamchaCategories,
   buildExpenseCategoryTotals,
+  buildStaffSalarySummaries,
   sortExpenseRows,
   generateExpensesCsv,
   paymentFieldGuidance,
@@ -45756,6 +45757,35 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
   const allRows=[...(state.expenses??[])];
   const current=buildPhase3Analytics(state,new Date()).currentMonth,monthRows=allRows.filter(row=>row.date.slice(0,7)===current);
   $('#expenseCurrentMonthTotal').textContent=monthRows.length?formatAmount(monthRows.reduce((sum,row)=>sum+Number(row.amount),0)):'No entries';
+
+  // Monthly staff salary cards (Payroll tab): one compact card per staff
+  // member found in Salary — <Name> expense categories — generic, no
+  // hardcoded staff names. This Month is the current PKT month (NOT the
+  // payroll month selector); sums are by entry date. Tapping a card opens
+  // that staff member's entries for this month in the Expense Ledger.
+  const staffSalarySection=$('#staffSalaryCardsSection');
+  const staffSalaryList=$('#staffSalaryCardsList');
+  if(staffSalarySection&&staffSalaryList){
+    const staffSalarySummaries=buildStaffSalarySummaries(allRows,current);
+    staffSalarySection.hidden=staffSalarySummaries.length===0;
+    staffSalaryList.innerHTML=staffSalarySummaries.map(summary=>`<li><button type="button" class="staff-salary-card" data-salary-staff="${escapeHtml(summary.name)}"><span class="staff-salary-head"><span class="staff-salary-name">${escapeHtml(summary.name)}</span><span class="staff-salary-month">${escapeHtml(monthName(current))}</span></span><span class="staff-salary-kpis"><span class="staff-salary-kpi"><span class="staff-salary-label">${escapeHtml(t('payroll_salary_this_month'))}</span><strong>${summary.thisMonthCount?escapeHtml(formatAmount(summary.thisMonthTotal)):`<span class="staff-salary-empty">${escapeHtml(t('payroll_salary_no_payments'))}</span>`}</strong>${summary.thisMonthCount?`<small>${escapeHtml(t('omr_entry_plur',null,{count:summary.thisMonthCount}))} · ${escapeHtml(summary.thisMonthAmounts.map(amount=>formatAmount(amount)).join(' + '))}</small>`:''}</span><span class="staff-salary-kpi"><span class="staff-salary-label">${escapeHtml(t('payroll_salary_all_time'))}</span><strong>${escapeHtml(formatAmount(summary.allTimeTotal))}</strong><small>${escapeHtml(t('omr_entry_plur',null,{count:summary.allTimeCount}))}</small></span></span></button></li>`).join('');
+    staffSalaryList.querySelectorAll('[data-salary-staff]').forEach(button=>button.addEventListener('click',()=>{
+      const staffCategory=`Salary — ${button.dataset.salaryStaff}`;
+      // Mirror resetExpenseFiltersHandler minus month/category, so the tap
+      // always lands on the full month's entries for that staff member
+      // even if a stale search or source filter was typed.
+      expenseMonthFilter=current;
+      expenseCategoryFilter=staffCategory;
+      expenseSearchQuery='';
+      expenseSourceFilter='all';
+      expenseRoznamchaCategoryFilter='all';
+      const monthSelect=$('#expenseMonthFilter');if(monthSelect)monthSelect.value=current;
+      const categorySelect=$('#expenseCategoryFilter');if(categorySelect)categorySelect.value=staffCategory;
+      const roznamchaSelect=$('#expenseRoznamchaCategoryFilter');if(roznamchaSelect)roznamchaSelect.value='all';
+      const searchInput=$('#expenseSearchInput');if(searchInput)searchInput.value='';
+      expenseActiveTab='ledger';syncExpenseTabs();renderExpenses();
+    }));
+  }
 
   const expenseMonths=[...new Set([...payrollMonths,...allRows.map(r=>r.date?r.date.slice(0,7):'')].filter(Boolean))].sort().reverse();
   const expenseMonthSelect=$('#expenseMonthFilter');

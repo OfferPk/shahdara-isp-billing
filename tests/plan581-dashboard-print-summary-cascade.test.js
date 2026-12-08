@@ -355,7 +355,8 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinct.size, 610, `styles.css must stay at 610 distinct hex colours, got ${distinct.size}`);
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinct.size, 611, `styles.css must stay at 611 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

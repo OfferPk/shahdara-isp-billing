@@ -13719,6 +13719,50 @@ export function buildExpenseCategoryTotals(expenses = []) {
     (b.total - a.total) || a.category.localeCompare(b.category));
 }
 
+// Salary categories are `Salary — <Name>` (em dash). No staff registry
+// exists — staff are enumerated from the ledger itself, so a new staff
+// member's card appears automatically once their first Salary entry exists
+// (after their category is added to EXPENSE_CATEGORIES).
+const SALARY_CATEGORY_PREFIX = 'Salary — ';
+
+/**
+ * Pure per-staff salary summary for the Payroll-tab cards. Derived live
+ * from the given expense rows only — no stored totals, no schema change.
+ * Sums are by entry (payment) date: a salary recorded late counts in the
+ * month it was paid, never re-attributed by the note text.
+ *
+ * @param {Array<Object>} [expenses=[]] - List of expense objects
+ * @param {string} [currentMonth=''] - Current PKT month ('YYYY-MM')
+ * @returns {Array<{name: string, category: string, thisMonthCount: number, thisMonthTotal: number, thisMonthAmounts: Array<number>, allTimeCount: number, allTimeTotal: number}>} One entry per staff member found in Salary categories, sorted by this-month total descending, then name ascending.
+ */
+export function buildStaffSalarySummaries(expenses = [], currentMonth = '') {
+  const rows = expenses || [];
+  const names = [...new Set(rows
+    .map(row => String(row.category || '').trim())
+    .filter(category => category.startsWith(SALARY_CATEGORY_PREFIX))
+    .map(category => category.slice(SALARY_CATEGORY_PREFIX.length).trim())
+    .filter(Boolean))];
+  const summaries = names.map(name => {
+    const category = `${SALARY_CATEGORY_PREFIX}${name}`;
+    const thisMonthRows = currentMonth
+      ? filterExpenseRows(rows, { month: currentMonth, category })
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+      : [];
+    const allTimeRows = filterExpenseRows(rows, { month: 'all', category });
+    return {
+      name,
+      category,
+      thisMonthCount: thisMonthRows.length,
+      thisMonthTotal: thisMonthRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+      thisMonthAmounts: thisMonthRows.map(row => Number(row.amount) || 0),
+      allTimeCount: allTimeRows.length,
+      allTimeTotal: allTimeRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+    };
+  });
+  return summaries.sort((a, b) =>
+    (b.thisMonthTotal - a.thisMonthTotal) || a.name.localeCompare(b.name));
+}
+
 /**
  * Pure sort helper for expense rows by date, category, amount, or area.
  *

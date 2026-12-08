@@ -383,8 +383,9 @@ test('G EN/UR parity holds at 4,722/4,722 (Round 2 D9 net −1; Quick Collect po
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(enKeys.length, 5317);
-  assert.equal(urKeys.length, 5317);
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(enKeys.length, 5321);
+  assert.equal(urKeys.length, 5321);
   const keyDiff = enKeys.filter((k) => !TRANSLATIONS.ur[k]).concat(urKeys.filter((k) => !TRANSLATIONS.en[k]));
   assert.deepEqual(keyDiff, []);
 });
@@ -392,7 +393,7 @@ test('G EN/UR parity holds at 4,722/4,722 (Round 2 D9 net −1; Quick Collect po
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
 // Title + assert move together (Plan 586 rule).
-test('G no new hex: styles.css 610 / nav.css 163 / components.css 0 (test-method count)', () => {
+test('G no new hex: styles.css 611 / nav.css 163 / components.css 0 (test-method count)', () => {
   const distinctHex = (name) => {
     const stripped = read(name).replace(/\/\*[\s\S]*?\*\//g, '');
     return new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
@@ -402,7 +403,10 @@ test('G no new hex: styles.css 610 / nav.css 163 / components.css 0 (test-method
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinctHex('styles.css'), 610);
+  // 610 → 611 with the Monthly staff salary cards (2026-12-08): the
+  // user-specified #4f46e5 indigo top-border accent.
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinctHex('styles.css'), 611);
   assert.equal(distinctHex('nav.css'), 163);
   assert.equal(distinctHex('components.css'), 0);
 });

@@ -398,7 +398,7 @@ test('G4: .btn-primary has no dark rule and resolves #0e5b4d in dark via the in-
 
 // ---------- G5 — Guards + completeness ----------
 
-test('G5: ratchet baselines hold — nav.css 163 (down from 164 via #094338), styles.css 610, components.css 0', () => {
+test('G5: ratchet baselines hold — nav.css 163 (down from 164 via #094338), styles.css 611, components.css 0', () => {
   // WHY the exact 163: D5(b) re-tokens .btn-primary:hover #094338 to
   // --color-brand-700, and #094338 occurred exactly once in nav.css.
   // Every other re-tokened hex occurs elsewhere too, so the count drops
@@ -411,7 +411,8 @@ test('G5: ratchet baselines hold — nav.css 163 (down from 164 via #094338), st
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinctHex(stylesCss), 610, 'styles.css distinct hex is exactly 610');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinctHex(stylesCss), 611, 'styles.css distinct hex is exactly 611');
   assert.ok(distinctHex(stylesCss) <= 616, 'styles.css distinct hex must not exceed 616');
   assert.equal(distinctHex(componentsCss), 0, 'components.css stays hex-free');
   // #094338 survives only inside the why-comment text (comments are
@@ -426,8 +427,9 @@ test('G5: parity is unchanged at 4,722/4,722 (no i18n key touched)', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,271 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5317, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5317, 'UR keys');
+  // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5321, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5321, 'UR keys');
   assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),

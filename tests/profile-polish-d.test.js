@@ -280,7 +280,7 @@ test('Polish D (17): "Proposed package" is a compact pill chip on the preview fo
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish D ratchet: styles.css still 610 distinct hex (no new hard-coded colour)', () => {
+test('Polish D ratchet: styles.css still 611 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -290,7 +290,8 @@ test('Polish D ratchet: styles.css still 610 distinct hex (no new hard-coded col
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-  assert.equal(distinct.size, 610, 'styles.css must stay at 610 distinct hex (608 + the two spec literals)');
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(distinct.size, 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish D: no real customer names or phone numbers in this test', () => {

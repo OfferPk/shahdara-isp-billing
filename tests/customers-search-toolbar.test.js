@@ -232,8 +232,9 @@ test('S4: density toggle still toggles and persists', () => {
 // ---- B1: no new hex in the touched rules ------------------------------
 // 608 → 610 with the Customers List Cards polish (D2): exactly the two
 // spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-test('B1: styles.css hex count is 610 (608 + the two Customers List Cards spec literals, no other new hex)', () => {
-  assert.equal(hexCount(styles), 610, 'styles.css stays at 610 distinct hex');
+test('B1: styles.css hex count is 611 (608 + the two Customers List Cards spec literals + the salary-cards indigo)', () => {
+  // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
+  assert.equal(hexCount(styles), 611, 'styles.css stays at 611 distinct hex');
 });
 
 // ---- B2: filter panel keeps its controls ------------------------------

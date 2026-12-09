@@ -166,6 +166,13 @@ test('Home Budget and WhatsApp Templates are tracked by view sync', () => {
   assert.match(routerSrc, /waTemplates: 'waTemplatesView'/);
 });
 
+test('Installations is tracked by view sync (Phase 11)', () => {
+  assert.equal(SCREENS.installations.view, 'installationsView');
+  assert.equal(SCREENS.installations.tab, 'showInstallationsButton');
+  assert.match(routerSrc, /\['installationsView', 'showInstallationsButton'\]/);
+  assert.match(routerSrc, /installations: 'installationsView'/);
+});
+
 test('every view-backed screen in SCREENS is in the view-sync list', () => {
   const appViews = routerSrc.slice(routerSrc.indexOf('const APP_VIEWS'), routerSrc.indexOf('const SCREEN_VIEW'));
   for (const [name, spec] of Object.entries(SCREENS)) {
@@ -349,7 +356,7 @@ test('every header action target is a selector, never a bare id', () => {
     }
     assert.ok(target.startsWith('#'), name);
   }
-  assert.equal(Object.keys(SCREENS).length, 17); // Standalone Wada section adds the 17th screen ('wada')
+  assert.equal(Object.keys(SCREENS).length, 18); // Standalone Wada section adds the 17th screen ('wada'); Dedicated Installations section adds the 18th ('installations')
 });
 
 test('the language-change listener reuses the header spec instead of a second copy', () => {

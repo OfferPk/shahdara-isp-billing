@@ -303,6 +303,7 @@ test('B3: this test file carries no parity-total literal', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
-  assert.ok(!selfSrc.includes('53' + '47'), 'test file contains the current parity total as a bare literal');
+// Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
+  assert.ok(!selfSrc.includes('53' + '60'), 'test file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the previous parity total as a bare literal');
 });

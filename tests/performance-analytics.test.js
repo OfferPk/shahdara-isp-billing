@@ -195,8 +195,9 @@ test('EN/UR parity holds at the new total with the 8 new keys', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347);
+// Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360);
   for (const key of ['dash_charts_tab_revenue', 'dash_charts_tab_customers', 'dash_charts_tab_network', 'dash_charts_tab_forecast', 'dash_upstream_primary_gateway', 'dash_upstream_redundancy', 'dash_acq_fastest_channel', 'dash_acq_portfolio_roi']) {
     assert.equal(typeof TRANSLATIONS.en[key], 'string');
     assert.ok(TRANSLATIONS.en[key].length > 0);

@@ -217,8 +217,9 @@ test('Plan 593: parity does not move — no new key, and no stale-count literal 
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR parity 5,315');
+// Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360, 'UR parity 5,315');
   // Trap T7: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the

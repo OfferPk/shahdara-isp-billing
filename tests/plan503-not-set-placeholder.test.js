@@ -159,9 +159,14 @@ test('Plan 503: the view still shows the dash for the same fields', () => {
   // Polish #28 Phase A — the four-groups literal became the eight
   // fragments object (profileInfoGroupFragments); the view pin follows
   // the new name, rows verbatim.
-  const start = app.indexOf('const profileInfoGroupFragments = {');
-  assert.notEqual(start, -1, 'fragments object must exist');
-  const groups = app.slice(start, app.indexOf('\n', start));
+  // Dedicated Installations section (Phase 11, D5): the install row
+  // tuples moved into installSheetRows (byte-identical), so the pin
+  // reads from that const through the fragments line.
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'install rows const must exist');
+  const fragStart = app.indexOf('const profileInfoGroupFragments = {');
+  assert.notEqual(fragStart, -1, 'fragments object must exist');
+  const groups = app.slice(start, app.indexOf('\n', fragStart));
   assert.ok(groups.includes("profileEmptyText(customer.routerModel)"), 'router model must still read the dash in the view');
   assert.ok(groups.includes("customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH"), 'fiber meters must still read the dash in the view');
   assert.ok(groups.includes("customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH"), 'fiber rate must still read the dash in the view');

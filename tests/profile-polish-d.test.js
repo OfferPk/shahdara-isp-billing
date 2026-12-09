@@ -91,9 +91,16 @@ test('Polish D (16): NO underscores anywhere in the service labels, and no slash
 // ------------------------------------------------------------ pill grouping
 
 function groupsLiteral() {
-  const start = app.indexOf('const profileInfoGroupFragments = {');
-  assert.notEqual(start, -1, 'fragments object must exist');
-  return app.slice(start, app.indexOf('\n', start));
+  // Dedicated Installations section (Phase 11, D5): the 12 install row
+  // tuples moved out of the fragments object into the installSheetRows
+  // const (byte-identical, tap targets included); the fragments line
+  // now references the const. The pins below read both, so the move
+  // changes no pinned expression.
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'install rows const must exist');
+  const fragStart = app.indexOf('const profileInfoGroupFragments = {');
+  assert.notEqual(fragStart, -1, 'fragments object must exist');
+  return app.slice(start, app.indexOf('\n', fragStart));
 }
 
 test('Polish D (16): the Service and lifecycle groups share one service pill class, in the Service section', () => {

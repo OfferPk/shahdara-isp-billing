@@ -108,7 +108,8 @@ test('G7: this file pins no parity total and stays free of the parity bare digit
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
-  assert.ok(!selfSrc.includes('53' + '47'), 'this file carries the current parity bare digits');
+// Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
+  assert.ok(!selfSrc.includes('53' + '60'), 'this file carries the current parity bare digits');
   assert.ok(!selfSrc.includes('53' + '21'), 'this file carries the previous parity bare digits');
   assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the older parity bare digits');
 });

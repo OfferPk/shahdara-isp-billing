@@ -91,6 +91,7 @@
         <ul class="nav-drawer-list">
           <li class="nav-drawer-item"><button type="button" data-nav-target="analytics"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span>Area Analytics</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="inventory"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></span><span>Inventory</span><span id="navBadgeInventory" class="nav-drawer-badge" data-nav-badge="inventory" hidden>0</span></button></li>
+          <li class="nav-drawer-item"><button type="button" data-nav-target="installations"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg></span><span data-i18n="prof_sec_connection">Connection &amp; Installation</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="expenses"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span><span>Expenses</span><span id="navBadgeExpenses" class="nav-drawer-badge" data-nav-badge="expenses" hidden>0</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="homeBudget"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>Home Budget</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="waTemplates"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span>WhatsApp Templates</span></button></li>
@@ -5994,6 +5995,7 @@
       <button id="showReportsButton" class="view-nav-button" type="button">Monthly report</button>
       <button id="showAnalyticsButton" class="view-nav-button" type="button">Analytics</button>
       <button id="showInventoryButton" class="view-nav-button" type="button">Inventory</button>
+      <button id="showInstallationsButton" class="view-nav-button" type="button">Installations</button>
       <button id="showExpensesButton" class="view-nav-button" type="button">Expenses</button>
       <button id="showHomeBudgetButton" class="view-nav-button" type="button">Home Budget</button>
       <button id="showLoansButton" class="view-nav-button" type="button">Loans</button>
@@ -6034,6 +6036,7 @@
       <button type="button" data-mobile-more="alerts">Smart Alerts</button>
       <button type="button" data-mobile-more="assistant">Owner Assistant</button>
       <button type="button" data-mobile-more="inventory">Inventory<span class="more-menu-badge" data-nav-badge="inventory" hidden>0</span></button>
+      <button type="button" data-mobile-more="installations">🔌 Installations</button>
       <button type="button" data-mobile-more="integrity" id="mobileMoreDataIntegrityBtn">Data Integrity</button>
       <button type="button" data-mobile-more="correctness" id="mobileMoreBillingCorrectnessBtn" data-open-billing-correctness>Billing Audit</button>
 
@@ -6655,7 +6658,7 @@
                 <label class="profile-field" for="otherInstallCostInput"><span class="field-label"><span data-i18n="prof_form_install_other">Other installation cost (PKR)</span> <span class="optional-label" data-i18n="prof_form_install_other_note">Optional · any other install cost</span></span><input id="otherInstallCostInput" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="prof_form_install_other_ph" placeholder="e.g. 1000"></label>
                 <label class="profile-field" for="installedByLinemanInput"><span class="field-label"><span data-i18n="prof_form_installed_by">Installed by (lineman)</span> <span class="optional-label" data-i18n="prof_form_installed_by_note">Optional · who installed this connection</span></span><input id="installedByLinemanInput" type="text" maxlength="100" autocomplete="off"></label>
                 <label class="profile-field" for="fiberPerMeterRateInput"><span class="field-label"><span data-i18n="prof_form_fiber_rate">Fiber rate per meter (PKR)</span> <span class="optional-label" data-i18n="prof_form_fiber_rate_note">Optional · needed to price the fiber used</span></span><input id="fiberPerMeterRateInput" type="number" min="0" step="0.01" inputmode="decimal" data-i18n-placeholder="prof_form_fiber_rate_ph" placeholder="e.g. 25"></label>
-                </div></section>
+                <p id="installLiveCalc" class="install-live-calc" role="status" aria-live="polite"></p></div></section>
                 <section class="profile-form-group profile-info-group" data-profile-form-section="network"><h4 data-i18n="pfh_network">Network settings</h4><div class="profile-grid">
                 <label class="profile-field" for="splitterBoxIdInput"><span class="field-label"><span data-i18n="prof_form_splitter_box">Splitter box</span> <span class="optional-label" data-i18n="prof_form_splitter_box_note">Optional · e.g. SPL-Barrian-02</span></span><input id="splitterBoxIdInput" type="text" maxlength="100" autocomplete="off" data-i18n-placeholder="prof_form_splitter_box_ph" placeholder="e.g. SPL-Barrian-02"></label>
                 <label class="profile-field" for="splitterPortInput"><span class="field-label"><span data-i18n="prof_form_splitter_port">Splitter port</span> <span class="optional-label" data-i18n="prof_form_splitter_port_note">Optional · 1–16</span></span><input id="splitterPortInput" type="number" min="1" max="16" step="1" inputmode="numeric" data-i18n-placeholder="prof_form_splitter_port_ph" placeholder="e.g. 3"></label>
@@ -14895,6 +14898,24 @@
         </div>
       </div>
     </section>
+    <section id="installationsView" class="phase3-view" aria-labelledby="installationsHeading" hidden>
+      <div class="phase3-pane">
+        <div class="phase3-heading"><div><p class="eyebrow">CONNECTION &amp; INSTALLATION</p><h2 id="installationsHeading" data-i18n="prof_sec_connection">Connection &amp; Installation</h2><p class="phase3-note" data-i18n="inst_subtitle">Connection fees, fiber, hardware &amp; job margin across all customers</p></div></div>
+        <div class="phase3-metric-grid installations-kpi-grid">
+          <article class="phase3-metric installations-kpi--fees"><span data-i18n="inst_kpi_fees">Total Fees Collected</span><strong id="installationsKpiFees">—</strong><small id="installationsKpiFeesSmall"></small></article><article class="phase3-metric installations-kpi--cost"><span data-i18n="inst_kpi_cost">Total Install Cost</span><strong id="installationsKpiCost">—</strong><small id="installationsKpiCostSmall"></small></article><article class="phase3-metric installations-kpi--net" id="installationsKpiNetCard"><span data-i18n="inst_kpi_net">Net Surplus / Subsidy</span><strong id="installationsKpiNet">—</strong><small id="installationsKpiNetSmall"></small></article>
+        </div>
+        <div class="table-filter-toolbar" role="region" aria-label="Filter installations">
+          <div class="table-filter-group search-group"><label for="installationsSearchInput" class="sr-only">Search customer, #ID, or area</label><input id="installationsSearchInput" type="search" class="table-filter-input" data-i18n-placeholder="inst_search_ph" placeholder="Search customer, #ID, or area..." autocomplete="off"></div>
+        </div>
+        <div class="installations-pills" role="group" aria-label="Filter by installation status">
+          <button type="button" class="installations-pill" data-installations-filter="missing" aria-pressed="true"><span data-i18n="inst_filter_missing">Missing Details</span> <span id="installationsCountMissing" class="installations-pill-count">0</span></button>
+          <button type="button" class="installations-pill" data-installations-filter="recorded" aria-pressed="false"><span data-i18n="inst_filter_recorded">Recorded</span> <span id="installationsCountRecorded" class="installations-pill-count">0</span></button>
+          <button type="button" class="installations-pill" data-installations-filter="all" aria-pressed="false"><span data-i18n="inst_filter_all">All</span> <span id="installationsCountAll" class="installations-pill-count">0</span></button>
+        </div>
+        <div id="installationsCards" class="installations-cards" aria-live="polite"></div>
+        <p id="installationsEmpty" class="empty-state" data-i18n="inst_empty" hidden>No customers match this filter.</p>
+      </div>
+    </section>
     <section id="expensesView" class="phase3-view" aria-labelledby="expensesHeading" hidden>
       <div class="phase3-pane">
         <div class="phase3-heading"><div><p class="eyebrow">LOCAL CASH EXPENSES</p><h2 id="expensesHeading">Expense manager</h2><p class="phase3-note">Only dated expense entries are counted. Recurring provider estimates, inventory value, and expected bills are not cash expenses.</p></div><p class="local-only-badge">PKR · local only</p><button id="expenseScanBillBtn" class="secondary-button btn-sm" type="button" data-i18n="photo_hisaab_scan">Photo se Hisaab</button></div>
@@ -15645,10 +15666,10 @@
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-header">
       <h3 id="profileSectionSheetHeading" class="sheet-title"></h3>
+      <button id="profileSectionSheetEdit" class="secondary-button profile-section-sheet-edit" type="button" data-i18n="prof_view_edit">Edit</button>
       <button id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
     <div id="profileSectionSheetContent" class="profile-section-sheet-content"></div>
-    <button id="profileSectionSheetEdit" class="secondary-button profile-section-sheet-edit" type="button" data-i18n="prof_view_edit">Edit</button>
   </aside>
   <!-- New customers by month: month-picker bottom sheet (user decision
     2026-12-04) — the native month <select> opened Android's dark OS radio

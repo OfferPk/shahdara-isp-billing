@@ -104,13 +104,16 @@ test('R2 V2 non-target: no view-nav-button rule sets wrap/ellipsis — there is 
   }
 });
 
-test('R3 V3 non-target: the 10 view-nav buttons carry no title — titles were not the fix (D7)', () => {
+test('R3 V3 non-target: the 11 view-nav buttons carry no title — titles were not the fix (D7)', () => {
   const nav = html.slice(html.indexOf('<nav class="view-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="view-nav"')));
   const buttons = nav.match(/<button[^>]*class="view-nav-button"[^>]*>/g) || [];
   // Standalone Wada section (2026-12-08, prep D1): the Wada menu entry
   // (showWadaButton) is the 10th view-nav button — the section's own
   // identity in the menu. It carries no title, like the other nine.
-  assert.equal(buttons.length, 10, 'the view-nav must still carry exactly 10 buttons');
+  // Dedicated Installations section (Phase 11): the Installations menu
+  // entry (showInstallationsButton) is the 11th view-nav button, with
+  // no title like the other ten.
+  assert.equal(buttons.length, 11, 'the view-nav must still carry exactly 11 buttons');
   assert.ok(!buttons.some((b) => b.includes('title=')), 'no view-nav button gains a title attribute');
 });
 
@@ -277,8 +280,9 @@ test('G1: EN/UR parity stays 4,669/4,669 — the count keys changed values, not 
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR key count moved');
+// Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360, 'UR key count moved');
   const enKeys = new Set(Object.keys(TRANSLATIONS.en));
   const urKeys = new Set(Object.keys(TRANSLATIONS.ur));
   assert.deepEqual([...enKeys].filter((k) => !urKeys.has(k)), [], 'no EN-only keys');

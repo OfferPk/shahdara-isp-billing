@@ -53,6 +53,9 @@ export const SCREENS = {
   // the route would land on Tab 1 with the Lab hidden inside Tab 5.
   'diagnostics-lab': { view: 'analyticsView', title: 'Network Diagnostics Lab', subtitle: 'Carrier diagnostics: OTDR, DWDM, BGP, splicer and more', anchor: '#diagnosticsLabCollapsible', analyticsTab: 'lab', action: { label: 'Open Lab', focus: '#diagnosticsLabSummary' } },
   inventory: { view: 'inventoryView', tab: 'showInventoryButton', title: 'Inventory', subtitle: 'Stock items and movements', action: { label: '+ Add Item', click: '#inventoryItemCreateSummary' } },
+  // Dedicated Installations section: the header action focuses the
+  // screen search, so a tap on 'Search' lands straight in the fast path.
+  installations: { view: 'installationsView', tab: 'showInstallationsButton', title: 'Installations', subtitle: 'Connection fees, fiber, hardware & job margin', action: { label: 'Search', focus: '#installationsSearchInput' } },
   expenses: { view: 'expensesView', tab: 'showExpensesButton', title: 'Expenses', subtitle: 'Business expenses and payroll', action: { label: '+ Add Expense', focus: '#expenseForm' } },
   homeBudget: { view: 'homeBudgetView', tab: 'showHomeBudgetButton', title: 'Home Budget', subtitle: 'Personal household expenses, kept apart from business money', badge: '🏠', action: { label: '+ Add Home Expense', focus: '#homeBudgetDate' } },
   loans: { view: 'loanView', tab: 'showLoansButton', title: 'Loan Ledger', subtitle: 'Personal loans: dena hai and lena hai, kept apart from business money', action: { label: '+ Add Loan', focus: '#loanForm' } },
@@ -397,6 +400,7 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     ['billingReportsView', 'showReportsButton'],
     ['analyticsView', 'showAnalyticsButton'],
     ['inventoryView', 'showInventoryButton'],
+    ['installationsView', 'showInstallationsButton'],
     ['expensesView', 'showExpensesButton'],
     ['loanView', 'showLoansButton'],
     ['homeBudgetView', 'showHomeBudgetButton'],
@@ -421,6 +425,7 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     // #analyticsView, so syncViewState shows that view for this route.
     'diagnostics-lab': 'analyticsView',
     inventory: 'inventoryView',
+    installations: 'installationsView',
     expenses: 'expensesView',
     loans: 'loanView',
     homeBudget: 'homeBudgetView',

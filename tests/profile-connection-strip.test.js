@@ -118,9 +118,12 @@ test('sheet: install-cost + total span full width; the lineman fee appears exact
     'the total row is full-width with the amber class exactly when a component is missing');
   assert.equal((app.match(/prof_field_lineman_fee/g) || []).length, 2,
     'the lineman label appears twice in app.js: once as the install breakdown row, once as the edit-form label lookup (the stored-field duplicate row is gone)');
-  const installAt = app.indexOf("install: profileInfoGroupMarkup(t('prof_group_connection')");
-  assert.notEqual(installAt, -1, 'the install fragment must exist');
-  const install = app.slice(installAt, installAt + 4000);
+  // Dedicated Installations section (Phase 11, D5): the install rows moved
+  // into the installSheetRows const — the lineman row lives there now, and
+  // the fragments literal only passes the visible rows through.
+  const installAt = app.indexOf('const installSheetRows = ');
+  assert.notEqual(installAt, -1, 'the install rows const must exist');
+  const install = app.slice(installAt, app.indexOf('\n', installAt));
   assert.equal((install.match(/prof_field_lineman_fee/g) || []).length, 1,
     'exactly one lineman fee row remains in the install group — the duplicate is gone');
   assert.ok(app.includes("[t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman)"),

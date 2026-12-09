@@ -44,11 +44,14 @@ function groupMarkupFunctions() {
 }
 
 function installSlice() {
-  const groups = groupsLiteral();
-  const at = groups.indexOf('install: profileInfoGroupMarkup(');
-  assert.notEqual(at, -1, 'install fragment must exist');
-  const next = groups.indexOf('network: profileInfoGroupMarkup(', at);
-  return groups.slice(at, next === -1 ? undefined : next);
+  // Dedicated Installations section (Phase 11, D5): the 12 install row
+  // tuples moved out of the fragments literal into their own const
+  // (installSheetRows) so the sheet can hide the empty ones — the
+  // tuples themselves are byte-identical, so the D1 tap targets and
+  // derived markers are pinned here, at the const.
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'installSheetRows must exist');
+  return app.slice(start, app.indexOf('\n', start));
 }
 
 function openSheetSlice() {
@@ -130,10 +133,20 @@ test('install sheet: a row with neither target stays plain text (renderer)', () 
 
 test('install sheet: the four groups ride the extraClass route — no leaked class text (D3)', () => {
   const groups = groupsLiteral();
-  for (const group of ['location', 'install', 'network', 'hardware']) {
+  for (const group of ['location', 'network', 'hardware']) {
     assert.ok(groups.includes(`]], '', 'profile-info-group--${group}'`), `${group} takes its class via the 4th argument (extraClass)`);
     assert.ok(!groups.includes(`]], 'profile-info-group--${group}'`), `${group} must not pass its class as the 3rd argument (visible HTML)`);
   }
+  // Dedicated Installations section (Phase 11, D5 — fixed 2026-12-09):
+  // the VIEW fragment passes the full rows const — still with its class
+  // as the 4th argument — and the SHEET body is a filtered sibling that
+  // passes installSheetVisibleRows plus the prompt (the view keeps its
+  // dash rows per Plan 502 / Phase B Req 3; only the sheet hides them).
+  assert.ok(groups.includes(`installSheetRows, '', 'profile-info-group--install')`),
+    'install takes its class via the 4th argument (extraClass), rows via the full const');
+  assert.ok(app.includes("profileSectionConnectionBodySheet = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
+    'the sheet body renders the filtered rows plus the prompt');
+  assert.ok(!groups.includes(`]], 'profile-info-group--install'`), 'install must not pass its class as the 3rd argument (visible HTML)');
 });
 
 test('install sheet: the install section carries its class, so the green pills render (D3)', () => {

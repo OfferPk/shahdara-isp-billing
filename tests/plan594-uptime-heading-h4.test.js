@@ -173,11 +173,11 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // (2 icon spans + 3 dot-row lines + 6 progress-bar lines), so the
   // pinned lines move +11 (6704→6715, 6703→6714, 6708→6719); the
   // lines themselves are unchanged.
-  // Connection & Installation strip — the static strip button adds 2
-  // lines in the identity block (index.html:6452), above this section,
-  // so the pinned lines move +2 (6715→6717, 6714→6716, 6719→6721); the
-  // lines themselves are unchanged.
-  assert.equal(lineNo, 6717, 'the uptime heading sits on index.html:6717');
+  // Standalone Wada section — the Home card (10 lines) + the two
+  // More-menu buttons (1 line each) above this section net +12 lines,
+  // so the pinned lines move +12 (6717→6729, 6716→6728, 6721→6733);
+  // the lines themselves are unchanged.
+  assert.equal(lineNo, 6729, 'the uptime heading sits on index.html:6729');
   assert.ok(indexLines[lineNo - 1].includes('<h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4>'), 'the heading is an h4 with the same text and key');
   assert.ok(!indexSrc.includes('<h3 id="uptimeHeading"'), 'no h3 uptime heading remains anywhere');
   assert.ok(indexLines[lineNo - 2].includes('<section class="incident-section uptime-section" aria-labelledby="uptimeHeading">'), 'the section keeps its classes and aria-labelledby');
@@ -202,8 +202,8 @@ test('Plan 594: CLV and package history stay h4 (520/509 pins re-asserted)', () 
 // G2 — The demotion itself: byte-identical except the tag, no line shift.
 
 test('Plan 594: the demoted heading line is byte-identical to the base line except the tag name', () => {
-  assert.equal(indexLines[6716], EXPECTED_UPTIME_LINE, 'the :6717 line matches the pinned line in full');
-  const restored = indexLines[6716]
+  assert.equal(indexLines[6728], EXPECTED_UPTIME_LINE, 'the :6729 line matches the pinned line in full');
+  const restored = indexLines[6728]
     .replace('<h4 id="uptimeHeading"', '<h3 id="uptimeHeading"')
     .replace('Online / offline time</h4>', 'Online / offline time</h3>');
   assert.ok(restored.includes('<h3 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h3>'), 'swapping the tag back restores the base heading exactly');
@@ -211,7 +211,7 @@ test('Plan 594: the demoted heading line is byte-identical to the base line exce
 
 test('Plan 594: the heading sits on the same line number — no line shift, no panel move', () => {
   const sectionNo = indexLines.findIndex((l) => l.includes('<section class="incident-section uptime-section"')) + 1;
-  assert.equal(sectionNo, 6716, 'the section still opens at :6716');
+  assert.equal(sectionNo, 6728, 'the section still opens at :6728');
   // Plan 617: the share-draft host joins the info group FIRST, so the
   // uptime section is now third in Info, not second — its panel is
   // unchanged (still Info), only its position within the group moved.
@@ -221,7 +221,7 @@ test('Plan 594: the heading sits on the same line number — no line shift, no p
 
 test('Plan 594: the manual-log heading stays h3 with its text unchanged', () => {
   const lineNo = indexLines.findIndex((l) => l.includes('id="incidentHeading"')) + 1;
-  assert.equal(lineNo, 6721, 'the manual-log heading sits on index.html:6721');
+  assert.equal(lineNo, 6733, 'the manual-log heading sits on index.html:6733');
   assert.ok(indexLines[lineNo - 1].includes('<h3 id="incidentHeading" data-i18n="prof_incident_heading">Complaints &amp; outages</h3>'), 'the manual log keeps its h3 and its text');
 });
 
@@ -293,8 +293,9 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5327, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5327, 'UR parity 5,315');
+// Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR parity 5,315');
   // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the

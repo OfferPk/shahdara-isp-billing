@@ -57,6 +57,11 @@ export const SCREENS = {
   homeBudget: { view: 'homeBudgetView', tab: 'showHomeBudgetButton', title: 'Home Budget', subtitle: 'Personal household expenses, kept apart from business money', badge: '🏠', action: { label: '+ Add Home Expense', focus: '#homeBudgetDate' } },
   loans: { view: 'loanView', tab: 'showLoansButton', title: 'Loan Ledger', subtitle: 'Personal loans: dena hai and lena hai, kept apart from business money', action: { label: '+ Add Loan', focus: '#loanForm' } },
   waTemplates: { view: 'waTemplatesView', tab: 'showWaTemplatesButton', title: 'WhatsApp Templates', subtitle: 'Editable Urdu and Roman Urdu messages plus a 1-tap campaign queue', action: { label: 'Start Campaign', click: '#waTabCampaign' } },
+  // Standalone Wada section: own menu screen + Home card. The header
+  // action focuses the quick-add customer search, so a tap on '+ Add
+  // Wada' lands straight in the fast path (multiple customers, one
+  // after another, without opening profiles).
+  wada: { view: 'wadaView', tab: 'showWadaButton', title: 'Wada', subtitle: 'Promise-to-pay: quick-add, follow-up and kept/broken stats', action: { label: '+ Add Wada', focus: '#wadaQuickAddCustomerSearch' } },
   // Payments Inbox cleanup: no header action — the toolbar inside the
   // view already carries the one Sync Sheet button, and a header action
   // would be the third copy of it. The shorter subtitle fits the phone
@@ -395,7 +400,8 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     ['expensesView', 'showExpensesButton'],
     ['loanView', 'showLoansButton'],
     ['homeBudgetView', 'showHomeBudgetButton'],
-    ['waTemplatesView', 'showWaTemplatesButton']
+    ['waTemplatesView', 'showWaTemplatesButton'],
+    ['wadaView', 'showWadaButton']
   ];
   const SCREEN_VIEW = {
     customers: 'customersView',
@@ -418,7 +424,8 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     expenses: 'expensesView',
     loans: 'loanView',
     homeBudget: 'homeBudgetView',
-    waTemplates: 'waTemplatesView'
+    waTemplates: 'waTemplatesView',
+    wada: 'wadaView'
   };
   function syncViewState(screen) {
     const activeView = SCREEN_VIEW[screen] || null;

@@ -353,6 +353,16 @@
           </div>
         </div>
       </div>
+      <!-- Standalone Wada section: one compact Home card (headline % +
+           counts) that opens the Wada screen. It is a <button> so the
+           whole card is tappable; renderWadaHomeCard() writes the % and
+           the sub-line from the Collection Promises store (pure read —
+           the dashboard never auto-fulfills). -->
+      <button id="wadaHomeCard" class="home-kpi-card wada-home-card" type="button" aria-label="Wada kept — open the Wada section">
+        <span class="home-kpi-head"><span class="ds-icon-tile" data-ds-icon="Handshake" aria-hidden="true"></span><span class="home-kpi-label" data-i18n="wada_home_kept">Wada kept</span><span class="wada-home-chevron" aria-hidden="true">›</span></span>
+        <strong id="wadaHomePercent" class="home-kpi-val">—</strong>
+        <span class="home-kpi-sub" id="wadaHomeSub">No promises recorded yet</span>
+      </button>
       <!-- Home Dashboard overhaul: ONE unified Share / Digest menu.
            It replaces three standalone buttons: Copy Morning Briefing
            (was in the briefing header), Send to my WhatsApp (was in
@@ -5988,6 +5998,7 @@
       <button id="showHomeBudgetButton" class="view-nav-button" type="button">Home Budget</button>
       <button id="showLoansButton" class="view-nav-button" type="button">Loans</button>
       <button id="showWaTemplatesButton" class="view-nav-button" type="button">WhatsApp Templates</button>
+      <button id="showWadaButton" class="view-nav-button" type="button">Wada</button>
     </nav>
     <nav class="mobile-bottom-nav" aria-label="Main mobile navigation"><button type="button" data-mobile-nav="home" aria-current="page"><span class="bottom-nav-icon" data-ds-icon="House" aria-hidden="true"></span><span class="bottom-nav-label">Home</span></button><button type="button" data-mobile-nav="customers" class="has-badge"><span class="bottom-nav-icon" data-ds-icon="Users" aria-hidden="true"></span><span class="bottom-nav-label">Customers</span><span id="bottomNavBadgeCustomers" class="bottom-nav-badge" data-nav-badge="customers" hidden>0</span></button><button type="button" data-mobile-nav="collection" class="has-badge"><span class="bottom-nav-icon" data-ds-icon="HandCoins" aria-hidden="true"></span><span class="bottom-nav-label">Collection</span><span id="bottomNavBadgeCollection" class="bottom-nav-badge badge-alert" data-nav-badge="collection" data-nav-badge-alias="dues" hidden>0</span></button><button type="button" data-mobile-nav="reports"><span class="bottom-nav-icon" data-ds-icon="BarChart3" aria-hidden="true"></span><span class="bottom-nav-label">Reports</span></button><button id="mobileMoreButton" type="button" data-mobile-nav="more" aria-controls="mobileMoreMenu" aria-expanded="false"><span class="bottom-nav-icon" data-ds-icon="Ellipsis" aria-hidden="true"></span><span class="bottom-nav-label">More</span></button></nav>
     <div id="mobileMoreMenu" class="mobile-more-menu" hidden>
@@ -6019,6 +6030,7 @@
       <button id="mobileActionSheetToggle" class="mobile-action-toggle-btn" type="button" aria-label="Quick Actions Sheet" aria-haspopup="dialog" aria-expanded="false">⚡ Quick Actions Sheet</button>
       <button type="button" data-mobile-more="reminders-queue" id="mobileMoreRemindersQueueBtn">📅 Reminders Today Queue <span id="mobileMoreRemindersQueueBadge" class="reminder-nav-badge" hidden>0</span></button>
       <button type="button" data-mobile-more="wada-list" id="mobileMoreWadaListBtn">🤝 Wada Follow-up List</button>
+      <button type="button" data-mobile-more="wada" id="mobileMoreWadaBtn">🤝 Wada</button>
       <button type="button" data-mobile-more="alerts">Smart Alerts</button>
       <button type="button" data-mobile-more="assistant">Owner Assistant</button>
       <button type="button" data-mobile-more="inventory">Inventory<span class="more-menu-badge" data-nav-badge="inventory" hidden>0</span></button>
@@ -15020,6 +15032,27 @@
           </div>
           <ul id="homeBudgetList" class="home-budget-list" aria-label="Home expense entries"></ul><p id="homeBudgetEmpty" class="empty-state">No home entries recorded yet — tap + Add Home Expense above to record one.</p><p id="homeBudgetFilterEmpty" class="empty-state" hidden>No home entries match the current filters. <button id="homeBudgetResetFiltersBtn" class="text-button" type="button" style="text-decoration: underline; margin-left: 6px; cursor: pointer;">Clear filters</button></p>
         </section>
+      </div>
+    </section>
+    <section id="wadaView" class="phase3-view" aria-labelledby="wadaHeading" hidden>
+      <div class="phase3-pane">
+        <div class="phase3-heading"><div><p class="eyebrow">PROMISE-TO-PAY · WADA</p><h2 id="wadaHeading">Wada</h2><p class="phase3-note">Promise-to-pay commitments: add a wada for any customer in seconds, and see which promises were kept, kept late, or broken.</p></div></div>
+        <section class="table-card" aria-labelledby="wadaQuickAddHeading"><div class="table-heading"><div><p class="eyebrow" data-i18n="wada_quick_add">Add a Wada</p><h3 id="wadaQuickAddHeading" data-i18n="wada_quick_add">Add a Wada</h3></div></div>
+          <form id="wadaQuickAddForm" class="phase3-form" novalidate>
+            <label class="form-wide"><span data-i18n="wada_search_customer">Customer</span><input id="wadaQuickAddCustomerSearch" type="search" autocomplete="off" data-i18n-placeholder="wada_search_placeholder" placeholder="Search customer by name…"><span class="field-error" role="alert" hidden></span></label>
+            <div id="wadaQuickAddCustomerResults" class="wada-customer-results" role="listbox" aria-label="Matching customers"></div>
+            <p id="wadaQuickAddSelected" class="wada-selected-customer" hidden></p>
+            <label><span data-i18n="wada_promised_date">Promised date</span><input id="wadaQuickAddDate" name="date" type="date" required><span class="field-error" role="alert" hidden></span></label>
+            <label><span data-i18n="wada_promised_amount">Promised amount (PKR)</span><input id="wadaQuickAddAmount" name="amount" type="number" min="0" step="1" inputmode="decimal" placeholder="0"><span class="field-error" role="alert" hidden></span></label>
+            <label class="form-wide"><span data-i18n="wada_note">Commitment note</span><input id="wadaQuickAddNote" name="note" type="text" maxlength="200" autocomplete="off" placeholder="Optional"></label>
+            <div class="form-actions form-wide"><button id="wadaQuickAddSave" class="primary-button" type="submit" data-i18n="wada_save">Save Wada</button></div>
+          </form>
+        </section>
+        <section class="table-card" aria-labelledby="wadaStatsHeading"><div class="table-heading"><div><p class="eyebrow">AT A GLANCE</p><h3 id="wadaStatsHeading" data-i18n="wada_home_kept">Wada kept</h3></div></div>
+          <div class="phase3-metric-grid wada-stats-grid"><article class="phase3-metric"><span data-i18n="wada_kept">Kept</span><strong id="wadaStatPercent">—</strong></article><article class="phase3-metric"><span data-i18n="wada_ontime">On-time kept</span><strong id="wadaStatOnTime">0</strong></article><article class="phase3-metric"><span data-i18n="wada_late">Late-kept</span><strong id="wadaStatLate">0</strong></article><article class="phase3-metric"><span data-i18n="wada_broken">Broken</span><strong id="wadaStatBroken">0</strong></article></div>
+          <p class="phase3-note" data-i18n="wada_stats_caption">% of promises past their date that were kept. Upcoming and due-today promises are not counted yet.</p>
+        </section>
+        <div id="wadaBucketLists"></div>
       </div>
     </section>
     <section id="loanView" class="phase3-view" aria-labelledby="loanHeading" hidden>

@@ -5588,6 +5588,28 @@ export const TRANSLATIONS = {
     prv_wr_toast_chip_date: 'Could not compute promise date.',
     prv_wr_toast_past_date: 'Waada date cannot be in the past — pick today or a future date.',
     inv_tab_equipment_register: 'Equipment Register',
+    // Standalone Wada section (own menu screen + Home card): section
+    // labels, stats buckets and quick-add form.
+    wada_quick_add: 'Add a Wada',
+    wada_search_customer: 'Customer',
+    wada_search_placeholder: 'Search customer by name…',
+    wada_promised_date: 'Promised date',
+    wada_promised_amount: 'Promised amount (PKR)',
+    wada_note: 'Commitment note',
+    wada_save: 'Save Wada',
+    wada_kept: 'Kept',
+    wada_ontime: 'On-time kept',
+    wada_late: 'Late-kept',
+    wada_broken: 'Broken',
+    wada_today: 'Due today',
+    wada_upcoming: 'Upcoming',
+    wada_cancelled: 'Cancelled',
+    wada_stats_caption: '% of promises past their date that were kept. Upcoming and due-today promises are not counted yet.',
+    wada_empty_bucket: 'No promises in this list.',
+    wada_home_kept: 'Wada kept',
+    wada_home_none: 'No promises recorded yet',
+    wada_select_customer_first: 'Select a customer first.',
+    wada_choose_date: 'Please choose a promised date.',
   },
 
   ur: {
@@ -11075,6 +11097,28 @@ export const TRANSLATIONS = {
     prv_wr_toast_chip_date: 'وعدے کی تاریخ معلوم نہیں ہو سکی۔',
     prv_wr_toast_past_date: 'وعدے کی تاریخ گزشتہ نہیں ہو سکتی — آج یا آئندہ کی تاریخ چنیں۔',
     inv_tab_equipment_register: 'ایکوئپمنٹ رجسٹر',
+    // Standalone Wada section (own menu screen + Home card): section
+    // labels, stats buckets and quick-add form.
+    wada_quick_add: 'وعدہ شامل کریں',
+    wada_search_customer: 'گاہک',
+    wada_search_placeholder: 'نام سے گاہک تلاش کریں…',
+    wada_promised_date: 'وعدے کی تاریخ',
+    wada_promised_amount: 'وعدہ شدہ رقم (PKR)',
+    wada_note: 'وعدے کی تفصیل',
+    wada_save: 'وعدہ محفوظ کریں',
+    wada_kept: 'پورے ہوئے',
+    wada_ontime: 'وقت پر پورے ہوئے',
+    wada_late: 'دیر سے پورے ہوئے',
+    wada_broken: 'ٹوٹے ہوئے وعدے',
+    wada_today: 'آج واجب',
+    wada_upcoming: 'آنے والے',
+    wada_cancelled: 'منسوخ شدہ',
+    wada_stats_caption: 'گزشتہ وعدوں میں سے کتنے فیصد پورے ہوئے۔ آنے والے اور آج واجب وعدے ابھی شمار نہیں ہوئے۔',
+    wada_empty_bucket: 'اس فہرست میں کوئی وعدہ نہیں۔',
+    wada_home_kept: 'وعدے پورے',
+    wada_home_none: 'ابھی کوئی وعدہ درج نہیں ہوا',
+    wada_select_customer_first: 'پہلے گاہک منتخب کریں۔',
+    wada_choose_date: 'براہ کرم وعدے کی تاریخ منتخب کریں۔',
   }
 };
 

@@ -18387,6 +18387,42 @@ button:not([hidden]).quick-method-chip.bwb-big {
   color: var(--muted, #5c6e66);
   font-style: italic;
 }
+/* Standalone Wada section (user spec 2026-12-07): the section itself
+   reuses the phase3 design-system components (.phase3-view, .table-card,
+   .phase3-form, .phase3-metric-grid) — only the section-specific extras
+   live here, scoped under #wadaView: the 4-column stats grid (the
+   shared grid is 5), the customer-results stack under the quick-add
+   search, the picked-customer chip, and the bucket lists (whose rows
+   reuse the follow-up modal's .wada-card markup). */
+#wadaView .wada-stats-grid { display: grid; gap: 10px; margin: 12px 0 16px; }
+/* Four across only where the shared grid is 3+ columns: at phone
+   widths the shared grid's own 2-col (<=700px) / 1-col (<=360px)
+   rules apply, so the labels never squeeze into 70px cards. */
+@media (min-width: 701px) {
+  #wadaView .wada-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+#wadaView .wada-customer-results { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+#wadaView .wada-customer-results:empty { display: none; }
+#wadaView .wada-quick-add-selected { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; background: var(--surface-muted, #f7faf8); border: 1px solid var(--line, #e2ece7); border-radius: 8px; font-size: 13px; }
+#wadaView .wada-selected-name { font-weight: 800; color: var(--ink, #182e2a); }
+#wadaView .wada-selected-meta { color: var(--muted, #60756c); }
+#wadaView .wada-selected-clear { margin-inline-start: auto; background: none; border: 0; padding: 4px 8px; font-size: 13px; color: var(--muted, #60756c); cursor: pointer; }
+#wadaView .wada-bucket { margin-bottom: 18px; }
+#wadaView .wada-bucket-title { margin: 0 0 8px; font-size: 13px; font-weight: 800; color: var(--ink, #182e2a); }
+#wadaView .wada-bucket-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: 4px; text-align: center; font-size: 11px; font-weight: 800; color: var(--ink, #182e2a); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line, #e2ece7); border-radius: 999px; }
+/* --surface-muted is not a theme token: without this override the pill
+   (and the picked-customer chip) keep the light fallback in dark mode
+   while --ink turns light, so the count vanishes. Dark hexes mirror the
+   file's own dark surface/border/text (#1c322b / #253d35 / #e8f3ee).
+   The light fallbacks reuse values already in the 611 set (#f7faf8
+   phase3-form surface, #182e2a ink) — no new hex (prep D8). */
+[data-theme="dark"] #wadaView .wada-bucket-count,
+[data-theme="dark"] #wadaView .wada-quick-add-selected { background: #1c322b; border-color: #253d35; color: #e8f3ee; }
+#wadaView .wada-bucket-empty { margin: 0; padding: 12px; font-size: 12px; color: var(--muted, #60756c); background: var(--surface, #fff); border: 1px dashed var(--line, #e2ece7); border-radius: 10px; }
+#wadaView .wada-bucket .wada-card { margin-bottom: 8px; }
+/* The bucket row's customer name is a button (tap opens the profile);
+   it must read as plain text, not a button. */
+#wadaView .wada-open-customer { background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: start; color: inherit; cursor: pointer; }
 /* SISP-3: broken-Waada pulse (opacity only — reuses existing badge colors). */
 @keyframes waadaPulse {
   0%, 100% { opacity: 1; }

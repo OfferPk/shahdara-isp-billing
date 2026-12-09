@@ -3279,13 +3279,17 @@ export function syncMobileBottomNav(screen, hash) {
     const isTransactionsScreen = String(screen || '').toLowerCase() === 'transactions';
     const isPaymentsInboxScreen = String(screen || '').toLowerCase() === 'easypaisa';
     const isHomeBudgetScreen = String(screen || '').toLowerCase() === 'homebudget';
+    // Standalone Wada section: the FAB covers the quick-add form and the
+    // bucket rows below it, and the section has no speed-dial action of
+    // its own — same treatment as Transactions and the Inbox.
+    const isWadaScreen = String(screen || '').toLowerCase() === 'wada';
     // Expense form polish (2026-12-08): same treatment on the Expenses
     // screen — the floating button overlaps the form's Record button and
     // the "No workday entries" card, and the speed dial carries no
     // Add-expense action, so hiding it removes no expense-entry path.
     // This also covers the Payroll tab's FAB complaint.
     const isExpensesScreen = String(screen || '').toLowerCase() === 'expenses';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isHomeBudgetScreen || isExpensesScreen);
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isWadaScreen || isHomeBudgetScreen || isExpensesScreen);
   }
 
   // Home Budget 5 enhancements (D7): hide the scroll-top button the moment

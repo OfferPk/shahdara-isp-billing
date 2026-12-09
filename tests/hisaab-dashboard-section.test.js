@@ -254,8 +254,9 @@ test('hisaab G5: "Kharch dekhein" is bound once, with a guard flag, to the ledge
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5327, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5327, 'UR key count moved');
+// Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR key count moved');
 });
 
 /* ---------------- G6 — H5 i18n + parity + munafa (D1(a)–D10(a)) ---------------- */
@@ -288,8 +289,8 @@ test('hisaab G6a: all 30 hisaab_* keys + exp_upstream_synced_hint exist in both 
   // exactly one i18n key, dash_khata_open ('Open Khata Closing ›'), EN + UR.
   // The Reports Register polish (+5 keys) merged first, so this re-pin lands at 5,231 (was 5,229 via Reports Closing).
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5327, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5327, 'UR parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR parity 5,315');
   // UR sentences end with ۔, fragments do not (591 bar).
   for (const key of ['hisaab_month_empty', 'hisaab_lifetime_empty', 'hisaab_provider_none', 'hisaab_honesty']) {
     assert.ok(TRANSLATIONS.ur[key].endsWith('۔'), `UR ${key} ends with ۔`);

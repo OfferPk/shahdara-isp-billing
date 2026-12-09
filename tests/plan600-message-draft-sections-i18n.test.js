@@ -121,8 +121,9 @@ test('G1: parity is the new total in both dicts', () => {
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_* (filter/search/badge/refresh/delete/toasts/device-note/stale/empty/dialog/note/evicted), EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-  assert.equal(Object.keys(en).length, 5327, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5327, 'UR parity');
+// Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
+  assert.equal(Object.keys(en).length, 5347, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5347, 'UR parity');
 });
 
 // ================= G2 — the dft_ family is complete and clean =================

@@ -189,6 +189,11 @@ const DS_ICON_PATHS = Object.freeze({
    * from the PR 1623 / PR 1635 crown detail), so the word "VIP" would be
    * false. Rendered at 12px by the .qc-vip-badge rule. */
   Crown: "<path d=\"M11.562 3.266a.5.5 0 0 1.876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1.798.519l-2.834 10.246a1 1 0 0 1-.956.735H5.81a1 1 0 0 1-.957-.735L2.02 6.02a.5.5 0 0 1.798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\" /> <path d=\"M5 21h14\" />",
+  /* Field Mode 6 fixes (user decision 2026-12-06): the Field Mode header
+   * close is a clean SVG X in the 34px soft-red circle - the user
+   * specified an SVG X, not a text glyph, so X joins the set. Lucide x,
+   * same 24x24 stroke set, same licence. */
+  X: "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />",
 });
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));

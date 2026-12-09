@@ -159,7 +159,7 @@ import { receiptChannelPreference, receiptLangPreference } from './receipt-prefe
 import { looseChangeSuggestions, isLooseChangeTender } from './loose-change-credit.js';
 import { t } from './nav-language.js';
 import { advanceBalanceCents, advanceTargetMonthOptions, defaultAdvanceTargetMonth, advancePaymentTargetMonth } from './advance-payment.js';
-import { canonicalLocation, canonicalMohalla } from './phase3.js';
+import { canonicalMohalla } from './phase3.js';
 import { paymentDayHabit, habitCoversDay, filterLikelyToPayEntries } from './payment-day-advisor.js';
 import { buildSameNameIndex, sameNameBadgeHtml } from './name-disambiguator.js';
 import { transliterateRomanToUrdu } from './urdu-names.js';
@@ -329,8 +329,8 @@ function realLocationText(value) {
  * customers with neither fall back to 'Unassigned'.
  */
 export function fieldModeZoneOf(customer) {
-  const area = canonicalLocation(realLocationText(customer?.area))
-    ?? canonicalLocation(realLocationText(customer?.mohalla));
+  const area = canonicalMohalla(realLocationText(customer?.area))
+    ?? canonicalMohalla(realLocationText(customer?.mohalla));
   if (area) return { key: area.key, label: area.label };
   return { key: '__unassigned__', label: 'Unassigned' };
 }
@@ -496,14 +496,19 @@ export function fieldModeCollectedToday(state, zoneKey, todayStr) {
  * SISP-175: the Mohalla-card grouping rule, shared verbatim with the
  * dashboard cards (customer-search-filter.js buildMohallaUserCounts):
  * canonicalMohalla over (mohalla || area), so spelling variants such as
- * "Bani", "BANII" and "MOHALLA BANI" are ONE mohalla. This is deliberately
- * NOT the field-mode zone rule above: fieldModeZoneOf prefers `area` over
- * `mohalla` and canonicalizes with canonicalLocation (no prefix stripping,
- * no alias folding), so one mohalla can legitimately span several zone
- * chips. The mohalla filter below is the dashboard card's own scope — it
- * answers "show me exactly this card's customers" without redefining
- * zones. The live customer record wins over the entry's snapshot fields,
- * exactly like groupFieldModeZones resolves zones.
+ * "Bani", "BANII" and "MOHALLA BANI" are ONE mohalla. Field Mode 6
+ * fixes (user decision 2026-12-06) folds the zone rule the same way:
+ * fieldModeZoneOf above now also canonicalizes with canonicalMohalla
+ * (alias folding, so "Kishti"/"Kishtii" and "Chamyaa"/"Chamyaaa" are
+ * ONE zone chip each) — the deliberate design this comment used to
+ * state (one mohalla spanning several zone chips) is superseded. The
+ * two rules still differ in preference: the zone rule prefers `area`
+ * over `mohalla`, this one prefers `mohalla` over `area`. The mohalla
+ * filter below is the dashboard card's own scope — it answers "show me
+ * exactly this card's customers" without redefining zones. The live
+ * customer record wins over the entry's snapshot fields, exactly like
+ * groupFieldModeZones resolves zones. Stored customer values are
+ * untouched: the fold happens at render time only, never on write.
  */
 export function fieldModeEntryMohalla(entry, customer) {
   const source = customer ?? entry ?? {};
@@ -1516,7 +1521,12 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
 
   function syncNearestButton() {
     if (!nearestBtn) return;
-    nearestBtn.textContent = t('gpspin_nearest');
+    // Field Mode 6 fixes: the button carries a MapPin SVG beside the
+    // label, so the label text goes in its own span — setting
+    // textContent on the button would wipe the icon on every render.
+    const labelEl = nearestBtn.querySelector('.field-mode-nearest-label');
+    if (labelEl) labelEl.textContent = t('gpspin_nearest');
+    else nearestBtn.textContent = t('gpspin_nearest');
     nearestBtn.classList.toggle('is-active', Boolean(nearestOrigin));
     nearestBtn.setAttribute('aria-pressed', nearestOrigin ? 'true' : 'false');
     if (nearestStatusEl && !nearestBusy) nearestStatusEl.textContent = '';
@@ -1588,6 +1598,10 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     // what decides, never the payment state.
     visible = sortFieldModeEntriesWithNotAvailableLast(visible, getFieldRouteOutcomes());
     syncNearestButton();
+    // Field Mode 6 fixes: the in-input Clear shows only while the
+    // search box holds text — render() already runs on every keystroke,
+    // so no new listener. The input's own value is the source of truth.
+    if (searchClearBtn) searchClearBtn.hidden = !(searchInput?.value ?? '').trim();
     // One engine pass shared by every card's colour status.
     const allocations = state ? calculatePaymentAllocations(state) : null;
     const statusById = new Map(visible.map(entry => [

@@ -11719,17 +11719,36 @@ export function translateVisibleElements(lang, container = (typeof document !== 
 
 // Self-hosted Noto Nastaliq Urdu (urdu-font.css, subset) is loaded only when
 // Urdu mode is active, so English first load pays nothing for it (#228).
+// Returns a PROMISE (2026-12-10, receipt bold Nastaliq): it resolves
+// true once the stylesheet's load event fires — or immediately when
+// the link already exists / there is no document to load into — so
+// the receipt generator can `await ensureUrduFont()` BEFORE its
+// document.fonts.load calls. The old boolean return raced: the
+// @font-face was not parsed yet on the first share after a fresh
+// install, and the raster canvas drew the Naskh fallback
+// permanently. Callers that do not await it (Urdu-mode labels) are
+// unaffected — the link is appended synchronously as before, and a
+// non-awaited promise is harmless. A link stub with no
+// addEventListener (unit-test fake documents) resolves immediately
+// instead of hanging on an event that never fires; a load error
+// resolves false so the caller falls through to its fallback stack.
 export function ensureUrduFont(doc = (typeof document !== 'undefined' ? document : null)) {
   try {
-    if (!doc || !doc.head || typeof doc.createElement !== 'function') return false;
-    if (doc.getElementById && doc.getElementById('urduFontLink')) return true;
+    if (!doc || !doc.head || typeof doc.createElement !== 'function') return Promise.resolve(false);
+    if (doc.getElementById && doc.getElementById('urduFontLink')) return Promise.resolve(true);
     const link = doc.createElement('link');
     link.id = 'urduFontLink';
     link.rel = 'stylesheet';
     link.href = './urdu-font.css';
     doc.head.appendChild(link);
-    return true;
-  } catch { return false; }
+    if (link && typeof link.addEventListener === 'function') {
+      return new Promise((resolve) => {
+        link.addEventListener('load', () => resolve(true), { once: true });
+        link.addEventListener('error', () => resolve(false), { once: true });
+      });
+    }
+    return Promise.resolve(true);
+  } catch { return Promise.resolve(false); }
 }
 
 export function updateDocumentTranslations(lang = null, container = (typeof document !== 'undefined' ? document : null)) {

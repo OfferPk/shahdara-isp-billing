@@ -43,7 +43,7 @@ const fontCss = read('urdu-font.css');
 // lengths) + brotli-compressed tables, then the cmap subtables
 // (format 4 and format 12). ---
 
-function woff2CmapCoverage(css) {
+function woff2DecompressedTables(css) {
   const match = css.match(/url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/);
   assert.ok(match, 'urdu-font.css must carry a base64 woff2 data URI');
   const woff2 = Buffer.from(match[1], 'base64');
@@ -81,12 +81,21 @@ function woff2CmapCoverage(css) {
     tables.push({ tag, transformLength });
   }
   const data = brotliDecompressSync(woff2.subarray(off));
+  return { tables, data };
+}
+
+function woff2TableSlice(tables, data, tag) {
   let cursor = 0;
-  let cmapSlice = null;
   for (const table of tables) {
-    if (table.tag === 'cmap') cmapSlice = data.subarray(cursor, cursor + table.transformLength);
+    if (table.tag === tag) return data.subarray(cursor, cursor + table.transformLength);
     cursor += table.transformLength;
   }
+  return null;
+}
+
+function woff2CmapCoverage(css) {
+  const { tables, data } = woff2DecompressedTables(css);
+  const cmapSlice = woff2TableSlice(tables, data, 'cmap');
   assert.ok(cmapSlice, 'woff2 must contain a cmap table');
   const subtableCount = cmapSlice.readUInt16BE(2);
   const covered = new Set();
@@ -148,6 +157,42 @@ test('subset face: the @font-face stays the Noto Nastaliq Urdu variable face (we
   assert.ok(fontCss.includes('font-display: swap'), 'display swap must stay (fallback first, then Nastaliq)');
 });
 
+// --- fvar axis: the Bold (700) instance must be REAL, not faux-bold.
+// The embedded woff2 is a variable font; its fvar table carries the wght
+// axis (min/default/max as Fixed 16.16). The receipt generator requests
+// '700 18px "Noto Nastaliq Urdu"' — if the axis topped out at 400, the
+// browser would synthesize faux-bold (or ignore the weight) and the
+// boxes would not actually be bold. This test FAILS on a static-400
+// subset and PASSES on the current variable font. ---
+function woff2FvarWght(css) {
+  const { tables, data } = woff2DecompressedTables(css);
+  const fvar = woff2TableSlice(tables, data, 'fvar');
+  assert.ok(fvar, 'woff2 must contain an fvar table (variable font)');
+  const axesArrayOffset = fvar.readUInt16BE(4);
+  const axisCount = fvar.readUInt16BE(8);
+  const axisSize = fvar.readUInt16BE(10);
+  for (let i = 0; i < axisCount; i++) {
+    const off = axesArrayOffset + i * axisSize;
+    const tag = fvar.subarray(off, off + 4).toString('latin1');
+    if (tag !== 'wght') continue;
+    const fixed = (v) => v / 65536;
+    return {
+      min: fixed(fvar.readInt32BE(off + 4)),
+      default: fixed(fvar.readInt32BE(off + 8)),
+      max: fixed(fvar.readInt32BE(off + 12)),
+    };
+  }
+  assert.fail('woff2 fvar table has no wght axis');
+  return null;
+}
+
+test('subset face: the embedded woff2 fvar wght axis spans 400–700 — the 700 instance is real, not faux-bold', () => {
+  const wght = woff2FvarWght(fontCss);
+  assert.equal(wght.min, 400, 'wght axis must start at 400');
+  assert.equal(wght.default, 400, 'wght axis default must be 400');
+  assert.equal(wght.max, 700, 'wght axis must reach 700 — the Bold instance the receipt requests');
+});
+
 // --- Font load: the QC modal loads the bundled Nastaliq face. ---
 
 test('font load: ensureUrduFont is imported and called by the canvas generator (the modal no longer loads it)', () => {
@@ -169,6 +214,10 @@ test('font load: ensureUrduFont is imported and called by the canvas generator (
   const genEnd = quickCollectSrc.indexOf('\n}\n', genStart);
   const genBody = quickCollectSrc.slice(genStart, genEnd === -1 ? undefined : genEnd);
   assert.ok(genBody.includes('ensureUrduFont()'), 'generateReceiptImageBlob must call ensureUrduFont() so the face is ready before the Urdu boxes draw');
+  // Bold Nastaliq (2026-12-10, D8): the generator must AWAIT the
+  // stylesheet load — a bare call races the @font-face parse and the
+  // first share after a fresh install draws Naskh permanently.
+  assert.ok(genBody.includes('await ensureUrduFont()'), 'generateReceiptImageBlob must await ensureUrduFont() before its document.fonts.load calls');
   const openStart = quickCollectSrc.indexOf('function openModal(');
   assert.ok(openStart >= 0, 'openModal missing');
   const openEnd = quickCollectSrc.indexOf('\n  function ', openStart + 1);

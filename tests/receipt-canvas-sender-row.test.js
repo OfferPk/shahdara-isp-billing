@@ -113,11 +113,11 @@ test('receipt canvas sender row: Sender row draws under the strip when senderLab
   assert.ok(/bold 15px/.test(value.font), 'sender value is bold 15px');
   assert.equal(value.fill, '#4c1d95', 'sender value is grid purple #4c1d95');
   assert.ok(value.x > label.x, 'sender value sits after the label');
-  // Canvas grows exactly one 24px logical row (2180 without sender → 2240;
-  // logical 872 + 24 = 896, × 2.5 HD scale). Base 556 → 534 → 522:
+  // Canvas grows exactly one 24px logical row (2490 without sender → 2550;
+  // logical 996 + 24 = 1020, × 2.5 HD scale). Base 556 → 534 → 522:
   // footer helpline line removed 2026-12-06 (user decision), then the
   // 2026-12-09 receipt final polish tightened the gap 478 → 466.
-  assert.equal(height, 2240, 'canvas grows +24 logical with a sender row (2180 + 60 physical)');
+  assert.equal(height, 2550, 'canvas grows +24 logical with a sender row (2490 + 60 physical)');
 });
 
 test('receipt canvas sender row: no sender label means no row and a byte-identical layout', async () => {
@@ -125,10 +125,10 @@ test('receipt canvas sender row: no sender label means no row and a byte-identic
   const empty = await imageFills({ ...ordinary, senderLabel: '' });
   assert.deepEqual(empty.fills, plain.fills, 'empty senderLabel draws exactly the no-sender fills');
   assert.equal(empty.height, plain.height, 'empty senderLabel keeps the no-sender height');
-  assert.equal(plain.height, 2180, 'no-sender canvas stays 2180 (2.5 x (522 + 110 package box + 10 gap + 230 terms box)) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
+  assert.equal(plain.height, 2490, 'no-sender canvas stays 2490 (2.5 x (522 + 152 package box + 10 gap + 312 terms box)) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
   assert.ok(!plain.fills.some((f) => f.text === 'Sender / بھیجنے والا:'), 'no sender label fill without a sender');
   // The package box still sits at its old top (466) without a sender.
-  const box = plain.roundRects.find((r) => r.h === 110);
+  const box = plain.roundRects.find((r) => r.h === 152);
   assert.ok(box, 'package box present');
   assert.equal(box.y, 466, 'package box top stays 466 without a sender');
 });
@@ -140,7 +140,7 @@ test('receipt canvas sender row: due row and paid-by shift down under the sender
   assert.equal(dueLabel.text, 'Next due date:', 'due label shifts to y478 under the sender row');
   const dueDate = fills.find((f) => f.y === 478 && /05\/12\/2026/.test(f.text));
   assert.ok(dueDate, 'due date sits on the shifted due row (y478)');
-  assert.equal(height, 2300, 'canvas grows +24 sender +24 due (2180 + 120 physical; logical 872 + 48) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
+  assert.equal(height, 2610, 'canvas grows +24 sender +24 due (2490 + 120 physical; logical 996 + 48) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
   const paid = await imageFills(withSenderDuePaidBy);
   const paidBy = paid.fills.find((f) => /Paid by:/.test(f.text));
   assert.ok(paidBy, 'paid-by line drawn');
@@ -151,7 +151,7 @@ test('receipt canvas sender row: Urdu-script sender value draws on the sender ro
   const { fills, height } = await imageFills(withUrduSender);
   const value = fills.find((f) => f.y === 454 && f.text === 'حسن رضا (…4455)');
   assert.ok(value, `no Urdu sender value fill at y454: ${JSON.stringify(fills)}`);
-  assert.equal(height, 2240, 'canvas grows +24 logical with an Urdu-script sender too — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
+  assert.equal(height, 2550, 'canvas grows +24 logical with an Urdu-script sender too — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
 });
 
 test('receipt canvas sender row: sender label follows the threaded receipt language', async () => {
@@ -174,5 +174,5 @@ test('receipt canvas sender row: a split receipt shows the first leg sender, lik
   const { fills, height } = await imageFills(splitWithSender);
   const value = fills.find((f) => f.y === 454 && f.text === 'Hamza (…3310)');
   assert.ok(value, `no sender value fill at y454 on the split receipt: ${JSON.stringify(fills)}`);
-  assert.equal(height, 1965, 'split canvas grows +24 logical with a sender row (2.5 x (522 + 24 sender + 10 gap + 230 terms box); no package box at 6000) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
+  assert.equal(height, 2170, 'split canvas grows +24 logical with a sender row (2.5 x (522 + 24 sender + 10 gap + 312 terms box); no package box at 6000) — base 556 → 534 → 522, footer helpline line removed 2026-12-06');
 });

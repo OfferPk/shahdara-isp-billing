@@ -528,7 +528,11 @@ test('r2 R5b: the third action says "Profile" in EN and "پروفائل" in UR (
 test('r2 R5c: the Profile icon is the existing IdCard, not UserPlus (D6)', () => {
   assert.ok(card.includes("dsIcon('IdCard'"), 'Profile icon is IdCard');
   assert.ok(!card.includes("dsIcon('UserPlus'"), 'UserPlus is gone from the card');
-  assert.ok(!read('ds-icons.js').match(/^\s*User:/m), 'no new plain User icon was added to ds-icons.js (D6 reuses IdCard)');
+  // Fast Customer Search 5 fixes (user decision 2026-12-06) SUPERSEDES
+  // the old "no plain User" pin: User joins ds-icons.js for the FCS
+  // card's Profile CTA (dsIcon('User', 16)). This card STILL uses
+  // IdCard — the first assertion above is the operative pin.
+  assert.ok(read('ds-icons.js').match(/^\s*User:/m), 'plain User exists now — for the FCS Profile CTA only, not this card');
 });
 
 test('r2 R5d: all three actions are 36px, including the <a> Call', () => {
@@ -578,11 +582,18 @@ test('r2 R6b: hex cap 613 holds — the Risk/Critical hexes are already in the s
 // third 34px defeater in the codebase (the customer-card Delete button
 // is pinned in tests/customer-cards-7-enhancements.test.js and
 // tests/customer-cards-compact.test.js, not here).
-test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (D1 + Field Mode 34px, user decision 2026-12-06)', () => {
+test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (D1 + Field Mode 34px + FCS 34px close + FCS 38px actions, user decision 2026-12-06)', () => {
   assert.match(styles, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/, 'floor intact');
   assert.match(styles, /button:not\(\[hidden\]\)\.customer-card-action-btn \{[^}]*min-height: 36px !important;/s, '36px action defeater present');
   assert.match(comp, /button:not\(\[hidden\]\)\.additional-pending-btn \{[^}]*min-height: 24px !important;/s, '24px Additional defeater present');
   assert.match(comp, /button:not\(\[hidden\]\)#fieldModeCloseBtn,\s*button:not\(\[hidden\]\)#fieldModeBigViewToggleBtn,\s*\.field-mode-head button:not\(\[hidden\]\)\[data-help="field_mode"\] \{[^}]*min-height: 34px !important;/s, '34px Field Mode header defeater present (user decision 2026-12-06)');
+  // Fast Customer Search 5 fixes: the modal's 34px soft-slate ✕ close
+  // (id-scoped, beats the floor by id specificity) and the 38px CTA row
+  // (modal-scoped) are BELOW the 44px floor — recorded deviations, the
+  // user's explicit decision. (The FCS 34px close is a fourth 34px
+  // defeater in the codebase; see the Field Mode note above.)
+  assert.match(styles, /#closeMobileCustomerSearchModalBtn \{[^}]*min-height: 34px !important;/s, '34px FCS close defeater present (user decision 2026-12-06)');
+  assert.match(styles, /#mobileCustomerSearchModal \.fcs-action-btn \{[^}]*min-height: 38px !important;/s, '38px FCS action defeater present (user decision 2026-12-06)');
 });
 
 test('r2 R6d: the ▾ chevron is in the EN + UR addpend_add values', () => {

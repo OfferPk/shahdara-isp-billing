@@ -19,6 +19,9 @@ import {
   whatsappPhoneFor
 } from './core.js';
 import { formatWhatsAppUrl } from './form-validation.js';
+// Fast Customer Search 5 fixes: the CTA icons are crisp dsIcon SVGs
+// (Zap / User / MessageCircle) instead of emoji literals.
+import { dsIcon } from './ds-icons.js';
 import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 import { partialPhoneMatches } from './partial-phone-search.js';
 // Plan 353: mohalla-first combined filter — pick a mohalla, then search
@@ -575,9 +578,9 @@ export function renderFastCustomerSearchResultsHtml(customers, { isRecent = fals
     return `
       <article class="fcs-card" id="fcs-card-${escapeHtml(c.id)}" data-customer-id="${escapeHtml(c.id)}" data-index="${index}" role="option" aria-selected="false">
         <div class="fcs-card-main">
-          <div class="fcs-avatar">#${escapeHtml(String(c.customerNumber))}</div>
           <div class="fcs-info">
             <div class="fcs-name-row">
+              <div class="fcs-avatar">#${escapeHtml(String(c.customerNumber))}</div>
               <strong class="fcs-name">${escapeHtml(c.name)}</strong>
               <span class="fcs-status-tag ${statusClass}">${escapeHtml(statusLabel)}</span>
             </div>
@@ -601,15 +604,15 @@ export function renderFastCustomerSearchResultsHtml(customers, { isRecent = fals
                   class="fcs-action-btn fcs-collect-btn"
                   data-fcs-action="collect"
                   data-customer-id="${escapeHtml(c.id)}"
-                  title="${statusLabel === 'NOT SET' ? `Set monthly fee or collect from ${escapeHtml(c.name)}` : `Quick Collect from ${escapeHtml(c.name)}`}">
-            ${statusLabel === 'NOT SET' ? '⚡ Collect / Set Fee' : '⚡ Quick Collect'}
+                  title="${statusLabel === 'NOT SET' ? `Set monthly fee or collect from ${escapeHtml(c.name)}` : `Collect from ${escapeHtml(c.name)}`}">
+            ${statusLabel === 'NOT SET' ? `${dsIcon('Zap', 16)} Collect / Set Fee` : `${dsIcon('Zap', 16)} Collect`}
           </button>
           <button type="button"
                   class="fcs-action-btn fcs-profile-btn"
                   data-fcs-action="profile"
                   data-customer-id="${escapeHtml(c.id)}"
                   title="View full profile of ${escapeHtml(c.name)}">
-            👤 Profile
+            ${dsIcon('User', 16)} Profile
           </button>
           ${c.phone || c.whatsappPhone ? `
           <button type="button"
@@ -618,7 +621,7 @@ export function renderFastCustomerSearchResultsHtml(customers, { isRecent = fals
                   data-customer-id="${escapeHtml(c.id)}"
                   data-phone="${escapeHtml(whatsappPhoneFor(c))}"
                   title="Send WhatsApp message to ${escapeHtml(c.name)}">
-            💬 WhatsApp
+            ${dsIcon('MessageCircle', 16)} WhatsApp
           </button>` : ''}
         </div>
       </article>
@@ -781,7 +784,9 @@ export function setupFastCustomerSearchModal({
     if (!hasQuery && activeStatusFilter === 'all' && activeCustomerStatus === 'all' && activeDuesBand === 'all' && !mohallaValue) {
       // Show recent customers
       const recents = getRecentCustomers(state);
-      if (sectionTitle) sectionTitle.textContent = `Recent Customers (${recents.length})`;
+      // Fast Customer Search 5 fixes: the count lives ONLY in the badge —
+      // the title used to repeat it ('Recent Customers (N)' + 'N recent').
+      if (sectionTitle) sectionTitle.textContent = 'Recent Customers';
       if (clearRecentBtn) clearRecentBtn.hidden = recents.length === 0;
       if (countBadge) countBadge.textContent = `${recents.length} recent`;
 

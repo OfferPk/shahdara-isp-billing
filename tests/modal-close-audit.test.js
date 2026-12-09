@@ -73,6 +73,9 @@ function parseButton(full) {
     cls,
     aria: attr('aria-label'),
     text: full.slice(full.indexOf('>') + 1, full.lastIndexOf('</button>')).replace(/<[^>]*>/g, '').trim(),
+    // Fast Customer Search 5 fixes: the raw inner HTML, so the exception
+    // check can recognise the shared X SVG (data-ds-icon="X") as an ✕.
+    raw: full.slice(full.indexOf('>') + 1, full.lastIndexOf('</button>')),
     sharedClass: CLOSE_CLASSES.some((c) => cls.split(/\s+/).includes(c)),
     dataClose: /data-close/.test(openTag),
   };
@@ -125,6 +128,13 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     BARE_GLYPH_ALLOWLIST entry is needed. The view is a <section>,
 //     not a <dialog>, so the per-dialog test never consults this map
 //     entry — the operative skip is the rule-3 inline skip below.
+//   - mobileCustomerSearchModal (Fast Customer Search 5 fixes, user
+//     decision 2026-12-06): the user specified a clean 34px soft-slate
+//     ✕ close for the Fast Customer Search modal — the EIGHTH
+//     documented exception. It keeps the shared close class and a Close
+//     aria-label; the ✕ is the shared X SVG (data-ds-icon="X", reused
+//     from the Field Mode header), not a text glyph — the per-dialog
+//     assertion accepts the SVG form.
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
@@ -133,6 +143,7 @@ const DIALOG_CLOSE_EXCEPTIONS = {
   pendingActionsModal: 'closePendingActionsModalBtn',
   profileSectionSheet: 'profileSectionSheetClose',
   fieldModeView: 'fieldModeCloseBtn',
+  mobileCustomerSearchModal: 'closeMobileCustomerSearchModalBtn',
 };
 
 const sourceFiles = ['index.html', ...readdirSync(root).filter((f) => f.endsWith('.js'))];
@@ -160,13 +171,15 @@ test('SISP-87 audit: every dialog in the tree renders the unified close button',
       const buttons = [...block.matchAll(BUTTON_RE)].map((m) => parseButton(m[0]));
       const good = buttons.filter(conforming);
       // Documented ↩ exceptions (see DIALOG_CLOSE_EXCEPTIONS): the
-      // dialog's ✕ close (shared class + Close aria-label, ✕ glyph)
-      // counts as this dialog's conforming close, so the per-dialog
-      // invariant still holds.
+      // dialog's ✕ close (shared class + Close aria-label, ✕ glyph — or
+      // the shared X SVG since the Fast Customer Search 5 fixes, whose
+      // close renders data-ds-icon="X" instead of a text glyph) counts
+      // as this dialog's conforming close, so the per-dialog invariant
+      // still holds.
       const exceptionBtnId = DIALOG_CLOSE_EXCEPTIONS[id];
       if (exceptionBtnId) {
         const xclose = buttons.find((b) => b.id === exceptionBtnId);
-        assert.ok(xclose && xclose.sharedClass && xclose.text === '✕' && ariaClose(xclose),
+        assert.ok(xclose && xclose.sharedClass && (xclose.text === '✕' || /data-ds-icon="X"/.test(xclose.raw)) && ariaClose(xclose),
           `${name}: dialog #${id} must carry the documented ✕ close (#${exceptionBtnId})`);
         conformingButtons += 1;
         continue;
@@ -198,7 +211,7 @@ test('SISP-87 audit: every shared-class close button renders the back arrow with
       // (Pending Actions Center Modal Compression — user-specified
       // standard 34px neutral ✕ close, per the modal layout item
       // 2026-12-06 which supersedes the 32px).
-      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'fieldModeCloseBtn') continue;
+      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'fieldModeCloseBtn' || b.id === 'closeMobileCustomerSearchModalBtn') continue;
       checked += 1;
       assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
       assert.ok(ariaClose(b), `${name}: .${b.cls} button #${b.id || '?'} must carry a Close aria-label`);

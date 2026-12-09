@@ -112,9 +112,12 @@ test('Plan 491: the edit flows still switch to the info tab', () => {
   // sheet closes it and lands on Info before opening the form, exactly
   // like the in-view field-edit tap. The pinned intent is unchanged:
   // every edit flow lands on Info.
+  // Dedicated Installations section (Phase 11, D2) adds the ninth:
+  // openCustomerInstallForm — a card Edit opens the install form
+  // directly, so it lands on Info first like every other edit flow.
   const calls = appJs.match(/activateProfileTab\('info'\)/g) || [];
-  assert.equal(calls.length, 8,
-    `expected 8 activateProfileTab('info') call sites, found ${calls.length}`);
+  assert.equal(calls.length, 9,
+    `expected 9 activateProfileTab('info') call sites, found ${calls.length}`);
   assert.match(appJs,
     /function editCustomerProfile\(id[\s\S]*?activateProfileTab\('info'\)/,
     'edit flow still lands on info');

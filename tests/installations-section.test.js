@@ -375,8 +375,13 @@ test('installations: money rows always stay, other empty rows hide behind a prom
     'the hidden count is derived, not hardcoded');
   assert.ok(app.includes("`<p class=\"profile-install-prompt\">${escapeHtml(t('inst_tap_edit'))}</p>`"),
     'the prompt carries the translated tap-edit text');
-  assert.ok(app.includes("install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install') + installSheetPromptHtml"),
-    'the fragment renders the filtered rows plus the prompt');
+  // D5 fix (2026-12-09): the VIEW fragment renders every row (the dash
+  // rule of Plan 502 / Phase B Req 3 keeps empty rows visible in the
+  // view); only the SHEET body filters them behind the prompt.
+  assert.ok(app.includes("install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetRows, '', 'profile-info-group--install')"),
+    'the view fragment renders every row with its dash');
+  assert.ok(app.includes("profileSectionConnectionSheetBody = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
+    'the sheet body renders the filtered rows plus the prompt');
 });
 
 /* ------------------------- nav.js / screen-router.js / owner-ui.js ------------------------- */

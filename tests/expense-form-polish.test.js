@@ -390,7 +390,10 @@ test('expense form polish: FAB hides on the Expenses screen', async () => {
   // Standalone Wada section (2026-12-08, prep D7): the Wada flag joins the
   // same toggle between Inbox and Home Budget — the Wada screen suppresses
   // the FAB too, and the order follows the const declarations.
-  assert.match(navJs, /is-suppressed', isMoreOpen \|\| hasOpenDialog \|\| isTransactionsScreen \|\| isPaymentsInboxScreen \|\| isWadaScreen \|\| isHomeBudgetScreen \|\| isExpensesScreen\)/);
+  // Dedicated Installations section (Phase 11, D4): the Installations
+  // flag joins the same toggle after Wada — the Installations screen
+  // suppresses the FAB too, and the order follows the const declarations.
+  assert.match(navJs, /is-suppressed', isMoreOpen \|\| hasOpenDialog \|\| isTransactionsScreen \|\| isPaymentsInboxScreen \|\| isWadaScreen \|\| isInstallationsScreen \|\| isHomeBudgetScreen \|\| isExpensesScreen\)/);
 
   // Behaviour: the speed dial suppresses on 'expenses' and not elsewhere.
   const speedDial = mockElement('mobileSpeedDial');

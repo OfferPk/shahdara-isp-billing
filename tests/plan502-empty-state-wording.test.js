@@ -51,9 +51,16 @@ function groupsLiteral() {
   // Polish #28 Phase A — the four-groups literal became the eight
   // fragments object (profileInfoGroupFragments); the wording-rule
   // pins follow the new name, rows verbatim.
-  const start = app.indexOf('const profileInfoGroupFragments = {');
-  assert.notEqual(start, -1, 'fragments object must exist');
-  const end = app.indexOf('\n', start);
+  // Dedicated Installations section (Phase 11, D5): the 12 install row
+  // tuples moved out of the fragments object into the installSheetRows
+  // const (byte-identical, tap targets included); the fragments line
+  // now references the const. The pins below read both, so the move
+  // changes no pinned expression.
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'install rows const must exist');
+  const fragStart = app.indexOf('const profileInfoGroupFragments = {');
+  assert.notEqual(fragStart, -1, 'fragments object must exist');
+  const end = app.indexOf('\n', fragStart);
   return app.slice(start, end);
 }
 

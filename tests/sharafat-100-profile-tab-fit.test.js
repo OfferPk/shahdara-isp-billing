@@ -104,13 +104,16 @@ test('R2 V2 non-target: no view-nav-button rule sets wrap/ellipsis — there is 
   }
 });
 
-test('R3 V3 non-target: the 10 view-nav buttons carry no title — titles were not the fix (D7)', () => {
+test('R3 V3 non-target: the 11 view-nav buttons carry no title — titles were not the fix (D7)', () => {
   const nav = html.slice(html.indexOf('<nav class="view-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="view-nav"')));
   const buttons = nav.match(/<button[^>]*class="view-nav-button"[^>]*>/g) || [];
   // Standalone Wada section (2026-12-08, prep D1): the Wada menu entry
   // (showWadaButton) is the 10th view-nav button — the section's own
   // identity in the menu. It carries no title, like the other nine.
-  assert.equal(buttons.length, 10, 'the view-nav must still carry exactly 10 buttons');
+  // Dedicated Installations section (Phase 11): the Installations menu
+  // entry (showInstallationsButton) is the 11th view-nav button, with
+  // no title like the other ten.
+  assert.equal(buttons.length, 11, 'the view-nav must still carry exactly 11 buttons');
   assert.ok(!buttons.some((b) => b.includes('title=')), 'no view-nav button gains a title attribute');
 });
 

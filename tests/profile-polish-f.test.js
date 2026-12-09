@@ -94,9 +94,16 @@ test('Polish F: profile-ui.css stays hex-free — More Actions colours are token
 // ------------------------------------------------------------ row groups
 
 function groupsLiteral() {
-  const start = app.indexOf('const profileInfoGroupFragments = {');
-  assert.notEqual(start, -1, 'fragments object must exist');
-  return app.slice(start, app.indexOf('\n', start));
+  // Dedicated Installations section (Phase 11, D5): the 12 install row
+  // tuples moved out of the fragments object into the installSheetRows
+  // const (byte-identical, tap targets included); the fragments line
+  // now references the const. The pins below read both, so the move
+  // changes no pinned expression.
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'install rows const must exist');
+  const fragStart = app.indexOf('const profileInfoGroupFragments = {');
+  assert.notEqual(fragStart, -1, 'fragments object must exist');
+  return app.slice(start, app.indexOf('\n', fragStart));
 }
 
 test('Polish F: the six remaining groups take their rotation class (extraClass route only)', () => {
@@ -112,7 +119,12 @@ test('Polish F: the six remaining groups take their rotation class (extraClass r
   // 3rd arg (visible HTML) instead of the 4th (extraClass); it now rides
   // the extraClass route like the other five groups.
   assert.ok(groups.includes("netDisplay]], '', 'profile-info-group--money'"), 'money takes the teal class');
-  assert.ok(groups.includes("investmentRecoveryDisplay, false, '', '', '', 'connection']], '', 'profile-info-group--install'"), 'install takes the green class');
+  // Dedicated Installations section (Phase 11, D5): the install rows
+  // moved into installSheetRows, so the recovery row is pinned there
+  // (byte-identical) and the fragment's extraClass is pinned at the
+  // entry — the green class still rides the 4th argument.
+  assert.ok(groups.includes("[t('prof_field_install_recovery'), investmentRecoveryDisplay, false, '', '', '', 'connection']"), 'the recovery row is still the last install row');
+  assert.ok(groups.includes("install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetRows, '', 'profile-info-group--install')"), 'install takes the green class');
   assert.ok(groups.includes("'macAddress']], '', 'profile-info-group--network'"), 'network takes the info-blue class');
   assert.ok(groups.includes("profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware'"), 'hardware takes the slate class');
   // Polish D's classes are unchanged by F.

@@ -18452,7 +18452,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .installations-card-edit { margin-inline-start: auto; min-height: 44px; flex: none; }
 .installations-card-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
 .installations-card-figures div { min-width: 0; }
-.installations-card-figures dt { font-size: 10px; font-weight: 700; color: var(--muted, #60756c); }
+.installations-card-figures dt { font-size: 11px; font-weight: 700; color: var(--muted, #60756c); }
 .installations-card-figures dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--ink, #182e2a); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .installations-net-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
 .installations-net-badge[data-net-kind="surplus"] { background: var(--qc-indigo-bg); color: var(--qc-indigo-text); }
@@ -18468,7 +18468,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .profile-section-sheet .sheet-header .sheet-title { flex: 1; min-width: 0; }
 .profile-section-sheet .sheet-header .profile-section-sheet-edit { width: auto; margin: 0; min-height: 44px; flex: none; }
 .profile-install-prompt { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted, #60756c); }
-.install-live-calc { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--ink, #182e2a); }
+.install-live-calc { grid-column: 1 / -1; margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--ink, #182e2a); }
 .install-live-calc:empty { display: none; }
 #wadaView .wada-bucket-empty { margin: 0; padding: 12px; font-size: 12px; color: var(--muted, #60756c); background: var(--surface, #fff); border: 1px dashed var(--line, #e2ece7); border-radius: 10px; }
 #wadaView .wada-bucket .wada-card { margin-bottom: 8px; }

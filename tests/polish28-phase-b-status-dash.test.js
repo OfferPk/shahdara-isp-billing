@@ -44,6 +44,16 @@ async function loadProfileUi() {
   return import('../profile-ui.js');
 }
 
+function installRowsLiteral() {
+  // Dedicated Installations section (Phase 11, D5): the 12 install row
+  // tuples moved out of the fragments literal into installSheetRows —
+  // byte-identical, so the dash pins below read the const.
+  const app = read('app.js');
+  const start = app.indexOf('const installSheetRows = ');
+  assert.notEqual(start, -1, 'installSheetRows must exist');
+  return app.slice(start, app.indexOf('\n', start));
+}
+
 function groupFragments() {
   const app = read('app.js');
   const start = app.indexOf('const profileInfoGroupFragments = {');
@@ -347,7 +357,7 @@ test('phase B Req 3: lifecycle and install rows dash empty values', () => {
   // expressions — the pinned intent — are unchanged.
   assert.ok(lifecycle.includes("[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput']"), 'expiry must dash when empty');
   assert.ok(lifecycle.includes("[t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']"), 'cancellation date must dash when empty');
-  const install = fragmentSlice(frags, 'install', 'network');
+  const install = installRowsLiteral();
   // Connection & Installation sheet fix (user decision 2026-12-05) —
   // the install rows carry a fifth tuple element now (the tap target:
   // the edit-form control id); the derived install line carries the

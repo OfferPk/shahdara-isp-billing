@@ -4137,7 +4137,11 @@ function renderDashboard() {
   // the billing engine still calls it unpaid — the old "Customers
   // with Dues" card used a raw due-minus-paid sum, which counted 57
   // where the engine counts the overdue list's 39; the engine figure
-  // is the one shown). Written into #kpiCustomersWithDues, the id
+  // is the one shown). The count reads the SAME shared outstanding
+  // figure as the amount above (totalOutstandingFigures): a customer
+  // owing ONLY manual baqaya has no unpaid bill, so the old bill-only
+  // check missed them (dashboard 47 vs Quick Collect 49 on the
+  // owner's ledger, 2026-12-09). Written into #kpiCustomersWithDues, the id
   // reused from the deleted card.
   const kpiDefaultersEl = $('#kpiCustomersWithDues');
   if (kpiDefaultersEl) {
@@ -4145,12 +4149,7 @@ function renderDashboard() {
     const alloc = calculatePaymentAllocations(state);
     for (const c of state.customers) {
       if (c.archived) continue;
-      const bills = Array.isArray(c.bills) ? c.bills : [];
-      const hasDue = bills.some(b => {
-        if (b.dueAmount === null || b.dueAmount === undefined || b.dueAmount === '' || Number(b.dueAmount) <= 0) return false;
-        return derivedBillStatus(c, b, alloc) !== 'paid';
-      });
-      if (hasDue) defaultersCount++;
+      if (totalOutstandingFigures(c, alloc).totalCents > 0) defaultersCount++;
     }
     kpiDefaultersEl.textContent = t('dash_today_dues_count', null, { count: defaultersCount });
   }

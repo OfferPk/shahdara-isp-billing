@@ -269,7 +269,14 @@ test('D5 deposit settlement: archived customer, slot write + persist -> recomput
   const after = dashboardRound(state, REF);
   assert.notEqual(after.totals, before.totals);
   assert.notEqual(after.alloc1, before.alloc1);
-  assert.notEqual(JSON.stringify(after.totals), JSON.stringify(before.totals));
+  // Dashboard baqaya fix (2026-12-09): archived customers contribute
+  // nothing to total dues, so settling an archived customer's arrears
+  // correctly leaves the dashboard total untouched (500 = the two live
+  // customers' 250 each) — the recompute itself is proven by the
+  // referential inequality above, and the engine balance below proves
+  // the settlement landed.
+  assert.equal(JSON.stringify(after.totals), JSON.stringify(before.totals));
+  assert.equal(after.totals.totalDue, 500);
   assert.equal(calculatePaymentAllocations(state).forMonth('c-dep', '2026-09').balanceDueCents, 0);
 });
 
@@ -317,7 +324,14 @@ test('D5 bad-debt write-off: slot write + persist -> recompute and figures chang
   const after = dashboardRound(state, REF);
   assert.notEqual(after.totals, before.totals);
   assert.notEqual(after.alloc1, before.alloc1);
-  assert.notEqual(JSON.stringify(after.totals), JSON.stringify(before.totals));
+  // Dashboard baqaya fix (2026-12-09): archived customers contribute
+  // nothing to total dues, so writing off an archived customer's
+  // arrears correctly leaves the dashboard total untouched (500 = the
+  // two live customers' 250 each) — the recompute itself is proven by
+  // the referential inequality above, and the write-off entry (6000)
+  // asserted above proves the write-off landed.
+  assert.equal(JSON.stringify(after.totals), JSON.stringify(before.totals));
+  assert.equal(after.totals.totalDue, 500);
 });
 
 test('D5 Roznamcha expense sync: expenses replaced + persist -> closing snapshot recomputes and figures change', () => {

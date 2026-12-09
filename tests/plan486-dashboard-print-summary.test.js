@@ -80,10 +80,12 @@ test('print summary: the five figures match the live dashboard\'s own figures on
   assert.equal(summary.monthCollectedCents, calculateMonthComparison(state, referenceDate).currentCents);
   assert.equal(summary.monthCollectedCents, 300050);
   // Total dues: the dashboard's own total-due figure — 1500 + 1000
-  // (cust-a) + 349.75 (cust-b) + 2000 (archived cust-c) + 1000
-  // (free cust-d) = 5849.75.
+  // (cust-a) + 349.75 (cust-b) + 1000 (free cust-d) = 3849.75.
+  // Archived cust-c's 2000 no longer counts: the dashboard baqaya
+  // fix (2026-12-09) excludes archived customers from total dues,
+  // like every other dues surface (Quick Collect, overdue list).
   assert.equal(summary.totalDuesCents, Math.round(calculateDashboard(state, referenceDate).totalDue * 100));
-  assert.equal(summary.totalDuesCents, 584975);
+  assert.equal(summary.totalDuesCents, 384975);
   // Overdue total: 2500 (cust-a) + 349.75 (cust-b) — archived and
   // free connections never appear.
   assert.equal(summary.overdueTotalCents, calculateOverdueList(state, referenceDate).totalCents);
@@ -125,7 +127,7 @@ test('print summary: an archived customer\'s payment counts in the month total b
   const summary = calculatePrintSummary(state, new Date('2026-11-08T07:00:00Z'), null);
   assert.equal(summary.todayCollectedCents, 0, 'archived customers never appear in today\'s collections');
   assert.equal(summary.monthCollectedCents, 100000, 'the monthly snapshot counts every recorded payment by its date');
-  assert.equal(summary.totalDuesCents, 200000, 'the archived bill stays in the dashboard\'s own total-due figure');
+  assert.equal(summary.totalDuesCents, 0, 'the archived bill no longer counts in total dues (dashboard baqaya fix 2026-12-09: archived customers are excluded, like every other dues surface)');
   assert.equal(summary.overdueTotalCents, 0, 'archived customers never appear in the overdue total');
   assert.equal(summary.cashInHandCents, 0, 'archived customers never hold cash in hand');
 });
@@ -186,7 +188,9 @@ test('print summary render: the five PKR figures and the date land in the view',
   renderPrintSummary(doc, summary);
   assert.equal(els.ppsTodayCollected.textContent, 'PKR 500');
   assert.equal(els.ppsMonthCollected.textContent, 'PKR 3,000.50');
-  assert.equal(els.ppsTotalDues.textContent, 'PKR 5,849.75');
+  // Dashboard baqaya fix (2026-12-09): the archived customer's 2000
+  // no longer counts in total dues, so the printed total is 3849.75.
+  assert.equal(els.ppsTotalDues.textContent, 'PKR 3,849.75');
   assert.equal(els.ppsOverdueTotal.textContent, 'PKR 2,849.75');
   assert.equal(els.ppsCashInHand.textContent, 'PKR 1,150.25');
   assert.equal(els.ppsPrintDate.textContent, 'Printed 2026-11-08');

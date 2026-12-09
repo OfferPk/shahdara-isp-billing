@@ -4403,10 +4403,13 @@ export function customerPackageProfit(customer) {
 
 /**
  * Collections count actual payment entries only and are grouped by their payment dates.
- * The 24-month window is based on retained bill months. Pending known bills are their stored
- * month-specific amount less payments recorded against that bill, floored at zero. Generated
- * bills retain price snapshots; derived credits from excess receipts roll forward to later
- * generated bills and are never counted as new cash. A bill marked received closes its due
+ * The 24-month window is based on retained bill months. Total dues is the
+ * shared outstanding figure (engine balanceDueCents > 0 over ALL bill
+ * months — no 24-month window — plus unpaid manual baqaya, non-archived
+ * customers only): the same figure Quick Collect shows, so the two
+ * screens agree by construction. Generated bills retain price snapshots;
+ * derived credits from excess receipts roll forward to later generated
+ * bills and are never counted as new cash. A bill marked received closes its due
  * but never creates a collection entry.
  * Expected monthly package profit is selling amount minus provider purchase cost for complete profiles.
  */
@@ -4467,6 +4470,26 @@ function calculateDashboardCompute(state, referenceDate) {
       if (payment.date === today) todayCollectionCents += paymentCents;
       if (typeof payment.date === 'string' && payment.date.slice(0, 7) === previousMonth) previousMonthCollectionCents += paymentCents;
     }
+    // Dashboard TOTAL DUES uses the app's shared outstanding figure
+    // (manual-baqaya.js header rule: every surface reads its dues
+    // through totalOutstandingFigures so the baqaya is added exactly
+    // once, in exactly the same way, everywhere). The old loop below
+    // summed retained-month bills only: it omitted manual baqaya
+    // entirely (dashboard 87,300 / 47 vs Quick Collect 92,100 / 49 on
+    // the owner's ledger, 2026-12-09) and it counted archived
+    // customers' bills while the count subtitle excluded them. Inline
+    // here — manual-baqaya.js imports from core.js, so importing
+    // totalOutstandingFigures would be circular; these are the same
+    // two lines (engine balanceDueCents > 0 over ALL bills, no
+    // 24-month window, + manualBaqayaOutstandingCents).
+    if (!customer.archived) {
+      let customerDueCents = 0;
+      for (const bill of bills) {
+        const summary = allocations.forMonth(customer.id, bill.month);
+        if (summary?.balanceDueCents > 0) customerDueCents += summary.balanceDueCents;
+      }
+      totalDueCents += customerDueCents + manualBaqayaOutstandingCents(customer);
+    }
     for (const bill of retainedBills) {
       const amount = bill.dueAmount;
       if (amount === null || amount === undefined || amount === '') {
@@ -4475,7 +4498,8 @@ function calculateDashboardCompute(state, referenceDate) {
       }
       const allocation = allocations.byCustomerMonth.get(monthAllocationKey(customer.id, bill.month));
       const outstandingCents = allocation?.balanceDueCents ?? moneyCents(amount);
-      totalDueCents += outstandingCents;
+      // currentMonthDue stays bill-only current-month ("this month's
+      // due") — it is a different figure from total dues and is unchanged.
       if (bill.month === currentMonth) currentMonthDueCents += outstandingCents;
     }
 

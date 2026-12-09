@@ -114,10 +114,14 @@
  * D9 rendered check, not by the stub (prep T10). The fake ALSO
  * records every fillStyle in force at each fillText (as `fill`), every
  * roundRect call (as `roundRects`) and every setLineDash call (as
- * `dashes`), so the new pill/strip chrome is asserted, not assumed.
+ * `dashes`), plus the `direction` + `textAlign` in force at each
+ * fillText (colon fix, 2026-12-06 — the Urdu fills must draw RTL +
+ * textAlign 'left', the digit run LTR), so the new pill/strip chrome
+ * is asserted, not assumed.
  * Since the 2026-12-08 HD sharpness (item 39) it also records every
  * ctx.scale call (as `scales`) and every document.fonts.load call
  * (as `fontLoads`).
+
  *
  * Fixtures (synthetic data only; pattern-fake 03012345678 phone):
  *  - ordinary: short receipt, untaxed, no VER carried — gains ONLY the
@@ -179,7 +183,11 @@ async function imageFills(receipt, opts = {}) {
   const gradients = [];
   const ctx = {
     fillStyle: '', strokeStyle: '', font: '',
-    fillText: (text, x, y) => fills.push({ text: String(text), x, y, font: ctx.font, fill: ctx.fillStyle }),
+    // Canvas defaults for the offscreen canvas (direction inherits LTR,
+    // textAlign 'start') — the recorder captures the values in force at
+    // each fillText, so the RTL colon fix is unit-asserted, not eyeballed.
+    direction: 'ltr', textAlign: 'start',
+    fillText: (text, x, y) => fills.push({ text: String(text), x, y, font: ctx.font, fill: ctx.fillStyle, direction: ctx.direction, textAlign: ctx.textAlign }),
     fillRect: (x, y, w, h) => rectFills.push({ x, y, w, h, fill: ctx.fillStyle }),
     strokeRect: () => {}, beginPath: () => {},
     moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
@@ -1130,6 +1138,58 @@ test('plan576 G10: the terms box on a package receipt — geometry, text and rig
   assert.ok(footer, `no footer fill at (30,846): ${JSON.stringify(run.fills)}`);
   assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer carries the Shukriya sign-off (receipt final polish 2026-12-09)');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the package receipt — the line is gone, not moved');
+});
+
+test('plan576 G10: the Urdu-box fills draw RTL + textAlign left, the digit run LTR (colon fix, 2026-12-06)', async () => {
+  const run = await imageFills(ordinary);
+  // Both Urdu boxes draw through drawUrduBoxLine — EXCEPT the dedicated
+  // number line (final polish, 2026-12-09): emoji + the derived support
+  // number on its own line below the label, drawn as one LTR fillText
+  // with x-math right-alignment. It carries the same Naskh stack font
+  // (the box font is still in force), so the filter below catches it
+  // too — and it is the one Nastaliq-stack fill that must draw LTR.
+  const urdu = run.fills.filter((f) => f.font.includes('Noto Nastaliq Urdu'));
+  assert.ok(urdu.length > 0, 'no Nastaliq fills in the image');
+  for (const f of urdu) {
+    if (!NUM_RUN.test(f.text) && /\d/.test(f.text)) {
+      // Dedicated number line: a full number renders reversed under
+      // 'rtl' (Dec-6 probe), so it must draw 'ltr'; textAlign 'start'
+      // is correct for it (the x is computed from the width, not from
+      // the align). It is NOT an Urdu fill, so the rtl/textAlign-left
+      // assertions below do not apply to it.
+      assert.equal(f.direction, 'ltr', `dedicated number line draws LTR: ${JSON.stringify(f)}`);
+      continue;
+    }
+    // textAlign 'left' is part of the fix, not just the direction: with
+    // the default 'start', an RTL direction would extend the text LEFT
+    // from x and shift every line by its own width — the stub records
+    // the x passed, not where the glyphs land, so only the rendered
+    // check (D4) guards the real anchor; the unit test guards the state.
+    assert.equal(f.textAlign, 'left', `Urdu fill must draw with textAlign 'left': ${JSON.stringify(f)}`);
+    if (NUM_RUN.test(f.text)) {
+      // A digit run that shares its y with an Urdu fill is the split
+      // branch's number fill — it must draw LTR. A digit run ALONE on
+      // its y is a digits-only wrapped line (early-return branch): the
+      // real-browser probe (CDP, Chrome 158, real Nastaliq) shows a
+      // digits-only string renders in correct LTR order under 'rtl'
+      // too, so 'rtl' there is correct and unchanged.
+      const sharesY = urdu.some((g) => g !== f && g.y === f.y && !NUM_RUN.test(g.text));
+      if (sharesY) {
+        assert.equal(f.direction, 'ltr', `digit run draws LTR: ${JSON.stringify(f)}`);
+      }
+    } else {
+      // NEGATIVE: no Urdu fill is ever drawn with the ambient LTR
+      // direction — the function always sets 'rtl' explicitly.
+      assert.equal(f.direction, 'rtl', `Urdu fill must draw with direction 'rtl': ${JSON.stringify(f)}`);
+    }
+  }
+  // The support label line ends with ':' — the colon that flipped to
+  // the line's start under the ambient LTR direction. It draws RTL so
+  // the colon stays after the label.
+  const colonFill = urdu.find((f) => f.text.endsWith(':'));
+  assert.ok(colonFill, 'no Urdu fill ends with the support colon');
+  assert.equal(colonFill.direction, 'rtl', 'the colon line draws RTL so the colon stays after the label');
+  assert.equal(colonFill.textAlign, 'left', 'the colon line draws textAlign left so the line still ends at x=458');
 });
 
 test('plan576 G10: the terms box on a non-package receipt — 10px below paid-by, footer under it (advance, 47988)', async () => {

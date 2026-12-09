@@ -33,7 +33,9 @@ import { TRANSLATIONS } from '../nav-language.js';
 
 // Polish #7 precedent (tests/polish7-receipt-terms.test.js:29–30): the
 // support number is pinned by label + pattern only, never re-typed.
-const SUPPORT_LABEL = 'ٹیکنیکل سپورٹ کے لیے سعد سے رابطہ کریں:';
+// Label reworded 2026-12-06 at the user's dictation (see polish7);
+// the number is unchanged.
+const SUPPORT_LABEL = 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں:';
 const PHONE_PATTERN = /\+92 3\d{2} \d{7}/;
 const AREA_ROW = '<dt>Area / علاقہ:</dt>';
 const FOOTER_OPEN = '<footer class="receipt-terms">';

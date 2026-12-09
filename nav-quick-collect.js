@@ -172,7 +172,7 @@ import {
   formatDigitalPaymentWhatsAppText
 } from './digital-payments-settings.js';
 import { getReceiptFooter, buildReceiptFooterLines, buildReceiptFooterText } from './receipt-footer-studio.js';
-import { receiptTermsNoteText, receiptSupportNumberSpaced } from './receipt-terms.js';
+import { receiptTermsNoteText } from './receipt-terms.js';
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
@@ -1938,30 +1938,36 @@ export async function generateReceiptImageBlob(receipt) {
   //   bar 0..4 · header 4..94 · receipt/date 129 · divider 144 ·
   //   name 179 · account 206 · amount box 229..319 · tax 340 ·
   //   grid labels 354 / values 379 · verification strip 394..432 ·
-  //   paid-by 454 · footer divider 478 · footer 508 · helpline 530.
+  //   paid-by 454 · footer divider 478 · footer 508.
   //   With a next-due date threaded: due row 454 · paid-by 478 ·
-  //   divider 502 · footer 532 · helpline 554 (canvas 500x580).
+  //   divider 502 · footer 532 (canvas 500x558).
   //   With a sender label threaded: sender row 454 · due row 478 ·
-  //   paid-by 502 · divider 526 · footer 556 · helpline 578 (canvas
-  //   500x580 before the package/terms growth); every lower row
+  //   paid-by 502 · divider 526 · footer 556 (canvas 500x582
+  //   before the package/terms growth); every lower row
   //   shifts down by the same 24px, and with no sender label the
   //   layout is exactly as before.
   //   Package box (2026-12-05): when the amount is an exact package
   //   price, the Urdu package confirmation (packageSuccessMessage)
   //   renders in a lavender RTL box at 478+senderShift+dueShift, and
-  //   the divider / footer / helpline shift down by its height
+  //   the divider / footer shift down by its height
   //   (packageShift); the canvas grows by the same amount
-  //   (556+senderShift+dueShift+packageShift).
+  //   (534+senderShift+dueShift+packageShift).
   //   No package match → packageShift 0 for that box. Terms box
   //   (2026-12-05, receipt-instructions move): the terms + support
   //   lines (receiptTermsNoteText) render in a second lavender box
   //   10px below the package box — or at 478+senderShift+dueShift+10
-  //   when there is no package box — and the divider / footer /
-  //   helpline shift down by 10+termsShift more; the canvas grows by
-  //   the same amount
-  //   (556+senderShift+dueShift+packageShift+10+termsShift). The
+  //   when there is no package box — and the divider / footer
+  //   shift down by 10+termsShift more; the canvas grows by the
+  //   same amount
+  //   (534+senderShift+dueShift+packageShift+10+termsShift). The
   //   terms box is ALWAYS drawn, so no receipt is ever byte-identical
   //   to the old layout below the paid-by line.
+  //   Footer helpline line REMOVED 2026-12-06 (user decision): the
+  //   footer used to carry a second line ('Support / Helpline: ... ·
+  //   Shukriya!') at 530, duplicating the support number the terms
+  //   box above already shows; the canvas base is 534 now (footer
+  //   508 + 26 bottom padding), and the 'Shukriya!' sign-off went
+  //   with the line.
   // Next due date (threaded at the Share Image call site as
   // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
   // grows one 24px row and the lower block shifts down by the same
@@ -2057,7 +2063,7 @@ export async function generateReceiptImageBlob(receipt) {
   // is REQUIRED — 2.5 × an odd logical height is X.5 and a bare
   // assignment would truncate it.
   canvas.width = 1250;
-  canvas.height = Math.round(2.5 * (556 + senderShift + dueShift + packageShift + 10 + termsShift));
+  canvas.height = Math.round(2.5 * (534 + senderShift + dueShift + packageShift + 10 + termsShift));
   // One guarded scale call: the stub canvas in the unit tests has no
   // scale method, so the guard keeps the generator resolving there.
   // All drawing below stays in LOGICAL coordinates — only the output
@@ -2078,9 +2084,10 @@ export async function generateReceiptImageBlob(receipt) {
   const remainingPayable = firstFiniteRemainingPayable(receipt);
   const settled = remainingPayable <= 0;
 
-  // Background — fills the full canvas height (556, or 580 when a
-  // next-due row is threaded, or 580 with a sender row, 604 with
+  // Background — fills the full canvas height (534, or 558 when a
+  // next-due row is threaded, or 558 with a sender row, 582 with
   // both); the old hardcoded 556 left the bottom 24px transparent
+  // on a 580 canvas (fix-while-here, 2026-12-05).
   // 24px transparent on a 580 canvas (fix-while-here, 2026-12-05).
   // The height is divided by the 2.5x scale: fillRect draws in
   // LOGICAL coordinates after ctx.scale, so canvas.height (physical)
@@ -2476,20 +2483,16 @@ export async function generateReceiptImageBlob(receipt) {
   // compression (HD sharpness, 2026-12-08, item 39, D4). D4's
   // measure-first gate DECIDED 12px, not 13px: line 1 measures
   // ~447px under the stub measure at 13px (ends x≈477), past the G5
-  // overflow cap (every fill ends inside x=470) — so both lines ship
+  // overflow cap (every fill ends inside x=470) — so line 1 ships
   // at 500 12px and the weight + colour carry the sharpness. The D9
-  // render records the real 13px width for the record. Split into
-  // two lines: the old single line is ~489px at 12px and the card is
-  // only 440 wide, so 'Shukriya!' moves to the helpline line. The
-  // helpline is threaded at the call site (Settings wins when
-  // configured); the fallback is the published support number from
-  // receipt-terms.js (the single source — never re-type it here, the
-  // privacy ratchet scans shipped source for phone numbers).
-  const helpline = receipt.helpline || receiptSupportNumberSpaced();
+  // render records the real 13px width for the record. Single line
+  // now: the second line ('Support / Helpline: ... · Shukriya!')
+  // was removed 2026-12-06 (user decision — it duplicated the
+  // support number the Urdu terms box above already carries), and
+  // the 'Shukriya!' sign-off went with it.
   ctx.fillStyle = '#334155';
   ctx.font = '500 12px system-ui, -apple-system, sans-serif';
   ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + senderShift + dueShift + packageShift + 10 + termsShift);
-  ctx.fillText(`Support / Helpline: ${helpline} · Shukriya!`, 30, 530 + senderShift + dueShift + packageShift + 10 + termsShift);
 
   return new Promise((resolve) => {
     try {
@@ -10176,13 +10179,12 @@ export function setupQuickCollectModal({
       // SISP-121: the canvas slip shows the split TOTAL and both leg
       // methods (the combined card/HTML carries the full per-leg detail).
       // WhatsApp receipt design (2026-12-02): the image also carries
-      // the package badge + helpline, threaded here as image-only
-      // fields — the shared receipt object is untouched. The next-due
+      // the package badge, threaded here as an image-only field
+      // — the shared receipt object is untouched. The next-due
       // date (2026-12-05) is threaded the same way (raw YYYY-MM-DD
       // or null; the generator formats it and draws no row when null).
       const imageCustomer = getState()?.customers?.find(c => c.id === activeReceipt.customerId);
       const imagePackageLabel = effectiveBillPackage(imageCustomer)?.label || '';
-      const imageHelpline = getReceiptFooter().helplineWhatsapp || receiptSupportNumberSpaced();
       const imageReceipt = activeReceipt.splitTender
         ? {
             ...activeReceipt,
@@ -10190,13 +10192,11 @@ export function setupQuickCollectModal({
             method: activeReceipt.splitTender.legs.map(leg => leg.method).join(' + '),
             transactionId: activeReceipt.splitTender.legs.find(leg => leg.transactionId)?.transactionId || '',
             packageLabel: imagePackageLabel,
-            helpline: imageHelpline,
             nextDueDate: lastNextDueDate
           }
         : {
             ...activeReceipt,
             packageLabel: imagePackageLabel,
-            helpline: imageHelpline,
             nextDueDate: lastNextDueDate
           };
       const blob = await generateReceiptImageBlob(imageReceipt);

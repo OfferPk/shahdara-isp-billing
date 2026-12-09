@@ -611,7 +611,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
   // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR; the pinning-file count holds at 41.
   // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  const parityDigits = '53' + '64';  // Three files hold parity digits only inside the amber-700 hex
+  // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR; the pinning-file count holds at 41.
+  const parityDigits = '54' + '10';  // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the
   // hex here, or this file becomes the 42nd.)

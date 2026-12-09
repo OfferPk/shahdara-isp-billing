@@ -29,7 +29,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENTRY_FILES, extractReferences, resolveLocal, resolvesInNodeModules, indexAssetRefs } from '../build.mjs';
+import { ENTRY_FILES, VOICE_LAZY_FILES, extractReferences, resolveLocal, resolvesInNodeModules, indexAssetRefs } from '../build.mjs';
 
 const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.webmanifest', '.json']);
 const JS_RE = /\.m?js$/;
@@ -69,14 +69,19 @@ export async function collectGraph(root, seeds = ENTRY_FILES) {
 }
 
 // Files esbuild will actually bundle: the transitive import closure of the
-// module entries named by index.html. Dynamic import() specifiers are string
+// module entries named by index.html, plus the lazy voice entries (Voice
+// payment Option 1): voice-payment.js + voice-transcribe-worker.js are
+// real build entries that ship as dist files on the first mic tap — they
+// are loaded by a VARIABLE dynamic import, so the static walk from
+// index.html cannot see them, and neither can their imports (voice-parse.js
+// rides the voice entry's chunk). Dynamic import() specifiers are string
 // literals in this codebase by design (see lazy-qa.js), so the static walk
 // covers lazy chunks too.
 export async function collectEntryReachable(root) {
   const indexSource = await readFile(path.join(root, 'index.html'), 'utf8');
   const { js: entries } = indexAssetRefs(indexSource);
   const reachable = new Set();
-  const queue = [...entries];
+  const queue = [...entries, ...VOICE_LAZY_FILES];
   while (queue.length) {
     const file = queue.shift();
     if (reachable.has(file)) continue;

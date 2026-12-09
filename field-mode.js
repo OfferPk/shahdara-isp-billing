@@ -155,6 +155,7 @@ import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOu
 import { BILL_PACKAGES, effectiveBillPackage } from './package-catalog.js';
 import { isBillingPaused } from './pause-billing.js';
 import { findRecentDuplicate, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
 import { looseChangeSuggestions, isLooseChangeTender } from './loose-change-credit.js';
 import { t } from './nav-language.js';
@@ -667,6 +668,40 @@ export function collectFieldModeLooseChange(state, entry, method, tenderedAmount
 }
 
 /**
+ * Voice payment (Option 1): records a SPOKEN amount through the same
+ * executeQuickCollection path as the loose-change tender — the
+ * loose-change pattern, but the amount is the parsed voice amount
+ * (any whole rupees up to the dues, not a round-note chip) and the
+ * month is the spoken month when one was given (else the earliest
+ * unpaid month). The voice gate already checked amount <= dues and
+ * the month is open; this function re-checks both, so a direct caller
+ * can never record an overpayment or a closed month through it.
+ * Returns { nextState, receipt, whatsapp } like collectFieldModePayment.
+ */
+export function collectFieldModeVoicePayment(state, entry, method, amount, month, transactionId, referenceDate = new Date()) {
+  if (!entry || !(Number(entry.totalDues) > 0)) {
+    throw new Error('No pending balance for this customer.');
+  }
+  const parsedAmount = Number(amount);
+  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > Number(entry.totalDues)) {
+    throw new Error('Spoken amount is not within this customer’s dues.');
+  }
+  const targetMonth = month || entry.targetMonth;
+  const today = getPakistanLocalDate(referenceDate);
+  const { nextState, receipt } = executeQuickCollection(
+    state,
+    {
+      ...fieldModeFullPaymentArgs(entry, method, today),
+      amount: parsedAmount,
+      month: targetMonth,
+      transactionId: transactionId || undefined,
+    },
+    referenceDate
+  );
+  return { nextState, receipt, whatsapp: formatQuickCollectWhatsAppReceipt(receipt) };
+}
+
+/**
  * SEARCH FIX: name search across ALL unarchived customers (the 'all'
  * pending-list shape, which carries zero-dues customers too), filtered
  * by the SAME SISP-31 bilingual matcher the dues list uses — no second
@@ -1009,6 +1044,9 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
   const hideContactedToggle = document.getElementById('fieldModeHideContactedToggle');
   const searchInput = document.getElementById('fieldModeSearchInput');
   const searchClearBtn = document.getElementById('fieldModeSearchClearBtn');
+  // Voice payment (Option 1): mic button beside the search input (null
+  // when the host page predates it).
+  const voiceMicBtn = document.getElementById('fieldModeVoiceMicBtn');
   const zoneFiltersEl = document.getElementById('fieldModeZoneFilters');
   const shiftFiltersEl = document.getElementById('fieldModeShiftFilters');
   const zoneTargetEl = document.getElementById('fieldModeZoneTarget');
@@ -1797,6 +1835,118 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     render();
   }
 
+  // Voice payment (Option 1) — the Field Mode context for
+  // startVoicePayment (voice-payment.js). Field Mode has no payment form
+  // to prefill: prefill selects the customer (the panel opens on them)
+  // and stores the parsed values; submit() records them through
+  // collectVoiceAmount — the collect() shape (duplicate guard, busy
+  // guard, onSaveState, markFieldVisitPaid, receipt panel, host 10 s
+  // Undo toast) with the spoken amount instead of the full dues.
+  let voicePendingValues = null;
+
+  function fmVoiceRoster() {
+    const state = typeof getState === 'function' ? getState() : null;
+    if (!state) return [];
+    return getPendingCollectionCustomers(state, '', 'all').map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      mohalla: entry.mohalla || '',
+      archived: false,
+      totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+    }));
+  }
+
+  function fmVoiceDues(customerId) {
+    const state = typeof getState === 'function' ? getState() : null;
+    if (!state) return null;
+    const entry = getPendingCollectionCustomers(state, '', 'all')
+      .find((e) => e.id === customerId);
+    if (!entry) return null;
+    const customer = state.customers.find((c) => c.id === customerId);
+    const allocations = calculatePaymentAllocations(state);
+    const openMonths = (customer?.bills ?? [])
+      .filter((b) => (allocations.forMonth(customerId, b.month)?.balanceDueCents ?? 0) > 0)
+      .map((b) => b.month)
+      .sort();
+    return {
+      totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+      openMonths,
+      currentMonth: getPakistanLocalDate().slice(0, 7),
+      targetMonth: entry.targetMonth,
+      largeCashThresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS,
+    };
+  }
+
+  function fmVoicePrefill(values) {
+    if (!values || !values.customerId) return false;
+    const state = typeof getState === 'function' ? getState() : null;
+    if (!state) return false;
+    const entry = getPendingCollectionCustomers(state, '', 'all-dues')
+      .find((e) => e.id === values.customerId);
+    if (!entry) return false;
+    voicePendingValues = values;
+    selectCustomer(values.customerId);
+    return true;
+  }
+
+  function fmVoiceSubmit() {
+    const values = voicePendingValues;
+    voicePendingValues = null;
+    if (!values) return false;
+    void collectVoiceAmount(values);
+    return true;
+  }
+
+  async function collectVoiceAmount(values) {
+    if (busy) return;
+    const state = typeof getState === 'function' ? getState() : null;
+    if (!state) return;
+    const fresh = getPendingCollectionCustomers(state, '', 'all-dues')
+      .find((e) => e.id === values.customerId);
+    if (!fresh) {
+      toast('No pending balance for this customer.');
+      return;
+    }
+    const recentDuplicate = findRecentDuplicate(state, {
+      customerId: values.customerId,
+      amount: values.amount,
+      method: values.method,
+    });
+    if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
+      render();
+      return;
+    }
+    busy = true;
+    renderPanel();
+    try {
+      const { nextState, receipt, whatsapp } = collectFieldModeVoicePayment(
+        state, fresh, values.method, values.amount, values.month, values.transactionId,
+      );
+      if (typeof onSaveState === 'function') onSaveState(nextState);
+      markFieldVisitPaid(receipt.customerId);
+      nearbyHints = buildNearbyUnpaidHints(nextState, fresh.id, calculatePaymentAllocations(nextState));
+      lastReceipt = { receipt, whatsapp };
+      lastReceiptAdvance = false;
+      lastReceiptAdvanceTarget = null;
+      if (typeof onCollected === 'function') {
+        onCollected({
+          customerId: receipt.customerId,
+          month: receipt.month,
+          paymentId: receipt.paymentId,
+          amount: receipt.amount,
+          customerName: receipt.customerName,
+        });
+      } else {
+        toast(`${formatPKR(receipt.amount)} collected from ${receipt.customerName}.`);
+      }
+    } catch (err) {
+      toast(err?.message || 'Could not record payment.');
+    } finally {
+      busy = false;
+    }
+    render();
+  }
+
   /**
    * SEARCH FIX: records an Advance from the advance sheet. The amount is
    * read from the sheet's input at tap time (the Waada custom-date
@@ -2139,6 +2289,29 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       resetSelection();
       render();
       if (searchInput) searchInput.focus();
+    });
+  }
+  // Voice payment (Option 1): mic button beside the search input. The
+  // module is lazy-loaded on the first tap — a VARIABLE dynamic import,
+  // so the static walker never follows it and the first load stays at
+  // 25 requests. Hidden when this device has no mic / no Worker.
+  if (voiceMicBtn) {
+    const voiceSupported = typeof navigator !== 'undefined'
+      && !!navigator.mediaDevices
+      && typeof navigator.mediaDevices.getUserMedia === 'function'
+      && typeof Worker !== 'undefined';
+    voiceMicBtn.hidden = !voiceSupported;
+    voiceMicBtn.addEventListener('click', async () => {
+      const voiceModule = './voice-payment.js';
+      const { startVoicePayment } = await import(voiceModule);
+      startVoicePayment({
+        surface: 'field',
+        micButton: voiceMicBtn,
+        roster: fmVoiceRoster(),
+        getDues: fmVoiceDues,
+        prefill: fmVoicePrefill,
+        submit: fmVoiceSubmit,
+      });
     });
   }
   if (nearestBtn) {

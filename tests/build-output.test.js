@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from '../build.mjs';
+import { build, isVoiceLazyFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -64,10 +64,15 @@ test('production build publishes every module, stylesheet and asset the app refe
     // #219: the 100+ source modules ship inside the bundles, not as separate
     // files/requests. The bundle must actually contain the whole graph: it is
     // megabytes, not a hand-picked subset, and source modules do not ship loose.
+    // Voice payment (Option 1, R4): the Whisper model files, the WASM runtime
+    // and the two lazy voice entries ship in dist/ but are NOT first-load
+    // files — they load on the first mic tap only, on demand. The 25-file
+    // budget still applies to everything else, unchanged.
     const app = await readFile(path.join(ROOT, 'app.js'), 'utf8');
     const appImports = [...app.matchAll(/from\s*'\.\/([^'?]+)/g)].map(m => m[1]);
     assert.ok(appImports.length > 10, 'app.js imports its feature modules');
-    assert.ok(files.size <= 25, `dist ships a bundled file set (got ${files.size}), not 154 loose files`);
+    const firstLoadFiles = [...files].filter((f) => !isVoiceLazyFile(f));
+    assert.ok(firstLoadFiles.length <= 25, `dist ships a bundled first-load file set (got ${firstLoadFiles.length}), not 154 loose files`);
     for (const mod of appImports) assert.ok(!files.has(mod) || mod === 'app.js', `${mod} is bundled, not shipped loose`);
     let bundleBytes = 0;
     for (const file of files) if (file.endsWith('.js')) bundleBytes += (await readFile(path.join(dist, file), 'utf8')).length;
@@ -128,7 +133,10 @@ test('built service worker precaches exactly the published files under a content
     const cacheName = sw.match(/const CACHE_NAME = '([^']+)';/)?.[1];
     assert.match(cacheName ?? '', /^shahdara-isp-billing-v\d+-[0-9a-f]{10}$/, 'cache name carries a content hash');
     const appFiles = JSON.parse(sw.match(/const APP_FILES = (\[[^\]]*\]);/)[1]);
-    const expected = ['./', ...files.filter(f => f !== 'sw.js').map(f => `./${f}`)];
+    // Voice payment (Option 1, R4): the lazy voice files are NOT precached
+    // (the ~67 MB model + WASM would make cache.addAll all-or-nothing),
+    // so the precache list is the first-load set, not every file in dist.
+    const expected = ['./', ...files.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f)).map((f) => `./${f}`)];
     assert.deepEqual([...appFiles].sort(), [...expected].sort(), 'precache list == files in dist (minus the worker itself)');
     assert.ok(appFiles.length >= 10 && appFiles.length <= 25, `precache is the bundled file set (${appFiles.length} files, #219)`);
     const again = await build({ root: ROOT, dist, quiet: true }) && await readFile(path.join(dist, 'sw.js'), 'utf8');

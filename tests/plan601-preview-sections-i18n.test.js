@@ -140,8 +140,8 @@ test('G1: parity is the new total in both dicts', () => {
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(en).length, 5364, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5364, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
+  assert.equal(Object.keys(en).length, 5410, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5410, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
   const prvUr = Object.keys(ur).filter((k) => k.startsWith('prv_'));
   // Plan 608 adds the 240th prv_ key (prv_wr_toast_past_date, the
   // past-date refusal toast) — the family count moves 239 -> 240.

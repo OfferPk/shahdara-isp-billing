@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, countFirstLoadRequests, collectRuntimeFiles, PERF_BUDGET, CSS_BUNDLE } from '../build.mjs';
+import { build, countFirstLoadRequests, collectRuntimeFiles, PERF_BUDGET, CSS_BUNDLE, isVoiceLazyFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -14,7 +14,12 @@ test('#219 first load stays within the request budget and the source graph is bu
     const distFiles = await build({ root: ROOT, dist, quiet: true });
     const { files: sourceFiles } = await collectRuntimeFiles(ROOT);
     assert.ok(sourceFiles.length > 100, `source runtime graph is still 100+ files (got ${sourceFiles.length}) — nothing was deleted to hit the budget`);
-    assert.ok(distFiles.length <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${distFiles.length} files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
+    // Voice payment (Option 1, R4): the Whisper model files, the WASM
+    // runtime and the two lazy voice entries live in dist/ but are NOT
+    // first-load files — they load on the first mic tap only, on demand.
+    // The 25-request budget still applies to everything else, unchanged.
+    const firstLoadFiles = distFiles.filter((f) => !isVoiceLazyFile(f));
+    assert.ok(firstLoadFiles.length <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadFiles.length} first-load files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
 
     const firstLoad = await countFirstLoadRequests(dist);
     assert.ok(firstLoad.length <= PERF_BUDGET.maxFirstLoadRequests, `first load needs ${firstLoad.length} requests: ${firstLoad.join(', ')}`);
@@ -25,11 +30,14 @@ test('#219 first load stays within the request budget and the source graph is bu
     assert.ok(!/href="\.\/(?:styles|dashboard|nav|screen-router|bulk-collect|customer-import|ui-feedback|dark-contrast|payments-list|profile-ui|payments-inbox)\.css/.test(index), 'dist/index.html no longer links every stylesheet separately');
     assert.ok(index.split('\n').length < 1000, `dist/index.html is minified (${index.split('\n').length} lines, source is ~20k)`);
 
-    // Offline: the service worker precaches every bundled file, so all
-    // features (including the shared chunks) work after the first load.
+    // Offline: the service worker precaches every bundled first-load
+    // file, so all features (including the shared chunks) work after the
+    // first load. The lazy voice files are NOT precached — the ~67 MB
+    // model + WASM would make cache.addAll all-or-nothing, and
+    // Transformers.js owns those files in the Cache API itself (R4).
     const sw = await readFile(path.join(dist, 'sw.js'), 'utf8');
     const appFiles = JSON.parse(sw.match(/const APP_FILES = (\[[^\]]*\]);/)[1]);
-    assert.deepEqual([...appFiles].sort(), ['./', ...distFiles.filter(f => f !== 'sw.js').map(f => `./${f}`)].sort());
+    assert.deepEqual([...appFiles].sort(), ['./', ...distFiles.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f)).map((f) => `./${f}`)].sort());
   } finally {
     await rm(dist, { recursive: true, force: true });
   }

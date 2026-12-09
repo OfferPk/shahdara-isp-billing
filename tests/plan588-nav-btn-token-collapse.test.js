@@ -454,8 +454,8 @@ test('G5: parity is unchanged at 4,722/4,722 (no i18n key touched)', () => {
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR keys');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5410, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5410, 'UR keys');
   assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
@@ -506,7 +506,7 @@ test('G5: all 18 undefined vars are still undefined (KNOWN-OPEN — D2(a) under 
   }
 });
 
-test('G5: the blast radius is ZERO — all 149 repo-wide uses of the five variables still resolve via their own fallback, exactly as on the base', () => {
+test('G5: the blast radius is ZERO — all 151 repo-wide uses of the five variables still resolve via their own fallback, exactly as on the base', () => {
   // WHY (Plan 588 D1(b), parent re-decision — see the PR body): the
   // prep recommended D1(a) (5 global aliases) on sim-alias 8/0, which
   // sampled ONLY the 8 button uses. A repo-wide sweep on the base finds
@@ -546,8 +546,11 @@ test('G5: the blast radius is ZERO — all 149 repo-wide uses of the five variab
   // by the Field Collection Route 5 fixes (D2): .route-view-tab.is-active
   // takes its background + border-color from var(--primary, #047857) — a
   // new legitimate use of the same token, not a recolour. Total is 149.
-  assert.equal(total, 149, '149 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour + 2 route view-tab)');
-  assert.deepEqual(perFile, { 'nav.css': 40, 'styles.css': 99, 'dashboard.css': 10 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 99 (100 − 1 expense-amount recolour), dashboard.css 10');
+  // + 2 added by Voice payment Option 1 (2026-12-09): the .voice-mic-btn
+  // border + its "↓" badge border both use var(--border-color, #cbd5e1) —
+  // a new legitimate use of the same token, not a recolour. Total is 151.
+  assert.equal(total, 151, '151 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour + 2 route view-tab + 2 voice mic button)');
+  assert.deepEqual(perFile, { 'nav.css': 40, 'styles.css': 101, 'dashboard.css': 10 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 101 (100 − 1 expense-amount recolour + 2 voice mic button), dashboard.css 10');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;
@@ -559,7 +562,7 @@ test('G5: the blast radius is ZERO — all 149 repo-wide uses of the five variab
     nestedNoFallback += (css.match(/var\(--border-color\)/g) || []).length;
   }
   assert.equal(nestedNoFallback, 8, 'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 141, '141 uses carry a fallback (149 total − 8 nested)');
+  assert.equal(withFallback, 143, '143 uses carry a fallback (151 total − 8 nested)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');

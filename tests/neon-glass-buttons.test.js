@@ -293,7 +293,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
   assert.equal(btnSmCount, 1315, `.btn-sm count: ${btnSmCount}, expected 1315`);
-  // Hex ratchets: styles 610 / nav 163 / dark 19 / components 0 / tokens 124 (608 → 610 is the Customers List Cards polish, D2).
+  // Hex ratchets: styles 610 / nav 163 / dark 19 / components 0 / tokens 128 (608 → 610 is the Customers List Cards polish, D2).
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
@@ -307,10 +307,15 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // the Popular pill's border token --qc-purple-border adds the item's
   // ONLY new distinct hex (#ede9fe); the band tokens reuse existing
   // hexes and the card-shadow token is rgba, so they add 0.
+  // Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
+  // 124 → 128 — the four new HUD tokens (--fm-hud-amber-mid,
+  // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
+  // four new distinct hexes; their dark values reuse existing amber /
+  // mint dark hexes, so the pin moves by four, not eight.
   const distinctHex = (s) => new Set(stripComments(s).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss) },
-    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 124 },
+    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 128 },
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 
@@ -340,7 +345,8 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
-  assert.ok(!selfSrc.includes('53' + '60'), 'file contains the current parity total as a bare literal');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
+  assert.ok(!selfSrc.includes('53' + '65'), 'file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

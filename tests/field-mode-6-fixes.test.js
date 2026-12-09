@@ -93,9 +93,14 @@ test('field-mode 6 fixes (fix 1): area pills are one horizontal scroll strip', (
   assert.ok(comp.includes('#fieldModeZoneFilters::-webkit-scrollbar'), 'scrollbar hidden on webkit');
   const chip = ruleBlock(comp, '#fieldModeZoneFilters .field-mode-zone-chip {');
   assert.match(chip, /flex-shrink: 0;/, 'pills never shrink');
-  // The shift row shares the class but gets NO id-scoped rule: it stays
-  // a wrapping row (the lower-half-7 item owns it).
-  assert.ok(!comp.includes('#fieldModeShiftFilters'), 'shift row untouched (no id rule)');
+  // The shift row was deferred to the lower-half-7 item (item 13): it now
+  // carries its own #fieldModeShiftFilters rule — one horizontal scroll
+  // strip with the same 96% mask as the area row (pinned in detail by
+  // field-mode-lower-half-7-fixes.test.js).
+  const shift = ruleBlock(comp, '#fieldModeShiftFilters {');
+  assert.match(shift, /flex-wrap: nowrap;/, 'shift row does not wrap');
+  assert.match(shift, /overflow-x: auto;/, 'shift row scrolls horizontally');
+  assert.match(shift, /mask-image: linear-gradient\(to right, black 96%, transparent\);/, 'shift row 96% mask matches the area row');
 });
 
 test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform buttons', () => {

@@ -205,7 +205,12 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // the Popular pill's border token --qc-purple-border adds the item's
   // ONLY new distinct hex (#ede9fe); the band tokens reuse existing
   // hexes and the card-shadow token is rgba, so they add 0.
-  assert.equal(distinctHex(tokens).size, 124, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 124`);
+  // Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
+  // 124 → 128 — the four new HUD tokens (--fm-hud-amber-mid,
+  // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
+  // four new distinct hexes; their dark values reuse existing amber /
+  // mint dark hexes, so the pin moves by four, not eight.
+  assert.equal(distinctHex(tokens).size, 128, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 128`);
   assert.equal(distinctHex(dark).size, 19, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 19`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });

@@ -280,10 +280,16 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // light; --qc-high-border, --ds-strip-amber, --ds-success dark), and
 // the card-shadow token is rgba, so they add 0.
 // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-test('B1: hex ratchets unchanged (styles 611 / nav 163 / dark 19 / comp 0 / tokens 124 / dashboard 84)', () => {
+// Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
+// 124 -> 128 — the four new HUD tokens (--fm-hud-amber-mid,
+// --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
+// four new distinct hexes; their dark values reuse existing amber /
+// mint dark hexes, so the pin moves by four, not eight.
+// Field Mode lower half + card middle 7 fixes (2026-12-09): tokens
+test('B1: hex ratchets unchanged (styles 611 / nav 163 / dark 19 / comp 0 / tokens 128 / dashboard 84)', () => {
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 124, dashboard: 84 },
+    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 128, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 
@@ -304,6 +310,7 @@ test('B3: this test file carries no parity-total literal', () => {
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
-  assert.ok(!selfSrc.includes('53' + '60'), 'test file contains the current parity total as a bare literal');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
+  assert.ok(!selfSrc.includes('53' + '65'), 'test file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the previous parity total as a bare literal');
 });

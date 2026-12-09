@@ -243,6 +243,14 @@
   --qc-mint-bg: #ecfdf5;
   --qc-mint-border: #a7f3d0;
   --qc-mint-strong-text: #065f46;
+  /* Field Mode lower half + card middle 7 fixes (2026-12-06): the Field
+     Summary HUD's two tiles — the four spec hexes with no token yet
+     (the other eight reuse the qc-amber / qc-mint / color tokens
+     above). Dark values reuse the existing amber/mint dark hexes. */
+  --fm-hud-amber-mid: #ffedd5;
+  --fm-hud-amber-label: #9a3412;
+  --fm-hud-amber-sub: #7c2d12;
+  --fm-hud-mint-sub: #064e3b;
   --qc-emerald-text: #047857;
   --qc-chip-full-border: #6ee7b7;
   --qc-rose-bg: #fff1f2;
@@ -402,6 +410,12 @@
   --qc-mint-bg: #16362d;
   --qc-mint-border: #2d4a40;
   --qc-mint-strong-text: #86dcbb;
+  /* Field Mode lower half 7 fixes: HUD dark values reuse the existing
+     amber/mint dark hexes (no new distinct hex). */
+  --fm-hud-amber-mid: #3a2c10;
+  --fm-hud-amber-label: #f6cf7a;
+  --fm-hud-amber-sub: #f6cf7a;
+  --fm-hud-mint-sub: #86dcbb;
   --qc-emerald-text: #86dcbb;
   --qc-chip-full-border: #2d4a40;
   --qc-rose-bg: #3a1513;
@@ -536,6 +550,12 @@
     --qc-mint-bg: #16362d;
     --qc-mint-border: #2d4a40;
     --qc-mint-strong-text: #86dcbb;
+    /* Field Mode lower half 7 fixes: HUD dark values — same reuse as
+       the [data-theme="dark"] block above (no new distinct hex). */
+    --fm-hud-amber-mid: #3a2c10;
+    --fm-hud-amber-label: #f6cf7a;
+    --fm-hud-amber-sub: #f6cf7a;
+    --fm-hud-mint-sub: #86dcbb;
     --qc-emerald-text: #86dcbb;
     --qc-chip-full-border: #2d4a40;
     --qc-rose-bg: #3a1513;

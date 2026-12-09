@@ -158,6 +158,7 @@ import { findRecentDuplicate, askDuplicatePayment } from './duplicate-payment-gu
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
 import { looseChangeSuggestions, isLooseChangeTender } from './loose-change-credit.js';
 import { t } from './nav-language.js';
+import { dsIcon } from './ds-icons.js';
 import { advanceBalanceCents, advanceTargetMonthOptions, defaultAdvanceTargetMonth, advancePaymentTargetMonth } from './advance-payment.js';
 import { canonicalMohalla } from './phase3.js';
 import { paymentDayHabit, habitCoversDay, filterLikelyToPayEntries } from './payment-day-advisor.js';
@@ -208,6 +209,28 @@ import {
   saveFieldRouteOutcome,
   saveFieldRouteNote,
 } from './nav-collection-rounds.js';
+
+// Lower-half 7 fixes: compact shift labels for the one-row strip —
+// the long i18n values stay for the profile form select, the reminder
+// line and the card visit-note, so the chips use short keys instead.
+const VISIT_SHIFT_SHORT_LABEL_KEYS = Object.freeze({
+  all: 'visitwin_all_shifts_short',
+  morning_9_1: 'visitwin_morning_short',
+  afternoon_1_5: 'visitwin_afternoon_short',
+  evening_after_5: 'visitwin_evening_short',
+  weekend_only: 'visitwin_weekend_short',
+});
+
+// Lower-half 7 fixes: the Waada date as the card shows it — day +
+// short month ("13 Nov"), in both languages (the ISO date it
+// replaces was language-neutral too). The shared waadaBadgeLabel
+// keeps returning the ISO string; only this render formats it.
+const WAADA_DAY_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+function formatWaadaDayMonth(isoDate) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof isoDate === 'string' ? isoDate : '');
+  if (!m) return isoDate;
+  return `${Number(m[3])} ${WAADA_DAY_MONTHS[Number(m[2]) - 1]}`;
+}
 
 /** Deep link that opens field mode, mirroring #/bulk-collect. */
 export const FIELD_MODE_HASH = '#/field-mode';
@@ -1098,26 +1121,31 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     zoneFiltersEl.innerHTML = chips.join('');
     if (zoneTargetEl) {
       const state = typeof getState === 'function' ? getState() : null;
+      // Lower-half 7 fixes (D6): the two stacked summary lines become
+      // one 2-column Field Summary HUD — Remaining (dynamic area label,
+      // uppercased by CSS) + Collected Today (zone-scoped figure, static
+      // label). A missing group renders the HUD with 0s; the list empty
+      // state below covers the "no customers" message.
       const collectedLabel = zoneKey !== FIELD_MODE_ALL_ZONES
         ? (groups.find(g => g.key === zoneKey)?.label ?? 'This area')
         : 'All areas';
-      const collected = fieldModeCollectedToday(state, zoneKey, todayStr());
-      const collectedLine = `<span class="field-mode-collected-pill">Collected Today in ${escapeHtml(collectedLabel)}: ${collected.houses} houses · ${escapeHtml(formatPKR(collected.cash))}</span>`;
+      let hudLabel = collectedLabel;
+      let summary = allSummary;
+      let collected = fieldModeCollectedToday(state, zoneKey, todayStr());
       if (mohallaFilter && zoneKey === FIELD_MODE_ALL_ZONES) {
-        // SISP-175: the target line names the card's mohalla and its
-        // collected-today pill is scoped to the same population.
-        const mohallaCollected = fieldModeCollectedTodayForMohalla(state, mohallaFilter.stored, todayStr());
-        const mohallaCollectedLine = `<span class="field-mode-collected-pill">Collected Today in ${escapeHtml(mohallaFilter.label)}: ${mohallaCollected.houses} houses · ${escapeHtml(formatPKR(mohallaCollected.cash))}</span>`;
-        zoneTargetEl.innerHTML = `${escapeHtml(mohallaFilter.label)}: ${allSummary.count} customers · ${escapeHtml(formatPKR(allSummary.totalDues))} remaining to collect${mohallaCollectedLine}`;
+        // SISP-175: under a dashboard-card scope the HUD names the
+        // card's mohalla and its collected-today figure is scoped to
+        // the same population.
+        hudLabel = mohallaFilter.label;
+        collected = fieldModeCollectedTodayForMohalla(state, mohallaFilter.stored, todayStr());
       } else if (zoneKey !== FIELD_MODE_ALL_ZONES) {
         const group = groups.find(g => g.key === zoneKey);
-        const summary = group ? fieldModeZoneSummary(group.entries) : { count: 0, totalDues: 0 };
-        zoneTargetEl.innerHTML = group
-          ? `${escapeHtml(group.label)}: ${summary.count} customers · ${escapeHtml(formatPKR(summary.totalDues))} remaining to collect${collectedLine}`
-          : `No customers in this area.${collectedLine}`;
-      } else {
-        zoneTargetEl.innerHTML = `All areas: ${allSummary.count} customers · ${escapeHtml(formatPKR(allSummary.totalDues))} remaining to collect${collectedLine}`;
+        summary = group ? fieldModeZoneSummary(group.entries) : { count: 0, totalDues: 0 };
+        if (group) hudLabel = group.label;
       }
+      const housesWord = collected.houses === 1 ? 'house visited' : 'houses visited';
+      const customersWord = summary.count === 1 ? 'customer left' : 'customers left';
+      zoneTargetEl.innerHTML = `<div class="field-mode-hud-tile field-mode-hud-tile--remaining"><span class="field-mode-hud-label">Remaining · ${escapeHtml(hudLabel)}</span><span class="field-mode-hud-kpi">${escapeHtml(formatPKR(summary.totalDues))}</span><span class="field-mode-hud-sub">${summary.count} ${customersWord}</span></div><div class="field-mode-hud-tile field-mode-hud-tile--collected"><span class="field-mode-hud-label">Collected Today</span><span class="field-mode-hud-kpi">${escapeHtml(formatPKR(collected.cash))}</span><span class="field-mode-hud-sub">${collected.houses} ${housesWord}</span></div>`;
     }
   }
 
@@ -1162,7 +1190,7 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     if (!shiftFiltersEl) return;
     const chips = VISIT_SHIFT_FILTERS.map((shift) => {
       const count = filterByVisitShift(zoneVisible, windowOf, shift).length;
-      const label = shift === 'all' ? t('visitwin_all_shifts') : t(VISIT_WINDOW_LABEL_KEYS[shift]);
+      const label = t(VISIT_SHIFT_SHORT_LABEL_KEYS[shift]);
       return `<button type="button" class="field-mode-zone-chip${shiftKey === shift ? ' is-active' : ''}" data-field-shift="${shift}" aria-pressed="${shiftKey === shift}">${escapeHtml(label)} · ${count}</button>`;
     });
     chips.push(`<button type="button" class="field-mode-zone-chip${nowMatchFirst ? ' is-active' : ''}" data-field-now-match="1" aria-pressed="${nowMatchFirst}">${escapeHtml(t('visitwin_now_match'))}</button>`);
@@ -1213,54 +1241,86 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       // labels. Null when the scorer has no row for the customer, and
       // then nothing renders: missing data is never shown as a value.
       const cardPriority = qc2CardPriority(priorityById?.get(entry.id));
-      const priorityRow = cardPriority
-        ? `<span class="qc2-priority"><span class="${cardPriority.badgeClass}">${escapeHtml(t(cardPriority.labelKey))}</span>${cardPriority.reason ? `<span class="qc2-priority-reason">${escapeHtml(cardPriority.reason)}</span>` : ''}</span>`
+      // Lower-half 7 fixes (D8): Due + priority badge + tier labels
+      // share ONE horizontal row. The scorer's first reason (a
+      // points-breakdown debug string that repeats the big amount
+      // below) is NOT rendered on Field Mode cards — render-only
+      // removal; the scorer, qc2TopReason and its pins are untouched.
+      const priorityBadge = cardPriority
+        ? `<span class="${cardPriority.badgeClass}">${escapeHtml(t(cardPriority.labelKey))}</span>`
         : '';
-      const tierRow = cardPriority && cardPriority.tierKeys.length > 0
-        ? `<span class="qc2-priority">${cardPriority.tierKeys.map((key) => `<span class="qc2-tier-label">${escapeHtml(t(QC2_HIGH_BALANCE_TIER_LABEL_KEYS[key]))}</span>`).join('')}</span>`
+      const tierLabels = cardPriority && cardPriority.tierKeys.length > 0
+        ? cardPriority.tierKeys.map((key) => `<span class="qc2-tier-label">${escapeHtml(t(QC2_HIGH_BALANCE_TIER_LABEL_KEYS[key]))}</span>`).join('')
         : '';
       const zone = fieldModeZoneOf(liveCustomer(entry.id) ?? entry);
       // SISP-133: the customer's preferred visit window, shown only
       // when they recorded one (an 'anytime' customer needs no label).
       const visitWindow = customerVisitWindow(liveCustomer(entry.id) ?? entry);
-      const visitNote = visitWindow !== 'anytime' ? ` · 🕐 ${escapeHtml(t(VISIT_WINDOW_LABEL_KEYS[visitWindow]))}` : '';
+      const visitNote = visitWindow !== 'anytime' ? `🕐 ${escapeHtml(t(VISIT_WINDOW_LABEL_KEYS[visitWindow]))}` : '';
       // SEARCH FIX colour coding: strip + word chip from the engine
       // figures — RED due, YELLOW advance credit waiting, GREEN paid.
       const status = statusById?.get(entry.id)
         ?? { key: entry.totalDues > 0 ? 'due' : 'paid', totalDues: entry.totalDues, advanceCredit: 0 };
+      // Lower-half 7 fixes (D11): the status mark is a flat 7px CSS
+      // dot, not an emoji — the dot's colour follows the chip variant
+      // in components.css, so Due / Advance / Paid stay one system.
       const chip = status.key === 'due'
-        ? '<span class="ds-chip ds-chip--overdue">🔴 Due</span>'
+        ? '<span class="ds-chip ds-chip--overdue"><span class="field-mode-status-dot" aria-hidden="true"></span>Due</span>'
         : status.key === 'advance'
-          ? '<span class="ds-chip ds-chip--pending">🟡 Advance</span>'
-          : '<span class="ds-chip ds-chip--paid">🟢 Paid</span>';
+          ? '<span class="ds-chip ds-chip--pending"><span class="field-mode-status-dot" aria-hidden="true"></span>Advance</span>'
+          : '<span class="ds-chip ds-chip--paid"><span class="field-mode-status-dot" aria-hidden="true"></span>Paid</span>';
+      const badgeRow = `<span class="field-mode-badge-row">${chip}${priorityBadge}${tierLabels}</span>`;
       const figure = status.key === 'advance'
         ? formatPKR(status.advanceCredit)
         : formatPKR(entry.totalDues);
       const creditNote = status.key === 'due' && status.advanceCredit > 0
-        ? ` · Advance ${formatPKR(status.advanceCredit)}`
+        ? `Advance ${formatPKR(status.advanceCredit)}`
         : '';
       // SISP-92: a distance label prints ONLY when the nearest sort
       // computed a real Haversine distance for this card — customers
       // without a pin (distanceMeters null) never show one.
       const distanceNote = Number.isFinite(entry.distanceMeters)
-        ? ` · 📍 ${escapeHtml(t('gpspin_distance_away', null, { distance: formatGpsDistance(entry.distanceMeters) }))}`
+        ? `📍 ${escapeHtml(t('gpspin_distance_away', null, { distance: formatGpsDistance(entry.distanceMeters) }))}`
         : '';
       // QC-3: the same Call / Location / Collect row as the picker
       // card, from the same pool fields (getPendingCollectionCustomers
       // computes them once). A missing phone / pin disables that
       // action — never a fake location or a dead link.
+      // Lower-half 7 fixes (D9): crisp SVG icons (the modal's pattern)
+      // and the modal's SOLID --call / --location fills — the 2026-12-02
+      // user decision ("the pale tint read as a ghost next to the
+      // solid Collect button") stands; "tinted" in the new spec is
+      // shorthand for "coloured", not a reversal. The --icon class is
+      // NOT ported (it would shrink the 44px buttons to 36px).
       const callHref = entry.callHref ?? null;
       const mapsUrl = entry.mapsUrl ?? null;
       const actionsRow = `
         <div class="qc3-card-actions" role="group" aria-label="${escapeHtml(t('qc3_card_actions'))}">
           ${callHref
-            ? `<a class="qc3-action-btn" href="${escapeHtml(callHref)}" data-qc3-action="call" data-field-customer-id="${escapeHtml(entry.id)}">📞 ${escapeHtml(t('qc3_call'))}</a>`
-            : `<button type="button" class="qc3-action-btn" data-qc3-action="call" data-field-customer-id="${escapeHtml(entry.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">📞 ${escapeHtml(t('qc3_call'))}</button>`}
+            ? `<a class="qc3-action-btn qc3-action-btn--call" href="${escapeHtml(callHref)}" data-qc3-action="call" data-field-customer-id="${escapeHtml(entry.id)}">${dsIcon('Phone', 18)} ${escapeHtml(t('qc3_call'))}</a>`
+            : `<button type="button" class="qc3-action-btn qc3-action-btn--call" data-qc3-action="call" data-field-customer-id="${escapeHtml(entry.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)} ${escapeHtml(t('qc3_call'))}</button>`}
           ${mapsUrl
-            ? `<a class="qc3-action-btn" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" data-qc3-action="location" data-field-customer-id="${escapeHtml(entry.id)}">📍 ${escapeHtml(t('qc3_location'))}</a>`
-            : `<button type="button" class="qc3-action-btn" data-qc3-action="location" data-field-customer-id="${escapeHtml(entry.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_location'))}">📍 ${escapeHtml(t('qc3_location'))}</button>`}
-          <button type="button" class="qc3-action-btn qc3-collect" data-qc3-action="collect" data-field-customer-id="${escapeHtml(entry.id)}">💳 ${escapeHtml(t('qc3_collect'))}</button>
+            ? `<a class="qc3-action-btn qc3-action-btn--location" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" data-qc3-action="location" data-field-customer-id="${escapeHtml(entry.id)}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location'))}</a>`
+            : `<button type="button" class="qc3-action-btn qc3-action-btn--location" data-qc3-action="location" data-field-customer-id="${escapeHtml(entry.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_location'))}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location'))}</button>`}
+          <button type="button" class="qc3-action-btn qc3-collect" data-qc3-action="collect" data-field-customer-id="${escapeHtml(entry.id)}">${dsIcon('CreditCard', 18)} ${escapeHtml(t('qc3_collect'))}</button>
         </div>`;
+      // Lower-half 7 fixes (D8/D10): the subtitle is rebuilt as two
+      // lines — the #ID chip + area pill (+ the Waada pill when the
+      // promise expired), then the remaining notes joined with ' · '.
+      // An expired Waada is an amber pill with a readable date; an
+      // active Waada stays plain text, same date format. The mohalla
+      // suffix stays when it differs from the area label.
+      const waadaDate = badge ? badge.replace(/^Waada Expired: /, '').replace(/^Waada: /, '') : '';
+      const waadaExpiredPill = badge && badge.startsWith('Waada Expired: ')
+        ? `<span class="ds-chip ds-chip--warning">Waada Expired: ${escapeHtml(formatWaadaDayMonth(waadaDate))}</span>`
+        : '';
+      const subtitleNotes = [];
+      if (entry.mohalla && zone.label.toLowerCase() !== String(entry.mohalla).trim().toLowerCase()) subtitleNotes.push(escapeHtml(entry.mohalla));
+      if (badge && !badge.startsWith('Waada Expired: ')) subtitleNotes.push(`Waada: ${escapeHtml(formatWaadaDayMonth(waadaDate))}`);
+      if (creditNote) subtitleNotes.push(creditNote);
+      if (distanceNote) subtitleNotes.push(distanceNote);
+      if (visitNote) subtitleNotes.push(visitNote);
+      const notesSmall = subtitleNotes.length ? `<small>${subtitleNotes.join(' · ')}</small>` : '';
       // QC-3: the card is now a wrapper div so the Call / Location /
       // Collect row can sit beside the tap target — a button cannot
       // contain links or buttons. The wrapper keeps the
@@ -1272,14 +1332,13 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
         <span class="field-mode-status-strip" aria-hidden="true"></span>
         <span class="field-mode-customer-main">
           <strong>${escapeHtml(entry.name)}</strong>
-          <small>#${escapeHtml(entry.customerNumber)} · ${escapeHtml(zone.label)}${entry.mohalla && zone.label.toLowerCase() !== String(entry.mohalla).trim().toLowerCase() ? ` · ${escapeHtml(entry.mohalla)}` : ''}${badge ? ` · ${escapeHtml(badge)}` : ''}${creditNote}${distanceNote}${visitNote}</small>
+          <span class="field-mode-id-area"><span class="field-mode-id-chip">#${escapeHtml(entry.customerNumber)}</span><span class="field-mode-area-pill">${escapeHtml(zone.label)}</span>${waadaExpiredPill}</span>
+          ${notesSmall}
           ${contactBadge ? `<span class="field-mode-contact-row">${contactBadge}</span>` : ''}
           ${notAvailableBadge}
           ${sameNameBadge}
-          ${chip}
+          ${badgeRow}
           ${likelyChip}
-          ${priorityRow}
-          ${tierRow}
         </span>
         <span class="field-mode-customer-due">${escapeHtml(figure)}</span>
         </button>

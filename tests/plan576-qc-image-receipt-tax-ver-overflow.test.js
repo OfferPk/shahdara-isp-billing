@@ -695,8 +695,8 @@ test('plan576 G7: footer divider is dashed [4,4] and reset even without a strip 
   assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; the strip has no divider without a Txn ID');
 });
 
-test('plan576 G7: receipt with a next-due date grows to 1250x2195 with the due row at y454 in bold purple', async () => {
-  const { fills, width, height } = await imageFills(withDueDate);
+test('plan576 G7: receipt with a next-due date grows to 1250x2195 with the due row at y454 in a yellow pill with dark text', async () => {
+  const { fills, roundRects, width, height } = await imageFills(withDueDate);
   assert.equal(width, 1250, 'canvas stays 1250 wide (500 logical at 2.5x)');
   // Package box (2026-12-05): withDueDate is a 3000 package price,
   // so the Urdu box renders (3 lines, boxH 110) — and the terms box
@@ -712,9 +712,26 @@ test('plan576 G7: receipt with a next-due date grows to 1250x2195 with the due r
   const date = fillWith(fills, /^05\/01\/2027$/);
   assert.ok(date, `no due date fill: ${JSON.stringify(fills)}`);
   assert.equal(date.y, 454, 'due date sits on the due row (y454)');
-  assert.equal(date.fill, '#6d28d9', "due date is vibrant purple (#6d28d9, Royal Purple redesign — the #1658 blue moved here)");
+  // Yellow pill (user decision 2026-12-06): the date was vibrant
+  // purple #6d28d9 (Royal Purple redesign — the #1658 blue moved
+  // here); the yellow is now the pill bg #fef3c7 with dark text
+  // #92400e (6.37:1) — literal yellow text on white is 1.07:1 (pure
+  // #FFFF00) to 1.92:1 (#EAB308, the #1658 range), so the pill carries
+  // the yellow instead of the text.
+  assert.equal(date.fill, '#92400e', 'due date is dark text on the yellow pill (#92400e on #fef3c7, 6.37:1)');
   assert.ok(date.font.startsWith('bold 15px'), `due date is bold 15px: ${date.font}`);
   assert.equal(date.x, 30 + estimateWidth('Next due date:', '13px system-ui, -apple-system, sans-serif') + 8, 'due date sits 8px after the label');
+  const pill = roundRects.find((r) => r.fill === '#fef3c7');
+  assert.ok(pill, `no yellow pill roundRect behind the due date: ${JSON.stringify(roundRects)}`);
+  assert.equal(pill.x, date.x - 6, 'pill starts 6px before the date');
+  assert.equal(pill.y, 443, 'pill is 22px tall centred on the 454 baseline (443..465)');
+  assert.equal(pill.h, 22, 'pill is 22px tall');
+  assert.equal(pill.r, 11, 'pill corners are half its height');
+  assert.equal(pill.w, estimateWidth('05/01/2027', date.font) + 12, 'pill hugs the date with 6px padding each side');
+  const waiting = fillWith(fills, /⏳/);
+  assert.ok(waiting, `no waiting emoji after the due date: ${JSON.stringify(fills)}`);
+  assert.equal(waiting.y, 454, 'waiting emoji sits on the due row (y454)');
+  assert.equal(waiting.x, date.x + estimateWidth('05/01/2027', date.font) + 6, 'waiting emoji sits 6px after the date, outside the pill');
   const paidBy = fillWith(fills, /Paid by:/);
   assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(fills)}`);
   assert.equal(paidBy.y, 478, 'paid-by shifts to y478 under the due row');
@@ -734,12 +751,15 @@ test('plan576 G7: receipt without a next-due date stays 1250x2135 with no due ro
   // bad/null date draws no due row.
   assert.equal(height, 2135, 'canvas stays 2135 without a due date (2.5 × (534 + 110 package box + 10 gap + 200 terms box))');
   assert.equal(fillWith(fills, /Next due date/), undefined, 'no due row without a date');
+  assert.equal(fillWith(fills, /⏳/), undefined, 'no waiting emoji without a due date');
   const garbage = await imageFills({ ...ordinary, nextDueDate: 'not-a-date' });
   assert.equal(garbage.height, 2135, 'a garbage due date draws no row and keeps 2135');
   assert.equal(fillWith(garbage.fills, /Next due date/), undefined, 'no due row for a garbage date');
+  assert.equal(fillWith(garbage.fills, /⏳/), undefined, 'no waiting emoji for a garbage date');
   const empty = await imageFills({ ...ordinary, nextDueDate: null });
   assert.equal(empty.height, 2135, 'an explicit null due date keeps 2135');
   assert.equal(fillWith(empty.fills, /Next due date/), undefined, 'no due row for a null date');
+  assert.equal(fillWith(empty.fills, /⏳/), undefined, 'no waiting emoji for a null date');
 });
 
 /* ---------------- G8 — the Royal Purple + Emerald Green redesign (2026-12-05) ---------------- */

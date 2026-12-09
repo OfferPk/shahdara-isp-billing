@@ -1867,8 +1867,9 @@ function measureCanvasText(ctx, text) {
 // this file never uses ctx.save()/ctx.restore()). Lines without a digit
 // run draw as a single fill, exactly as before; a line that IS only
 // digits draws as a single fill too (digits alone render LTR either
-// way). The number keeps the same Naskh-first font stack (its glyphs fall back, as they
-// already did). (The digits themselves are never typed here — the
+// way). The number keeps the box font stack (Bold Nastaliq-first since
+// 2026-12-10; its digits fall back within the stack, as they already
+// did). (The digits themselves are never typed here — the
 // support number lives only in receipt-terms.js.)
 
 function drawUrduBoxLine(ctx, line, rightX, y) {
@@ -2018,40 +2019,50 @@ export async function generateReceiptImageBlob(receipt) {
   // the image used to share with the modal (the modal no longer
   // shows it; the image is now its only surface). Exact package
   // match only; anything else → no box (packageShift = 0).
-  // The Nastaliq face is self-hosted (urdu-font.css) and stays the
-  // fallback; the Naskh face resolves from the DEVICE system font
-  // (same mechanism as the amount label + settled pill, which
-  // already render their Urdu halves in device Naskh). The modal no
-  // longer loads the face on open, so this call is the loader for
-  // the package box — and the terms block below loads it for the
-  // terms text (the image is also rendered from Transactions >
-  // Recent receipts, where the modal never opened). The fonts.load
-  // await is REQUIRED: the canvas is raster, so a box drawn before
-  // Naskh loads is permanently Nastaliq. Guarded: the unit-test
-  // fake document has no fonts object — an unguarded call crashes
-  // every existing image test. A failed load falls through to the
-  // Nastaliq fallback stack — the text never blanks.
+  // The Nastaliq face is self-hosted (urdu-font.css) and is now the
+  // DRAW face too, not just the fallback: the embedded woff2 is a
+  // variable font with a genuine wght 400–700 axis, so 700 is real
+  // Bold Nastaliq, not faux-bold — and the device Naskh face stays
+  // second in the stack, so a device without the face still renders,
+  // never blank. The modal no longer loads the face on open, so this
+  // call is the loader for the package box — and the terms block
+  // below loads it for the terms text (the image is also rendered
+  // from Transactions > Recent receipts, where the modal never
+  // opened). The ensureUrduFont await is REQUIRED: it resolves on
+  // the stylesheet's load event, so the @font-face is parsed BEFORE
+  // the fonts.load calls below — without it, the first share after
+  // a fresh install races the stylesheet and draws the Naskh
+  // fallback permanently (the canvas is raster). The fonts.load
+  // await is REQUIRED too: a box drawn before Nastaliq loads is
+  // permanently Naskh. Guarded: the unit-test fake document has no
+  // fonts object — an unguarded call crashes every existing image
+  // test. A failed load falls through to the fallback stack below —
+  // the text never blanks.
   const packageMessage = packageSuccessMessage(receipt.amount);
   let packageLines = [];
   let packageShift = 0;
   if (packageMessage) {
-    ensureUrduFont();
+    await ensureUrduFont();
     try {
       if (document.fonts && typeof document.fonts.load === 'function') {
-        await document.fonts.load('600 16px "Noto Naskh Arabic"', packageMessage);
+        await document.fonts.load('700 18px "Noto Nastaliq Urdu"', packageMessage);
       }
     } catch { /* fall through to the fallback stack below */ }
-    // HD sharpness (2026-12-08, item 39, D1): Naskh 16px/600 for the
-    // Urdu boxes — Naskh strokes are thicker and upright where
-    // Nastaliq's overlapping diagonal strokes are the thinnest on
-    // the image. This supersedes the 5th item's planned bold 14px
-    // Nastaliq (unmerged at this base — the font here was still 14px
-    // regular Nastaliq). Nastaliq stays second in the stack, so a
-    // device without Naskh still renders — never blank.
-    ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
-    packageLines = wrapCanvasText(ctx, packageMessage, 416);
-    // 30px line box (16px × 1.85), 10px top + bottom padding.
-    packageShift = 20 + packageLines.length * 30;
+    // Bold Nastaliq (2026-12-10, receipt bold Nastaliq): 700 18px
+    // Nastaliq-first for the Urdu boxes — bold strokes + the larger
+    // size survive WhatsApp JPEG compression where the old Naskh
+    // 16px/600 (HD sharpness, 2026-12-08, item 39, D1) went thin.
+    // This reverses that D1 decision; the 14px regular Nastaliq of
+    // the 5th item stays superseded (too small, too thin).
+    ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
+    packageLines = wrapCanvasText(ctx, packageMessage, 404);
+    // 40px line box (18px × 2.2), 16px top + bottom padding.
+    // Nastaliq's natural line height is 2.5× (45px at 18px: ascent
+    // 34.3px, descent 10.7px, measured from the embedded font), so
+    // 2.2× overlaps ~5px of inter-line ink by design — the diagonal
+    // strokes tolerate it, and the rendered probe checks the dots
+    // (nuqtay) never collide; 41px is the pre-agreed fallback.
+    packageShift = 32 + packageLines.length * 40;
   }
   // Terms box (2026-12-05, receipt-instructions move): BOTH Urdu
   // instruction blocks left the success modal — the terms + support
@@ -2070,13 +2081,13 @@ export async function generateReceiptImageBlob(receipt) {
   const termsText = receiptTermsNoteText();
   let termsLines = [];
   let termsShift = 0;
-  if (!packageMessage) ensureUrduFont();
+  if (!packageMessage) await ensureUrduFont();
   try {
     if (document.fonts && typeof document.fonts.load === 'function') {
-      await document.fonts.load('600 16px "Noto Naskh Arabic"', termsText);
+      await document.fonts.load('700 18px "Noto Nastaliq Urdu"', termsText);
     }
   } catch { /* fall through to the fallback stack below */ }
-  ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
+  ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
   // Receipt final polish (2026-12-09): the support paragraph splits
   // into its label and its number BEFORE wrapping — the label wraps
   // alone and the number rides its OWN line (one fillText, never
@@ -2094,13 +2105,13 @@ export async function generateReceiptImageBlob(receipt) {
   const supportNumberLine = supportNumberText ? `📞 💬 ${supportNumberText}` : '';
   termsLines = termsText.split('\n').flatMap((paragraph) => {
     if (paragraph === RECEIPT_SUPPORT_LINE && supportNumberLine) {
-      return [...wrapCanvasText(ctx, supportLabelText, 416), supportNumberLine];
+      return [...wrapCanvasText(ctx, supportLabelText, 404), supportNumberLine];
     }
-    return wrapCanvasText(ctx, paragraph, 416);
+    return wrapCanvasText(ctx, paragraph, 404);
   });
-  // Same 30px line box as the package box (16px × 1.85), 10px top +
+  // Same 40px line box as the package box (18px × 2.2), 16px top +
   // bottom padding.
-  termsShift = 20 + termsLines.length * 30;
+  termsShift = 32 + termsLines.length * 40;
   // HD sharpness (2026-12-08, item 39, D2): 2.5x over the 500px
   // logical width → 1250px output (the user's explicit scale; 50px
   // over his 1080–1200 band, disclosed in the PR body). Math.round
@@ -2495,8 +2506,8 @@ export async function generateReceiptImageBlob(receipt) {
   // #ffffff fill + near-black #111827 text replace the lavender
   // #faf5ff / deep purple #4c1d95 — WhatsApp compression keeps
   // black-on-white sharp and eats colour detail; border #ddd6fe and
-  // accent #6d28d9 are kept). Naskh 16px/600 (D1) replaces 14px
-  // Nastaliq here.
+  // accent #6d28d9 are kept). Bold Nastaliq 700 18px (2026-12-10)
+  // replaces Naskh 16px/600 here.
   // Box top is fixed at 466+senderShift+dueShift (immediately below
   // paid-by's line, above the footer divider — the same top whether
   // or not paid-by drew, because the divider was already there). Right
@@ -2504,9 +2515,11 @@ export async function generateReceiptImageBlob(receipt) {
   // box's right edge, inset by the corner radius so it never pokes
   // out of the rounded corners. Text is right-aligned by measure
   // (the file's convention — never ctx.textAlign), right edge at
-  // x=458 (12px inset from the box edge, 9px clear of the accent
-  // bar). Baselines: first line at boxTop + 32, then +30 per line —
-  // the Naskh ink sits ~5px clear of the box edges top and bottom.
+  // x=452 (18px inset from the box edge, 15px clear of the accent
+  // bar). Baselines: first line at boxTop + 40, then +40 per line —
+  // the 18px Nastaliq ascent is 34.3px, so the ink sits ~5.7px clear
+  // of the box top (16px padding + 24px into the 40px line box −
+  // 34.3px ascent) and ~21px clear of the bottom.
   if (packageMessage) {
     const boxTop = 466 + senderShift + dueShift;
     ctx.fillStyle = '#ffffff';
@@ -2519,22 +2532,24 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#6d28d9';
     ctx.fillRect(467, boxTop + 8, 3, packageShift - 16);
     ctx.fillStyle = '#111827';
-    ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
+    ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
     packageLines.forEach((line, i) => {
-      drawUrduBoxLine(ctx, line, 458, boxTop + 32 + i * 30);
+      drawUrduBoxLine(ctx, line, 452, boxTop + 40 + i * 40);
     });
   }
 
   // Terms box — the second white RTL callout (same style as the
   // package box: fill #ffffff, border #ddd6fe, 3px #6d28d9 accent,
-  // 16px Naskh 600, line-height 1.85×, right edge x=458). ALWAYS drawn,
-  // 10px below the package box (or 10px below paid-by when there is
-  // no package box). The text is the two receiptTermsNoteText()
-  // paragraphs, wrapped independently — except the support paragraph,
-  // whose label wraps alone and whose number rides its OWN line (see
-  // the terms-block split above): the number line draws as one LTR
-  // fillText in bold purple, never through drawUrduBoxLine (its
-  // digit-run split would put the digits left of the emoji). The label
+  // 18px Bold Nastaliq 700, 40px line box, right edge x=452).
+  // ALWAYS drawn, 10px below the package box (or 10px below paid-by
+  // when there is no package box). The text is the two
+  // receiptTermsNoteText() paragraphs, wrapped independently — except
+  // the support paragraph, whose label wraps alone and whose number
+  // rides its OWN line (see the terms-block split above): the number
+  // line draws as one LTR fillText in bold purple, never through
+  // drawUrduBoxLine (its digit-run split would put the digits left
+  // of the emoji) — and in Naskh 600 16px, set explicitly before the
+  // fill, so the digits + emoji never render in Nastaliq. The label
   // lines still draw through drawUrduBoxLine with direction 'rtl' +
   // textAlign 'left' (colon fix, 2026-12-06). (The
   // number itself lives only in receipt-terms.js / the receipt footer
@@ -2553,22 +2568,26 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#6d28d9';
     ctx.fillRect(467, boxTop + 8, 3, termsShift - 16);
     ctx.fillStyle = '#111827';
-    ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
+    ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
     termsLines.forEach((line, i) => {
       if (supportNumberLine && line === supportNumberLine) {
         // Dedicated number line: one LTR fillText, right-aligned at
-        // x=458, bold purple #4c1d95, in the box's Naskh 600 16px font
-        // (the emoji fall back to Noto Color Emoji). The fill counts
-        // stay Naskh-coupled — see plan576 G11.
+        // x=452, bold purple #4c1d95, in Naskh 600 16px set
+        // explicitly (it inherits nothing — the box font above is
+        // Bold Nastaliq now, and the digits + emoji must NOT render
+        // in Nastaliq). The fill counts stay Naskh-coupled — see
+        // plan576 G11.
         const prevDirection = ctx.direction;
         ctx.direction = 'ltr';
         ctx.fillStyle = '#4c1d95';
-        ctx.fillText(line, 458 - measureCanvasText(ctx, line), boxTop + 32 + i * 30);
+        ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
+        ctx.fillText(line, 452 - measureCanvasText(ctx, line), boxTop + 40 + i * 40);
         ctx.direction = prevDirection;
         ctx.fillStyle = '#111827';
+        ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
         return;
       }
-      drawUrduBoxLine(ctx, line, 458, boxTop + 32 + i * 30);
+      drawUrduBoxLine(ctx, line, 452, boxTop + 40 + i * 40);
     });
   }
 

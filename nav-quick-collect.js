@@ -2373,11 +2373,18 @@ export async function generateReceiptImageBlob(receipt) {
   }
 
   // Next due date — one row directly under the verification strip,
-  // above paid-by (user decision 2026-12-05): the date in vibrant
-  // purple (#6d28d9, Royal Purple redesign 2026-12-05 — the #1658
-  // blue #1d4ed8 moved here; the DOM success-modal pill keeps its
-  // own blue --qc-blue-text), bold 15px after a 13px purple-slate
-  // label — the same label/value sizes as the grid row.
+  // above paid-by (user decision 2026-12-05): the date in bold 15px
+  // after a 13px purple-slate label — the same label/value sizes as
+  // the grid row. The date was vibrant purple #6d28d9 (Royal Purple
+  // redesign 2026-12-05 — the #1658 blue #1d4ed8 moved here); the
+  // yellow (user decision 2026-12-06) is a pill BEHIND the date value,
+  // not yellow text: literal yellow text on white is 1.07:1 (pure
+  // #FFFF00) to 1.92:1 (#EAB308 — the #1658 range, confirmed), so the
+  // pill bg #FEF3C7 carries the yellow with dark text #92400E
+  // (6.37:1) — the row reads yellow AND stays readable. The waiting
+  // emoji ⏳ sits after the date, OUTSIDE the pill, so the pill hugs
+  // the date text only. The DOM success-modal pill keeps its own blue
+  // --qc-blue-text.
   // The label is measured in its own 13px font before the font
   // switches to the bold 15px date.
   if (nextDueText) {
@@ -2386,9 +2393,16 @@ export async function generateReceiptImageBlob(receipt) {
     const dueLabel = 'Next due date:';
     const dueLabelW = measureCanvasText(ctx, dueLabel);
     ctx.fillText(dueLabel, 30, 454 + senderShift);
-    ctx.fillStyle = '#6d28d9';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(nextDueText, 30 + dueLabelW + 8, 454 + senderShift);
+    const dueDateX = 30 + dueLabelW + 8;
+    const dueDateW = measureCanvasText(ctx, nextDueText);
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.roundRect(dueDateX - 6, 443 + senderShift, dueDateW + 12, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = '#92400e';
+    ctx.fillText(nextDueText, dueDateX, 454 + senderShift);
+    ctx.fillText('⏳', dueDateX + dueDateW + 6, 454 + senderShift);
   }
 
   // Paid by — its own line below the strip (user decision 2026-12-02):

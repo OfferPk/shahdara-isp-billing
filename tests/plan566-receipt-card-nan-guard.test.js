@@ -176,16 +176,22 @@ test('plan566 R2 V2: card with NaN payableRemaining + finite newTotalDues 500 sh
   assert.equal(cardRemainingOf(html), 'PKR 500', html);
 });
 
-test('plan566 R3 V3: draft with NaN payableRemaining reads PAID IN FULL with PKR 0, never PARTIAL-with-"—"', () => {
+test('plan566 R3 V3: draft with NaN payableRemaining reads PAID IN FULL and hides its zero balance, never PARTIAL-with-"—"', () => {
   const text = formatQuickCollectWhatsAppReceipt(receiptBase({ payableRemaining: NaN })).text;
-  assert.ok(text.includes('⚖️ *Remaining Balance:* PKR 0'), text);
+  // Receipt final polish (2026-12-09, user decision): the draft hides
+  // the Remaining Balance line when the canonical figure is 0 — the
+  // same "never PKR 0" rule the card already followed. PAID IN FULL
+  // still states the settled state.
+  assert.ok(!text.includes('Remaining Balance'), text);
   assert.ok(text.includes('PAID IN FULL'), text);
   assert.ok(!text.includes('PARTIAL'), text);
 });
 
-test('plan566 R4 V4: PNG with NaN payableRemaining reads PKR 0 and settled, never Partial + "PKR —"', async () => {
+test('plan566 R4 V4: PNG with NaN payableRemaining hides its zero balance and reads settled, never Partial + "PKR —"', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: NaN }));
-  assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
+  // Receipt final polish (2026-12-09): no PKR 0 balance fill on a
+  // settled receipt — the Remaining Balance column is hidden.
+  assert.equal(imageBalanceOf(fills), null, JSON.stringify(fills));
   assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
@@ -292,16 +298,20 @@ test('plan566 F5: card with finite payableRemaining 300 (565 Fixture A) still sh
 
 /* ---------------- F — guard behaviour, draft + PNG (6) ---------------- */
 
-test('plan566 F6: draft with NaN payableRemaining reads "Remaining Balance: PKR 0" + PAID IN FULL', () => {
+test('plan566 F6: draft with NaN payableRemaining hides its zero balance + PAID IN FULL', () => {
   const text = formatQuickCollectWhatsAppReceipt(receiptBase({ payableRemaining: NaN })).text;
-  assert.ok(text.includes('⚖️ *Remaining Balance:* PKR 0'), text);
+  // Receipt final polish (2026-12-09): the draft hides the Remaining
+  // Balance line when the canonical figure is 0 — never PKR 0.
+  assert.ok(!text.includes('Remaining Balance'), text);
   assert.ok(text.includes('PAID IN FULL'), text);
   assert.ok(!text.includes('PARTIAL'), text);
 });
 
-test('plan566 F7: draft with Infinity payableRemaining reads "Remaining Balance: PKR 0" + PAID IN FULL', () => {
+test('plan566 F7: draft with Infinity payableRemaining hides its zero balance + PAID IN FULL', () => {
   const text = formatQuickCollectWhatsAppReceipt(receiptBase({ payableRemaining: Infinity })).text;
-  assert.ok(text.includes('⚖️ *Remaining Balance:* PKR 0'), text);
+  // Receipt final polish (2026-12-09): the draft hides the Remaining
+  // Balance line when the canonical figure is 0 — never PKR 0.
+  assert.ok(!text.includes('Remaining Balance'), text);
   assert.ok(text.includes('PAID IN FULL'), text);
   assert.ok(!text.includes('PARTIAL'), text);
 });
@@ -312,15 +322,19 @@ test('plan566 F8: draft with NaN payableRemaining + finite newTotalDues 500 read
   assert.ok(text.includes('PARTIAL'), text);
 });
 
-test('plan566 F9: PNG with NaN payableRemaining reads PKR 0 and settled', async () => {
+test('plan566 F9: PNG with NaN payableRemaining hides its zero balance and reads settled', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: NaN }));
-  assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
+  // Receipt final polish (2026-12-09): no PKR 0 balance fill on a
+  // settled receipt — the Remaining Balance column is hidden.
+  assert.equal(imageBalanceOf(fills), null, JSON.stringify(fills));
   assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
-test('plan566 F10: PNG with Infinity payableRemaining reads PKR 0 and settled', async () => {
+test('plan566 F10: PNG with Infinity payableRemaining hides its zero balance and reads settled', async () => {
   const { fills } = await imageFills(receiptBase({ payableRemaining: Infinity }));
-  assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
+  // Receipt final polish (2026-12-09): no PKR 0 balance fill on a
+  // settled receipt — the Remaining Balance column is hidden.
+  assert.equal(imageBalanceOf(fills), null, JSON.stringify(fills));
   assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 

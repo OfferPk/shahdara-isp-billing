@@ -238,7 +238,11 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
   const doneCls = (/class="([^"]*)"/.exec(doneTag) || [])[1].split(/\s+/);
   assert.ok(doneCls.includes('secondary-button') && doneCls.includes('qc-done-btn'), 'Done must be a neutral secondary button');
   assert.ok(!doneCls.includes('primary-button'), 'Done must not be a primary button');
-  // Sent text byte-identical to the pre-redesign text for the fixture.
+  // Sent text byte-identical to the pre-redesign text for the fixture
+  // — except the Remaining Balance line, which the receipt final
+  // polish (2026-12-09, user decision) hides when the balance is 0:
+  // the golden drops the '⚖️ *Remaining Balance:* PKR 0' line, and
+  // PAID IN FULL still states the settled state.
   const golden = '*SHAHDARA FIBER NETWORK & ISP BILLING*\n'
     + '━━━━━━━━━━━━━━━━━━━━━━━━\n'
     + '*PAYMENT RECEIPT / ادائیگی کی رسید*\n'
@@ -249,14 +253,13 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
     + '🗓️ *Billing Month:* 2026-11\n'
     + '💵 *Amount Received:* PKR 1,000\n'
     + '💳 *Payment Method:* Easypaisa\n'
-    + '⚖️ *Remaining Balance:* PKR 0\n'
     + '📌 *Status:* مکمل ادا شدہ (PAID IN FULL)\n'
     + 'Shukriya! Thank you for your prompt payment.\n'
     + 'Shahdara NOC & Field Billing Operations\n'
     + 'شرائط و ضوابط کے تحت پانچ تاریخ تک اگر انٹرنیٹ کی فیس ادا نہ ہو تو عارضی نیٹ بند ہو گا، فیس ادا کرنے پہ نیٹ دوبارہ بحال ہو گا\n'
     + 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں: +92 341 5277081\n'
     + '━━━━━━━━━━━━━━━━━━━━━━━━';
-  assert.equal(formatQuickCollectWhatsAppReceipt(FIXTURE).text, golden, 'sent text must be byte-identical to the pre-redesign text');
+  assert.equal(formatQuickCollectWhatsAppReceipt(FIXTURE).text, golden, 'sent text must be byte-identical to the pre-redesign text (minus the zero-balance line the 2026-12-09 final polish hides)');
 });
 
 // 9. Ratchet: no new hex; no new store key / element id beyond the spec

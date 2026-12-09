@@ -11,10 +11,12 @@
 //
 // Scope: the two success-card builders only — the ordinary card
 // (renderQuickCollectReceiptCardHtml) and the split card
-// (renderSplitReceiptCardHtml). NOT changed: the WhatsApp draft (a
-// customer-facing record where "Remaining Balance: PKR 0" documents
-// settlement), the image receipt, the Bluetooth slip, the PNG
-// receipt, or the printed HTML receipts.
+// (renderSplitReceiptCardHtml) — at first (2026-11-10). The receipt
+// final polish (2026-12-09, user decision) extends the same hide rule
+// to the WhatsApp draft and the image receipt: a settled draft no
+// longer carries a Remaining Balance line, and a settled image no
+// longer draws the balance column. NOT changed: the Bluetooth slip,
+// the PNG receipt, or the printed HTML receipts.
 //
 // Hide rule: show only when the figure is > 0 (bare `>`, the
 // codebase idiom, same predicate as the settle badge and the draft).
@@ -130,11 +132,15 @@ test('hide-zero-remaining: string figures follow the badge/draft coercion — "1
   assert.ok(!settled.includes('PKR 0'), 'no PKR 0 text');
 });
 
-test('hide-zero-remaining: the WhatsApp draft still documents settlement with PKR 0', () => {
-  // The draft is a customer-facing record — the card hides the row,
-  // the draft keeps "Remaining Balance: PKR 0" on a fully-paid receipt.
+test('hide-zero-remaining: the WhatsApp draft hides its zero balance on a fully-paid receipt', () => {
+  // Receipt final polish (2026-12-09, user decision): the draft hides
+  // the Remaining Balance line when nothing remains — the same "never
+  // PKR 0" rule as the card. PAID IN FULL still states the settled
+  // state. (This supersedes the 2026-11-10 scope comment above: the
+  // draft used to keep "Remaining Balance: PKR 0" as a settlement
+  // record.)
   const { text } = formatQuickCollectWhatsAppReceipt(baseReceipt());
-  assert.ok(text.includes('⚖️ *Remaining Balance:* PKR 0'), text);
+  assert.ok(!text.includes('Remaining Balance'), text);
   assert.ok(text.includes('PAID IN FULL'), text);
 });
 

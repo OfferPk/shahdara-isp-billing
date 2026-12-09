@@ -70,9 +70,14 @@ const taxedReceipt = () => {
 // G1 — the rows, in the receipt's order.
 
 test('rows: a taxed preview reads Area after Customer and tax after Amount', () => {
+  // Receipt final polish (2026-12-09, user decision): the Remaining
+  // balance row is hidden when the balance is 0 — the taxed fixture
+  // pays its November bill in full, so no 'Remaining balance: PKR 0'
+  // line prints; the settled state is stated by the status, never by
+  // a PKR 0 line.
   assert.equal(
     receiptPreviewLineText(normalizeReceiptPreview(taxedInput())),
-    'Receipt: RCPT-41-202611-01\nDate: 2026-11-07\nBill month: 2026-11\nCustomer: Customer One (#41)\nArea: Charyaa, Side 1\nAmount: PKR 3,000\n🧾 Sales tax / سیلز ٹیکس (19.5%): PKR 195\nAmount in words: Three thousand\nRemaining balance: PKR 0\nMethod: Cash',
+    'Receipt: RCPT-41-202611-01\nDate: 2026-11-07\nBill month: 2026-11\nCustomer: Customer One (#41)\nArea: Charyaa, Side 1\nAmount: PKR 3,000\n🧾 Sales tax / سیلز ٹیکس (19.5%): PKR 195\nAmount in words: Three thousand\nMethod: Cash',
   );
 });
 

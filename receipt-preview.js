@@ -243,7 +243,11 @@ export function receiptPreviewLineText(preview) {
     lines.push(`${RECEIPT_PREVIEW_TAX_LABEL}: ${formatReceiptPreviewAmount(preview.salesTaxCents)}`);
   }
   if (preview.amountWords) lines.push(`Amount in words: ${preview.amountWords}`);
-  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents >= 0) {
+  // Receipt final polish (2026-12-09, user decision): the Remaining
+  // balance line prints ONLY when a balance is due — a settled bill
+  // shows no 'PKR 0' line (same "never PKR 0" rule as the sales-tax
+  // row above, the WhatsApp draft and the canvas image).
+  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
     lines.push(`Remaining balance: ${preview.remainingBalanceText || formatReceiptPreviewAmount(preview.remainingBalanceCents)}`);
   }
   lines.push(`Method: ${preview.method}`);
@@ -272,7 +276,7 @@ export function receiptPreviewHtml(preview) {
     rows.push([RECEIPT_PREVIEW_TAX_LABEL, formatReceiptPreviewAmount(preview.salesTaxCents)]);
   }
   if (preview.amountWords) rows.push(['Amount in words', preview.amountWords]);
-  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents >= 0) {
+  if (Number.isSafeInteger(preview.remainingBalanceCents) && preview.remainingBalanceCents > 0) {
     rows.push(['Remaining balance', preview.remainingBalanceText || formatReceiptPreviewAmount(preview.remainingBalanceCents)]);
   }
   rows.push(['Method', preview.method]);

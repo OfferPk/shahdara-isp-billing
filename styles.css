@@ -9336,6 +9336,60 @@ html, body {
   padding: 4px;
 }
 
+/* Voice payment (Option 1): mic button beside a search input — a flex
+   sibling of the input, 36px like the QC search row (48px in Field Mode,
+   .voice-mic-btn--large). The input gives up its width:100% for flex:1
+   inside the QC modal only (the class is shared with collect-setup, which
+   has no mic button). The clear button moves left of the mic while the
+   mic is shown; the "↓" badge means the model is not loaded yet (it
+   downloads ~67 MB on the first mic tap). */
+#quickCollectModal .qc-search-box { gap: 6px; }
+#quickCollectModal .qc-search-input { flex: 1 1 auto; min-width: 0; width: auto; }
+#quickCollectModal .qc-search-box:has(.voice-mic-btn:not([hidden])) .qc-search-clear { inset-inline-end: 52px; }
+.voice-mic-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-muted, #475569);
+  font-size: 18px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.voice-mic-btn:hover { border-color: var(--green, #0e5b4d); color: var(--green, #0e5b4d); }
+.voice-mic-btn[hidden] { display: none !important; }
+.voice-mic-btn--large { width: 48px; height: 48px; font-size: 22px; border-radius: var(--radius-md, 10px); }
+.voice-mic-btn[data-model="pending"]::after {
+  content: "↓";
+  position: absolute;
+  bottom: -3px;
+  inset-inline-end: -3px;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  /* Sharafat 97: content text floor is 11px — the badge glyph is 11px,
+     not 10px (the 14px circle still fits it). */
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green, #0e5b4d);
+  background: #fff;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 50%;
+}
+/* Voice payment (Option 1): the profile payment form's mic sits in the
+   form heading (Polish #16: the Save button MUST stay a direct child of
+   the form so its sticky positioning works — no wrapper around it).
+   The heading becomes a flex row only while the mic is shown, so the
+   mic sits at the end of the title. */
+.form-card h4:has(.voice-mic-btn:not([hidden])) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 .qc-filter-pills {
   display: flex;
   gap: 6px;

@@ -73,6 +73,13 @@ function fetchAndCache(request) {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  // Voice payment model + WASM runtime (Option 1): Transformers.js owns
+  // these in the Cache API. The worker must not duplicate ~67 MB into the
+  // service-worker cache — let the request pass through uncached.
+  try {
+    const voicePath = new URL(event.request.url).pathname;
+    if (/(^|\/)models\/whisper-tiny\//.test(voicePath) || /(^|\/)wasm\//.test(voicePath)) return;
+  } catch {}
   // Page navigations are network-first so an online phone always gets the latest app shell.
   if (event.request.mode === 'navigate') {
     event.respondWith(fetchAndCache(event.request).catch(() => {

@@ -346,8 +346,8 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR keys');  assert.deepEqual(
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5410, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5410, 'UR keys');  assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
     'no key is missing from either dict',

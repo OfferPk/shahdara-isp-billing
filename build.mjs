@@ -25,9 +25,37 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(ROOT, 'dist');
 
 // Entry points plus files that must always ship (kept from the original list).
-export const ENTRY_FILES = ['index.html','tokens.css','components.css','styles.css','dashboard.css','nav.css','payments-inbox.css','urdu-font.css','inter-font.css','app.js','home-today.js','dashboard.js','dashboard-charts.js','dashboard-collection-target.js','dashboard-dues-aging.js','nav.js','nav-collection-rounds.js','nav-quick-collect.js','nav-customer-search.js','nav-quick-profile.js','nav-pending-actions.js','reminder-queue.js','waada-queue.js','whatsapp-templates.js','digital-payments-settings.js','payments-inbox.js','easypaisa-parser.js','form-validation.js','profile-labels.js','profile-ui.js','receipt.js','package-catalog.js','core.js','phase3.js','owner-insights.js','owner-ui.js','backup-store.js','branch-guard.js','shop-settlement.js','billing-cycle.js','complaint-register.js','downtime-analytics.js','uptime-tracking.js','monthly-complaint-report.js','roznamcha.js','complaint-tickets.js','complaint-ticket-sync.js','inventory-book.js','loan-ledger.js','outage-impact.js','saad-visits.js','duplicate-detection.js','qa-backup-csv-import.js','pause-billing.js','backup-health.js','install-tracker.js','installation-cost.js','mikrotik-generator.js','qr-card.js','qr-scanner.js','pending-works.js','group-billing.js','suspense-payments.js','qa-khata-doctor.js','recent-payments.js','lineman-scorecard.js','referral-credits.js','default-customers.js','hardware-custody.js','home-budget.js','owner-khata.js','monthly-closing-notes.js','wallet-reconciliation.js','partner-settlement.js','relocation-log.js','concession-helper.js','billing-register.js','advance-payment.js','advance-dashboard.js','sw.js','manifest.webmanifest','icon.svg'];// Performance budget for issue #219: the first load of Home must need no more// than this many requests (HTML + one CSS bundle + JS entries/shared chunks +// manifest + icon + service worker). Enforced by tests/perf-budget-219.test.js// and tests/e2e/perf-budget-219.spec.mjs.
+export const ENTRY_FILES = ['index.html','tokens.css','components.css','styles.css','dashboard.css','nav.css','payments-inbox.css','urdu-font.css','inter-font.css','app.js','home-today.js','dashboard.js','dashboard-charts.js','dashboard-collection-target.js','dashboard-dues-aging.js','nav.js','nav-collection-rounds.js','nav-quick-collect.js','nav-customer-search.js','nav-quick-profile.js','nav-pending-actions.js','reminder-queue.js','waada-queue.js','whatsapp-templates.js','digital-payments-settings.js','payments-inbox.js','easypaisa-parser.js','form-validation.js','profile-labels.js','profile-ui.js','receipt.js','package-catalog.js','core.js','phase3.js','owner-insights.js','owner-ui.js','backup-store.js','branch-guard.js','shop-settlement.js','billing-cycle.js','complaint-register.js','downtime-analytics.js','uptime-tracking.js','monthly-complaint-report.js','roznamcha.js','complaint-tickets.js','complaint-ticket-sync.js','inventory-book.js','loan-ledger.js','outage-impact.js','saad-visits.js','duplicate-detection.js','qa-backup-csv-import.js','pause-billing.js','backup-health.js','install-tracker.js','installation-cost.js','mikrotik-generator.js','qr-card.js','qr-scanner.js','pending-works.js','group-billing.js','suspense-payments.js','qa-khata-doctor.js','recent-payments.js','lineman-scorecard.js','referral-credits.js','default-customers.js','hardware-custody.js','home-budget.js','owner-khata.js','monthly-closing-notes.js','wallet-reconciliation.js','partner-settlement.js','relocation-log.js','concession-helper.js','billing-register.js','advance-payment.js','advance-dashboard.js','voice-payment.js','voice-transcribe-worker.js','sw.js','manifest.webmanifest','icon.svg'];// Performance budget for issue #219: the first load of Home must need no more// than this many requests (HTML + one CSS bundle + JS entries/shared chunks +// manifest + icon + service worker). Enforced by tests/perf-budget-219.test.js// and tests/e2e/perf-budget-219.spec.mjs.
 export const PERF_BUDGET = { maxFirstLoadRequests: 25 };
 export const CSS_BUNDLE = 'app.bundle.css';
+
+// Voice payment (Option 1): lazy assets, loaded on the first mic tap, never
+// on first load. The model files + WASM runtime are owned by Transformers.js
+// (Cache API); the voice entry + worker are cached by the service worker on
+// first use (fetchAndCache) — never in the install precache, so the first
+// load stays within the 25-request budget and the install stays small.
+// build() returns the full dist list; this predicate is what the perf-budget
+// test uses to exclude the lazy set from the distFiles-length count and from
+// the service-worker precache expectation.
+export const VOICE_MODEL_FILES = [
+  'models/whisper-tiny/onnx/encoder_model_quantized.onnx',
+  'models/whisper-tiny/onnx/decoder_model_merged_quantized.onnx',
+  'models/whisper-tiny/tokenizer.json',
+  'models/whisper-tiny/vocab.json',
+  'models/whisper-tiny/merges.txt',
+  'models/whisper-tiny/tokenizer_config.json',
+  'models/whisper-tiny/normalizer.json',
+  'models/whisper-tiny/added_tokens.json',
+  'models/whisper-tiny/special_tokens_map.json',
+  'models/whisper-tiny/config.json',
+  'models/whisper-tiny/generation_config.json',
+  'models/whisper-tiny/preprocessor_config.json',
+  'models/whisper-tiny/quantize_config.json',
+];
+export const VOICE_WASM_FILE = 'node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm';
+export const VOICE_WASM_DIST = 'wasm/ort-wasm-simd-threaded.jsep.wasm';
+export const VOICE_LAZY_FILES = ['voice-payment.js', 'voice-transcribe-worker.js'];
+export const isVoiceLazyFile = (file) => file.startsWith('models/') || file.startsWith('wasm/') || VOICE_LAZY_FILES.includes(file);
 
 const stripComments = (source, ext) => {
   if (ext === '.html') return source.replace(/<!--[\s\S]*?-->/g, '');
@@ -224,8 +252,12 @@ const TEXT_EXTS = new Set(['.html','.js','.mjs','.css','.webmanifest','.json']);
 export async function resolvesInNodeModules(root, ref) {
   if (!ref || ref.startsWith('.') || ref.startsWith('/') || ref.includes('://')) return false;
   const firstSlash = ref.indexOf('/');
+  // Scoped package: the name is '@scope/name'. A bare scoped import has no
+  // second slash — the old code sliced to index -1 and dropped the last
+  // character ('@huggingface/transformer'), so the package never resolved.
+  const secondSlash = ref.startsWith('@') && firstSlash >= 0 ? ref.indexOf('/', firstSlash + 1) : -1;
   const pkgName = ref.startsWith('@') && firstSlash >= 0
-    ? ref.slice(0, ref.indexOf('/', firstSlash + 1))
+    ? (secondSlash >= 0 ? ref.slice(0, secondSlash) : ref)
     : (firstSlash >= 0 ? ref.slice(0, firstSlash) : ref);
   const subpath = firstSlash >= 0 && !ref.startsWith('@')
     ? ref.slice(firstSlash + 1)
@@ -393,9 +425,14 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
 
   // 1) Bundle + minify every JS entry with code splitting: entries keep their
   //    names, shared code lands in a small number of chunk-*.js files.
+  //    voice-payment.js is an extra entry (it is NOT in index.html, so it is
+  //    never fetched on first load): esbuild emits dist/voice-payment.js for
+  //    the surfaces' variable dynamic import. The worker is NOT an entry
+  //    here — see 1b below (as a main-build entry it dragged transformers
+  //    into the shared chunk set and pushed the first load to 26).
   await esbuild.build({
     absWorkingDir: root,
-    entryPoints: jsEntries,
+    entryPoints: [...jsEntries, 'voice-payment.js'],
     outdir: dist,
     bundle: true,
     splitting: true,
@@ -404,6 +441,27 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     sourcemap: false,
     logLevel: 'silent',
     chunkNames: 'chunk-[hash]',
+  });
+
+  // 1b) Voice transcription worker (Option 1): a SEPARATE esbuild build.
+  //     This esbuild does NOT bundle Worker URLs itself (the isolated test
+  //     in .voice-payment-option1-impl-scratch/wtest/ proves the URL is left
+  //     as-is), so the worker is built as its own entry here, with splitting
+  //     off: one self-contained dist/voice-transcribe-worker.js (transformers
+  //     inlined, ~2 MB) that the voice entry loads with
+  //     `new Worker(new URL('./voice-transcribe-worker.js', import.meta.url))`.
+  //     A separate build keeps the main build's partitioning — and the first
+  //     load — untouched.
+  await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: ['voice-transcribe-worker.js'],
+    outdir: dist,
+    bundle: true,
+    splitting: false,
+    format: 'esm',
+    minify: true,
+    sourcemap: false,
+    logLevel: 'silent',
   });
 
   // 2) Bundle + minify all stylesheets, in index.html order, into one file.
@@ -428,13 +486,29 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
     await cp(path.join(root, file), path.join(dist, file));
   }
 
+  // 3b) Voice payment model + WASM runtime (Option 1): shipped as files,
+  //     not bundled — the worker loads them from ./models/whisper-tiny/ and
+  //     ./wasm/. The list is explicit so a missing file fails the build
+  //     loudly instead of breaking the first mic tap on the phone.
+  for (const file of VOICE_MODEL_FILES) {
+    await mkdir(path.dirname(path.join(dist, file)), { recursive: true });
+    await cp(path.join(root, file), path.join(dist, file));
+  }
+  await mkdir(path.dirname(path.join(dist, VOICE_WASM_DIST)), { recursive: true });
+  await cp(path.join(root, VOICE_WASM_FILE), path.join(dist, VOICE_WASM_DIST));
+
   // 4) Rewrite + minify index.html to reference the bundles.
   const versionQuery = indexSource.match(/href=["']\.\/styles\.css(\?[^"']*)["']/)?.[1] ?? '';
   await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(indexSource, versionQuery));
 
-  // 5) Service worker precaches exactly the bundled dist files (#210 + #219).
+  // 5) Service worker precaches exactly the bundled dist files (#210 + #219),
+  //    EXCEPT the lazy voice assets (isVoiceLazyFile): the ~67 MB model +
+  //    WASM would break the all-or-nothing cache.addAll, and the voice
+  //    entry + worker are cached on first use instead (fetchAndCache).
   const distFiles = [...await listDistFiles(dist), 'sw.js'].sort();
-  if (files.includes('sw.js')) await writeServiceWorker({ root, dist, files: distFiles });
+  if (files.includes('sw.js')) {
+    await writeServiceWorker({ root, dist, files: distFiles.filter((f) => !isVoiceLazyFile(f)) });
+  }
   if (!quiet) console.log(`Built static app in dist/ (${distFiles.length} bundled files, ${files.length} source runtime files)`);
   return distFiles;
 }

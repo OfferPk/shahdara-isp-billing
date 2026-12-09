@@ -7279,7 +7279,7 @@ function renderHistory(customer) {
     const savedPackage = validateBillPackageSnapshot(bill?.packageSnapshot);
     const packageSelector = billPackageSelectorMarkup(bill, month);
     const archivedWithoutBill = customer.archived && !bill;
-    const formsMarkup = archivedWithoutBill ? `<p class="notice">${t('prof_hist_archived_notice')}</p>` : `<div class="month-forms"><form class="form-card bill-form" data-kind="bill" data-month="${month}"><h4>${bill ? t('prof_hist_bill_update') : t('prof_hist_bill_record')}</h4><div class="form-grid">${packageSelector}<div class="form-cell"><label class="field-label full" for="due-${month}">${t('prof_hist_bill_amount_label')} <span class="optional-label">${amountLabel}</span></label><input id="due-${month}" class="full" name="dueAmount" type="number" min="${zeroPriced ? '0' : '0.01'}" step="0.01" inputmode="decimal" placeholder="${amountPlaceholder}" value="${escapeHtml(due)}" ${amountRequired} ${savedPackage ? 'readonly' : ''}></div><label class="field-label full bill-toggle-card" data-zero-price-wrap><span>${t('prof_hist_bill_zero_price')}</span><input type="checkbox" id="zeroPrice-${month}" name="isZeroPriced" data-zero-price ${zeroPriced ? 'checked' : ''} ${savedPackage ? 'disabled' : ''}></label><div class="form-cell"><label class="field-label full" for="due-date-${month}">${t('prof_hist_due_date_label')}</label><input id="due-date-${month}" class="full" name="dueDate" type="date" value="${escapeHtml(bill?.dueDate ?? '')}"></div><p class="field-help full">${t('prof_hist_due_help')}</p><button class="primary-button" type="submit">${bill ? t('prof_hist_bill_save') : t('prof_hist_bill_record_btn')}</button></div></form><form class="form-card payment-form" data-kind="payment" data-month="${month}"><h4>${t('prof_hist_pay_title')}</h4><p class="field-help payment-guidance" id="payment-guidance-${month}" role="status">${t('prof_hist_pay_guidance')}</p><div class="form-grid"><div class="form-cell" data-pay-group="always"><label class="field-label full" for="amount-${month}">${t('prof_hist_pay_amount_label')}</label><input id="amount-${month}" class="full" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_amount_ph')}" required></div><div class="form-cell" data-pay-group="always"><label class="field-label full" for="method-${month}">${t('prof_hist_pay_method_label')}</label><select id="method-${month}" class="full" name="method" required><option value="">${t('prof_hist_pay_method_choose')}</option>${PAYMENT_METHODS.map(method => `<option value="${method}">${method}</option>`).join('')}</select></div>${billMonthSelectorFieldMarkup(`bms-${month}`, monthsForHistory(), month, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="date-${month}">${t('prof_hist_pay_date_label')}</label><input id="date-${month}" class="full" name="date" type="date" max="${localDate()}" required></div><div class="form-cell" data-pay-group="cash">${paidByFieldMarkup(`paid-by-${month}`)}</div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="txnid-${month}">${t('prof_hist_pay_txn_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="txnid-${month}" class="full" name="transactionId" type="text" maxlength="64" placeholder="${t('prof_hist_pay_txn_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-name-${month}">${t('spay_sender_name_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-name-${month}" class="full" name="senderTitle" type="text" maxlength="100" placeholder="${t('spay_sender_name_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-digits-${month}">${t('spay_sender_digits_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-digits-${month}" class="full" name="senderDigits" type="text" inputmode="numeric" maxlength="19" placeholder="${t('spay_sender_digits_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="proof-${month}">${t('proof_attach_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="proof-${month}" class="full" name="proofScreenshot" type="file" accept="image/*"></div><details class="pay-optional-details" data-pay-optional><summary>${t('pay_optional_details')}</summary><div class="pay-optional-body">${crossPaymentNoteFieldsMarkup(`xpn-${month}`, customer.id, state.customers, 'thirdparty')}${collectionPlaceNoteFieldsMarkup(`cpl-${month}`, undefined, 'cash')}${largeCashApprovalFieldsMarkup(`lca-${month}`, 'cash')}${categoryTagFieldMarkup(`ctg-${month}`, 'always')}</div></details>${urduNoteFieldMarkup(`urn-${month}`, undefined, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="discount-${month}">${t('prof_hist_pay_discount_label')} <span class="optional-label">${t('prof_hist_discount_opt')}</span></label><input id="discount-${month}" class="full" name="discount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_discount_ph')}"></div><label class="field-label full" data-pay-group="always" for="discount-reason-${month}">${t('prof_hist_pay_discount_reason')} <span class="optional-label">${t('prof_optional')}</span></label><input id="discount-reason-${month}" class="full" data-pay-group="always" name="discountReason" type="text" maxlength="100" placeholder="${t('prof_hist_pay_discount_reason_ph')}">${billKistTotal(bill) > 0 ? `<label class="field-label full" data-pay-group="always"><input type="checkbox" name="fifoPrioritizeKist"> ${t('prof_hist_fifo_first')} <span class="optional-label">${t('prof_hist_fifo_first_note')}</span></label>` : ''}${promisePaymentLinkFieldMarkup(`ppl-${month}`, customer, 'always')}<div class="profile-remwaada-row full" id="profile-remwaada-${month}" hidden></div></div><button class="primary-button" type="submit">${t('prof_hist_pay_submit')}</button></form></div>`;
+    const formsMarkup = archivedWithoutBill ? `<p class="notice">${t('prof_hist_archived_notice')}</p>` : `<div class="month-forms"><form class="form-card bill-form" data-kind="bill" data-month="${month}"><h4>${bill ? t('prof_hist_bill_update') : t('prof_hist_bill_record')}</h4><div class="form-grid">${packageSelector}<div class="form-cell"><label class="field-label full" for="due-${month}">${t('prof_hist_bill_amount_label')} <span class="optional-label">${amountLabel}</span></label><input id="due-${month}" class="full" name="dueAmount" type="number" min="${zeroPriced ? '0' : '0.01'}" step="0.01" inputmode="decimal" placeholder="${amountPlaceholder}" value="${escapeHtml(due)}" ${amountRequired} ${savedPackage ? 'readonly' : ''}></div><label class="field-label full bill-toggle-card" data-zero-price-wrap><span>${t('prof_hist_bill_zero_price')}</span><input type="checkbox" id="zeroPrice-${month}" name="isZeroPriced" data-zero-price ${zeroPriced ? 'checked' : ''} ${savedPackage ? 'disabled' : ''}></label><div class="form-cell"><label class="field-label full" for="due-date-${month}">${t('prof_hist_due_date_label')}</label><input id="due-date-${month}" class="full" name="dueDate" type="date" value="${escapeHtml(bill?.dueDate ?? '')}"></div><p class="field-help full">${t('prof_hist_due_help')}</p><button class="primary-button" type="submit">${bill ? t('prof_hist_bill_save') : t('prof_hist_bill_record_btn')}</button></div></form><form class="form-card payment-form" data-kind="payment" data-month="${month}"><h4>${t('prof_hist_pay_title')}<button class="voice-mic-btn" type="button" data-voice-mic data-model="pending" aria-label="Voice payment" title="Voice payment" hidden>🎙</button></h4><p class="field-help payment-guidance" id="payment-guidance-${month}" role="status">${t('prof_hist_pay_guidance')}</p><div class="form-grid"><div class="form-cell" data-pay-group="always"><label class="field-label full" for="amount-${month}">${t('prof_hist_pay_amount_label')}</label><input id="amount-${month}" class="full" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_amount_ph')}" required></div><div class="form-cell" data-pay-group="always"><label class="field-label full" for="method-${month}">${t('prof_hist_pay_method_label')}</label><select id="method-${month}" class="full" name="method" required><option value="">${t('prof_hist_pay_method_choose')}</option>${PAYMENT_METHODS.map(method => `<option value="${method}">${method}</option>`).join('')}</select></div>${billMonthSelectorFieldMarkup(`bms-${month}`, monthsForHistory(), month, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="date-${month}">${t('prof_hist_pay_date_label')}</label><input id="date-${month}" class="full" name="date" type="date" max="${localDate()}" required></div><div class="form-cell" data-pay-group="cash">${paidByFieldMarkup(`paid-by-${month}`)}</div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="txnid-${month}">${t('prof_hist_pay_txn_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="txnid-${month}" class="full" name="transactionId" type="text" maxlength="64" placeholder="${t('prof_hist_pay_txn_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-name-${month}">${t('spay_sender_name_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-name-${month}" class="full" name="senderTitle" type="text" maxlength="100" placeholder="${t('spay_sender_name_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-digits-${month}">${t('spay_sender_digits_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-digits-${month}" class="full" name="senderDigits" type="text" inputmode="numeric" maxlength="19" placeholder="${t('spay_sender_digits_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="proof-${month}">${t('proof_attach_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="proof-${month}" class="full" name="proofScreenshot" type="file" accept="image/*"></div><details class="pay-optional-details" data-pay-optional><summary>${t('pay_optional_details')}</summary><div class="pay-optional-body">${crossPaymentNoteFieldsMarkup(`xpn-${month}`, customer.id, state.customers, 'thirdparty')}${collectionPlaceNoteFieldsMarkup(`cpl-${month}`, undefined, 'cash')}${largeCashApprovalFieldsMarkup(`lca-${month}`, 'cash')}${categoryTagFieldMarkup(`ctg-${month}`, 'always')}</div></details>${urduNoteFieldMarkup(`urn-${month}`, undefined, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="discount-${month}">${t('prof_hist_pay_discount_label')} <span class="optional-label">${t('prof_hist_discount_opt')}</span></label><input id="discount-${month}" class="full" name="discount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_discount_ph')}"></div><label class="field-label full" data-pay-group="always" for="discount-reason-${month}">${t('prof_hist_pay_discount_reason')} <span class="optional-label">${t('prof_optional')}</span></label><input id="discount-reason-${month}" class="full" data-pay-group="always" name="discountReason" type="text" maxlength="100" placeholder="${t('prof_hist_pay_discount_reason_ph')}">${billKistTotal(bill) > 0 ? `<label class="field-label full" data-pay-group="always"><input type="checkbox" name="fifoPrioritizeKist"> ${t('prof_hist_fifo_first')} <span class="optional-label">${t('prof_hist_fifo_first_note')}</span></label>` : ''}${promisePaymentLinkFieldMarkup(`ppl-${month}`, customer, 'always')}<div class="profile-remwaada-row full" id="profile-remwaada-${month}" hidden></div></div><button class="primary-button" type="submit">${t('prof_hist_pay_submit')}</button></form></div>`;
     return `<details class="month-card" data-month-card="${month}" ${isOpen ? 'open' : ''}><summary><span class="month-label">${escapeHtml(displayMonthName(month))}</span><span class="history-count">${bill ? ((bill.payments?.length ?? 0) === 1 ? t('prof_hist_payments_1', null, { count: bill.payments?.length ?? 0 }) : t('prof_hist_payments_n', null, { count: bill.payments?.length ?? 0 })) : ''}</span><span class="month-status ${status.className}">${status.label}</span></summary><div class="month-body">${summaryMarkup}${formsMarkup}<ul class="payment-list" aria-label="${t('prof_hist_payments_for', null, { month: displayMonthName(month) })}">${payments}</ul></div></details>`;
   }).join('') + emptyMonthsDrawerMarkup(customer, emptyMonths, openEmptyMonths);
   // Polish #11: the month summary's tax line follows the bill form
@@ -7354,8 +7354,112 @@ function renderHistory(customer) {
     if (box.checked) { amount.value = '0'; amount.min = '0'; amount.readOnly = false; }
     else { amount.min = '0.01'; if (amount.value === '0') amount.value = ''; }
   }));
+  // Voice payment (Option 1) — the profile context for startVoicePayment
+  // (voice-payment.js). The roster is JUST this profile's customer, so a
+  // spoken name can only match this profile; a misheard name falls to the
+  // sheet with this customer preselected (defaultCustomerId). Dues are
+  // open-bill balances + unpaid manual baqaya, the same definition as
+  // Quick Collect's totalDues. Prefill fills the form for the spoken
+  // month (or the target month) — the mic's own form when it matches,
+  // otherwise that month's form — then submit() calls requestSubmit()
+  // on it, so onPaymentSubmit runs VERBATIM with every gate intact.
+  let profileVoiceForm = null;
+  function profileVoiceDues(customerId) {
+    const customer = state.customers.find((c) => c.id === customerId);
+    if (!customer || customerId !== selectedCustomerId) return null;
+    const allocations = calculatePaymentAllocations(state);
+    let totalDuesCents = 0;
+    const openMonths = [];
+    for (const bill of customer.bills ?? []) {
+      const balance = allocations.forMonth(customerId, bill.month)?.balanceDueCents ?? 0;
+      if (balance > 0) { totalDuesCents += balance; openMonths.push(bill.month); }
+    }
+    totalDuesCents += manualBaqayaOutstandingCents(state, customerId);
+    openMonths.sort();
+    const currentMonth = monthsForHistory()[0];
+    return {
+      totalDuesCents,
+      openMonths,
+      currentMonth,
+      targetMonth: openMonths[0] || currentMonth,
+      largeCashThresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS,
+    };
+  }
+  function profileVoiceRoster() {
+    const customer = state.customers.find((c) => c.id === selectedCustomerId);
+    if (!customer) return [];
+    const dues = profileVoiceDues(customer.id);
+    return [{
+      id: customer.id,
+      name: customer.name,
+      mohalla: customer.mohalla || '',
+      archived: false,
+      totalDuesCents: dues ? dues.totalDuesCents : 0,
+    }];
+  }
+  function profileVoicePrefill(form, values) {
+    if (!values || values.customerId !== selectedCustomerId) return false;
+    const dues = profileVoiceDues(values.customerId);
+    const month = values.month || dues?.targetMonth;
+    let targetForm = form;
+    if (month && form && form.dataset.month !== month) {
+      targetForm = historyContainer.querySelector(`form[data-kind="payment"][data-month="${month}"]`);
+    }
+    if (!targetForm) return false;
+    const amountInput = targetForm.querySelector('[name="amount"]');
+    const methodSelect = targetForm.querySelector('[name="method"]');
+    const dateInput = targetForm.querySelector('[name="date"]');
+    const txnInput = targetForm.querySelector('[name="transactionId"]');
+    if (!amountInput || !methodSelect) return false;
+    amountInput.value = String(values.amount);
+    amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+    methodSelect.value = values.method;
+    methodSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    if (dateInput) dateInput.value = localDate();
+    if (txnInput && values.transactionId) {
+      txnInput.value = values.transactionId;
+      txnInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    profileVoiceForm = targetForm;
+    return true;
+  }
+  function profileVoiceSubmit(form) {
+    const target = profileVoiceForm || form;
+    profileVoiceForm = null;
+    if (!target) return false;
+    target.requestSubmit();
+    return true;
+  }
   historyContainer.querySelectorAll('form[data-kind="payment"]').forEach(form => {
     form.addEventListener('submit', onPaymentSubmit);
+    // Voice payment (Option 1): mic button beside Save. The module is
+    // lazy-loaded on the first tap — a VARIABLE dynamic import, so the
+    // static walker never follows it and the first load stays at 25
+    // requests. Hidden when this device has no mic / no Worker. The
+    // profile form is for ONE customer (selectedCustomerId): the roster
+    // is just them, so a spoken name can only match this profile; a
+    // misheard name falls to the sheet with this customer preselected.
+    const voiceMicBtn = form.querySelector('[data-voice-mic]');
+    if (voiceMicBtn) {
+      const voiceSupported = typeof navigator !== 'undefined'
+        && !!navigator.mediaDevices
+        && typeof navigator.mediaDevices.getUserMedia === 'function'
+        && typeof Worker !== 'undefined';
+      voiceMicBtn.hidden = !voiceSupported;
+      voiceMicBtn.addEventListener('click', async () => {
+        const voiceModule = './voice-payment.js';
+        const { startVoicePayment } = await import(voiceModule);
+        startVoicePayment({
+          surface: 'profile',
+          micButton: voiceMicBtn,
+          roster: profileVoiceRoster(),
+          defaultCustomerId: selectedCustomerId,
+          getDues: profileVoiceDues,
+          prefill: (values) => profileVoicePrefill(form, values),
+          submit: () => profileVoiceSubmit(form),
+        });
+      });
+    }
     // Billing & ledger redesign §3: progressive disclosure by
     // method — applied on load and on every method, amount or
     // threshold change, so the large-cash pair appears the moment

@@ -86,6 +86,12 @@
 // log 6736→6742). The heading itself is untouched — only the line
 // numbers move, with this comment as the reason.
 //
+// RE-PINNED 2026-12-09 by Voice payment Option 1: its index.html edit
+// above the uptime section (the Field Mode mic button line in the
+// search row, net +1 line) shifts all three pins by +1 (6738→6739,
+// 6737→6738, manual log 6742→6743). The heading itself is untouched —
+// only the line numbers move, with this comment as the reason.
+//
 // Census on this base (measured): source-level 8 <h3>s in the Info
 // panel as built after this plan (view heading 1 + 7 detail-section
 // summaries; tenure is <h4> since 593, uptime is <h4> since this
@@ -190,8 +196,11 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // (field-mode header row + search-wrap + action row, net +6 lines),
   // so the pinned lines move +6 (6732→6738, 6731→6737, 6736→6742);
   // the lines themselves are unchanged.
+  // Voice payment Option 1 — its index.html edit above this section
+  // (the Field Mode mic button line in the search row, net +1 line),
+  // so the pinned lines move +1 (6738→6739, 6737→6738, 6742→6743);
   // the lines themselves are unchanged.
-  assert.equal(lineNo, 6738, 'the uptime heading sits on index.html:6738');
+  assert.equal(lineNo, 6739, 'the uptime heading sits on index.html:6739');
   assert.ok(indexLines[lineNo - 1].includes('<h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4>'), 'the heading is an h4 with the same text and key');
   assert.ok(!indexSrc.includes('<h3 id="uptimeHeading"'), 'no h3 uptime heading remains anywhere');
   assert.ok(indexLines[lineNo - 2].includes('<section class="incident-section uptime-section" aria-labelledby="uptimeHeading">'), 'the section keeps its classes and aria-labelledby');
@@ -216,8 +225,8 @@ test('Plan 594: CLV and package history stay h4 (520/509 pins re-asserted)', () 
 // G2 — The demotion itself: byte-identical except the tag, no line shift.
 
 test('Plan 594: the demoted heading line is byte-identical to the base line except the tag name', () => {
-  assert.equal(indexLines[6737], EXPECTED_UPTIME_LINE, 'the :6738 line matches the pinned line in full');
-  const restored = indexLines[6737]
+  assert.equal(indexLines[6738], EXPECTED_UPTIME_LINE, 'the :6739 line matches the pinned line in full');
+  const restored = indexLines[6738]
     .replace('<h4 id="uptimeHeading"', '<h3 id="uptimeHeading"')
     .replace('Online / offline time</h4>', 'Online / offline time</h3>');
   assert.ok(restored.includes('<h3 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h3>'), 'swapping the tag back restores the base heading exactly');
@@ -225,7 +234,7 @@ test('Plan 594: the demoted heading line is byte-identical to the base line exce
 
 test('Plan 594: the heading sits on the same line number — no line shift, no panel move', () => {
   const sectionNo = indexLines.findIndex((l) => l.includes('<section class="incident-section uptime-section"')) + 1;
-  assert.equal(sectionNo, 6737, 'the section still opens at :6737');
+  assert.equal(sectionNo, 6738, 'the section still opens at :6738');
   // Plan 617: the share-draft host joins the info group FIRST, so the
   // uptime section is now third in Info, not second — its panel is
   // unchanged (still Info), only its position within the group moved.
@@ -235,7 +244,7 @@ test('Plan 594: the heading sits on the same line number — no line shift, no p
 
 test('Plan 594: the manual-log heading stays h3 with its text unchanged', () => {
   const lineNo = indexLines.findIndex((l) => l.includes('id="incidentHeading"')) + 1;
-  assert.equal(lineNo, 6742, 'the manual-log heading sits on index.html:6742');
+  assert.equal(lineNo, 6743, 'the manual-log heading sits on index.html:6743');
   assert.ok(indexLines[lineNo - 1].includes('<h3 id="incidentHeading" data-i18n="prof_incident_heading">Complaints &amp; outages</h3>'), 'the manual log keeps its h3 and its text');
 });
 
@@ -311,8 +320,8 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5410, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5410, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
   // sweep it guards.

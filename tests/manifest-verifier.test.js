@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, indexAssetRefs, ENTRY_FILES, PERF_BUDGET } from '../build.mjs';
+import { build, indexAssetRefs, ENTRY_FILES, PERF_BUDGET, isVoiceLazyFile } from '../build.mjs';
 import { verifyManifest } from './qa-manifest-check.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +61,12 @@ test('SISP-89 manifest verifier: built precache covers the whole runtime graph a
   try {
     const distFiles = await build({ root: ROOT, dist, quiet: true });
     const distSet = new Set(distFiles);
-    assert.ok(distSet.size <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${distSet.size} bundled files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
+    // Voice payment (Option 1, R4): the lazy voice files (13 model files
+    // + 1 WASM runtime + 2 lazy entries) ship in dist/ but are NOT
+    // first-load files — the 25-request budget still applies to
+    // everything else, unchanged.
+    const firstLoadSet = new Set(distFiles.filter((f) => !isVoiceLazyFile(f)));
+    assert.ok(firstLoadSet.size <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadSet.size} first-load bundled files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
 
     const report = await verifyManifest(ROOT, { syntax: false });
     const indexSource = await readFile(path.join(ROOT, 'index.html'), 'utf8');
@@ -81,11 +86,12 @@ test('SISP-89 manifest verifier: built precache covers the whole runtime graph a
       if (!file.endsWith('.css')) continue;
       assert.ok(distSet.has(file) || bundledCss.includes(file), `stylesheet ${file} is bundled or published, not dropped`);
     }
-    // The service worker precaches exactly the published set — no dangling
-    // entries, nothing published left offline-unavailable.
+    // The service worker precaches exactly the published first-load set —
+    // no dangling entries, nothing published left offline-unavailable.
+    // (Voice payment Option 1, R4: the lazy voice files are NOT precached.)
     const sw = await readFile(path.join(dist, 'sw.js'), 'utf8');
     const appFiles = JSON.parse(sw.match(/const APP_FILES = (\[[^\]]*\]);/)[1]);
-    assert.deepEqual([...appFiles].sort(), ['./', ...distFiles.filter(f => f !== 'sw.js').map(f => `./${f}`)].sort(), 'precache list == published files');
+    assert.deepEqual([...appFiles].sort(), ['./', ...distFiles.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f)).map((f) => `./${f}`)].sort(), 'precache list == published first-load files');
     // Tooling never ships.
     assert.ok(![...distSet].some(file => file.includes('qa-manifest-check')), 'qa-manifest-check.js is not in dist');
   } finally {

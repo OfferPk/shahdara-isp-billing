@@ -400,8 +400,8 @@ test('G5b components.css stays hex-free and parity stays 4,722/4,722', () => {
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR parity 5,315');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5410, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5410, 'UR parity 5,315');});
 
 test('G5c the chip rules and the second palette are unchanged; T10 uses are left by name', () => {
   // Plan E chip rules (re-asserted so a later edit cannot silently move them).

@@ -3591,6 +3591,9 @@ export function setupQuickCollectModal({
 
   const searchInput = document.getElementById('quickCollectSearchInput');
   const searchClearBtn = document.getElementById('quickCollectSearchClearBtn');
+  // Voice payment (Option 1): mic button beside the search input (null
+  // when the host page predates it).
+  const voiceMicBtn = document.getElementById('quickCollectVoiceMicBtn');
   // Plan 427: the live name-prefix lookup list (null when the host
   // page predates it) — matching customers appear after two or more
   // letters, in name order, with name and mohalla.
@@ -7053,6 +7056,68 @@ export function setupQuickCollectModal({
     }
   }
 
+  // Voice payment (Option 1) — the QC context for startVoicePayment
+  // (voice-payment.js). The roster is the 'all' pool (archived excluded
+  // by getPendingCollectionCustomers); dues are the shared total
+  // (open-bill balances + unpaid manual baqaya, in cents, like the
+  // entry's totalDues in rupees). prefill opens the existing form with
+  // the parsed values and submit() fires the existing submit handler —
+  // every gate (waiver, overpayment, large-cash, digital TID) applies
+  // unchanged, and the success step / share / 10 s Undo run verbatim.
+  function qcVoiceRoster() {
+    const state = getState();
+    if (!state) return [];
+    return getPendingCollectionCustomers(state, '', 'all').map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      mohalla: entry.mohalla || '',
+      archived: false,
+      totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+    }));
+  }
+
+  function qcVoiceDues(customerId) {
+    const state = getState();
+    if (!state) return null;
+    const entry = getPendingCollectionCustomers(state, '', 'all')
+      .find((e) => e.id === customerId);
+    if (!entry) return null;
+    const customer = state.customers.find((c) => c.id === customerId);
+    const allocations = calculatePaymentAllocations(state);
+    const openMonths = (customer?.bills ?? [])
+      .filter((b) => (allocations.forMonth(customerId, b.month)?.balanceDueCents ?? 0) > 0)
+      .map((b) => b.month)
+      .sort();
+    return {
+      totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+      openMonths,
+      currentMonth: monthsForHistory()[0],
+      targetMonth: entry.targetMonth,
+      largeCashThresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS,
+    };
+  }
+
+  function qcVoicePrefill(values) {
+    if (!values || !values.customerId) return false;
+    openCustomerCollectionForm(values.customerId, { amountOverride: values.amount });
+    if (methodSelect && values.method) {
+      methodSelect.value = values.method;
+      methodSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (monthSelect && values.month) {
+      const hasMonth = [...monthSelect.options].some((o) => o.value === values.month);
+      if (hasMonth) {
+        monthSelect.value = values.month;
+        monthSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    if (values.transactionId && transactionIdInput) {
+      transactionIdInput.value = values.transactionId;
+      transactionIdInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
+  }
+
   // Plan 426: one single screen for the whole quick payment —
   // customer, amount, method, save — with no navigation in between.
   // The screen only collects and validates the four fields. Saving
@@ -7842,6 +7907,40 @@ export function setupQuickCollectModal({
     searchInput?.focus();
     renderList();
   });
+
+  // Voice payment (Option 1): mic button beside the search input. The
+  // module is lazy-loaded on the first tap — a VARIABLE dynamic import,
+  // so the static walker never follows it and the first load stays at
+  // 25 requests. Hidden when this device has no mic / no Worker.
+  if (voiceMicBtn) {
+    const voiceSupported = typeof navigator !== 'undefined'
+      && !!navigator.mediaDevices
+      && typeof navigator.mediaDevices.getUserMedia === 'function'
+      && typeof Worker !== 'undefined';
+    voiceMicBtn.hidden = !voiceSupported;
+    voiceMicBtn.addEventListener('click', async () => {
+      const voiceModule = './voice-payment.js';
+      const { startVoicePayment } = await import(voiceModule);
+      startVoicePayment({
+        surface: 'qc',
+        micButton: voiceMicBtn,
+        roster: qcVoiceRoster(),
+        getDues: qcVoiceDues,
+        prefill: qcVoicePrefill,
+        submit: () => {
+          // Auto-save must skip the Review confirm step: a plain
+          // requestSubmit lands on 'confirm' and waits for the user.
+          // The direct-save button sets requestDirectSave, and the
+          // submit handler skips confirm only while the collection is
+          // standard (single leg, no Advance/split, amount <= dues) —
+          // exactly what the voice auto-save decision already guarantees.
+          // If it is not standard, the handler falls back to confirm.
+          if (directSaveBtn) { directSaveBtn.click(); return true; }
+          paymentForm?.requestSubmit(); return true;
+        },
+      });
+    });
+  }
 
   // Wire filter tabs
   filterChips.forEach(chip => {

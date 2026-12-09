@@ -52,8 +52,11 @@
  *    "PKR —").
  *  - PIN (pass before and after): draft/card/slip/badge agree on
  *    Fixture A (PKR 300, PARTIAL); draft on Fixture B(a) is PKR 500;
- *    Fixture B(b) reads PKR 0 on draft, card and image alike;
- *    a fully-settled receipt reads PKR 0 + settled on the image;
+ *    Fixture B(b) hides its zero balance on draft and image alike
+ *    (the card already hid its zero row — receipt final polish
+ *    2026-12-09 extends the same "never PKR 0" rule to the draft
+ *    and the image); a fully-settled receipt hides its zero balance
+ *    on the image and reads settled;
  *    a partial bill payment (600 of 1,000, no tickets) reads PKR 400
  *    on draft and card alike.
  *  - WIRING (source pins, plan549 precedent): the Bluetooth slip's
@@ -236,27 +239,34 @@ test('plan565 BEHAVIOUR: image receipt on Fixture B(a) falls back to newBalanceD
   assert.match(imageStatusOf(fills), /Partial payment/, JSON.stringify(fills));
 });
 
-test('plan565 PIN: Fixture B(b) — newTotalDues 0 wins over newBalanceDue 500 on draft and image; the card hides its zero row', async () => {
+test('plan565 PIN: Fixture B(b) — newTotalDues 0 wins over newBalanceDue 500; draft and image hide their zero balance, the card hides its zero row', async () => {
   const receipt = receiptNoPayableRemaining({ newTotalDues: 0 });
   const draft = formatQuickCollectWhatsAppReceipt(receipt).text;
-  assert.ok(draft.includes('⚖️ *Remaining Balance:* PKR 0'), draft);
+  // Receipt final polish (2026-12-09, user decision): the draft hides
+  // the Remaining Balance line when the canonical figure is 0 — the
+  // same "never PKR 0" rule the sales-tax line and the success card
+  // already follow. PAID IN FULL still states the settled state.
+  assert.ok(!draft.includes('Remaining Balance'), draft);
   assert.ok(draft.includes('PAID IN FULL'), draft);
   const html = renderQuickCollectReceiptCardHtml(receipt);
   // QC Success Card Polish (2026-11-13): the merged Still-owed row
   // is HIDDEN when the canonical figure is 0 — the settled state is
   // stated by the still-owes pill, so no "Fully paid" row and no
   // "PKR 0" text ever appear on the card. The draft and the image
-  // receipt still show PKR 0.
+  // receipt now hide their zero balance too (receipt final polish
+  // 2026-12-09).
   assert.equal(cardRemainingOf(html), null, html);
   const { fills } = await imageFills(receipt);
-  assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
+  assert.equal(imageBalanceOf(fills), null, JSON.stringify(fills));
   assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 
-test('plan565 PIN: a fully-settled receipt reads PKR 0 and settled on the image', async () => {
+test('plan565 PIN: a fully-settled receipt hides its zero balance on the image and reads settled', async () => {
   const receipt = receiptNoPayableRemaining({ newTotalDues: 0, newBalanceDue: 0, payableRemaining: 0 });
   const { fills } = await imageFills(receipt);
-  assert.equal(imageBalanceOf(fills), 'PKR 0', JSON.stringify(fills));
+  // Receipt final polish (2026-12-09): no PKR 0 balance fill on a
+  // settled receipt — the Remaining Balance column is hidden.
+  assert.equal(imageBalanceOf(fills), null, JSON.stringify(fills));
   assert.match(imageStatusOf(fills), /Bill Settled/, JSON.stringify(fills));
 });
 

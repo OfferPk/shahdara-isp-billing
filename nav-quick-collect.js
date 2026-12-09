@@ -172,7 +172,7 @@ import {
   formatDigitalPaymentWhatsAppText
 } from './digital-payments-settings.js';
 import { getReceiptFooter, buildReceiptFooterLines, buildReceiptFooterText } from './receipt-footer-studio.js';
-import { receiptTermsNoteText } from './receipt-terms.js';
+import { RECEIPT_SUPPORT_LINE, receiptTermsNoteText } from './receipt-terms.js';
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
@@ -1769,7 +1769,12 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     receipt.paidBy ? `✍️ *${L.paidBy}:* ${receipt.paidBy}` : null,
 
     ``,
-    `⚖️ *${L.remaining}:* PKR ${balanceStr}`,
+    // Receipt final polish (2026-12-09, user decision): the Remaining
+    // Balance line prints ONLY when a balance is due — a settled
+    // receipt shows no 'PKR 0' line (the ✓ Bill Settled status above
+    // already states zero balance). Same rule as the sales-tax line
+    // above and the success card — never PKR 0.
+    remainingPayable > 0 ? `⚖️ *${L.remaining}:* PKR ${balanceStr}` : null,
     remainderWaadaLine ? `🤝 *${remainderWaadaLine}*` : null,
     `📌 *${L.status}:* ${statusText}`,
     ``,
@@ -1938,36 +1943,40 @@ export async function generateReceiptImageBlob(receipt) {
   //   bar 0..4 · header 4..94 · receipt/date 129 · divider 144 ·
   //   name 179 · account 206 · amount box 229..319 · tax 340 ·
   //   grid labels 354 / values 379 · verification strip 394..432 ·
-  //   paid-by 454 · footer divider 478 · footer 508.
+  //   paid-by 454 · footer divider 466 · footer 496.
   //   With a next-due date threaded: due row 454 · paid-by 478 ·
-  //   divider 502 · footer 532 (canvas 500x558).
+  //   divider 490 · footer 520 (canvas 500x546).
   //   With a sender label threaded: sender row 454 · due row 478 ·
-  //   paid-by 502 · divider 526 · footer 556 (canvas 500x582
+  //   paid-by 502 · divider 514 · footer 544 (canvas 500x570
   //   before the package/terms growth); every lower row
   //   shifts down by the same 24px, and with no sender label the
   //   layout is exactly as before.
+  //   Gap tighten 2026-12-09 (user decision, receipt final polish):
+  //   the box-top base moved 478 → 466, so the gap from the last
+  //   row's baseline (454) to the first box top is 12px, not 24px.
   //   Package box (2026-12-05): when the amount is an exact package
   //   price, the Urdu package confirmation (packageSuccessMessage)
-  //   renders in a lavender RTL box at 478+senderShift+dueShift, and
+  //   renders in a lavender RTL box at 466+senderShift+dueShift, and
   //   the divider / footer shift down by its height
   //   (packageShift); the canvas grows by the same amount
-  //   (534+senderShift+dueShift+packageShift).
+  //   (522+senderShift+dueShift+packageShift).
   //   No package match → packageShift 0 for that box. Terms box
   //   (2026-12-05, receipt-instructions move): the terms + support
   //   lines (receiptTermsNoteText) render in a second lavender box
-  //   10px below the package box — or at 478+senderShift+dueShift+10
+  //   10px below the package box — or at 466+senderShift+dueShift+10
   //   when there is no package box — and the divider / footer
   //   shift down by 10+termsShift more; the canvas grows by the
   //   same amount
-  //   (534+senderShift+dueShift+packageShift+10+termsShift). The
+  //   (522+senderShift+dueShift+packageShift+10+termsShift). The
   //   terms box is ALWAYS drawn, so no receipt is ever byte-identical
   //   to the old layout below the paid-by line.
   //   Footer helpline line REMOVED 2026-12-06 (user decision): the
   //   footer used to carry a second line ('Support / Helpline: ... ·
   //   Shukriya!') at 530, duplicating the support number the terms
-  //   box above already shows; the canvas base is 534 now (footer
-  //   508 + 26 bottom padding), and the 'Shukriya!' sign-off went
-  //   with the line.
+  //   box above already shows; the canvas base is 522 now (footer
+  //   496 + 26 bottom padding), and the 'Shukriya!' sign-off went
+  //   with the line — until the 2026-12-09 final polish brought it
+  //   back onto the single footer line ('... · Shukriya!').
   // Next due date (threaded at the Share Image call site as
   // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
   // grows one 24px row and the lower block shifts down by the same
@@ -2053,7 +2062,27 @@ export async function generateReceiptImageBlob(receipt) {
     }
   } catch { /* fall through to the fallback stack below */ }
   ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
-  termsLines = termsText.split('\n').flatMap((paragraph) => wrapCanvasText(ctx, paragraph, 416));
+  // Receipt final polish (2026-12-09): the support paragraph splits
+  // into its label and its number BEFORE wrapping — the label wraps
+  // alone and the number rides its OWN line (one fillText, never
+  // wrapped), so the digit run can never split across two lines and
+  // the colon stays attached to the label. The number is derived from
+  // RECEIPT_SUPPORT_LINE with the same regex receiptTermsNoteHtml uses
+  // — never re-typed here (the privacy ratchet scans literals,
+  // comments included). The emoji prefix (phone + chat — the closest
+  // Noto Color Emoji glyphs; no official WhatsApp brand glyph exists)
+  // is composed at draw time, so RECEIPT_SUPPORT_LINE still feeds the
+  // draft + printed receipt bare.
+  const supportNumberMatch = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/);
+  const supportNumberText = supportNumberMatch ? supportNumberMatch[0] : '';
+  const supportLabelText = supportNumberMatch ? RECEIPT_SUPPORT_LINE.slice(0, supportNumberMatch.index).trimEnd() : RECEIPT_SUPPORT_LINE;
+  const supportNumberLine = supportNumberText ? `📞 💬 ${supportNumberText}` : '';
+  termsLines = termsText.split('\n').flatMap((paragraph) => {
+    if (paragraph === RECEIPT_SUPPORT_LINE && supportNumberLine) {
+      return [...wrapCanvasText(ctx, supportLabelText, 416), supportNumberLine];
+    }
+    return wrapCanvasText(ctx, paragraph, 416);
+  });
   // Same 30px line box as the package box (16px × 1.85), 10px top +
   // bottom padding.
   termsShift = 20 + termsLines.length * 30;
@@ -2063,7 +2092,7 @@ export async function generateReceiptImageBlob(receipt) {
   // is REQUIRED — 2.5 × an odd logical height is X.5 and a bare
   // assignment would truncate it.
   canvas.width = 1250;
-  canvas.height = Math.round(2.5 * (534 + senderShift + dueShift + packageShift + 10 + termsShift));
+  canvas.height = Math.round(2.5 * (522 + senderShift + dueShift + packageShift + 10 + termsShift));
   // One guarded scale call: the stub canvas in the unit tests has no
   // scale method, so the guard keeps the generator resolving there.
   // All drawing below stays in LOGICAL coordinates — only the output
@@ -2084,8 +2113,8 @@ export async function generateReceiptImageBlob(receipt) {
   const remainingPayable = firstFiniteRemainingPayable(receipt);
   const settled = remainingPayable <= 0;
 
-  // Background — fills the full canvas height (534, or 558 when a
-  // next-due row is threaded, or 558 with a sender row, 582 with
+  // Background — fills the full canvas height (522, or 546 when a
+  // next-due row is threaded, or 546 with a sender row, 570 with
   // both); the old hardcoded 556 left the bottom 24px transparent
   // on a 580 canvas (fix-while-here, 2026-12-05).
   // 24px transparent on a 580 canvas (fix-while-here, 2026-12-05).
@@ -2267,14 +2296,27 @@ export async function generateReceiptImageBlob(receipt) {
   }
 
   // Grid details — columns re-spaced for the 500px card (30 / 185 / 330).
+  // Receipt final polish (2026-12-09, user decision): when the balance
+  // is settled (remainingPayable <= 0) the Remaining Balance column is
+  // hidden entirely — the ✓ Bill Settled pill above already states zero
+  // balance — and Billing Month moves right-aligned to the 470 edge for
+  // a balanced 2-column row. With a balance due, all 3 columns draw as
+  // before (Remaining Balance bold red #dc2626). Same rule as the
+  // success card below and the WhatsApp draft — no 'PKR 0' anywhere on
+  // a settled receipt.
+  const monthText = shortMonthLabel(receipt.month) || '-';
   ctx.fillStyle = '#5b5270';
   ctx.font = '13px system-ui, -apple-system, sans-serif';
   ctx.fillText('Payment Method', 30, 354);
-  ctx.fillText('Billing Month', 185, 354);
   // The 3rd column is right-aligned to the 470 edge (measure-based,
   // the file's own convention — never ctx.textAlign), flush with the
   // Date line and the VER strip's right edge.
-  ctx.fillText('Remaining Balance', 470 - measureCanvasText(ctx, 'Remaining Balance'), 354);
+  if (remainingPayable > 0) {
+    ctx.fillText('Billing Month', 185, 354);
+    ctx.fillText('Remaining Balance', 470 - measureCanvasText(ctx, 'Remaining Balance'), 354);
+  } else {
+    ctx.fillText('Billing Month', 470 - measureCanvasText(ctx, 'Billing Month'), 354);
+  }
 
   ctx.fillStyle = '#4c1d95';
   ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
@@ -2283,12 +2325,14 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', 155), 30, 379);
   // Billing month prints short ("Dec 2026", user decision 2026-12-02),
   // formatted at draw time so the shared receipt object is untouched.
-  ctx.fillText(shortMonthLabel(receipt.month) || '-', 185, 379);
-
-  const balColor = (remainingPayable <= 0) ? '#059669' : '#dc2626';
-  ctx.fillStyle = balColor;
-  const balanceText = `PKR ${formatReceiptMoneyFigure(remainingPayable)}`;
-  ctx.fillText(balanceText, 470 - measureCanvasText(ctx, balanceText), 379);
+  if (remainingPayable > 0) {
+    ctx.fillText(monthText, 185, 379);
+    ctx.fillStyle = '#dc2626';
+    const balanceText = `PKR ${formatReceiptMoneyFigure(remainingPayable)}`;
+    ctx.fillText(balanceText, 470 - measureCanvasText(ctx, balanceText), 379);
+  } else {
+    ctx.fillText(monthText, 470 - measureCanvasText(ctx, monthText), 379);
+  }
 
   // Plan 576 (D1(a) + D4(a)): the VER stamp, now inside the
   // full-width verification strip below the grid (user decision
@@ -2354,15 +2398,18 @@ export async function generateReceiptImageBlob(receipt) {
   // the next-due row: the label is the receipt language's Sender
   // label (bilingual when no preference is threaded — the canvas is
   // bilingual by design, and no call site threads receiptLang today)
-  // and the value is receipt.senderLabel verbatim. No colon on the
-  // label: the grid labels carry none either, and a trailing Latin
-  // colon would sit on the wrong side of a pure-Urdu label. The
-  // label is measured in its own 13px font before the font switches
-  // to the bold 15px value — the same label/value sizes as the grid
-  // and due rows — and the value is clamped to the remaining width
-  // so a long sender name can never run past the right edge.
+  // and the value is receipt.senderLabel verbatim. A colon follows
+  // the label (Sender / بھیجنے والا: VALUE — user decision
+  // 2026-12-09, receipt final polish), appended at draw time only,
+  // never in the dictionary: the draft already adds its own colon
+  // and the HTML view carries one too, so a dictionary colon would
+  // double-colon the draft. The label is measured in its own 13px
+  // font before the font switches to the bold 15px value — the same
+  // label/value sizes as the grid and due rows — and the value is
+  // clamped to the remaining width so a long sender name can never
+  // run past the right edge.
   if (senderText) {
-    const senderLabelText = (QC_RECEIPT_TEXT[sanitizeReceiptLang(receipt?.receiptLang)] ?? QC_RECEIPT_TEXT.bilingual).sender;
+    const senderLabelText = `${(QC_RECEIPT_TEXT[sanitizeReceiptLang(receipt?.receiptLang)] ?? QC_RECEIPT_TEXT.bilingual).sender}:`;
     ctx.fillStyle = '#5b5270';
     ctx.font = '13px system-ui, -apple-system, sans-serif';
     const senderLabelW = measureCanvasText(ctx, senderLabelText);
@@ -2423,7 +2470,7 @@ export async function generateReceiptImageBlob(receipt) {
   // black-on-white sharp and eats colour detail; border #ddd6fe and
   // accent #6d28d9 are kept). Naskh 16px/600 (D1) replaces 14px
   // Nastaliq here.
-  // Box top is fixed at 478+senderShift+dueShift (immediately below
+  // Box top is fixed at 466+senderShift+dueShift (immediately below
   // paid-by's line, above the footer divider — the same top whether
   // or not paid-by drew, because the divider was already there). Right
   // edge: the accent bar is the RTL "border-right" — flush with the
@@ -2434,7 +2481,7 @@ export async function generateReceiptImageBlob(receipt) {
   // bar). Baselines: first line at boxTop + 32, then +30 per line —
   // the Naskh ink sits ~5px clear of the box edges top and bottom.
   if (packageMessage) {
-    const boxTop = 478 + senderShift + dueShift;
+    const boxTop = 466 + senderShift + dueShift;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
@@ -2456,13 +2503,16 @@ export async function generateReceiptImageBlob(receipt) {
   // 16px Naskh 600, line-height 1.85×, right edge x=458). ALWAYS drawn,
   // 10px below the package box (or 10px below paid-by when there is
   // no package box). The text is the two receiptTermsNoteText()
-  // paragraphs, wrapped independently — the support line's digit run
-  // rides inside the wrapped lines; the visual check eyeballs its
-  // order (R6), it is not unit-asserted. (The number itself lives
-  // only in receipt-terms.js / the receipt footer — never re-typed
-  // here, not even in a comment: the privacy ratchet scans comments.)
+  // paragraphs, wrapped independently — except the support paragraph,
+  // whose label wraps alone and whose number rides its OWN line (see
+  // the terms-block split above): the number line draws as one LTR
+  // fillText in bold purple, never through drawUrduBoxLine (its
+  // digit-run split would put the digits left of the emoji). (The
+  // number itself lives only in receipt-terms.js / the receipt footer
+  // — never re-typed here, not even in a comment: the privacy
+  // ratchet scans comments.)
   {
-    const boxTop = 478 + senderShift + dueShift + packageShift + 10;
+    const boxTop = 466 + senderShift + dueShift + packageShift + 10;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
@@ -2475,6 +2525,19 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#111827';
     ctx.font = '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif';
     termsLines.forEach((line, i) => {
+      if (supportNumberLine && line === supportNumberLine) {
+        // Dedicated number line: one LTR fillText, right-aligned at
+        // x=458, bold purple #4c1d95, in the box's Naskh 600 16px font
+        // (the emoji fall back to Noto Color Emoji). The fill counts
+        // stay Naskh-coupled — see plan576 G11.
+        const prevDirection = ctx.direction;
+        ctx.direction = 'ltr';
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillText(line, 458 - measureCanvasText(ctx, line), boxTop + 32 + i * 30);
+        ctx.direction = prevDirection;
+        ctx.fillStyle = '#111827';
+        return;
+      }
       drawUrduBoxLine(ctx, line, 458, boxTop + 32 + i * 30);
     });
   }
@@ -2488,8 +2551,8 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(30, 478 + senderShift + dueShift + packageShift + 10 + termsShift);
-  ctx.lineTo(470, 478 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.moveTo(30, 466 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.lineTo(470, 466 + senderShift + dueShift + packageShift + 10 + termsShift);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -2497,16 +2560,20 @@ export async function generateReceiptImageBlob(receipt) {
   // compression (HD sharpness, 2026-12-08, item 39, D4). D4's
   // measure-first gate DECIDED 12px, not 13px: line 1 measures
   // ~447px under the stub measure at 13px (ends x≈477), past the G5
-  // overflow cap (every fill ends inside x=470) — so line 1 ships
-  // at 500 12px and the weight + colour carry the sharpness. The D9
+  // overflow cap (every fill ends inside x=470). The D9
   // render records the real 13px width for the record. Single line
-  // now: the second line ('Support / Helpline: ... · Shukriya!')
-  // was removed 2026-12-06 (user decision — it duplicated the
-  // support number the Urdu terms box above already carries), and
-  // the 'Shukriya!' sign-off went with it.
+  // now: the second line ('Support / Helpline: ... · Shukriya!') was
+  // removed 2026-12-06 (user decision — it duplicated the support
+  // number the Urdu terms box above already carries). The 'Shukriya!'
+  // sign-off returns on this line in the 2026-12-09 final polish
+  // (user decision) — and the line steps down to 500 10px to keep it
+  // inside the G5 cap: with ' · Shukriya!' appended it measures
+  // 489px at 12px (ends x≈519, OVER) and 448px at 11px (ends x≈478,
+  // still OVER), but 408px at 10px (ends x≈438, OK) — so the line
+  // ships at 500 10px, not the D4 12px.
   ctx.fillStyle = '#334155';
-  ctx.font = '500 12px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt', 30, 508 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.font = '500 10px system-ui, -apple-system, sans-serif';
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 30, 496 + senderShift + dueShift + packageShift + 10 + termsShift);
 
   return new Promise((resolve) => {
     try {

@@ -37,20 +37,23 @@
  *    tests prove the clamp logic under a stub measure, not the pixels).
  *
  * REDESIGN (user decision 2026-12-02 — WhatsApp receipt design):
- *  - D1(a) + D2(a) are SUPERSEDED: the canvas is now 500x534
+ *  - D1(a) + D2(a) are SUPERSEDED: the canvas is now 500x522
  *    LOGICAL (1250px wide at 2.5x output since the 2026-12-08 HD
  *    sharpness, item 39), every row at the new y-map (bar 0..4 ·
  *    header 4..94 · receipt/date 129 · divider 144 · name 179 ·
  *    account 206 · amount box 229..319 · tax 340 · grid labels 354
  *    / values 379 · verification strip 394..432 · paid-by 454 ·
- *    footer divider 478 · footer 508). With a next-due date
+ *    footer divider 466 · footer 496). With a next-due date
  *    threaded (2026-12-05): due row 454 · paid-by 478 · divider
- *    502 · footer 532 (canvas 500x558 logical, 1395px at 2.5x);
+ *    490 · footer 520 (canvas 500x546 logical, 1365px at 2.5x);
  *    without one every row keeps the y-map above. The footer
  *    helpline line ('Support / Helpline: ... · Shukriya!') was
  *    removed 2026-12-06 (user decision — it duplicated the support
  *    number the terms box above already carries); the canvas base
- *    dropped 556 → 534 and the 'Shukriya!' sign-off went with it.
+ *    dropped 556 → 534, then 534 → 522 with the 2026-12-09 receipt
+ *    final polish (12px baseline-to-box-top gap), and the
+ *    'Shukriya!' sign-off went with the helpline line until that
+ *    same polish brought it back onto footer line 1.
  *    The tax y is 340, not 342 — the same 1px-clear
  *    reasoning as D1(a) (box bottom 319, descenders to ~344, grid
  *    ascenders from ~345).
@@ -58,7 +61,7 @@
  *    on the image): when the amount is an exact package price, the
  *    Urdu package confirmation (the same packageSuccessMessage the
  *    success screen shows) renders in a lavender RTL box at
- *    478+dueShift, and the divider / footer shift down by
+ *    466+dueShift, and the divider / footer shift down by
  *    its height (packageShift = 20 + 30 × wrapped lines); the canvas
  *    grows by the same amount. Under the stub measure the 3000
  *    message wraps to 3 lines (boxH 110), 1500/2500 to 4 lines
@@ -75,13 +78,14 @@
  *    The terms box is ALWAYS drawn (standing terms; partial payers
  *    need the 5th-date warning most) — it is NOT package-gated, so
  *    no receipt is ever byte-identical to the map above any more.
- *    Under the stub measure the terms wrap to 6 lines (termsShift
- *    200): the phrase to 4 lines, the support line to 2 — the break
+ *    Under the stub measure the terms wrap to 7 lines (termsShift
+ *    230): the phrase to 4 lines, the support label to 2 — the break
  *    falls before 'کریں:' (Naskh 16px/600 measure): line 1 ends at
- *    'رابطہ' and line 2 carries 'کریں:' plus the whole digit run
- *    '+92 341 5277081' (user-dictated wording 2026-12-06; the old
- *    wording split the run '+92 341' / '5277081' across the wrap
- *    under the old 14px Nastaliq measure).
+ *    'رابطہ' and line 2 is 'کریں:' alone — and the support number
+ *    rides its OWN line ('📞 💬 +92 341 5277081', receipt final
+ *    polish 2026-12-09: one LTR fillText, never wrapped, so the
+ *    digit run can never split across lines and the colon stays
+ *    attached to the label).
  *    The real-browser wrap comes from the D9 rendered check, and
  *    the digit run's order is eyeballed there, not unit-asserted.
  *  - D6(a) is SUPERSEDED: the account line is clamped (with the
@@ -449,29 +453,32 @@ test('plan576 G3: long paid-by is truncated with an ellipsis inside x=470, with 
 
 /* ---------------- G4 — the ordinary receipt (redesign) ---------------- */
 
-test('plan576 G4: ordinary short receipt is a 1250x2135 card with every row at its new coordinates', async () => {
+test('plan576 G4: ordinary short receipt is a 1250x2180 card with every row at its new coordinates', async () => {
   const { fills, width, height } = await imageFills(ordinary);
   assert.equal(width, 1250, 'canvas is 1250 wide: 500 logical at 2.5x (HD sharpness, item 39)');
   // Package box (2026-12-05): ordinary is a 3000 package price, so
   // the Urdu box renders — 3 lines under the stub measure (boxH 110).
   // Terms box (2026-12-05, receipt-instructions move): ALWAYS drawn
-  // — 6 lines under the stub measure (termsShift 200) + the 10px gap
-  // — so the canvas is 2.5 × (534 + 110 + 10 + 200) = 2135, and the
-  // footer block shifts down by 110 + 10 + 200 = 320. The 534 height
+  // — 7 lines under the stub measure (termsShift 230) + the 10px gap
+  // — so the canvas is 2.5 × (522 + 110 + 10 + 230) = 2180, and the
+  // footer block shifts down by 110 + 10 + 230 = 350. The 522 height
   // now belongs to no receipt at all (see G9/G10).
-  assert.equal(height, 2135, 'canvas is 2135 tall (2.5 × (534 + 110 package box + 10 gap + 200 terms box))');
-  // Tweak 2 (2026-12-05): the 3rd column is right-aligned to the 470
-  // edge (measure-based), flush with the Date line — it no longer
-  // starts at x=330.
-  const balance = fillWith(fills, /^PKR 0$/);
-  assert.ok(balance, `no balance fill: ${JSON.stringify(fills)}`);
-  assert.equal(balance.y, 379, 'balance stays on the grid values row (y379)');
-  assert.ok(endX(balance) === 470, `balance is right-aligned to the 470 edge, ends x≈${Math.round(endX(balance))}`);
-  const balanceLabel = fillWith(fills, /^Remaining Balance$/);
-  assert.ok(balanceLabel, `no Remaining Balance label fill: ${JSON.stringify(fills)}`);
-  assert.equal(balanceLabel.y, 354, 'balance label stays on the grid labels row (y354)');
-  assert.ok(endX(balanceLabel) === 470, `balance label is right-aligned to the 470 edge, ends x≈${Math.round(endX(balanceLabel))}`);
-  assert.equal(fillAt(fills, 185, 379)?.text, 'Nov 2026', 'month prints short at (185,379)');
+  assert.equal(height, 2180, 'canvas is 2180 tall (2.5 × (522 + 110 package box + 10 gap + 230 terms box))');
+  // Receipt final polish (2026-12-09, user decision): a settled
+  // receipt hides the Remaining Balance column entirely — no 'PKR 0'
+  // fill and no 'Remaining Balance' label; Billing Month moves
+  // right-aligned to the 470 edge for a balanced 2-column row (the
+  // ✓ Bill Settled pill above already states zero balance).
+  assert.equal(fillWith(fills, /^PKR 0$/), undefined, 'no PKR 0 balance fill on a settled receipt — the column is hidden');
+  assert.equal(fillWith(fills, /^Remaining Balance$/), undefined, 'no Remaining Balance label fill on a settled receipt — the column is hidden');
+  const monthLabel = fillWith(fills, /^Billing Month$/);
+  assert.ok(monthLabel, `no Billing Month label fill: ${JSON.stringify(fills)}`);
+  assert.equal(monthLabel.y, 354, 'month label stays on the grid labels row (y354)');
+  assert.ok(endX(monthLabel) === 470, `settled month label is right-aligned to the 470 edge, ends x≈${Math.round(endX(monthLabel))}`);
+  const month = fillWith(fills, /^Nov 2026$/);
+  assert.ok(month, `no month value fill: ${JSON.stringify(fills)}`);
+  assert.equal(month.y, 379, 'month value stays on the grid values row (y379)');
+  assert.ok(endX(month) === 470, `settled month value is right-aligned to the 470 edge, ends x≈${Math.round(endX(month))}`);
   assert.equal(fillAt(fills, 30, 179)?.text, 'Synthetic Customer', 'name stays at (30,179)');
   assert.equal(fillAt(fills, 30, 379)?.text, 'Cash', 'method stays at (30,379)');
   assert.equal(fillWith(fills, /[Ss]ales tax/), undefined, 'no tax fill when untaxed');
@@ -489,28 +496,31 @@ test('plan576 G4: ordinary short receipt is a 1250x2135 card with every row at i
   // duplicated the support number the terms box above already
   // carries): no fillText may match /Support \/ Helpline:/ on any
   // layout — the line is gone, not moved — and the 'Shukriya!'
-  // sign-off went with it. Footer line 1 keeps its y, text and
-  // #334155 fill (the only footer line now; HD sharpness, item 39,
-  // D4: 500 12px).
+  // sign-off went with it, until the 2026-12-09 final polish brought
+  // it back onto footer line 1 ('... · Shukriya!', 500 10px — the
+  // 12px/11px tries measured past the G5 x=470 cap under the stub).
   assert.equal(fillWith(fills, /Support \/ Helpline:/), undefined, 'no helpline fill anywhere on the image — the line is gone, not moved');
-  const footer1 = fillAt(fills, 30, 828);
-  assert.ok(footer1, `no footer line-1 fill at (30,828): ${JSON.stringify(fills)}`);
+  const footer1 = fillAt(fills, 30, 846);
+  assert.ok(footer1, `no footer line-1 fill at (30,846): ${JSON.stringify(fills)}`);
   assert.equal(footer1.fill, '#334155', 'footer line 1 is #334155 (slate) for contrast after WhatsApp compression');
+  assert.equal(footer1.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer line 1 carries the Shukriya sign-off (receipt final polish 2026-12-09)');
   assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
 
-test('plan576 G4: ordinary short receipt has exactly 28 fills', async () => {
+test('plan576 G4: ordinary short receipt has exactly 26 fills', async () => {
   const { fills } = await imageFills(ordinary);
   // Title, subtitle, receipt no., date, name, account, amount label,
-  // amount value, status pill, header pill, grid labels (3), grid
-  // values (3), VER, footer line 1 — no tax, no Txn (no TID), no
-  // paid-by, no package badge — PLUS the 3 Urdu package lines
-  // (ordinary is a 3000 package price, 3 lines under the stub
-  // measure) PLUS the terms box's 7 fills for its 6 lines (the
-  // support line's digit run is a separate LTR fill, R6). 18 + 3 + 7
-  // = 28. (Footer helpline line removed 2026-12-06, user decision
-  // — the 19th non-box fill is gone with it.)
-  assert.equal(fills.length, 28, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
+  // amount value, status pill, header pill, grid labels (2 — the
+  // Remaining Balance label is hidden on a settled receipt, receipt
+  // final polish 2026-12-09), grid values (2 — no PKR 0 value),
+  // VER, footer line 1 — no tax, no Txn (no TID), no paid-by, no
+  // package badge — PLUS the 3 Urdu package lines (ordinary is a 3000
+  // package price, 3 lines under the stub measure) PLUS the terms
+  // box's 7 fills for its 7 lines (the number line is its own fill;
+  // no wrapped line splits any more, so the R6 second fill is gone).
+  // 16 + 3 + 7 = 26. (Footer helpline line removed 2026-12-06, user
+  // decision — the 19th non-box fill is gone with it.)
+  assert.equal(fills.length, 26, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
   const ver = fillWith(fills, /^VER: /);
   assert.ok(ver, `the VER fill is present: ${JSON.stringify(fills)}`);
   assert.match(ver.text, /^VER: [A-Z0-9]{4}-[A-Z0-9]{2}$/, 'VER stamp format');
@@ -536,16 +546,17 @@ test('plan576 G5: the rows sit in the decided slots of the new y-map', async () 
   assert.ok(fillAt(fills, 330, 340), `tax value at y340: ${JSON.stringify(fills)}`);
   assert.ok(fillWith(fills, /^VER: /), `VER stamp in the strip: ${JSON.stringify(fills)}`);
   // The new y-map: grid labels y354, values y379, strip text y417,
-  // paid-by y454, footer y508 (the helpline line at y530 was removed
-  // 2026-12-06, user decision — footer line 1 is the last row now).
+  // paid-by y454, footer y496 (the helpline line at y530 was removed
+  // 2026-12-06, user decision — footer line 1 is the last row now;
+  // the 2026-12-09 gap tighten moved the box-top base 478 → 466).
   assert.ok(fillAt(fills, 30, 354), 'grid labels still at y354');
   assert.ok(fillAt(fills, 30, 379), 'grid values still at y379');
   assert.ok(fillWith(fills, /^Txn ID: /), 'Txn ID in the strip');
   // qcShaped is a 3000 package price, so the Urdu box renders (3
-  // lines, boxH 110) and the terms box renders below it (6 lines,
-  // termsShift 200, 10px gap) — the footer block shifts down by
-  // 110 + 10 + 200 = 320.
-  assert.ok(fillAt(fills, 30, 828), 'footer still at y508 + 110 package box + 10 gap + 200 terms box');
+  // lines, boxH 110) and the terms box renders below it (7 lines,
+  // termsShift 230, 10px gap) — the footer block shifts down by
+  // 110 + 10 + 230 = 350.
+  assert.ok(fillAt(fills, 30, 846), 'footer still at y496 + 110 package box + 10 gap + 230 terms box');
   assert.equal(fillWith(fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the package-box layout — the line is gone, not moved');
 });
 
@@ -695,15 +706,15 @@ test('plan576 G7: footer divider is dashed [4,4] and reset even without a strip 
   assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; the strip has no divider without a Txn ID');
 });
 
-test('plan576 G7: receipt with a next-due date grows to 1250x2195 with the due row at y454 in a yellow pill with dark text', async () => {
+test('plan576 G7: receipt with a next-due date grows to 1250x2240 with the due row at y454 in a yellow pill with dark text', async () => {
   const { fills, roundRects, width, height } = await imageFills(withDueDate);
   assert.equal(width, 1250, 'canvas stays 1250 wide (500 logical at 2.5x)');
   // Package box (2026-12-05): withDueDate is a 3000 package price,
   // so the Urdu box renders (3 lines, boxH 110) — and the terms box
-  // renders below it (6 lines, termsShift 200, 10px gap) — 2.5 ×
-  // (558 + 110 + 10 + 200) = 2195. The due row and paid-by sit ABOVE
+  // renders below it (7 lines, termsShift 230, 10px gap) — 2.5 ×
+  // (546 + 110 + 10 + 230) = 2240. The due row and paid-by sit ABOVE
   // the boxes, so their y-coords do not move.
-  assert.equal(height, 2195, 'canvas grows to 2195 with a due date (+24) and the package box (+110) and the terms box (+10 +200)');
+  assert.equal(height, 2240, 'canvas grows to 2240 with a due date (+24) and the package box (+110) and the terms box (+10 +230)');
   const label = fillAt(fills, 30, 454);
   assert.ok(label, `no due-date label fill at (30,454): ${JSON.stringify(fills)}`);
   assert.equal(label.text, 'Next due date:', 'due label text');
@@ -735,29 +746,29 @@ test('plan576 G7: receipt with a next-due date grows to 1250x2195 with the due r
   const paidBy = fillWith(fills, /Paid by:/);
   assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(fills)}`);
   assert.equal(paidBy.y, 478, 'paid-by shifts to y478 under the due row');
-  const footer = fillAt(fills, 30, 852);
-  assert.ok(footer, `no footer fill at (30,852): ${JSON.stringify(fills)}`);
+  const footer = fillAt(fills, 30, 870);
+  assert.ok(footer, `no footer fill at (30,870): ${JSON.stringify(fills)}`);
   // Footer helpline line removed 2026-12-06 (user decision): no
   // helpline fill on the due-date layout either.
   assert.equal(fillWith(fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the due-date receipt — the line is gone, not moved');
 });
 
-test('plan576 G7: receipt without a next-due date stays 1250x2135 with no due row', async () => {
+test('plan576 G7: receipt without a next-due date stays 1250x2180 with no due row', async () => {
   const { height, fills } = await imageFills(ordinary);
   // Package box (2026-12-05): ordinary is a 3000 package price, so
   // the Urdu box renders (3 lines, boxH 110) — and the terms box
-  // renders below it (6 lines, termsShift 200, 10px gap) — 2.5 ×
-  // (534 + 110 + 10 + 200) = 2135. The due-date rule is unchanged: a
+  // renders below it (7 lines, termsShift 230, 10px gap) — 2.5 ×
+  // (522 + 110 + 10 + 230) = 2180. The due-date rule is unchanged: a
   // bad/null date draws no due row.
-  assert.equal(height, 2135, 'canvas stays 2135 without a due date (2.5 × (534 + 110 package box + 10 gap + 200 terms box))');
+  assert.equal(height, 2180, 'canvas stays 2180 without a due date (2.5 × (522 + 110 package box + 10 gap + 230 terms box))');
   assert.equal(fillWith(fills, /Next due date/), undefined, 'no due row without a date');
   assert.equal(fillWith(fills, /⏳/), undefined, 'no waiting emoji without a due date');
   const garbage = await imageFills({ ...ordinary, nextDueDate: 'not-a-date' });
-  assert.equal(garbage.height, 2135, 'a garbage due date draws no row and keeps 2135');
+  assert.equal(garbage.height, 2180, 'a garbage due date draws no row and keeps 2180');
   assert.equal(fillWith(garbage.fills, /Next due date/), undefined, 'no due row for a garbage date');
   assert.equal(fillWith(garbage.fills, /⏳/), undefined, 'no waiting emoji for a garbage date');
   const empty = await imageFills({ ...ordinary, nextDueDate: null });
-  assert.equal(empty.height, 2135, 'an explicit null due date keeps 2135');
+  assert.equal(empty.height, 2180, 'an explicit null due date keeps 2180');
   assert.equal(fillWith(empty.fills, /Next due date/), undefined, 'no due row for a null date');
   assert.equal(fillWith(empty.fills, /⏳/), undefined, 'no waiting emoji for a null date');
 });
@@ -789,13 +800,13 @@ test('plan576 G8: header is a 135deg purple gradient with an emerald top bar, an
   const due = await imageFills(withDueDate);
   // Package box (2026-12-05): withDueDate is a 3000 package price,
   // so the Urdu box renders (3 lines, boxH 110) — and the terms box
-  // renders below it (6 lines, termsShift 200, 10px gap) — 2.5 ×
-  // (558 + 110 + 10 + 200) = 2195.
-  assert.equal(due.height, 2195, 'due-date canvas is 2195 (2.5 × (558 + 110 package box + 10 gap + 200 terms box))');
-  const dueBg = due.rectFills.find((r) => r.y === 0 && r.h === 878);
-  assert.ok(dueBg, `no background fillRect on the 2195 canvas: ${JSON.stringify(due.rectFills)}`);
-  assert.equal(dueBg.fill, '#ffffff', 'background stays white on the 2195 canvas');
-  assert.equal(dueBg.h, 878, 'background fill covers the full 878 logical canvas (not the old hardcoded 556)');
+  // renders below it (7 lines, termsShift 230, 10px gap) — 2.5 ×
+  // (546 + 110 + 10 + 230) = 2240.
+  assert.equal(due.height, 2240, 'due-date canvas is 2240 (2.5 × (546 + 110 package box + 10 gap + 230 terms box))');
+  const dueBg = due.rectFills.find((r) => r.y === 0 && r.h === 896);
+  assert.ok(dueBg, `no background fillRect on the 2240 canvas: ${JSON.stringify(due.rectFills)}`);
+  assert.equal(dueBg.fill, '#ffffff', 'background stays white on the 2240 canvas');
+  assert.equal(dueBg.h, 896, 'background fill covers the full 896 logical canvas (not the old hardcoded 556)');
 });
 
 test('plan576 G8: recolored text fills are the Royal Purple values', async () => {
@@ -810,7 +821,7 @@ test('plan576 G8: recolored text fills are the Royal Purple values', async () =>
   const txn = fillWith(fills, /^Txn ID: /);
   assert.ok(txn, `no Txn ID fill: ${JSON.stringify(fills)}`);
   assert.equal(txn.fill, '#4c1d95', 'Txn ID is deep purple #4c1d95');
-  assert.equal(fillAt(fills, 30, 508 + 110 + 10 + 200)?.fill, '#334155', 'footer line is slate #334155 (y508 + 110 package box + 10 gap + 200 terms box)');
+  assert.equal(fillAt(fills, 30, 496 + 110 + 10 + 230)?.fill, '#334155', 'footer line is slate #334155 (y496 + 110 package box + 10 gap + 230 terms box)');
   const dueRun = await imageFills(withDueDate);
   const paidBy = fillWith(dueRun.fills, /Paid by:/);
   assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(dueRun.fills)}`);
@@ -829,25 +840,27 @@ const STUB_BOX_LINES = { 1000: 3, 1500: 4, 1600: 3, 2000: 3, 2500: 4, 3000: 3, 3
 const boxHeightFor = (lines) => 20 + lines * 30;
 
 // Terms box (receipt-instructions move, 2026-12-05): the terms wrap
-// to 6 lines under the stub measure (phrase 4, support line 2) —
-// termsShift 200, plus the 10px gap, so every canvas grows by 210
-// beyond the package-only height. The Urdu fills now carry BOTH
-// boxes, so box-1 assertions must scope by the box-1 y-range — the
+// to 7 lines under the stub measure (phrase 4, support label 2,
+// number line 1) — termsShift 230, plus the 10px gap, so every canvas
+// grows by 240 beyond the package-only height. The Urdu fills now carry
+// BOTH boxes, so box-1 assertions must scope by the box-1 y-range — the
 // unscoped filter would count the terms lines too.
-const STUB_TERMS_LINES = 6;
-const TERMS_SHIFT = 20 + STUB_TERMS_LINES * 30; // 200
-const TERMS_GROWTH = 10 + TERMS_SHIFT; // 210
+const STUB_TERMS_LINES = 7;
+const TERMS_SHIFT = 20 + STUB_TERMS_LINES * 30; // 230
+const TERMS_GROWTH = 10 + TERMS_SHIFT; // 240
 const box1Urdu = (run, boxTop, lines) => run.fills.filter(
   (f) => f.font.includes('Noto Naskh Arabic') && f.y >= boxTop + 32 && f.y <= boxTop + 32 + (lines - 1) * 30,
 );
 const termsUrdu = (run, box2Top) => run.fills.filter(
   (f) => f.font.includes('Noto Naskh Arabic') && f.y >= box2Top + 32,
 );
-// The support line's digit run is drawn as a separate LTR fill (R6):
-// a wrapped terms line that ends in digits produces TWO fills at the
-// same y (the digit run + the Urdu part). Reconstruct the wrapped
-// lines by grouping fills on y; a two-fill line's text is the Urdu
-// part + ' ' + the digit run (logical order).
+// The dedicated number line is a single LTR fill (receipt final
+// polish, 2026-12-09): no wrapped terms line ends in digits any more,
+// so no line groups to two fills — the grouping below stays as a
+// safety net for any future split (R6's digit-run split is superseded
+// by design for the support paragraph). Reconstruct the wrapped lines
+// by grouping fills on y; a two-fill line's text is the Urdu part +
+// ' ' + the digit run (logical order).
 const NUM_RUN = /^[+\d][\d ]*$/;
 const termsLines = (run, box2Top) => {
   const fills = termsUrdu(run, box2Top);
@@ -869,11 +882,11 @@ test('plan576 G9: the Urdu package box renders on all 7 package prices with the 
     const lines = STUB_BOX_LINES[price];
     const boxH = boxHeightFor(lines);
     const run = await imageFills({ ...ordinary, amount: price });
-    assert.equal(run.height, Math.round(2.5 * (534 + boxH + TERMS_GROWTH)), `canvas grows by the box height (${boxH}) plus the terms growth (${TERMS_GROWTH}), at 2.5x, at PKR ${price}`);
+    assert.equal(run.height, Math.round(2.5 * (522 + boxH + TERMS_GROWTH)), `canvas grows by the box height (${boxH}) plus the terms growth (${TERMS_GROWTH}), at 2.5x, at PKR ${price}`);
     // Scope to the box-1 y-range: the fills now carry the terms box
-    // too (6 more Naskh lines below), so the unscoped filter
+    // too (7 more Naskh lines below), so the unscoped filter
     // would count them.
-    const urdu = box1Urdu(run, 478, lines);
+    const urdu = box1Urdu(run, 466, lines);
     assert.equal(urdu.length, lines, `PKR ${price} wraps to ${lines} lines under the stub measure`);
     // The box carries the SAME message the modal shows — imported
     // from package-success-message.js, never re-typed here.
@@ -884,17 +897,17 @@ test('plan576 G9: the Urdu package box renders on all 7 package prices with the 
       assert.equal(f.fill, '#111827', `PKR ${price} box text is near-black #111827 on the white box (HD sharpness, item 39, D3)`);
       assert.ok(endX(f) === 458, `PKR ${price} box line is right-aligned to x=458, ends x≈${Math.round(endX(f))}`);
     }
-    const box = run.roundRects.find((r) => r.y === 478 && r.h === boxH);
-    assert.ok(box, `no package box roundRect (30,478,440,${boxH},8) at PKR ${price}: ${JSON.stringify(run.roundRects)}`);
-    assert.deepEqual(box, { x: 30, y: 478, w: 440, h: boxH, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
+    const box = run.roundRects.find((r) => r.y === 466 && r.h === boxH);
+    assert.ok(box, `no package box roundRect (30,466,440,${boxH},8) at PKR ${price}: ${JSON.stringify(run.roundRects)}`);
+    assert.deepEqual(box, { x: 30, y: 466, w: 440, h: boxH, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
       `PKR ${price} box is white #ffffff with the package badge's border #ddd6fe (HD sharpness, item 39, D3)`);
-    const accent = run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 486);
+    const accent = run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 474);
     assert.ok(accent, `no package-box accent bar fillRect at PKR ${price}: ${JSON.stringify(run.rectFills)}`);
-    assert.deepEqual(accent, { x: 467, y: 486, w: 3, h: boxH - 16, fill: '#6d28d9' },
+    assert.deepEqual(accent, { x: 467, y: 474, w: 3, h: boxH - 16, fill: '#6d28d9' },
       `PKR ${price} accent bar is the RTL border-right: 3px #6d28d9, flush with the box edge, inset by the corner radius`);
     // First line baseline is boxTop + 32, then +30 per line.
-    assert.equal(urdu[0].y, 478 + 32, `PKR ${price} first box line sits at boxTop + 32`);
-    assert.equal(urdu[urdu.length - 1].y, 478 + 32 + (lines - 1) * 30, `PKR ${price} last box line sits at boxTop + 32 + 30×(lines−1)`);
+    assert.equal(urdu[0].y, 466 + 32, `PKR ${price} first box line sits at boxTop + 32`);
+    assert.equal(urdu[urdu.length - 1].y, 466 + 32 + (lines - 1) * 30, `PKR ${price} last box line sits at boxTop + 32 + 30×(lines−1)`);
   }
 });
 
@@ -902,39 +915,39 @@ test('plan576 G9: no package box on a non-package amount — only the terms box 
   for (const amount of [2001, 999, 6000, 47988]) {
     const run = await imageFills({ ...ordinary, amount });
     // Terms box (2026-12-05): ALWAYS drawn, so a non-package canvas
-    // is 2.5 × (534 + 10 + 200) = 1860 now — the old 534 belongs to
+    // is 2.5 × (522 + 10 + 230) = 1905 now — the old 522 belongs to
     // no receipt.
-    assert.equal(run.height, Math.round(2.5 * (534 + TERMS_GROWTH)), `no package box at PKR ${amount}: canvas is 2.5 × (534 + the terms growth (${TERMS_GROWTH}))`);
-    assert.equal(run.fills.length, 18 + STUB_TERMS_LINES + 1, `no package box at PKR ${amount}: 18 fills + the terms box's 7 fills (6 lines, one split into number + Urdu part)`);
-    assert.equal(run.fills.filter((f) => f.font.includes('Noto Naskh Arabic')).length, STUB_TERMS_LINES + 1,
-      `no package box at PKR ${amount}: the only Urdu fills are the terms box's 7 (6 lines, one split)`);
-    // The terms box IS a lavender roundRect (at y=488) with a #6d28d9
-    // accent (at y=496) — so the absence pins must scope to the
-    // PACKAGE box's geometry (roundRect at y=478, accent at y=486),
+    assert.equal(run.height, Math.round(2.5 * (522 + TERMS_GROWTH)), `no package box at PKR ${amount}: canvas is 2.5 × (522 + the terms growth (${TERMS_GROWTH}))`);
+    assert.equal(run.fills.length, 16 + STUB_TERMS_LINES, `no package box at PKR ${amount}: 16 fills + the terms box's 7 fills (7 lines, one fill each — the settled grid lost its 2 balance fills, receipt final polish 2026-12-09)`);
+    assert.equal(run.fills.filter((f) => f.font.includes('Noto Naskh Arabic')).length, STUB_TERMS_LINES,
+      `no package box at PKR ${amount}: the only Urdu fills are the terms box's 7 (7 lines, one fill each)`);
+    // The terms box IS a lavender roundRect (at y=476) with a #6d28d9
+    // accent (at y=484) — so the absence pins must scope to the
+    // PACKAGE box's geometry (roundRect at y=466, accent at y=474),
     // not to the colours.
-    assert.equal(run.roundRects.find((r) => r.y === 478), undefined,
+    assert.equal(run.roundRects.find((r) => r.y === 466), undefined,
       `no package box roundRect at PKR ${amount}`);
-    assert.equal(run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 486), undefined,
+    assert.equal(run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 474), undefined,
       `no package-box accent bar at PKR ${amount}`);
     assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined,
       `no package box at PKR ${amount}: no helpline fill — the line is gone, not moved`);
   }
 });
 
-test('plan576 G9: the box top follows the due row (478+dueShift) and the footer shifts under it', async () => {
+test('plan576 G9: the box top follows the due row (466+dueShift) and the footer shifts under it', async () => {
   const run = await imageFills(withDueDate);
   // withDueDate is a 3000 package price with a due date: boxH 110,
-  // box top 478 + 24 = 502, canvas 2.5 × (558 + 110 + 10 + 200) =
-  // 2195.
-  assert.equal(run.height, 2195, 'canvas is 2195 with due date + package box + terms box');
-  const urdu = box1Urdu(run, 502, 3);
+  // box top 466 + 24 = 490, canvas 2.5 × (546 + 110 + 10 + 230) =
+  // 2240.
+  assert.equal(run.height, 2240, 'canvas is 2240 with due date + package box + terms box');
+  const urdu = box1Urdu(run, 490, 3);
   assert.equal(urdu.length, 3, '3000 message wraps to 3 lines with a due date too');
-  assert.equal(urdu[0].y, 502 + 32, 'first box line sits at boxTop + 32 under the due row');
-  const box = run.roundRects.find((r) => r.y === 502 && r.h === 110);
-  assert.ok(box, `no package box roundRect (30,502,440,110,8): ${JSON.stringify(run.roundRects)}`);
-  const accent = run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 510);
+  assert.equal(urdu[0].y, 490 + 32, 'first box line sits at boxTop + 32 under the due row');
+  const box = run.roundRects.find((r) => r.y === 490 && r.h === 110);
+  assert.ok(box, `no package box roundRect (30,490,440,110,8): ${JSON.stringify(run.roundRects)}`);
+  const accent = run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === 498);
   assert.ok(accent, `no package-box accent bar: ${JSON.stringify(run.rectFills)}`);
-  assert.deepEqual(accent, { x: 467, y: 510, w: 3, h: 94, fill: '#6d28d9' }, 'accent bar follows the box under the due row');
+  assert.deepEqual(accent, { x: 467, y: 498, w: 3, h: 94, fill: '#6d28d9' }, 'accent bar follows the box under the due row');
 });
 
 test('plan576 G9: split parity — a split totalling a package price gets the box, any other total does not', async () => {
@@ -952,15 +965,15 @@ test('plan576 G9: split parity — a split totalling a package price gets the bo
     },
   };
   const hit = await imageFills(split3000);
-  assert.equal(hit.height, Math.round(2.5 * (534 + 110 + TERMS_GROWTH)), 'split totalling 3000 grows by the 3-line box (110) plus the terms growth (210), at 2.5x');
-  const urdu = box1Urdu(hit, 478, 3);
+  assert.equal(hit.height, Math.round(2.5 * (522 + 110 + TERMS_GROWTH)), 'split totalling 3000 grows by the 3-line box (110) plus the terms growth (240), at 2.5x');
+  const urdu = box1Urdu(hit, 466, 3);
   assert.equal(urdu.length, 3, 'split totalling 3000 shows the 3000 message');
   assert.equal(urdu.map((f) => f.text).join(' '), packageSuccessMessage(3000),
     'split box text is the exact 3000 message (the modal\'s applyPackageSuccessMessage is gone — the image derives the same message from the same sum)');
   const miss = await imageFills(splitReceipt);
-  assert.equal(miss.height, Math.round(2.5 * (534 + TERMS_GROWTH)), 'split totalling 6000 is 2.5 × (534 + the terms growth) — no package box');
-  assert.equal(miss.fills.filter((f) => f.font.includes('Noto Naskh Arabic')).length, STUB_TERMS_LINES + 1,
-    'only the terms fills render on a split totalling a non-package price (7 fills for 6 lines, one split)');
+  assert.equal(miss.height, Math.round(2.5 * (522 + TERMS_GROWTH)), 'split totalling 6000 is 2.5 × (522 + the terms growth) — no package box');
+  assert.equal(miss.fills.filter((f) => f.font.includes('Noto Naskh Arabic')).length, STUB_TERMS_LINES,
+    'only the terms fills render on a split totalling a non-package price (7 fills for 7 lines, one fill each)');
 });
 
 test('plan576 G9: the generator still resolves a blob when the fake document has no fonts object', async () => {
@@ -972,10 +985,10 @@ test('plan576 G9: the generator still resolves a blob when the fake document has
   const run = await imageFills(ordinary, { noFonts: true });
   assert.ok(run.blob, 'blob resolves without a fonts object');
   assert.equal(run.blob.type, 'image/png', 'blob is a PNG');
-  const urdu = box1Urdu(run, 478, 3);
+  const urdu = box1Urdu(run, 466, 3);
   assert.equal(urdu.length, 3, 'the package box still draws (fallback stack) when the font cannot be awaited');
-  assert.equal(termsLines(run, 478 + 110 + 10).length, STUB_TERMS_LINES, 'the terms box still draws (fallback stack) when the font cannot be awaited');
-  assert.equal(termsUrdu(run, 478 + 110 + 10).length, STUB_TERMS_LINES + 1, 'the terms box draws 7 fills for 6 lines (the digit run is a separate LTR fill, R6)');
+  assert.equal(termsLines(run, 466 + 110 + 10).length, STUB_TERMS_LINES, 'the terms box still draws (fallback stack) when the font cannot be awaited');
+  assert.equal(termsUrdu(run, 466 + 110 + 10).length, STUB_TERMS_LINES, 'the terms box draws 7 fills for 7 lines (one fill each — the number line is its own fill, no split)');
 });
 
 /* ---------------- G10 — the terms box (receipt-instructions move, 2026-12-05) ---------------- */
@@ -986,9 +999,9 @@ test('plan576 G10: the terms box renders on EVERY fixture — package or not, sp
     const dueShift = receipt.nextDueDate && receipt.nextDueDate === '2027-01-05' ? 24 : 0;
     const packageLines = packageSuccessMessage(receipt.amount) === null ? 0 : STUB_BOX_LINES[receipt.amount];
     const packageShift = packageLines ? boxHeightFor(packageLines) : 0;
-    const box2Top = 478 + dueShift + packageShift + 10;
+    const box2Top = 466 + dueShift + packageShift + 10;
     const run = await imageFills(receipt);
-    assert.equal(run.height, Math.round(2.5 * (534 + dueShift + packageShift + TERMS_GROWTH)),
+    assert.equal(run.height, Math.round(2.5 * (522 + dueShift + packageShift + TERMS_GROWTH)),
       `canvas height on ${receipt.customerName || receipt.method} (PKR ${receipt.amount})`);
     const terms = termsLines(run, box2Top);
     assert.equal(terms.length, STUB_TERMS_LINES,
@@ -1006,105 +1019,114 @@ test('plan576 G10: the terms box renders on EVERY fixture — package or not, sp
 
 test('plan576 G10: the terms box on a package receipt — geometry, text and right-alignment (ordinary, 3000)', async () => {
   const run = await imageFills(ordinary);
-  // Package box 478..588 (boxH 110), 10px gap, terms box 598..798.
-  const box2Top = 478 + 110 + 10;
+  // Package box 466..576 (boxH 110), 10px gap, terms box 586..816.
+  const box2Top = 466 + 110 + 10;
   const box = run.roundRects.find((r) => r.y === box2Top && r.h === TERMS_SHIFT);
-  assert.ok(box, `no terms box roundRect (30,598,440,200,8): ${JSON.stringify(run.roundRects)}`);
-  assert.deepEqual(box, { x: 30, y: 598, w: 440, h: 200, r: 8, fill: '#ffffff', stroke: '#ddd6fe' }, 'terms box is 440 wide with 8px corners, white #ffffff / border #ddd6fe');
+  assert.ok(box, `no terms box roundRect (30,586,440,230,8): ${JSON.stringify(run.roundRects)}`);
+  assert.deepEqual(box, { x: 30, y: 586, w: 440, h: 230, r: 8, fill: '#ffffff', stroke: '#ddd6fe' }, 'terms box is 440 wide with 8px corners, white #ffffff / border #ddd6fe');
   const accent = run.rectFills.find((r) => r.fill === '#6d28d9' && r.y === box2Top + 8);
-  assert.deepEqual(accent, { x: 467, y: 606, w: 3, h: 184, fill: '#6d28d9' }, 'terms accent bar is 3px #6d28d9, flush with the box edge, inset by the corner radius');
+  assert.deepEqual(accent, { x: 467, y: 594, w: 3, h: 214, fill: '#6d28d9' }, 'terms accent bar is 3px #6d28d9, flush with the box edge, inset by the corner radius');
   const terms = termsLines(run, box2Top);
-  assert.equal(terms.length, 6, 'terms wrap to 6 lines under the stub measure');
+  assert.equal(terms.length, 7, 'terms wrap to 7 lines under the stub measure');
   assert.equal(terms[0].y, box2Top + 32, 'first terms line sits at boxTop + 32');
-  assert.equal(terms[5].y, box2Top + 32 + 5 * 30, 'last terms line sits at boxTop + 32 + 30×5');
+  assert.equal(terms[6].y, box2Top + 32 + 6 * 30, 'last terms line sits at boxTop + 32 + 30×6');
   for (const line of terms) {
+    // Receipt final polish (2026-12-09): the dedicated number line is
+    // bold purple #4c1d95, not near-black — every other terms line
+    // stays #111827. The number line is the last line, a single fill.
+    const isNumberLine = line.text.startsWith('📞');
     for (const f of line.fills) {
-      assert.equal(f.fill, '#111827', 'terms text is near-black #111827 on the white box (HD sharpness, item 39, D3)');
+      assert.equal(f.fill, isNumberLine ? '#4c1d95' : '#111827', isNumberLine ? 'number line is bold purple #4c1d95 on the white box' : 'terms text is near-black #111827 on the white box (HD sharpness, item 39, D3)');
       assert.ok(f.font.includes('Noto Naskh Arabic'), `terms line must be Naskh: ${f.font}`);
     }
-    // The line's right edge is x=458: a single-fill line ends there;
-    // a split line's Urdu part ends there and its digit run starts at
-    // the line's left edge (458 − the stub width of the whole line).
+    // The line's right edge is x=458: a single-fill line ends there.
     const urduFill = line.fills.find((f) => !NUM_RUN.test(f.text)) || line.fills[0];
     assert.ok(endX(urduFill) === 458, `terms line is right-aligned to x=458, ends x≈${Math.round(endX(urduFill))}`);
-    const numFill = line.fills.find((f) => NUM_RUN.test(f.text) && f !== urduFill);
-    if (numFill) {
-      assert.equal(numFill.x, 458 - estimateWidth(line.text, numFill.font),
-        `digit run starts at the line's left edge (458 − line width), starts x≈${Math.round(numFill.x)}`);
+    if (isNumberLine) {
+      assert.equal(line.fills.length, 1, 'number line is a single fill, never wrapped or split');
+      assert.equal(line.y, box2Top + 32 + 6 * 30, 'number line sits on the last terms row');
+      assert.ok(line.fills[0].font.startsWith('600 16px'), `number line is Naskh 600 16px: ${line.fills[0].font}`);
     }
   }
   // The text is the two receiptTermsNoteText() paragraphs, imported
   // from receipt-terms.js — never re-typed here.
   assert.equal(terms.slice(0, 4).map((l) => l.text).join(' '), RECEIPT_TERMS_PHRASE, 'first 4 terms lines are the exact terms phrase');
-  assert.equal(terms.slice(4).map((l) => l.text).join(' '), RECEIPT_SUPPORT_LINE, 'last 2 terms lines are the exact support line');
+  assert.equal(terms.slice(4).map((l) => l.text).join(' ').replace('📞 💬 ', ''), RECEIPT_SUPPORT_LINE, 'last 3 terms lines are the exact support line (label lines + dedicated number line — the emoji prefix is stripped before comparing)');
   assert.equal(receiptTermsNoteText(), `${RECEIPT_TERMS_PHRASE}\n${RECEIPT_SUPPORT_LINE}`, 'the generator and the printed receipt read the same function');
-  const footer = fillAt(run.fills, 30, 828);
-  assert.ok(footer, `no footer fill at (30,828): ${JSON.stringify(run.fills)}`);
+  const footer = fillAt(run.fills, 30, 846);
+  assert.ok(footer, `no footer fill at (30,846): ${JSON.stringify(run.fills)}`);
+  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer carries the Shukriya sign-off (receipt final polish 2026-12-09)');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the package receipt — the line is gone, not moved');
 });
 
 test('plan576 G10: the terms box on a non-package receipt — 10px below paid-by, footer under it (advance, 47988)', async () => {
   const run = await imageFills(advance);
-  // No package box: terms box top is 478 + 0 + 10 = 488.
-  const box2Top = 488;
-  assert.equal(run.height, 1860, 'canvas is 1860 with the terms box alone (2.5 × (534 + 10 + 200))');
+  // No package box: terms box top is 466 + 0 + 10 = 476.
+  const box2Top = 476;
+  assert.equal(run.height, 1905, 'canvas is 1905 with the terms box alone (2.5 × (522 + 10 + 230))');
   const box = run.roundRects.find((r) => r.y === box2Top && r.h === TERMS_SHIFT);
-  assert.ok(box, `no terms box roundRect (30,488,440,200,8): ${JSON.stringify(run.roundRects)}`);
+  assert.ok(box, `no terms box roundRect (30,476,440,230,8): ${JSON.stringify(run.roundRects)}`);
   const terms = termsLines(run, box2Top);
-  assert.equal(terms.length, 6, 'terms wrap to 6 lines with no package box too');
+  assert.equal(terms.length, 7, 'terms wrap to 7 lines with no package box too');
   assert.equal(terms[0].y, box2Top + 32, 'first terms line sits at boxTop + 32');
-  assert.equal(fillAt(run.fills, 30, 718)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt', 'footer sits at y508 + 10 gap + 200 terms box');
+  assert.equal(fillAt(run.fills, 30, 736)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer sits at y496 + 10 gap + 230 terms box');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the terms-box-only receipt — the line is gone, not moved');
 });
 
 test('plan576 G10: the terms box follows the due row + package box (withDueDate, 3000)', async () => {
   const run = await imageFills(withDueDate);
-  // Due row 454 · paid-by 478 · package box 502..612 · 10px gap ·
-  // terms box 622..822 · divider 822 · footer 852.
-  const box2Top = 478 + 24 + 110 + 10;
-  assert.equal(run.height, 2195, 'canvas is 2195 with due date + package box + terms box');
+  // Due row 454 · paid-by 478 · package box 490..600 · 10px gap ·
+  // terms box 610..840 · divider 840 · footer 870.
+  const box2Top = 466 + 24 + 110 + 10;
+  assert.equal(run.height, 2240, 'canvas is 2240 with due date + package box + terms box');
   const box = run.roundRects.find((r) => r.y === box2Top && r.h === TERMS_SHIFT);
-  assert.ok(box, `no terms box roundRect (30,622,440,200,8): ${JSON.stringify(run.roundRects)}`);
+  assert.ok(box, `no terms box roundRect (30,610,440,230,8): ${JSON.stringify(run.roundRects)}`);
   const terms = termsLines(run, box2Top);
-  assert.equal(terms.length, 6, 'terms wrap to 6 lines under the due row too');
+  assert.equal(terms.length, 7, 'terms wrap to 7 lines under the due row too');
   assert.equal(terms[0].y, box2Top + 32, 'first terms line sits at boxTop + 32 under the due row');
-  assert.equal(fillAt(run.fills, 30, 852)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt', 'footer sits at y508 + 24 due + 110 package box + 10 gap + 200 terms box');
+  assert.equal(fillAt(run.fills, 30, 870)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer sits at y496 + 24 due + 110 package box + 10 gap + 230 terms box');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the due-date + package + terms receipt — the line is gone, not moved');
 });
 
 test('plan576 G10: a split totalling a non-package price gets the terms box but no package box', async () => {
   const run = await imageFills(splitReceipt);
-  assert.equal(run.height, 1860, 'split totalling 6000 is 2.5 × (534 + the terms growth) — no package box');
-  assert.equal(run.roundRects.find((r) => r.y === 478), undefined, 'no package box roundRect on a split totalling 6000');
-  const box = run.roundRects.find((r) => r.y === 488 && r.h === TERMS_SHIFT);
-  assert.ok(box, `no terms box roundRect (30,488,440,200,8) on the split: ${JSON.stringify(run.roundRects)}`);
-  assert.equal(termsLines(run, 488).length, 6, 'terms wrap to 6 lines on the split too');
+  assert.equal(run.height, 1905, 'split totalling 6000 is 2.5 × (522 + the terms growth) — no package box');
+  assert.equal(run.roundRects.find((r) => r.y === 466), undefined, 'no package box roundRect on a split totalling 6000');
+  const box = run.roundRects.find((r) => r.y === 476 && r.h === TERMS_SHIFT);
+  assert.ok(box, `no terms box roundRect (30,476,440,230,8) on the split: ${JSON.stringify(run.roundRects)}`);
+  assert.equal(termsLines(run, 476).length, 7, 'terms wrap to 7 lines on the split too');
 });
 
 test('plan576 G10: the terms wrap is per-paragraph — the support line never merges into the phrase', async () => {
   const run = await imageFills(ordinary);
-  const terms = termsLines(run, 598);
-  assert.equal(terms.length, 6, 'terms wrap to 6 lines under the stub measure');
+  const terms = termsLines(run, 586);
+  assert.equal(terms.length, 7, 'terms wrap to 7 lines under the stub measure');
   // The phrase's four lines join to the phrase exactly — no word
-  // from the support line leaks in — and the support line's two
-  // lines join to the support line exactly.
+  // from the support line leaks in — and the support label's two
+  // lines plus the dedicated number line join to the support line
+  // exactly (the emoji prefix is stripped before comparing).
   assert.equal(terms.slice(0, 4).map((l) => l.text).join(' '), RECEIPT_TERMS_PHRASE, 'phrase lines reproduce the phrase whole');
-  assert.equal(terms.slice(4).map((l) => l.text).join(' '), RECEIPT_SUPPORT_LINE, 'support lines reproduce the support line whole');
-  // Stub wrap of the support line (user-dictated wording 2026-12-06,
+  assert.equal(terms.slice(4).map((l) => l.text).join(' ').replace('📞 💬 ', ''), RECEIPT_SUPPORT_LINE, 'support lines reproduce the support line whole');
+  // Stub wrap of the support label (user-dictated wording 2026-12-06,
   // Naskh 16px/600 stub measure): the break falls before 'کریں:' —
-  // the full line is ~593px at the stub measure, over the 416px wrap
-  // width — so line 1 ends at 'رابطہ' and line 2 carries 'کریں:'
-  // plus the whole digit run '+92 341 5277081'.
-  assert.ok(terms[4].text.endsWith('رابطہ'), `support line wraps before کریں: under the stub: ${JSON.stringify(terms[4].text)}`);
-  assert.equal(terms[5].text, 'کریں: +92 341 5277081', 'support line\'s last stub line is کریں: plus the whole digit run');
-  // R6: the digit run is drawn as a SEPARATE LTR fill — the second
-  // support line carries TWO fills at the same y (the digit run
-  // + the Urdu part), so the canvas never reverses the run. The
-  // first support line has no digit run, so it draws as one fill.
+  // the full label is ~593px at the stub measure, over the 416px wrap
+  // width — so line 1 ends at 'رابطہ' and line 2 is 'کریں:' alone;
+  // the number rides its OWN line (receipt final polish 2026-12-09),
+  // never wrapped, so the digit run can never split across lines.
+  assert.ok(terms[4].text.endsWith('رابطہ'), `support label wraps before کریں: under the stub: ${JSON.stringify(terms[4].text)}`);
+  assert.equal(terms[5].text, 'کریں:', 'support label\'s last stub line is کریں: alone');
+  assert.equal(terms[6].text, '📞 💬 +92 341 5277081', 'support number rides its own line with the call + chat emoji before it');
+  // The number line is a dedicated LTR fill — one fill at its own y,
+  // bold purple #4c1d95 — so the canvas never reverses the run and
+  // the colon stays attached to the label. The first support line has
+  // no digit run, so it draws as one fill; the label's last line draws
+  // as one fill too (no split any more — R6 is superseded by design).
   assert.equal(terms[4].fills.length, 1, 'support line without a digit run draws as one fill (Urdu part only)');
   assert.equal(terms[4].fills.find((f) => NUM_RUN.test(f.text)), undefined, 'no digit-run fill on the support line\'s first stub line');
-  assert.equal(terms[5].fills.length, 2, 'support line with a digit run draws as two fills (number + Urdu part)');
-  assert.equal(terms[5].fills.find((f) => NUM_RUN.test(f.text)).text, '+92 341 5277081', 'the split fill is the digit run');
+  assert.equal(terms[5].fills.length, 1, 'support label\'s last line draws as one fill (no digit run rides it any more)');
+  assert.equal(terms[5].fills.find((f) => NUM_RUN.test(f.text)), undefined, 'no digit-run fill on the support label\'s last stub line');
+  assert.equal(terms[6].fills.length, 1, 'support number line draws as one fill (emoji + number, never wrapped or split)');
+  assert.equal(terms[6].fills[0].fill, '#4c1d95', 'support number line is bold purple #4c1d95');
   // The real-browser wrap comes from the D9 rendered check — and the
   // digit run's order on the image is eyeballed there (R6), not
   // unit-asserted here: the stub measure does no bidi.
@@ -1113,28 +1135,30 @@ test('plan576 G10: the terms wrap is per-paragraph — the support line never me
 /* ---------------- G11 — HD sharpness (2026-12-08, item 39) ---------------- */
 
 // D1–D4: Naskh 16px/600 in both Urdu boxes, 2.5x canvas, white
-// boxes with near-black text, slate footer at 500 12px (D4 fallback
-// — the 13px try measured past the G5 x=470 cap under the stub).
+// boxes with near-black text, slate footer at 500 10px (receipt final
+// polish 2026-12-09 — the ' · Shukriya!' append measured past the G5
+// x=470 cap at 12px and 11px under the stub; 10px fits. D4's 12px
+// fallback stood until the footer gained the sign-off).
 // The VER strip keeps its lavender #faf5ff — the white-fill rule
 // scopes to the two Urdu boxes only, never to the whole canvas.
 
 test('plan576 G11: the canvas is 2.5x — 1250 wide, one ctx.scale(2.5, 2.5)', async () => {
   const run = await imageFills(ordinary);
   assert.equal(run.width, 1250, 'canvas is 1250 wide: 500 logical at 2.5x');
-  assert.equal(run.height, 2135, 'canvas is 2135 tall: 2.5 × 854 logical (footer helpline line removed 2026-12-06 — base 556 → 534)');
+  assert.equal(run.height, 2180, 'canvas is 2180 tall: 2.5 × 872 logical (footer helpline line removed 2026-12-06 — base 556 → 534 → 522)');
   assert.deepEqual(run.scales, [[2.5, 2.5]], 'exactly one scale call, (2.5, 2.5)');
   const nonPkg = await imageFills({ ...ordinary, amount: 2001 });
   assert.equal(nonPkg.width, 1250, 'non-package canvas is 1250 wide too');
-  assert.equal(nonPkg.height, 1860, 'non-package canvas is 1860 tall: 2.5 × 744 logical (footer helpline line removed 2026-12-06 — base 556 → 534)');
+  assert.equal(nonPkg.height, 1905, 'non-package canvas is 1905 tall: 2.5 × 762 logical (footer helpline line removed 2026-12-06 — base 556 → 534 → 522)');
   assert.deepEqual(nonPkg.scales, [[2.5, 2.5]], 'exactly one scale call on the non-package canvas too');
 });
 
 test('plan576 G11: both Urdu boxes draw in Naskh 16px/600 and load it before drawing', async () => {
   const run = await imageFills(ordinary);
-  const box1 = box1Urdu(run, 478, 3);
-  const box2 = termsUrdu(run, 598);
+  const box1 = box1Urdu(run, 466, 3);
+  const box2 = termsUrdu(run, 586);
   assert.equal(box1.length, 3, 'package box has 3 Urdu fills');
-  assert.equal(box2.length, 7, 'terms box has 7 Urdu fills (6 lines, one split)');
+  assert.equal(box2.length, 7, 'terms box has 7 Urdu fills (7 lines, one fill each — the number line is its own fill)');
   for (const f of [...box1, ...box2]) {
     assert.equal(f.font, '600 16px "Noto Naskh Arabic", "Noto Nastaliq Urdu", serif',
       `Urdu box text is Naskh 16px/600, not Nastaliq 14px: ${f.font}`);
@@ -1151,28 +1175,36 @@ test('plan576 G11: both Urdu boxes draw in Naskh 16px/600 and load it before dra
 
 test('plan576 G11: both Urdu boxes are white with near-black text and the kept purple border/accent', async () => {
   const run = await imageFills(ordinary);
-  const box1 = run.roundRects.find((r) => r.y === 478 && r.h === 110);
-  assert.deepEqual(box1, { x: 30, y: 478, w: 440, h: 110, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
+  const box1 = run.roundRects.find((r) => r.y === 466 && r.h === 110);
+  assert.deepEqual(box1, { x: 30, y: 466, w: 440, h: 110, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
     'package box is white #ffffff with the kept #ddd6fe border');
-  const box2 = run.roundRects.find((r) => r.y === 598 && r.h === 200);
-  assert.deepEqual(box2, { x: 30, y: 598, w: 440, h: 200, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
+  const box2 = run.roundRects.find((r) => r.y === 586 && r.h === 230);
+  assert.deepEqual(box2, { x: 30, y: 586, w: 440, h: 230, r: 8, fill: '#ffffff', stroke: '#ddd6fe' },
     'terms box is white #ffffff with the kept #ddd6fe border');
-  for (const f of [...box1Urdu(run, 478, 3), ...termsUrdu(run, 598)]) {
+  // Receipt final polish (2026-12-09): the dedicated number line is
+  // bold purple #4c1d95, not near-black — every other Urdu-box fill
+  // stays #111827.
+  const urduFills = [...box1Urdu(run, 466, 3), ...termsUrdu(run, 586)];
+  const numberFill = urduFills.find((f) => f.text.startsWith('📞'));
+  assert.ok(numberFill, 'the number line fill is present in the terms box');
+  assert.equal(numberFill.fill, '#4c1d95', 'number line is bold purple #4c1d95');
+  for (const f of urduFills.filter((f) => f !== numberFill)) {
     assert.equal(f.fill, '#111827', 'Urdu box text is near-black #111827');
   }
   // The purple accent bar is KEPT (D3): only the fill and the text
   // change, never the border or the accent.
   const accents = run.rectFills.filter((r) => r.fill === '#6d28d9');
   assert.equal(accents.length, 2, 'two #6d28d9 accent bars (package + terms)');
-  assert.deepEqual(accents.map((a) => a.h), [94, 184], 'accent bars are box height − 16');
+  assert.deepEqual(accents.map((a) => a.h), [94, 214], 'accent bars are box height − 16');
 });
 
-test('plan576 G11: the footer is slate #334155 at 500 12px (D4 fallback)', async () => {
+test('plan576 G11: the footer is slate #334155 at 500 10px (final polish — Shukriya append)', async () => {
   const run = await imageFills(ordinary);
-  const footer = fillAt(run.fills, 30, 828);
-  assert.ok(footer, `no footer fill at (30,828): ${JSON.stringify(run.fills)}`);
+  const footer = fillAt(run.fills, 30, 846);
+  assert.ok(footer, `no footer fill at (30,846): ${JSON.stringify(run.fills)}`);
   assert.equal(footer.fill, '#334155', 'footer line is slate #334155 (D4, replaces #5b5270)');
-  assert.equal(footer.font, '500 12px system-ui, -apple-system, sans-serif', 'footer is 500 12px (D4 fallback — 13px measured past the G5 x=470 cap under the stub)');
+  assert.equal(footer.font, '500 10px system-ui, -apple-system, sans-serif', 'footer is 500 10px (receipt final polish 2026-12-09 — the Shukriya append measured past the G5 x=470 cap at 12px and 11px under the stub; 10px fits)');
+  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer carries the Shukriya sign-off');
   // Footer helpline line REMOVED 2026-12-06 (user decision): the
   // second footer line is gone, so there is no helpline fill to
   // pin — the negative assertion below replaces the old uniform-
@@ -1183,14 +1215,14 @@ test('plan576 G11: the footer is slate #334155 at 500 12px (D4 fallback)', async
 test('plan576 G11: NEGATIVE — no Urdu-box fill is Nastaliq-first, no Urdu box is lavender', async () => {
   const run = await imageFills(ordinary);
   const oldFont = '14px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
-  for (const f of [...box1Urdu(run, 478, 3), ...termsUrdu(run, 598)]) {
+  for (const f of [...box1Urdu(run, 466, 3), ...termsUrdu(run, 586)]) {
     assert.notEqual(f.font, oldFont, 'no Urdu-box fill uses the old 14px Nastaliq-first stack');
     assert.ok(f.font.startsWith('600 16px "Noto Naskh Arabic"'), `Urdu-box fill must be Naskh-first: ${f.font}`);
   }
   // The two Urdu boxes are white — the lavender #faf5ff survives
   // ONLY in the VER strip (a different box, untouched by D3).
   for (const r of run.roundRects) {
-    if (r.y === 478 || r.y === 598) {
+    if (r.y === 466 || r.y === 586) {
       assert.notEqual(r.fill, '#faf5ff', `Urdu box at y=${r.y} must not be lavender #faf5ff`);
     }
   }

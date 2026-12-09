@@ -211,9 +211,12 @@ test('line text: the preview reads in the order the receipt prints it', () => {
   // exactly as the receipt prints it. This fixture passes no area,
   // so it reads the 'Not recorded' default; the tax row is absent —
   // the bill carries no tax, so no tax row prints, never PKR 0.
+  // Receipt final polish (2026-12-09, user decision): the Remaining
+  // balance row is hidden when the balance is 0 — the settled state
+  // is stated by the status, never by a PKR 0 line.
   assert.equal(
     receiptPreviewLineText(normalizeReceiptPreview(goodInput())),
-    'Receipt: RCPT-41-202611-01\nDate: 2026-11-07\nBill month: 2026-11\nCustomer: Customer One (#41)\nArea: Not recorded\nAmount: PKR 3,000\nAmount in words: Three thousand\nRemaining balance: PKR 0\nMethod: Cash',
+    'Receipt: RCPT-41-202611-01\nDate: 2026-11-07\nBill month: 2026-11\nCustomer: Customer One (#41)\nArea: Not recorded\nAmount: PKR 3,000\nAmount in words: Three thousand\nMethod: Cash',
   );
   const noWords = normalizeReceiptPreview({ ...goodInput(), amountWords: '' });
   assert.ok(!receiptPreviewLineText(noWords).includes('Amount in words'));
@@ -234,8 +237,12 @@ test('html: every field shows, user text is escaped, nothing when there is no pr
   assert.match(html, /Customer One \(#41\)/);
   assert.match(html, /PKR 3,000/);
   assert.match(html, /Three thousand/);
-  assert.match(html, /Remaining balance/);
-  assert.match(html, /PKR 0/);
+  // Receipt final polish (2026-12-09, user decision): the settled
+  // goodInput() fixture hides its zero balance — no Remaining balance
+  // row and no PKR 0 anywhere in the preview HTML. A partial balance
+  // (PKR 500 below) still shows.
+  assert.ok(!html.includes('Remaining balance'), html);
+  assert.ok(!html.includes('PKR 0'), html);
   assert.match(html, /Cash/);
   assert.match(html, /nothing is saved yet/);
   assert.equal(receiptPreviewHtml(null), '');

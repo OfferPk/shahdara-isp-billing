@@ -210,7 +210,9 @@ test('terms contact actions: QC rendering shows the local form with tappable Wha
   assert.ok(callLink.includes(`href="tel:+${digits}"`), 'call link must be the tel: international form');
   assert.ok(callLink.includes('class="receipt-support-action receipt-support-call"'), 'call icon link must carry its class');
   assert.ok(callLink.includes('<svg') && callLink.includes('M22 16.92'), 'call icon must be the phone handset mark');
-  const labelAt = html.indexOf('ٹیکنیکل سپورٹ');
+  // Support label reworded 2026-12-06 at the user's dictation
+  // ('انٹرنیٹ خراب ہونے کی صورت میں...' replaces 'ٹیکنیکل سپورٹ...').
+  const labelAt = html.indexOf('انٹرنیٹ خراب ہونے کی صورت میں');
   assert.ok(labelAt >= 0 && labelAt < rowStart && html.slice(labelAt, rowStart).includes('</p>'), 'the contact row must sit on its own line below the Urdu label');
   assert.ok(html.includes(RECEIPT_TERMS_PHRASE), 'terms phrase unchanged in the contact-actions rendering');
 });

@@ -108,7 +108,9 @@ test('C1 support box: ONE wa.me link carries the WhatsApp icon + the local numbe
 test('C1 support box: inline-flex + gap + ltr rule, own line below the label, tel:+ kept', () => {
   assert.ok(/\.receipt-support-contact\s*\{[^}]*display:\s*inline-flex[^}]*gap:\s*6px[^}]*direction:\s*ltr/.test(styles),
     'the contact rule must be inline-flex + gap 6px + direction ltr');
-  const labelAt = supportHtml.indexOf('ٹیکنیکل سپورٹ');
+  // Support label reworded 2026-12-06 at the user's dictation
+  // ('انٹرنیٹ خراب ہونے کی صورت میں...' replaces 'ٹیکنیکل سپورٹ...').
+  const labelAt = supportHtml.indexOf('انٹرنیٹ خراب ہونے کی صورت میں');
   const rowAt = supportHtml.indexOf('wa.me');
   assert.ok(labelAt >= 0 && rowAt > labelAt && supportHtml.slice(labelAt, rowAt).includes('</p>'),
     'the contact row must sit on its own <p> below the Urdu label');

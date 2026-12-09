@@ -26,8 +26,10 @@ const TERMS_PHRASE =
 // The support line is pinned by its label + a phone-number PATTERN
 // only: the real support number lives solely in receipt-terms.js
 // (a disclosed exemption in the privacy ratchet) and must never be
-// re-typed in a test file.
-const SUPPORT_LABEL = 'ٹیکنیکل سپورٹ کے لیے سعد سے رابطہ کریں:';
+// re-typed in a test file. Label reworded 2026-12-06 at the user's
+// dictation ('انٹرنیٹ خراب ہونے کی صورت میں...' replaces 'ٹیکنیکل
+// سپورٹ کے لیے...'); the number is unchanged.
+const SUPPORT_LABEL = 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں:';
 const PHONE_PATTERN = /\+92 3\d{2} \d{7}/;
 
 test('the terms phrase is pinned exactly as the user wrote it', () => {

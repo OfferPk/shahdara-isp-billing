@@ -737,13 +737,19 @@ export function setupPendingActionsModal(options = {}) {
         const r = item.data;
         const hasPhone = !!String(r.customerPhone || '').trim();
         const phoneFormatted = hasPhone ? formatPakistaniPhone(r.customerPhone) : 'No phone saved';
-        // One combined metadata line (amount · method · short month ·
-        // phone) so the card stays short enough for 3–4 to show at once.
+        // The meta line ends at the short month — the phone used to ride
+        // inline after a " • " here, and when it wrapped to line 2 the
+        // separator dangled at the end of line 1 (2026-12-06: the phone
+        // moves to its own block line below, so the chain ends cleanly).
         // The short month comes from the shared receipt-month derivation
         // (bill month first, payment date second) — same source as the
         // WhatsApp draft, so the card and the share never disagree.
         const monthShort = pendingReceiptShortMonthLabel(r);
-        const metaLine = `Rs. ${Number(r.amount).toLocaleString()} • ${escapeHtml(r.method)}${monthShort ? ` • ${escapeHtml(monthShort)}` : ''} • <span class="pending-phone-nowrap">📞 ${escapeHtml(phoneFormatted)}</span>`;
+        const metaLine = `Rs. ${Number(r.amount).toLocaleString()} • ${escapeHtml(r.method)}${monthShort ? ` • ${escapeHtml(monthShort)}` : ''}`;
+        // The phone line: the nowrap span keeps the icon + number from
+        // splitting, and the "+ Add Phone" button rides with it when no
+        // phone is saved (it used to hang off the meta line).
+        const phoneLine = `<span class="pending-phone-nowrap">📞 ${escapeHtml(phoneFormatted)}</span>${hasPhone ? '' : ` <button type="button" class="btn-secondary pending-add-phone-btn" data-customer-id="${escapeHtml(r.customerId)}">+ Add Phone</button>`}`;
         card.innerHTML = `
           <div class="pending-card-header">
             <span class="pending-card-badge badge-receipt">${dsIcon('Receipt', 12)} Unshared Receipt</span>
@@ -754,7 +760,8 @@ export function setupPendingActionsModal(options = {}) {
               <strong>${escapeHtml(r.customerName)}</strong>
               ${r.customerNumber ? `<span class="pending-cust-num">#${escapeHtml(r.customerNumber)}</span>` : ''}
             </div>
-            <div class="pending-card-meta-line">${metaLine}${hasPhone ? '' : ` <button type="button" class="btn-secondary pending-add-phone-btn" data-customer-id="${escapeHtml(r.customerId)}">+ Add Phone</button>`}</div>
+            <div class="pending-card-meta-line">${metaLine}</div>
+            <div class="pending-card-phone-line">${phoneLine}</div>
           </div>
           <div class="pending-card-actions">
             <button type="button" class="btn-secondary pending-mark-shared-btn" data-receipt-id="${escapeHtml(r.paymentId)}" title="Mark as sent without opening WhatsApp">

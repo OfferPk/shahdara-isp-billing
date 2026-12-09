@@ -7180,17 +7180,23 @@ body {
 /* Pending Actions Center compression: deliberate modal-local deviation
    from the universal 48px red close rule (components.css:1720,
    styles.css:14872) — the universal rule is NOT changed. Mirrors the
-   Quick Collect Cash precedent (styles.css:9475). Recorded in the PR
-   body: QC's effective close is 36px (a later rule, styles.css:10134),
-   this one is 32px. */
+   Quick Collect Cash precedent (styles.css:9475). 2026-12-06: 32px →
+   34px, and the colours adopt the global close-button sweep's exact
+   style (soft-slate tokens --color-slate-100 / --color-slate-700 /
+   --ds-line) so the sweep (20th) is a no-op for this modal — the old
+   neutral fallback is gone with it (nav.css hex 163 → 162). Recorded
+   in the PR body:
+   QC's effective close is 36px (a later rule, styles.css:10134),
+   this one is 34px. */
 #pendingActionsModal #closePendingActionsModalBtn {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  min-height: 32px !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   border-radius: 50% !important;
-  background: var(--color-neutral-100, #f0f4f2) !important;
-  color: var(--ink) !important;
+  background: var(--color-slate-100) !important;
+  color: var(--color-slate-700) !important;
+  border: 1px solid var(--ds-line) !important;
   font-size: 16px !important;
   flex-shrink: 0 !important;
 }
@@ -7261,20 +7267,10 @@ body {
   height: 16px;
 }
 
-/* Compression: below ~373px viewport the header components (title
-   120px + badge 32px + Copy ~102px + close 32px + gaps + padding)
-   total ~326px, but the modal content is only 314px wide at 360px
-   (the app-wide dialog padding leaves 290px after header padding) —
-   the "Copy List" label physically cannot fit, and the Copy button
-   overlaps the count badge by ~12px. So on small phones the button
-   degrades to its icon alone (its aria-label "Copy action list" stays,
-   and the i18n text span is only hidden, never removed). Above 380px
-   the full label shows — at 381px it fits with ~8px to spare. */
-@media (max-width: 380px) {
-  #pendingActionsModal .pending-header-icon-btn [data-i18n] {
-    display: none;
-  }
-}
+/* 2026-12-06: the <=380px text-hiding rule that used to sit here is
+   gone — the Copy button is icon-only at every width now (the "Copy
+   List" text span was removed), so there is nothing left to hide on
+   small phones. */
 
 .pending-actions-toolbar {
   display: flex;
@@ -7289,44 +7285,41 @@ body {
 }
 
 .pending-actions-tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  /* Pills fix: the row keeps its height in the flex-column card. */
+  /* 2026-12-06: the 4 filter pills are a symmetrical 2×2 grid now
+     (the wrap-everywhere D2 is superseded — the pills stacked 4-high
+     and left the right side empty). A grid never scrolls, so the
+     overflow-x / scrollbar / wrap rules that used to live here are
+     gone; the e2e pills pin is restated for the grid (each row is
+     full-width, so scrollWidth == clientWidth on every row). */
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  /* Pills fix: the grid keeps its height in the flex-column card. */
   flex-shrink: 0;
-  /* Compression (D2): the row wraps at ALL widths now, not just <=480px.
-     A scrollable strip would clip the pills at the right edge again and
-     would fail the e2e pills pin (rowScrollWidth - rowClientWidth <= 1);
-     full labels stay readable instead. */
-  flex-wrap: wrap;
-}
-
-.pending-actions-tabs::-webkit-scrollbar {
-  display: none;
 }
 
 .pending-actions-tab {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-color, #cbd5e1);
   color: var(--text-muted, #64748b);
-  padding: 6px 12px;
-  border-radius: 20px;
+  padding: 9px 12px;
+  border-radius: 12px;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   min-height: 36px;
   transition: all 0.15s ease;
-  /* Pills fix (core): without this the four pills shrink to ~1/4 of the
-     row each on narrow phones and the button text clips mid-word
-     ("All Pend" / "WhatsAp" / "Promi" / "Offlin"). A pill never shrinks
-     now — if labels ever overflow the row again, it scrolls instead. */
-  flex-shrink: 0;
+  /* 2026-12-06: the tile is a grid item now (2×2 grid) — flex-shrink
+     is inert on a grid item, so it is gone. The label never clips
+     mid-word because the tile is a fixed 1fr column and the label is
+     nowrap; if a label ever outgrows its column it overflows visibly
+     (the probe measures the widest tile, "Offline Queue", against the
+     153px column — see the D4 note in the <=480px block below). */
 }
 
 /* Compression: the receipts-tab icon is a [data-ds-icon] hook wired at a
@@ -7360,34 +7353,56 @@ body {
   color: #ffffff;
 }
 
-/* Pending Actions pills fix: on narrow phones the four long runtime
-   labels ("All Pending", "📱 WhatsApp Receipts", "🤝 Promises Due",
-   "💾 Offline Queue") must all be readable at once — no mid-word
-   truncation and no hidden horizontal scroll. The row wraps instead of
-   scrolling, with slightly tighter pills and toolbar padding so the
-   widest pill still fits a 320px phone. Compression (D2): the wrap now
-   applies at ALL widths (see the base .pending-actions-tabs rule) — the
-   <=480px block below only keeps the tighter pills and toolbar padding;
-   desktop/tablet pills wrap too instead of scrolling. */
+/* Pending Actions pills fix: on narrow phones the four runtime labels
+   ("All Pending", "WhatsApp", "🤝 Promises", "💾 Offline Queue") must
+   all be readable at once — no mid-word truncation. The grid does not
+   wrap or scroll, so the <=480px block only keeps the tighter toolbar
+   padding and a slightly tighter tile padding: the widest tile
+   ("Offline Queue") measures ~155px at the spec's 9px 12px against a
+   153px column, so at <=480px the horizontal padding tightens to
+   10px (saving 4px — the D4 fallback, applied where the fit is tight
+   rather than shortening the label). */
 @media (max-width: 480px) {
   .pending-actions-toolbar {
     padding: 12px;
   }
 
-  .pending-actions-tabs {
-    flex-wrap: wrap;
-  }
-
   .pending-actions-tab {
-    padding: 6px 10px;
+    padding: 9px 10px;
     font-size: 0.78rem;
   }
 }
 
 .pending-actions-quick-tools {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  /* 2026-12-06: the 3 utility buttons are a 2-column grid now
+     (Schedule + Mark All Shared share row 1; Clear spans full-width
+     on row 2) — the wrapping flex row is superseded (it landed the
+     buttons on 2 uneven rows with Clear alone as a half-width orphan).
+     See the Clear rule below for the full-width span, and the :has()
+     rule for the lone-Schedule case (D7). */
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* 2026-12-06: Clear No-Phone Receipts spans the full width on row 2
+   below the Schedule + Mark All Shared pair (the spec's 2-column
+   grid). The width is explicit (the grid would stretch it anyway) so
+   the intent is pinned, and the label centres. */
+#pendingActionsModal #pendingActionsClearNoPhoneBtn {
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: center;
+}
+
+/* 2026-12-06 (D7): when Mark All Shared is hidden (no unshared
+   receipts) the Schedule button would sit half-width alone in column
+   1 — it spans both columns instead, so the tools stay balanced
+   (one full-width row when it is the only visible tool). :has() is
+   already used in this file (nav.css:620, :1992), so the pattern is
+   established. */
+.pending-actions-quick-tools:has(> #pendingActionsMarkAllSharedBtn[hidden]) #toggleSchedulePromiseFormBtn {
+  grid-column: 1 / -1;
 }
 
 /* Plan 588 (D1(b)): the three variables this rule referenced are
@@ -7406,10 +7421,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  /* Compression: compact 34px chips on one wrapping row (three buttons
-     total ~438px at 360px, so they land on TWO rows — ~50px saved, not
-     the ~100px a forced single row would need; labels are not cut to
-     stubs to force one row). */
+  /* 2026-12-06: compact 34px chips in the 2-column grid (Schedule +
+     Mark All Shared on row 1, Clear full-width on row 2). The old
+     "three buttons total ~438px, so they land on TWO rows" note is
+     superseded — the grid places them deliberately now. */
   min-height: 34px;
   height: 34px;
   white-space: nowrap;

@@ -110,7 +110,7 @@ test('G7: this file pins no parity total and stays free of the parity bare digit
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
-  assert.ok(!selfSrc.includes('53' + '65'), 'this file carries the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '21'), 'this file carries the previous parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the older parity bare digits');
+// Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
+  assert.ok(!selfSrc.includes('53' + '64'), 'this file carries the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '65'), 'this file carries the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the older parity bare digits');
 });

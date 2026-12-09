@@ -284,7 +284,8 @@ test('plan569 G4 no new hex: the new rules set no colour, and the hex pins hold 
   assert.equal(hexCount(styles), 611, `styles.css hex count moved (${hexCount(styles)})`);
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
-  assert.equal(hexCount(navCss), 163, `nav.css hex count moved (${hexCount(navCss)})`);
+  // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
+  assert.equal(hexCount(navCss), 162, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 
@@ -339,9 +340,9 @@ test('plan569 G5 parity: EN/UR stays 4,669/4,669 — no new i18n keys (T6)', () 
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR key count moved');
-  const en = Object.keys(TRANSLATIONS.en).sort();
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
   const ur = Object.keys(TRANSLATIONS.ur).sort();
   assert.deepEqual(en, ur, 'the two languages must carry exactly the same keys');
 });

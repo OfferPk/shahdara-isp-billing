@@ -65,10 +65,10 @@ test('G1: the four new tab-label keys exist in both dicts; parity is the new tot
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR parity');
-  assert.ok(selfSrc.includes('5365'), 'this file pins the new total');
-});
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR parity');
+  assert.ok(selfSrc.includes('5364'), 'this file pins the new total');});
 
 test('4-tab bar: five numbered buttons in order, right after the view opens', () => {
   const bar = viewHtml.match(/<div class="analytics-tab-bar"[^>]*>([\s\S]*?)<\/div>/);

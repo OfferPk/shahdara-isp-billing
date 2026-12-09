@@ -70,8 +70,9 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // (QC Modal Overhaul 2 — '✕' on every step including success,
       // per the QC receipt micro-polish 2026-11-20 reversal of
       // PR #1365), the Pending Actions modal
-      // (Pending Actions Center Modal Compression — user-specified
-      // standard 32px neutral ✕ close), and the profile section
+      // (Pending Actions modal layout 2026-12-06 — user-specified
+      // standard 34px neutral ✕ close, identical to the Copy button),
+      // and the profile section
       // sheet (Connection & Installation strip, user decision
       // 2026-12-07 — 34px soft-slate circle with a 16px SVG X,
       // superseding the 2026-12-05 44px neutral ✕ close, the sixth
@@ -83,7 +84,6 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // which only matches plain-text buttons — never sees it, and the
       // skip is documentary).
       if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'fieldModeCloseBtn') continue;
-
       checked += 1;
       assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
     }

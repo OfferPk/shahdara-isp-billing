@@ -35,6 +35,27 @@
 //     <=380px); actions one 38px row (Send WhatsApp 116.8px — the
 //     prep's marginal case resolves WITHOUT the 12px fallback);
 //     toolbar 287px (tabs 3 rows, bulk 3 rows); visible ~0.9 card.
+//   Pending Actions modal layout 2026-12-06 (probe re-run, 360x800,
+//     0 exceptions, fallback font — on-phone is the arbiter):
+//     header 51px (was 61px — Copy + close now 34px); Copy 34x34
+//     circle, radius 50%, padding 0, icon-only at all widths; close
+//     34x34 circle, bg rgb(241,245,249) = #f1f5f9, glyph
+//     rgb(51,65,85) = #334155, radius 50% (the sweep colours).
+//     Tabs 2x2 grid, container 96px (was 194px, -98px); each tile
+//     137x44 (All Pending / WhatsApp / Promises / Offline Queue);
+//     "Offline Queue" FITS at 360px on one line at the <=480px
+//     9px 10px padding (D4 fallback in effect; the spec 9px 12px
+//     applies above 480px where the columns are wider).
+//     Tools grid: Schedule 137 + Mark All Shared 137 on row 1,
+//     Clear 282 full-width on row 2; toolbar 201px (was 297px,
+//     -96px). Hidden variant (Mark All Shared + Clear hidden):
+//     Schedule spans both columns, 282x34; toolbar 159px (D7 rule).
+//     Meta line 20px, ONE line (was 40px, 2 lines), ends "Dec 2026"
+//     with no trailing bullet; phone on its own line below (18px,
+//     nowrap — the probe's phoneWrapped flag reads true because the
+//     phone sits below the meta BY DESIGN now, on its own block line;
+//     it measured a wrap in the old inline layout). Modal 679px
+//     (was 738px, -59px).
 //   D4 (parent decision): the literal 2.5–3 target at 360px is ACCEPTED
 //     as recorded-not-blessed at ~1.6 cards (PR #1337 precedent).
 //     Sharafat 96 re-measured it: the 44px Copy button grows the
@@ -111,14 +132,19 @@ test('header: the badge is a bare count [29] — "29 Pending" wraps to two lines
   assert.ok(badge.includes('flex-shrink: 0'), 'badge never shrinks');
 });
 
-test('header: the close is a modal-scoped 32px neutral [x] — the universal 48px red rule is untouched', () => {
+test('header: the close is a modal-scoped 34px soft-slate [x] — the universal 48px red rule is untouched', () => {
+  // 2026-12-06: 32px → 34px, and the colours adopt the global
+  // close-button sweep's exact style (soft-slate tokens) so the sweep
+  // (20th) is a no-op for this modal. The old neutral fallback is gone
+  // (nav.css hex 163 → 162); the PR body states it.
   const close = rule(navSrc, '#pendingActionsModal #closePendingActionsModalBtn {');
-  assert.ok(close.includes('width: 32px !important'), 'close is 32px wide');
-  assert.ok(close.includes('height: 32px !important'), 'close is 32px tall');
-  assert.ok(close.includes('min-width: 32px !important'), 'close min-width is 32px');
-  assert.ok(close.includes('min-height: 32px !important'), 'close min-height is 32px');
-  assert.ok(close.includes('background: var(--color-neutral-100, #f0f4f2) !important'), 'close is neutral, not red');
-  assert.ok(close.includes('color: var(--ink) !important'), 'close glyph uses ink');
+  assert.ok(close.includes('width: 34px !important'), 'close is 34px wide');
+  assert.ok(close.includes('height: 34px !important'), 'close is 34px tall');
+  assert.ok(close.includes('min-width: 34px !important'), 'close min-width is 34px');
+  assert.ok(close.includes('min-height: 34px !important'), 'close min-height is 34px');
+  assert.ok(close.includes('background: var(--color-slate-100) !important'), 'close is soft-slate, not red');
+  assert.ok(close.includes('color: var(--color-slate-700) !important'), 'close glyph uses slate-700');
+  assert.ok(close.includes('border: 1px solid var(--ds-line) !important'), 'close has the sweep border');
   assert.ok(close.includes('font-size: 16px !important'), 'close glyph is 16px');
   // The universal rule stays 48px red for every other modal.
   const global = rule(compSrc, '.close-button,');
@@ -130,29 +156,28 @@ test('header: the close is a modal-scoped 32px neutral [x] — the universal 48p
   assert.ok(pageSrc.includes('>✕</button>'), 'close glyph is ✕, not the 48px red ↩');
 });
 
-test('header: the Copy button is 44px with a Copy SVG sibling — never inside [data-i18n]', () => {
-  // Sharafat 96: the Copy button is 44px tall now (was 32px) — the 48px
-  // header row still fits it; height-only change, width unchanged.
-  assert.ok(compSrc.includes('#pendingActionsModal .pending-header-icon-btn { min-height: 44px !important; height: 44px !important; padding: 0 10px;'),
-    'Copy button is 44px on the header row (the !important beats the app-wide button:not([hidden]) 44px !important floor in styles.css)');
+test('header: the Copy button is an icon-only 34×34 circle — never inside [data-i18n]', () => {
+  // 2026-12-06: the Copy button is a 34×34 circle now (was a 44px
+  // rectangle with a "Copy List" text span) — the text span was removed
+  // (a 34px circle cannot hold it; the aria-label stays), and the
+  // size + colours adopt the global close-button sweep's exact style
+  // so the Copy and close buttons are identical circles. The <=380px
+  // text-hiding breakpoint is gone with the span (there is nothing
+  // left to hide on small phones).
+  assert.ok(compSrc.includes('#pendingActionsModal .pending-header-icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; padding: 0 !important; border-radius: 50% !important;'),
+    'Copy button is a 34×34 circle (the !important beats the app-wide button:not([hidden]) 44px !important floor in styles.css)');
+  assert.ok(compSrc.includes('background: var(--color-slate-100) !important; color: var(--color-slate-700) !important; border: 1px solid var(--ds-line) !important;'),
+    'Copy button uses the sweep colours (identical to the close)');
   assert.ok(pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn"'),
     'Copy button keeps its id and class');
-  assert.ok(pageSrc.includes('<span data-ds-icon="Copy" aria-hidden="true"></span><span data-i18n="pending_copy_list">'),
-    'Copy icon is a sibling span; the [data-i18n] key lives on the inner text span only (the apply function wipes children of [data-i18n] elements)');
+  assert.ok(pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn" type="button" aria-label="Copy action list"><span data-ds-icon="Copy" aria-hidden="true"></span></button>'),
+    'Copy button is icon-only (the Copy SVG is the only child; the aria-label stays)');
+  assert.ok(!pageSrc.includes('pending_copy_list'), 'the "Copy List" text span is gone from the page');
   assert.ok(!pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn" type="button" data-i18n='),
     'the button itself carries no data-i18n (an icon inside one would land after the label)');
   const copyIcon = rule(navSrc, '#pendingActionsModal .pending-header-icon-btn [data-ds-icon] svg {');
   assert.ok(copyIcon.includes('width: 16px'), 'Copy icon renders at 16px, not the 20px wireDsIcons default');
-  // Below ~373px viewport the header components total ~326px but the
-  // modal content is only 314px at 360px — the "Copy List" label
-  // overlaps the count badge by ~12px. On small phones the button
-  // degrades to its icon alone (aria-label intact); above 380px the
-  // full label shows.
-  assert.ok(navSrc.includes('@media (max-width: 380px)'), 'small-phone breakpoint exists');
-  const mqAt = navSrc.indexOf('@media (max-width: 380px)');
-  const mqBlock = navSrc.slice(mqAt, navSrc.indexOf('}', navSrc.indexOf('[data-i18n]', mqAt)) + 1);
-  assert.ok(mqBlock.includes('#pendingActionsModal .pending-header-icon-btn [data-i18n]'), 'the breakpoint targets the Copy text span');
-  assert.ok(mqBlock.includes('display: none'), 'the Copy text span is hidden (not removed) on small phones');
+  assert.ok(!navSrc.includes('@media (max-width: 380px)'), 'the <=380px text-hiding breakpoint is gone (the span it hid is removed)');
 });
 
 test('header: the title shortens to "Pending Actions" (EN + UR) or it cannot fit the 48px row', () => {
@@ -163,28 +188,48 @@ test('header: the title shortens to "Pending Actions" (EN + UR) or it cannot fit
 
 // --- §2: filter strip + bulk buttons ---
 
-test('tabs: the strip wraps at ALL widths in both files (D2 — the scroll option is rejected)', () => {
+test('tabs: the 4 pills are a 2×2 grid (the wrap-everywhere D2 is superseded)', () => {
+  // 2026-12-06: the pills stacked 4-high and left the right side empty
+  // — they are a symmetrical 2×2 grid now (label left + count badge
+  // right in each tile). The wrap-everywhere D2 is superseded; the PR
+  // body states it. The e2e pills pin is restated for the grid (each
+  // row is full-width, so scrollWidth == clientWidth on every row).
   const navTabs = rule(navSrc, '.pending-actions-tabs {');
-  assert.ok(navTabs.includes('flex-wrap: wrap'), 'nav.css base tabs wrap at all widths');
-  assert.ok(compSrc.includes('.pending-actions-tabs { flex-wrap: wrap; }'),
-    'components.css tabs wrap too — it used to say nowrap and overrode the nav.css base, recreating the scroll clip');
-  // The e2e pills pin, restated as a source pin: a pill never shrinks,
-  // so no label can clip mid-word ("All Pend" / "WhatsAp").
+  assert.ok(navTabs.includes('display: grid'), 'nav.css tabs are a grid');
+  assert.ok(navTabs.includes('grid-template-columns: 1fr 1fr'), 'tabs grid is 2 equal columns');
+  assert.ok(navTabs.includes('gap: 8px'), 'tabs grid gap is 8px');
+  assert.ok(!navTabs.includes('flex-wrap'), 'no wrap rule on the grid container');
+  assert.ok(!compSrc.includes('.pending-actions-tabs {'), 'components.css has no tabs rule left to override the grid');
+  // Each tile is a flex row (label left, count badge right).
   const tab = rule(navSrc, '.pending-actions-tab {');
-  assert.ok(tab.includes('flex-shrink: 0'), 'pills never shrink');
+  assert.ok(tab.includes('display: flex'), 'tile is a flex row');
+  assert.ok(tab.includes('justify-content: space-between'), 'label left, count badge right');
+  assert.ok(tab.includes('padding: 9px 12px'), 'tile padding is 9px 12px');
+  assert.ok(tab.includes('border-radius: 12px'), 'tile radius is 12px');
+  assert.ok(tab.includes('white-space: nowrap'), 'tile label never wraps mid-word');
   // Receipts tab icon is a sibling span (the label span keeps data-i18n).
   assert.ok(pageSrc.includes('<span data-ds-icon="MessageCircle" aria-hidden="true"></span><span data-i18n="pending_tab_receipts">'),
     'receipts tab has a MessageCircle SVG sibling before the label');
   const tabIcon = rule(navSrc, '.pending-actions-tab [data-ds-icon] svg {');
   assert.ok(tabIcon.includes('width: 14px'), 'tab icon renders at 14px');
-  assert.ok(langSrc.includes("pending_tab_receipts: 'WhatsApp Receipts',"), 'EN receipts label has no 📱 (the SVG replaces it)');
-  assert.ok(langSrc.includes("pending_tab_receipts: 'واٹس ایپ رسیدیں',"), 'UR receipts label has no 📱');
+  // Shortened labels (EN + UR); the 🤝/💾 emoji prefixes are kept.
+  assert.ok(langSrc.includes("pending_tab_receipts: 'WhatsApp',"), 'EN receipts label is the shortened "WhatsApp"');
+  assert.ok(langSrc.includes("pending_tab_receipts: 'واٹس ایپ',"), 'UR receipts label is the shortened form');
+  assert.ok(langSrc.includes("pending_tab_promises: '🤝 Promises',"), 'EN promises label is the shortened "🤝 Promises"');
+  assert.ok(langSrc.includes("pending_tab_promises: '🤝 وعدے',"), 'UR promises label is the shortened form');
+  assert.ok(!langSrc.includes("pending_tab_receipts: 'WhatsApp Receipts',"), 'long EN receipts label is gone');
+  assert.ok(!langSrc.includes("pending_tab_promises: '🤝 Promises Due',"), 'long EN promises label is gone');
 });
 
-test('bulk: three compact 34px/12px chips on one wrapping row (honest saving ~50px at 360px, not ~100px)', () => {
+test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark All Shared on row 1, Clear full-width on row 2)', () => {
+  // 2026-12-06: the wrapping flex row is superseded — the tools are a
+  // 2-column grid now (Schedule + Mark All Shared share row 1; Clear
+  // spans full-width on row 2). The old "three buttons total ~438px,
+  // so they land on TWO rows" note is superseded; the PR body states it.
   const tools = rule(navSrc, '.pending-actions-quick-tools {');
-  assert.ok(tools.includes('gap: 6px'), 'bulk row gap is 6px');
-  assert.ok(tools.includes('flex-wrap: wrap'), 'bulk row wraps');
+  assert.ok(tools.includes('display: grid'), 'tools are a grid');
+  assert.ok(tools.includes('grid-template-columns: 1fr 1fr'), 'tools grid is 2 equal columns');
+  assert.ok(tools.includes('gap: 8px'), 'tools grid gap is 8px');
   const chip = rule(navSrc, '.btn-tool-secondary {');
   assert.ok(chip.includes('min-height: 34px'), 'bulk chips are 34px tall');
   assert.ok(chip.includes('height: 34px'), 'bulk chips are 34px tall (height, not just min-height)');
@@ -194,16 +239,24 @@ test('bulk: three compact 34px/12px chips on one wrapping row (honest saving ~50
   const scopedChip = rule(navSrc, '#pendingActionsModal .btn-tool-secondary {');
   assert.ok(scopedChip.includes('min-height: 34px !important'), 'scoped bulk chips beat the app-wide 44px !important floor');
   assert.ok(scopedChip.includes('height: 34px !important'), 'scoped bulk chips beat the app-wide 44px !important floor (height too)');
-  // The three compact buttons total ~438px at 360px vs 318px of content
-  // width — they land on TWO rows. That is the honest shape; the labels
-  // are NOT cut to stubs to force one row.
+  // Clear spans the full width on row 2, label centred.
+  const clear = rule(navSrc, '#pendingActionsModal #pendingActionsClearNoPhoneBtn {');
+  assert.ok(clear.includes('grid-column: 1 / -1'), 'Clear spans both columns');
+  assert.ok(clear.includes('width: 100%'), 'Clear is full-width');
+  assert.ok(clear.includes('justify-content: center'), 'Clear label centres');
+  // D7: when Mark All Shared is hidden, Schedule spans both columns so
+  // a lone visible tool does not sit half-width in column 1.
+  const lone = rule(navSrc, '.pending-actions-quick-tools:has(> #pendingActionsMarkAllSharedBtn[hidden]) #toggleSchedulePromiseFormBtn {');
+  assert.ok(lone.includes('grid-column: 1 / -1'), 'the lone-Schedule rule spans both columns');
   assert.ok(pageSrc.includes('<span data-ds-icon="Trash2" aria-hidden="true"></span><span data-i18n="pending_clear_nophone">'),
     'Clear button uses a Trash2 SVG sibling (FilterX does not exist in ds-icons.js and is NOT added)');
   const clearIcon = rule(navSrc, '.pending-actions-quick-tools [data-ds-icon] svg {');
   assert.ok(clearIcon.includes('width: 14px'), 'Clear icon renders at 14px');
   assert.ok(langSrc.includes("pending_clear_nophone: 'Clear No-Phone Receipts',"), 'EN Clear label has no 🧹');
   assert.ok(langSrc.includes("pending_clear_nophone: 'بغیر فون والی رسیدیں صاف کریں',"), 'UR Clear label has no 🧹');
-  assert.ok(langSrc.includes("pending_copy_list: 'Copy List',"), 'EN Copy label has no 📋');
+  // The Copy key is gone (the text span was removed) — the new layout
+  // test file pins the removal too.
+  assert.ok(!langSrc.includes('pending_copy_list'), 'pending_copy_list is removed (EN + UR)');
 });
 
 // --- §3: one-row card actions ---
@@ -234,11 +287,25 @@ test('card actions: [Mark Shared] left, [Send WhatsApp] right, on ONE nowrap row
 
 // --- §4: phone line + badge ---
 
-test('meta line: the phone icon + number sit in one nowrap span', () => {
-  assert.ok(pendingSrc.includes('<span class="pending-phone-nowrap">📞 ${escapeHtml(phoneFormatted)}</span>'),
-    'phone icon + number are wrapped so they never split across lines');
+test('meta line: the phone is on its own block line below the meta line (the trailing "•" is gone)', () => {
+  // 2026-12-06: the phone used to ride inline in the meta line after a
+  // " • " — when it wrapped to line 2, the separator dangled at the end
+  // of line 1. The meta line now ends at the month, and the phone is
+  // its own block line (the nowrap span is kept inside it, so the icon
+  // + number never split). The old "phone in one nowrap span" pin is
+  // superseded; the PR body states it.
+  assert.ok(!pendingSrc.includes('} • <span class="pending-phone-nowrap">'),
+    'no " • " before the phone span (the trailing separator is gone)');
+  assert.ok(pendingSrc.includes('const phoneLine = `<span class="pending-phone-nowrap">📞 ${escapeHtml(phoneFormatted)}</span>'),
+    'the phone line keeps the nowrap span (icon + number never split)');
+  assert.ok(pendingSrc.includes('<div class="pending-card-phone-line">${phoneLine}</div>'),
+    'the phone line is its own block-level div below the meta line');
+  assert.ok(pendingSrc.includes('<div class="pending-card-meta-line">${metaLine}</div>'),
+    'the meta line is its own div (no phone, no Add Phone button inside it)');
   const nowrap = rule(navSrc, '.pending-actions-modal .pending-phone-nowrap {');
   assert.ok(nowrap.includes('white-space: nowrap'), 'the phone span never wraps');
+  assert.ok(compSrc.includes('.pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); }'),
+    'the phone line matches the meta line type + colour');
 });
 
 test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', () => {
@@ -252,7 +319,7 @@ test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', ()
 
 // --- ratchets ---
 
-test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish adding #1E3A5F + #9f1239, and 610 -> 611 is ONLY the Monthly staff salary cards adding the user-specified #4f46e5; nav.css 164 -> 163 is ONLY Plan 588 D5(b) dropping #094338', () => {
+test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish adding #1E3A5F + #9f1239, and 610 -> 611 is ONLY the Monthly staff salary cards adding the user-specified #4f46e5; nav.css 164 -> 163 is ONLY Plan 588 D5(b) dropping #094338, and 163 -> 162 is ONLY this item dropping the close fallback; components.css stays hex-free', () => {
   const hexCount = (src) => {
     const stripped = src.replace(/\/\*[\s\S]*?\*\//g, '');
     return new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
@@ -276,9 +343,13 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // 164 -> 163 with Plan 588 D5(b): .btn-primary:hover #094338 is
   // re-tokened to var(--color-brand-700), and #094338 occurred exactly
   // once in nav.css. Title + assert move together (Plan 586 rule).
-  assert.equal(hexCount(navSrc), 163, 'nav.css is 163 distinct hex (164 - #094338, re-tokened by Plan 588 D5(b))');
+  // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):
+  // the close adopts the sweep token --color-slate-100 and the old
+  // neutral fallback is dropped (it occurred exactly once in nav.css).
+  // Title + assert move together (Plan 586 rule).
+  assert.equal(hexCount(navSrc), 162, 'nav.css is 162 distinct hex (163 - the close fallback, dropped by this item)');
   assert.ok(navSrc.includes('var(--ds-brand, #0F5338)'), '#0F5338 appears only as the --ds-brand fallback');
-  assert.ok(navSrc.includes('var(--color-neutral-100, #f0f4f2)'), '#f0f4f2 appears only as the --color-neutral-100 fallback');
+  assert.ok(!navSrc.includes('#f0f4f2'), 'the old close fallback is gone — the close uses the sweep token --color-slate-100 with no literal fallback');
   assert.equal(hexCount(compSrc), 0, 'components.css stays hex-free');
 });
 

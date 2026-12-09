@@ -310,9 +310,9 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR parity 5,315');
-  // Trap T6: 591's G5a fails the suite if any test file contains the
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
   // sweep it guards.

@@ -162,9 +162,9 @@ test('G9 this file carries neither the current nor the previous parity bare digi
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
-  assert.ok(!selfSrc.includes('53' + '65'), 'this file carries the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '21'), 'this file carries the previous parity bare digits');
-  // The import path is built from split literals too: the assertion string
+// Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
+  assert.ok(!selfSrc.includes('53' + '64'), 'this file carries the current parity bare digits');
+  assert.ok(!selfSrc.includes('53' + '65'), 'this file carries the previous parity bare digits');  // The import path is built from split literals too: the assertion string
   // itself must never contain the path it forbids.
   assert.ok(!selfSrc.includes("from '../nav-" + "language.js'"), 'this file must not touch the language dicts');
 });

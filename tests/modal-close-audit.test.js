@@ -107,7 +107,8 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     2026-11-13): the user specified a standard 32x32px neutral ✕
 //     close for the Pending Actions modal (modal-scoped override
 //     mirroring the Quick Collect precedent) — the universal 48px red
-//     ↩ rule is NOT changed.
+//     ↩ rule is NOT changed. (Superseded 2026-12-06: the modal layout
+//     item makes it a 34x34 circle, identical to the Copy button.)
 //   - profileSectionSheet (Connection & Installation strip, user
 //     decision 2026-12-07 — supersedes the 2026-12-05 44px neutral ✕
 //     square): the user asked for this sheet's close to be the global
@@ -124,7 +125,6 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     BARE_GLYPH_ALLOWLIST entry is needed. The view is a <section>,
 //     not a <dialog>, so the per-dialog test never consults this map
 //     entry — the operative skip is the rule-3 inline skip below.
-
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
@@ -196,7 +196,8 @@ test('SISP-87 audit: every shared-class close button renders the back arrow with
       // Modal Overhaul 2 — '✕' on picker/form/confirm, '↩' kept on
       // success per PR #1365) and the Pending Actions modal's ✕ close
       // (Pending Actions Center Modal Compression — user-specified
-      // standard 32px neutral ✕ close).
+      // standard 34px neutral ✕ close, per the modal layout item
+      // 2026-12-06 which supersedes the 32px).
       if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'fieldModeCloseBtn') continue;
       checked += 1;
       assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
@@ -267,9 +268,11 @@ const BARE_GLYPH_ALLOWLIST = [
   // to the ↩ rule, classified here so the audit enumerates it exactly
   // once. Its class is the shared .modal-close-btn, so the redesign
   // scanner picks it up too (see its own exception). The universal
-  // 48px red ↩ rule is NOT changed; the 32px neutral ✕ is a
-  // modal-scoped override mirroring the Quick Collect precedent.
-  { file: 'index.html', id: 'closePendingActionsModalBtn', why: 'Pending Actions Center Modal Compression: the Pending Actions modal uses the user-specified standard 32px neutral ✕ close' },
+  // 48px red ↩ rule is NOT changed; the 34px neutral ✕ is a
+  // modal-scoped override mirroring the Quick Collect precedent
+  // (32px -> 34px by the modal layout item 2026-12-06, so Copy +
+  // close are identical circles).
+  { file: 'index.html', id: 'closePendingActionsModalBtn', why: 'Pending Actions modal layout 2026-12-06: the Pending Actions modal uses the user-specified standard 34px neutral ✕ close (identical to the Copy button)' },
   // Connection & Installation strip (user decision 2026-12-07): the
   // profile section sheet close carries NO bare glyph any more — it is
   // a 16px SVG X in a 34px circle, so it needs no allowlist entry

@@ -278,6 +278,10 @@ const BARE_GLYPH_ALLOWLIST = [
   // filter (same family as the Mohalla Analytics area-filter chip
   // above) — never a dialog close.
   { file: 'index.html', id: 'clearGlobalSearchChip', why: 'clears the global-search filter chip' },
+  // Standalone Wada section (2026-12-08): the ✕ on the picked-customer
+  // chip clears only the quick-add selection (same family as the
+  // area-filter chip above) — never a dialog close.
+  { file: 'app.js', cls: 'wada-selected-clear', why: 'clears the picked customer in the Wada quick-add' },
   // Home Tab M3 polish (user decision 2026-11-22): the ✕ on the backup
   // critical chip dismisses only the chip for this session (a
   // sessionStorage flag) — a chip dismiss, never a dialog close (same

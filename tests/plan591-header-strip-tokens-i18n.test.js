@@ -491,8 +491,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR (the mohalla_card_billed rename is a revalue, no count change).
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5327, 'EN parity 5,327');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5327, 'UR parity 5,327');
+// Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347, 'EN parity 5,347');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347, 'UR parity 5,347');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -580,9 +581,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // exclusion changes neither count this step; it stays as a guard.
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
   const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5321'));
-  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5327'));
+  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5347'));
   assert.deepEqual(old, [], 'no test file may still pin 5,321');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,327 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,347 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -646,7 +647,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5327'), `${name} pins 5,327 in its asserts`);
+    assert.ok(src.includes('5347'), `${name} pins 5,347 in its asserts`);
     assert.ok(!src.includes('5321'), `${name} no longer pins 5,321`);
   }
 });

@@ -338,7 +338,8 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
-  assert.ok(!selfSrc.includes('53' + '27'), 'file contains the current parity total as a bare literal');
+// Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
+  assert.ok(!selfSrc.includes('53' + '47'), 'file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'file contains the previous parity total as a bare literal');
   assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

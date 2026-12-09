@@ -568,7 +568,7 @@ test('hisaab H4 G3: buried triggers untouched and no Hisaab wiring in the engine
 // G4 — the binding is once-only, and parity moves with the 612 keys.
 // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
 // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-// The parity digits are searched as a split literal ('53' + '27'): this
+// The parity digits are searched as a split literal ('53' + '47'): this
 // file must NOT contain the bare digits — 591's G5a sweep counts every
 // test file containing them and asserts 41, so a literal here would make
 // this the 42nd file and break the suite. The count below is 41 pinning
@@ -608,7 +608,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // Re-pin (Upstream card redesign 2026-12-05): parity 5,314 → 5,315 — the item adds two i18n keys, dash_overhead_title + dash_overhead_subtitle, and retires dash_overhead_due (net +1), EN + UR; the pinning-file count holds at 41.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR; the pinning-file count holds at 41.
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR; the pinning-file count holds at 41.
-  const parityDigits = '53' + '27';
+// Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
+  const parityDigits = '53' + '47';
   // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the

@@ -281,7 +281,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): parity 5,315 → 5,317 — the item adds two i18n keys, mohalla_sort_pending + mohalla_sort_collected, EN + UR.
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
-  const total = Number('53' + '27');
+// Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
+  const total = Number('53' + '47');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
@@ -300,6 +301,6 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
-  assert.ok(!selfSrc.includes('53' + '27'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('53' + '47'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'this file must stay free of the previous-count literal');
 });

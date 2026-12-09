@@ -49,12 +49,16 @@ test('home topbar keeps only Menu, Brand, Search, Notifications, Field Mode', ()
   assert.ok(page.includes('id="operatorModeToggleBtn"'), 'operator toggle lives in the drawer');
 });
 
-test('home KPI strip holds exactly the 5 core KPIs, each once', () => {
+test('home KPI strip holds exactly the 6 core KPIs, each once', () => {
   const stripStart = page.indexOf('id="homeKpiStrip"');
   const stripEnd = page.indexOf('id="homePrimaryActions"');
   const strip = page.slice(stripStart, stripEnd);
   const cards = strip.match(/class="home-kpi-card/g) || [];
-  assert.equal(cards.length, 5, `KPI strip holds exactly 5 cards, found ${cards.length}`);
+  // Standalone Wada section (2026-12-08, prep D7): ONE compact Wada KPI
+  // card joins the strip — the 6th card, id wadaHomeCard, headline % +
+  // counts, tap opens the Wada screen. The 5 core cards are unchanged.
+  assert.equal(cards.length, 6, `KPI strip holds exactly 6 cards, found ${cards.length}`);
+  assert.ok(strip.includes('id="wadaHomeCard"'), 'strip carries the Wada card (D7)');
   for (const id of ['kpiCardToday', 'kpiCardMonth', 'kpiCardDues']) {
     assert.ok(strip.includes(`id="${id}"`), `strip keeps ${id}`);
   }

@@ -3558,6 +3558,24 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* Standalone Wada section: the Home card is a <button> (whole card
+   tappable) reusing .home-kpi-card, so it only needs the button reset
+   and the trailing chevron — it sits full-width directly under the
+   KPI strip, never inside the 5-column grid. */
+.wada-home-card {
+  width: 100%;
+  margin: 0 0 var(--space-3);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.wada-home-chevron {
+  margin-inline-start: auto;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted, #586e65);
+}
 .home-kpi-strip-left {
   display: flex;
   align-items: center;

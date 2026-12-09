@@ -122,6 +122,7 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
   // Re-pin (Monthly staff salary cards 2026-12-08): current 5,317 → 5,321, previous 5,315 → 5,317.
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
-  assert.ok(!selfSrc.includes('53' + '27'), 'this file must stay free of the current-count literal');
+// Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
+  assert.ok(!selfSrc.includes('53' + '47'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'this file must stay free of the previous-count literal');
 });

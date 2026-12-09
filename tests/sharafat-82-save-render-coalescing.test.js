@@ -352,9 +352,14 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // save() site (state.settings write, then save() + toast, following the
 // receiptFooterStudioController precedent). The intent pins — no caller
 // uses the return value, branches on it, or returns it — are unchanged.
-test('Sharafat 82: no other save() call site changed — 100 sites, none using the return value', () => {
+// Standalone Wada section (2026-12-08): 100 → 101 — the quick-add submit
+// handler persists the recorded promise + live waada with one bare save()
+// site (recordCustomerPromise + setLiveWaada, then save() + toast,
+// following the reminder-modal precedent). The intent pins — no caller
+// uses the return value, branches on it, or returns it — are unchanged.
+test('Sharafat 82: no other save() call site changed — 101 sites, none using the return value', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 100, `save() must still have 100 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 101, `save() must still have 101 call sites (found ${sites.length})`);
   assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');

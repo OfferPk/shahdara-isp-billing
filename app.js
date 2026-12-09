@@ -690,6 +690,8 @@ import { historyDataQualityViewHtml } from './history-data-quality-flags.js';
 import { normalizeWadaRecordList, removeWadaRecord, markWadaRecordKept, markWadaRecordBroken, findWadaRecord, wadaRecordsForCustomer, activeWadaRecordsForCustomer, wadaHealthText, wadaBannerHtml, wadaHistoryHtml } from './wada-record.js';
 import { setLiveWaada, clearLiveWaadaIfMatched } from './waada-write.js';
 import { wadaDashboardTotals, wadaDashboardCustomers, wadaDashboardSearchRows, wadaDashboardSummaryText, wadaDashboardHtml, wadaDashboardCsv, wadaDashboardFilename } from './wada-dashboard.js';
+import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
+import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
 import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename } from './installation-dashboard.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
@@ -4504,6 +4506,11 @@ function renderDashboard() {
   if (!areaModuleEstimatorReady) {
     areaModuleEstimatorReady = setupExpansionEstimatorInline(() => areaModuleState) !== null;
   }
+  // Standalone Wada section: the Home card's % and counts are written
+  // from a pure read of the Collection Promises store — the dashboard
+  // never auto-fulfills (that reconciliation happens only when the
+  // Wada section or the follow-up modal opens).
+  renderWadaHomeCard();
   // Plan 487: the dashboard labels read in the operator's stored
   // script — Urdu script when the option is on, the app's own
   // language otherwise. This runs last, after every section
@@ -5643,7 +5650,7 @@ function renderGlobalSearch() {
   }));
 }
 function switchView(view, { pushHistory = true } = {}) {
-  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'] };
+  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'], wada:['wadaView','showWadaButton'] };
   if (!views[view]) view = 'customers';
   // Plan 33: in collector mode an owner-only view is unreachable, not
   // merely hidden — the navigation itself refuses it. The header mode
@@ -45797,7 +45804,199 @@ const resetHomeBudgetFiltersHandler = () => {
   renderHomeBudget();
 };
 $('#homeBudgetClearFilters')?.addEventListener('click', resetHomeBudgetFiltersHandler);
-$('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFiltersHandler);function renderExpenses() {
+$('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFiltersHandler);
+
+// ==========================================================================
+// STANDALONE WADA SECTION (user spec 2026-12-07) — own menu screen with
+// quick-add at the top, a stats strip, and bucket lists, plus one compact
+// Home dashboard card. The Collection Promises store is the source of
+// truth; there is no new storage key or store. The live waada (profile
+// banner / chips) is still written through setLiveWaada — the same
+// one-write-path wrapper the profile banner uses — so the banner and
+// the section can never disagree. Section renders call
+// getPromiseToPayFollowupList (which reconciles zero-balance promises
+// exactly like opening the follow-up modal does); the Home card reads
+// getCollectionPromises() directly so the dashboard never auto-fulfills.
+// ==========================================================================
+
+let wadaQuickAddSelectedCustomerId = null;
+
+// Home card: one compact KPI — headline % kept, sub-line counts. Pure
+// read; never writes the store.
+function renderWadaHomeCard() {
+  const percentEl = $('#wadaHomePercent');
+  const subEl = $('#wadaHomeSub');
+  if (!percentEl || !subEl) return;
+  const summary = summarizeWadaPromises(getCollectionPromises(), getTodayDateString());
+  percentEl.textContent = summary.percentKept == null ? '—' : `${summary.percentKept}%`;
+  // summarizeWadaPromises returns bucket LISTS, not counts.
+  const kept = summary.fulfilled.length;
+  const broken = summary.broken.length;
+  subEl.textContent = (kept === 0 && broken === 0)
+    ? t('wada_home_none')
+    : `${kept} ${t('wada_kept')} · ${broken} ${t('wada_broken')}`;
+}
+
+// One bucket row — the same .wada-card markup as the follow-up modal,
+// so the two surfaces can never drift apart. The customer name is a
+// button: tap opens the customer profile.
+function wadaSectionRowHtml(p) {
+  const isBroken = p.isBroken;
+  const isToday = p.isToday;
+  const isFulfilled = p.status === 'fulfilled';
+  const isCancelled = p.status === 'cancelled';
+  const badgeClass = isFulfilled ? 'wada-badge-fulfilled' : isBroken ? 'wada-badge-broken' : isToday ? 'wada-badge-today' : 'wada-badge-upcoming';
+  const badgeLabel = isFulfilled ? '✓ Fulfilled' : isCancelled ? '✕ Cancelled' : isBroken ? `⚠️ Broken (${p.diffDays}d late)` : isToday ? '📅 Due Today' : `Upcoming (${formatDisplayDate(p.promisedDate)})`;
+  const custNum = p.customerNumber != null ? `#${p.customerNumber}` : '';
+  return `
+      <div class="wada-card ${isBroken ? 'is-broken' : ''} ${isToday ? 'is-today' : ''} ${isFulfilled ? 'is-fulfilled' : ''}" data-promise-id="${escapeHtml(p.id)}">
+        <div class="wada-card-header">
+          <div>
+            <button type="button" class="wada-cust-name wada-open-customer" data-wada-open-customer="${escapeHtml(p.customerId)}" aria-label="${escapeHtml(p.customerName)}">${escapeHtml(p.customerName)} ${custNum ? `<span style="font-weight: 500; font-size: 12px; color: var(--muted, #71817c);">${custNum}</span>` : ''}</button>
+            <div class="wada-cust-sub">${escapeHtml(p.area || 'Shahdara')} · ${escapeHtml(p.phone || 'No phone')}</div>
+          </div>
+          <span class="wada-badge ${badgeClass}">${badgeLabel}</span>
+        </div>
+        <div class="wada-card-body">
+          <div>
+            <span class="wada-amount-pill">Promised: ${formatPKR(Number(p.promisedAmount || 0))}</span>
+            ${p.currentBalance > 0 ? `<span style="margin-left: 8px; font-size: 11px; color: var(--muted, #71817c);">(Outstanding Dues: ${formatPKR(p.currentBalance)})</span>` : ''}
+          </div>
+          ${p.note ? `<div class="wada-card-note">“${escapeHtml(p.note)}”</div>` : ''}
+        </div>
+        ${!isFulfilled && !isCancelled ? `
+        <div class="wada-actions">
+          ${p.phone ? `
+            <button class="primary-button whatsapp-button wada-btn" type="button" data-action="whatsapp" data-promise-id="${escapeHtml(p.id)}">💬 WhatsApp Follow-up</button>
+          ` : ''}
+          <button class="secondary-button wada-btn" type="button" data-action="collect" data-customer-id="${escapeHtml(p.customerId)}">💵 Quick Collect</button>
+          <button class="secondary-button wada-btn" type="button" data-action="reschedule" data-promise-id="${escapeHtml(p.id)}">🔄 Reschedule</button>
+          <button class="secondary-button wada-btn" type="button" data-action="fulfill" data-promise-id="${escapeHtml(p.id)}">✓ Fulfill</button>
+          <button class="secondary-button wada-btn text-button danger" type="button" data-action="cancel" data-promise-id="${escapeHtml(p.id)}">✕ Cancel</button>
+        </div>` : ''}
+      </div>
+    `;
+}
+
+function wadaSectionBucketHtml(titleKey, list) {
+  const rows = (list || []).map(wadaSectionRowHtml).join('');
+  return `
+      <section class="wada-bucket" aria-label="${escapeHtml(t(titleKey))}">
+        <h3 class="wada-bucket-title">${escapeHtml(t(titleKey))} <span class="wada-bucket-count">${(list || []).length}</span></h3>
+        ${rows || `<p class="wada-bucket-empty">${escapeHtml(t('wada_empty_bucket'))}</p>`}
+      </section>`;
+}
+
+function renderWadaSection() {
+  const statsPercent = $('#wadaStatPercent');
+  const statsOnTime = $('#wadaStatOnTime');
+  const statsLate = $('#wadaStatLate');
+  const statsBroken = $('#wadaStatBroken');
+  const bucketsEl = $('#wadaBucketLists');
+  if (!statsPercent || !bucketsEl) return;
+  // The follow-up list reconciles zero-balance promises (marks them
+  // fulfilled) exactly like opening the follow-up modal does — so the
+  // summary below reads the reconciled store, never a stale one.
+  const followup = getPromiseToPayFollowupList(state);
+  const today = getTodayDateString();
+  const summary = summarizeWadaPromises(getCollectionPromises(), today);
+  statsPercent.textContent = summary.percentKept == null ? '—' : `${summary.percentKept}%`;
+  // summarizeWadaPromises returns bucket LISTS, not counts.
+  if (statsOnTime) statsOnTime.textContent = String(summary.onTime.length);
+  if (statsLate) statsLate.textContent = String(summary.late.length);
+  if (statsBroken) statsBroken.textContent = String(summary.broken.length);
+  const fulfilled = followup.fulfilled || [];
+  const lateKept = fulfilled.filter((p) => wadaPromiseBucket(p, today) === 'late');
+  const onTimeKept = fulfilled.filter((p) => wadaPromiseBucket(p, today) === 'onTime');
+  bucketsEl.innerHTML =
+    wadaSectionBucketHtml('wada_today', followup.today || []) +
+    wadaSectionBucketHtml('wada_upcoming', followup.upcoming || []) +
+    wadaSectionBucketHtml('wada_broken', followup.broken || []) +
+    wadaSectionBucketHtml('wada_late', lateKept) +
+    wadaSectionBucketHtml('wada_ontime', onTimeKept) +
+    wadaSectionBucketHtml('wada_cancelled', followup.cancelled || []);
+  renderWadaHomeCard();
+}
+
+// Quick-add: customer search (the same prefix lookup as Quick
+// Collect), then Promised Date / Amount / Note. After Save the form
+// resets and the operator stays on the Wada screen, ready for the
+// next customer — several in a row without opening profiles.
+function wadaQuickAddResetForm() {
+  wadaQuickAddSelectedCustomerId = null;
+  const search = $('#wadaQuickAddCustomerSearch');
+  const results = $('#wadaQuickAddCustomerResults');
+  const selected = $('#wadaQuickAddSelected');
+  if (search) search.value = '';
+  if (results) results.innerHTML = '';
+  if (selected) { selected.hidden = true; selected.innerHTML = ''; }
+  const date = $('#wadaQuickAddDate');
+  const amount = $('#wadaQuickAddAmount');
+  const note = $('#wadaQuickAddNote');
+  if (date) date.value = '';
+  if (amount) amount.value = '';
+  if (note) note.value = '';
+}
+
+function wadaQuickAddSave(event) {
+  if (event) event.preventDefault();
+  const customer = state.customers.find((c) => c.id === wadaQuickAddSelectedCustomerId);
+  if (!customer) {
+    toast(t('wada_select_customer_first'));
+    $('#wadaQuickAddCustomerSearch')?.focus();
+    return;
+  }
+  const date = $('#wadaQuickAddDate')?.value ?? '';
+  if (!date) {
+    toast('Please choose a promised commitment date.');
+    $('#wadaQuickAddDate')?.focus();
+    return;
+  }
+  const amountRaw = $('#wadaQuickAddAmount')?.value ?? '';
+  // Sharafat 69: refuse a non-positive amount BEFORE the promise is
+  // recorded — otherwise a refused live waada would leave a duplicate
+  // promise behind when the operator fixes the amount and re-saves.
+  if (amountRaw !== '' && Number.isFinite(Number(amountRaw)) && Number(amountRaw) <= 0) {
+    toast('Promise amount must be more than Rs 0');
+    $('#wadaQuickAddAmount')?.focus();
+    return;
+  }
+  const note = $('#wadaQuickAddNote')?.value ?? '';
+  // The promise record (Collection Promises store) first, then the
+  // live waada through the one-write-path wrapper — the same order
+  // and the same canonical pattern the profile banner uses.
+  recordCustomerPromise({
+    customerId: customer.id,
+    customerNumber: customer.customerNumber,
+    customerName: customer.name,
+    phone: customer.phone,
+    area: customer.area,
+    promisedDate: date,
+    promisedAmount: Number(amountRaw || 0),
+    note
+  });
+  try {
+    const written = setLiveWaada(customer, loadWadaRecords(), {
+      promiseDate: date,
+      promiseAmount: amountRaw,
+      promiseNote: note
+    });
+    if (written.mirrorStatus === 'refused') { toast(t('prv_wr_toast_not_recorded')); return; }
+    const idx = state.customers.findIndex((c) => c.id === written.customer.id);
+    if (idx >= 0) state.customers[idx] = written.customer;
+    if (written.mirrorWritten) saveWadaRecords(written.records);
+  } catch (err) {
+    toast(err?.message === 'Promise amount must be more than Rs 0' ? err.message : t('prv_wr_toast_not_recorded'));
+    return;
+  }
+  save();
+  toast(t('prv_wr_toast_recorded'));
+  wadaQuickAddResetForm();
+  renderWadaSection();
+  $('#wadaQuickAddCustomerSearch')?.focus();
+}
+
+function renderExpenses() {
   const payrollMonths=monthsForHistory();
   if(!payrollMonths.includes(selectedPayrollMonth))selectedPayrollMonth=payrollMonths[0];
   const payrollMonthSelect=$('#payrollMonth');
@@ -46842,6 +47041,7 @@ if (!expenseScanBillBound) {
 $('#showHomeBudgetButton').addEventListener('click',()=>{switchView('homeBudget');renderHomeBudget();});
 $('#showLoansButton').addEventListener('click',()=>{switchView('loans');renderLoans();});
 $('#showWaTemplatesButton').addEventListener('click',()=>{switchView('waTemplates');renderWaTemplates();});
+$('#showWadaButton').addEventListener('click',()=>{switchView('wada');renderWadaSection();});
 renderPhase3();
 // SISP-88: the group Waada chip reuses the SISP-3 Waada chip dialog,
 // created lazily so it exists only when a partial collection leaves a
@@ -51382,6 +51582,110 @@ if (typeof document !== 'undefined') {
     });
   }
 
+  // Standalone Wada section — More-menu entry and Home card both open
+  // the section; the quick-add form and the bucket lists are wired
+  // here once, with the same dataset.wired guard as the entries above.
+  const mobileMoreWadaBtn = $('#mobileMoreWadaBtn');
+  if (mobileMoreWadaBtn && !mobileMoreWadaBtn.dataset.wired) {
+    mobileMoreWadaBtn.dataset.wired = 'true';
+    mobileMoreWadaBtn.addEventListener('click', () => {
+      const moreMenu = $('#mobileMoreMenu');
+      if (moreMenu) moreMenu.hidden = true;
+      switchView('wada');
+      renderWadaSection();
+    });
+  }
+  const wadaHomeCard = $('#wadaHomeCard');
+  if (wadaHomeCard && !wadaHomeCard.dataset.wired) {
+    wadaHomeCard.dataset.wired = 'true';
+    wadaHomeCard.addEventListener('click', () => { switchView('wada'); renderWadaSection(); });
+  }
+  const wadaQuickAddForm = $('#wadaQuickAddForm');
+  if (wadaQuickAddForm && !wadaQuickAddForm.dataset.wired) {
+    wadaQuickAddForm.dataset.wired = 'true';
+    wadaQuickAddForm.addEventListener('submit', wadaQuickAddSave);
+    const wadaQuickAddSearch = $('#wadaQuickAddCustomerSearch');
+    const wadaQuickAddResults = $('#wadaQuickAddCustomerResults');
+    if (wadaQuickAddSearch && wadaQuickAddResults) {
+      wadaQuickAddSearch.addEventListener('input', () => {
+        const matches = namePrefixLookupMatches(state.customers, wadaQuickAddSearch.value);
+        wadaQuickAddResults.innerHTML = namePrefixLookupHtml(matches, {}, {});
+      });
+      wadaQuickAddResults.addEventListener('click', (event) => {
+        const row = event.target.closest('[data-customer-id]');
+        if (!row) return;
+        const picked = state.customers.find((c) => c.id === row.getAttribute('data-customer-id'));
+        if (!picked) return;
+        wadaQuickAddSelectedCustomerId = picked.id;
+        const selected = $('#wadaQuickAddSelected');
+        if (selected) {
+          selected.hidden = false;
+          selected.innerHTML = `<span class="wada-selected-name">${escapeHtml(picked.name)}</span><span class="wada-selected-meta">${escapeHtml(picked.area || '')}</span><button type="button" class="wada-selected-clear" data-wada-clear-selection="true" aria-label="Clear selected customer">✕</button>`;
+        }
+        wadaQuickAddResults.innerHTML = '';
+        wadaQuickAddSearch.value = picked.name;
+        $('#wadaQuickAddDate')?.focus();
+      });
+    }
+    wadaQuickAddForm.addEventListener('click', (event) => {
+      if (!event.target.closest('[data-wada-clear-selection]')) return;
+      wadaQuickAddSelectedCustomerId = null;
+      const selected = $('#wadaQuickAddSelected');
+      if (selected) { selected.hidden = true; selected.innerHTML = ''; }
+      const search = $('#wadaQuickAddCustomerSearch');
+      if (search) { search.value = ''; search.focus(); }
+    });
+  }
+  const wadaBucketLists = $('#wadaBucketLists');
+  if (wadaBucketLists && !wadaBucketLists.dataset.wired) {
+    wadaBucketLists.dataset.wired = 'true';
+    wadaBucketLists.addEventListener('click', (event) => {
+      const actionBtn = event.target.closest('button[data-action]');
+      if (actionBtn) {
+        // Same follow-up actions as the follow-up modal (WhatsApp /
+        // collect / reschedule / fulfill / cancel), re-rendering the
+        // section (and the Home card) instead of the modal list.
+        const action = actionBtn.getAttribute('data-action');
+        const promiseId = actionBtn.getAttribute('data-promise-id');
+        const customerId = actionBtn.getAttribute('data-customer-id');
+        const promises = getCollectionPromises();
+        const p = promises.find((item) => item.id === promiseId);
+        if (action === 'whatsapp' && p) {
+          const msg = formatPromiseFollowupWhatsApp(p);
+          const waCustomer = state.customers.find((item) => item.id === p.customerId);
+          const wa = formatWhatsAppUrl(waCustomer ? whatsappPhoneFor(waCustomer) : (p.phone || ''), msg);
+          if (!wa.validPhone) { toast('Customer phone number is invalid or missing.'); return; }
+          window.open(wa.url, '_blank', 'noopener,noreferrer');
+          toast(`Opening WhatsApp follow-up for ${wa.formattedPhone}...`);
+        } else if (action === 'collect') {
+          if (window.quickCollectModalController?.selectAndOpen) {
+            window.quickCollectModalController.selectAndOpen(customerId);
+          } else if (window.quickCollectModalController?.open) {
+            window.quickCollectModalController.open(customerId);
+          }
+        } else if (action === 'fulfill' && promiseId) {
+          markPromiseFulfilled(promiseId);
+          toast('Promise-to-pay marked as fulfilled.');
+          renderWadaSection();
+        } else if (action === 'reschedule' && promiseId) {
+          const nextDate = prompt('Enter new commitment date (YYYY-MM-DD):', getTodayDateString());
+          if (nextDate && /^\d{4}-\d{2}-\d{2}$/.test(nextDate.trim())) {
+            reschedulePromise(promiseId, nextDate.trim());
+            toast(`Wada commitment rescheduled to ${formatDisplayDate(nextDate.trim())}.`);
+            renderWadaSection();
+          }
+        } else if (action === 'cancel' && promiseId) {
+          cancelPromise(promiseId, 'Cancelled by operator');
+          toast('Wada commitment cancelled.');
+          renderWadaSection();
+        }
+        return;
+      }
+      const openBtn = event.target.closest('[data-wada-open-customer]');
+      if (openBtn) selectCustomer(openBtn.getAttribute('data-wada-open-customer'));
+    });
+  }
+
   // Reminder Stages Configuration Button from Mobile More Menu
   const mobileMoreReminderStagesBtn = $('#mobileMoreReminderStagesBtn');
   if (mobileMoreReminderStagesBtn && !mobileMoreReminderStagesBtn.dataset.wired) {
@@ -51607,7 +51911,7 @@ function handleRouteFromHash() {
   if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status'].includes(raw)) {
     return;
   }
-  const validViews = ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'];
+  const validViews = ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates', 'wada'];
   if (validViews.includes(raw)) {
     switchView(raw, { pushHistory: false });
     if (raw === 'transactions') renderTransactions();
@@ -51617,6 +51921,7 @@ function handleRouteFromHash() {
     else if (raw === 'expenses') renderExpenses();
     else if (raw === 'homeBudget') renderHomeBudget();
     else if (raw === 'loans') renderLoans();
+    else if (raw === 'wada') renderWadaSection();
     else if (raw === 'customers') renderCustomers();
   }
 }

@@ -90,8 +90,11 @@ test('SISP-5 zones: grouping derives from customer area/mohalla, never a hardcod
   assert.equal(groups[2].label, 'Unassigned');
   assert.equal(groups[2].totalDues, 1500);
 
-  // Explicit area wins over mohalla (Area Analytics rule).
-  assert.equal(fieldModeZoneOf({ area: 'Palaliya', mohalla: 'Barrian' }).label, 'Palaliya');
+  // Explicit area wins over mohalla (Area Analytics rule). Field Mode 6
+  // fixes (user decision 2026-12-06): zones fold via canonicalMohalla,
+  // so 'Palaliya' (a spelling variant) becomes the owner standard
+  // 'Palaliyaa' — the label is the canonical spelling, not the stored one.
+  assert.equal(fieldModeZoneOf({ area: 'Palaliya', mohalla: 'Barrian' }).label, 'Palaliyaa');
   assert.equal(fieldModeZoneOf({ mohalla: 'Chandall' }).label, 'Chandall');
   assert.equal(fieldModeZoneOf({}).label, 'Unassigned');
 });

@@ -205,21 +205,27 @@
   <section id="fieldModeView" class="field-mode-view" hidden aria-label="Field collection mode">
     <div class="field-mode-inner">
       <div class="field-mode-head">
-        <div>
+        <div class="field-mode-head-row">
           <h2>🏍️ Field Mode</h2>
-          <p class="field-mode-sub">1-thumb collection — search, tap, collect.</p>
+          <div class="field-mode-head-actions">
+            <button class="help-info-btn" type="button" data-help="field_mode" aria-label="About this feature" data-i18n-aria-label="help_aria_label"><span data-ds-icon="Info" aria-hidden="true"></span></button>
+            <button id="fieldModeBigViewToggleBtn" class="field-mode-toggle-btn field-view-toggle-btn" type="button" aria-label="Sunlight-readable field view" aria-pressed="true"><span data-ds-icon="Sun" aria-hidden="true"></span><span>Big view</span></button>
+            <button id="fieldModeCloseBtn" class="close-button" type="button" aria-label="Close field mode"><span data-ds-icon="X" aria-hidden="true"></span></button>
+          </div>
         </div>
-        <button class="help-info-btn" type="button" data-help="field_mode" aria-label="About this feature" data-i18n-aria-label="help_aria_label">ℹ️</button>
-        <button id="fieldModeBigViewToggleBtn" class="field-mode-toggle-btn field-view-toggle-btn" type="button" aria-label="Sunlight-readable field view" aria-pressed="true">🔆 Big view</button>
-        <button id="fieldModeCloseBtn" class="close-button" type="button" aria-label="Close field mode">↩</button>
+        <p class="field-mode-sub">1-thumb collection — search, tap, collect.</p>
       </div>
       <div class="field-mode-search-row">
-        <input id="fieldModeSearchInput" type="search" class="field-mode-search" placeholder="Search name, #ID, phone, area…" aria-label="Search customers for field collection" autocomplete="off">
-        <button id="fieldModeSearchClearBtn" class="secondary-button" type="button">Clear</button>
-        <button id="fieldModeScanQrBtn" class="secondary-button" type="button" data-i18n="qrscan_button">📷 Scan QR Card</button>
+        <div class="field-mode-search-wrap">
+          <input id="fieldModeSearchInput" type="search" class="field-mode-search" placeholder="Search name, #ID, phone, area…" aria-label="Search customers for field collection" autocomplete="off">
+          <button id="fieldModeSearchClearBtn" type="button" aria-label="Clear search" hidden>×</button>
+        </div>
+      </div>
+      <div class="field-mode-action-row">
+        <button id="fieldModeScanQrBtn" class="secondary-button" type="button"><span class="ds-action-icon" data-ds-icon="QrCode" aria-hidden="true"></span><span data-i18n="qrscan_button">Scan QR Card</span></button>
+        <button id="fieldModeNearestBtn" class="field-mode-zone-chip" type="button" aria-pressed="false"><span class="ds-action-icon" data-ds-icon="MapPin" aria-hidden="true"></span><span class="field-mode-nearest-label">Nearest first</span></button>
       </div>
       <div class="field-mode-sort-row">
-        <button id="fieldModeNearestBtn" class="field-mode-zone-chip" type="button" aria-pressed="false">📍 Nearest first</button>
         <span id="fieldModeNearestStatus" class="field-mode-nearest-status" aria-live="polite"></span>
       </div>
       <div id="fieldModeZoneFilters" class="field-mode-zone-filters" role="group" aria-label="Filter by area or zone"></div>

@@ -761,24 +761,85 @@ body.field-mode-open { overflow: hidden; }
   min-width: 0;
   margin: 0 auto;
 }
+/* Field Mode 6 fixes (user decision 2026-12-06): the header is one
+   clean 34px row — title left, three uniform 34px buttons right — with
+   the subtitle on its own full-width line below. The old cramped left
+   column squeezed "Field Mode" and the subtitle into 6 thin lines. */
 .field-mode-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
   margin-bottom: 12px;
   min-width: 0;
 }
-.field-mode-head h2 {
-  margin: 0;
-  font-size: var(--text-lg);
-  color: var(--ink);
-  overflow-wrap: anywhere;
+.field-mode-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
+.field-mode-head-row h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.field-mode-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+/* The three header buttons are 34px (user decision 2026-12-06) — below
+   the 44px global floor (styles.css:923) and the sharafat-96 F2 >= 40px
+   floor, so the shared defeater below lifts the floor for exactly
+   these three buttons. Recorded deviation, not blessed. The (i) is a
+   34px soft-slate circle with the Info SVG; Big view is a compact 34px
+   pill with the Sun SVG (label "Big view" — shortened to "Big" only if
+   it does not fit, measured in the probe); the close is a 34px
+   soft-red circle with the X SVG. Colours are tokens: soft slate is
+   --color-slate-100, soft red is --ds-footer-bad, the close red is
+   --ds-danger-strong, and the close border uses --ds-danger-border
+   (the spec's border colour has no token; this is the closest token).
+   The close's !important widths/background/border beat the 48px phone
+   close rule (styles.css, max-width 640px) by id specificity. */
+.field-mode-head button:not([hidden])[data-help="field_mode"] {
+  width: 34px;
+  height: 34px;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
+  margin-inline-start: 0;
+}
+#fieldModeBigViewToggleBtn {
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#fieldModeCloseBtn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  padding: 0;
+  border: 1px solid var(--ds-danger-border) !important;
+  border-radius: 50%;
+  background: var(--ds-footer-bad) !important;
+  color: var(--ds-danger-strong) !important;
+}
+button:not([hidden])#fieldModeCloseBtn,
+button:not([hidden])#fieldModeBigViewToggleBtn,
+.field-mode-head button:not([hidden])[data-help="field_mode"] { min-height: 34px !important; }
 .field-mode-sub {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--color-slate-500);
   overflow-wrap: anywhere;
 }
 .field-mode-search-row {
@@ -786,6 +847,18 @@ body.field-mode-open { overflow: hidden; }
   gap: 8px;
   margin-bottom: 12px;
   min-width: 0;
+}
+/* Field Mode 6 fixes: the search input wraps in a relative container so
+   the Clear button sits inside it (right), and the input keeps 56px of
+   right padding so typed text never runs under the button. The Clear
+   button is the in-input clear family (same as the Quick Collect search
+   clear): 44px, and deliberately NO display property — a display rule
+   would beat the [hidden] attribute and the button would never hide. */
+.field-mode-search-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
 }
 .field-mode-search {
   flex: 1 1 auto;
@@ -797,8 +870,49 @@ body.field-mode-open { overflow: hidden; }
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
-  padding: 0 12px;
+  padding: 0 56px 0 12px;
   font-size: var(--text-sm);
+}
+#fieldModeSearchClearBtn {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--color-slate-500);
+  cursor: pointer;
+  padding: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  text-align: center;
+}
+/* Field Mode 6 fixes: Scan QR + Nearest first share one equal-width
+   flex row (gap 8px, flex 1 each) below the search, so the search row
+   is the search alone and the two actions sit side by side. */
+.field-mode-action-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  min-width: 0;
+}
+.field-mode-action-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Field Mode 6 fixes: the search (and the panel amount inputs, the same
+   latent double-border bug) gets ONE crisp focus ring — the user's spec
+   values via tokens, on :focus-visible with !important, in Field Mode's
+   own file (the Bulk D5 pattern, following the QC precedent). A :focus
+   rule alone loses to the baseline on a real tap. */
+.field-mode-search:focus-visible,
+.field-mode-advance-amount:focus-visible,
+.field-mode-loose-change:focus-visible {
+  outline: none !important;
+  border: 1.5px solid var(--color-success) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;
 }
 .field-mode-zone-filters {
   display: flex;
@@ -807,6 +921,24 @@ body.field-mode-open { overflow: hidden; }
   margin-bottom: 8px;
   min-width: 0;
 }
+/* Field Mode 6 fixes: the area pills are ONE horizontal scroll strip —
+   the 17 wrapped pills filled 100% of the screen and hid every
+   customer. Id-scoped to #fieldModeZoneFilters: the shift row shares
+   the .field-mode-zone-filters class and stays a wrapping row (the
+   lower-half-7 item owns it). The mask is the QC precedent's
+   right-edge fade at 96%, NOT the prompt's 92% — at 92% the 'All'
+   badge fades to near-invisible at rest (measured). The mask stop is
+   the `black` keyword: the hex form would fail the SISP-5
+   tokens-only test in components.css. */
+#fieldModeZoneFilters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+}
+#fieldModeZoneFilters::-webkit-scrollbar { display: none; }
+#fieldModeZoneFilters .field-mode-zone-chip { flex-shrink: 0; }
 .field-mode-zone-chip {
   min-height: 44px;
   padding: 0 14px;
@@ -1223,7 +1355,6 @@ body.field-mode-open { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .field-mode-view { padding-left: 12px; padding-right: 12px; }
-  .field-mode-head h2 { font-size: var(--text-md); }
 
 }
 /* SISP-17: Monthly Complaint Report (token-only; dialog uses shared .billing-modal). */
@@ -4222,7 +4353,7 @@ button:not([hidden]).help-info-btn {
   .qc-customer-card { gap: 8px; }
   .qc-card-right { flex: none; }
   .field-mode-search-row { flex-wrap: wrap; }
-  .field-mode-search { flex-basis: 100%; }
+  .field-mode-search-wrap { flex-basis: 100%; }
   .field-mode-view { padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .field-mode-head .help-info-btn { width: 44px; height: 44px; }
   .profile-action-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }

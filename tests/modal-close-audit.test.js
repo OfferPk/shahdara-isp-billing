@@ -117,6 +117,14 @@ const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClo
 //     per-dialog test never consults this map entry — the operative
 //     skip is the rule-3 inline skip (the button shows SVG, not ↩,
 //     and carries no bare glyph, so it needs no allowlist entry).
+//   - fieldModeView (Field Mode 6 fixes, user decision 2026-12-06):
+//     the user specified a clean 34px soft-red ✕ close for the Field
+//     Mode header — the SEVENTH documented exception. The glyph is an
+//     SVG X (data-ds-icon="X"), not a text glyph, so no
+//     BARE_GLYPH_ALLOWLIST entry is needed. The view is a <section>,
+//     not a <dialog>, so the per-dialog test never consults this map
+//     entry — the operative skip is the rule-3 inline skip below.
+
 const DIALOG_CLOSE_EXCEPTIONS = {
   helpGuideDialog: 'helpGuideCloseBtn',
   bulkCollectModal: 'closeBulkCollectBtn',
@@ -124,6 +132,7 @@ const DIALOG_CLOSE_EXCEPTIONS = {
   quickCollectModal: 'closeQuickCollectModalBtn',
   pendingActionsModal: 'closePendingActionsModalBtn',
   profileSectionSheet: 'profileSectionSheetClose',
+  fieldModeView: 'fieldModeCloseBtn',
 };
 
 const sourceFiles = ['index.html', ...readdirSync(root).filter((f) => f.endsWith('.js'))];
@@ -188,7 +197,7 @@ test('SISP-87 audit: every shared-class close button renders the back arrow with
       // success per PR #1365) and the Pending Actions modal's ✕ close
       // (Pending Actions Center Modal Compression — user-specified
       // standard 32px neutral ✕ close).
-      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose') continue;
+      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'fieldModeCloseBtn') continue;
       checked += 1;
       assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
       assert.ok(ariaClose(b), `${name}: .${b.cls} button #${b.id || '?'} must carry a Close aria-label`);
@@ -211,6 +220,10 @@ const BARE_GLYPH_ALLOWLIST = [
   // search pill clears only that input — an inline search clear, never a
   // dialog close (same family as the two search clears above).
   { file: 'index.html', id: 'clearCustomerListSearch', why: 'clears the customer-list search input' },
+  // Field Mode 6 fixes (user decision 2026-12-06): the × on the Field
+  // Mode search input clears only that input — an inline search clear,
+  // never a dialog close (same family as the three search clears above).
+  { file: 'index.html', id: 'fieldModeSearchClearBtn', why: 'clears the Field Mode search input' },
   { file: 'customer-import.js', cls: 'ci-remove', why: 'removes one bulk-import line' },
   { file: 'nav-wdm-spectrum.js', cls: 'wdm-remove-btn', why: 'PR #453 documented channel-remove exception' },
   { file: 'qa-otdr-bidirectional-inspection.js', cls: 'event-remove-btn', why: 'removes one inspection event row' },

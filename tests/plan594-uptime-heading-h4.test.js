@@ -80,6 +80,12 @@
 // itself is untouched — only the line numbers move, with this comment
 // as the reason.
 //
+// RE-PINNED 2026-12-09 by Field Mode 6 fixes: its index.html edits above
+// the uptime section (field-mode header row + search-wrap + action row,
+// net +6 lines) shift all three pins by +6 (6732→6738, 6731→6737, manual
+// log 6736→6742). The heading itself is untouched — only the line
+// numbers move, with this comment as the reason.
+//
 // Census on this base (measured): source-level 8 <h3>s in the Info
 // panel as built after this plan (view heading 1 + 7 detail-section
 // summaries; tenure is <h4> since 593, uptime is <h4> since this
@@ -180,8 +186,12 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // view-nav button and the mobile-more button above this section net
   // +3 lines, so the pinned lines move +3 (6729→6732, 6728→6731,
   // 6733→6736); the lines themselves are unchanged.
+  // Field Mode 6 fixes — its index.html edits above this section
+  // (field-mode header row + search-wrap + action row, net +6 lines),
+  // so the pinned lines move +6 (6732→6738, 6731→6737, 6736→6742);
   // the lines themselves are unchanged.
-  assert.equal(lineNo, 6732, 'the uptime heading sits on index.html:6732');
+  // the lines themselves are unchanged.
+  assert.equal(lineNo, 6738, 'the uptime heading sits on index.html:6738');
   assert.ok(indexLines[lineNo - 1].includes('<h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4>'), 'the heading is an h4 with the same text and key');
   assert.ok(!indexSrc.includes('<h3 id="uptimeHeading"'), 'no h3 uptime heading remains anywhere');
   assert.ok(indexLines[lineNo - 2].includes('<section class="incident-section uptime-section" aria-labelledby="uptimeHeading">'), 'the section keeps its classes and aria-labelledby');
@@ -206,8 +216,8 @@ test('Plan 594: CLV and package history stay h4 (520/509 pins re-asserted)', () 
 // G2 — The demotion itself: byte-identical except the tag, no line shift.
 
 test('Plan 594: the demoted heading line is byte-identical to the base line except the tag name', () => {
-  assert.equal(indexLines[6731], EXPECTED_UPTIME_LINE, 'the :6732 line matches the pinned line in full');
-  const restored = indexLines[6731]
+  assert.equal(indexLines[6737], EXPECTED_UPTIME_LINE, 'the :6738 line matches the pinned line in full');
+  const restored = indexLines[6737]
     .replace('<h4 id="uptimeHeading"', '<h3 id="uptimeHeading"')
     .replace('Online / offline time</h4>', 'Online / offline time</h3>');
   assert.ok(restored.includes('<h3 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h3>'), 'swapping the tag back restores the base heading exactly');
@@ -215,7 +225,7 @@ test('Plan 594: the demoted heading line is byte-identical to the base line exce
 
 test('Plan 594: the heading sits on the same line number — no line shift, no panel move', () => {
   const sectionNo = indexLines.findIndex((l) => l.includes('<section class="incident-section uptime-section"')) + 1;
-  assert.equal(sectionNo, 6731, 'the section still opens at :6731');
+  assert.equal(sectionNo, 6737, 'the section still opens at :6737');
   // Plan 617: the share-draft host joins the info group FIRST, so the
   // uptime section is now third in Info, not second — its panel is
   // unchanged (still Info), only its position within the group moved.
@@ -225,7 +235,7 @@ test('Plan 594: the heading sits on the same line number — no line shift, no p
 
 test('Plan 594: the manual-log heading stays h3 with its text unchanged', () => {
   const lineNo = indexLines.findIndex((l) => l.includes('id="incidentHeading"')) + 1;
-  assert.equal(lineNo, 6736, 'the manual-log heading sits on index.html:6736');
+  assert.equal(lineNo, 6742, 'the manual-log heading sits on index.html:6742');
   assert.ok(indexLines[lineNo - 1].includes('<h3 id="incidentHeading" data-i18n="prof_incident_heading">Complaints &amp; outages</h3>'), 'the manual log keeps its h3 and its text');
 });
 

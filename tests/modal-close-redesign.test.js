@@ -77,7 +77,13 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // superseding the 2026-12-05 44px neutral ✕ close, the sixth
       // documented exception; the skip stays because the button shows
       // SVG, not ↩).
-      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose') continue;
+      // Field Mode header (Field Mode 6 fixes, user decision
+      // 2026-12-06 — user-specified standard 34px soft-red ✕ close,
+      // the seventh documented exception; an SVG X, so this scanner —
+      // which only matches plain-text buttons — never sees it, and the
+      // skip is documentary).
+      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'fieldModeCloseBtn') continue;
+
       checked += 1;
       assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
     }

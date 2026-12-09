@@ -230,7 +230,12 @@ test('Plan D QC: customer rows have a gap and a non-shrinking due column', () =>
 
 test('Plan D Field Mode: search row wraps so the input gets its own row', () => {
   assertRule(planD, '.field-mode-search-row', 'flex-wrap', 'wrap');
-  assertRule(planD, '.field-mode-search', 'flex-basis', '100%');
+  // Field Mode 6 fixes (fix 4): the input now lives inside the relative
+  // .field-mode-search-wrap (so Clear sits inside it) — the WRAPPER is the
+  // flex item, so the 100% basis moved from .field-mode-search to the
+  // wrapper. Same intent: the search (input + in-input Clear) gets its
+  // own row at phone widths.
+  assertRule(planD, '.field-mode-search-wrap', 'flex-basis', '100%');
 });
 
 test('Plan D Field Mode: view padding tightens at phone widths', () => {

@@ -15218,7 +15218,11 @@ test('Payments Inbox & PWA Integration: More menu button, bottom nav sync, PWA a
     billingStatus: ''
   }];
   const renderedNotSet = renderFastCustomerSearchResultsHtml(notSetCustomer);
-  assert.ok(renderedNotSet.includes('⚡ Collect / Set Fee'), 'Button must show Collect / Set Fee for customers with no bill set');
+  assert.ok(renderedNotSet.includes('Collect / Set Fee'), 'Button must show Collect / Set Fee for customers with no bill set');
+  // Fast Customer Search 5 fixes (user decision 2026-12-06): the ⚡ emoji
+  // literal is a dsIcon('Zap', 16) SVG now — the label is unchanged.
+  assert.ok(renderedNotSet.includes('<svg'), 'Zap icon is an inline SVG, not an emoji literal');
+  assert.ok(!renderedNotSet.includes('⚡'), 'no emoji literal left on the CTA row');
   assert.ok(renderedNotSet.includes('title="Set monthly fee or collect from Unbilled Customer"'));
 });
 

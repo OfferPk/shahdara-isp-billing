@@ -194,9 +194,13 @@ const EXPECTED_ICON_NAMES = [
   // Mode header close — the user specified a clean SVG X, not a text
   // glyph); total 97 (96 + 1).
   'X',
+  // Fast Customer Search 5 fixes (user decision 2026-12-06) adds 1: User
+  // (the Profile CTA — the 👤 emoji literal becomes a Lucide User SVG);
+  // total 98 (97 + 1).
+  'User',
 ];
 
-test('DS-0 icons: the full §3.2 path set is exported (97 names: 37 DS-0 + 6 profile redesign + 4 QC receipt-modal overhaul + 2 live visual bugs + 5 customers directory polish + 6 QC cash modal overhaul + 3 home dashboard polish + 10 collect tab polish + 19 More Tab & Wallet Inbox polish + 2 area analytics month-end close polish + 2 area & mohalla analytics compact module + 1 QC success modal redesign + 1 Field Mode 6 fixes, Landmark shared — counted once)', () => {  assert.deepEqual([...DS_ICON_NAMES].sort(), [...EXPECTED_ICON_NAMES].sort(), 'ds-icons.js must export exactly the §3.2 icon set');
+test('DS-0 icons: the full §3.2 path set is exported (98 names: 37 DS-0 + 6 profile redesign + 4 QC receipt-modal overhaul + 2 live visual bugs + 5 customers directory polish + 6 QC cash modal overhaul + 3 home dashboard polish + 10 collect tab polish + 19 More Tab & Wallet Inbox polish + 2 area analytics month-end close polish + 2 area & mohalla analytics compact module + 1 QC success modal redesign + 1 Field Mode 6 fixes + 1 Fast Customer Search 5 fixes, Landmark shared — counted once)', () => {  assert.deepEqual([...DS_ICON_NAMES].sort(), [...EXPECTED_ICON_NAMES].sort(), 'ds-icons.js must export exactly the §3.2 icon set');
   for (const name of EXPECTED_ICON_NAMES) {
     assert.ok(isDsIconName(name), `${name} must be a known icon name`);
   }

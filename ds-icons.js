@@ -194,6 +194,11 @@ const DS_ICON_PATHS = Object.freeze({
    * specified an SVG X, not a text glyph, so X joins the set. Lucide x,
    * same 24x24 stroke set, same licence. */
   X: "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />",
+  /* Fast Customer Search 5 fixes (user decision 2026-12-06): the Profile
+   * CTA on each result card is a crisp User SVG instead of the 👤 emoji
+   * literal (Zap and MessageCircle already exist; User did not).
+   * Lucide user, same 24x24 stroke set, same licence. */
+  User: "<circle cx=\"12\" cy=\"7\" r=\"4\" /> <path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" />",
 });
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));

@@ -83,7 +83,12 @@ test('modal close redesign: every dialog close button shows the back arrow', () 
       // the seventh documented exception; an SVG X, so this scanner —
       // which only matches plain-text buttons — never sees it, and the
       // skip is documentary).
-      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'fieldModeCloseBtn') continue;
+      // Fast Customer Search modal (Fast Customer Search 5 fixes, user
+      // decision 2026-12-06 — user-specified standard 34px soft-slate
+      // ✕ close, the eighth documented exception; an SVG X, so this
+      // scanner — which only matches plain-text buttons — never sees
+      // it, and the skip is documentary).
+      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'fieldModeCloseBtn' || id === 'closeMobileCustomerSearchModalBtn') continue;
       checked += 1;
       assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
     }

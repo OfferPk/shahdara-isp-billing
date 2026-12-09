@@ -13421,6 +13421,12 @@ dialog.help-guide-modal::backdrop {
 
 .fcs-mohalla-select {
   flex: 1;
+  /* Fast Customer Search 5 fixes: the select sits exactly at its
+   * min-content width (longest option + arrow) and clips past the row on
+   * wider fonts — min-width: 0 lets flex shrink it. (The user's
+   * box-sizing prescription is a no-op: border-box is already set
+   * globally at styles.css line 1.) */
+  min-width: 0;
   min-height: 44px;
   padding: 8px 10px;
   font-size: 1rem;
@@ -13430,11 +13436,43 @@ dialog.help-guide-modal::backdrop {
   color: var(--text-main, #0f172a);
 }
 
+/* Fast Customer Search 5 fixes (user decision 2026-12-06): the modal's
+ * close is a clean 34px soft-slate ✕ (the shared X SVG, reused from the
+ * Field Mode header) instead of the shared 48px red ↩ circle. Id-scoped
+ * so the shared rule in components.css is untouched; the 34px size is
+ * BELOW the 44px floor (styles.css:1041) — a recorded deviation, the
+ * user's explicit decision. The global close-button sweep (20th) restyles
+ * this button to the one unified soft-slate style — a no-op if it stays
+ * soft slate. The X renders at 16px (wireDsIcons defaults to 20px). */
+#closeMobileCustomerSearchModalBtn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0;
+  border: 1px solid var(--ds-line) !important;
+  border-radius: 50%;
+  background: var(--color-slate-100) !important;
+  color: var(--color-slate-700) !important;
+}
+#closeMobileCustomerSearchModalBtn [data-ds-icon] svg {
+  width: 16px;
+  height: 16px;
+}
+
 .fcs-filter-row {
   display: flex;
   gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
+  /* Fast Customer Search 5 fixes (user decision 2026-12-06): the card is
+   * a 90vh flex column, so these rows shrank to 36px and clipped the
+   * 44px chips (8px + a visible scrollbar). flex-shrink: 0 + fit-content
+   * sizes each row to its content; scrollbar-width: none hides the bar.
+   * NOT a 36px pin — 36px IS the clipped height. */
+  flex-shrink: 0;
+  min-height: fit-content;
+  scrollbar-width: none;
 }
 
 .fcs-status-chip {
@@ -13621,6 +13659,19 @@ dialog.help-guide-modal::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Fast Customer Search 5 fixes: the three CTAs share the row equally
+   * on one line (the icon + label need the 5px gap). */
+  flex: 1;
+  white-space: nowrap;
+  gap: 5px;
+}
+
+/* Fast Customer Search 5 fixes (user decision 2026-12-06): the 38px CTA
+ * row is BELOW the 44px floor (styles.css:1041) — a recorded deviation,
+ * the user's explicit decision. Modal-scoped defeater; the global
+ * close-button sweep (20th) does not touch this rule. */
+#mobileCustomerSearchModal .fcs-action-btn {
+  min-height: 38px !important;
 }
 
 .fcs-collect-btn {

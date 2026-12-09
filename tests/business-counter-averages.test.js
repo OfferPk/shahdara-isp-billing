@@ -150,8 +150,9 @@ test('P1 parity total is the new total in EN + UR (+8 keys)', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR.
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5347);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5347);
+// Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360);
 });
 
 test('P2 the 8 new keys exist in both dicts', () => {

@@ -264,7 +264,7 @@ import { applyFifoPaymentEventToState, applicablePriceForMonth, arrearsAndAdvanc
 import { billClarityBreakdown, customerBillClarityBreakdowns } from './billing-clarity.js';
 import { sanitizeSubContributors } from './shared-router-contributors.js?v=1.11.0';
 import { setupMonthEndWizard } from './month-end-wizard.js';
-import { calculateInstallationCost, buildTotalInstallationSummary } from './installation-cost.js?v=1.11.0';
+import { calculateInstallationCost, buildTotalInstallationSummary, buildLifetimeInstallationSummary } from './installation-cost.js?v=1.11.0';
 import { isButtonSoundEnabled, setButtonSoundEnabled, setupButtonPressFeedback } from './button-press-sound.js?v=1.11.0';
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
@@ -5650,7 +5650,7 @@ function renderGlobalSearch() {
   }));
 }
 function switchView(view, { pushHistory = true } = {}) {
-  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'], wada:['wadaView','showWadaButton'] };
+  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], installations:['installationsView','showInstallationsButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'], wada:['wadaView','showWadaButton'] };
   if (!views[view]) view = 'customers';
   // Plan 33: in collector mode an owner-only view is unreachable, not
   // merely hidden — the navigation itself refuses it. The header mode
@@ -9222,7 +9222,18 @@ function renderCustomerProfileView(customer) {
   // prof_group_connection), so no group is renamed in this phase.
   // The <div class="profile-info-groups"> wrapper is dropped — each
   // section body provides the gap — its CSS rule stays, harmless.
-  const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(customer.mohalla)], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], '', 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH, false, '', 'connectionDateInput'], [t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee), false, '', 'connectionFeeInput'], [t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters }), false, '', 'fiberMetersInput'], [t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) }), false, '', 'fiberPerMeterRateInput'], [t('prof_field_install'), installationCostProfileLine(customer), true, '', '', '', 'connection', 'profile-readonly-field--summary-emerald'], [t('prof_field_router_price'), breakdownRow(investmentBreakdown.router), false, '', 'routerPriceInput'], [t('prof_field_mc_cost'), breakdownRow(investmentBreakdown.mediaConverter), false, '', 'mediaConverterCostInput'], [t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman), false, '', 'linemanInstallFeeInput'], [t('prof_field_fiber_cost'), breakdownRow(investmentBreakdown.fiber), false, '', 'fiberMetersInput'], [t('prof_field_install_other'), breakdownRow(investmentBreakdown.other), false, '', 'otherInstallCostInput'], [t('prof_field_install_total'), investmentTotalDisplay, true, '', '', '', 'connection', investmentBreakdown.missing.length ? 'profile-readonly-field--summary-amber' : ''], [t('prof_field_install_recovery'), investmentRecoveryDisplay, false, '', '', '', 'connection']], '', 'profile-info-group--install'), network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], '', 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware') };
+    // Dedicated Installations section (Phase 11, D5): the install rows
+  // live in their own const so the sheet can hide the empty ones — the
+  // money rows (fee, install-cost line, total, recovery) always stay,
+  // every other row whose value is the empty dash is hidden behind a
+  // compact "Tap Edit" prompt. The row tuples stay byte-identical, so
+  // the D1 tap targets and derived markers are unchanged.
+  const installSheetRows = [[t('prof_field_conn_start'), customer.connectionDate ? humanDate(customer.connectionDate) : PROFILE_EMPTY_DASH, false, '', 'connectionDateInput'], [t('prof_field_conn_fee'), profileEmptyMoney(customer.connectionFee), false, '', 'connectionFeeInput'], [t('prof_field_fiber'), customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_meters', null, { meters: customer.fiberMeters }), false, '', 'fiberMetersInput'], [t('prof_field_fiber_rate'), customer.fiberPerMeterRate === null || customer.fiberPerMeterRate === undefined || customer.fiberPerMeterRate === '' ? PROFILE_EMPTY_DASH : t('prof_fiber_rate_unit', null, { amount: formatAmount(customer.fiberPerMeterRate) }), false, '', 'fiberPerMeterRateInput'], [t('prof_field_install'), installationCostProfileLine(customer), true, '', '', '', 'connection', 'profile-readonly-field--summary-emerald'], [t('prof_field_router_price'), breakdownRow(investmentBreakdown.router), false, '', 'routerPriceInput'], [t('prof_field_mc_cost'), breakdownRow(investmentBreakdown.mediaConverter), false, '', 'mediaConverterCostInput'], [t('prof_field_lineman_fee'), breakdownRow(investmentBreakdown.lineman), false, '', 'linemanInstallFeeInput'], [t('prof_field_fiber_cost'), breakdownRow(investmentBreakdown.fiber), false, '', 'fiberMetersInput'], [t('prof_field_install_other'), breakdownRow(investmentBreakdown.other), false, '', 'otherInstallCostInput'], [t('prof_field_install_total'), investmentTotalDisplay, true, '', '', '', 'connection', investmentBreakdown.missing.length ? 'profile-readonly-field--summary-amber' : ''], [t('prof_field_install_recovery'), investmentRecoveryDisplay, false, '', '', '', 'connection']];
+  const installSheetMoneyLabels = [t('prof_field_conn_fee'), t('prof_field_install'), t('prof_field_install_total'), t('prof_field_install_recovery')];
+  const installSheetVisibleRows = installSheetRows.filter(([label, value]) => installSheetMoneyLabels.includes(label) || !(typeof value === 'string' && value.startsWith(PROFILE_EMPTY_DASH)));
+  const installSheetHiddenCount = installSheetRows.length - installSheetVisibleRows.length;
+  const installSheetPromptHtml = installSheetHiddenCount > 0 ? `<p class="profile-install-prompt">${escapeHtml(t('inst_tap_edit'))}</p>` : '';
+const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(customer.mohalla)], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], '', 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install') + installSheetPromptHtml, network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], '', 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware') };
   // SISP-19: profile hardware custody — ownership fields on the record,
   // plus the disconnection recovery checklist once archived (archive is
   // the app's disconnect action). Fiber drop length reuses fiberMeters.
@@ -10059,6 +10070,7 @@ function renderCustomerProfileView(customer) {
     const firstField = group?.querySelector('input, select, textarea');
     if (group) group.scrollIntoView({ block: 'start' });
     if (firstField) firstField.focus({ preventScroll: true });
+    renderInstallLiveCalc();
   }
   // Connection & Installation sheet (user decision 2026-12-05) — the sheet content is injected into #profileSectionSheetContent, OUTSIDE #customerProfileView, at open time, so the per-render wiring below never sees it. Wire the sheet's tap targets here, per open (innerHTML is replaced on every open): direct rows open the edit form at their control (the same checklist jump as the in-view wiring), derived rows open the form at their section (the sheet Edit button's destination). The sheet closes first, or the form would open behind it. Keyboard users get the same jump via Enter/Space.
   function wireProfileSectionSheetFieldTaps(content) {
@@ -17247,6 +17259,12 @@ contributorsEditorHost?.addEventListener('keydown', (event) => {
   }
 });
 $('#monthlyPurchaseCostInput').addEventListener('input', renderProfileMarginPreview);
+// Dedicated Installations section (Phase 11): the live install readout
+// recomputes on every keystroke inside the profile form (input bubbles
+// from all 8 install fields) and on focus-in, so opening the form at a
+// recorded customer shows its figures without typing first.
+$('#customerProfileForm')?.addEventListener('input', renderInstallLiveCalc);
+$('#customerProfileForm')?.addEventListener('focusin', renderInstallLiveCalc);
 $('#monthlySellingAmountInput').addEventListener('input', () => {
   renderProfileMarginPreview();
   renderProfileProrataPreview();
@@ -17437,6 +17455,7 @@ $('#editProfileButton').addEventListener('click', () => {
   $('#customerProfileView').hidden = true;
   $('#customerProfileForm').hidden = false;
   $('#profileNameInput').focus();
+  renderInstallLiveCalc();
 });
 
 // Profile "Clear dues" (2026-11-10): the green button in the header
@@ -17815,12 +17834,13 @@ navDrawer = setupNavigationDrawer({
       window.screenRouter?.go('alerts');
     } else if (target === 'recovery') {
       window.screenRouter?.go('recovery');
-    } else if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
+    } else if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
       switchView(target);
       if (target === 'transactions') renderTransactions();
       else if (target === 'reports') renderMonthlyReport();
       else if (target === 'analytics') renderAnalytics();
       else if (target === 'inventory') renderInventory();
+      else if (target === 'installations') renderInstallations();
       else if (target === 'expenses') renderExpenses();
       else if (target === 'homeBudget') renderHomeBudget();
       else if (target === 'loans') renderLoans();
@@ -17841,12 +17861,13 @@ updateNavigationBadges(state);
 setupNetworkStatusIndicator({ onToast: toast });
 setupKeyboardShortcuts({
   onNavigate: target => {
-    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
+    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
       switchView(target);
       if (target === 'transactions') renderTransactions();
       else if (target === 'reports') renderMonthlyReport();
       else if (target === 'analytics') renderAnalytics();
       else if (target === 'inventory') renderInventory();
+      else if (target === 'installations') renderInstallations();
       else if (target === 'expenses') renderExpenses();
       else if (target === 'homeBudget') renderHomeBudget();
       else if (target === 'loans') renderLoans();
@@ -17971,12 +17992,13 @@ mobileActionSheetController = setupMobileActionSheet({
 
 const commandPalette = setupCommandPalette({
   onNavigate: target => {
-    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
+    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(target)) {
       switchView(target);
       if (target === 'transactions') renderTransactions();
       else if (target === 'reports') renderMonthlyReport();
       else if (target === 'analytics') renderAnalytics();
       else if (target === 'inventory') renderInventory();
+      else if (target === 'installations') renderInstallations();
       else if (target === 'expenses') renderExpenses();
       else if (target === 'homeBudget') renderHomeBudget();
       else if (target === 'loans') renderLoans();
@@ -18051,13 +18073,14 @@ setupPullToRefresh({
 
 setupSwipeNavigation({
   container: document.getElementById('main') || document.body,
-  views: ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'],
+  views: ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates'],
   onNavigate: (target) => {
     switchView(target);
     if (target === 'transactions') renderTransactions();
     else if (target === 'reports') renderMonthlyReport();
     else if (target === 'analytics') renderAnalytics();
     else if (target === 'inventory') renderInventory();
+    else if (target === 'installations') renderInstallations();
     else if (target === 'expenses') renderExpenses();
     else if (target === 'homeBudget') renderHomeBudget();
     else if (target === 'loans') renderLoans();
@@ -19101,13 +19124,14 @@ setupMobileSpeedDial({
 // Setup Interactive Mobile Breadcrumbs Trail
 mobileBreadcrumbs = setupMobileBreadcrumbs({
   onNavigate: (viewId, data) => {
-    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(viewId)) {
+    if (['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates'].includes(viewId)) {
       switchView(viewId);
       if (viewId === 'customers') renderCustomers();
       else if (viewId === 'transactions') renderTransactions();
       else if (viewId === 'reports') renderMonthlyReport();
       else if (viewId === 'analytics') renderAnalytics();
       else if (viewId === 'inventory') renderInventory();
+      else if (viewId === 'installations') renderInstallations();
       else if (viewId === 'expenses') renderExpenses();
       else if (viewId === 'homeBudget') renderHomeBudget();
       else if (viewId === 'loans') renderLoans();
@@ -21635,7 +21659,7 @@ function collectorBlocked(action) {
 /** Hide owner-only nav buttons in collector mode; the header mode button stays visible so the mode can be switched back. */
 function syncOperatorModeNav() {
   const collector = currentOperatorMode() === 'collector';
-  for (const buttonId of ['showReportsButton', 'showAnalyticsButton', 'showInventoryButton', 'showExpensesButton', 'showHomeBudgetButton', 'showLoansButton', 'showWaTemplatesButton']) {
+  for (const buttonId of ['showReportsButton', 'showAnalyticsButton', 'showInventoryButton', 'showInstallationsButton', 'showExpensesButton', 'showHomeBudgetButton', 'showLoansButton', 'showWaTemplatesButton']) {
     const button = document.getElementById(buttonId);
     if (button) button.hidden = collector;
   }
@@ -21677,7 +21701,7 @@ async function requestOperatorModeSwitch(target) {
 }
 /** Best-effort current view name for the collector guard (falls back to customers). */
 function currentViewName() {
-  for (const [name, buttonId] of [['customers', 'showCustomersButton'], ['transactions', 'showTransactionsButton'], ['reports', 'showReportsButton'], ['analytics', 'showAnalyticsButton'], ['inventory', 'showInventoryButton'], ['expenses', 'showExpensesButton'], ['homeBudget', 'showHomeBudgetButton'], ['loans', 'showLoansButton'], ['waTemplates', 'showWaTemplatesButton']]) {
+  for (const [name, buttonId] of [['customers', 'showCustomersButton'], ['transactions', 'showTransactionsButton'], ['reports', 'showReportsButton'], ['analytics', 'showAnalyticsButton'], ['inventory', 'showInventoryButton'], ['installations', 'showInstallationsButton'], ['expenses', 'showExpensesButton'], ['homeBudget', 'showHomeBudgetButton'], ['loans', 'showLoansButton'], ['waTemplates', 'showWaTemplatesButton']]) {
     if (document.getElementById(buttonId)?.getAttribute('aria-current') === 'page') return name;
   }
   return 'customers';
@@ -45887,6 +45911,149 @@ function wadaSectionBucketHtml(titleKey, list) {
       </section>`;
 }
 
+// Dedicated Installations section (Phase 11): the screen's own state.
+// The filter defaults to Missing Details (D9) so the operator lands on
+// the back-to-back fill queue; the search narrows by name, #ID or area.
+let installationsFilter = 'missing';
+let installationsSearchQuery = '';
+let installationsWired = false;
+
+// Dedicated Installations section (Phase 11, D1): missing ⇔
+// calculateInstallationCost(customer).connectionFee === null — the
+// module's own rule, so the pill counts match the Home Total
+// Installation card. A recorded card with missing cost parts carries
+// a Partial badge but stays in Recorded.
+function installationsCardHtml(customer) {
+  const cost = calculateInstallationCost(customer);
+  const breakdown = profileInvestmentBreakdown(customer);
+  const missing = cost.connectionFee === null;
+  const netKind = cost.net === null ? '' : cost.net > 0 ? 'surplus' : cost.net < 0 ? 'subsidy' : 'breakeven';
+  const netWord = cost.net === null ? '' : cost.net > 0 ? t('inst_net_surplus') : cost.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+  const partial = !missing && (breakdown.missing.length > 0 || cost.fiberCostUnknown);
+  const fiberText = customer.fiberMeters === null || customer.fiberMeters === undefined || customer.fiberMeters === ''
+    ? PROFILE_EMPTY_DASH
+    : t('prof_fiber_meters', null, { meters: customer.fiberMeters });
+  const costText = !cost.hasAnyCost
+    ? PROFILE_EMPTY_DASH
+    : formatAmount(cost.totalCost) + (cost.totalIsPartial ? ` (${t('prof_install_partial')})` : '');
+  const netText = cost.net === null ? PROFILE_EMPTY_DASH : formatAmount(cost.net);
+  return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(String(customer.customerNumber ?? '?'))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
+}
+
+function renderInstallations() {
+  const cardsEl = $('#installationsCards');
+  const emptyEl = $('#installationsEmpty');
+  if (!cardsEl) return;
+  // KPI 1 MUST use buildTotalInstallationSummary (the Home card's
+  // function) so the two numbers always agree; KPI 2/3 come from the
+  // lifetime summary (D3).
+  const feesSummary = buildTotalInstallationSummary(state.customers);
+  const summary = buildLifetimeInstallationSummary(state.customers);
+  const setBareMoney = (id, value) => {
+    const el = $(id);
+    if (!el) return;
+    const text = formatAmount(value);
+    el.textContent = text.startsWith('PKR ') ? text.slice(4) : text;
+  };
+  setBareMoney('#installationsKpiFees', feesSummary.connectionFees);
+  const feesSmall = $('#installationsKpiFeesSmall');
+  if (feesSmall) feesSmall.textContent = `${feesSummary.recordedCount} / ${feesSummary.totalCustomers}`;
+  setBareMoney('#installationsKpiCost', summary.totalCost);
+  const costSmall = $('#installationsKpiCostSmall');
+  if (costSmall) costSmall.textContent = summary.hasPartial ? t('prof_install_partial') : '';
+  setBareMoney('#installationsKpiNet', summary.net);
+  const netCard = $('#installationsKpiNetCard');
+  if (netCard) netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';
+  const netSmall = $('#installationsKpiNetSmall');
+  if (netSmall) netSmall.textContent = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+  // Pills carry live counts.
+  const counts = { missing: feesSummary.notRecordedCount, recorded: feesSummary.recordedCount, all: feesSummary.totalCustomers };
+  for (const [key, id] of [['missing', '#installationsCountMissing'], ['recorded', '#installationsCountRecorded'], ['all', '#installationsCountAll']]) {
+    const el = $(id);
+    if (el) el.textContent = String(counts[key]);
+  }
+  document.querySelectorAll('[data-installations-filter]').forEach((button) => {
+    button.setAttribute('aria-pressed', button.dataset.installationsFilter === installationsFilter ? 'true' : 'false');
+  });
+  // Cards: roster order, filtered by pill + search (name any part,
+  // #ID, or area — the same any-part match the customer search uses).
+  const query = installationsSearchQuery.trim().toLowerCase();
+  const visible = (state.customers ?? []).filter((customer) => {
+    if (!customer || customer.archived) return false;
+    const cost = calculateInstallationCost(customer);
+    if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;
+    if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;
+    if (!query) return true;
+    const haystacks = [customer.name, customer.customerName, customer.mohalla, String(customer.customerNumber ?? '')];
+    return haystacks.some((value) => typeof value === 'string' && value.toLowerCase().includes(query));
+  });
+  cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
+  if (emptyEl) emptyEl.hidden = visible.length > 0;
+  if (!installationsWired) {
+    installationsWired = true;
+    $('#installationsSearchInput')?.addEventListener('input', (event) => {
+      installationsSearchQuery = event.target.value;
+      renderInstallations();
+    });
+    document.querySelectorAll('[data-installations-filter]').forEach((button) => {
+      button.addEventListener('click', () => {
+        installationsFilter = button.dataset.installationsFilter;
+        renderInstallations();
+      });
+    });
+    cardsEl.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-installations-edit]');
+      if (!button) return;
+      openCustomerInstallForm(button.dataset.installationsEdit);
+    });
+  }
+}
+
+// Dedicated Installations section (Phase 11, D2): a card Edit opens
+// the editable install form DIRECTLY, skipping the read-only sheet.
+// openProfileFormAtSection is nested inside renderCustomerProfileView,
+// so this top-level opener mirrors editCustomerProfile + that nested
+// opener's body: select the customer (which renders the form fields),
+// open the full form at the connection section, then refresh the
+// live-calc readout.
+function openCustomerInstallForm(customerId) {
+  if (!state.customers.some(customer => customer.id === customerId)) return;
+  selectCustomer(customerId);
+  activateProfileTab('info');
+  profileEditMode = true;
+  $('#customerProfileView').hidden = true;
+  const form = $('#customerProfileForm');
+  if (!form) return;
+  form.hidden = false;
+  const group = form.querySelector('[data-profile-form-section="connection"]');
+  const firstField = group?.querySelector('input, select, textarea');
+  if (group) group.scrollIntoView({ block: 'start' });
+  if (firstField) firstField.focus({ preventScroll: true });
+  renderInstallLiveCalc();
+}
+
+// Dedicated Installations section (Phase 11): live install figures
+// inside the edit form — fiber cost, total investment and net surplus
+// recompute from the TYPED values through the one cost formula
+// (calculateInstallationCost on a transient object), display-only
+// until Save. A missing fiber rate shows the partial flag, never a
+// 0-priced fiber line.
+function renderInstallLiveCalc() {
+  const readout = $('#installLiveCalc');
+  if (!readout) return;
+  const transient = {
+    connectionFee: $('#connectionFeeInput')?.value ?? '',
+    routerPrice: $('#routerPriceInput')?.value ?? '',
+    mediaConverterCost: $('#mediaConverterCostInput')?.value ?? '',
+    linemanInstallFee: $('#linemanInstallFeeInput')?.value ?? '',
+    otherInstallCost: $('#otherInstallCostInput')?.value ?? '',
+    fiberMeters: $('#fiberMetersInput')?.value ?? '',
+    fiberPerMeterRate: $('#fiberPerMeterRateInput')?.value ?? '',
+    monthlySellingAmount: $('#monthlySellingAmountInput')?.value ?? ''
+  };
+  readout.textContent = `${t('prof_field_install')}: ${installationCostProfileLine(transient)}`;
+}
+
 function renderWadaSection() {
   const statsPercent = $('#wadaStatPercent');
   const statsOnTime = $('#wadaStatOnTime');
@@ -46900,6 +47067,7 @@ $('#exportAreaSummaryCsvBtn')?.addEventListener('click', () => {
   }
 });
 $('#showInventoryButton').addEventListener('click',()=>{switchView('inventory');renderInventory();});
+$('#showInstallationsButton').addEventListener('click',()=>{switchView('installations');renderInstallations();});
 $('#showExpensesButton').addEventListener('click',()=>{expenseActiveTab='ledger';switchView('expenses');renderExpenses();});
 // Hisaab H3 (D8(a)): "Kharch dekhein" lands on the expenses ledger tab.
 // Bound once at module level (renderDashboard runs on every save, so a
@@ -47078,7 +47246,7 @@ function openGroupWaadaDialog(customerId) {
   if (groupWaadaDialog) groupWaadaDialog.open(customerId);
   else toast('Waada dialog is not available.');
 }
-refreshOwnerCenter = setupOwnerCenter({getState:()=>state,formatAmount,monthName,monthsForHistory,openCustomer:selectCustomer,switchView,renderMonthlyReport,renderAnalytics,renderInventory,renderExpenses,renderLoans,puchoData,openCollect:(customerId)=>window.quickCollectModalController?.open?.(customerId),openWaadaDialog:openGroupWaadaDialog,onSaveState:(nextState)=>{state=nextState;save();renderDetail();renderTransactions();renderMonthlyReport();updateNavigationBadges(state);},onToast:(msg,opts)=>toast(msg,opts)}).refresh;
+refreshOwnerCenter = setupOwnerCenter({getState:()=>state,formatAmount,monthName,monthsForHistory,openCustomer:selectCustomer,switchView,renderMonthlyReport,renderAnalytics,renderInventory,renderInstallations,renderExpenses,renderLoans,puchoData,openCollect:(customerId)=>window.quickCollectModalController?.open?.(customerId),openWaadaDialog:openGroupWaadaDialog,onSaveState:(nextState)=>{state=nextState;save();renderDetail();renderTransactions();renderMonthlyReport();updateNavigationBadges(state);},onToast:(msg,opts)=>toast(msg,opts)}).refresh;
 // Owner 5-part fix: bind the unified card's Pucho-owned controls
 // (morning queue + its CSV export, and the action-button reminder
 // on Pucho answers) once at boot.
@@ -51911,7 +52079,7 @@ function handleRouteFromHash() {
   if (['quick-collect', 'add-customer', 'today-dues', 'dues', 'collection-rounds', 'pending-actions', 'fast-search', 'pwa-status'].includes(raw)) {
     return;
   }
-  const validViews = ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates', 'wada'];
+  const validViews = ['customers', 'transactions', 'reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates', 'wada'];
   if (validViews.includes(raw)) {
     switchView(raw, { pushHistory: false });
     if (raw === 'transactions') renderTransactions();
@@ -51922,6 +52090,7 @@ function handleRouteFromHash() {
     else if (raw === 'homeBudget') renderHomeBudget();
     else if (raw === 'loans') renderLoans();
     else if (raw === 'wada') renderWadaSection();
+    else if (raw === 'installations') renderInstallations();
     else if (raw === 'customers') renderCustomers();
   }
 }

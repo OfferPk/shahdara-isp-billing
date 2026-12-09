@@ -54,6 +54,7 @@ test('index.html provides accessible navigation drawer toggle and dialog structu
   assert.match(index, /data-nav-target="reports"/);
   assert.match(index, /data-nav-target="analytics"/);
   assert.match(index, /data-nav-target="inventory"/);
+  assert.match(index, /data-nav-target="installations"/);
   assert.match(index, /data-nav-target="expenses"/);
 });
 

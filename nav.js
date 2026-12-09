@@ -1411,6 +1411,7 @@ export function setupCommandPalette({
     { id: 'nav-tx', type: 'page', title: 'Transaction Ledger', hint: 'Receipts & payment allocations', icon: '💳', action: () => onNavigate?.('transactions') },
     { id: 'nav-rep', type: 'page', title: 'Monthly Reports', hint: 'Closing snapshots & reconciliation', icon: '📑', action: () => onNavigate?.('reports') },
     { id: 'nav-inv', type: 'page', title: 'Stock & Inventory', hint: 'Hardware units & movements', icon: '📦', action: () => onNavigate?.('inventory') },
+    { id: 'nav-inst', type: 'page', title: 'Installations', hint: 'Connection fees, fiber & job margin', icon: '🔌', action: () => onNavigate?.('installations') },
     { id: 'nav-exp', type: 'page', title: 'Operational Expenses', hint: 'Dated ISP expense ledger', icon: '💸', action: () => onNavigate?.('expenses') },
     { id: 'nav-area', type: 'page', title: 'Area Intelligence', hint: 'ARPU & zone metrics', icon: '📍', action: () => onNavigate?.('analytics') },
     { id: 'act-pay', type: 'action', title: '+ Receive Customer Payment', hint: 'Quick cash receipt modal', icon: '💰', action: () => onAction?.('add-payment') },
@@ -3283,13 +3284,17 @@ export function syncMobileBottomNav(screen, hash) {
     // bucket rows below it, and the section has no speed-dial action of
     // its own — same treatment as Transactions and the Inbox.
     const isWadaScreen = String(screen || '').toLowerCase() === 'wada';
+    // Dedicated Installations section: the FAB covers the KPI cards and
+    // the first customer rows, and the section has no speed-dial action
+    // of its own — same treatment as Wada and Transactions (D4).
+    const isInstallationsScreen = String(screen || '').toLowerCase() === 'installations';
     // Expense form polish (2026-12-08): same treatment on the Expenses
     // screen — the floating button overlaps the form's Record button and
     // the "No workday entries" card, and the speed dial carries no
     // Add-expense action, so hiding it removes no expense-entry path.
     // This also covers the Payroll tab's FAB complaint.
     const isExpensesScreen = String(screen || '').toLowerCase() === 'expenses';
-    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isWadaScreen || isHomeBudgetScreen || isExpensesScreen);
+    speedDial.classList.toggle('is-suppressed', isMoreOpen || hasOpenDialog || isTransactionsScreen || isPaymentsInboxScreen || isWadaScreen || isInstallationsScreen || isHomeBudgetScreen || isExpensesScreen);
   }
 
   // Home Budget 5 enhancements (D7): hide the scroll-top button the moment

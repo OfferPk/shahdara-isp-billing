@@ -211,3 +211,51 @@ export function buildTotalInstallationSummary(customers) {
   result.connectionFees = roundMoney(fees);
   return result;
 }
+
+/**
+ * Pure: the LIFETIME installation cost/net position over the non-archived
+ * roster — the Installations screen's KPI 2/3 source, sibling to the
+ * fee-only buildTotalInstallationSummary above (which stays the KPI 1
+ * source so the two numbers always agree). One pass over
+ * calculateInstallationCost; only customers with a recorded net (a
+ * connection fee on record) enter the money sums. `net` is the sum of
+ * the per-installation nets; `surplus` the part above zero, `subsidy`
+ * the part below zero. `hasPartial` flags that at least one counted net
+ * is a lower bound (fiber used with no recorded per-meter rate, per
+ * calculateInstallationCost) — the screen shows the partial flag
+ * instead of silently presenting the lower bound as final.
+ */
+export function buildLifetimeInstallationSummary(customers) {
+  const result = {
+    totalCustomers: 0,
+    recordedCount: 0,
+    notRecordedCount: 0,
+    connectionFees: 0,
+    totalCost: 0,
+    net: 0,
+    surplus: 0,
+    subsidy: 0,
+    hasPartial: false
+  };
+  if (!Array.isArray(customers)) return result;
+  let fees = 0;
+  let costs = 0;
+  let net = 0;
+  for (const customer of customers) {
+    if (!customer || customer.archived) continue;
+    result.totalCustomers += 1;
+    const cost = calculateInstallationCost(customer);
+    if (cost.connectionFee === null) { result.notRecordedCount += 1; continue; }
+    result.recordedCount += 1;
+    if (cost.connectionFee > 0) fees += cost.connectionFee;
+    costs += cost.totalCost;
+    net += cost.net;
+    if (cost.netIsPartial) result.hasPartial = true;
+  }
+  result.connectionFees = roundMoney(fees);
+  result.totalCost = roundMoney(costs);
+  result.net = roundMoney(net);
+  result.surplus = net > 0 ? roundMoney(net) : 0;
+  result.subsidy = net < 0 ? roundMoney(-net) : 0;
+  return result;
+}

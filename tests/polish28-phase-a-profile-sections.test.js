@@ -294,7 +294,15 @@ test('phase A groups: Connection rows split lifecycle / install / network / hard
   // each row lives in) is unchanged.
   assert.ok(lifecycle.includes("customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH"), 'expiry moves to the lifecycle fragment');
   assert.ok(lifecycle.includes("customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH"), 'cancellation moves to the lifecycle fragment');
-  const install = slice('install', 'network');
+  const install = (() => {
+    // Dedicated Installations section (Phase 11, D5): the install row
+    // tuples moved out of the fragments literal into installSheetRows
+    // so the sheet can hide the empty ones — the membership is pinned
+    // at the const, byte-identical rows and all.
+    const start = appSrc.indexOf('const installSheetRows = ');
+    assert.notEqual(start, -1, 'installSheetRows must exist');
+    return appSrc.slice(start, appSrc.indexOf('\n', start));
+  })();
   for (const row of ['prof_field_conn_start', 'prof_field_conn_fee', 'prof_field_fiber', 'prof_field_fiber_rate', 'prof_field_lineman_fee', 'prof_field_install']) {
     assert.ok(install.includes(row), `install fragment must carry ${row}`);
   }

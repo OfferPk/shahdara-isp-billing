@@ -44,7 +44,7 @@ export const shortMonthLabel = month => { const [year, num] = String(month ?? ''
 // Reports Tab: even shorter 'Oct '26' labels for the comparison bar chart,
 // whose label column is 75px at <=620px ('November 2026' is 88.7px and clips).
 export function shortBarMonthLabel(month) { const [mon, year] = shortMonthLabel(month).split(' '); return `${mon} '${String(year).slice(2)}`; }
-export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
+export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
   let lastQuery = '';
   const months = () => monthsForHistory();
   const setText = (selector, value) => { const node=$(selector); if (node) node.textContent=String(value ?? ''); };
@@ -687,6 +687,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     else if(action==='recovery'){switchView('reports');$('#duesRecoveryPanel').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='analytics'){switchView('analytics');renderAnalytics();$('#analyticsView').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='inventory'){switchView('inventory');renderInventory();$('#inventoryView').scrollIntoView({behavior:'smooth',block:'start'});}
+    else if(action==='installations'){switchView('installations');renderInstallations();$('#installationsView').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='expenses'){switchView('expenses');renderExpenses();$('#expensesView').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='loans'){switchView('loans');renderLoans();$('#loanView').scrollIntoView({behavior:'smooth',block:'start'});}
     else if(action==='daily-closing'){const modal=$('#dailyClosingModal');if(modal?.showModal)modal.showModal();}

@@ -18418,6 +18418,58 @@ button:not([hidden]).quick-method-chip.bwb-big {
    phase3-form surface, #182e2a ink) — no new hex (prep D8). */
 [data-theme="dark"] #wadaView .wada-bucket-count,
 [data-theme="dark"] #wadaView .wada-quick-add-selected { background: #1c322b; border-color: #253d35; color: #e8f3ee; }
+/* Dedicated Installations section (Phase 11): the screen reuses the
+   phase3 design-system components (.phase3-view, .phase3-metric-grid,
+   .table-filter-toolbar) — only the section-specific extras live here,
+   scoped under #installationsView: the 3-column KPI grid (the shared
+   grid is 5), the filter pills, and the customer cards (whose net badge
+   reuses the --qc-indigo / --qc-rose token pair and whose area pill
+   reuses the mohalla-blue pair — no new hex). */
+#installationsView .installations-kpi-grid { display: grid; gap: 10px; margin: 12px 0 16px; }
+/* Three across only where the shared grid is 3+ columns: at phone
+   widths the shared grid's own 2-col (<=700px) / 1-col (<=360px)
+   rules apply, so the KPI values never squeeze. */
+@media (min-width: 701px) {
+  #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+#installationsView .phase3-metric strong { font-variant-numeric: tabular-nums; }
+#installationsView .installations-kpi--fees strong { color: var(--qc-emerald-text); }
+#installationsView .installations-kpi--cost strong { color: var(--qc-amber-text); }
+#installationsView .installations-kpi--net[data-net-kind="surplus"] strong { color: var(--qc-indigo-text); }
+#installationsView .installations-kpi--net[data-net-kind="subsidy"] strong { color: var(--qc-rose-text); }
+.installations-pills { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.installations-pill { min-height: 44px; padding: 0 14px; border: 1px solid var(--line, #e2ece7); border-radius: 999px; background: var(--surface, #fff); color: var(--ink, #182e2a); font: 700 12px 'DM Sans', sans-serif; cursor: pointer; white-space: nowrap; }
+.installations-pill[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+.installations-pill-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: 4px; text-align: center; font-size: 11px; font-weight: 800; border-radius: 999px; background: var(--surface-muted, #f7faf8); border: 1px solid var(--line, #e2ece7); }
+.installations-pill[aria-pressed="true"] .installations-pill-count { background: rgba(255, 255, 255, 0.2); border-color: transparent; color: #fff; }
+.installations-cards { display: grid; gap: 10px; }
+.installations-card { background: var(--surface, #fff); border: 1px solid var(--line, #e2ece7); border-radius: 12px; padding: 12px 14px; }
+.installations-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.installations-card-id { font-size: 11px; font-weight: 700; color: var(--muted, #60756c); }
+.installations-card-name { font-size: 14px; font-weight: 800; color: var(--ink, #182e2a); overflow-wrap: anywhere; }
+.installations-area-pill { font-size: 11px; font-weight: 700; color: var(--qc-blue-text); background: var(--qc-blue-bg); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.installations-partial-badge { font-size: 11px; font-weight: 700; color: var(--qc-amber-text); background: var(--qc-amber-bg); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.installations-card-edit { margin-inline-start: auto; min-height: 44px; flex: none; }
+.installations-card-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
+.installations-card-figures div { min-width: 0; }
+.installations-card-figures dt { font-size: 10px; font-weight: 700; color: var(--muted, #60756c); }
+.installations-card-figures dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--ink, #182e2a); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.installations-net-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.installations-net-badge[data-net-kind="surplus"] { background: var(--qc-indigo-bg); color: var(--qc-indigo-text); }
+.installations-net-badge[data-net-kind="subsidy"] { background: var(--qc-rose-bg); color: var(--qc-rose-text); }
+.installations-net-badge[data-net-kind="breakeven"] { background: var(--surface-muted, #f7faf8); color: var(--muted, #60756c); }
+.installations-net-badge[data-net-kind=""] { background: none; padding: 0; }
+/* Profile sheet cleanup (Phase 11): the Edit button moved into the
+   sheet header next to the close button — the bottom full-width rule
+   (.profile-section-sheet-edit{width:100%;margin-top:14px}) must not
+   apply inside the header. The title takes the free space so Edit +
+   close sit at the end. */
+.profile-section-sheet .sheet-header { gap: 8px; }
+.profile-section-sheet .sheet-header .sheet-title { flex: 1; min-width: 0; }
+.profile-section-sheet .sheet-header .profile-section-sheet-edit { width: auto; margin: 0; min-height: 44px; flex: none; }
+.profile-install-prompt { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--muted, #60756c); }
+.install-live-calc { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--ink, #182e2a); }
+.install-live-calc:empty { display: none; }
 #wadaView .wada-bucket-empty { margin: 0; padding: 12px; font-size: 12px; color: var(--muted, #60756c); background: var(--surface, #fff); border: 1px dashed var(--line, #e2ece7); border-radius: 10px; }
 #wadaView .wada-bucket .wada-card { margin-bottom: 8px; }
 /* The bucket row's customer name is a button (tap opens the profile);

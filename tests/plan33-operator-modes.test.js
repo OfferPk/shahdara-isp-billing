@@ -67,7 +67,7 @@ test('plan33: collector views are customers and transactions only', () => {
   assert.equal(viewAccess('owner', 'unknown-view'), 'full');
   assert.equal(viewAccess('collector', 'customers'), 'full');
   assert.equal(viewAccess('collector', 'transactions'), 'full');
-  for (const view of ['reports', 'analytics', 'inventory', 'expenses', 'homeBudget', 'loans', 'waTemplates']) {
+  for (const view of ['reports', 'analytics', 'inventory', 'installations', 'expenses', 'homeBudget', 'loans', 'waTemplates']) {
     assert.equal(viewAccess('collector', view), 'blocked', view);
   }
   assert.equal(viewAccess('collector', 'unknown-view'), 'blocked');

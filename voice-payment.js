@@ -426,7 +426,7 @@ function renderLoadPrompt(dlg) {
         showVoiceToast(t('voice_ready'));
         startRecording();
       })
-      .catch(() => { if (!flowCancelled) renderError(dlg, t('voice_load_failed')); });
+      .catch((err) => { if (!flowCancelled) renderError(dlg, loadErrorMessage(err)); });
   });
 }
 
@@ -492,6 +492,15 @@ function renderTranscribing(dlg) {
   if (typeBtn) typeBtn.addEventListener('click', () => dlg.close());
 }
 
+// Load failures must show WHY, not just the friendly line: the underlying
+// message names the missing file/path, which is what makes a future failure
+// diagnosable from a screenshot alone. (2026-12-09 hotfix: the old dialog
+// hid a wrong model path behind "check the connection".) One short line.
+function loadErrorMessage(err) {
+  const detail = (err && err.message ? String(err.message) : '').replace(/\s+/g, ' ').trim();
+  return detail ? `${t('voice_load_failed')} (${detail.slice(0, 120)})` : t('voice_load_failed');
+}
+
 function renderError(dlg, message) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
@@ -508,7 +517,7 @@ function renderError(dlg, message) {
       renderLoading(dlg);
       ensureModelLoaded((progress) => updateProgress(dlg, progress))
         .then(() => { if (!flowCancelled && dlg.open) startRecording(); })
-        .catch(() => { if (!flowCancelled) renderError(dlg, t('voice_load_failed')); });
+        .catch((err) => { if (!flowCancelled) renderError(dlg, loadErrorMessage(err)); });
     }
   });
 }

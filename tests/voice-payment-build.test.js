@@ -105,7 +105,14 @@ test('voice payment (Option 1): the worker is a self-contained module the browse
     // no bare npm import survives into dist, and the model path is the
     // repo-relative models/ dir the app ships.
     assert.ok(!/^import .* from '@huggingface\/transformers'/m.test(worker), 'worker inlines transformers — no bare npm import in dist');
-    assert.ok(worker.includes('./models/whisper-tiny/'), 'worker loads the model from the shipped models/ dir');
+    // The worker sets the two values the library joins at runtime
+    // (localModelPath + MODEL_ID + filename). The joined literal
+    // './models/whisper-tiny/' must NOT be asserted here: asserting it is
+    // exactly the 2026-12-09 bug (localModelPath already ending in the
+    // model dir + an org-prefixed MODEL_ID resolves to a doubled path that
+    // does not exist). The resolved-path test below pins the real invariant.
+    assert.ok(/localModelPath\s*=\s*['"]\.\/models\/['"]/.test(worker), 'worker sets localModelPath to the models/ parent dir');
+    assert.ok(worker.includes("'whisper-tiny'") || worker.includes('"whisper-tiny"'), 'worker names the bare model dir');
     assert.ok(worker.includes('./wasm/'), 'worker loads the WASM runtime from the shipped wasm/ dir');
     assert.ok(worker.includes("language: 'ur'") || worker.includes('language:"ur"'), 'worker forces Urdu');
     assert.ok(worker.includes("dtype: 'q8'") || worker.includes('dtype:"q8"'), 'worker uses the q8 dtype');
@@ -113,6 +120,52 @@ test('voice payment (Option 1): the worker is a self-contained module the browse
     // dynamic import the static walker would follow into first load.
     const voice = await readFile(path.join(dist, 'voice-payment.js'), 'utf8');
     assert.ok(voice.includes('voice-transcribe-worker.js'), 'voice entry references the worker by name');
+  } finally {
+    await rm(dist, { recursive: true, force: true });
+  }
+});
+
+test('voice payment (Option 1): the worker resolves the model files the library actually fetches (hotfix 2026-12-09)', async () => {
+  // getModelFile (transformers) resolves a local model as localModelPath +
+  // MODEL_ID + filename: the MODEL_ID is appended as a subdirectory. The
+  // 2026-12-09 bug: localModelPath './models/whisper-tiny/' + MODEL_ID
+  // 'onnx-community/whisper-tiny' resolved to
+  // './models/whisper-tiny/onnx-community/whisper-tiny/config.json' — a path
+  // that does not exist — so the first load 404d on every device while the
+  // model files themselves were all present in dist. This test re-derives
+  // the resolved paths from the worker's own configured values and asserts
+  // they are the shipped files, so the bug fails the gate instead of the
+  // user's phone.
+  const workerSource = await readFile(path.join(ROOT, 'voice-transcribe-worker.js'), 'utf8');
+  const localModelPath = workerSource.match(/env\.localModelPath\s*=\s*['"]([^'"]+)['"]/)?.[1];
+  const modelId = workerSource.match(/const\s+MODEL_ID\s*=\s*['"]([^'"]+)['"]/)?.[1];
+  assert.ok(localModelPath, 'worker sets env.localModelPath');
+  assert.ok(modelId, 'worker sets MODEL_ID');
+  // The resolved model dir must be exactly models/<MODEL_ID>: the id must
+  // not appear as a nested segment (the old values produced
+  // models/whisper-tiny/onnx-community/whisper-tiny).
+  const resolvedDir = path.posix.join(localModelPath, modelId);
+  assert.equal(resolvedDir, `models/${modelId}`, `resolved model dir is models/${modelId}, not ${resolvedDir}`);
+
+  const dist = await mkdtemp(path.join(os.tmpdir(), 'shahdara-dist-voice-path-'));
+  try {
+    await build({ root: ROOT, dist, quiet: true });
+    const files = new Set(await listFiles(dist));
+    // Every shipped model file must sit at the resolved path.
+    for (const modelFile of VOICE_MODEL_FILES) {
+      const rel = modelFile.slice('models/whisper-tiny/'.length);
+      const resolved = `${resolvedDir}/${rel}`;
+      assert.ok(files.has(resolved), `dist contains the loader-resolved ${resolved}`);
+    }
+    // The old double-segment path must not exist in dist.
+    assert.ok(!files.has('models/whisper-tiny/onnx-community/whisper-tiny/config.json'), 'no doubled model-id path in dist');
+    assert.ok(!files.has('models/onnx-community/whisper-tiny/config.json'), 'no org-prefixed model path in dist');
+
+    // Error diagnosability: the load-error dialog must surface the
+    // underlying error, not just the friendly line.
+    const voice = await readFile(path.join(ROOT, 'voice-payment.js'), 'utf8');
+    assert.ok(voice.includes('loadErrorMessage(err)'), 'load failures pass the error through loadErrorMessage');
+    assert.ok(!voice.includes("renderError(dlg, t('voice_load_failed'))"), 'no bare friendly-only load-error call remains');
   } finally {
     await rm(dist, { recursive: true, force: true });
   }

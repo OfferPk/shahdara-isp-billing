@@ -3,11 +3,23 @@
  * Option 1). A module Web Worker: the model runs off the main thread, so a
  * 5-15 s WASM transcription never freezes the collection screen.
  *
- * Loads onnx-community/whisper-tiny (q8) from the repo's own model files
- * (./models/whisper-tiny/) with remote models disabled — nothing is fetched
- * from the network after the first load, and audio never leaves the phone.
- * WebGPU first (fast), WASM fallback (every phone). The single JSEP WASM
- * runtime (./wasm/ort-wasm-simd-threaded.jsep.wasm) serves both backends.
+ * Loads the onnx-community whisper-tiny checkpoint (q8) from the repo's own
+ * model files (./models/whisper-tiny/) with remote models disabled — nothing
+ * is fetched from the network after the first load, and audio never leaves
+ * the phone. WebGPU first (fast), WASM fallback (every phone). The single
+ * JSEP WASM runtime (./wasm/ort-wasm-simd-threaded.jsep.wasm) serves both
+ * backends.
+ *
+ * NOTE (2026-12-09 hotfix): the library resolves a local model as
+ * localModelPath + MODEL_ID + filename (getModelFile): the MODEL_ID is
+ * appended as a subdirectory. So localModelPath is the PARENT (./models/)
+ * and MODEL_ID is the BARE dir name ('whisper-tiny'). The previous values
+ * (localModelPath './models/whisper-tiny/' + MODEL_ID
+ * 'onnx-community/whisper-tiny') resolved to
+ * './models/whisper-tiny/onnx-community/whisper-tiny/config.json' — a path
+ * that does not exist — and the first load 404d on every device. Never put
+ * the org prefix in MODEL_ID, and never point localModelPath at the model
+ * dir itself.
  *
  * Protocol (postMessage):
  *   in:  { type: 'load' }                          -> progress + 'ready'
@@ -25,10 +37,13 @@ import { pipeline, env } from '@huggingface/transformers';
 // Local model only — never fetch weights from the network.
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
-env.localModelPath = './models/whisper-tiny/';
+// Parent dir only: getModelFile appends MODEL_ID as a subdirectory, so
+// localModelPath + MODEL_ID + 'config.json' must be the shipped path
+// './models/whisper-tiny/config.json' (see header note — 2026-12-09 hotfix).
+env.localModelPath = './models/';
 env.backends.onnx.wasm.wasmPaths = './wasm/';
 
-const MODEL_ID = 'onnx-community/whisper-tiny';
+const MODEL_ID = 'whisper-tiny';
 
 let transcriberPromise = null;
 let readyDevice = null;

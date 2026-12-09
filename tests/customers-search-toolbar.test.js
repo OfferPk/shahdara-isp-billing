@@ -167,11 +167,15 @@ test('C5: help is a compact 20px (i) icon next to the label, content kept', () =
     .every((m) => Number(m[1]) >= 40), 'base .help-icon still 40x40');
 });
 
-// ---- C6: toolbar is one 2-column row, no VIEW label ------------------
-test('C6: Compact + Filters sit side-by-side in one 2-column row, no VIEW', () => {
+// ---- C6: toolbar is one aligned flex row, no VIEW label -------------
+// Customers reorder (user, 2026-12-06): the user explicitly overrode the
+// deliberate 2026-11-21 2-column grid design with the spec's flex row
+// (display: flex; gap: 8px; align-items: center;), same padding.
+test('C6: Compact + Filters sit side-by-side in one flex row, no VIEW', () => {
   const rule = baseRule(uiFeedbackCss, '.cust-list-toolbar');
-  assert.equal(decl(rule, 'display'), 'grid');
-  assert.equal(decl(rule, 'grid-template-columns'), '1fr 1fr');
+  assert.equal(decl(rule, 'display'), 'flex');
+  assert.equal(decl(rule, 'align-items'), 'center');
+  assert.doesNotMatch(rule, /grid-template-columns/, 'no grid columns on the flex toolbar');
   assert.equal(decl(rule, 'gap'), '8px');
   // The VIEW eyebrow is gone: setupCustomerSection no longer creates it
   // (and no longer re-applies its label on language change).

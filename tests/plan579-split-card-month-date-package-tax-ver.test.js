@@ -326,9 +326,9 @@ test('plan579 G4: EN/UR parity stays 4,669/4,669 — the rows use hardcoded labe
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR key count moved');
-});
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR key count moved');});
 
 test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items (D4(a) placement)', () => {
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
@@ -340,7 +340,8 @@ test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items 
   assert.equal(hexCount(styles), 611, `styles.css hex count moved (${hexCount(styles)})`);
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
-  assert.equal(hexCount(navCss), 163, `nav.css hex count moved (${hexCount(navCss)})`);
+  // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
+  assert.equal(hexCount(navCss), 162, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
   // D4(a) placement, counted: 6 half-width (Customer, Area, Month,
   // Date, Package, Next due date) + 1 tax full-width + 2 leg rows.

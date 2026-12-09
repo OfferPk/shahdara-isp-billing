@@ -286,10 +286,11 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // four new distinct hexes; their dark values reuse existing amber /
 // mint dark hexes, so the pin moves by four, not eight.
 // Field Mode lower half + card middle 7 fixes (2026-12-09): tokens
-test('B1: hex ratchets unchanged (styles 611 / nav 163 / dark 19 / comp 0 / tokens 128 / dashboard 84)', () => {
+test('B1: hex ratchets unchanged (styles 611 / nav 162 / dark 19 / comp 0 / tokens 128 / dashboard 84)', () => {
+  // Pending Actions modal layout 2026-12-06 re-pins nav 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 611, nav: 163, dark: 19, comp: 0, tokens: 128, dashboard: 84 },
+    { styles: 611, nav: 162, dark: 19, comp: 0, tokens: 128, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 
@@ -311,6 +312,7 @@ test('B3: this test file carries no parity-total literal', () => {
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
-  assert.ok(!selfSrc.includes('53' + '65'), 'test file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '21'), 'test file contains the previous parity total as a bare literal');
+// Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
+  assert.ok(!selfSrc.includes('53' + '64'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('53' + '65'), 'test file contains the previous parity total as a bare literal');
 });

@@ -16,9 +16,9 @@
 //
 // Disclosed follow-ups (not this item): the QC-modal floor-defeater cluster,
 // ~25 width-only icon buttons, Plans 602/603/605/685 surfaces, the
-// user-specified 32px Pending Actions close (excluded — reversing a user
-// decision needs naming, not silence), the Sharafat 90 pill note (32 wide x
-// 44 tall on phones, not 32x32). Fixture data: none — pure CSS-source
+// user-specified Pending Actions close (32px -> 34px by the modal layout
+// item 2026-12-06 — the identical-circles spec supersedes the 32px),
+// the Sharafat 90 pill note (32 wide x 44 tall on phones, not 32x32). Fixture data: none — pure CSS-source
 // assertions, no names or numbers.
 //
 // ROUND 2 (user request 2026-11-17 — Customers Cards ultra-compact,
@@ -225,9 +225,23 @@ test('F8 QC help-info-btn rules carry no sub-40px size', () => {
     'styles.css:9731 is 32px and :10516 is 36px (later wins — renders 36x36)');
 });
 
-test('F9 Pending Actions Copy button carries no 32px !important size', () => {
-  assert.ok(allAtLeast(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), 40),
-    'components.css:3992 still min-height:32px !important + height:32px !important (defeats the floor; the 48px header row still fits a 44px button)');
+test('F9 Pending Actions Copy button is 34px by USER DECISION (modal layout 2026-12-06) — defeater pins it, floor stays intact', () => {
+  // Pending Actions modal layout (user spec 2026-12-06): the Copy
+  // button becomes an icon-only 34x34 circle, identical to the close
+  // — the user's explicit decision, recorded not blessed. The 34px
+  // rule alone would LOSE to the 44px global floor, so the
+  // id-scoped !important rule carries it, exactly like the 34px
+  // customer-card-delete-btn (F10b). This test pins the DELIBERATE
+  // exception (34px + defeater), it does not bless it — the floor
+  // itself is untouched. (The old F9 guard — "no 32px !important
+  // size" — is superseded: the Copy was 44px, never 32px; the 34px
+  // is the new user-specified size.)
+  assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /min-height\s*:\s*34px !important/),
+    'components.css #pendingActionsModal .pending-header-icon-btn is no longer min-height:34px !important');
+  assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /width\s*:\s*34px !important/),
+    'components.css #pendingActionsModal .pending-header-icon-btn is no longer width:34px !important');
+  assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /border-radius:\s*50%/),
+    'components.css #pendingActionsModal .pending-header-icon-btn is no longer a circle');
 });
 
 test('F10 customer-card-action-btn is 36px by USER DECISION (Round 2 D1) — defeater pins it, floor stays intact', () => {
@@ -316,21 +330,25 @@ test('D6 .view-nav-button base already carries 44px', () => {
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
 // Title + assert move together (Plan 586 rule).
-test('C1 hex pins hold (styles.css 611 / nav.css 163 / components.css 0, no new hex)', () => {
-  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
+test('C1 hex pins hold (styles.css 611 / nav.css 162 / components.css 0, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   assert.equal(hexCount(styles), 611, `styles.css hex count moved (${hexCount(styles)})`);
-  assert.equal(hexCount(nav), 163, `nav.css hex count moved (${hexCount(nav)})`);
-  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
+  // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
+  assert.equal(hexCount(nav), 162, `nav.css hex count moved (${hexCount(nav)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 
-test('C2 user-specified Pending Actions close stays 32px (EXCLUDED — do not touch)', () => {
-  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 32px !important'),
-    'the 32px neutral x close is user-specified (modal-close-audit:242) — raising it reverses a user decision');
+test('C2 user-specified Pending Actions close is 34px (modal layout 2026-12-06 — supersedes the 32px)', () => {
+  // Pending Actions modal layout (user spec 2026-12-06): the close
+  // goes 32px -> 34px so Copy + close are identical 34x34 circles.
+  // The old 32px was user-specified (modal-close-audit:242) and this
+  // item's 34px is ALSO user-specified — the newer decision wins.
+  // The universal 48px red rule is untouched.
+  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 34px !important'),
+    'the 34px neutral x close is user-specified (modal layout 2026-12-06) — the 32px is superseded');
 });
 
 test('C3 pagination-btn stays 36px (48px row arithmetic)', () => {
@@ -395,9 +413,9 @@ test('S1 EN/UR parity holds (4,669 / 4,669 — Round 2 D9 net −1, Quick Collec
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR key count moved');
-});
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR key count moved');});
 
 test('S2 global button floor intact', () => {
   assert.ok(/button:not\(\[hidden\]\)\s*\{\s*min-height:\s*44px\s*!important/.test(stylesNC),

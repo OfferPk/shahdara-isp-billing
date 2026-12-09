@@ -21,8 +21,9 @@
 //   G4 — Dark (the disclosure group): the fdt dark rule re-tokens
 //        identically; the two pending dark rules keep their literal
 //        values; .btn-primary has no dark rule and resolves #0e5b4d.
-//   G5 — Guards + completeness: ratchet baselines hold (nav.css 163,
-//        down from 164 via #094338), parity unchanged at 4,722/4,722,
+//   G5 — Guards + completeness: ratchet baselines hold (nav.css 162,
+//        down from 163 via the close fallback — Pending Actions modal
+//        layout 2026-12-06), parity unchanged at 4,722/4,722,
 //        `.ds-btn--primary` still #145b4b, base rule + 44px floor
 //        unchanged, all 18 undefined vars still undefined (KNOWN-OPEN —
 //        the 5 named vars stay undefined by design under D1(b)), and
@@ -417,13 +418,14 @@ test('G4: .btn-primary has no dark rule and resolves #0e5b4d in dark via the in-
 
 // ---------- G5 — Guards + completeness ----------
 
-test('G5: ratchet baselines hold — nav.css 163 (down from 164 via #094338), styles.css 611, components.css 0', () => {
-  // WHY the exact 163: D5(b) re-tokens .btn-primary:hover #094338 to
+test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fallback), styles.css 611, components.css 0', () => {
+  // WHY the exact 162: D5(b) re-tokens .btn-primary:hover #094338 to
   // --color-brand-700, and #094338 occurred exactly once in nav.css.
   // Every other re-tokened hex occurs elsewhere too, so the count drops
-  // by exactly one. The ratchet is a MAXIMUM (nav.css ≤164), so 163
+  // by exactly one. The ratchet is a MAXIMUM (nav.css ≤164), so 162
   // holds with room to spare.
-  assert.equal(distinctHex(navCss), 163, 'nav.css distinct hex is exactly 163');
+  // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
+  assert.equal(distinctHex(navCss), 162, 'nav.css distinct hex is exactly 162');
   assert.ok(distinctHex(navCss) <= 164, 'nav.css distinct hex must not exceed 164');
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
@@ -451,8 +453,9 @@ test('G5: parity is unchanged at 4,722/4,722 (no i18n key touched)', () => {
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR keys');
+// Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5364, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5364, 'UR keys');
   assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),

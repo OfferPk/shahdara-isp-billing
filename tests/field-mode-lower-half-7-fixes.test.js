@@ -408,8 +408,9 @@ test('index.html: the target element is a <div> with the HUD class, id kept', ()
 });
 
 test('this file carries no bare parity digits', () => {
-  // The current total is spelled only in the split form ('53' + '65'):
+  // The current total is spelled only in the split form ('53' + '64'):
   // a bare literal here would make this file a 42nd pinning file for
   // the plan591 G5a sweep.
-  assert.ok(!selfSrc.includes('53' + '65'), 'this file must stay free of the current-count literal');
+  // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
+  assert.ok(!selfSrc.includes('53' + '64'), 'this file must stay free of the current-count literal');
 });

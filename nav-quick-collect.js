@@ -1857,26 +1857,41 @@ function measureCanvasText(ctx, text) {
 // a separate LTR fillText at the line's left edge — canvas fillText in
 // an RTL line reverses the digit run (the visual probe showed the
 // digits in reverse order with the + at the end), so the number must
-// never ride inside the RTL fill. Lines without a digit run draw as a
-// single fill, exactly as before; a line that IS only digits draws as a
-// single fill too (digits alone render LTR either way). The number
-// keeps the same Naskh-first font stack (its glyphs fall back, as they
+// never ride inside the RTL fill. The Urdu fills draw with direction
+// 'rtl' + textAlign 'left' (colon fix, 2026-12-06): the offscreen canvas
+// inherits LTR, so a trailing neutral ':' after RTL text jumped to the
+// line's start. textAlign MUST be 'left' alongside 'rtl' — with the
+// default 'start', an RTL direction extends the text LEFT from x and
+// every line would shift by its own width. Both are restored after the
+// line (manual save/restore, the same pattern as the number's 'ltr' —
+// this file never uses ctx.save()/ctx.restore()). Lines without a digit
+// run draw as a single fill, exactly as before; a line that IS only
+// digits draws as a single fill too (digits alone render LTR either
+// way). The number keeps the same Naskh-first font stack (its glyphs fall back, as they
 // already did). (The digits themselves are never typed here — the
 // support number lives only in receipt-terms.js.)
+
 function drawUrduBoxLine(ctx, line, rightX, y) {
   const match = /[+\d][\d ]*$/.exec(line);
+  const prevDirection = ctx.direction;
+  const prevTextAlign = ctx.textAlign;
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'left';
   if (!match || match.index === 0) {
     ctx.fillText(line, rightX - measureCanvasText(ctx, line), y);
+    ctx.direction = prevDirection;
+    ctx.textAlign = prevTextAlign;
     return;
   }
   const urduPart = line.slice(0, match.index).trimEnd();
   const numPart = match[0];
   const totalW = measureCanvasText(ctx, line);
-  const prevDirection = ctx.direction;
   ctx.direction = 'ltr';
   ctx.fillText(numPart, rightX - totalW, y);
-  ctx.direction = prevDirection;
+  ctx.direction = 'rtl';
   if (urduPart) ctx.fillText(urduPart, rightX - measureCanvasText(ctx, urduPart), y);
+  ctx.direction = prevDirection;
+  ctx.textAlign = prevTextAlign;
 }
 
 // Greedy word-wrap on spaces, measured with the font in force —
@@ -2519,10 +2534,13 @@ export async function generateReceiptImageBlob(receipt) {
   // whose label wraps alone and whose number rides its OWN line (see
   // the terms-block split above): the number line draws as one LTR
   // fillText in bold purple, never through drawUrduBoxLine (its
-  // digit-run split would put the digits left of the emoji). (The
+  // digit-run split would put the digits left of the emoji). The label
+  // lines still draw through drawUrduBoxLine with direction 'rtl' +
+  // textAlign 'left' (colon fix, 2026-12-06). (The
   // number itself lives only in receipt-terms.js / the receipt footer
   // — never re-typed here, not even in a comment: the privacy
   // ratchet scans comments.)
+
   {
     const boxTop = 466 + senderShift + dueShift + packageShift + 10;
     ctx.fillStyle = '#ffffff';

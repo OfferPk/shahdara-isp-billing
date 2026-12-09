@@ -2142,20 +2142,6 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
   ctx.fillText('SHAHDARA FIBER NETWORK', 30, 44);
 
-  // PAID / PARTIAL pill, top-right of the header. The partial state
-  // is amber #b7791f — the formal slip's PARTIAL seal colour
-  // (png-receipt.js), never the red remaining-balance colour.
-  const headerPillText = settled ? '✓ PAID' : '⏳ PARTIAL';
-  ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
-  const headerPillW = measureCanvasText(ctx, headerPillText) + 20;
-  const headerPillX = 470 - headerPillW;
-  ctx.fillStyle = settled ? '#10b981' : '#b7791f';
-  ctx.beginPath();
-  ctx.roundRect(headerPillX, 36, headerPillW, 26, 13);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(headerPillText, headerPillX + 10, 53);
-
   // Subtitle — #cbd5e1: #94a3b8 drops to 4.27:1 on the purple
   // gradient's light end (#4c1d95); #cbd5e1 holds 7.38:1 there
   // (10.26:1 at the dark end). #475569 on the header would be
@@ -2181,12 +2167,38 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.lineTo(470, 144);
   ctx.stroke();
 
+  // PAID / PARTIAL pill, beside the customer name (user decision
+  // 2026-12-06 — it sat top-right of the header; the name row is where
+  // the eye lands). The partial state is amber #b7791f — the formal
+  // slip's PARTIAL seal colour (png-receipt.js), never the red
+  // remaining-balance colour. The pill width is measured first: the
+  // name clamp below leaves exactly pillW + 10 for it, so a long name
+  // can never run into the pill.
+  const headerPillText = settled ? '✓ PAID' : '⏳ PARTIAL';
+  ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+  const headerPillW = measureCanvasText(ctx, headerPillText) + 20;
+
   // Customer info — name in the darkest purple #3b0764 (15:1 on white).
   ctx.fillStyle = '#3b0764';
   ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
   // Plan 576 (D5(a)): the name is clamped to the canvas (x=30..470) —
-  // a long name ran past the edge (repro C1).
-  ctx.fillText(clampCanvasText(ctx, receipt.customerName || 'Subscriber', 440), 30, 179);
+  // a long name ran past the edge (repro C1). The clamp leaves room
+  // for the pill beside the name (pillW + 10 gap) — receipt-paid-pill
+  // move, user decision 2026-12-06.
+  const nameShown = clampCanvasText(ctx, receipt.customerName || 'Subscriber', 440 - headerPillW - 10);
+  ctx.fillText(nameShown, 30, 179);
+  // The pill sits snug after the name text — the account line's own
+  // package-badge precedent (badgeX = 30 + measure + 10). Pill top
+  // 159 puts the 13px text baseline at 176, 3px above the name
+  // baseline (179) — optically aligned for 13px beside 18px.
+  const headerPillX = 30 + measureCanvasText(ctx, nameShown) + 10;
+  ctx.fillStyle = settled ? '#10b981' : '#b7791f';
+  ctx.beginPath();
+  ctx.roundRect(headerPillX, 159, headerPillW, 26, 13);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+  ctx.fillText(headerPillText, headerPillX + 10, 176);
 
   // Account line + package badge (user decision 2026-12-02 — this
   // CLOSES Plan 576's named D7(a) follow-up, "package line is OUT").

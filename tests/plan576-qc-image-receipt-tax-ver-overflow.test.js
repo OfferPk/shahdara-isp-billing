@@ -37,6 +37,7 @@
  *    tests prove the clamp logic under a stub measure, not the pixels).
  *
  * REDESIGN (user decision 2026-12-02 — WhatsApp receipt design):
+
  *  - D1(a) + D2(a) are SUPERSEDED: the canvas is now 500x522
  *    LOGICAL (1250px wide at 2.5x output since the 2026-12-08 HD
  *    sharpness, item 39), every row at the new y-map (bar 0..4 ·
@@ -54,6 +55,10 @@
  *    final polish (12px baseline-to-box-top gap), and the
  *    'Shukriya!' sign-off went with the helpline line until that
  *    same polish brought it back onto footer line 1.
+ *    The PAID/PARTIAL pill no longer sits in the header (user decision
+ *    2026-12-06 — it moved beside the customer name: pill top 159,
+ *    text baseline 176); the row map above does not move.
+
  *    The tax y is 340, not 342 — the same 1px-clear
  *    reasoning as D1(a) (box bottom 319, descenders to ~344, grid
  *    ascenders from ~345).
@@ -403,7 +408,14 @@ test('plan576 G3: long customer name is truncated with an ellipsis inside x=470'
   assert.ok(name, `no name fill at (30,179): ${JSON.stringify(fills)}`);
   assert.ok(endX(name) <= 470, `long name ends x≈${Math.round(endX(name))}, past the edge: ${JSON.stringify(name)}`);
   assert.ok(name.text.endsWith('…'), `truncation must end with an ellipsis, not a silent cut: ${JSON.stringify(name.text)}`);
-  assert.ok(name.text.startsWith('Synthetic Customer With A Very Long'), 'truncation keeps the start of the name');
+  // The name clamp shrank (440 → 440 − pillW − 10, receipt-paid-pill
+  // move, user decision 2026-12-06): under the stub measure the settled
+  // clamp is ≈364px, so the old ~35-char prefix ('…Very Long', ≈377px
+  // with the ellipsis) no longer fits — the settled clamp cuts at
+  // 'Synthetic Customer With A Very Lo…'. The assertion pins the start
+  // is kept, at a prefix that fits both the settled (≈364px) and
+  // partial (≈342px) clamps.
+  assert.ok(name.text.startsWith('Synthetic Customer With A Very'), 'truncation keeps the start of the name');
 });
 
 test('plan576 G3: long joined method is truncated with an ellipsis before the Month column', async () => {
@@ -487,11 +499,11 @@ test('plan576 G4: ordinary short receipt is a 1250x2180 card with every row at i
   assert.equal(status.y, 299, 'status pill sits opposite the amount value (y299)');
   assert.equal(status.text, '✓ Bill Settled / مکمل ادا شدہ', 'status pill text is the user\'s exact wording (capital S)');
   assert.equal(status.fill, '#059669', 'settled pill text is the amount green');
-  const header = fillWith(fills, /✓ PAID/);
-  assert.ok(header, `no header PAID pill fill: ${JSON.stringify(fills)}`);
-  assert.equal(header.y, 53, 'header pill sits in the header (y53)');
-  assert.equal(header.fill, '#ffffff', 'header pill text is white');
-  assert.ok(endX(header) <= 470, `header pill ends x≈${Math.round(endX(header))}, past the edge`);
+  const pill = fillWith(fills, /✓ PAID/);
+  assert.ok(pill, `no PAID pill fill: ${JSON.stringify(fills)}`);
+  assert.equal(pill.y, 176, 'PAID pill sits beside the customer name (y176, 3px above the name baseline 179)');
+  assert.equal(pill.fill, '#ffffff', 'pill text is white');
+  assert.ok(endX(pill) <= 470, `pill ends x≈${Math.round(endX(pill))}, past the edge`);
   // Footer helpline line REMOVED 2026-12-06 (user decision — it
   // duplicated the support number the terms box above already
   // carries): no fillText may match /Support \/ Helpline:/ on any
@@ -504,13 +516,15 @@ test('plan576 G4: ordinary short receipt is a 1250x2180 card with every row at i
   assert.ok(footer1, `no footer line-1 fill at (30,846): ${JSON.stringify(fills)}`);
   assert.equal(footer1.fill, '#334155', 'footer line 1 is #334155 (slate) for contrast after WhatsApp compression');
   assert.equal(footer1.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer line 1 carries the Shukriya sign-off (receipt final polish 2026-12-09)');
+
   assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
 
 test('plan576 G4: ordinary short receipt has exactly 26 fills', async () => {
   const { fills } = await imageFills(ordinary);
   // Title, subtitle, receipt no., date, name, account, amount label,
-  // amount value, status pill, header pill, grid labels (2 — the
+
+  // amount value, status pill, name-row pill, grid labels (2 — the
   // Remaining Balance label is hidden on a settled receipt, receipt
   // final polish 2026-12-09), grid values (2 — no PKR 0 value),
   // VER, footer line 1 — no tax, no Txn (no TID), no paid-by, no
@@ -521,6 +535,7 @@ test('plan576 G4: ordinary short receipt has exactly 26 fills', async () => {
   // 16 + 3 + 7 = 26. (Footer helpline line removed 2026-12-06, user
   // decision — the 19th non-box fill is gone with it.)
   assert.equal(fills.length, 26, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
+
   const ver = fillWith(fills, /^VER: /);
   assert.ok(ver, `the VER fill is present: ${JSON.stringify(fills)}`);
   assert.match(ver.text, /^VER: [A-Z0-9]{4}-[A-Z0-9]{2}$/, 'VER stamp format');
@@ -600,26 +615,84 @@ test('plan576 G6: the amount box is soft green with 10px corners and the status 
   assert.equal(status.font, '13px system-ui, -apple-system, sans-serif', 'pill is 13px beside PKR 3,000 (13px leaves a 13px gap from the amount)');
 });
 
-test('plan576 G6: the header pill is emerald on settled, amber on partial', async () => {
+test('plan576 G6: the name-row pill is emerald on settled, amber on partial (user decision 2026-12-06 — moved out of the header)', async () => {
   const settledRun = await imageFills(ordinary);
-  const headerSettled = fillWith(settledRun.fills, /✓ PAID/);
-  assert.ok(headerSettled, `no ✓ PAID pill on a settled receipt: ${JSON.stringify(settledRun.fills)}`);
-  assert.equal(headerSettled.fill, '#ffffff', 'header pill text is white');
+  const pillTextSettled = fillWith(settledRun.fills, /✓ PAID/);
+  assert.ok(pillTextSettled, `no ✓ PAID pill on a settled receipt: ${JSON.stringify(settledRun.fills)}`);
+  assert.equal(pillTextSettled.fill, '#ffffff', 'name-row pill text is white');
   const pillSettled = settledRun.roundRects.find((r) => r.h === 26 && r.r === 13);
-  assert.ok(pillSettled, `no header pill roundRect (h26, r13): ${JSON.stringify(settledRun.roundRects)}`);
-  assert.equal(pillSettled.x + pillSettled.w, 470, 'header pill is right-aligned to the edge (470)');
-  assert.equal(pillSettled.y, 36, 'header pill is vertically centred on the 90px header (y36..62)');
+  assert.ok(pillSettled, `no name-row pill roundRect (h26, r13): ${JSON.stringify(settledRun.roundRects)}`);
+  const nameSettled = fillAt(settledRun.fills, 30, 179);
+  assert.ok(nameSettled, `no name fill at (30,179): ${JSON.stringify(settledRun.fills)}`);
+  assert.equal(pillSettled.x, endX(nameSettled) + 10, 'name-row pill sits snug after the name text (10px gap)');
+  assert.equal(pillSettled.y, 159, 'name-row pill is vertically centred on the name row (y159..185)');
 
   const partialRun = await imageFills(partial);
-  const headerPartial = fillWith(partialRun.fills, /PARTIAL/);
-  assert.ok(headerPartial, `no PARTIAL pill on a partial receipt: ${JSON.stringify(partialRun.fills)}`);
-  assert.equal(headerPartial.text, '⏳ PARTIAL', 'partial header pill text');
+  const pillTextPartial = fillWith(partialRun.fills, /PARTIAL/);
+  assert.ok(pillTextPartial, `no PARTIAL pill on a partial receipt: ${JSON.stringify(partialRun.fills)}`);
+  assert.equal(pillTextPartial.text, '⏳ PARTIAL', 'partial name-row pill text');
   const statusPartial = fillWith(partialRun.fills, /Partial payment/);
   assert.ok(statusPartial, `no partial status pill: ${JSON.stringify(partialRun.fills)}`);
   assert.equal(statusPartial.text, '⏳ Partial payment / جزوی ادائیگی', 'partial status pill text');
   assert.equal(statusPartial.fill, '#ffffff', 'partial pill text is white on the amber fill');
   assert.equal(fillWith(partialRun.fills, /Bill Settled/), undefined, 'no settled pill on a partial receipt');
   assert.equal(fillWith(partialRun.fills, /✓ PAID/), undefined, 'no PAID pill on a partial receipt');
+});
+
+test('plan576 G6: the PAID pill is gone from the header and sits beside the customer name (user decision 2026-12-06)', async () => {
+  // NEGATIVE — no pill fill in the header band (y < 100) on any fixture:
+  // the pill moved, it did not just change colour. (The amount-box
+  // status pill texts — '✓ Bill Settled / …', '⏳ Partial payment / …' —
+  // do not match these patterns, and sit at y299 in any case.)
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
+  for (const receipt of fixtures) {
+    const { fills } = await imageFills(receipt);
+    const inHeader = fills.find((f) => /✓ PAID|⏳ PARTIAL/.test(f.text) && f.y < 100);
+    assert.equal(inHeader, undefined, `pill fill still in the header band on ${receipt.customerName || receipt.method}: ${JSON.stringify(inHeader)}`);
+  }
+  // POSITIVE (settled): pill beside the name, emerald.
+  const settledRun = await imageFills(ordinary);
+  const pillText = fillWith(settledRun.fills, /✓ PAID/);
+  assert.ok(pillText, `no ✓ PAID pill on a settled receipt: ${JSON.stringify(settledRun.fills)}`);
+  assert.equal(pillText.y, 176, 'pill text baseline is 3px above the name baseline (179)');
+  const name = fillAt(settledRun.fills, 30, 179);
+  assert.ok(name, `no name fill at (30,179): ${JSON.stringify(settledRun.fills)}`);
+  const pill = settledRun.roundRects.find((r) => r.h === 26 && r.r === 13);
+  assert.ok(pill, `no name-row pill roundRect (h26, r13): ${JSON.stringify(settledRun.roundRects)}`);
+  assert.equal(pill.y, 159, 'pill top is 159 (26px tall, y159..185 on the name row)');
+  assert.equal(pill.x, endX(name) + 10, 'pill sits snug after the name text (10px gap)');
+  assert.equal(pill.fill, '#10b981', 'settled pill is emerald #10b981');
+  // POSITIVE (partial): the amber pill beside the name, no PAID pill.
+  const partialRun = await imageFills(partial);
+  const partialText = fillWith(partialRun.fills, /⏳ PARTIAL/);
+  assert.ok(partialText, `no ⏳ PARTIAL pill on a partial receipt: ${JSON.stringify(partialRun.fills)}`);
+  assert.equal(partialText.y, 176, 'partial pill text sits on the name row too');
+  const partialPill = partialRun.roundRects.find((r) => r.h === 26 && r.r === 13);
+  assert.ok(partialPill, `no partial name-row pill roundRect (h26, r13): ${JSON.stringify(partialRun.roundRects)}`);
+  assert.equal(partialPill.fill, '#b7791f', 'partial pill is amber #b7791f');
+  assert.equal(fillWith(partialRun.fills, /✓ PAID/), undefined, 'no PAID pill on a partial receipt');
+});
+
+test('plan576 G6: a long name clamps before the name-row pill (user decision 2026-12-06)', async () => {
+  const settledRun = await imageFills(longName);
+  const name = fillAt(settledRun.fills, 30, 179);
+  assert.ok(name, `no name fill at (30,179): ${JSON.stringify(settledRun.fills)}`);
+  assert.ok(name.text.endsWith('…'), `long name must end with an ellipsis: ${JSON.stringify(name.text)}`);
+  const pill = settledRun.roundRects.find((r) => r.h === 26 && r.r === 13);
+  assert.ok(pill, `no name-row pill roundRect (h26, r13): ${JSON.stringify(settledRun.roundRects)}`);
+  assert.equal(pill.x, endX(name) + 10, 'pill sits right after the clamped name (10px gap, never over the text)');
+  assert.ok(pill.x + pill.w <= 470, `pill ends x≈${Math.round(pill.x + pill.w)}, past the edge`);
+  // Partial: the wider '⏳ PARTIAL' pill shrinks the clamp further
+  // (≈342px under the stub measure) — the name still clamps before it.
+  const partialLong = { ...longName, payableRemaining: 500, newTotalDues: 500, newBalanceDue: 500 };
+  const partialRun = await imageFills(partialLong);
+  const partialName = fillAt(partialRun.fills, 30, 179);
+  assert.ok(partialName, `no name fill at (30,179) on a partial long name: ${JSON.stringify(partialRun.fills)}`);
+  assert.ok(partialName.text.endsWith('…'), `partial long name must end with an ellipsis: ${JSON.stringify(partialName.text)}`);
+  const partialPill = partialRun.roundRects.find((r) => r.h === 26 && r.r === 13);
+  assert.ok(partialPill, `no partial name-row pill roundRect (h26, r13): ${JSON.stringify(partialRun.roundRects)}`);
+  assert.equal(partialPill.x, endX(partialName) + 10, 'partial pill sits right after the clamped name');
+  assert.ok(partialPill.x + partialPill.w <= 470, `partial pill ends x≈${Math.round(partialPill.x + partialPill.w)}, past the edge`);
 });
 
 test('plan576 G6: the status pill steps down to 11px beside a 12-month advance (PKR 47,988)', async () => {

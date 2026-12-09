@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'shahdara-isp-billing-';
 // build.mjs rewrites CACHE_NAME (adds a content hash) and APP_FILES (every file in dist/) in dist/sw.js (#210).
-const CACHE_NAME = 'shahdara-isp-billing-v37-4baec9dbb1';
-const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-2UCDSD2L.js","./chunk-4P72XHFS.js","./chunk-4WKBB66I.js","./chunk-4XOUNSDG.js","./chunk-J6FMYNF2.js","./chunk-NWCMXH4U.js","./chunk-OCCB2NYT.js","./chunk-PUKH2NIT.js","./chunk-RQCT3G2Q.js","./chunk-RYT4EVEN.js","./chunk-SRHATXE4.js","./chunk-ZK5NPAOH.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./icon.svg","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
+const CACHE_NAME = 'shahdara-isp-billing-v37-4addab467f';
+const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-23U7V5CE.js","./chunk-3HR44BSR.js","./chunk-3XF4W6EC.js","./chunk-4FMOOG5P.js","./chunk-4P72XHFS.js","./chunk-5A6ZYU7I.js","./chunk-CUR3RVCB.js","./chunk-FCCUL66O.js","./chunk-HQAUTOT7.js","./chunk-I3PFW5RN.js","./chunk-PDAAKEPT.js","./chunk-RYT4EVEN.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./icon.svg","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
 
 // Bypass the HTTP cache while precaching so a new worker never stores files from the previous deploy.
 const freshRequest = url => (typeof Request === 'function' ? new Request(url, { cache:'reload' }) : url);
@@ -73,6 +73,13 @@ function fetchAndCache(request) {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  // Voice payment model + WASM runtime (Option 1): Transformers.js owns
+  // these in the Cache API. The worker must not duplicate ~67 MB into the
+  // service-worker cache — let the request pass through uncached.
+  try {
+    const voicePath = new URL(event.request.url).pathname;
+    if (/(^|\/)models\/whisper-tiny\//.test(voicePath) || /(^|\/)wasm\//.test(voicePath)) return;
+  } catch {}
   // Page navigations are network-first so an online phone always gets the latest app shell.
   if (event.request.mode === 'navigate') {
     event.respondWith(fetchAndCache(event.request).catch(() => {

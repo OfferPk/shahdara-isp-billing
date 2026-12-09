@@ -240,9 +240,14 @@ test('i18n: every visitwin_* key exists in English and Urdu and resolves via the
   const keys = [
     'visitwin_form_label', 'visitwin_form_note',
     ...Object.values(VISIT_WINDOW_LABEL_KEYS),
-    'visitwin_all_shifts', 'visitwin_now_match'
+    'visitwin_all_shifts', 'visitwin_now_match',
+    // Field Mode lower half + card middle 7 fixes (2026-12-06): five
+    // compact short keys for the one-row shift strip — the long values
+    // stay for the form select / reminder line / visit note.
+    'visitwin_all_shifts_short', 'visitwin_morning_short',
+    'visitwin_afternoon_short', 'visitwin_evening_short', 'visitwin_weekend_short'
   ];
-  assert.equal(new Set(keys).size, 9, 'the feature adds exactly 9 keys');
+  assert.equal(new Set(keys).size, 14, 'the feature adds exactly 14 keys');
   for (const key of keys) {
     assert.equal(typeof TRANSLATIONS.en[key], 'string', `en missing ${key}`);
     assert.equal(typeof TRANSLATIONS.ur[key], 'string', `ur missing ${key}`);

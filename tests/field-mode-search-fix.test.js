@@ -179,9 +179,14 @@ test('structure pins: colour strips use theme tokens only; advance sheet control
     'data-field-advance-method',
     "kind: 'advance'",
     'field-mode-status--${status.key}',
-    '🔴 Due',
-    '🟡 Advance',
-    '🟢 Paid'
+    // Field Mode lower half + card middle 7 fixes (2026-12-06, D11):
+    // the 🔴/🟡/🟢 status emojis are gone — Due / Advance / Paid are
+    // now a 7px CSS dot (field-mode-status-dot) inside the ds-chip
+    // variant, so the pin follows the dot markup, not the emoji strings.
+    'field-mode-status-dot',
+    'ds-chip--overdue',
+    'ds-chip--pending',
+    'ds-chip--paid'
   ]) {
     assert.ok(js.includes(needle), `field-mode.js contains ${needle}`);
   }

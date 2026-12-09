@@ -568,7 +568,7 @@ test('hisaab H4 G3: buried triggers untouched and no Hisaab wiring in the engine
 // G4 — the binding is once-only, and parity moves with the 612 keys.
 // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
 // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-// The parity digits are searched as a split literal ('53' + '60'): this
+// The parity digits are searched as a split literal ('53' + '65'): this
 // file must NOT contain the bare digits — 591's G5a sweep counts every
 // test file containing them and asserts 41, so a literal here would make
 // this the 42nd file and break the suite. The count below is 41 pinning
@@ -610,7 +610,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // Re-pin (Monthly staff salary cards 2026-12-08): parity 5,317 → 5,321 — the item adds four i18n keys, payroll_salary_*, EN + UR; the pinning-file count holds at 41.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
-  const parityDigits = '53' + '60';
+  // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR; the pinning-file count holds at 41.
+  const parityDigits = '53' + '65';
   // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the

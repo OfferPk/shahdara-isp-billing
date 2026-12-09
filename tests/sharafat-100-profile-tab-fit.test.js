@@ -281,8 +281,9 @@ test('G1: EN/UR parity stays 4,669/4,669 — the count keys changed values, not 
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360, 'UR key count moved');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR key count moved');
   const enKeys = new Set(Object.keys(TRANSLATIONS.en));
   const urKeys = new Set(Object.keys(TRANSLATIONS.ur));
   assert.deepEqual([...enKeys].filter((k) => !urKeys.has(k)), [], 'no EN-only keys');

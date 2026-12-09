@@ -956,6 +956,25 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-color: var(--green);
   color: var(--surface);
 }
+/* Field Mode lower half + card middle 7 fixes (2026-12-06): the time
+   pills ride ONE horizontal scroll row, exactly like the area pills.
+   Id-scoped — the area row is the 6-fixes item's; the shared class
+   stays wrapping. The mask is the QC list precedent at 96% (92%
+   fades the 'All' badge); `black` keeps this file hex-free. */
+#fieldModeShiftFilters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+  mask-image: linear-gradient(to right, black 96%, transparent);
+}
+#fieldModeShiftFilters::-webkit-scrollbar {
+  display: none;
+}
+#fieldModeShiftFilters .field-mode-zone-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .field-mode-sort-row {
   display: flex;
   flex-wrap: wrap;
@@ -970,13 +989,54 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.field-mode-target {
-  margin: 0 0 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
+/* Field Mode lower half + card middle 7 fixes (2026-12-06): the
+   Field Summary HUD — two side-by-side tiles replacing the stacked
+   summary line + collected pill. The target element is a <div> now
+   (a <p> cannot hold <div> tiles); the id stays fieldModeZoneTarget.
+   Token-only: the four new --fm-hud-* tokens live in tokens.css. */
+.field-mode-hud {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.field-mode-hud-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.field-mode-hud-tile--remaining {
+  background: linear-gradient(135deg, var(--qc-amber-bg) 0%, var(--fm-hud-amber-mid) 100%);
+  border: 1px solid var(--qc-amber-border);
+}
+.field-mode-hud-tile--collected {
+  background: linear-gradient(135deg, var(--qc-mint-bg) 0%, var(--color-success-bg) 100%);
+  border: 1px solid var(--qc-mint-border);
+}
+.field-mode-hud-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
+.field-mode-hud-tile--remaining .field-mode-hud-label { color: var(--fm-hud-amber-label); }
+.field-mode-hud-tile--collected .field-mode-hud-label { color: var(--qc-mint-strong-text); }
+.field-mode-hud-kpi {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: var(--numeric);
+  white-space: nowrap;
+}
+.field-mode-hud-tile--remaining .field-mode-hud-kpi { color: var(--qc-amber-text); }
+.field-mode-hud-tile--collected .field-mode-hud-kpi { color: var(--color-emerald-dark); }
+.field-mode-hud-sub {
+  font-size: 11.5px;
+}
+.field-mode-hud-tile--remaining .field-mode-hud-sub { color: var(--fm-hud-amber-sub); }
+.field-mode-hud-tile--collected .field-mode-hud-sub { color: var(--fm-hud-mint-sub); }
 .field-mode-list {
   display: flex;
   flex-direction: column;
@@ -1081,18 +1141,72 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Search-fix colour coding (owner, 2026-10-29): a status strip on every
    result card — RED dues pending, YELLOW advance credit waiting, GREEN
    fully paid. Theme tokens only; the word chip beside it carries the
-   same status as text, so colour is never the only signal. */
+   same status as text, so colour is never the only signal.
+   Lower-half 7 fixes (2026-12-06): the strip is a straight 4px bar
+   (radius 0), not a 6px strip with 3px semicircular ends — the curve
+   at the corners the user reported was the radius, not a border. */
 .field-mode-status-strip {
   flex: none;
   align-self: stretch;
-  width: 6px;
-  border-radius: 3px;
+  width: 4px;
+  border-radius: 0;
   background: var(--line);
 }
 .field-mode-status--due .field-mode-status-strip { background: var(--color-overdue); }
 .field-mode-status--advance .field-mode-status-strip { background: var(--amber); }
 .field-mode-status--paid .field-mode-status-strip { background: var(--color-paid); }
 .field-mode-customer-main .ds-chip { align-self: flex-start; }
+/* Field Mode lower half + card middle 7 fixes (2026-12-06): Due +
+   priority badge + tier labels share one horizontal row (the tier
+   label joins as text, not a pill); the status dot is a flat 7px
+   circle whose colour follows the chip variant; the #ID chip and
+   area pill replace the plain "#ID · Area" subtitle line. All
+   Field-Mode-scoped — the shared .ds-chip / .qc2-* classes are
+   untouched, so the QC modal is unaffected. */
+.field-mode-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.field-mode-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+#fieldModeView .ds-chip--overdue .field-mode-status-dot { background: var(--color-overdue); }
+#fieldModeView .ds-chip--pending .field-mode-status-dot { background: var(--amber); }
+#fieldModeView .ds-chip--paid .field-mode-status-dot { background: var(--color-paid); }
+.field-mode-id-area {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.field-mode-id-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--color-slate-700);
+  background: var(--color-slate-100);
+  border: 1px solid var(--ds-line);
+  border-radius: 6px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.field-mode-area-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--qc-blue-text);
+  background: var(--qc-blue-bg);
+  border: 1px solid var(--color-info-bg);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
 .field-mode-advance-toggle {
   display: flex;
   align-items: center;

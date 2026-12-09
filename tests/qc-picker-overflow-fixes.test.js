@@ -282,7 +282,8 @@ test('G self-guard — this file carries none of the parity bare digits', () => 
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
-  assert.ok(!selfSrc.includes('53' + '60'), 'this file must not carry the current parity bare digits');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
+  assert.ok(!selfSrc.includes('53' + '65'), 'this file must not carry the current parity bare digits');
   assert.ok(!selfSrc.includes('53' + '21'), 'this file must not carry the previous parity bare digits');
   assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the older parity bare digits');
 });

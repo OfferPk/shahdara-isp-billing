@@ -277,7 +277,12 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // the Popular pill's border token --qc-purple-border adds the item's
   // ONLY new distinct hex (#ede9fe); the band tokens reuse existing
   // hexes and the card-shadow token is rgba, so they add 0.
-  assert.equal(hexCount('tokens.css'), 124);
+  // Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
+  // 124 → 128 — the four new HUD tokens (--fm-hud-amber-mid,
+  // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
+  // four new distinct hexes; their dark values reuse existing amber /
+  // mint dark hexes, so the pin moves by four, not eight.
+  assert.equal(hexCount('tokens.css'), 128);
 });
 
 // ================= G3 — The labels in both languages =================
@@ -493,8 +498,9 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Payroll tab polish 2026-12-08): parity 5,347 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
 // Re-pin (Standalone Wada section 2026-12-08): parity 5,327 → 5,347 — the item adds twenty i18n keys, wada_*, EN + UR.
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5360, 'EN parity 5,360');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5360, 'UR parity 5,360');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5365, 'EN parity 5,365');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5365, 'UR parity 5,365');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -583,10 +589,10 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // older total's digits, not the previous or the new total's, so the
   // exclusion changes neither count this step; it stays as a guard.
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
-  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5347'));
-  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5360'));
-  assert.deepEqual(old, [], 'no test file may still pin 5,347');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,360 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many), then the Installations section's +13 keys (inst_*); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5360'));
+  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5365'));
+  assert.deepEqual(old, [], 'no test file may still pin 5,360');
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,365 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many), then the Installations section's +13 keys (inst_*), then the Field Mode lower half + card middle 7 fixes' +5 keys (visitwin_*_short); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -650,7 +656,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5360'), `${name} pins 5,360 in its asserts`);
-    assert.ok(!src.includes('5347'), `${name} no longer pins 5,347`);
+    assert.ok(src.includes('5365'), `${name} pins 5,365 in its asserts`);
+    assert.ok(!src.includes('5360'), `${name} no longer pins 5,360`);
   }
 });

@@ -124,6 +124,7 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Payroll tab polish 2026-12-08): current 5,321 → 5,327, previous 5,317 → 5,321.
 // Re-pin (Standalone Wada section 2026-12-08): current 5,327 → 5,347, previous 5,321 → 5,327.
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
-  assert.ok(!selfSrc.includes('53' + '60'), 'this file must stay free of the current-count literal');
+// Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
+  assert.ok(!selfSrc.includes('53' + '65'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('53' + '21'), 'this file must stay free of the previous-count literal');
 });

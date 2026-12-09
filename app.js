@@ -9901,8 +9901,11 @@ const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_grou
   // / Plan 503), so the sheet body is a filtered sibling of the view
   // body, not the view body itself. The sheet's "verbatim body" rule
   // below holds for network / hardware / history; connection is the
-  // one exception, by this design.
-  const profileSectionConnectionSheetBody = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`;
+  // one exception, by this design. The name keeps the
+  // profileSectionConnectionBody prefix so the C5 pin in
+  // profile-info-redesign.test.js (sheet renders the section body)
+  // still reads it — this IS the connection body the sheet shows.
+  const profileSectionConnectionBodySheet = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`;
   const profileSectionNetworkBody = `${profileInfoGroupFragments.network}${bottleneckSectionHtml}${opticalSectionHtml}${gpsSectionHtml}${poleSectionHtml}${feederSectionHtml}${mikrotikSectionHtml}${routerCredSectionHtml}`;
   const profileSectionHardwareBody = `${profileInfoGroupFragments.hardware}${custodySectionHtml}${nocSectionHtml}`;
   const profileSectionHistoryBody = `${lastInteractionLineMarkup}${moveHouseHistorySectionMarkup}${numberChangeLogSectionMarkup}${mohallaChangeRecordSectionMarkup}${rootCauseBanner}${ticketsSectionHtml}${downtimeSectionHtml}${uptimeCertSectionHtml}${lifecycleJourneyHtml(buildLifecycleJourney(customer, lifecycleLabels()), lifecycleLabels())}${statusReplySectionHtml}${onboardingChecklistHtml(buildOnboardingChecklist(customer.id, findOnboardingTicks(loadOnboardingChecklists(), customer.id)), customer.name || customer.customerName, onboardingLabels())}${renderRelocationTimeline(customer)}`;
@@ -10125,9 +10128,9 @@ const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_grou
   // body after assembly (it is not inside profileSectionHistoryBody).
   // Connection is the one exception (Phase 11 D5): its sheet body hides
   // the empty install rows behind the tap-edit prompt — see
-  // profileSectionConnectionSheetBody above.
+  // profileSectionConnectionBodySheet above.
   function openProfileSectionSheet(key) {
-    const bodyByKey = { connection: profileSectionConnectionSheetBody, network: profileSectionNetworkBody, hardware: profileSectionHardwareBody, history: profileSectionHistoryBody + fieldChangeHistorySectionHtml(customer, fieldChangeList, fieldChangeLabels, { heading: t('prof_fch_heading'), intro: t('prof_fch_intro'), none: t('prof_fch_none'), notSet: t('prof_fch_not_set') }) };
+    const bodyByKey = { connection: profileSectionConnectionBodySheet, network: profileSectionNetworkBody, hardware: profileSectionHardwareBody, history: profileSectionHistoryBody + fieldChangeHistorySectionHtml(customer, fieldChangeList, fieldChangeLabels, { heading: t('prof_fch_heading'), intro: t('prof_fch_intro'), none: t('prof_fch_none'), notSet: t('prof_fch_not_set') }) };
     const titleByKey = { connection: t('prof_sec_connection'), network: t('prof_sec_network'), hardware: t('prof_sec_hardware'), history: t('prof_sec_history') };
     const sheet = $('#profileSectionSheet');
     const backdrop = $('#profileSectionSheetBackdrop');

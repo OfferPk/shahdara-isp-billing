@@ -380,7 +380,7 @@ test('installations: money rows always stay, other empty rows hide behind a prom
   // view); only the SHEET body filters them behind the prompt.
   assert.ok(app.includes("install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetRows, '', 'profile-info-group--install')"),
     'the view fragment renders every row with its dash');
-  assert.ok(app.includes("profileSectionConnectionSheetBody = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
+  assert.ok(app.includes("profileSectionConnectionBodySheet = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
     'the sheet body renders the filtered rows plus the prompt');
 });
 

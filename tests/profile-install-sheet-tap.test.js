@@ -144,7 +144,7 @@ test('install sheet: the four groups ride the extraClass route — no leaked cla
   // dash rows per Plan 502 / Phase B Req 3; only the sheet hides them).
   assert.ok(groups.includes(`installSheetRows, '', 'profile-info-group--install')`),
     'install takes its class via the 4th argument (extraClass), rows via the full const');
-  assert.ok(app.includes("profileSectionConnectionSheetBody = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
+  assert.ok(app.includes("profileSectionConnectionBodySheet = `${profileInfoGroupMarkup(t('prof_group_connection'), installSheetVisibleRows, '', 'profile-info-group--install')}${installSheetPromptHtml}`"),
     'the sheet body renders the filtered rows plus the prompt');
   assert.ok(!groups.includes(`]], 'profile-info-group--install'`), 'install must not pass its class as the 3rd argument (visible HTML)');
 });

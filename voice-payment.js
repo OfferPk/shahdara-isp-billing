@@ -3,7 +3,8 @@
  * Option 1). Lazy-loaded on the first mic tap (variable dynamic import from
  * each surface), never in the first load.
  *
- * Flow: mic tap -> first-load prompt (model ~67 MB, WiFi note) -> record
+ * Flow: mic tap -> mic permission gate (query/probe, BEFORE the model
+ * download) -> first-load prompt (model ~67 MB, WiFi note) -> record
  * (10 s cap) -> transcribe in the worker -> parse -> HIGH confidence:
  * auto-save through the surface's existing save path (no sheet, no extra
  * Save tap; the surface's own success step / share / 10 s Undo runs
@@ -38,7 +39,6 @@ let workerReady = false;
 let workerDevice = null;
 let loadPromise = null;
 let audioContext = null;
-let micDeniedThisSession = false;
 let dialog = null;
 let styleInjected = false;
 let currentContext = null;
@@ -99,6 +99,8 @@ function ensureStyle() {
 .voice-candidate small{color:var(--muted,#5c6e66);font-weight:500}
 .voice-warn{font-size:12px;line-height:1.6;color:#8a5a12;background:#fdf6e8;border:1px solid #f0dfb8;border-radius:9px;padding:9px 11px;margin:10px 0}
 .voice-error{font-size:12px;line-height:1.6;color:#b33c33;background:#fdf1f0;border:1px solid #f3d2cf;border-radius:9px;padding:9px 11px;margin:10px 0}
+.voice-steps{font-size:12px;line-height:1.7;color:var(--ink,#12211c);margin:10px 0 10px 18px;padding:0}
+.voice-steps li{margin:4px 0}
 .voice-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
 .voice-toast{position:fixed;left:50%;bottom:calc(var(--bottom-nav-height,60px) + 16px);transform:translateX(-50%);padding:12px 16px;background:#183d32;color:#fff;border-radius:10px;box-shadow:0 8px 25px #0d291f35;font-size:13px;z-index:2000;max-width:calc(100% - 24px);text-align:center}
 `;
@@ -213,10 +215,154 @@ function ensureModelLoaded(onProgress) {
     const result = await workerRequest({ type: 'load' }, onProgress);
     workerReady = true;
     workerDevice = result.device || null;
+    // The mic button's "↓" pending badge (data-model="pending") never
+    // cleared because nothing ever flipped it — flip it now that the
+    // model is ready. (Mic permission flow, 2026-12-10.)
+    if (currentContext && currentContext.micButton && currentContext.micButton.dataset) {
+      currentContext.micButton.dataset.model = 'ready';
+    }
     return workerDevice;
   })();
   loadPromise.catch(() => { loadPromise = null; });
   return loadPromise;
+}
+
+// ---------------------------------------------------------------------------
+// Mic permission gate (2026-12-10, user ask: "app mic ka access ly ly").
+//
+// The mic is gated BEFORE the ~67 MB model download, so a blocked user
+// finds out in ~1 s instead of after the download. There is deliberately
+// NO session latch here: the old flag was set on the first denial and
+// never cleared, so every later mic tap showed only a 3.5 s toast even
+// a 3.5 s toast even after the user unblocked the site — the only escape
+// was reloading the page. The gate re-queries on every tap instead, so
+// unblocking the site and tapping again just works.
+//
+// Platform limits (honest, do not promise more):
+// - A denied permission CANNOT be re-prompted programmatically: once the
+//   origin is denied, getUserMedia rejects instantly with
+//   NotAllowedError and the browser shows no dialog. The app guides
+//   (renderMicGuide), it does not force.
+// - There is no API to open site settings, and the installed PWA has no
+//   address bar — the guide sends the user to Chrome first.
+// - navigator.permissions.query does not exist on iOS Safari: the guard
+//   falls back to 'unknown' and the probe attempts getUserMedia
+//   directly (on iOS the prompt appears on the call itself).
+// - A permission prompt needs a user gesture: never auto-request on app
+//   open — only on mic tap / explicit re-check tap.
+// ---------------------------------------------------------------------------
+
+/** Mic permission state: 'granted' | 'prompt' | 'denied' | 'unknown'. */
+export async function queryMicPermission() {
+  try {
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    const perms = nav && nav.permissions;
+    if (!perms || typeof perms.query !== 'function') return 'unknown';
+    const status = await perms.query({ name: 'microphone' });
+    const state = status && status.state;
+    if (state === 'granted' || state === 'prompt' || state === 'denied') {
+      // Keep the button badge in sync if the user changes the permission
+      // while the page is open (Chrome fires onchange on the status).
+      try {
+        status.onchange = () => {
+          if (status.state === 'granted' || status.state === 'prompt') {
+            setMicButtonState(currentContext, null);
+          }
+        };
+      } catch { /* some PermissionStatus objects are frozen */ }
+      return state;
+    }
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Classify a getUserMedia rejection by err.name (qr-scanner.js:566-568 precedent). */
+export function classifyMicError(err) {
+  const name = err && err.name ? String(err.name) : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing';
+  if (name === 'NotReadableError') return 'busy';
+  if (name === 'AbortError') return 'cancelled';
+  return 'failed';
+}
+
+/**
+ * Short mic probe: this getUserMedia call IS the browser Allow prompt
+ * when the state is 'prompt'. Stops every track immediately — a leaked
+ * probe stream keeps the mic indicator on and can make the real
+ * MediaRecorder fail with NotReadableError (releaseCamera() pattern).
+ * Returns 'granted' or a classifyMicError() kind.
+ */
+export async function probeMic() {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const gum = nav && nav.mediaDevices && nav.mediaDevices.getUserMedia;
+  if (typeof gum !== 'function') return 'missing';
+  let stream;
+  try {
+    // Call as a method of mediaDevices, not unbound: an unbound native
+    // function throws "Illegal invocation" in real browsers.
+    stream = await nav.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    return classifyMicError(err);
+  }
+  try {
+    (stream && typeof stream.getTracks === 'function' ? stream.getTracks() : [])
+      .forEach((track) => { try { track.stop(); } catch { /* already stopped */ } });
+  } catch { /* ignore */ }
+  return 'granted';
+}
+
+/** Mark/clear the mic button's permission state (uses the surfaces' ctx.micButton). */
+function setMicButtonState(context, state) {
+  const btn = context && context.micButton;
+  if (!btn || !btn.dataset) return;
+  if (state) btn.dataset.mic = state;
+  else delete btn.dataset.mic;
+}
+
+/**
+ * Run the mic gate before the model download / recording.
+ * Returns true when the mic is known-good and the caller may continue.
+ * Returns false after rendering a guide or error screen into dlg.
+ */
+async function runMicGate(dlg) {
+  const state = await queryMicPermission();
+  if (state === 'denied') {
+    setMicButtonState(currentContext, 'denied');
+    renderMicGuide(dlg);
+    return false;
+  }
+  if (state === 'prompt' || state === 'unknown') {
+    const probe = await probeMic();
+    if (probe === 'granted') {
+      setMicButtonState(currentContext, null);
+      return true;
+    }
+    if (probe === 'denied') {
+      setMicButtonState(currentContext, 'denied');
+      renderMicGuide(dlg);
+      return false;
+    }
+    if (probe === 'missing') {
+      renderError(dlg, t('voice_mic_missing'));
+      return false;
+    }
+    if (probe === 'busy') {
+      renderError(dlg, t('voice_mic_busy'));
+      return false;
+    }
+    if (probe === 'failed') {
+      renderError(dlg, t('voice_mic_denied'));
+      return false;
+    }
+    // 'cancelled' (AbortError): the request was aborted — silent, no dialog.
+    return false;
+  }
+  // 'granted': nothing to do, the mic is known-good.
+  setMicButtonState(currentContext, null);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -281,8 +427,23 @@ async function startRecording() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
-    micDeniedThisSession = true;
-    renderError(dlg, t('voice_mic_denied'));
+    // Split by err.name instead of collapsing everything into
+    // "blocked": a busy mic, a missing mic and a denied mic are three
+    // different problems with three different fixes (qr-scanner.js:566).
+    const kind = classifyMicError(err);
+    if (kind === 'denied') {
+      setMicButtonState(currentContext, 'denied');
+      renderMicGuide(dlg);
+    } else if (kind === 'missing') {
+      renderError(dlg, t('voice_mic_missing'));
+    } else if (kind === 'busy') {
+      renderError(dlg, t('voice_mic_busy'));
+    } else if (kind === 'cancelled') {
+      // AbortError: the request itself was aborted — close silently.
+      dlg.close();
+    } else {
+      renderError(dlg, t('voice_mic_denied'));
+    }
     return;
   }
   const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', ''];
@@ -502,6 +663,36 @@ function loadErrorMessage(err) {
   return detail ? `${t('voice_load_failed')} (${detail.slice(0, 120)})` : t('voice_load_failed');
 }
 
+// Denied-mic guide (mic permission flow, 2026-12-10): a denied origin
+// never re-shows the browser Allow prompt, so "Try again" on the generic
+// error dialog looped forever. This dialog instead tells the user exactly
+// how to unblock the site by hand, and "Dobara check karein" re-runs the
+// gate — if the site is allowed by then, the flow proceeds with no
+// reload. No fake "Open settings" button: there is no API to open site
+// settings from a web page, and the installed PWA has no address bar.
+function renderMicGuide(dlg) {
+  const steps = t('voice_mic_guide_steps').split('\n').map((s) => s.trim()).filter(Boolean);
+  dlg.innerHTML = `
+    <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
+    <p class="voice-error">${escapeHtml(t('voice_mic_guide_title'))}</p>
+    <ol class="voice-steps">${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
+    <div class="voice-actions">
+      <button type="button" class="secondary-button" data-voice-close>${escapeHtml(t('voice_close'))}</button>
+      <button type="button" class="secondary-button" data-voice-type>${escapeHtml(t('voice_type_instead'))}</button>
+      <button type="button" class="primary-button" data-voice-recheck>${escapeHtml(t('voice_mic_recheck'))}</button>
+    </div>`;
+  bindCloseButtons(dlg);
+  const typeBtn = dlg.querySelector('[data-voice-type]');
+  if (typeBtn) typeBtn.addEventListener('click', () => dlg.close());
+  dlg.querySelector('[data-voice-recheck]').addEventListener('click', async () => {
+    const micOk = await runMicGate(dlg);
+    if (!micOk || flowCancelled || !dlg.open) return;
+    if (workerReady) startRecording();
+    else renderLoadPrompt(dlg);
+  });
+}
+
 function renderError(dlg, message) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
@@ -653,20 +844,26 @@ function buildMonthOptions(parsed, dues) {
 // ---------------------------------------------------------------------------
 // Entry point
 // ---------------------------------------------------------------------------
-export function startVoicePayment(context) {
+export async function startVoicePayment(context) {
   if (!hasDocument()) return false;
   if (!isVoiceSupported()) {
     showVoiceToast(t('voice_mic_missing'));
-    return false;
-  }
-  if (micDeniedThisSession) {
-    showVoiceToast(t('voice_mic_denied'));
     return false;
   }
   currentContext = context;
   flowCancelled = false;
   getAudioContext();
   const dlg = ensureDialog();
+  // Mic gate FIRST, before the ~67 MB model download: a blocked user
+  // finds out in ~1 s, and "Dobara check karein" in the guide can
+  // proceed without a reload. (Before this, the model downloaded first
+  // and the denial only surfaced at record time — then the session latch
+  // trapped every later tap behind a toast until reload.)
+  const micOk = await runMicGate(dlg);
+  if (!micOk) {
+    if (!dlg.open) dlg.showModal();
+    return false;
+  }
   if (workerReady) {
     startRecording();
   } else {

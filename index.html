@@ -6066,6 +6066,7 @@
         <span class="more-menu-toggle-switch" aria-hidden="true"></span>
       </button>
       <button type="button" data-mobile-more="digital-settings" id="mobileMoreDigitalSettingsBtn">💳 Digital Payments &amp; QR Settings</button>
+      <button type="button" data-mobile-more="gemini-keys" id="mobileMoreGeminiKeysBtn">🤖 Gemini API Keys</button>
       <button type="button" data-mobile-more="receipt-footer" id="mobileMoreReceiptFooterBtn" data-i18n="rcptfoot_menu">🧾 Receipt Footer Studio</button>
       <button type="button" data-mobile-more="business-identity" id="mobileMoreBusinessIdentityBtn" data-i18n="bizid_menu">🏢 Official Name &amp; Number</button>
       <button type="button" data-mobile-more="owner-pin" id="mobileMoreOwnerPinBtn" data-i18n="pin_menu_btn">🔐 Owner PIN &amp; Restricted Mode</button>
@@ -32337,6 +32338,59 @@
           <button id="cancelDigitalPaymentsSettingsBtn" type="button" class="secondary-button btn-glass-secondary">Cancel</button>
         </div>
       </form>
+    </div>
+  </dialog>
+
+  <!-- Gemini API Keys Settings Dialog — Owner Assistant cloud brain keys.
+       Keys live ONLY in localStorage on this phone (gemini-keys.js); the
+       list below shows masked keys only, never a full key. -->
+  <dialog id="geminiKeysSettingsModal" class="modal-dialog gemini-keys-modal" aria-labelledby="geminiKeysSettingsTitle">
+    <div class="modal-card">
+      <header class="modal-header">
+        <div>
+          <h2 id="geminiKeysSettingsTitle" class="modal-title" data-i18n="gemini_keys_title">🤖 Gemini API Keys</h2>
+          <p class="modal-subtitle" data-i18n="gemini_keys_subtitle">Keys stay on this phone only — they are never uploaded or saved anywhere else. The assistant uses them when the net is on.</p>
+        </div>
+        <button id="closeGeminiKeysSettingsModalBtn" class="close-btn" type="button" aria-label="Close dialog"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
+      </header>
+
+      <p class="gemini-keys-count"><span id="geminiKeysCount">0 / 10</span></p>
+      <div id="geminiKeysList" class="gemini-keys-list"></div>
+      <p id="geminiKeysEmpty" class="gemini-keys-empty" data-i18n="gemini_keys_empty" hidden>No keys yet — paste a key below to add it.</p>
+      <p id="geminiKeysMessage" class="gemini-keys-message" role="status"></p>
+
+      <form id="geminiKeysAddForm" class="gemini-keys-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="geminiNewKeyLabel" class="field-label" data-i18n="gemini_keys_add_label">Label (optional)</label>
+            <input id="geminiNewKeyLabel" type="text" maxlength="40" placeholder="e.g. Key 1" class="full">
+          </div>
+          <div class="form-group">
+            <label for="geminiNewKeyInput" class="field-label" data-i18n="gemini_keys_add_key">API key</label>
+            <div class="gemini-key-input-row">
+              <input id="geminiNewKeyInput" type="password" maxlength="200" placeholder="Paste your Gemini API key here" autocomplete="off" class="full">
+              <button id="geminiNewKeyShowBtn" type="button" class="secondary-button btn-sm" data-i18n="gemini_keys_show">Show</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+          <button type="submit" class="primary-button btn-neon-glass" data-i18n="gemini_keys_add">Add key</button>
+        </div>
+      </form>
+
+      <div class="form-group gemini-keys-bulk">
+        <label for="geminiKeysBulkInput" class="field-label" data-i18n="gemini_keys_bulk_title">Bulk keys</label>
+        <span class="field-help" data-i18n="gemini_keys_bulk_help">Paste one key per line (commas work too).</span>
+        <textarea id="geminiKeysBulkInput" rows="4" class="full" placeholder="One key per line"></textarea>
+        <div class="modal-actions" style="margin-top:10px; display:flex; gap:10px; justify-content:flex-end;">
+          <button id="geminiKeysBulkAddBtn" type="button" class="secondary-button btn-glass-secondary" data-i18n="gemini_keys_bulk_add">Add all</button>
+        </div>
+        <p id="geminiKeysBulkSummary" class="gemini-keys-message" role="status"></p>
+      </div>
+
+      <div class="modal-actions" style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+        <button id="geminiKeysCloseFooterBtn" type="button" class="secondary-button btn-glass-secondary" data-i18n="gemini_keys_close">Close</button>
+      </div>
     </div>
   </dialog>
 

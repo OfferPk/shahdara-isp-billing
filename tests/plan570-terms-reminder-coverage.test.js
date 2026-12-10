@@ -269,8 +269,9 @@ test('plan570 G4 parity: EN/UR stays 4,669/4,669 — no new i18n keys', () => {
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5415, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5415, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
+// Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5449, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5449, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
   const ur = Object.keys(TRANSLATIONS.ur).sort();
   assert.deepEqual(en, ur, 'the two languages must carry exactly the same keys');
 });

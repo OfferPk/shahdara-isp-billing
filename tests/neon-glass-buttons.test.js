@@ -223,12 +223,13 @@ test('neon glassy: the 9 QC buttons carry the glassy classes additively', () => 
     'quickCollectDoneCloseBtn must carry btn-glass-secondary');
 });
 
-test('neon glassy: every modal-actions button in index.html is glassy (27 primary + 51 secondary)', () => {
+test('neon glassy: every modal-actions button in index.html is glassy (28 primary + 53 secondary)', () => {
   // Receipt customer number (2026-12-02): the new Business identity modal
   // adds one modal-actions block with one primary (Save) + one secondary
   // (Cancel) glassy button — 26 → 27 primary, 50 → 51 secondary.
+  // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog adds three modal-actions blocks — Add key (primary glassy), Add all + footer Close (secondary glassy) — 27 → 30 blocks, 27 → 28 primary, 51 → 53 secondary.
   const opens = [...indexHtml.matchAll(/<div class="modal-actions[^"]*"/g)].map((m) => m.index);
-  assert.equal(opens.length, 27, `modal-actions blocks: ${opens.length}, expected 27`);
+  assert.equal(opens.length, 30, `modal-actions blocks: ${opens.length}, expected 30`);
   let primary = 0, secondary = 0, bare = 0;
   for (const o of opens) {
     let i = o, depth = 0, end = -1;
@@ -251,8 +252,8 @@ test('neon glassy: every modal-actions button in index.html is glassy (27 primar
     }
   }
   assert.equal(bare, 0, `${bare} modal-actions button(s) left without a glassy class`);
-  assert.equal(primary, 27, `glassy primary buttons in modal-actions: ${primary}, expected 27`);
-  assert.equal(secondary, 51, `glassy secondary buttons in modal-actions: ${secondary}, expected 51`);
+  assert.equal(primary, 28, `glassy primary buttons in modal-actions: ${primary}, expected 28`);
+  assert.equal(secondary, 53, `glassy secondary buttons in modal-actions: ${secondary}, expected 53`);
 });
 
 test('neon glassy: JS-template buttons are glassy (customer-plan 2, payments-inbox 3, pending CTAs 2)', () => {
@@ -290,9 +291,10 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // 587: .btn-sm standalone class-token count in index.html still 1314.
   // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
   // button carries btn-sm, so the count moves 1314 → 1315.
+  // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog's Show button carries btn-sm, so the count moves 1315 → 1316.
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
-  assert.equal(btnSmCount, 1315, `.btn-sm count: ${btnSmCount}, expected 1315`);
+  assert.equal(btnSmCount, 1316, `.btn-sm count: ${btnSmCount}, expected 1316`);
   // Hex ratchets: styles 611 / nav 162 / dark 19 / components 0 / tokens 128 (608 → 610 is the Customers List Cards polish, D2).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).  // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
@@ -348,6 +350,7 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
-  assert.ok(!selfSrc.includes('54' + '15'), 'file contains the current parity total as a bare literal');
+  // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
+  assert.ok(!selfSrc.includes('54' + '49'), 'file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('54' + '11'), 'file contains the previous parity total as a bare literal');  assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

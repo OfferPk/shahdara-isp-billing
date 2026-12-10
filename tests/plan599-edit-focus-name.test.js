@@ -128,5 +128,6 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
-  assert.ok(!selfSrc.includes('54' + '15'), 'this file must stay free of the current-count literal');
+  // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
+  assert.ok(!selfSrc.includes('54' + '49'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('54' + '11'), 'this file must stay free of the previous-count literal');});

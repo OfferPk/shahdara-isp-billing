@@ -103,8 +103,9 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(en).length, 5415, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5415, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
+// Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
+  assert.equal(Object.keys(en).length, 5449, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5449, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
   const prvUr = Object.keys(ur).filter((k) => k.startsWith('prv_'));
   // Plan 608 adds the 240th prv_ key (prv_wr_toast_past_date).
   assert.equal(prvEn.length, 240, 'exactly the prv_ keys in EN (232 from 601 + 7 toast keys + 1 past-date key from 608)');
@@ -230,7 +231,7 @@ test('G10: the no-labels default still renders raw Rs 100 (documented fallback, 
 test('G11: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.ok(selfSrc.includes('5415'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
+  assert.ok(selfSrc.includes('5449'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');
   assert.ok(!selfSrc.includes('51' + '45'), 'this file must stay free of the older-count literal');

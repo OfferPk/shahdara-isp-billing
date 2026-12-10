@@ -315,6 +315,7 @@ test('B3: this test file carries no parity-total literal', () => {
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
-  assert.ok(!selfSrc.includes('54' + '15'), 'test file contains the current parity total as a bare literal');
+  // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
+  assert.ok(!selfSrc.includes('54' + '49'), 'test file contains the current parity total as a bare literal');
   assert.ok(!selfSrc.includes('54' + '11'), 'test file contains the previous parity total as a bare literal');
 });

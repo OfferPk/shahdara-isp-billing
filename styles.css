@@ -4047,6 +4047,25 @@ html, body {
   border-color: #384e44;
 }
 
+/* Gemini API Keys settings (Owner Assistant cloud brain): key rows and the
+   four status pills. Token colours only, no new hex. Every state is words
+   plus colour, never colour alone: active green, unused grey, exhausted
+   red, failed amber (clearly different from exhausted). */
+.gemini-keys-count { font-weight: 700; }
+.gemini-keys-list { display: flex; flex-direction: column; gap: 8px; }
+.gemini-key-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; border-radius: 8px; background: var(--surface); }
+.gemini-key-label { flex: 1 1 120px; min-width: 0; }
+.gemini-key-masked { flex: 2 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.gemini-key-status { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; line-height: 1; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.2px; text-transform: uppercase; }
+.gemini-key-status--active { background: var(--ds-success-bg); color: var(--ds-success); border: 1px solid var(--ds-success-border); }
+.gemini-key-status--unused { background: var(--surface); color: var(--muted); border: 1px solid var(--muted); }
+.gemini-key-status--exhausted { background: var(--ds-danger-bg); color: var(--ds-danger); border: 1px solid var(--ds-danger-border); }
+.gemini-key-status--failed { background: var(--ds-warning-bg); color: var(--ds-warning); border: 1px solid var(--ds-warning-border); }
+.gemini-key-input-row { display: flex; gap: 8px; align-items: center; }
+.gemini-key-input-row input { flex: 1; min-width: 0; }
+.gemini-keys-message { min-height: 1.2em; }
+.gemini-keys-empty { color: var(--muted); }
+
 /* Equipment Inventory redesign (owner request, 2026-10-29): PRESENTATION
    ONLY — every control keeps its id, handler and behaviour. Three moves:
    (1) at <=700px (the house table-to-cards breakpoint, same pattern as

@@ -9416,6 +9416,31 @@ html, body {
   border: 1px solid var(--border-color, #cbd5e1);
   border-radius: 50%;
 }
+/* Mic permission flow (2026-12-10): when the site mic permission is
+   denied, the mic button carries data-mic="denied" and shows a red "!"
+   badge — same 14px circle as the pending "↓" badge. It wins over the
+   pending badge (equal specificity, later in the file): a denied mic
+   blocks everything, so the model state is irrelevant until it is
+   allowed. Token colours only; the button's 🎙 glyph itself is untouched
+   (CSS batch 22 owns the emoji-icon item, not this PR). */
+.voice-mic-btn[data-mic="denied"]::after {
+  content: "!";
+  position: absolute;
+  bottom: -3px;
+  inset-inline-end: -3px;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  /* Sharafat 97: content text floor is 11px — the badge glyph is 11px,
+     not 10px (the 14px circle still fits it). */
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--color-overdue, #b33c33);
+  border: 1px solid var(--color-overdue, #b33c33);
+  border-radius: 50%;
+}
 /* Voice payment (Option 1): the profile payment form's mic sits in the
    form heading (Polish #16: the Save button MUST stay a direct child of
    the form so its sticky positioning works — no wrapper around it).

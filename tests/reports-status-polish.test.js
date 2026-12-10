@@ -116,6 +116,7 @@ test('C4 EN/UR parity holds (same keys — values only changed)', () => {
   // Re-pin (Bill card rebase 2026-11-23): Bill card adds 2 keys,
   // total 5,229 -> 5,231 — this file's own item added no key.
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
+  // Re-pin (Voice payment mic permission flow 2026-12-10): parity 5,411 → 5,415 — the item adds exactly four i18n keys, voice_mic_busy + voice_mic_guide_steps + voice_mic_guide_title + voice_mic_recheck, EN + UR.
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
@@ -131,7 +132,7 @@ test('C4 EN/UR parity holds (same keys — values only changed)', () => {
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '11'),    'parity total moved — the shortenings are values only, no key added or dropped');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '15'),    'parity total moved — the shortenings are values only, no key added or dropped');
 });
 
 // ---- D. Priority recovery cards + target gauge ----

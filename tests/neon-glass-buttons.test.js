@@ -347,6 +347,7 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
-  assert.ok(!selfSrc.includes('54' + '11'), 'file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('54' + '10'), 'file contains the previous parity total as a bare literal');  assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
+  // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
+  assert.ok(!selfSrc.includes('54' + '15'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('54' + '11'), 'file contains the previous parity total as a bare literal');  assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

@@ -273,6 +273,7 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
   // (prof_hist_snapshot_footnote + prof_hist_due_on): both dicts now
   // hold the new total, counted without spelling the digits (see the file header).
   // Re-pin (Recovery Pipeline redesign 2026-11-24): parity 5,234 → 5,235 — the item adds exactly one i18n key, dash_pending_manual_empty, EN + UR.
+  // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
   // Re-pin (Photo se Hisaab 2026-12-01): parity 5,235 → 5,271 — the item adds 36 i18n keys, photo_hisaab_*, EN + UR.
   // Re-pin (Receipt screenshot history 2026-12-01): parity 5,271 → 5,290 — the item adds 19 i18n keys, receipt_img_*, EN + UR.
   // Re-pin (Receipt customer number 2026-12-02): parity 5,290 → 5,302 — the item adds 12 i18n keys, bizid_*, EN + UR.
@@ -287,7 +288,7 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  const total = Number('54' + '11');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
+  const total = Number('54' + '15');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
 
@@ -306,5 +307,5 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
-  assert.ok(!selfSrc.includes('54' + '11'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('54' + '10'), 'this file must stay free of the previous-count literal');});
+  assert.ok(!selfSrc.includes('54' + '15'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('54' + '11'), 'this file must stay free of the previous-count literal');});

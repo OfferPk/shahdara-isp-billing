@@ -313,6 +313,7 @@ test('B3: this test file carries no parity-total literal', () => {
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
-  assert.ok(!selfSrc.includes('53' + '64'), 'test file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('53' + '65'), 'test file contains the previous parity total as a bare literal');
+  // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
+  assert.ok(!selfSrc.includes('54' + '11'), 'test file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('54' + '10'), 'test file contains the previous parity total as a bare literal');
 });

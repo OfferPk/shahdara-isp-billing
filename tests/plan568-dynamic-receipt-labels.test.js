@@ -395,8 +395,9 @@ test('plan568 G4 parity: EN/UR stays 4,669/4,669 — the prefix table adds no i1
 // Re-pin (Installations section 2026-12-09): parity 5,347 → 5,360 — the item adds thirteen i18n keys, inst_*, EN + UR.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5410, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5410, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
+// Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5411, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5411, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
   const ur = Object.keys(TRANSLATIONS.ur).sort();
   assert.deepEqual(en, ur, 'the two languages must carry exactly the same keys');
 });

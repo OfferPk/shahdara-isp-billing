@@ -2,14 +2,14 @@
 //
 // D1 Category + Area / Mohalla open the light bottom-sheet picker instead
 // of Android's dark native popup (variable dynamic import + injected
-// `openPicker` seam + native-select fallback — the picker module does not
-// exist on this tree yet). D2 Payment date pre-fills with today (PKT) and
+// `openPicker` seam + native-select fallback — the picker module now exists
+// on this tree). D2 Payment date pre-fills with today (PKT) and
 // gets Today / Yesterday chips. D3 Notes is compact and Record actual
 // expense is full-width. D4 the floating + FAB hides on the Expenses
 // screen. The focus ring is a single crisp ring form-wide.
 //
-// The picker module (bottom-sheet-picker.js, the 16th item) does not exist
-// on this tree yet, so the wiring resolves it with a lazy dynamic import
+// The picker module (bottom-sheet-picker.js, the 16th item) now exists
+// on this tree (Bottom-sheet picker, item 16), so the wiring resolves it with a lazy dynamic import
 // at click time + a native-select fallback; the unit tests drive it
 // through the injected `openPicker` seam and through the fallback path.
 // No bare parity digits anywhere in this file (plan591 G5a sweep rule):
@@ -217,19 +217,22 @@ test('expense form polish: trigger opens the picker with live options; the pick 
   }
 });
 
-test('expense form polish: without the picker module the trigger falls back to the native select', async () => {
+test('expense form polish: with the picker module present the trigger opens the picker (no fallback)', async () => {
   const { elements, restore } = await setupForm();
   try {
     // The selects start hidden (value stores); the triggers are visible.
     assert.equal(elements.expenseCategory.hidden, true);
     assert.equal(elements.expenseCategoryTrigger.hidden, false);
     elements.expenseCategoryTrigger.click();
-    // The lazy dynamic import rejects (module not on this tree yet); the
-    // fallback unhides the native select and focuses it.
+    // Bottom-sheet picker (2026-12-06): the picker module now exists on
+    // this tree, so the lazy dynamic import resolves and the real picker
+    // opens — the fallback below only runs when the import rejects, so the
+    // native select stays hidden and the trigger stays visible. (The mock
+    // document has no picker sheet markup, so the real picker returns
+    // immediately; the seam test above covers the pick write-through.)
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(elements.expenseCategory.hidden, false);
-    assert.equal(elements.expenseCategoryTrigger.hidden, true);
-    assert.equal(elements.expenseCategory._focused, true);
+    assert.equal(elements.expenseCategory.hidden, true);
+    assert.equal(elements.expenseCategoryTrigger.hidden, false);
     // The other trigger is untouched.
     assert.equal(elements.expenseAreaTrigger.hidden, false);
   } finally {

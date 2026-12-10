@@ -48,7 +48,8 @@ const selfSrc = read('tests/area-analytics-screen-polish.test.js');
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
-const PARITY = Number('54' + '10');
+// Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
+const PARITY = Number('54' + '11');
 // ---- shared measurements (360px phone) -------------------------------------
 // .phase3-view padding at <=700px is 8px 12px 22px -> content width 336px.
 // .analytics-tab-bar: border 1px x2 + padding 4px x2 -> inner width 326px.
@@ -172,7 +173,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'54' + '10'"), 'this file pins the total in the split form only');});
+  assert.ok(selfSrc.includes("'54' + '11'"), 'this file pins the total in the split form only');});
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {
   assert.ok(routerCss.includes('grid-template-areas: "title action"'),

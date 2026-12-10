@@ -142,7 +142,13 @@ test('D5: picker wiring uses a variable import + seam + native fallback', () => 
   assert.ok(pickerJs.includes("const homeBudgetPickerModule = './bottom-sheet-picker.js';"), 'the module path rides in a variable');
   assert.ok(pickerJs.includes('await import(homeBudgetPickerModule)'), 'the dynamic import goes through the variable');
   assert.ok(!/import\(\s*['"]/.test(pickerJs), 'no literal dynamic-import specifier anywhere in the wiring module');
-  assert.ok(!appJs.includes('bottom-sheet-picker'), 'app.js never names the picker path literally');
+  assert.ok(!/import\(\s*['"]\.\/bottom-sheet-picker\.js['"]/.test(appJs), 'app.js never dynamically imports the picker path literally');
+  // Bottom-sheet picker (2026-12-06): app.js now statically imports the
+  // picker module for the month sheet (the module exists, so the static
+  // import is a hard dependency by design) — the ban above is on a literal
+  // DYNAMIC specifier only, which the build walker treats as a hard
+  // dependency (see the wiring module's WHY A VARIABLE comment).
+  assert.ok(appJs.includes("import { openSheetElements, closeSheetElements, pickerRowsHtml } from './bottom-sheet-picker.js';"), 'app.js statically imports the picker sheet primitives for the month sheet');
   assert.ok(pickerJs.includes("homeBudgetOpenPicker = typeof openPicker === 'function' ? openPicker : null;"), 'injected openPicker seam');
   assert.ok(pickerJs.includes('select.hidden = false;'), 'fallback unhides the native select');
   assert.ok(pickerJs.includes('trigger.hidden = true;'), 'fallback hides the trigger once the select takes over');
@@ -354,16 +360,19 @@ test('D5: no sheet markup means the native select takes over at once', async () 
   }
 });
 
-test('D5: a failed picker import falls back to the native select too', async () => {
-  // The sheet exists (so the import is attempted) but the module is not on
-  // this tree yet — the import rejects and the catch falls back.
+test('D5: with the picker module present the trigger opens the picker (no fallback)', async () => {
+  // The sheet exists (so the import is attempted) and the module is on
+  // this tree now — the import resolves and the real picker opens, so the
+  // native select stays hidden and the trigger stays visible. (The mock
+  // sheet is a stub, so the real picker returns without effect; the seam
+  // test above covers the pick write-through. The fallback itself stays
+  // covered by 'no sheet markup means the native select takes over'.)
   const { elements, restore } = await setupPickers({ withSheet: true });
   try {
     elements.homeBudgetCategoryTrigger.click();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(elements.homeBudgetCategoryFilter.hidden, false, 'import failure unhides the select');
-    assert.equal(elements.homeBudgetCategoryTrigger.hidden, true, 'import failure hides the trigger');
-    assert.equal(elements.homeBudgetCategoryFilter._focused, true, 'import failure focuses the select');
+    assert.equal(elements.homeBudgetCategoryFilter.hidden, true, 'picker opens, no fallback');
+    assert.equal(elements.homeBudgetCategoryTrigger.hidden, false, 'picker opens, trigger stays visible');
   } finally {
     restore();
   }

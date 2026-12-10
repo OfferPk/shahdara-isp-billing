@@ -15693,6 +15693,26 @@
     </div>
     <ul id="newCustomersMonthSheetList" class="newcust-month-sheet-list"></ul>
   </aside>
+  <!-- Bottom-sheet picker (2026-12-06): ONE reusable light picker sheet, the
+       new-customers month sheet generalised — the same 18px radius, 70dvh,
+       blur(4px) backdrop, 0.2s slide-up, 13px/16px rows. It is an aside
+       with popover="manual" so it renders in the top layer above an open
+       dialog (the FCS modal); a plain aside would sit below it. The
+       search row appears only when the option list is long (>8). NOTE: do
+       not write a literal dialog tag in this comment — the modal-close
+       audit regex-scans index.html for dialog tags and a literal here
+       would swallow the close button into a phantom dialog. -->
+  <aside id="bottomSheetPicker" class="mobile-action-sheet bsp-sheet" popover="manual" role="dialog" aria-modal="true" aria-labelledby="bottomSheetPickerHeading">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header bsp-sheet-header">
+      <h3 id="bottomSheetPickerHeading" class="sheet-title">Select</h3>
+      <button id="bottomSheetPickerClose" class="bsp-close-btn" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="bottomSheetPickerSearchWrap" class="bsp-search-wrap" hidden>
+      <input id="bottomSheetPickerSearch" class="bsp-search-input" type="search" autocomplete="off" placeholder="Search…" aria-label="Search options">
+    </div>
+    <ul id="bottomSheetPickerList" class="bsp-list"></ul>
+  </aside>
   <div id="offlineSyncBanner" class="offline-sync-banner" role="status" aria-live="polite" hidden>
     <div class="offline-sync-content">
       <span id="offlineSyncIcon" class="offline-sync-icon" aria-hidden="true">⚡</span>
@@ -27251,10 +27271,15 @@
       </div>
 
       <div class="fcs-mohalla-row">
-        <label class="fcs-mohalla-label" for="fastCustomerSearchMohallaSelect">Mohalla</label>
-        <select id="fastCustomerSearchMohallaSelect" class="fcs-mohalla-select" aria-label="Filter by mohalla">
+        <label class="fcs-mohalla-label" for="fastCustomerSearchMohallaTrigger">Mohalla</label>
+        <!-- Bottom-sheet picker (2026-12-06): the select stays in the DOM as the
+             value store (hidden) — every existing read/reset/set/change site keeps
+             working — and the visible control is a trigger button that opens the
+             light picker sheet instead of Android's dark native popup. -->
+        <select id="fastCustomerSearchMohallaSelect" class="fcs-mohalla-select" aria-label="Filter by mohalla" style="display:none;">
           <option value="">All mohallas</option>
         </select>
+        <button type="button" id="fastCustomerSearchMohallaTrigger" class="fcs-mohalla-trigger" aria-haspopup="dialog" aria-controls="bottomSheetPicker" aria-label="Filter by mohalla"><span id="fastCustomerSearchMohallaTriggerLabel" class="fcs-mohalla-trigger-label">All mohallas</span><svg class="fcs-mohalla-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
 
       <div class="fcs-filter-row" id="fcsBillingChips" role="tablist" aria-label="Filter subscribers by billing status">

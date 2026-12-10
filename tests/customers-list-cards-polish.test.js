@@ -416,5 +416,6 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '10'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('54' + '10'), 'UR parity');});
+// Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '11'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('54' + '11'), 'UR parity');});

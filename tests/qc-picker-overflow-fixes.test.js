@@ -284,6 +284,7 @@ test('G self-guard — this file carries none of the parity bare digits', () => 
 // Re-pin (Installations section 2026-12-09): current 5,347 → 5,360, previous 5,327 → 5,347.
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
 // Re-pin (Pending Actions modal layout 2026-12-06): current 5,365 → 5,364, previous 5,360 → 5,365.
-  assert.ok(!selfSrc.includes('53' + '64'), 'this file must not carry the current parity bare digits');
-  assert.ok(!selfSrc.includes('53' + '65'), 'this file must not carry the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the older parity bare digits');
+  // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
+  assert.ok(!selfSrc.includes('54' + '11'), 'this file must not carry the current parity bare digits');
+  assert.ok(!selfSrc.includes('54' + '10'), 'this file must not carry the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the older parity bare digits');
 });

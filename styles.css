@@ -20252,6 +20252,44 @@ body.sr-screen-mode[data-screen="customers"] .app-footer { display: none; }
 .newcust-month-row--active .newcust-month-row-count { background: var(--qc-mint-bg); color: var(--qc-mint-strong-text); }
 .newcust-month-row--active .newcust-month-row-check { visibility: visible; }
 
+/* Bottom-sheet picker (2026-12-06): the reusable picker sheet — the
+   new-customers month sheet generalised (same 18px radius, 70dvh,
+   blur(4px) backdrop, 0.2s slide-up, 13px/16px rows, active #ecfdf5/#065f46
+   /600 + ✓, count pill). The sheet is a manual popover, so it needs
+   top/width/height auto to beat the UA popover inset:0/fit-content
+   defaults (top:auto is what anchors it to the bottom); its backdrop is
+   the popover's own ::backdrop, not a separate element. */
+#bottomSheetPicker { top: auto; width: auto; height: auto; border-radius: 18px 18px 0 0; max-height: 70vh; max-height: 70dvh; padding-bottom: max(16px, env(safe-area-inset-bottom)); transition: transform 0.2s ease; }
+#bottomSheetPicker::backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.bsp-sheet .sheet-header { position: sticky; top: 0; z-index: 1; background: inherit; margin-bottom: 8px; }
+.bsp-close-btn { width: 34px; height: 34px; min-width: 34px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--color-slate-100); color: var(--color-slate-700); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+.bsp-close-btn:hover { background: var(--ds-line); }
+/* The 34px close is below the 44px floor (styles.css:1041): this defeater
+   MUST be button:not([hidden]).bsp-close-btn (0,2,1) — a class-only defeater
+   measured 34w×44h in the probe (the floor is (0,1,1) !important, so
+   specificity decides). Recorded deviation: the user specified 34px. */
+button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
+/* The search row sticks while the rows scroll — parked directly BELOW the
+   stuck header, not over it: top 50px = the header's 34px close row + the
+   header's 16px margin-bottom. (A top:0 search would cover the title and
+   the ✕ once scrolled.) The month sheet has no search row, so this is
+   picker-only. */
+.bsp-search-wrap { position: sticky; top: 50px; z-index: 1; background: inherit; padding: 0 16px 8px; }
+.bsp-search-input { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--ds-line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 400 14px 'DM Sans', sans-serif; }
+.bsp-list { list-style: none; margin: 0; padding: 0; overscroll-behavior: contain; }
+.bsp-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 16px; border: 0; border-bottom: 1px solid var(--ds-divider); background: transparent; color: var(--ink); font: 600 14px 'DM Sans', sans-serif; text-align: start; cursor: pointer; }
+.bsp-row-name { flex: 1; min-width: 0; }
+.bsp-row-count { flex-shrink: 0; background: var(--ds-divider); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--ds-label); font-variant-numeric: tabular-nums; }
+.bsp-row-check { flex-shrink: 0; visibility: hidden; color: var(--qc-mint-strong-text); font-weight: 700; }
+.bsp-row--active { background: var(--qc-mint-bg); color: var(--qc-mint-strong-text); font-weight: 600; }
+.bsp-row--active .bsp-row-count { background: var(--qc-mint-bg); color: var(--qc-mint-strong-text); }
+.bsp-row--active .bsp-row-check { visibility: visible; }
+/* FCS mohalla trigger: looks like the select it replaces — same flex, height
+   and border — with the value label left and a chevron right. */
+.fcs-mohalla-trigger { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color, #cbd5e1); border-radius: 8px; background: var(--bg-card, #ffffff); color: var(--text-main, #0f172a); font: 400 14px 'DM Sans', sans-serif; text-align: start; cursor: pointer; }
+.fcs-mohalla-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcs-mohalla-trigger-chevron { flex-shrink: 0; color: var(--ds-label); }
+
 /* (b) Trust footer: the 74px gap was main's bottom-nav clearance
  * (styles.css ~1511); the app footer already clears the nav itself
  * (88px padding-bottom), so on the customers screen main needs none

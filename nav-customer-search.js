@@ -119,8 +119,9 @@ import {
   searchResultsShareText,
   searchResultsShareDraftHtml,
 } from './search-results-share.js';
-import { DEFAULT_MOHALLAS } from './phase3.js';
+import { DEFAULT_MOHALLAS, canonicalMohalla } from './phase3.js';
 import { trapModalFocus } from './nav-accessibility.js';
+import { openBottomSheetPicker, buildMohallaPickerOptions } from './bottom-sheet-picker.js';
 
 export const RECENT_CUSTOMERS_STORAGE_KEY = 'shahdara_recent_customers_v1';
 
@@ -666,6 +667,33 @@ export function setupFastCustomerSearchModal({
   // own mohalla list so the sheet never carries a second list.
   const mohallaSelect = document.getElementById('fastCustomerSearchMohallaSelect');
   if (mohallaSelect) mohallaSelect.innerHTML = mohallaFilterOptionsHtml(DEFAULT_MOHALLAS, '');
+  // Bottom-sheet picker (2026-12-06): the mohalla <select> stays in the DOM
+  // as the value store (hidden) — every existing read/reset/set/change site
+  // keeps working — and the visible control is a trigger button that opens
+  // the light picker sheet instead of Android's dark native popup. The
+  // picker writes the value and dispatches 'change'; the label syncs on
+  // every render() (reset, set-from-entry and change all call render()).
+  const mohallaTrigger = document.getElementById('fastCustomerSearchMohallaTrigger');
+  const mohallaTriggerLabel = document.getElementById('fastCustomerSearchMohallaTriggerLabel');
+  function syncMohallaTriggerLabel() {
+    if (!mohallaTriggerLabel) return;
+    const value = mohallaSelect?.value ?? '';
+    mohallaTriggerLabel.textContent = value ? (canonicalMohalla(value)?.label ?? value) : 'All mohallas';
+  }
+  syncMohallaTriggerLabel();
+  mohallaTrigger?.addEventListener('click', () => {
+    const state = getState();
+    openBottomSheetPicker({
+      titleKey: 'picker_select_mohalla',
+      options: buildMohallaPickerOptions(state?.customers ?? []),
+      value: mohallaSelect?.value ?? '',
+      onSelect: (selectedValue) => {
+        if (!mohallaSelect) return;
+        mohallaSelect.value = selectedValue;
+        mohallaSelect.dispatchEvent(new Event('change'));
+      },
+    });
+  });
   const statusChips = modal.querySelectorAll('#fcsBillingChips .fcs-status-chip');
   // Plan 452: the account-state chips live in their own row and share
   // the billing chips' styling; they are wired separately below, so
@@ -780,6 +808,9 @@ export function setupFastCustomerSearchModal({
     // Plan 353: a chosen mohalla shows filtered results, never the
     // recent list — clearing it returns to recents / the full list.
     const mohallaValue = mohallaSelect?.value ?? '';
+    // Bottom-sheet picker (2026-12-06): the trigger label mirrors the
+    // hidden select on every render (reset, set-from-entry, change).
+    syncMohallaTriggerLabel();
 
     if (!hasQuery && activeStatusFilter === 'all' && activeCustomerStatus === 'all' && activeDuesBand === 'all' && !mohallaValue) {
       // Show recent customers

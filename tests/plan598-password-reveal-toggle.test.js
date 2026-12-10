@@ -286,7 +286,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): current 5,360 → 5,365, previous 5,347 → 5,360.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
-  const total = Number('54' + '10');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
+  // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
+  const total = Number('54' + '11');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
 
@@ -304,5 +305,6 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Home Billing dashboard polish 2026-12-05): current 5,313 → 5,314, previous 5,311 → 5,313.
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
-  assert.ok(!selfSrc.includes('53' + '64'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('53' + '65'), 'this file must stay free of the previous-count literal');});
+  // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
+  assert.ok(!selfSrc.includes('54' + '11'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('54' + '10'), 'this file must stay free of the previous-count literal');});

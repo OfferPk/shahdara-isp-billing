@@ -181,7 +181,13 @@ test('neon glassy: hover glow + lift exist; hover sets no background (base :hove
   // designed 0.97 renders — the plain (0,2,0) selector lost to the global
   // (0,2,1) press rule and never rendered. Intent unchanged: neon :active is 0.97.
   assert.match(ruleBody(componentsCss, 'button.btn-neon-glass:not(:disabled):active'), /transform:\s*scale\(0\.97\)/);
-  assert.match(ruleBody(componentsCss, '.btn-glass-secondary:active'), /transform:\s*scale\(0\.97\)/);
+  // Phase 3 P3-2b: the glass-secondary :active selector is qualified the
+  // same way so the press renders. Value is 0.98, the secondary press:
+  // glass-secondary always rides alongside .secondary-button, and
+  // components.css loads after styles.css, so at equal specificity this
+  // rule wins — the two must agree. The old 0.97 never rendered (dead
+  // (0,2,0) rule), so nothing visible changes from the value move.
+  assert.match(ruleBody(componentsCss, 'button.btn-glass-secondary:not(:disabled):active'), /transform:\s*scale\(0\.98\)/);
 });
 
 test('neon glassy: the new rules spell every colour as a var() — no colour literals', () => {

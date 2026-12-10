@@ -2138,13 +2138,15 @@ used elsewhere in this sheet, so the §8.9 ratchet count does not move. */
 subtle muted dash, never as a loud missing-value warning. */
 .profile-empty-value{color:var(--muted)}
 .archive-state-badge{background:#f1f5f2;color:#536a60}
-/* Profile View Polish (user report 2026-11-13): Delete leaves the
-header action group for the danger zone at the bottom of the Info
-tab, so the base grid drops from six columns to five — one per
-remaining Row 1 button (Edit / Clear dues / Wada / Record payment /
-Archive). The ≤800px and ≤620px rules already wrap the group into
-two columns: the five buttons land 2+2 with Archive alone on row 3,
-spanning it (see the ≤620px rule below). */
+/* Profile Archive | Delete (user decision 2026-12-06, reversing the
+2026-11-22 Info-tab move): Delete is back in the header action group
+beside Archive, so Row 1 is six buttons again (Edit / Clear dues /
+Wada / Record payment / Archive / Delete). The base grid below still
+reads five columns — it is superseded at every width by the ≥621px
+auto-fill rule (profile-ui.css) and the ≤620px 2-column rule, where
+Archive + Delete share a row 50/50 (Unarchive + Delete when
+archived). The ≤800px and ≤620px rules wrap the group into two
+columns: the buttons land 2+2 with the Archive/Delete pair on row 3. */
 .profile-action-group{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:8px;margin-top:19px;padding-top:16px;border-top:1px solid #dce9e2}
 .profile-action-group>button{min-height:44px;touch-action:manipulation;white-space:nowrap;min-width:0}
 /* LIVE FIX 1: every Row 1 button stays one line at the same 44px tap
@@ -2404,7 +2406,7 @@ stat cells become pills. */
 .profile-tab-button{min-height:44px}
 .profile-tab-button:focus-visible,.profile-action-group button:focus-visible,.back-button:focus-visible{outline:3px solid #397b5c;outline-offset:2px}
 @media(max-width:800px){.profile-action-group{grid-template-columns:minmax(0,1fr) auto}}
-@media(max-width:620px){.detail-head{margin-bottom:0}.back-button{min-height:44px;align-items:center}.customer-profile-card{padding:17px 15px 15px;border-radius:18px}.detail-title-row{grid-template-columns:minmax(0,1fr) auto;gap:13px;align-items:flex-start}.profile-identity-block{gap:12px}.profile-avatar{flex-basis:54px;width:54px;height:54px;border-radius:16px;font-size:18px}.detail-number{font-size:11px}.detail-title-row h2{font-size:clamp(24px,7vw,30px)}.profile-status-stack{max-width:190px;flex-flow:column;align-items:flex-end;justify-content:flex-start}.profile-service-status,.archive-state-badge{min-height:30px}.profile-action-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:15px;padding-top:13px}.profile-action-group .current-payment-shortcut{min-height:48px}.profile-action-group #archiveCustomerButton{grid-column:1/-1}/* Profile action buttons fit (user screenshot 2026-11-24): at 360px each half-column is ~147px but the Record button needs ~239px, so it spilled over Wada and clipped past the viewport. Wada + Record (+ Unarchive, Archive's twin) each take a full row at <=620px — the primary actions stack full-width, no hole, no overlap. Primary buttons drop to 11px like secondary so 'Clear dues' fits its half-column, and overflow:hidden clips any residual nowrap spill. The two <details> span full width here too, closing the 481-620px band where no rule spanned them. */.profile-action-group #topWadaButton,.profile-action-group #currentBillPaymentShortcut,.profile-action-group #unarchiveCustomerButton{grid-column:1/-1}.profile-action-group .secondary-button,.profile-action-group .text-button.danger{min-width:0;min-height:44px;padding:7px 8px;font-size:11px}.profile-action-group>.primary-button{min-height:44px;padding:7px 8px;font-size:11px}.profile-action-group>button{overflow:hidden}.profile-action-group>.customer-technical-tools{grid-column:1/-1}.customer-current-bill-summary{margin-top:14px;padding-top:13px}.current-bill-grid{gap:6px}.current-bill-stat{min-height:56px;padding:8px}.current-bill-stat>strong{font-size:12px}.profile-tabs{margin:14px 0 10px;padding:3px;top:58px}.reports-tabs{top:58px}.profile-tab-button{min-height:44px;padding:7px 6px}}
+@media(max-width:620px){.detail-head{margin-bottom:0}.back-button{min-height:44px;align-items:center}.customer-profile-card{padding:17px 15px 15px;border-radius:18px}.detail-title-row{grid-template-columns:minmax(0,1fr) auto;gap:13px;align-items:flex-start}.profile-identity-block{gap:12px}.profile-avatar{flex-basis:54px;width:54px;height:54px;border-radius:16px;font-size:18px}.detail-number{font-size:11px}.detail-title-row h2{font-size:clamp(24px,7vw,30px)}.profile-status-stack{max-width:190px;flex-flow:column;align-items:flex-end;justify-content:flex-start}.profile-service-status,.archive-state-badge{min-height:30px}.profile-action-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:15px;padding-top:13px}.profile-action-group .current-payment-shortcut{min-height:48px}.profile-action-group #topWadaButton,.profile-action-group #currentBillPaymentShortcut{grid-column:1/-1}/* Profile action buttons fit (user screenshot 2026-11-24): at 360px each half-column is ~147px but the Record button needs ~239px, so it spilled over Wada and clipped past the viewport. Wada + Record each take a full row at <=620px — the primary actions stack full-width, no hole, no overlap. Archive + Delete share a row 50/50 (Unarchive + Delete when archived — user decision 2026-12-06, reversing the 2026-11-22 Info-tab move; neither spans any more). Primary buttons drop to 11px like secondary so 'Clear dues' fits its half-column, and overflow:hidden clips any residual nowrap spill. The two <details> span full width here too, closing the 481-620px band where no rule spanned them. */.profile-action-group .secondary-button,.profile-action-group .text-button.danger{min-width:0;min-height:44px;padding:7px 8px;font-size:11px}.profile-action-group>.primary-button{min-height:44px;padding:7px 8px;font-size:11px}.profile-action-group>button{overflow:hidden}.profile-action-group>.customer-technical-tools{grid-column:1/-1}.customer-current-bill-summary{margin-top:14px;padding-top:13px}.current-bill-grid{gap:6px}.current-bill-stat{min-height:56px;padding:8px}.current-bill-stat>strong{font-size:12px}.profile-tabs{margin:14px 0 10px;padding:3px;top:58px}.reports-tabs{top:58px}.profile-tab-button{min-height:44px;padding:7px 6px}}
 /* Sharafat 100 (D3/D6): at ≤620px all four profile tabs must fit inside
    the profile card at 360px with counts (measured +95px EN / +45px UR
    overflow — Baqaya sat off-screen until the tab row was swiped). The
@@ -2412,9 +2414,15 @@ stat cells become pills. */
    flex shares shrink below content width); the count span never
    shrinks, so the count is always fully visible. Separate rule — the
    :1480 override keeps its DS-0-pinned flex/font-size untouched, and
-   the :1531 11px rule stays dead (D5: no font shrink, tabs stay 13px). */
+   the :1531 11px rule stays dead (D5: no font shrink, tabs stay 13px).
+   Profile Archive | Delete (user decision 2026-12-06) REVERSES D5 at
+   ≤620px only: the equal-share model could not fit 'Complaints' with
+   counts (16px clip at 13px, 7px at 12px) — the fit rule below now
+   carries 12px + flex:1 1 auto, so the tabs take content-based widths
+   (Complaints 95px with room, clip 0 with counts). Desktop keeps the
+   13px equal-share model. */
 @media (max-width: 620px) {
-  .profile-tabs .profile-tab-button{display:flex;align-items:center;justify-content:center;min-width:0}
+  .profile-tabs .profile-tab-button{display:flex;align-items:center;justify-content:center;min-width:0;font-size:12px;flex:1 1 auto}
   .profile-tabs .profile-tab-button .profile-tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .profile-tabs .profile-tab-button .profile-tab-count{flex:none;margin-inline-start:4px}
 }

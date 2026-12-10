@@ -42,13 +42,13 @@ test('profile redesign: billing and actions sit inside the profile card; tabs an
   for (const id of ['detailName', 'profileServiceStatusBadge', 'customerCurrentBillSummary', 'editProfileButton', 'archiveCustomerButton', 'profileMoreActionsDetails', 'customerTechnicalToolsDetails']) {
     assert.ok(card.includes(`id="${id}"`), `${id} is inside the profile card`);
   }
-  // Profile Info-tab redesign (user decision 2026-11-22): Delete leaves
-  // the card for the slim standalone row at the bottom of the Info tab
-  // — it is rendered by app.js into #customerProfileView, not static
-  // markup.
-  assert.ok(!card.includes('id="deleteCustomerButton"'), 'Delete is no longer inside the profile card');
-  assert.ok(app.includes('class="profile-delete-row"'), 'the delete row is rendered by app.js');
-  assert.ok(app.includes('id="deleteCustomerButton"'), 'Delete is rendered once inside the delete row');
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // Profile Info-tab redesign (user decision 2026-11-22): Delete is
+  // back in the card as static markup in the header action group,
+  // beside Archive — app.js renders no delete row any more.
+  assert.ok(card.includes('id="deleteCustomerButton"'), 'Delete is back inside the profile card, in the header action group');
+  assert.ok(!app.includes('class="profile-delete-row"'), 'app.js no longer renders the delete row');
+  assert.ok(!app.includes('id="deleteCustomerButton"'), 'app.js renders no Delete button');
   const paneStart = index.indexOf('<section id="detailPane"');
   // The pane close is the </section> at the pane's own indent: the
   // first </section> after the pane open is the nested CARD close.
@@ -209,10 +209,11 @@ test('profile redesign: Row 1 is Edit, Clear dues, Wada, Record payment, Archive
   assert.ok(detailsAt > recordAt, 'the More actions disclosure still follows Row 1');
   assert.ok(archiveAt < detailsAt, 'Archive is up in Row 1 beside Record payment, ahead of the More actions disclosure');
   assert.ok(index.includes('id="editProfileButton" class="primary-button profile-action-btn profile-edit-button"'), 'Edit is the primary action');
-  // Profile View Polish: Delete is delegated on #customerProfileView
-  // now (the zone node is re-rendered); the confirm + 5s undo body
-  // is unchanged.
-  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'Delete is still wired with its confirm + 5s undo');
+  // Profile Archive | Delete (user decision 2026-12-06): Delete is a
+  // static button beside Archive now, wired once with a direct
+  // load-time listener (the 2026-11-22 delegation is gone with the
+  // rendered row it bound to); the confirm + 5s undo body is unchanged.
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'Delete is wired once with a direct load-time listener');
   assert.ok(profileCss.includes('.profile-delete-btn'), 'Delete keeps its destructive treatment');
 });
 

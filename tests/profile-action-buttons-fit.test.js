@@ -10,10 +10,12 @@
 // never wrap inside its ~147px half-column. The fix (styles.css only):
 //   (1) the wrap rule is scoped to `.profile-action-group
 //       .current-payment-shortcut` (0,2,0) so it wins at <=620px;
-//   (2) Wada + Record (+ Unarchive) each take a full grid row at
-//       <=620px, so the primary actions stack full-width with no hole
-//       and no overlap — Record's one-line content (~203px at 11px)
-//       fits the ~302px full row;
+//   (2) Wada + Record take a full grid row at <=620px, so the
+//       primary actions stack full-width with no hole and no overlap
+//       — Record's one-line content (~203px at 11px) fits the ~302px
+//       full row; Archive + Delete share a row 50/50 (Unarchive +
+//       Delete when archived — user decision 2026-12-06, reversing
+//       the 2026-11-22 Info-tab move; neither spans any more);
 //   (3) primary buttons drop to 11px like secondary at <=620px, so
 //       'Clear dues' fits its half-column, with overflow:hidden as a
 //       last-resort clip for any residual nowrap spill;
@@ -22,7 +24,9 @@
 //   (5) the QA/More-actions summary label span gets flex:1 +
 //       min-width:0 so it wraps cleanly with the chevron pinned.
 //
-// No JS wiring, no labels and no button tokens change here — this file
+// No labels and no button tokens change here, except Delete's seat
+// (user decision 2026-12-06: back in the header action group beside
+// Archive, wired once with a direct load-time listener) — this file
 // pins the markup (ids/classes/i18n keys) and the winning cascade at
 // 360px and 500px. Fixtures are generic placeholders only — no real
 // customer data from any screenshot.
@@ -195,6 +199,7 @@ const clearBtn = btn('clearDuesButton', ['primary-button', 'profile-action-btn']
 const wadaBtn = btn('topWadaButton', ['secondary-button', 'profile-action-btn']);
 const archiveBtn = btn('archiveCustomerButton', ['secondary-button', 'profile-action-btn']);
 const unarchiveBtn = btn('unarchiveCustomerButton', ['secondary-button', 'profile-action-btn']);
+const deleteBtn = btn('deleteCustomerButton', ['secondary-button', 'profile-action-btn', 'profile-delete-btn']);
 const qaDetails = { tag: 'details', id: 'customerTechnicalToolsDetails', classes: new Set(['customer-technical-tools']), parent: group, isLastChild: false };
 const moreDetails = { tag: 'details', id: 'profileMoreActionsDetails', classes: new Set(['customer-technical-tools', 'profile-more-actions']), parent: group, isLastChild: false };
 const qaSummary = { tag: 'summary', id: null, classes: new Set(['customer-technical-summary']), parent: qaDetails, isLastChild: false };
@@ -203,14 +208,20 @@ const moreLabel = { tag: 'span', id: null, classes: new Set(), parent: { tag: 's
 const detailPane = { tag: 'div', id: null, classes: new Set(['detail-pane']), parent: null, isLastChild: false };
 const profileCard = { tag: 'div', id: null, classes: new Set(['customer-profile-card']), parent: detailPane, isLastChild: false };
 
-// ---------- markup + wiring pins (no JS/label changes in this PR) ----------
-test('profile action markup and wiring are untouched', () => {
+// ---------- markup + Delete wiring pins ----------
+// Profile Archive | Delete (user decision 2026-12-06): Delete is a
+// static button beside Archive again, wired once with a direct
+// load-time listener like Archive (the 2026-11-22 delegation is gone
+// with the rendered row it bound to). The other buttons' markup and
+// wiring are untouched.
+test('profile action markup is pinned; Delete is static with a direct listener', () => {
   for (const [id, cls] of [
     ['editProfileButton', 'profile-action-btn'],
     ['clearDuesButton', 'profile-action-btn'],
     ['topWadaButton', 'profile-action-btn'],
     ['currentBillPaymentShortcut', 'current-payment-shortcut'],
     ['archiveCustomerButton', 'profile-action-btn'],
+    ['deleteCustomerButton', 'profile-delete-btn'],
   ]) {
     const tag = indexHtml.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
     assert.ok(tag, `#${id} exists in index.html`);
@@ -219,7 +230,9 @@ test('profile action markup and wiring are untouched', () => {
   assert.ok(indexHtml.includes('data-i18n="prof_action_record"'), 'Record label i18n key present');
   assert.ok(indexHtml.includes('data-i18n="prof_action_wada"'), 'Wada label i18n key present');
   assert.ok(indexHtml.includes('data-i18n="prof_action_clear_dues"'), 'Clear dues label i18n key present');
+  assert.ok(indexHtml.includes('data-i18n="prof_action_delete"'), 'Delete label i18n key present');
   assert.ok(appJs.includes("$('#currentBillPaymentShortcut').addEventListener"), 'Record shortcut wiring intact');
+  assert.ok(appJs.includes("$('#deleteCustomerButton').addEventListener"), 'Delete wiring is a direct load-time listener');
   assert.ok(appJs.includes('clearCustomerDues') || appJs.includes('wiredClearDues'), 'Clear dues wiring intact');
 });
 
@@ -231,10 +244,16 @@ test('Record label may wrap at 360px: white-space normal beats the base nowrap',
   assert.equal(winningDeclaration(allRules, recordBtn, 'white-space', 800), 'nowrap');
 });
 
-// ---------- full rows at <=620px: no overlap, no hole ----------
-test('Wada, Record, Archive and Unarchive each span a full row at 360px', () => {
-  for (const [name, el] of [['Wada', wadaBtn], ['Record', recordBtn], ['Archive', archiveBtn], ['Unarchive', unarchiveBtn]]) {
+// ---------- full rows at <=620px: Wada + Record span; Archive/Delete pair shares ----------
+// Profile Archive | Delete (user decision 2026-12-06): Archive no
+// longer spans row 3 alone — it shares the row 50/50 with Delete
+// (Unarchive + Delete when archived). Wada + Record still span.
+test('Wada and Record span a full row at 360px; Archive and Unarchive share their row with Delete', () => {
+  for (const [name, el] of [['Wada', wadaBtn], ['Record', recordBtn]]) {
     assert.equal(normGrid(winningDeclaration(allRules, el, 'grid-column', 360)), '1/-1', `${name} spans the full row at 360px`);
+  }
+  for (const [name, el] of [['Archive', archiveBtn], ['Unarchive', unarchiveBtn], ['Delete', deleteBtn]]) {
+    assert.strictEqual(winningDeclaration(allRules, el, 'grid-column', 360), undefined, `${name} takes no span — it shares its row 50/50`);
   }
   // Full-row spans put Wada and Record on different rows by
   // construction, so their boxes can no longer overlap.

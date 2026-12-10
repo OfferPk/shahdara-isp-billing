@@ -71,42 +71,33 @@ test('C1: live line and ONLINE tile agree for a same-day 23:57 connection', () =
   assert.equal(summary.windowMinutes, 17, 'the counted window is 17 min');
 });
 
-// RE-PINNED 2026-11-23 by the rebase (K overlap): N's R1 appended a
-// danger-zone section to #profilePanelInfo, but K's merged Info
-// redesign (user decision 2026-11-22) already put Delete at the very
-// bottom of the Info tab as a slim row in #customerProfileView — R1's
-// goal, superseding its mechanism (the zone box is gone by K's design).
-// The row is appended after the section-move loop, so it lands last.
-test('C2 (source): Delete is a slim row at the Info-tab bottom, appended after the section-move loop', () => {
-  const rowIdx = appSrc.indexOf('profile-delete-row');
-  assert.ok(rowIdx > 0, 'a slim Delete row exists in app.js');
-  assert.ok(appSrc.includes("$('#customerProfileView').insertAdjacentHTML('beforeend'"),
-    'the row is appended to the view');
-  assert.ok(rowIdx > appSrc.indexOf('Object.entries(PROFILE_SECTION_TAB)'),
-    'the row is appended after the section-move loop (bottom of the Info tab)');
+// RE-PINNED 2026-12-06 by Profile Archive | Delete (user decision
+// 2026-12-06, reversing the 2026-11-22 Info-tab move): Delete is a
+// static button in the header action group beside Archive — no slim
+// row is appended to #customerProfileView any more, so the row-append
+// pins below become static-markup pins. N's R1 danger-zone goal is
+// unchanged (no zone box); only Delete's seat moved back.
+test('C2 (source): Delete is a static button in the header action group — no slim row is appended to the view any more', () => {
+  assert.ok(indexSrc.includes('id="deleteCustomerButton"'), 'Delete is static markup in the header action group');
+  assert.ok(!appSrc.includes('profile-delete-row'), 'no slim Delete row is rendered by app.js any more');
+  assert.ok(!appSrc.includes('class="profile-delete-row"'), 'the delete-row render is gone from app.js');
   assert.ok(!appSrc.includes('class="profile-danger-zone"'),
     'no danger-zone section (K redesign removed the box; R1 is done position-wise)');
 });
 
-// RE-PINNED 2026-11-23 by the rebase (K overlap): the delegation
-// stays on #customerProfileView — the Delete row lives in the view,
-// and the view is a SIBLING of #profilePanelInfo (index.html), not a
-// child, so panel delegation would never fire. N's panel move is
-// dropped with R1's zone; the branch + handler body are unchanged.
-test('C3 (source): delete delegation stays on the view that holds the row', () => {
-  assert.ok(appSrc.includes("$('#customerProfileView')?.addEventListener('click'"),
-    'the delegation is on #customerProfileView, which holds the Delete row');
-  // Find the click listener whose body branches on the Delete id, and
-  // check what element it is attached to.
-  const branchIdx = appSrc.indexOf("event.target.closest('#deleteCustomerButton')");
-  assert.ok(branchIdx > 0, 'a delegation still branches on the Delete id');
-  const listenerIdx = appSrc.lastIndexOf("addEventListener('click'", branchIdx);
-  assert.ok(listenerIdx > 0, 'the branch sits inside a click listener');
-  const attachContext = appSrc.slice(Math.max(0, listenerIdx - 300), listenerIdx);
-  assert.ok(attachContext.includes('customerProfileView'),
-    'that listener is attached to the view (which contains the row)');
+// RE-PINNED 2026-12-06 by Profile Archive | Delete (user decision
+// 2026-12-06, reversing the 2026-11-22 Info-tab move): the Delete
+// button is static markup beside Archive, so it gets a DIRECT
+// load-time listener like Archive — the #customerProfileView
+// delegation is gone with the rendered row it bound to. The panel
+// still holds no Delete wiring.
+test('C3 (source): Delete wiring is a direct load-time listener on the static button — no delegation', () => {
+  assert.ok(appSrc.includes("$('#deleteCustomerButton').addEventListener('click'"),
+    'the Delete button gets a direct load-time listener');
+  assert.ok(!appSrc.includes("event.target.closest('#deleteCustomerButton')"),
+    'no delegation branches on the Delete id any more');
   assert.ok(!appSrc.includes("$('#profilePanelInfo')?.addEventListener('click'"),
-    'no panel delegation — the panel does not contain the row');
+    'no panel delegation — the panel does not contain the button');
 });
 
 test('C4 (source): the uptime header keeps title + (i) + month picker in one row, note collapsed', () => {
@@ -175,18 +166,18 @@ test('S3: a full month with no clamp is untouched', () => {
 });
 
 test('S4: the delete flow itself is unchanged — confirm + snapshot + 5s Undo', () => {
-  assert.ok(appSrc.includes("event.target.closest('#deleteCustomerButton')"),
-    'delegation still branches on the Delete id');
+  assert.ok(appSrc.includes("$('#deleteCustomerButton').addEventListener('click'"),
+    'the static button gets a direct load-time listener');
   assert.ok(appSrc.includes('duration:5000') && appSrc.includes("actionLabel:'Undo'"),
     'the 5-second Undo toast survives the move');
   assert.ok(appSrc.includes('snapshotBeforeDestructiveAction'),
     'the pre-delete safety snapshot survives the move');
-  // RE-PINNED 2026-12-05 by the delete-modal polish: the duplicate
+  // RE-PINNED 2026-12-06 by the delete-modal polish: the duplicate
   // first paragraph is GONE from the confirm sheet — the warning box
   // carries the full permanent-deletion copy now, and the
   // prof_danger_zone_help key stays in the dictionaries (unused).
-  assert.ok(appSrc.includes('profile-delete-row'),
-    'Delete is the slim row (K redesign); no danger-zone box');
+  assert.ok(!appSrc.includes('profile-delete-row'),
+    'the slim row is gone (Profile Archive | Delete 2026-12-06); no danger-zone box');
   assert.ok(!appSrc.includes("t('prof_danger_zone_help')"),
     'the duplicate help paragraph is gone from the confirm sheet');
 });

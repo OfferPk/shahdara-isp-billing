@@ -421,18 +421,18 @@ test('customer profile uses an identity-first card with separate manual service 
   const cardEnd = index.indexOf('</section>', cardStart);
   assert.ok(cardStart >= 0 && cardEnd > cardStart, 'profile summary card wraps its identity and current bill');
   const card = index.slice(cardStart, cardEnd);
-  // Profile Info-tab redesign (user decision 2026-11-22): Delete left
-  // the header action group for the slim standalone row at the Info-tab
-  // bottom — it is rendered by app.js into #customerProfileView, not
-  // static markup. Edit stays in the header action group; Profile
-  // redesign D6 REMOVES + New customer from the header, so the card
-  // test pins the remaining buttons here.
-  for (const id of ['detailCustomerNumber','detailName','profileServiceStatusBadge','archiveStateBadge','currentBillPaymentShortcut','editProfileButton','archiveCustomerButton','unarchiveCustomerButton','customerCurrentBillSummary']) {
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // Profile Info-tab redesign (user decision 2026-11-22): Delete is
+  // back in the header action group as static markup beside Archive,
+  // not a row rendered by app.js into #customerProfileView. Edit stays
+  // in the header action group; Profile redesign D6 REMOVES + New
+  // customer from the header, so the card test pins the remaining
+  // buttons here.
+  for (const id of ['detailCustomerNumber','detailName','profileServiceStatusBadge','archiveStateBadge','currentBillPaymentShortcut','editProfileButton','archiveCustomerButton','unarchiveCustomerButton','deleteCustomerButton','customerCurrentBillSummary']) {
     assert.ok(card.includes(`id="${id}"`), `${id} remains inside the profile card`);
   }
-  assert.ok(!card.includes('id="deleteCustomerButton"'), 'Delete is no longer inside the profile card');
-  assert.ok(app.includes('class="profile-delete-row"'), 'the delete row is rendered by app.js');
-  assert.ok(app.includes('id="deleteCustomerButton"'), 'Delete is rendered once inside the delete row');
+  assert.ok(index.includes('id="deleteCustomerButton"'), 'Delete is static markup in the header action group');
+  assert.ok(!app.includes('id="deleteCustomerButton"'), 'app.js renders no Delete button');
   assert.ok(!card.includes('id="profileAvatar"'), 'profile avatar is gone from the profile card');
   assert.ok(!index.includes('id="profileAvatar"'), 'no profileAvatar anywhere in the page');
   assert.ok(!app.includes("$('#profileAvatar')"), 'renderDetail no longer touches profileAvatar');

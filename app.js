@@ -11850,22 +11850,6 @@ const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_grou
     const panel = $(`#${profileTabMap[tabName][1]}`);
     if (section && panel) panel.append(section);
   }
-  // Profile Info-tab redesign (user decision 2026-11-22) — the danger
-  // zone box is gone: Delete is a slim standalone row at the bottom of
-  // the Info tab, opening a confirmation bottom sheet. Appended AFTER
-  // the section-move loop, so it lands after the grouped list, the last
-  // Info content. The row keeps Delete's id (the count-2 pin: one
-  // render + one delegation branch) and its label; the help text moves
-  // into the confirm sheet, and the binding stays delegated on
-  // #customerProfileView (the module-level binding cannot survive the
-  // re-rendered node).
-  // Rendered with t() calls, not data-i18n — the static i18n pass
-  // never re-runs on innerHTML.
-  $('#customerProfileView').insertAdjacentHTML('beforeend', `<button id="deleteCustomerButton" class="profile-delete-row" type="button"><span class="ds-action-icon" data-ds-icon="Trash2" aria-hidden="true"></span>${escapeHtml(t('prof_action_delete'))}</button>`);
-  // The row's Trash2 icon is rendered by this function's innerHTML,
-  // after the boot-time wireDsIcons() call, so it needs a re-wire
-  // here (idempotent: hooks already filled are skipped).
-  wireDsIcons();
 }
 function renderCurrentBillSummary(customer) {
   const month = monthsForHistory(new Date())[0];
@@ -12475,7 +12459,7 @@ function renderDetail() {
   $('#clearDuesButton').hidden = customer.archived;
   // Profile View Polish — smart Clear dues state (parent decision
   // (a)): when the FULL payable total is 0 the button reads
-  // '✓ All Dues Cleared' and is disabled, instead of opening a
+  // '✓ Dues Cleared' and is disabled, instead of opening a
   // dialog that only toasts 'No dues to clear'. The trigger is
   // payableTotal (bills + ticket + add-on + manual baqaya — the same
   // figure the confirm dialog uses), NOT the displayed current-month
@@ -17570,6 +17554,15 @@ $('#archiveCustomerButton').addEventListener('click', () => {
   if (customer) openArchiveCustomerDialog(customer);
 });
 $('#unarchiveCustomerButton').addEventListener('click', () => { const customer = selectedCustomer(); if (customer) restoreCustomer(customer.id); });
+// Profile Archive | Delete (user decision 2026-12-06, reversing the
+// 2026-11-22 Info-tab move): Delete is a static button in the header
+// action group again, beside Archive — so it gets a DIRECT load-time
+// listener like Archive. The old #customerProfileView delegation is
+// gone with the rendered row it bound to.
+$('#deleteCustomerButton').addEventListener('click', () => {
+  const customer = selectedCustomer();
+  if (customer) requestDeleteCustomer(customer);
+});
 
 // Polish #24 — Edit moved up into the header action group (static markup
 // in index.html), so its wiring lives here with the other static header
@@ -17832,19 +17825,6 @@ function requestDeleteCustomerFromCard(customerId) {
   if (!customer) return;
   requestDeleteCustomer(customer);
 }
-// Profile View Polish — Delete lives at the Info-tab bottom now
-// (rendered by renderCustomerProfileView on every render as a slim
-// row), so the binding is DELEGATED on #customerProfileView:
-// a load-time query would bind to a dead node (or null) and the tap
-// would do nothing. One listener, no double-bind risk across
-// re-renders. The handler only resolves the selected record and
-// routes to the shared routine above.
-$('#customerProfileView')?.addEventListener('click', async (event) => {
-  if (!event.target.closest('#deleteCustomerButton')) return;
-  const customer = state.customers.find(item => item.id === selectedCustomerId);
-  if (!customer) return;
-  requestDeleteCustomer(customer);
-});
 $('#uptimeMonthSelect')?.addEventListener('change', (event) => {
   selectedUptimeMonth = event.target.value;
   const customer = selectedCustomer();

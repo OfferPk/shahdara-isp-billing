@@ -119,7 +119,12 @@ test('R3 V3 non-target: the 11 view-nav buttons carry no title — titles were n
 
 test('R4 V4 EN: the ≤620px profile-tab fit rule exists and the EN count keys are the short suffix form', () => {
   const fit = fitRuleBlock();
-  assert.ok(fit.includes('.profile-tabs .profile-tab-button{display:flex;align-items:center;justify-content:center;min-width:0}'), 'buttons become flex at ≤620px with min-width:0 so the equal shares can shrink');
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES
+  // Sharafat-100 D5 at ≤620px only: the fit rule now carries 12px +
+  // flex:1 1 auto, so the tabs take content-based widths and
+  // 'Complaints' fits with counts (clip 0, probe-measured). The
+  // ellipsis + never-shrinking count stay as the safety net.
+  assert.ok(fit.includes('.profile-tabs .profile-tab-button{display:flex;align-items:center;justify-content:center;min-width:0;font-size:12px;flex:1 1 auto}'), 'buttons become flex at ≤620px with min-width:0, 12px and content-based widths so Complaints fits with counts');
   assert.ok(fit.includes('.profile-tabs .profile-tab-button .profile-tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}'), 'the label span truncates with an ellipsis');
   assert.ok(fit.includes('.profile-tabs .profile-tab-button .profile-tab-count{flex:none;margin-inline-start:4px}'), 'the count span never shrinks');
   assert.equal(TRANSLATIONS.en.prof_tab_complaints_count, '({count})', 'EN complaints count key is the short suffix form');
@@ -135,10 +140,16 @@ test('R5 V4 UR: the UR count keys are the short suffix form and the fit rule is 
   assert.ok(!/margin-left|margin-right/.test(fit), 'the fit rule must not use physical margins (RTL would flip the gap)');
 });
 
-test('R6 V5: profile-tab buttons still render 13px — the :1531 11px rule stays dead (D5)', () => {
+test('R6 V5 (reversed 2026-12-06): profile-tab buttons render 12px at ≤620px — the :1531 11px rule stays dead (D5), desktop stays 13px', () => {
   const override = ruleBlock(styles, '.profile-tabs .profile-tab-button{');
-  assert.ok(override.includes('font-size:var(--text-tab)'), 'tab buttons must stay 13px via --text-tab');
-  assert.ok(!fitRuleBlock().includes('font-size'), 'the ≤620px fit rule must not shrink the font (D5: no 11px-live rule)');
+  assert.ok(override.includes('font-size:var(--text-tab)'), 'tab buttons stay 13px via --text-tab on desktop');
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES
+  // Sharafat-100 D5 at ≤620px only: the fit rule now carries the
+  // font-size (12px) because the 13px equal-share model could not fit
+  // 'Complaints' with counts (16px clip at 13px, 7px at 12px equal).
+  const fit = fitRuleBlock();
+  assert.ok(fit.includes('font-size:12px'), 'the ≤620px fit rule carries 12px (user decision 2026-12-06 reverses D5)');
+  assert.ok(fit.includes('flex:1 1 auto'), 'the ≤620px fit rule carries content-based widths');
 });
 
 test('R7 V6 EN: the bottom nav still fits all 5 labels on one line', () => {
@@ -171,14 +182,18 @@ test('R11 V9: the view-nav labels have no UR translations — they are EN-only',
 
 // --- F — profile-tab fit rule (6) ---------------------------------------
 
-test('F1: all 4 tabs fit at 360px EN with counts — recorded harness: overflow 0px, 4×70px', () => {
+test('F1: all 4 tabs fit at 360px EN with counts — content-based widths (12px + flex auto), clip 0', () => {
   // Recorded (measure-100-fixed.mjs): 360px nested EN worst-case —
   // tabsClientW 298, tabsScrollW 298, overflow 0 (base: +95px).
-  // The fit is structural: flex:1 1 0 (ds0) + min-width:0 forces each
-  // tab to its equal share, so the row cannot overflow.
+  // Profile Archive | Delete (user decision 2026-12-06) changes the
+  // fit model at ≤620px: flex:1 1 auto + 12px (probe-measured clip 0
+  // with counts — Complaints 95px with room) replaces the equal
+  // 70px shares, which could not fit 'Complaints' with counts. The
+  // base rule still reads flex:1 1 0 (desktop equal shares); the fit
+  // rule overrides it at ≤620px.
   const fit = fitRuleBlock();
-  assert.ok(fit.includes('min-width:0'), 'min-width:0 lets the equal shares shrink below content width');
-  assert.ok(ruleBlock(styles, '.profile-tabs .profile-tab-button{').includes('flex:1 1 0'), 'the tabs still share the row equally');
+  assert.ok(fit.includes('min-width:0'), 'min-width:0 lets the tabs shrink below content width');
+  assert.ok(fit.includes('flex:1 1 auto'), 'the tabs take content-based widths at ≤620px (equal shares could not fit Complaints with counts)');
   assert.ok(html.includes('id="profileTabComplaints"') && html.includes('id="profileTabBaqaya"'), 'all four tabs still exist');
 });
 
@@ -201,10 +216,14 @@ test('F3: plain labels fit too — the count spans hide at zero', () => {
 });
 
 test('F4: truncation is graceful — the label ellipsises, the count never shrinks, the title carries the full text', () => {
-  // Recorded: at 360px EN the "Complaints" label truncates (scrollW 74
-  // vs clientW 22) by design — its ~74px cannot fit a ~70px equal share
-  // under the 13px/ds0 constraints — while the count "(2)" stays fully
-  // visible (16.3px). The title is the escape hatch.
+  // Recorded (pre-2026-12-06): at 360px EN the "Complaints" label
+  // truncated (scrollW 74 vs clientW 22) by design — its ~74px could
+  // not fit a ~70px equal share under the 13px/ds0 constraints —
+  // while the count "(2)" stayed fully visible (16.3px). Profile
+  // Archive | Delete (user decision 2026-12-06) reverses that design
+  // at ≤620px: 12px + content-based widths fit the label (clip 0),
+  // and the ellipsis below stays only as the safety net for longer
+  // labels/counts. The title is still the escape hatch.
   const fit = fitRuleBlock();
   assert.ok(fit.includes('text-overflow:ellipsis'), 'the label truncates with an ellipsis, never a mid-word clip');
   assert.ok(fit.includes('.profile-tab-count{flex:none'), 'the count span never shrinks');

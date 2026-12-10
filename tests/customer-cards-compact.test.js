@@ -325,7 +325,7 @@ test('cards: icon-only Delete button sits on the health row next to Additional (
   assert.ok(card.includes('const deleteButton = !archived'), 'Delete renders on active cards only (archived cards keep Unarchive, delete stays on the profile)');
   assert.ok(!deleteDef.includes('canAddPending'), 'Delete is NOT gated on canAddPending');
   assert.ok(!deleteDef.includes('isFreeConnection'), 'Delete shows on free-connection cards too');
-  assert.ok(!card.includes('id="deleteCustomerButton"'), 'the card never reuses the profile Delete id (count-2 pin)');
+  assert.ok(!card.includes('id="deleteCustomerButton"'), 'the card never reuses the profile Delete id (the profile id lives in index.html, not in any card)');
   // The button markup lives in the deleteButton const (defined inside
   // the builder, before the return) and is interpolated as
   // ${deleteButton} inside the rows div — never inside the outer
@@ -352,10 +352,10 @@ test('cards: profile and card delete paths call the SAME shared routine', () => 
   assert.ok(routine.includes('deleteCustomer(state, customer.id)'), 'the shared routine hard-deletes the record');
   assert.ok(routine.includes("actionLabel:'Undo'"), 'the shared routine keeps the Undo toast');
   assert.ok(routine.includes('restoreCustomerHistoryToStorage'), 'Undo restores the purged history');
-  // Both call sites route through it: the profile delegation resolves
+  // Both call sites route through it: the profile listener resolves
   // the selected record, the card entry point resolves the card id.
-  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'profile delegation still exists');
-  const handlerAt = app.indexOf("event.target.closest('#deleteCustomerButton')");
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'profile Delete is wired once with a direct load-time listener');
+  const handlerAt = app.indexOf("$('#deleteCustomerButton').addEventListener('click'");
   const handler = app.slice(handlerAt, app.indexOf('\n});', handlerAt));
   assert.ok(handler.includes('requestDeleteCustomer(customer)'), 'profile handler calls the shared routine');
   const entryAt = app.indexOf('function requestDeleteCustomerFromCard(customerId)');

@@ -91,7 +91,7 @@ function storesFor(stores, customerId, otherId) {
 // report 2026-11-13) reverses that last seat: Archive joins Row 1
 // beside Record payment (six buttons) because the user could not
 // find it two taps deep. The order pins below follow the new Row 1.
-test('Polish #24: header row order is Edit → Clear dues → Wada → Record payment → Archive, all visible above the tabs with no disclosure open; Delete lives in the Info-tab delete row (profile redesign D6, Profile Polish B (10), Archive Button Visibility, Profile View Polish, Profile Info-tab redesign)', () => {
+test('Polish #24: header row order is Edit → Clear dues → Wada → Record payment → Archive → Delete, all visible above the tabs with no disclosure open; Delete sits beside Archive in the header row (Profile Archive | Delete, user decision 2026-12-06)', () => {
   const groupAt = index.indexOf('class="profile-action-group"');
   assert.ok(groupAt >= 0, 'action group exists');
   const editAt = index.indexOf('id="editProfileButton"', groupAt);
@@ -99,19 +99,24 @@ test('Polish #24: header row order is Edit → Clear dues → Wada → Record pa
   const wadaAt = index.indexOf('id="topWadaButton"', groupAt);
   const recordAt = index.indexOf('id="currentBillPaymentShortcut"', groupAt);
   const archiveAt = index.indexOf('id="archiveCustomerButton"', groupAt);
+  const deleteAt = index.indexOf('id="deleteCustomerButton"', groupAt);
   const detailsAt = index.indexOf('id="profileMoreActionsDetails"', groupAt);
-  // Profile Info-tab redesign (user decision 2026-11-22): Delete leaves
-  // the header row for the slim standalone row at the bottom of the
-  // Info tab — it sat right beneath Edit. The five remaining buttons
-  // keep their order; Delete is rendered by app.js as the row.
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // Profile Info-tab redesign (user decision 2026-11-22): Delete is
+  // back in the header row, a static button directly after Archive
+  // (Unarchive sits between them in the DOM, hidden unless archived,
+  // so the row reads Archive | Delete when active and Unarchive |
+  // Delete when archived). The six buttons keep their order; Delete
+  // is static markup, not rendered by app.js any more.
   assert.ok(editAt > groupAt && clearAt > editAt, 'Edit first, Clear dues second');
   assert.ok(wadaAt > clearAt, 'Wada sits next to Clear dues');
   assert.ok(recordAt > wadaAt, 'Record payment follows Wada');
   assert.ok(archiveAt > recordAt && archiveAt < detailsAt, 'Archive is back in Row 1 beside Record payment — the Polish B (10) seat hid it two taps deep (user report 2026-11-13)');
+  assert.ok(deleteAt > archiveAt && deleteAt < detailsAt, 'Delete sits beside Archive in the header row, ahead of More actions');
   assert.ok(!index.includes('id="profileNewCustomerButton"'), 'no + New customer button in the header (D6)');
   assert.ok(detailsAt > archiveAt, 'the More actions disclosure still follows the five primary actions');
-  assert.ok(!index.includes('id="deleteCustomerButton"'), 'no Delete button in the header row any more');
-  assert.ok(app.includes('class="profile-delete-row"'), 'Delete is rendered as the standalone row instead');
+  assert.ok(index.includes('id="deleteCustomerButton"'), 'Delete is back in the header row beside Archive');
+  assert.ok(!app.includes('class="profile-delete-row"'), 'app.js no longer renders the standalone delete row');
   // None of the five sits inside a <details>: they are direct children
   // of the action group, visible on every tab without opening anything.
   // The slice ends at the <details tag itself, which opens before its
@@ -121,15 +126,18 @@ test('Polish #24: header row order is Edit → Clear dues → Wada → Record pa
   assert.ok(!groupSlice.includes('<details'), 'no disclosure wraps the five primary actions');
 });
 
-test('Polish #24: exactly one Delete button, in the Info-tab delete row — the header row no longer holds it', () => {
-  // Profile Info-tab redesign (user decision 2026-11-22): Delete leaves
-  // the header action group for the slim standalone row at the bottom
-  // of the Info tab. The "exactly one" intent survives; the seat flips
-  // from static markup to the row rendered by app.js.
-  const matches = (app.match(/id="deleteCustomerButton"/g) || []);
+test('Polish #24: exactly one Delete button, static in the header action group — app.js no longer renders it', () => {
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // Profile Info-tab redesign (user decision 2026-11-22): Delete is
+  // back in the header action group as static markup. The "exactly
+  // one" intent survives; the seat flips from the row rendered by
+  // app.js to the static button beside Archive.
+  const matches = (index.match(/id="deleteCustomerButton"/g) || []);
   assert.strictEqual(matches.length, 1, 'one Delete control, not two');
-  assert.ok(!index.includes('id="deleteCustomerButton"'), 'no Delete button in the static header markup');
-  assert.ok(app.includes('class="profile-delete-row"'), 'the delete row is rendered by app.js');
+  assert.ok(index.includes('id="deleteCustomerButton"'), 'Delete is static markup in the header action group');
+  assert.ok(!app.includes('id="deleteCustomerButton"'), 'app.js renders no Delete button');
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'the static button gets a direct load-time listener');
+  assert.ok(!app.includes('class="profile-delete-row"'), 'the delete row is gone from app.js');
   assert.ok(!app.includes("t('prof_danger_zone_title')"), 'the Danger zone heading is gone from the render');
   assert.ok(!index.includes('profileDangerZoneTitle'), 'the danger-zone title is gone');
   assert.ok(!index.includes('prof_danger_title'), 'the dead prof_danger_title key is gone from the page');
@@ -227,8 +235,11 @@ test('Polish #24: the delete popup asks the exact question with Delete/Cancel an
   // (user decision 2026-12-02 — the directory card exposes the same
   // delete): the popup copy, snapshot, purge, delete and Undo are
   // pinned on the routine now, not on the delegation branch. The
-  // profile delegation itself still exists (plan492 pins the branch).
-  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'profile delete still delegated on #customerProfileView');
+  // profile button itself is static markup now (Profile Archive |
+  // Delete, user decision 2026-12-06 — the 2026-11-22 delegation is
+  // gone with the rendered row it bound to).
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'profile delete is wired once with a direct load-time listener');
+  assert.ok(!app.includes("event.target.closest('#deleteCustomerButton')"), 'the old #customerProfileView delegation is gone');
   const start = app.indexOf('function requestDeleteCustomer(customer)');
   assert.ok(start > 0, 'shared delete routine exists');
   const body = app.slice(start, app.indexOf('\n});', start));

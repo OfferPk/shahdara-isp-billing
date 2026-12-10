@@ -42,19 +42,19 @@ const ACTION_IDS = [
   'openEquipmentRetrievalBtn',
 ];
 
-// Profile Info-tab redesign (user decision 2026-11-22) deliberately
-// REVERSES the Profile View Polish danger zone: the bulky box is gone
-// and Delete is a slim standalone row at the bottom of the Info tab —
-// Delete still leaves the header action group for it, one accidental
-// tap from wiping the profile is still two taps away (row, then the
-// confirmation sheet). The row is rendered by app.js (not static
-// markup), so its label key is the existing prof_action_delete; the
+// Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+// Profile Info-tab redesign (user decision 2026-11-22): the slim
+// standalone row at the bottom of the Info tab is gone — Delete is
+// back in the header action group as static markup beside Archive,
+// and the 2026-11-22 seat (row, then the confirmation sheet) no
+// longer applies. The row is NOT rendered by app.js any more, so its
+// label key is the existing prof_action_delete via data-i18n; the
 // duplicate help paragraph is GONE from the confirm sheet (delete-modal
 // polish 2026-12-05 — the warning box carries the full copy now), and
 // the prof_danger_zone_* keys stay in the dictionaries (title unused
 // by the render now; help unused by the confirm now).
-test('Plan 492: the slim delete row STANDS at the Info-tab bottom — Delete lives there, not in the header action group (Profile Info-tab redesign reversal of the Profile View Polish danger zone)', () => {
-  assert.ok(app.includes('class="profile-delete-row"'), 'the delete row is rendered by app.js');
+test('Plan 492: Delete is back in the header action group — no slim row stands at the Info-tab bottom any more (Profile Archive | Delete reversal of the 2026-11-22 Info-tab redesign)', () => {
+  assert.ok(!app.includes('class="profile-delete-row"'), 'app.js no longer renders the delete row');
   assert.ok(!app.includes("t('prof_danger_zone_title')"), 'the Danger zone heading is gone from the render — the row carries no heading');
   // Delete-confirm polish (user decision 2026-12-05): the duplicate
   // first paragraph is GONE from the confirm template — the warning
@@ -65,18 +65,15 @@ test('Plan 492: the slim delete row STANDS at the Info-tab bottom — Delete liv
   assert.ok(lang.includes("prof_danger_zone_title: 'خطرناک زون'"), 'the zone title key exists in Urdu');
   assert.ok(!lang.includes('prof_danger_title'), 'the dead danger-zone title key is gone from the dictionaries');
   assert.ok(!lang.includes('prof_danger_help'), 'the dead danger-zone help key is gone from the dictionaries');
-  assert.ok(!index.includes('id="deleteCustomerButton"'), 'Delete is not in the header action group any more');
-  assert.ok(app.includes('id="deleteCustomerButton"'), 'delete button keeps its id (the delegated wiring attaches to it)');
-  const rowAt = app.indexOf('profile-delete-row');
-  assert.ok(rowAt > app.indexOf('Object.entries(PROFILE_SECTION_TAB)'), 'the row is appended after the section-move loop — bottom of the Info tab');
+  assert.ok(index.includes('id="deleteCustomerButton"'), 'Delete is back in the header action group');
+  assert.ok(!app.includes('id="deleteCustomerButton"'), 'app.js renders no Delete button (the direct listener attaches to the static id)');
+  assert.ok(!app.includes('profile-delete-row'), 'no delete row is appended after the section-move loop any more');
 });
 
-// Profile Info-tab redesign (user decision 2026-11-22) — the row is
-// mounted into the Info panel again, but NOT by
-// mountCustomerProfileContent: renderCustomerProfileView appends it
-// after the section-move loop, so the mount group still claims no row
-// (its info group still ends with the uptime section).
-test('Plan 492: mountCustomerProfileContent still mounts no delete row — renderCustomerProfileView appends it after the move loop (Profile Info-tab redesign)', () => {
+// Profile Archive | Delete (user decision 2026-12-06) — the slim row
+// is gone, so the mount group still claims no row: the static Delete
+// button lives in the header action group, outside every mount group.
+test('Plan 492: mountCustomerProfileContent still mounts no delete row — Delete is static markup, not rendered (Profile Archive | Delete)', () => {
   // Plan 617: the share-draft host joins the info group FIRST — the
   // group still ends with the uptime section and still claims no
   // delete row.
@@ -85,7 +82,7 @@ test('Plan 492: mountCustomerProfileContent still mounts no delete row — rende
     'info group ends with the uptime section — no delete row claimed',
   );
   assert.ok(!app.includes("'.profile-delete-row'"), 'no mount group claims the delete row anywhere');
-  assert.ok(app.indexOf('profile-delete-row') > app.indexOf('Object.entries(PROFILE_SECTION_TAB)'), 'the row append sits after the section-move loop');
+  assert.ok(!app.includes('profile-delete-row'), 'no delete row exists to mount anywhere');
 });
 
 test('Plan 492: the 12 quick actions live inside the More actions disclosure; Archive and Unarchive stay in the header row (Profile Archive Button Visibility)', () => {
@@ -160,22 +157,15 @@ test('Plan 492: disclosure grid keeps the #302 treatment inside the category gri
   );
 });
 
-// Profile View Polish — the wiring moves with the button: the
-// module-level $('#deleteCustomerButton').addEventListener cannot
-// survive the re-rendered row node, so the handler is delegated on
-// #customerProfileView (same id, same handler body). The
-// clean-account gate stays REMOVED (polish #24, user decision
-// 2026-11-09).
-// RE-PINNED 2026-11-23 by the Profile Uptime polish rebase: N's R1
-// moved the delegation to #profilePanelInfo with the danger-zone
-// section, but K's merged Info redesign (user decision 2026-11-22)
-// replaced the zone with a slim Delete row that lives in
-// #customerProfileView — and the view is a SIBLING of the panel, not
-// a child, so panel delegation would never fire. Delegation stays on
-// the view; handler body verbatim.
-test('Plan 492: Delete wiring is delegated on #customerProfileView; the clean-account gate is REMOVED (polish #24, Profile View Polish)', () => {
-  assert.ok(app.includes("$('#customerProfileView')?.addEventListener('click'"), 'delete wiring attaches once, delegated on the Info view');
-  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'delegation branches on the Delete id');
+// Profile Archive | Delete (user decision 2026-12-06, reversing the
+// 2026-11-22 Info-tab move): the Delete button is static markup
+// beside Archive, so the wiring is a DIRECT load-time listener like
+// Archive — the #customerProfileView delegation is gone with the
+// rendered row it bound to. The clean-account gate stays REMOVED
+// (polish #24, user decision 2026-11-09).
+test('Plan 492: Delete wiring is a direct load-time listener on the static button; the clean-account gate is REMOVED (polish #24, Profile Archive | Delete)', () => {
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'delete wiring attaches once, direct on the static button');
+  assert.ok(!app.includes("event.target.closest('#deleteCustomerButton')"), 'no delegation branches on the Delete id any more');
   assert.ok(app.includes('deleteCustomerButton'), 'delete handler references the same id');
   assert.ok(!app.includes('customerDeleteCleanCheck'), 'the gate import and its call are gone from app.js');
   assert.ok(!app.includes('customerDeleteRefusalText'), 'the gate refusal text is gone from app.js');

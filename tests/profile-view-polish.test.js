@@ -82,35 +82,35 @@ test('profile view polish: Call / WhatsApp anchors sit beside the phone line wit
 // (4) Action group is Edit / Clear dues / Wada / Record payment /
 // Archive (no Delete); exactly one Delete button, inside the danger
 // zone at the end of #customerProfileView, bound by delegation.
-test('profile view polish: Delete leaves the action group for the Info-tab delete row, bound by delegation', () => {
+test('profile view polish: Delete is back in the action group beside Archive, bound by a direct listener', () => {
   const groupAt = index.indexOf('class="profile-action-group"');
   const detailsAt = index.indexOf('id="profileMoreActionsDetails"', groupAt);
-  const order = ['editProfileButton', 'clearDuesButton', 'topWadaButton', 'currentBillPaymentShortcut', 'archiveCustomerButton'];
+  const order = ['editProfileButton', 'clearDuesButton', 'topWadaButton', 'currentBillPaymentShortcut', 'archiveCustomerButton', 'deleteCustomerButton'];
   let previousAt = groupAt;
   for (const id of order) {
     const at = index.indexOf(`id="${id}"`, groupAt);
     assert.ok(at > previousAt && at < detailsAt, `${id} follows the previous action, ahead of More actions`);
     previousAt = at;
   }
-  assert.ok(!index.includes('id="deleteCustomerButton"'), 'no Delete button remains in the static action group');
-  assert.ok(app.includes('id="deleteCustomerButton"'), 'the row renders the Delete button with its id');
-  assert.strictEqual((app.match(/deleteCustomerButton/g) || []).length, 2, 'exactly one rendered Delete button plus the delegation branch — no second copy');
-  // Profile Info-tab redesign (user decision 2026-11-22) — the danger
-  // zone box is gone; Delete is a slim standalone row at the bottom of
-  // the Info tab, and the duplicate help paragraph is GONE from the
-  // confirm sheet (delete-modal polish 2026-12-05 — the warning box
-  // carries the full copy now).
-  const rowAt = app.indexOf('profile-delete-row');
-  assert.ok(rowAt > app.indexOf('Object.entries(PROFILE_SECTION_TAB)'), 'the row is appended after the section-move loop (bottom of the Info tab)');
-  assert.ok(app.includes("$('#customerProfileView')?.addEventListener('click'"), 'the binding is delegated on #customerProfileView');
-  assert.ok(app.includes("event.target.closest('#deleteCustomerButton')"), 'delegation branches on the Delete id');
+  assert.ok(index.includes('id="deleteCustomerButton"'), 'Delete is back in the static action group');
+  assert.ok(!app.includes('id="deleteCustomerButton"'), 'app.js renders no Delete button');
+  assert.strictEqual((app.match(/deleteCustomerButton/g) || []).length, 1, 'exactly one reference in app.js: the direct load-time listener — no render, no delegation branch');
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // Profile Info-tab redesign (user decision 2026-11-22): the slim
+  // standalone row at the bottom of the Info tab is gone; Delete is a
+  // static button beside Archive, and the duplicate help paragraph is
+  // GONE from the confirm sheet (delete-modal polish 2026-12-05 — the
+  // warning box carries the full copy now).
+  assert.ok(!app.includes('profile-delete-row'), 'no delete row is rendered any more');
+  assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'the binding is a direct load-time listener');
+  assert.ok(!app.includes("event.target.closest('#deleteCustomerButton')"), 'no delegation branches on the Delete id any more');
   // Delete-confirm polish (user decision 2026-12-05): the duplicate
   // first paragraph is GONE from the confirm template — the warning
   // box carries the full permanent-deletion copy now.
   assert.ok(!app.includes("t('prof_danger_zone_help')"), 'the duplicate help paragraph is gone from the confirm sheet');
 });
 
-// (5) Smart Clear dues: disabled + '✓ All Dues Cleared' when the FULL
+// (5) Smart Clear dues: disabled + '✓ Dues Cleared' when the FULL
 // payable total is 0 — and NOT disabled when only the current-month
 // net due is 0 but charges still pend (the trigger is payableTotal,
 // never the displayed net due).
@@ -120,7 +120,7 @@ test('profile view polish: Clear dues disables on payableTotal === 0, not on the
   assert.ok(app.includes("t('prof_action_dues_cleared')"), 'the cleared label is the new i18n key');
   assert.ok(app.includes("clearDuesBtn.classList.add('clear-dues-cleared')"), 'the cleared state carries its quiet class');
   assert.ok(app.includes("clearDuesBtn.setAttribute('aria-disabled', 'true')"), 'the cleared state is exposed to assistive tech');
-  assert.equal(TRANSLATIONS.en.prof_action_dues_cleared, '✓ All Dues Cleared');
+  assert.equal(TRANSLATIONS.en.prof_action_dues_cleared, '✓ Dues Cleared');
   assert.match(TRANSLATIONS.ur.prof_action_dues_cleared, /[\u0600-\u06FF]/, 'Urdu cleared label carries Urdu script');
   // Behavioural trigger: a customer with no bills and no charges owes
   // nothing; a customer whose bills are fully settled but a billed

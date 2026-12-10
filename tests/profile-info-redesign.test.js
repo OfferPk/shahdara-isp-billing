@@ -202,17 +202,20 @@ test('C5: the sheet shows that section’s fields and an Edit entry into the for
   assert.ok(fn.includes('openProfileFormAtSection('), 'the sheet Edit must open the form at the section');
 });
 
-test('C6: the bulky Danger zone box is gone; a slim standalone Delete Customer row stands alone', () => {
+test('C6: the bulky Danger zone box is gone; Delete is a static button in the header action group (no slim row stands alone any more)', () => {
   assert.ok(!app.includes('class="profile-danger-zone"'), 'the danger-zone box must be gone from app.js');
   assert.ok(!index.includes('profile-danger-zone'), 'the danger-zone box must be gone from index.html');
   assert.ok(!styles.includes('.profile-danger-zone'), 'the danger-zone CSS must be gone');
   assert.ok(!app.includes("t('prof_danger_zone_title')"), 'the Danger zone heading must be gone from the render');
-  // The row keeps the Delete id exactly once in the render …
-  assert.equal((app.match(/id="deleteCustomerButton"/g) || []).length, 1, 'exactly one rendered Delete control keeps the id');
-  // … plus the single delegation branch (the profile-view-polish count-2 pin).
-  assert.equal((app.match(/deleteCustomerButton/g) || []).length, 2, 'exactly one render + one delegation branch reference the Delete id');
-  assert.ok(app.includes('profile-delete-row'), 'the slim delete row must exist');
-  assert.ok(app.includes("t('prof_action_delete')"), 'the row label must reuse the existing Delete customer key');
+  // Profile Archive | Delete (user decision 2026-12-06) REVERSES the
+  // 2026-11-22 Info-tab move: Delete is static markup in the header
+  // action group, not a row rendered by app.js. The id lives exactly
+  // once in index.html …
+  assert.equal((index.match(/id="deleteCustomerButton"/g) || []).length, 1, 'exactly one static Delete control keeps the id');
+  // … plus the single direct load-time listener in app.js.
+  assert.equal((app.match(/deleteCustomerButton/g) || []).length, 1, 'exactly one reference in app.js: the direct load-time listener');
+  assert.ok(!app.includes('profile-delete-row'), 'the slim delete row is gone from app.js');
+  assert.ok(app.includes("t('prof_action_delete')"), 'the card Delete label still reuses the existing Delete customer key');
 });
 
 test('C7: the delete row opens a confirmation bottom sheet; confirm still snapshots, purges, deletes and offers the 5-second Undo', () => {

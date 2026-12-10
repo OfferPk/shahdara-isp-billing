@@ -24,6 +24,7 @@ import { inferToastType, inferTitle, TOAST_TYPES, defaultDuration, stripLeadingI
 import { taggedFirstMonths, firstMonthWaiverOf } from './new-customer-tag.js';
 import { openSheetElements, closeSheetElements, pickerRowsHtml } from './bottom-sheet-picker.js';
 import { initDigitalPaymentsSettingsModal, getDigitalPaymentsSettings, saveDigitalPaymentsSettings, DIGITAL_PAYMENTS_SETTINGS_KEY } from './digital-payments-settings.js?v=1.11.0';
+import { initGeminiKeysSettingsModal } from './gemini-keys-settings.js?v=1.11.0';
 import { initReceiptFooterStudioModal, getReceiptFooter, saveReceiptFooter, buildReceiptFooterText, RECEIPT_FOOTER_STORAGE_KEY } from './receipt-footer-studio.js?v=1.11.0';
 import { setupHomeTodaySection } from './home-today.js?v=1.11.0';
 import { calculateFieldRecoveryToday, renderFieldRecoveryTodayCard } from './dashboard-field-recovery.js?v=1.11.0';
@@ -18961,6 +18962,19 @@ if (window.digitalPaymentsSettingsController && typeof window.digitalPaymentsSet
   window.digitalPaymentsSettingsController.open = (...args) => {
     if (collectorBlocked('settings')) return;
     return openDigitalSettings(...args);
+  };
+}
+
+// Setup Gemini API Keys Settings Modal (Owner Assistant cloud brain keys):
+// up to 10 keys, localStorage only, masked display. Mirrors the Digital
+// Payments settings shape — and the same Plan 33 owner-only guard on open,
+// so collector mode can never reach the keys.
+window.geminiKeysSettingsController = initGeminiKeysSettingsModal();
+if (window.geminiKeysSettingsController && typeof window.geminiKeysSettingsController.open === 'function') {
+  const openGeminiKeys = window.geminiKeysSettingsController.open.bind(window.geminiKeysSettingsController);
+  window.geminiKeysSettingsController.open = (...args) => {
+    if (collectorBlocked('settings')) return;
+    return openGeminiKeys(...args);
   };
 }
 

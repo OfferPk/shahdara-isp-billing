@@ -5,7 +5,7 @@
 // (font-size: 11px; padding: 4px 10px;). This file owns the fix:
 //
 //   G1 — Counts: token-exact btn-sm population (1,314 tags in
-//        index.html, 33 occurrences in app.js, 78 in JS total);
+//        index.html, 33 occurrences in app.js, 80 in JS total);
 //        zero exact-style carriers left among btn-sm buttons.
 //   G2 — The class: defined exactly once (components.css), selector
 //        exactly `.btn-sm`, declarations resolve to 11px / 4px 10px
@@ -97,7 +97,7 @@ function distinctHex(css) {
 
 // ---------- G1 — Counts ----------
 
-test('G1: index.html carries 1,315 standalone btn-sm tags (and 81 action-btn-sm tags, which are NOT btn-sm)', () => {
+test('G1: index.html carries 1,316 standalone btn-sm tags (and 81 action-btn-sm tags, which are NOT btn-sm)', () => {
   // Spec correction: "837 times" is the number of LINES containing the
   // substring btn-sm (repro B1/S1). The class count is 1,314.
   // Inventory & Materials 2-tab cleanup: the Pending Hardware Recovery
@@ -128,12 +128,13 @@ test('G1: index.html carries 1,315 standalone btn-sm tags (and 81 action-btn-sm 
   // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
   // button carries btn-sm, so the standalone count moves 1,314 → 1,315
   // and the substring count moves 1,395 → 1,396.
-  assert.equal(countClassToken(html, 'btn-sm'), 1315, 'standalone btn-sm class tokens in index.html');
+  // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog's Show button carries btn-sm, so index.html moves 1315 → 1316 and the JS total moves 78 → 80 (the controller's Test + Delete buttons use btn-sm in their template strings); the unstyled group moves 1306 → 1307 (the Show button carries no style attribute).
+  assert.equal(countClassToken(html, 'btn-sm'), 1316, 'standalone btn-sm class tokens in index.html');
   assert.equal(countClassToken(html, 'action-btn-sm'), 81, 'action-btn-sm tags (a different class, own rule)');
-  assert.equal(btnSmButtons.length, 1315, 'btn-sm <button> tags in index.html');
+  assert.equal(btnSmButtons.length, 1316, 'btn-sm <button> tags in index.html');
   // Substring counts are reported alongside so the two numbers never get
   // confused again: 1,396 substring occurrences on 821 lines.
-  assert.equal((html.match(/btn-sm/g) || []).length, 1396, 'substring btn-sm occurrences in index.html');
+  assert.equal((html.match(/btn-sm/g) || []).length, 1397, 'substring btn-sm occurrences in index.html');
 });
 
 test('G1: the token counter itself is token-exact (btn-sm vs action-btn-sm)', () => {
@@ -142,7 +143,7 @@ test('G1: the token counter itself is token-exact (btn-sm vs action-btn-sm)', ()
   assert.equal(countClassToken(sample, 'action-btn-sm'), 1, 'action-btn-sm counts only as itself');
 });
 
-test('G1: app.js carries 33 btn-sm occurrences; JS total is 78 (and zero exact-style carriers remain)', () => {
+test('G1: app.js carries 33 btn-sm occurrences; JS total is 80 (and zero exact-style carriers remain)', () => {
   // Spec correction: "23 times in app.js" is neither lines (25) nor
   // occurrences (33) (repro B2/S2).
   assert.equal((appJs.match(/btn-sm/g) || []).length, 33, 'substring btn-sm occurrences in app.js');
@@ -150,7 +151,7 @@ test('G1: app.js carries 33 btn-sm occurrences; JS total is 78 (and zero exact-s
   // PLUS className = '…' assignments (single quotes — ops-accordions.js
   // sets the class that way). A bare substring count gives 121, which
   // also counts the 43 action-btn-sm occurrences (the repro's
-  // subtract-them method lands on the same 78).
+  // subtract-them method lands on the same 80).
   let jsTotal = 0;
   for (const f of readdirSync(root)) {
     if (!f.endsWith('.js')) continue;
@@ -162,7 +163,7 @@ test('G1: app.js carries 33 btn-sm occurrences; JS total is 78 (and zero exact-s
       if (m[1].split(/\s+/).includes('btn-sm')) jsTotal += 1;
     }
   }
-  assert.equal(jsTotal, 78, 'standalone btn-sm class tokens across root *.js');
+  assert.equal(jsTotal, 80, 'standalone btn-sm class tokens across root *.js');
   // Zero exact-style carriers among btn-sm buttons, per the D5/D6/D7
   // scope: 0 in index.html btn-sm tags, 0 in the 3 JS templates. The
   // one remaining exact-style string in the repo is the D7(a)
@@ -284,7 +285,7 @@ test('G4: the 938 buttons that carried no inline size now resolve to the class s
   // post-fix the stripped buttons are indistinguishable from the
   // originally-unstyled ones, which is exactly the point of the class.
   const unstyledHtml = btnSmButtons.filter((b) => b.style === null);
-  assert.equal(unstyledHtml.length, 1306, '1,306 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped + 1 scan button)');
+  assert.equal(unstyledHtml.length, 1307, '1,307 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped + 1 scan button + 1 Gemini Show button)');
   assert.equal(btnSmButtons.filter((b) => b.style !== null).length, 9, 'only 9 btn-sm buttons still carry a style attribute (1 margin-top + 8 mixed)');
   // The class they resolve to is 11px / 4px 10px (G2) with height 44px
   // via the floor — so these buttons now render at that size.
@@ -348,8 +349,9 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5415, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5415, 'UR keys');  assert.deepEqual(
+// Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5449, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5449, 'UR keys');  assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
     'no key is missing from either dict',

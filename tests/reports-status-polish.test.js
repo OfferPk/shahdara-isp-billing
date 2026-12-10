@@ -132,7 +132,8 @@ test('C4 EN/UR parity holds (same keys — values only changed)', () => {
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '15'),    'parity total moved — the shortenings are values only, no key added or dropped');
+// Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '49'),    'parity total moved — the shortenings are values only, no key added or dropped');
 });
 
 // ---- D. Priority recovery cards + target gauge ----

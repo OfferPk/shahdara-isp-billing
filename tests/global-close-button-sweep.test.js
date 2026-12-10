@@ -4,12 +4,14 @@
 // (inline <svg> in static markup, dsIcon('X', 16) in JS template
 // literals) — 275 converted buttons. Three closes already rendered the
 // SVG X (Field Mode header, Fast Customer Search modal, profile section
-// sheet), so the tree holds exactly 279 shared-class close buttons, all
+// sheet), so the tree holds exactly 280 shared-class close buttons, all
 // of them SVG X — 277 in the shared close classes plus the bottom-sheet
 // picker close (.bsp-close-btn, counted here so the exhaustiveness test
 // covers it too) plus the Voice payment mic-permission guide close
 // (voice-payment.js, class close-button, dsIcon('X', 16) — item-20
-// compliant). Zero bare-glyph closes remain: the profile-sheet
+// compliant), plus the Gemini Keys dialog close (index.html, class
+// close-btn, inline 16px SVG X — item-20 compliant). Zero bare-glyph
+// closes remain: the profile-sheet
 // outlier is gone (Connection & Installation strip, user decision
 // 2026-12-07 — a 34px soft-slate circle with a 16px SVG X like the
 // rest). The three out-of-scope ↩ action buttons (Restore, Undo,
@@ -58,7 +60,8 @@ test('global close-button sweep: zero literal >↩</button> anywhere in the tree
     `expected zero literal >↩</button> after the sweep, found ${hits.length}: ${hits.join(', ')}`);
 });
 
-test('global close-button sweep: exactly 279 SVG X closes, zero bare-glyph closes', () => {
+// Re-pin (Gemini API Keys settings 2026-12-10): closes 279 → 280 — the new dialog's header close is a legitimate 16px SVG X close (item 20).
+test('global close-button sweep: exactly 280 SVG X closes, zero bare-glyph closes', () => {
   let total = 0;
   let svg = 0;
   const bare = [];
@@ -76,8 +79,8 @@ test('global close-button sweep: exactly 279 SVG X closes, zero bare-glyph close
       else bare.push(`${name}#${(openTag.match(/id="([^"]*)"/) || [])[1] || '?'} text=${JSON.stringify(inner.trim())}`);
     }
   }
-  assert.equal(total, 279, `expected 279 close buttons (268 ↩ + 7 ✕ converted + 3 already-SVG + 1 mic-permission guide), found ${total}`);
-  assert.equal(svg, 279, `expected 279 SVG X closes, found ${svg}`);
+  assert.equal(total, 280, `expected 280 close buttons (268 ↩ + 7 ✕ converted + 3 already-SVG + 1 mic-permission guide + 1 Gemini Keys dialog), found ${total}`);
+  assert.equal(svg, 280, `expected 280 SVG X closes, found ${svg}`);
   assert.deepEqual(bare, [],
     'no bare-glyph close may remain — every close must render the SVG X');
 });

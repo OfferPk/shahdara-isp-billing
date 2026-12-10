@@ -38,9 +38,13 @@ test('cards-7e item 1: Delete is an icon-only 34px soft-red button (markup side)
   // Good" → "8...", tenure "7 mos" → bare "7."). The icon-only button
   // frees ~101px and the pills render in full at 360px.
   const deleteDef = app.slice(app.indexOf('const deleteButton'), app.indexOf('const health =', app.indexOf('const deleteButton')));
-  assert.ok(deleteDef.includes("dsIcon('Trash2', 16)"), 'Trash2 at 16px for the 34px target');
+  // Global delete-icon sweep (user decision 2026-12-06): the Trash2 SVG
+  // is replaced by the 🗑️ emoji span — the button stays icon-only
+  // (the span is aria-hidden; the label lives in the aria-label).
+  assert.ok(deleteDef.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>'), '🗑️ emoji span replaces the Trash2 SVG');
+  assert.ok(!deleteDef.includes("dsIcon('Trash2'"), 'no Trash2 SVG on the card Delete button any more');
   assert.ok(deleteDef.includes("t('prof_action_delete')"), 'aria-label reuses the existing Delete customer key (no new i18n key)');
-  assert.ok(!deleteDef.includes('<span>'), 'no visible label span — icon-only');
+  assert.ok(!deleteDef.includes('>Delete</button>'), 'no visible label text — icon-only');
   assert.ok(deleteDef.includes('data-card-delete-customer'), 'the data attribute + binding are unchanged');
 });
 

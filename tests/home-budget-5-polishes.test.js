@@ -188,7 +188,9 @@ test('D8 + D9: readable dates, compact green Edit + soft-red Delete with icons',
   assert.ok(!appJs.includes('formatHomeBudgetDate'), 'the old branch formatter is gone from app.js');
   assert.ok(!homeBudgetJs.includes('formatHomeBudgetDate'), 'the old branch formatter is gone from home-budget.js');
   assert.ok(appJs.includes('✏️ Edit</button>'), 'Edit carries a pencil');
-  assert.ok(appJs.includes('🗑️ Delete</button>'), 'Delete carries a waste basket');
+  // Global delete-icon sweep (2026-12-10): the bare 🗑️ literal is
+  // normalised to the del-emoji span — same waste basket, same label.
+  assert.ok(appJs.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>'), 'Delete carries a waste basket');
   assert.ok(stylesCss.includes('border-left:3px solid var(--qc-indigo-text)'), 'card left accent bar is indigo');
   assert.ok(stylesCss.includes('.home-budget-item-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:flex-end}'), 'actions sit at the right with a 6px gap');
   assert.ok(stylesCss.includes('.home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;'), 'Edit is compact 32px (scoped !important exception)');

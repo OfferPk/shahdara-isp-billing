@@ -563,7 +563,7 @@ export function setupPowerBackupModal(getState, {
           <div class="power-actions">
             ${actionBtn}
             <button type="button" class="secondary-button" data-pwr-edit="${escapeHtml(node.nodeId)}">${escapeHtml(t('pwr_btn_edit'))}</button>
-            <button type="button" class="secondary-button text-button danger" data-pwr-delete="${escapeHtml(node.nodeId)}">${escapeHtml(t('pwr_btn_delete'))}</button>
+            <button type="button" class="secondary-button text-button danger" data-pwr-delete="${escapeHtml(node.nodeId)}"><span class="del-emoji" aria-hidden="true">🗑️</span>${escapeHtml(t('pwr_btn_delete'))}</button>
           </div>
           ${historyBlock}
         </article>`;

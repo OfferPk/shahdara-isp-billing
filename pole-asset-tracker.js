@@ -419,7 +419,7 @@ export function setupPoleRegistryModal(getState, { onPolesChanged, onToast, onCo
               </select>
             </div>
             <div class="pole-registry-card-actions">
-              <button type="button" class="secondary-button text-button danger" data-pole-delete="${escapeHtml(card.poleId)}">${escapeHtml(t('polereg_delete_pole'))}</button>
+              <button type="button" class="secondary-button text-button danger" data-pole-delete="${escapeHtml(card.poleId)}"><span class="del-emoji" aria-hidden="true">🗑️</span>${escapeHtml(t('polereg_delete_pole'))}</button>
             </div>
           </article>`).join('')}`).join('');
     }

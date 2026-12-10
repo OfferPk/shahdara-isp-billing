@@ -2214,6 +2214,20 @@ shortcut only; the Wada tile button keeps its existing look. */
    Delete button. */
 .profile-delete-confirm{flex:1;min-height:44px;border:1px solid #dc2626;border-radius:9px;background:#dc2626;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .profile-delete-confirm svg{flex:0 0 auto}
+/* Global delete-icon sweep (user decision 2026-12-06): every Delete
+   button carries a 🗑️ emoji span before its label — the buttons are
+   inline-flex with a 6px gap so
+   the icon and label stay centred. The emoji itself is 1em /
+   line-height 1 (probe-measured: it centres exactly in the 34px card
+   circle). Delete buttons only — .secondary-button / .text-button are
+   shared with non-Delete buttons and are NOT touched here. The profile Delete button gets its layout from the existing
+   button.profile-action-btn rules (D1: the dead .profile-delete-row
+   line was dropped, not retargeted). */
+.delete-payment, .delete-incident { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+[data-delete-payment], [data-transaction-delete], [data-linpayout-delete], [data-delete-loan-entry], [data-delete-movement], [data-delete-partner-ledger], [data-upstream-delete], [data-delete-home-budget], [data-delete-expense], [data-receipt-img-delete], [data-group-delete], [data-suspense-delete], [data-pending-delete], [data-pole-delete], [data-pwr-delete], [data-delete-visit], [data-delete-request] { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+#receiptImageDeleteBtn, #campaignPlannerDeleteBtn, #jcDeleteBtn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.del-emoji { font-size:1em; line-height:1; flex-shrink:0; }
+
 /* The Delete press is 0.97 — the (0,3,0) selector beats Task F's
    global button:active (0,2,1), so it actually renders (a plain
    (0,2,0) rule would lose and never render). */

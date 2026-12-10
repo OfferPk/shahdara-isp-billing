@@ -640,7 +640,7 @@ export function setupSuspensePaymentsModal(getState, {
                 ${customerOptions}
               </select>
               <button type="button" class="primary-button" data-suspense-claim="${escapeHtml(entry.suspenseId)}">✅ Claim &amp; Link to Customer</button>
-              <button type="button" class="secondary-button text-button danger" data-suspense-delete="${escapeHtml(entry.suspenseId)}">🗑 Delete</button>
+              <button type="button" class="secondary-button text-button danger" data-suspense-delete="${escapeHtml(entry.suspenseId)}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>
             </div>
           </article>`;
         }).join('');

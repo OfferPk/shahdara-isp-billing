@@ -62,7 +62,10 @@ test('Archive | Delete: exactly one Delete button, static in index.html beside A
   // The icon + label live on inner spans (the Archive pattern) — the
   // button tag itself closes before them.
   const btnHtml = index.slice(index.indexOf('id="deleteCustomerButton"'), index.indexOf('</button>', index.indexOf('id="deleteCustomerButton"')));
-  assert.ok(btnHtml.includes('data-ds-icon="Trash2"'), 'Delete keeps its Trash2 icon');
+  // Global delete-icon sweep (2026-12-10, D3): the 🗑️ emoji wins over
+  // the profile Trash2 SVG — the span is replaced, not duplicated.
+  assert.ok(btnHtml.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>'), 'Delete carries the 🗑️ del-emoji span');
+  assert.ok(!btnHtml.includes('data-ds-icon="Trash2"'), 'the profile Trash2 SVG is gone (replaced, not duplicated)');
   assert.ok(btnHtml.includes('data-i18n="prof_action_delete"'), 'Delete label is the existing key, not a hardcoded string');
 });
 

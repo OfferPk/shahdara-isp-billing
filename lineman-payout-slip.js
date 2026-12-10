@@ -807,7 +807,7 @@ export function setupLinemanPayoutModal({ loadRoznamchaDays = () => [], getBusin
       <span>${escapeHtml(row.linemanName)} · ${escapeHtml(row.month)} · ${escapeHtml(row.id)}</span>
       <strong>${escapeHtml(formatLinemanPayoutPKR(row.netPayable))}</strong>
       <button type="button" class="secondary-button" data-linpayout-print="${escapeHtml(row.id)}">${escapeHtml(t('linpayout_print_btn'))}</button>
-      <button type="button" class="secondary-button" data-linpayout-delete="${escapeHtml(row.id)}">${escapeHtml(t('linpayout_delete_btn'))}</button>
+      <button type="button" class="secondary-button" data-linpayout-delete="${escapeHtml(row.id)}"><span class="del-emoji" aria-hidden="true">🗑️</span>${escapeHtml(t('linpayout_delete_btn'))}</button>
     </div>`).join('');
   };
 

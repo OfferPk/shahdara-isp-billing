@@ -888,7 +888,7 @@ export function setupSaadVisitsModal(getState, { onVisitsChanged, onToast, listT
       const paymentLines = summary.payments.length === 0
         ? '<p class="saad-visits-empty">Is mahine koi payment darj nahi hui (0 PKR).</p>'
         : summary.payments.map((p) => `
-          <p><span>${escapeHtml(p.date)} · ${escapeHtml(paymentTypeLabel(p.type))}${p.paidFromDrawer ? ' · Drawer cash (Roznamcha)' : ''}</span><strong>${escapeHtml(String(p.amount))} PKR</strong><span class="saad-visits-payment-actions"><button type="button" class="secondary-button" data-edit-payment="${escapeHtml(String(p.id))}">✏️ Edit</button><button type="button" class="secondary-button danger" data-delete-payment="${escapeHtml(String(p.id))}">🗑 Delete</button></span></p>`).join('');
+          <p><span>${escapeHtml(p.date)} · ${escapeHtml(paymentTypeLabel(p.type))}${p.paidFromDrawer ? ' · Drawer cash (Roznamcha)' : ''}</span><strong>${escapeHtml(String(p.amount))} PKR</strong><span class="saad-visits-payment-actions"><button type="button" class="secondary-button" data-edit-payment="${escapeHtml(String(p.id))}">✏️ Edit</button><button type="button" class="secondary-button danger" data-delete-payment="${escapeHtml(String(p.id))}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button></span></p>`).join('');
       summaryEl.innerHTML = `
         <div class="saad-visits-summary-cards">
           <p><span>Days present</span><strong>${summary.dayCount}</strong></p>
@@ -939,7 +939,7 @@ export function setupSaadVisitsModal(getState, { onVisitsChanged, onToast, listT
             ${v.startTime && v.endTime ? `<p><span>Time</span><strong>${escapeHtml(v.startTime)} – ${escapeHtml(v.endTime)}</strong></p>` : ''}
             ${v.ticketId ? `<p><span>Ticket</span><strong>${escapeHtml(v.ticketId)}</strong></p>` : ''}
             ${v.note ? `<p><span>Note</span><strong>${escapeHtml(v.note)}</strong></p>` : ''}
-            <div class="saad-visits-card-actions"><button type="button" class="secondary-button" data-edit-visit="${escapeHtml(String(v.id))}">✏️ Edit</button><button type="button" class="secondary-button danger" data-delete-visit="${escapeHtml(String(v.id))}">🗑 Delete</button></div>
+            <div class="saad-visits-card-actions"><button type="button" class="secondary-button" data-edit-visit="${escapeHtml(String(v.id))}">✏️ Edit</button><button type="button" class="secondary-button danger" data-delete-visit="${escapeHtml(String(v.id))}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button></div>
           </article>`).join('');
       listEl.querySelectorAll('[data-edit-visit]').forEach((btn) => btn.addEventListener('click', () => {
         const visit = loadSaadVisits().find((v) => String(v.id) === btn.dataset.editVisit);

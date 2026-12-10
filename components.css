@@ -4809,7 +4809,10 @@ button:not([hidden]).help-info-btn {
   box-shadow: 0 0 24px var(--btn-glass-glow-hover), inset 0 1px 1px var(--btn-glass-highlight);
   transform: translateY(-1px);
 }
-.btn-neon-glass:active {
+/* Phase 3 P3-2a: qualified to (0,3,1) — the plain .btn-neon-glass:active
+   (0,2,0) lost to the global (0,2,1) press rule in styles.css, so the
+   designed 0.97 never rendered on real <button>s. */
+button.btn-neon-glass:not(:disabled):active {
   transform: scale(0.97);
 }
 .btn-glass-secondary {

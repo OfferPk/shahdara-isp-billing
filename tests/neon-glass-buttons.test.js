@@ -177,7 +177,10 @@ test('neon glassy: hover glow + lift exist; hover sets no background (base :hove
   // base hover colour + the glassy glow and lift. That is the sim's accepted
   // behaviour; pin it so a later "fix" is a deliberate decision, not drift.
   assert.ok(!/background\s*:/.test(neonHover + glassHover), 'glassy hover rules must declare no background');
-  assert.match(ruleBody(componentsCss, '.btn-neon-glass:active'), /transform:\s*scale\(0\.97\)/);
+  // Phase 3 P3-2a: the neon :active selector is qualified to (0,3,1) so the
+  // designed 0.97 renders — the plain (0,2,0) selector lost to the global
+  // (0,2,1) press rule and never rendered. Intent unchanged: neon :active is 0.97.
+  assert.match(ruleBody(componentsCss, 'button.btn-neon-glass:not(:disabled):active'), /transform:\s*scale\(0\.97\)/);
   assert.match(ruleBody(componentsCss, '.btn-glass-secondary:active'), /transform:\s*scale\(0\.97\)/);
 });
 

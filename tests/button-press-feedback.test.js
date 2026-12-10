@@ -417,15 +417,36 @@ test('styles.css: the global :active rule now presses (scale 0.95 + dim) instead
   assert.ok(!stylesCss.includes('.nav-item'), '.nav-item matches nothing in this app — no rule is written for it');
 });
 
-test('styles.css: the base button transition keeps background/border/color and gains transform/filter at 0.08s', () => {
+// Phase 3 (parent decision 2026-12-11): the press duration is --motion-fast
+// (120ms), which supersedes the press-feedback spec's hardcoded 0.08s. The
+// intent is unchanged — transform/filter transitions exist on the base button
+// rule, now spelled with the motion tokens.
+test('styles.css: the base button transition keeps background/border/color and gains transform/filter on the motion tokens', () => {
   const baseRule = stylesCss.slice(stylesCss.indexOf('button {'), stylesCss.indexOf('button:disabled'));
   assert.ok(baseRule.includes('background-color .16s ease'), 'background transition survives');
   assert.ok(baseRule.includes('border-color .16s ease'), 'border transition survives');
   assert.ok(baseRule.includes('color .16s ease'), 'color transition survives');
-  assert.ok(baseRule.includes('transform .08s ease'), 'transform speeds up to 0.08s per spec');
-  assert.ok(baseRule.includes('filter .08s ease'), 'filter transition is added per spec');
+  assert.ok(baseRule.includes('transform var(--motion-fast) var(--motion-ease)'), 'press transform runs on --motion-fast/--motion-ease per Phase 3');
+  assert.ok(baseRule.includes('filter var(--motion-fast) var(--motion-ease)'), 'press filter runs on --motion-fast/--motion-ease per Phase 3');
   assert.ok(!baseRule.includes('transform .12s ease'), 'the old 0.12s transform is gone');
+  assert.ok(!baseRule.includes('.08s'), 'no hardcoded 0.08s press duration remains on the base button rule');
   assert.ok(stylesCss.includes('-webkit-tap-highlight-color: transparent;'), 'no grey tap flash on button surfaces');
+});
+
+test('styles.css: primary buttons press shallower (0.97) and lift on hover, guarded (Phase 3 P3-2a)', () => {
+  // (0,3,1) beats the global (0,2,1) press rule; :active follows :hover at
+  // equal specificity so the press wins while hovering.
+  assert.ok(stylesCss.includes('button.primary-button:not(:disabled):active { transform: scale(0.97); }'),
+    'primary :active scale 0.97 exists');
+  assert.ok(stylesCss.indexOf('button.primary-button:not(:disabled):active') > stylesCss.indexOf('button.primary-button:not(:disabled):hover'),
+    ':active comes after :hover so the press wins while hovering');
+  assert.ok(stylesCss.includes('@media (hover: hover)'), 'the primary hover lift is hover-guarded');
+  const lift = stylesCss.slice(stylesCss.indexOf('@media (hover: hover)'));
+  assert.ok(lift.includes('button.primary-button:not(:disabled):hover { transform: translateY(-1px); }'),
+    'primary hover lift exists inside the guard');
+  // Base button + role=button press transitions are both tokenized the same way.
+  const pressTransitions = stylesCss.split('transform var(--motion-fast) var(--motion-ease), filter var(--motion-fast) var(--motion-ease)').length - 1;
+  assert.equal(pressTransitions, 2, 'base button + role=button press transitions are both tokenized');
 });
 
 test('styles.css: the toggle-row switch is pure CSS on aria-checked, token colours only', () => {

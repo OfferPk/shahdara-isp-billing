@@ -449,6 +449,22 @@ test('styles.css: primary buttons press shallower (0.97) and lift on hover, guar
   assert.equal(pressTransitions, 2, 'base button + role=button press transitions are both tokenized');
 });
 
+// Phase 3 P3-2b: secondary buttons press shallower (0.98) than the global
+// 0.95 — a lighter touch than primary (0.97). (0,3,1) beats the global
+// (0,2,1) press rule; transform only, so the global filter dim still
+// applies. No hover lift: the secondary :hover bg change is its only
+// other feedback.
+test('styles.css: secondary buttons press shallower (0.98), transform only, no unqualified rule (Phase 3 P3-2b)', () => {
+  assert.ok(stylesCss.includes('button.secondary-button:not(:disabled):active { transform: scale(0.98); }'),
+    'secondary :active scale 0.98 exists');
+  assert.ok(stylesCss.indexOf('button.secondary-button:not(:disabled):active') > stylesCss.indexOf('button:not(:disabled):active { transform: scale(0.95);'),
+    'secondary rule sits after the global press rule, with the primary press rule');
+  assert.ok(!/\.secondary-button:active/.test(stylesCss),
+    'no unqualified .secondary-button:active rule may exist — the plain (0,2,0) selector loses to the global (0,2,1) press rule and never renders');
+  assert.ok(!stylesCss.includes('button.secondary-button:not(:disabled):hover { transform:'),
+    'secondary has no hover lift — bg change only otherwise');
+});
+
 test('styles.css: the toggle-row switch is pure CSS on aria-checked, token colours only', () => {
   assert.ok(stylesCss.includes('.mobile-more-menu button.more-menu-toggle-row'), 'the toggle row is scoped to the More menu');
   assert.ok(stylesCss.includes('.more-menu-toggle-switch'), 'the switch track exists');

@@ -4827,8 +4827,15 @@ button.btn-neon-glass:not(:disabled):active {
   border-color: var(--btn-glass-border-hover);
   box-shadow: 0 0 12px var(--btn-glass-glow-soft), inset 0 1px 0 var(--btn-glass-highlight-strong);
 }
-.btn-glass-secondary:active {
-  transform: scale(0.97);
+/* Phase 3 P3-2b: qualified to (0,3,1) — the plain .btn-glass-secondary:active
+   (0,2,0) lost to the global (0,2,1) press rule in styles.css, so the
+   designed press never rendered on real <button>s. Value is 0.98, the
+   secondary press: glass-secondary always rides alongside
+   .secondary-button, and components.css loads after styles.css, so at
+   equal specificity this rule wins — the two must agree, or the modal
+   Cancel buttons would press differently from plain secondary buttons. */
+button.btn-glass-secondary:not(:disabled):active {
+  transform: scale(0.98);
 }
 /* Neon Glassy buttons — pending-actions WhatsApp button. Measured, not
    assumed: the scoped `.pending-card-receipt .pending-wa-btn` rule in

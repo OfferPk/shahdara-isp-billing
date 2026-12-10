@@ -54,6 +54,12 @@ export const VOICE_MODEL_FILES = [
 ];
 export const VOICE_WASM_FILE = 'node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm';
 export const VOICE_WASM_DIST = 'wasm/ort-wasm-simd-threaded.jsep.wasm';
+// 2026-12-10 hotfix #2: the JSEP glue module the onnxruntime loader
+// dynamically imports at session creation (see the test in
+// tests/voice-payment-build.test.js). It is the Emscripten JS glue for the
+// .wasm above; without it the import 404s and BOTH backends fail.
+export const VOICE_WASM_MJS_FILE = 'node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs';
+export const VOICE_WASM_MJS_DIST = 'wasm/ort-wasm-simd-threaded.jsep.mjs';
 export const VOICE_LAZY_FILES = ['voice-payment.js', 'voice-transcribe-worker.js'];
 export const isVoiceLazyFile = (file) => file.startsWith('models/') || file.startsWith('wasm/') || VOICE_LAZY_FILES.includes(file);
 
@@ -496,6 +502,13 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
   }
   await mkdir(path.dirname(path.join(dist, VOICE_WASM_DIST)), { recursive: true });
   await cp(path.join(root, VOICE_WASM_FILE), path.join(dist, VOICE_WASM_DIST));
+  // 2026-12-10 hotfix #2: the JSEP glue module the onnxruntime loader
+  // dynamically imports at session creation (wasmPaths + filename, resolved
+  // against the worker URL). It must sit in wasm/ beside the .wasm it loads
+  // (locateFile resolves the .wasm by bare filename from the glue's own
+  // dir). Shipping only the .wasm 404d the import and failed BOTH backends.
+  await mkdir(path.dirname(path.join(dist, VOICE_WASM_MJS_DIST)), { recursive: true });
+  await cp(path.join(root, VOICE_WASM_MJS_FILE), path.join(dist, VOICE_WASM_MJS_DIST));
 
   // 4) Rewrite + minify index.html to reference the bundles.
   const versionQuery = indexSource.match(/href=["']\.\/styles\.css(\?[^"']*)["']/)?.[1] ?? '';

@@ -4,7 +4,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, countFirstLoadRequests, VOICE_MODEL_FILES, VOICE_WASM_DIST, VOICE_LAZY_FILES, isVoiceLazyFile } from '../build.mjs';
+import { build, countFirstLoadRequests, VOICE_MODEL_FILES, VOICE_WASM_DIST, VOICE_WASM_MJS_DIST, VOICE_WASM_MJS_FILE, VOICE_LAZY_FILES, isVoiceLazyFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -166,6 +166,58 @@ test('voice payment (Option 1): the worker resolves the model files the library 
     const voice = await readFile(path.join(ROOT, 'voice-payment.js'), 'utf8');
     assert.ok(voice.includes('loadErrorMessage(err)'), 'load failures pass the error through loadErrorMessage');
     assert.ok(!voice.includes("renderError(dlg, t('voice_load_failed'))"), 'no bare friendly-only load-error call remains');
+  } finally {
+    await rm(dist, { recursive: true, force: true });
+  }
+});
+
+test('voice payment (Option 1): the JSEP glue module the runtime dynamically imports ships in dist (hotfix 2026-12-10)', async () => {
+  // The onnxruntime-web JSEP loader (inlined in the dist worker) dynamically
+  // imports 'ort-wasm-simd-threaded.jsep.mjs' at session creation: with
+  // wasmPaths './wasm/' (a string) the loader falls back to
+  // wasmPaths + filename, resolved against the worker module URL — i.e. the
+  // browser requests ./wasm/ort-wasm-simd-threaded.jsep.mjs. The 2026-12-10
+  // bug: build.mjs copied only the .wasm binary to dist/wasm/ and never the
+  // .mjs glue, so the first mic tap 404d on that import for BOTH backends
+  // (the WebGPU execution provider runs on the same JSEP wasm runtime) and
+  // the user saw "no available backend found. ERR: [webgpu] TypeError:
+  // Failed to fetch dynamically imported module: https://offerpk.github.io/
+  // shahdara-isp-billing/wasm/ort-wasm-simd-threaded.jsep.mjs" after the
+  // model files (~8-10 MB) had downloaded fine. This test re-derives the
+  // requested path from the worker's own wasmPaths value and asserts the
+  // shipped file, so the bug fails the gate instead of the user's phone.
+  const workerSource = await readFile(path.join(ROOT, 'voice-transcribe-worker.js'), 'utf8');
+  const wasmPaths = workerSource.match(/env\.backends\.onnx\.wasm\.wasmPaths\s*=\s*['"]([^'"]+)['"]/)?.[1];
+  assert.ok(wasmPaths, 'worker sets env.backends.onnx.wasm.wasmPaths');
+  assert.equal(wasmPaths, './wasm/', `wasmPaths is './wasm/', not ${wasmPaths}`);
+
+  const dist = await mkdtemp(path.join(os.tmpdir(), 'shahdara-dist-voice-mjs-'));
+  try {
+    await build({ root: ROOT, dist, quiet: true });
+    const files = new Set(await listFiles(dist));
+    // The bundled worker names the glue file it dynamically imports.
+    const worker = await readFile(path.join(dist, 'voice-transcribe-worker.js'), 'utf8');
+    assert.ok(worker.includes('ort-wasm-simd-threaded.jsep.mjs'), 'dist worker names the JSEP glue module it dynamically imports');
+    // The loader-resolved path (wasmPaths + filename) must exist in dist.
+    assert.equal(VOICE_WASM_MJS_DIST, 'wasm/ort-wasm-simd-threaded.jsep.mjs', 'build constant names the loader-resolved path');
+    assert.ok(files.has(VOICE_WASM_MJS_DIST), `dist contains the loader-resolved ${VOICE_WASM_MJS_DIST}`);
+    const distBytes = await readFile(path.join(dist, VOICE_WASM_MJS_DIST));
+    assert.ok(distBytes.length > 0, `${VOICE_WASM_MJS_DIST} is not empty`);
+    // Byte-identical to the package file the build copies (no hand edits).
+    const packageBytes = await readFile(path.join(ROOT, VOICE_WASM_MJS_FILE));
+    assert.deepEqual(distBytes, packageBytes, `${VOICE_WASM_MJS_DIST} is byte-identical to the shipped package file`);
+    // The glue itself loads the .wasm by bare filename from the same dir
+    // (locateFile), so the .wasm must sit beside it — already pinned by the
+    // first test, re-checked here because the glue is useless without it.
+    assert.ok(files.has(VOICE_WASM_DIST), `dist contains ${VOICE_WASM_DIST} beside the glue`);
+
+    // Lazy like the rest of the voice load: never in first load, never in
+    // the service-worker precache (isVoiceLazyFile covers the wasm/ prefix).
+    const firstLoad = await countFirstLoadRequests(dist);
+    assert.ok(!firstLoad.includes(VOICE_WASM_MJS_DIST), `${VOICE_WASM_MJS_DIST} is not in first load`);
+    const sw = await readFile(path.join(dist, 'sw.js'), 'utf8');
+    const appFiles = JSON.parse(sw.match(/const APP_FILES = (\[[^\]]*\]);/)[1]);
+    assert.ok(!appFiles.includes(`./${VOICE_WASM_MJS_DIST}`), `sw precache excludes ${VOICE_WASM_MJS_DIST}`);
   } finally {
     await rm(dist, { recursive: true, force: true });
   }

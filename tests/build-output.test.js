@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,16 @@ function localRefs(source, file) {
   const refs = [];
   const add = ref => {
     if (!ref || /^(?:[a-z]+:|\/\/|#)/i.test(ref)) return;
-    const clean = ref.split(/[?#]/)[0];
+    // Node.js builtin modules (module, worker_threads, fs, ...) are resolved
+    // by the Node runtime, never shipped in dist — they are not relative
+    // references. Vendored Emscripten glue (wasm/ort-wasm-simd-threaded.
+    // jsep.mjs, voice hotfix #2) calls import('module') / import(
+    // 'worker_threads') inside Node-environment branches that never run in
+    // the browser. Bare npm package names are NOT skipped: an unbundled
+    // bare import in dist is still a real failure (see the tesseract test).
+    const bare = ref.split(/[?#]/)[0];
+    if (builtinModules.includes(bare)) return;
+    const clean = bare;
     if (!clean || clean.endsWith('/')) return;
     refs.push(path.posix.normalize(path.posix.join(path.posix.dirname(file), clean)));
   };

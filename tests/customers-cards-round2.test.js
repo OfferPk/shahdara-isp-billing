@@ -582,7 +582,7 @@ test('r2 R6b: hex cap 613 holds — the Risk/Critical hexes are already in the s
 // third 34px defeater in the codebase (the customer-card Delete button
 // is pinned in tests/customer-cards-7-enhancements.test.js and
 // tests/customer-cards-compact.test.js, not here).
-test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (D1 + Field Mode 34px + FCS 34px close + FCS 38px actions + picker 34px close, user decision 2026-12-06)', () => {
+test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (D1 + Field Mode 34px + FCS 34px close + FCS 38px actions + picker 34px close + network-health 34px close, user decision 2026-12-06)', () => {
   assert.match(styles, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/, 'floor intact');
   assert.match(styles, /button:not\(\[hidden\]\)\.customer-card-action-btn \{[^}]*min-height: 36px !important;/s, '36px action defeater present');
   assert.match(comp, /button:not\(\[hidden\]\)\.additional-pending-btn \{[^}]*min-height: 24px !important;/s, '24px Additional defeater present');
@@ -600,6 +600,12 @@ test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (
   // button:not([hidden]).bsp-close-btn. It is the fifth 34px defeater
   // in the codebase (see the Field Mode note above).
   assert.match(styles, /button:not\(\[hidden\]\)\.bsp-close-btn \{[^}]*min-height: 34px !important;/s, '34px picker-close defeater present (user decision 2026-12-06)');
+  // Connection & Storage Health modal polish (user, 2026-12-06): the
+  // header close is the user-specified 34px soft-slate ✕ — an id-scoped
+  // defeater below the 44px floor (recorded deviation, mirroring the QC
+  // close precedent). It is the sixth 34px defeater in the codebase
+  // (see the Field Mode note above).
+  assert.match(styles, /#networkHealthModal #networkHealthModalClose \{[^}]*min-height: 34px !important;/s, '34px network-health close defeater present (user decision 2026-12-06)');
 });
 
 test('r2 R6d: the ▾ chevron is in the EN + UR addpend_add values', () => {

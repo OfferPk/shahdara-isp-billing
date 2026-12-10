@@ -338,10 +338,14 @@ test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash i
   assert.ok(del.includes('background:#dc2626'), 'Delete background is #dc2626');
   assert.ok(del.includes('color:#ffffff'), 'Delete text is #ffffff');
   assert.ok(del.includes('display:inline-flex'), 'Delete centres its icon + label');
-  // The :active 0.97 must ACTUALLY render: the (0,3,0) selector beats
-  // Task F's global button:active (0,2,1). A plain (0,2,0) rule would
-  // lose and never render (Task E precedent).
-  assert.ok(styles.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}'), 'Delete :active is 0.97 via the winning (0,3,0) selector');
+  // The Delete press is NO scale (Phase 3 P3-2c, parent decision
+  // 2026-12-11): danger confirms press solid, colour deepen only — the
+  // global filter brightness(0.94) still applies. The (0,3,0) selector
+  // beats Task F's global button:active (0,2,1), so the no-scale
+  // actually renders (a plain (0,2,0) rule would lose and the global
+  // 0.95 would scale it).
+  assert.ok(styles.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:none}'), 'Delete :active is no-scale via the winning (0,3,0) selector');
+  assert.ok(!styles.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}'), 'the old Delete :active 0.97 is gone');
   // Cancel: neutral fill, scoped to the actions row (never the global
   // .secondary-button). (One-line rule — no space after the colon.)
   const cancel = centredBlock('.profile-sheet-actions .secondary-button{');

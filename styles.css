@@ -264,7 +264,8 @@ button:disabled, button[aria-disabled="true"],
    scoped :active scale below it does not render (pre-existing cascade);
    per-type overrides must score above it: primary 0.97 (below),
    secondary 0.98 (below) and neon 0.97 / glass-secondary 0.98
-   (components.css) are (0,3,1) and render. The press
+   (components.css) are (0,3,1) and render; danger/delete/void buttons
+   get NO scale at all (below, P3-2c) — transform none, dim only. The press
    animation is unconditional: the Settings toggle gates sound +
    haptics only, never this. The press transition runs on the motion
    tokens (transform/filter on --motion-fast / --motion-ease). */
@@ -299,6 +300,47 @@ button.primary-button:not(:disabled):active { transform: scale(0.97); }
    so the global rule's filter brightness(0.94) still applies; no hover
    lift — the secondary :hover bg change is the only other feedback. */
 button.secondary-button:not(:disabled):active { transform: scale(0.98); }
+/* Danger press (Phase 3 P3-2c, parent decision 2026-12-11): Danger/Delete/
+   Void buttons get NO scale on press — colour deepen only. A destructive
+   tap must feel solid, not bouncy. These rules set transform only, so the
+   global rule's filter brightness(0.94) still applies as the deepen. The
+   [data-*] list is the item-21 global delete-icon sweep's list, kept in
+   sync with it (see the P3-2c test) — it covers the plain .secondary-button
+   / .text-button delete buttons whose delete-ness lives only in the data
+   attribute. Each selector scores (0,3,1) or above: the (0,3,1) ones tie
+   the primary/secondary press rules and win on source order (this block
+   sits after both); .text-button.danger is (0,4,1) so it beats the
+   secondary 0.98 outright, and the void-confirm id (1,2,1) beats the
+   primary 0.97 — it is a .primary-button by class but a void by function.
+   .customer-card-delete-btn / .ci-remove are delete buttons, not icon
+   buttons — P3-2d must not re-scale them. */
+button.danger-button:not(:disabled):active,
+button.text-button.danger:not(:disabled):active,
+button.customer-card-delete-btn:not(:disabled):active,
+button.delete-payment:not(:disabled):active,
+button.delete-incident:not(:disabled):active,
+button.void-payment:not(:disabled):active,
+button.ds-btn--danger:not(:disabled):active,
+button.bc-remove-btn:not(:disabled):active,
+button.ci-remove:not(:disabled):active,
+button#voidPaymentConfirmBtn:not(:disabled):active,
+button[data-delete-payment]:not(:disabled):active,
+button[data-transaction-delete]:not(:disabled):active,
+button[data-linpayout-delete]:not(:disabled):active,
+button[data-delete-loan-entry]:not(:disabled):active,
+button[data-delete-movement]:not(:disabled):active,
+button[data-delete-partner-ledger]:not(:disabled):active,
+button[data-upstream-delete]:not(:disabled):active,
+button[data-delete-home-budget]:not(:disabled):active,
+button[data-delete-expense]:not(:disabled):active,
+button[data-receipt-img-delete]:not(:disabled):active,
+button[data-group-delete]:not(:disabled):active,
+button[data-suspense-delete]:not(:disabled):active,
+button[data-pending-delete]:not(:disabled):active,
+button[data-pole-delete]:not(:disabled):active,
+button[data-pwr-delete]:not(:disabled):active,
+button[data-delete-visit]:not(:disabled):active,
+button[data-delete-request]:not(:disabled):active { transform: none; }
 input, select, textarea {
   min-width: 0;
   min-height: 44px;
@@ -2251,10 +2293,13 @@ shortcut only; the Wada tile button keeps its existing look. */
 #receiptImageDeleteBtn, #campaignPlannerDeleteBtn, #jcDeleteBtn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
 .del-emoji { font-size:1em; line-height:1; flex-shrink:0; }
 
-/* The Delete press is 0.97 — the (0,3,0) selector beats Task F's
-   global button:active (0,2,1), so it actually renders (a plain
-   (0,2,0) rule would lose and never render). */
-.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}
+/* The Delete press is NO scale (Phase 3 P3-2c, parent decision 2026-12-11):
+   danger confirms press solid — colour deepen only (the global filter
+   brightness(0.94) still applies; this rule sets transform only). The
+   (0,3,0) selector beats Task F's global button:active (0,2,1), so the
+   no-scale actually renders (a plain (0,2,0) rule would lose and the
+   global 0.95 would scale it). */
+.profile-sheet-actions .profile-delete-confirm:active{transform:none}
 /* Delete confirm (user decision 2026-12-03): the confirm is a CENTRED
    dialog, not a bottom sheet — as a bottom sheet its buttons sat under
    the fixed bottom nav (nav z-index 1050 > sheet 960) and only 4px of

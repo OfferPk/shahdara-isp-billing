@@ -26,6 +26,7 @@
 import { parseTranscript, voiceSaveDecision } from './voice-parse.js';
 import { PAYMENT_METHODS, isDigitalPaymentMethod, formatPKR } from './core.js';
 import { t } from './nav-language.js';
+import { dsIcon } from './ds-icons.js';
 
 const RECORD_MAX_MS = 10000;
 const TRANSCRIBE_TIMEOUT_MS = 30000;
@@ -409,7 +410,7 @@ function bindCloseButtons(dlg) {
 function renderLoadPrompt(dlg) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-note">${escapeHtml(t('voice_load_note'))}</p>
     <p class="voice-note">${escapeHtml(t('voice_privacy'))}</p>
     <div class="voice-actions">
@@ -433,7 +434,7 @@ function renderLoadPrompt(dlg) {
 function renderLoading(dlg) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-note">${escapeHtml(t('voice_loading'))}</p>
     <div class="voice-progress"><i data-voice-bar></i></div>
     <p class="voice-note" data-voice-file></p>
@@ -460,7 +461,7 @@ function updateProgress(dlg, progress) {
 function renderListening(dlg) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <div class="voice-rec"><span class="voice-rec-dot"></span>
       <span class="voice-timer" data-voice-timer>0:00</span>
       <span class="voice-note" style="margin:0">${escapeHtml(t('voice_listening'))}</span></div>
@@ -476,7 +477,7 @@ function renderListening(dlg) {
 function renderTranscribing(dlg) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-note">${escapeHtml(t('voice_transcribing'))}</p>
     <div class="voice-actions" data-voice-late-actions hidden>
       <button type="button" class="secondary-button" data-voice-type>${escapeHtml(t('voice_type_instead'))}</button>
@@ -504,7 +505,7 @@ function loadErrorMessage(err) {
 function renderError(dlg, message) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-error">${escapeHtml(message)}</p>
     <div class="voice-actions">
       <button type="button" class="secondary-button" data-voice-close>${escapeHtml(t('voice_close'))}</button>
@@ -525,7 +526,7 @@ function renderError(dlg, message) {
 function renderEmpty(dlg) {
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-note">${escapeHtml(t('voice_nothing_heard'))}</p>
     <div class="voice-actions">
       <button type="button" class="secondary-button" data-voice-close>${escapeHtml(t('voice_close'))}</button>
@@ -565,7 +566,7 @@ function renderSheet(dlg, parsed, dues, reasons) {
       : `<p class="voice-note">${escapeHtml(t('voice_no_name'))}</p>`);
   dlg.innerHTML = `
     <div class="modal-heading"><h2>${escapeHtml(t('voice_confirm_title'))}</h2>
-      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">↩</button></div>
+      <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <p class="voice-transcript">${escapeHtml(t('voice_heard'))} “${escapeHtml(parsed.rawTranscript || parsed.transcript)}”</p>
     ${reason ? `<p class="voice-warn">${escapeHtml(reason)}</p>` : ''}
     <div data-voice-customer-block>${customerBlock}</div>

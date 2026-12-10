@@ -1070,6 +1070,15 @@ button:disabled, button[aria-disabled="true"],
 /* Enforce accessible target size across legacy and newer action button classes. */
 button:not([hidden]) { min-height: 44px !important; }
 
+/* Global close-button sweep (2026-12-06, user decision): the unified
+   34px close sits below the 44px floor — this class-scoped defeater
+   (0,2,1) beats the floor's (0,1,1). Without it a 34px close renders
+   34x44 (an ellipse). Recorded deviation, not blessed. */
+button:not([hidden]).close-button, button:not([hidden]).modal-close-btn,
+button:not([hidden]).billing-modal-close, button:not([hidden]).modal-close,
+button:not([hidden]).close-btn, button:not([hidden]).field-tools-close-btn,
+button:not([hidden]).sheet-close-btn { min-height: 34px !important; }
+
 
 /* Preserve a comfortable touch target for interactive controls at every width. */
 button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
@@ -2271,7 +2280,6 @@ shortcut only; the Wada tile button keeps its existing look. */
   cursor: default;
   box-shadow: none;
 }
-/* Connection & Installation sheet close (user decision 2026-12-05): the SIXTH documented ✕ exception (see DIALOG_CLOSE_EXCEPTIONS in tests/modal-close-audit.test.js) — the user asked for this sheet's close to be redesigned, so it is a neutral bordered square in the nav.css:1014 spirit, NOT the shared 48px red circle. Id-scoped (#profileSectionSheetClose) so the shared components.css:1865 rule and the SISP-87 audit are untouched, and the :not(.profile-delete-centered) guard keeps the soft-red Trash2 badge above (44x44, #fef2f2 / #dc2626) winning while the delete confirm is open. 44px keeps the sharafat-96 F2 >= 40px floor. The month-picker sheet (#newCustomersMonthSheetClose) shares the class but not the id, so it keeps its red circle + ↩. */
 /* Connection & Installation strip (user decision 2026-12-07): the sheet
 close is the global close sweep's unified form — a 34×34 soft-slate
 circle with a 16px SVG X (the static ✕ glyph is gone). The id rule
@@ -11054,9 +11062,10 @@ button:not([hidden]).qc-date-chip {
 #quickCollectModal .help-info-btn [data-ds-icon] { display: inline-flex; }
 #quickCollectModal .help-info-btn [data-ds-icon] svg { display: block; }
 
-/* §4.1.4 — close button 32x32 neutral icon button. A deliberate
-   modal-local deviation from the universal 48px red close rule — the
-   universal rule is NOT changed. Recorded in the PR body. */
+/* §4.1.4 — close button (was 32x32 neutral icon button; SUPERSEDED by
+   the global close-button sweep, 2026-12-06 — the later unscoped rules
+   set the effective close to the unified 34px soft-slate SVG X, so the
+   32px values below are dead). Recorded in the PR body. */
 #quickCollectModal #closeQuickCollectModalBtn {
   width: 32px !important;
   height: 32px !important;
@@ -11892,7 +11901,7 @@ button:not([hidden]).eds-panel-dismiss {
    into the right group changes the pick/form header too, by design. */
 #quickCollectModal .qc-header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 #quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: #059669; border-radius: 8px; }
-#quickCollectModal #closeQuickCollectModalBtn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+#quickCollectModal #closeQuickCollectModalBtn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
 /* The (i) button is 40px in the base (two rules: §4.1.3 + (9)); this
    success-scoped rule brings it to 36px so it groups with the (X).
    The min-height needs !important — the base carries it. */
@@ -12384,8 +12393,8 @@ button:not([hidden]).eds-panel-dismiss {
   font-size: 11px;
 }
 
-/* (9) Header ⓘ / ↩: circular icon buttons — (i) 40×40 (Sharafat 96),
-   close 36×36. The
+/* (9) Header ⓘ / X: circular icon buttons — (i) 40×40 (Sharafat 96),
+   close 34×34. The
    !important on the close button mirrors the §4.1.4 rule it
    overrides (that rule carries !important on every property). */
 #quickCollectModal .help-info-btn {
@@ -12398,12 +12407,11 @@ button:not([hidden]).eds-panel-dismiss {
   color: var(--color-slate-700);
 }
 #quickCollectModal #closeQuickCollectModalBtn {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  min-height: 36px !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   background: var(--color-slate-100) !important;
-  border-color: transparent !important;
   color: var(--color-slate-700) !important;
 }
 
@@ -12974,13 +12982,13 @@ dialog.help-guide-modal::backdrop {
   -webkit-backdrop-filter: blur(2px);
 }
 .help-guide-modal .close-btn {
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
-  font-size: 18px;
+  font-size: 16px;
 }
 .help-guide-footer {
   display: flex;
@@ -15328,22 +15336,23 @@ dialog.help-guide-modal::backdrop {
 /* Top Defaulters Modal Fix (2026-11-13): the wide 8-column table
    clipped horizontally on a phone, so each defaulter is now a
    full-width stacked card; the 4 filter selects sit in a clean 2×2
-   grid; the header padding is tightened; the header close is a clean
-   neutral ✕ scoped to THIS button only (the shared 48px red-circle
-   rule in components.css and the phone universal rule are untouched —
-   the double ID + !important mirrors the QC fix §4.1.4 precedent and
-   the Bulk Collect close); and the Actions drawer is grouped under 3
-   mini-labels in a compact 2-column grid. Tokens and already-present
-   hex only — no new hex (the 613-hex ratchet). */
+   grid; the header padding is tightened; the header close is the
+   unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06
+   — the user-specified ✕ exception is superseded; the shared rule in
+   components.css is the 34px slate circle and the phone universal rule
+   is deleted — the double ID + !important mirrors the QC fix §4.1.4
+   precedent and the Bulk Collect close); and the Actions drawer is
+   grouped under 3 mini-labels in a compact 2-column grid. Tokens and
+   already-present hex only — no new hex (the 613-hex ratchet). */
 #topDefaultersModal #closeTopDefaultersModalBtn.td-close-btn {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  min-height: 36px !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   border-radius: 50% !important;
   background: var(--color-slate-100) !important;
   color: var(--color-slate-700) !important;
-  font-size: 18px !important;
+  font-size: 16px !important;
   flex-shrink: 0 !important;
 }
 
@@ -17681,29 +17690,10 @@ dialog::backdrop {
     margin: 0 !important;
   }
 
-  /* Universal 48px x 48px close touch target: red back-arrow button, the one
-     unmistakable way out of every modal (aria-label-only buttons keep their
-     own styles; chip dismiss buttons are not modal closes). */
-  .close-button,
-  .modal-close-btn,
-  .billing-modal-close {
-    min-width: 48px !important;
-    min-height: 48px !important;
-    width: 48px !important;
-    height: 48px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    flex-shrink: 0 !important;
-    box-sizing: border-box !important;
-    font-size: 24px !important;
-    line-height: 1 !important;
-    border: none !important;
-    border-radius: 50% !important;
-    background: var(--color-overdue) !important;
-    color: var(--color-neutral-0) !important;
-    touch-action: manipulation;
-  }
+  /* Global close-button sweep (2026-12-06): the separate phone close rule
+     is DELETED — it forced 48px red with !important on every phone and
+     beat the shared rule. The shared rule in components.css is now the
+     one source of truth at every width. */
 
   /* Sticky footer action bar */
   .modal-actions,

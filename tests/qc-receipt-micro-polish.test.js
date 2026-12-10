@@ -87,9 +87,10 @@ test('micro-polish: grid row-gap 2px (column-gap stays 5px); the 44px floor is u
   assert.ok(stylesSrc.includes('button:not([hidden]) { min-height: 44px !important; }'), 'global 44px floor must stay (the remaining gap is the pinned tap target, disclosed not fixed)');
 });
 
-test('micro-polish: header button is ✕ on every step and a true close on success (PR #1365 reversed)', () => {
+test('micro-polish: header button is the SVG X on every step and a true close on success (PR #1365 reversed)', () => {
   assert.ok(!quickCollectSrc.includes("stepName === 'success' ? '↩'"), 'showStep must no longer swap in ↩ on success');
-  assert.ok(quickCollectSrc.includes("closeBtn.textContent = '✕';"), 'showStep must set ✕ unconditionally');
+  assert.ok(quickCollectSrc.includes("closeBtn.innerHTML = dsIcon('X', 16);"), 'showStep must set the SVG X via innerHTML on every step');
+  assert.ok(!quickCollectSrc.includes("closeBtn.textContent = '✕';"), 'showStep must no longer set a bare ✕ text glyph');
   assert.ok(quickCollectSrc.includes("closeBtn.setAttribute('aria-label', 'Close quick collect modal');"), 'aria-label must be the close label on every step');
   assert.ok(!quickCollectSrc.includes("'Back to customer list'"), 'no "Back to customer list" label may remain');
   assert.ok(quickCollectSrc.includes("closeBtn?.addEventListener('click', closeModal);"), 'header close handler must call closeModal directly');

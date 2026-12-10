@@ -823,15 +823,20 @@ body.field-mode-open { overflow: hidden; }
   gap: 6px;
   white-space: nowrap;
 }
+/* Global close-button sweep (2026-12-06, parent decision D1): the Field
+   Mode close is the standard 34px soft-slate circle like every other
+   close — the user-specified soft-red (Field Mode 6 fixes) is
+   deliberately unified with the rest of the sweep, not kept as an
+   exception. Size + 16px SVG X are unchanged. */
 #fieldModeCloseBtn {
   width: 34px !important;
   height: 34px !important;
   min-width: 34px !important;
   padding: 0;
-  border: 1px solid var(--ds-danger-border) !important;
+  border: 1px solid var(--ds-line) !important;
   border-radius: 50%;
-  background: var(--ds-footer-bad) !important;
-  color: var(--ds-danger-strong) !important;
+  background: var(--color-slate-100) !important;
+  color: var(--color-slate-700) !important;
 }
 button:not([hidden])#fieldModeCloseBtn,
 button:not([hidden])#fieldModeBigViewToggleBtn,
@@ -2095,12 +2100,15 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   overflow-wrap: anywhere;
 }
 
-/* Red back-arrow close button: the one unmistakable way out of every modal,
-   dialog and sheet. Solid overdue-red circle with a white back arrow, 48px
-   tap target, identical in light and dark mode (theme tokens only, so the
-   old white-box-in-dark-mode look cannot come back). Covers every close
-   class the app uses; the channel-remove button in nav-wdm-spectrum.js
-   deliberately uses .wdm-remove-btn instead, so it is untouched. */
+/* Unified close button (global close-button sweep, 2026-12-06): the one
+   unmistakable way out of every modal, dialog and sheet. 34px soft-slate
+   circle with a 16px SVG X, identical in light and dark mode (theme
+   tokens only). Covers every close class the app uses; the channel-remove
+   button in nav-wdm-spectrum.js deliberately uses .wdm-remove-btn
+   instead, so it is untouched. padding: 0 is load-bearing: dashboard.css
+   gives .modal-close-btn `padding: 6px 10px`, which squeezes the 16px
+   SVG to 12px wide on the pending-actions close (the only
+   .modal-close-btn in the app) — the shared rule must win it. */
 .close-button,
 .modal-close-btn,
 .billing-modal-close,
@@ -2108,24 +2116,45 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .close-btn,
 .field-tools-close-btn,
 .sheet-close-btn {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  min-height: 48px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: none;
+  padding: 0;
+  border: 1px solid var(--ds-line);
   border-radius: 50%;
-  background: var(--color-overdue);
-  color: var(--color-neutral-0);
-  font-size: 24px;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
+  font-size: 16px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* Global close-button sweep (2026-12-06): one unified 34px soft-slate
+   close — the hover/active background is the slate line token. The
+   :active scale(0.95) comes free from the global button rule. */
+.close-button:hover,
+.modal-close-btn:hover,
+.billing-modal-close:hover,
+.modal-close:hover,
+.close-btn:hover,
+.field-tools-close-btn:hover,
+.sheet-close-btn:hover,
+.close-button:active,
+.modal-close-btn:active,
+.billing-modal-close:active,
+.modal-close:active,
+.close-btn:active,
+.field-tools-close-btn:active,
+.sheet-close-btn:active {
+  background: var(--ds-line);
 }
 
 .close-button:focus-visible,

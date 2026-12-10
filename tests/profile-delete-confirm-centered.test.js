@@ -245,7 +245,11 @@ test('delete confirm polish: the top-right ✕ becomes a decorative soft-red tra
   const index = read('index.html');
   assert.ok(index.includes('id="profileSectionSheetClose"'), 'the sheet close button exists in the static markup');
   assert.ok(index.includes('id="profileSectionSheetClose" class="sheet-close-btn" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>'), 'the static close button shows the SVG X');
-  assert.ok(index.includes('id="newCustomersMonthSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>'), 'the month-picker sheet keeps its ↩');
+  // Global close-button sweep (2026-12-06): the month-picker sheet's ↩
+  // is superseded by the unified SVG X (it shares the class, not the id).
+  const monthMatch = index.match(/<button id="newCustomersMonthSheetClose"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(monthMatch, 'the month-picker sheet close exists');
+  assert.ok(monthMatch[1].includes('<svg') && monthMatch[1].includes('M18 6 6 18'), 'the month-picker sheet close is the unified SVG X (the sweep supersedes its ↩)');
   const open = functionSlice(
     'function openProfileDeleteConfirmSheet(options, onChoice)',
     'function requestDeleteCustomer(customer)',
@@ -267,7 +271,7 @@ test('delete confirm polish: the top-right ✕ becomes a decorative soft-red tra
   // disabled dimming must not apply to it.
   const badge = centredBlock('.mobile-action-sheet.profile-delete-centered .sheet-close-btn {');
   assert.ok(badge.includes('width: 44px') && badge.includes('height: 44px'), 'the badge is 44×44');
-  assert.ok(badge.includes('min-width: 44px') && badge.includes('min-height: 44px'), 'the badge overrides the global 48px min-size (components.css) — without this the used width is 48px');
+  assert.ok(badge.includes('min-width: 44px') && badge.includes('min-height: 44px'), 'the badge overrides the global 34px min-size (components.css) — without this the used width is 34px');
   assert.ok(badge.includes('background: #fef2f2'), 'the badge background is #fef2f2');
   assert.ok(badge.includes('color: #dc2626'), 'the badge colour is #dc2626');
   assert.ok(badge.includes('border: 1px solid #fecaca'), 'the badge border is 1px #fecaca');

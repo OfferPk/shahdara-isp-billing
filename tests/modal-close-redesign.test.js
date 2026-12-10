@@ -1,8 +1,17 @@
 // Modal close-button redesign (user-ordered 2026-10-28): every modal, dialog
-// and sheet close button is one unmistakable red circle with a white back
-// arrow (↩), 48px tap target, theme tokens only — so the old white-box-in-
+// and sheet close button is one unmistakable soft-slate circle with an SVG X
+// icon, 34px tap target, theme tokens only — so the old white-box-in-
 // dark-mode look cannot come back. The channel-remove button in
 // nav-wdm-spectrum.js deliberately uses .wdm-remove-btn, not a close class.
+// Global close-button sweep (2026-12-06, user decision "Bilkul sahi faisla
+// hai"): the design SUPERSEDES the PR #453 red circle ↩ (48px,
+// var(--color-overdue)) and the seven documented ✕ exceptions — all seven
+// now carry the SVG X (help guide, Bulk Collect, Top Defaulters, Quick
+// Collect, Pending Actions, network health, bottom-sheet picker). The
+// separate phone close rule is deleted; the shared rule in components.css
+// is the one source of truth at every width. The profile section sheet
+// is no outlier any more (Connection & Installation strip, user decision
+// 2026-12-07 — a 34px soft-slate circle with a 16px SVG X like the rest).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -23,7 +32,9 @@ const CLOSE_CLASSES = [
 ];
 const CLOSE_CLASS_RE = new RegExp(`class="[^"]*(?:${CLOSE_CLASSES.join('|')})`);
 const CLOSE_LABEL_RE = /aria-label="[^"]*[Cc]lose/;
-const BUTTON_RE = /<button\b[^>]*>([^<]*)<\/button>/g;
+// The inner may be an inline <svg> (static markup), so [^<]* cannot match
+// it — capture the whole inner and test for the SVG below.
+const BUTTON_RE = /<button\b[^>]*>([\s\S]*?)<\/button>/g;
 
 function closeButtonsIn(source) {
   const found = [];
@@ -32,74 +43,63 @@ function closeButtonsIn(source) {
     const openTag = full.slice(0, full.indexOf('>') + 1);
     if (CLOSE_CLASS_RE.test(openTag) && CLOSE_LABEL_RE.test(openTag)) {
       const id = (openTag.match(/id="([^"]*)"/) || [])[1] || '';
-      found.push({ glyph: m[1], id });
+      found.push({ inner: m[1], id });
     }
   }
   return found;
 }
+// The unified close is an SVG X icon: an inline <svg> in static markup,
+// the dsIcon('X', 16) call in a JS template literal, or the
+// data-ds-icon="X" hook (Fast Customer Search close — rendered as SVG at
+// runtime by the ds-icon hook).
+const hasSvgX = (inner) => inner.includes('<svg') || inner.includes("dsIcon('X'") || inner.includes('data-ds-icon="X"');
 
-test('modal close redesign: one shared red-circle rule covers every close class', () => {
+test('modal close redesign: one shared soft-slate rule covers every close class', () => {
   const css = read('components.css');
   for (const cls of CLOSE_CLASSES) assert.ok(css.includes(`.${cls}`), `components.css covers .${cls}`);
-  assert.ok(css.includes('background: var(--color-overdue);'), 'close background uses the overdue-red token');
-  assert.ok(css.includes('color: var(--color-neutral-0);'), 'close glyph uses the neutral-0 token');
-  assert.ok(css.includes('border-radius: 50%;'), 'close button is a circle');
-  assert.ok(css.includes('width: 48px;') && css.includes('height: 48px;'), 'close button is a 48px tap target');
+  const m = css.match(/\.close-button,[\s\S]*?\.sheet-close-btn \{([^}]*)\}/);
+  assert.ok(m, 'shared close rule block found in components.css');
+  const block = m[1];
+  assert.ok(block.includes('background: var(--color-slate-100);'), 'close background uses the soft-slate token');
+  assert.ok(block.includes('color: var(--color-slate-700);'), 'close glyph uses the slate-700 token');
+  assert.ok(block.includes('border: 1px solid var(--ds-line);'), 'close has the 1px slate-line border');
+  assert.ok(block.includes('border-radius: 50%;'), 'close button is a circle');
+  assert.ok(block.includes('width: 34px;') && block.includes('height: 34px;'), 'close button is a 34px tap target');
+  assert.ok(block.includes('font-size: 16px;'), 'close icon renders at 16px (the SVG is 16x16)');
+  assert.ok(!block.includes('var(--color-overdue)'), 'shared rule carries no overdue-red');
 });
 
-test('modal close redesign: phone close rule is a red circle, not the old square', () => {
+test('modal close redesign: no separate phone close rule survives', () => {
   const css = read('styles.css');
   assert.ok(!css.includes('border-radius: 12px !important'), 'old 12px square close rule is gone');
-  assert.ok(css.includes('border-radius: 50% !important'), 'phone close rule is a circle');
-  assert.ok(css.includes('background: var(--color-overdue) !important'), 'phone close rule is red');
+  // The global close-button sweep DELETED the ≤640px rule that forced 48px
+  // red with !important on every phone and beat the shared rule — the
+  // shared rule in components.css is now the one source of truth at every
+  // width, so none of its markers may remain.
+  assert.ok(!css.includes('Universal 48px x 48px close touch target'), 'phone close rule comment is gone');
+  assert.ok(!css.includes('background: var(--color-overdue) !important'), 'no red !important close rule remains');
+  assert.ok(!css.includes('min-width: 48px !important'), 'no 48px !important close sizing remains');
 });
 
-test('modal close redesign: every dialog close button shows the back arrow', () => {
+test('modal close redesign: every dialog close button shows the SVG X', () => {
   const sources = [['index.html', read('index.html')]];
   for (const name of readdirSync(root).filter((f) => f.endsWith('.js'))) {
     sources.push([name, read(name)]);
   }
   let checked = 0;
   for (const [name, source] of sources) {
-    for (const { glyph, id } of closeButtonsIn(source)) {
-      // Documented exceptions — user-specified standard ✕ closes
-      // (see the audit test's DIALOG_CLOSE_EXCEPTIONS): the help guide
-      // popup (QC Modal Fix item 14), the Bulk Collect modal
-      // (Bulk Collect Modal Fix item 5), the Top Defaulters modal
-      // (Top Defaulters Modal Fix item 2), the Quick Collect modal
-      // (QC Modal Overhaul 2 — '✕' on every step including success,
-      // per the QC receipt micro-polish 2026-11-20 reversal of
-      // PR #1365), the Pending Actions modal
-      // (Pending Actions modal layout 2026-12-06 — user-specified
-      // standard 34px neutral ✕ close, identical to the Copy button),
-      // and the profile section
-      // sheet (Connection & Installation strip, user decision
-      // 2026-12-07 — 34px soft-slate circle with a 16px SVG X,
-      // superseding the 2026-12-05 44px neutral ✕ close, the sixth
-      // documented exception; the skip stays because the button shows
-      // SVG, not ↩).
-      // Field Mode header (Field Mode 6 fixes, user decision
-      // 2026-12-06 — user-specified standard 34px soft-red ✕ close,
-      // the seventh documented exception; an SVG X, so this scanner —
-      // which only matches plain-text buttons — never sees it, and the
-      // skip is documentary).
-      // Fast Customer Search modal (Fast Customer Search 5 fixes, user
-      // decision 2026-12-06 — user-specified standard 34px soft-slate
-      // ✕ close, the eighth documented exception; an SVG X, so this
-      // scanner — which only matches plain-text buttons — never sees
-      // it, and the skip is documentary).
-      // Bottom-sheet picker (Bottom-sheet picker 2026-12-06 — user-specified
-      // standard 34px soft-slate ✕ close, the ninth documented exception;
-      // a text ✕ glyph, so this scanner — which only matches plain-text
-      // buttons — DOES see it, and the skip is functional, not documentary).
-      // Network health modal (Connection & Storage Health modal polish,
-      // user decision 2026-12-06 — user-specified standard 34px soft-slate
-      // ✕ close, the tenth documented exception; a text ✕ glyph, so this
-      // scanner — which only matches plain-text buttons — DOES see it, and
-      // the skip is functional, not documentary).
-      if (id === 'helpGuideCloseBtn' || id === 'closeBulkCollectBtn' || id === 'closeTopDefaultersModalBtn' || id === 'closeQuickCollectModalBtn' || id === 'closePendingActionsModalBtn' || id === 'profileSectionSheetClose' || id === 'fieldModeCloseBtn' || id === 'closeMobileCustomerSearchModalBtn' || id === 'bottomSheetPickerClose' || id === 'networkHealthModalClose') continue;
+    for (const { inner, id } of closeButtonsIn(source)) {
+      // No exceptions remain: the global close-button sweep converted
+      // every documented ✕ close to the SVG X (help guide, Bulk
+      // Collect, Top Defaulters, Quick Collect, Pending Actions,
+      // network health, bottom-sheet picker), and the profile sheet,
+      // Field Mode and Fast Customer Search closes already render the
+      // SVG X (inline SVG, or the data-ds-icon="X" hook for Fast
+      // Customer Search, which hasSvgX recognises as an SVG X). The
+      // old 10-id skip list is deleted — a future bare-glyph close
+      // fails here until it is unified or classified.
       checked += 1;
-      assert.equal(glyph, '↩', `${name}: dialog close button must show ↩, found ${JSON.stringify(glyph)}`);
+      assert.ok(hasSvgX(inner), `${name}: dialog close button #${id || '?'} must show the SVG X, found ${JSON.stringify(inner.slice(0, 80))}`);
     }
   }
   assert.ok(checked > 100, `expected 100+ dialog close buttons, found ${checked}`);

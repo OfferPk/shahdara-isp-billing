@@ -5,7 +5,9 @@
 //   36px IS the clipped height; the chips are 44px).
 //   D2 — the close is a 34px soft-slate ✕ (shared X SVG, reused from the
 //   Field Mode header) id-scoped to #closeMobileCustomerSearchModalBtn,
-//   registered as the 8th DIALOG_CLOSE_EXCEPTIONS entry + both skip lists.
+//   carries the shared X SVG (data-ds-icon="X") — a conforming close, so the
+//   global close-button sweep needs no exception for it (the exception map
+//   + both skip lists are deleted by the sweep).
 //   D3 — the #ID avatar moves INTO the name row before the name, freeing
 //   ~55px for the phone / Last-payment lines (name truncation unchanged).
 //   D4 — the CTA label becomes "Collect"; the NOT SET variant keeps
@@ -108,7 +110,7 @@ test('FCS 5 fixes D3+D4+D5: the builder moves #ID inline and ships SVG CTAs (no 
   assert.ok(html.includes('Collect / Set Fee'), 'NOT SET still says Collect / Set Fee');
 });
 
-test('FCS 5 fixes D2: the close is a 34px soft-slate ✕ (shared X SVG) with the audit exception registered', () => {
+test('FCS 5 fixes D2: the close is a 34px soft-slate ✕ (shared X SVG), a conforming close with no exception needed', () => {
   const html = read('index.html');
   const btn = html.match(/<button id="closeMobileCustomerSearchModalBtn"[^>]*>([\s\S]*?)<\/button>/);
   assert.ok(btn, 'FCS close button exists');
@@ -125,10 +127,10 @@ test('FCS 5 fixes D2: the close is a 34px soft-slate ✕ (shared X SVG) with the
   assert.ok(closeRule[0].includes('color: var(--color-slate-700)'), 'soft-slate glyph colour (token, dark-safe)');
 
   const audit = read('tests/modal-close-audit.test.js');
-  assert.ok(audit.includes("mobileCustomerSearchModal: 'closeMobileCustomerSearchModalBtn'"), '8th DIALOG_CLOSE_EXCEPTIONS entry registered');
-  assert.ok(audit.includes("b.id === 'closeMobileCustomerSearchModalBtn'"), 'rule-3 skip list carries the id');
+  assert.ok(!audit.includes('DIALOG_CLOSE_EXCEPTIONS'), 'the sweep deleted the exception map — no exception is registered for this close');
+  assert.ok(audit.includes('/data-ds-icon="X"/'), 'the audit svg check recognises the data-ds-icon="X" hook as an SVG X');
   const redesign = read('tests/modal-close-redesign.test.js');
-  assert.ok(redesign.includes("id === 'closeMobileCustomerSearchModalBtn'"), 'redesign skip list carries the id');
+  assert.ok(!redesign.includes("id === 'closeMobileCustomerSearchModalBtn'"), 'the redesign skip list is deleted — no skip for this id');
 });
 
 test('FCS 5 fixes D6: the 38px CTA row has a modal-scoped defeater (recorded deviation)', () => {

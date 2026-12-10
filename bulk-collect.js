@@ -280,7 +280,7 @@ function buildDialogs(doc) {
           <p class="eyebrow">FIELD RECOVERY · BATCH</p>
           <h2 id="bulkCollectTitle">Bulk Collect Cash</h2>
         </div>
-        <button id="closeBulkCollectBtn" class="close-button bc-close-btn" type="button" aria-label="Close bulk collect">✕</button>
+        <button id="closeBulkCollectBtn" class="close-button bc-close-btn" type="button" aria-label="Close bulk collect">${dsIcon('X', 16)}</button>
       </div>
 
       <button id="bulkCollectSettingsToggle" class="bc-settings-summary" type="button" aria-expanded="false" aria-controls="bulkCollectSettings">
@@ -341,7 +341,7 @@ function buildDialogs(doc) {
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h3 id="bulkCollectMethodSheetTitle" class="sheet-title">Select Payment Method</h3>
-        <button id="bulkCollectMethodSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>
+        <button id="bulkCollectMethodSheetClose" class="sheet-close-btn" type="button" aria-label="Close">${dsIcon('X', 16)}</button>
       </div>
       <div id="bulkCollectMethodSheetList" class="bc-sheet-list" role="group" aria-label="Payment methods"></div>
     </aside>
@@ -350,7 +350,7 @@ function buildDialogs(doc) {
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h3 id="bulkCollectDateSheetTitle" class="sheet-title">Select Date</h3>
-        <button id="bulkCollectDateSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>
+        <button id="bulkCollectDateSheetClose" class="sheet-close-btn" type="button" aria-label="Close">${dsIcon('X', 16)}</button>
       </div>
       <div class="bc-date-chips" role="group" aria-label="Quick date">
         <button type="button" class="qc-date-chip" data-bulk-date-chip="today">Today</button>
@@ -370,7 +370,7 @@ function buildDialogs(doc) {
     <section class="bulk-duplicate-card">
       <div class="modal-heading" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <h2 id="bulkDuplicateTitle" style="margin:0;">⚠ Already added</h2>
-        <button id="closeBulkDuplicateModalBtn" class="close-button" type="button" aria-label="Close duplicate alert">↩</button>
+        <button id="closeBulkDuplicateModalBtn" class="close-button" type="button" aria-label="Close duplicate alert">${dsIcon('X', 16)}</button>
       </div>
       <div id="bulkDuplicateBody" class="bc-dup-body"></div>
       <div class="bc-dup-actions">
@@ -668,7 +668,7 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   function syncDateButton() { if (dateText) dateText.textContent = bulkShortDate(dateInput.value || batch.date); }
   // The two light bottom sheets (method + date) mirror the profile sheet's
   // open/close wiring (app.js): hidden + aria-hidden off, then .is-open
-  // on the next frame so the sheet slides up; backdrop + ↩ close + Esc + a
+  // on the next frame so the sheet slides up; backdrop + SVG X close + Esc + a
   // >75px swipe down all close it.
   function showSheet(sheet, backdrop) {
     if (!sheet || !backdrop) return;

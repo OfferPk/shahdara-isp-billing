@@ -318,7 +318,8 @@ test('wiring: dialog markup, tracker hook order, app.js wiring, token-only CSS, 
   for (const id of ['installGateCloseBtn', 'installGateCustomer', 'installGateIntro', 'installGateSummary', 'installGateRows', 'installGateNote', 'installGateBackBtn', 'installGateProceedBtn']) {
     assert.ok(index.includes(`id="${id}"`), `index.html carries #${id}`);
   }
-  assert.ok(/id="installGateCloseBtn" class="modal-close" type="button" aria-label="Close">↩/.test(index), 'shared red-circle close button');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X in the soft-slate circle, not the red-circle ↩.
+  assert.ok(/id="installGateCloseBtn" class="modal-close" type="button" aria-label="Close"><svg/.test(index), 'shared soft-slate SVG X close button');
 
   const tracker = read('install-tracker.js');
   const gateAt = tracker.indexOf('onReviewInstallGate(plan, request)');

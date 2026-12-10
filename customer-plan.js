@@ -19,6 +19,7 @@
 import { updateCustomerProfile, generateMonthlyBillsThroughCurrentMonth } from './core.js';
 import { BILL_PACKAGES } from './package-catalog.js';
 import { getPakistanLocalDate } from './nav-quick-collect.js';
+import { dsIcon } from './ds-icons.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const pkr = n => `PKR ${Number(n || 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
@@ -193,7 +194,7 @@ export function setupInlineBillEdit({ win = window, doc = document, getControlle
             <p class="eyebrow" id="inlineBillEditEyebrow">MONTHLY BILL</p>
             <h2 id="inlineBillEditTitle">Set monthly bill</h2>
           </div>
-          <button class="close-button" type="button" data-close-dialog aria-label="Close">↩</button>
+          <button class="close-button" type="button" data-close-dialog aria-label="Close">${dsIcon('X', 16)}</button>
         </div>
         <form id="inlineBillEditForm" method="dialog" novalidate>
           <p id="inlineBillCustomerInfo" class="inline-bill-customer-info"></p>

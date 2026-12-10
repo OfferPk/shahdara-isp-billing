@@ -397,6 +397,8 @@ test('G EN/UR parity holds at 4,722/4,722 (Round 2 D9 net −1; Quick Collect po
 
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
+// Global close-button sweep (2026-12-06) re-pins nav.css 163 -> 162:
+// the #f0f4f2 var() fallback on the Pending Actions close is gone.
 // Title + assert move together (Plan 586 rule).
 test('G no new hex: styles.css 611 / nav.css 162 / components.css 0 (test-method count)', () => {  const distinctHex = (name) => {
     const stripped = read(name).replace(/\/\*[\s\S]*?\*\//g, '');

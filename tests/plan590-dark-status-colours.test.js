@@ -360,12 +360,18 @@ test('G4c the 16 white-text button pairings are unchanged in both themes', () =>
     assert.ok(rule.body.includes(`background: var(${bg});`), `${file} ${sel} bg must stay var(${bg})`);
     assert.ok(rule.body.includes(`color: ${text};`), `${file} ${sel} text must stay ${text}`);
   }
-  // The two close-button group rules (one per file) keep the overdue bg.
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close
+  // pairing is no longer white-on-overdue — the shared rule is slate-700
+  // on slate-100, and the mobile 48px red rule in styles.css is deleted.
+  // Pin the new pairing; neither file keeps an overdue-bg close rule.
+  const slateHits = rulesOf(stripComments(read('components.css')))
+    .filter((r) => r.sel.includes('.close-button') && r.body.includes('var(--color-slate-100)')
+      && r.body.includes('var(--color-slate-700)'));
+  assert.equal(slateHits.length, 1, 'components.css must keep exactly one slate close-button rule');
   for (const file of ['components.css', 'styles.css']) {
     const hits = rulesOf(stripComments(read(file)))
-      .filter((r) => r.sel.includes('.close-button') && r.body.includes('var(--color-overdue)')
-        && r.body.includes('var(--color-neutral-0)'));
-    assert.equal(hits.length, 1, `${file} must keep exactly one overdue-bg close-button rule`);
+      .filter((r) => r.sel.includes('.close-button') && r.body.includes('var(--color-overdue)'));
+    assert.equal(hits.length, 0, `${file} must keep no overdue-bg close-button rule`);
   }
   // The receipt sheet stays paper-white — no dark rule repaints it.
   assert.equal(darkContrast.filter((r) => r.sel.includes('.receipt-sheet')).length, 0);

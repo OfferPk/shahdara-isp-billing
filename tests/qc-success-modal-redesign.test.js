@@ -481,15 +481,17 @@ test('redesign: backdrop + animation — blurred backdrop, deep shadow, 0.22s sl
   assert.ok(stylesSrc.includes('@keyframes qc-modal-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }'), 'qc-modal-enter must slide up from 12px while fading in');
 });
 
-test('redesign: touch targets — (i)/(X) 36px; Change pills 22px visual / 36px hit area; :active scale', () => {
-  // D-15: 36px wins over the app's 44px norm (user-spec'd) — recorded
-  // as a deviation in the PR body.
+test('redesign: touch targets — (i) 36px / (X) 34px; Change pills 22px visual / 36px hit area; :active scale', () => {
+  // D-15: 36px wins over the app's 44px norm for the (i) button
+  // (user-spec'd) — recorded as a deviation in the PR body. The (X)
+  // close is sweep-owned: the global close-button sweep (2026-12-06,
+  // rebased 2026-12-10) unified it from 36px to the standard 34px.
   const info = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .help-info-btn {');
   assert.ok(info.includes('width: 36px') && info.includes('height: 36px'), '(i) button must be 36x36');
   assert.ok(info.includes('min-height: 36px'), '(i) button min-height must be 36px');
   // The close-button selector occurs three times (32px first) — pin
-  // the redesign 36px rule by its full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; }'), '(X) button must be 36x36');
+  // the sweep 34px rule by its full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }'), '(X) button must be 34x34');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
   assert.ok(pill.includes('height: 22px'), 'Change pill visual height must be 22px');
   assert.ok(pill.includes('-webkit-tap-highlight-color: transparent'), 'Change pill must suppress the tap highlight');

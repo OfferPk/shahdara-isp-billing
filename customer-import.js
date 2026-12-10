@@ -17,6 +17,7 @@ import { getPakistanLocalDate } from './nav-quick-collect.js';
 import {
   parseCustomerList, computeStatuses, summarizeRows, importCustomers, undoImport, updateRowPackage, ROW_STATUS
 } from './customer-import-core.js';
+import { dsIcon } from './ds-icons.js';
 
 export const IMPORT_HASH = `#/customers/import`; // backticks: build.mjs scans for import + quote
 export const PDFJS_VERSION = '4.10.38';
@@ -63,7 +64,7 @@ export function setupCustomerImport({ win = window, doc = document, getControlle
     <section class="ci-card">
       <div class="modal-heading">
         <div><p class="eyebrow">CUSTOMERS · BULK ADD</p><h2 id="customerImportTitle">Bulk add customers</h2></div>
-        <button id="closeCustomerImportBtn" class="close-button" type="button" aria-label="Close bulk add">↩</button>
+        <button id="closeCustomerImportBtn" class="close-button" type="button" aria-label="Close bulk add">${dsIcon('X', 16)}</button>
       </div>
 
       <div id="ciStepInput" class="ci-step">

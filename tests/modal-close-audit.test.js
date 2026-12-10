@@ -6,13 +6,15 @@
 // invisible to that enumeration. This audit closes the gap:
 //   1. EVERY <dialog> in index.html and in every dynamic JS modal builder
 //      (root .js template literals) is enumerated, and each one must contain
-//      a conforming close button: shared close class + ↩ glyph + a Close
-//      aria-label. A dialog with no conforming close (missing button) fails.
+//      a conforming close button: shared close class + SVG X icon +
+//      a Close aria-label. A dialog with no conforming close (missing
+//      button) fails.
 //   2. The FIRST close-intent button of every dialog (shared class,
 //      data-close*, or a Close aria-label / close id) must be the conforming
 //      header close — a ✕ header button cannot hide behind a footer button.
 //   3. EVERY button carrying a shared close class, anywhere in the tree,
-//      must render ↩ with a Close aria-label (no aria-less escape hatch).
+//      must render the SVG X with a Close aria-label (no aria-less
+//      escape hatch).
 //   4. A button whose whole label is a bare ✕ / × glyph is allowed ONLY as
 //      an item-level micro-control on the explicit allowlist below (remove a
 //      row, clear an input, dismiss a banner/drawer). Any new bare-glyph
@@ -21,20 +23,26 @@
 //      createElement + innerHTML, so rule 1 cannot see its <dialog> tag) is
 //      pinned explicitly, as is its toast dismiss (.tsx-close, a
 //      notification control — not a modal close).
+// Global close-button sweep (2026-12-06, user decision "Bilkul sahi faisla
+// hai"): the unified close is now a 34px soft-slate circle (#f1f5f9 /
+// #334155, 1px var(--ds-line) border) with ONE Lucide X icon
+// (dsIcon('X', 16) in JS template literals; the same SVG inlined in
+// static index.html markup). It SUPERSEDES the PR #453 red circle ↩
+// (48px, var(--color-overdue)) and the seven documented ✕ exceptions
+// (help guide, Bulk Collect, Top Defaulters, Quick Collect, Pending
+// Actions, network health, bottom-sheet picker) — all seven now carry
+// the SVG X. The mobile 48px rule is
+// deleted; the shared rule in components.css is the one source of truth
+// at every width.
 // Documented exclusions (NOT dialog close buttons, left by design):
 //   - #navDrawerClose (.nav-drawer-close): app navigation drawer chrome with
 //     its own nav.css design system (incl. dark + responsive rules).
 //   - .wdm-remove-btn: PR #453's documented channel-remove exception.
-//   - #helpGuideCloseBtn: QC Modal Fix item 14 (2026-11-13) — the ONE
-//     documented exception to the ↩ rule. The user specified a standard
-//     circular ✕ close for the help guide popup; it keeps the shared
-//     close class and a Close aria-label, only the glyph differs.
-//     See DIALOG_CLOSE_EXCEPTIONS below.
-//   - #closeBulkCollectBtn: Bulk Collect Modal Fix item 5 (2026-11-13) —
-//     the second documented exception to the ↩ rule. The user specified
-//     a clean neutral ✕ close for the Bulk Collect modal; it keeps the
-//     shared close class and a Close aria-label, only the glyph differs.
-//     See DIALOG_CLOSE_EXCEPTIONS below.
+//   - #profileSectionSheetClose: no outlier any more (Connection &
+//     Installation strip, user decision 2026-12-07 — a 34px soft-slate
+//     circle with a 16px SVG X like every other close). The sheet is an
+//     <aside>, not a <dialog>, so the per-dialog test never sees it;
+//     rule 3 sees it as a shared-class button and it conforms.
 //   - Footer action-row buttons (secondary/primary "Close" / "Cancel" /
 //     "Done") inside dialogs that already have a conforming header close:
 //     form actions, not the dialog's close glyph (cf. PR #490's approved
@@ -68,101 +76,65 @@ function parseButton(full) {
     return m ? m[1] : '';
   };
   const cls = attr('class');
+  const inner = full.slice(full.indexOf('>') + 1, full.lastIndexOf('</button>'));
   return {
     id: attr('id'),
     cls,
     aria: attr('aria-label'),
-    text: full.slice(full.indexOf('>') + 1, full.lastIndexOf('</button>')).replace(/<[^>]*>/g, '').trim(),
-    // Fast Customer Search 5 fixes: the raw inner HTML, so the exception
-    // check can recognise the shared X SVG (data-ds-icon="X") as an ✕.
-    raw: full.slice(full.indexOf('>') + 1, full.lastIndexOf('</button>')),
+    text: inner.replace(/<[^>]*>/g, '').trim(),
+    // The unified close is an SVG X icon: either the inline <svg> in static
+    // markup, the dsIcon('X', 16) call in a JS template literal, or the
+    // data-ds-icon="X" hook (Fast Customer Search close — the icon is
+    // rendered as SVG at runtime by the ds-icon hook). A bare text glyph
+    // (↩ / ✕) is NOT a conforming close any more.
+    svg: /<svg[\s>]/.test(inner) || inner.includes("dsIcon('X'") || /data-ds-icon="X"/.test(inner),
     sharedClass: CLOSE_CLASSES.some((c) => cls.split(/\s+/).includes(c)),
     dataClose: /data-close/.test(openTag),
   };
 }
 const ariaClose = (b) => /close/i.test(b.aria);
 const idClose = (b) => /close/i.test(b.id);
-const conforming = (b) => b.sharedClass && b.text === '↩' && ariaClose(b);
+const conforming = (b) => b.sharedClass && b.svg && ariaClose(b);
 const closeIntent = (b) => b.sharedClass || b.dataClose || ariaClose(b) || idClose(b);
-
-// Documented exceptions to the ↩ close rule. Each maps a dialog id to
-// its ✕ close button id. The button keeps the shared close class and a
-// Close aria-label; only the glyph differs from the unified ↩.
-//   - helpGuideDialog (QC Modal Fix item 14, 2026-11-13): the user
-//     specified a standard circular ✕ close for the help guide popup —
-//     a nested overlay that must stay put, and the ✕ is its explicit
-//     dismiss control.
-//   - bulkCollectModal (Bulk Collect Modal Fix item 5, 2026-11-13): the
-//     user specified a clean neutral ✕ close for the Bulk Collect modal.
-//   - topDefaultersModal (Top Defaulters Modal Fix item 2, 2026-11-13):
-//     the user specified a clean neutral ✕ close for the Top Defaulters
-//     modal (the bottom green Close is removed with it).
-//   - quickCollectModal (QC Modal Overhaul 2, 2026-11-13; REVERSED by
-//     the QC receipt micro-polish, user instruction 2026-11-20): the
-//     glyph is '✕' on EVERY step now, and on success it is a true
-//     close via closeModal() — a NAMED REVERSAL of PR #1365 and of
-//     the QC-top D7(a) KEEP (the success button used to be BACK via
-//     collectAnotherCustomer()). The one-tap back-to-picker from the
-//     header is gone; "Next Customer" still offers it. showStep()
-//     sets ✕ unconditionally, and the static markup is '✕' (the modal
-//     opens on the picker).
-//   - pendingActionsModal (Pending Actions Center Modal Compression,
-//     2026-11-13): the user specified a standard 32x32px neutral ✕
-//     close for the Pending Actions modal (modal-scoped override
-//     mirroring the Quick Collect precedent) — the universal 48px red
-//     ↩ rule is NOT changed. (Superseded 2026-12-06: the modal layout
-//     item makes it a 34x34 circle, identical to the Copy button.)
-//   - profileSectionSheet (Connection & Installation strip, user
-//     decision 2026-12-07 — supersedes the 2026-12-05 44px neutral ✕
-//     square): the user asked for this sheet's close to be the global
-//     close sweep's unified form — a 34px soft-slate circle with a
-//     16px SVG X (id-scoped override in styles.css), NOT the shared
-//     48px red circle. The sheet is an <aside>, not a <dialog>, so the
-//     per-dialog test never consults this map entry — the operative
-//     skip is the rule-3 inline skip (the button shows SVG, not ↩,
-//     and carries no bare glyph, so it needs no allowlist entry).
-//   - fieldModeView (Field Mode 6 fixes, user decision 2026-12-06):
-//     the user specified a clean 34px soft-red ✕ close for the Field
-//     Mode header — the SEVENTH documented exception. The glyph is an
-//     SVG X (data-ds-icon="X"), not a text glyph, so no
-//     BARE_GLYPH_ALLOWLIST entry is needed. The view is a <section>,
-//     not a <dialog>, so the per-dialog test never consults this map
-//     entry — the operative skip is the rule-3 inline skip below.
-//   - mobileCustomerSearchModal (Fast Customer Search 5 fixes, user
-//     decision 2026-12-06): the user specified a clean 34px soft-slate
-//     ✕ close for the Fast Customer Search modal — the EIGHTH
-//     documented exception. It keeps the shared close class and a Close
-//     aria-label; the ✕ is the shared X SVG (data-ds-icon="X", reused
-//     from the Field Mode header), not a text glyph — the per-dialog
-//     assertion accepts the SVG form.
-//   - networkHealthModal (Connection & Storage Health modal polish,
-//     user decision 2026-12-06): the user asked for this modal's close
-//     to be redesigned — the TENTH documented exception. It is a 34px
-//     soft-slate ✕ circle (id-scoped override in styles.css), NOT the
-//     shared 48px red circle.
-const DIALOG_CLOSE_EXCEPTIONS = {
-  helpGuideDialog: 'helpGuideCloseBtn',
-  bulkCollectModal: 'closeBulkCollectBtn',
-  topDefaultersModal: 'closeTopDefaultersModalBtn',
-  quickCollectModal: 'closeQuickCollectModalBtn',
-  pendingActionsModal: 'closePendingActionsModalBtn',
-  profileSectionSheet: 'profileSectionSheetClose',
-  fieldModeView: 'fieldModeCloseBtn',
-  mobileCustomerSearchModal: 'closeMobileCustomerSearchModalBtn',
-  networkHealthModal: 'networkHealthModalClose',
-};
 
 const sourceFiles = ['index.html', ...readdirSync(root).filter((f) => f.endsWith('.js'))];
 const sources = sourceFiles.map((name) => [name, read(name)]);
 
-test('SISP-87 audit: shared close rule still guarantees the 48px token design', () => {
+test('SISP-87 audit: shared close rule still guarantees the 34px slate token design', () => {
   const css = read('components.css');
   for (const cls of CLOSE_CLASSES) assert.ok(css.includes(`.${cls},`) || css.includes(`.${cls} {`) || css.includes(`.${cls}:`), `components.css covers .${cls}`);
-  assert.ok(css.includes('width: 48px;') && css.includes('height: 48px;'), 'close target stays 48px (never shrunk)');
-  assert.ok(css.includes('min-width: 48px;') && css.includes('min-height: 48px;'), 'close target has 48px minimums');
-  assert.ok(css.includes('background: var(--color-overdue);'), 'close background is the overdue-red token');
-  assert.ok(css.includes('color: var(--color-neutral-0);'), 'close glyph is the neutral-0 token (dark-mode safe)');
-  assert.ok(css.includes('border-radius: 50%;'), 'close button is a circle');
+  // Ratchet the shared rule's own block (the 7-class selector list ending
+  // in .sheet-close-btn { ... }), not the whole file — the 44px floor in
+  // styles.css legitimately mentions 44px.
+  const m = css.match(/\.close-button,[\s\S]*?\.sheet-close-btn \{([^}]*)\}/);
+  assert.ok(m, 'shared close rule block found in components.css');
+  const block = m[1];
+  assert.ok(block.includes('width: 34px;') && block.includes('height: 34px;'), 'close target is 34px (the sweep supersedes the 48px PR #453 size)');
+  assert.ok(block.includes('min-width: 34px;') && block.includes('min-height: 34px;'), 'close target has 34px minimums');
+  assert.ok(block.includes('background: var(--color-slate-100);'), 'close background is the soft-slate token');
+  assert.ok(block.includes('color: var(--color-slate-700);'), 'close glyph is the slate-700 token (dark-mode safe)');
+  assert.ok(block.includes('border: 1px solid var(--ds-line);'), 'close has the 1px slate-line border');
+  assert.ok(block.includes('font-size: 16px;'), 'close icon renders at 16px (the SVG is 16x16)');
+  assert.ok(block.includes('border-radius: 50%;'), 'close button is a circle');
+  assert.ok(!block.includes('var(--color-overdue)'), 'shared rule carries no overdue-red');
+  assert.ok(!block.includes('48px'), 'shared rule carries no 48px');
+  // padding: 0 is load-bearing — dashboard.css gives .modal-close-btn
+  // `padding: 6px 10px`, which squeezes the 16px SVG to 12px wide on the
+  // pending-actions close (the only .modal-close-btn in the app).
+  assert.ok(block.includes('padding: 0;'), 'close has no padding (probe-proven SVG squeeze)');
+  // The hover/active background lives in the rule right after the shared
+  // block; the :active scale(0.95) comes free from the global button rule.
+  assert.ok(css.includes('background: var(--ds-line);'), 'close hover/active background is the slate-line token');
+  // The separate phone close rule is DELETED — the shared rule is the one
+  // source of truth at every width (the old ≤640px rule forced 48px red
+  // with !important and beat the shared rule).
+  assert.ok(!read('styles.css').includes('Universal 48px x 48px close touch target'),
+    'styles.css keeps no separate phone close rule');
+  // The 34px close sits below the 44px global floor, so the sweep adds a
+  // class-scoped defeater (0,2,1) right after the floor — without it a
+  // close renders 34x44 (an ellipse).
+  assert.ok(read('styles.css').includes('button:not([hidden]).close-button'),
+    'styles.css carries the class-scoped 34px floor defeater');
 });
 
 test('SISP-87 audit: every dialog in the tree renders the unified close button', () => {
@@ -176,22 +148,8 @@ test('SISP-87 audit: every dialog in the tree renders the unified close button',
       const id = (openTag.match(/id="([^"]*)"/) || [])[1] || '(no id)';
       const buttons = [...block.matchAll(BUTTON_RE)].map((m) => parseButton(m[0]));
       const good = buttons.filter(conforming);
-      // Documented ↩ exceptions (see DIALOG_CLOSE_EXCEPTIONS): the
-      // dialog's ✕ close (shared class + Close aria-label, ✕ glyph — or
-      // the shared X SVG since the Fast Customer Search 5 fixes, whose
-      // close renders data-ds-icon="X" instead of a text glyph) counts
-      // as this dialog's conforming close, so the per-dialog invariant
-      // still holds.
-      const exceptionBtnId = DIALOG_CLOSE_EXCEPTIONS[id];
-      if (exceptionBtnId) {
-        const xclose = buttons.find((b) => b.id === exceptionBtnId);
-        assert.ok(xclose && xclose.sharedClass && (xclose.text === '✕' || /data-ds-icon="X"/.test(xclose.raw)) && ariaClose(xclose),
-          `${name}: dialog #${id} must carry the documented ✕ close (#${exceptionBtnId})`);
-        conformingButtons += 1;
-        continue;
-      }
       conformingButtons += good.length;
-      assert.ok(good.length >= 1, `${name}: dialog #${id} has no conforming ↩ close button (shared class + ↩ + Close aria-label)`);
+      assert.ok(good.length >= 1, `${name}: dialog #${id} has no conforming SVG X close button (shared class + SVG X + Close aria-label)`);
       const firstIntent = buttons.find(closeIntent);
       assert.ok(firstIntent && conforming(firstIntent),
         `${name}: dialog #${id} first close control is not the unified close button (found #${firstIntent?.id || '?'} class="${firstIntent?.cls || ''}" text=${JSON.stringify(firstIntent?.text || '')})`);
@@ -201,28 +159,22 @@ test('SISP-87 audit: every dialog in the tree renders the unified close button',
   assert.ok(conformingButtons >= dialogs, `expected at least one conforming close per dialog, found ${conformingButtons} across ${dialogs} dialogs`);
 });
 
-test('SISP-87 audit: every shared-class close button renders the back arrow with a Close label', () => {
+test('SISP-87 audit: every shared-class close button renders the SVG X with a Close label', () => {
   let checked = 0;
   for (const [name, source] of sources) {
     for (const m of source.matchAll(BUTTON_RE)) {
       const b = parseButton(m[0]);
       if (!b.sharedClass) continue;
-      // Documented ↩ exceptions (see DIALOG_CLOSE_EXCEPTIONS): the help
-      // guide's ✕ close (QC Modal Fix item 14), the Bulk Collect
-      // modal's ✕ close (Bulk Collect Modal Fix item 5), the Top
-      // Defaulters modal's ✕ close (Top Defaulters Modal Fix item 2),
-      // the Quick Collect modal's ✕-on-close-steps close (QC
-      // Modal Overhaul 2 — '✕' on picker/form/confirm, '↩' kept on
-      // success per PR #1365) and the Pending Actions modal's ✕ close
-      // (Pending Actions Center Modal Compression — user-specified
-      // standard 34px neutral ✕ close, per the modal layout item
-      // 2026-12-06 which supersedes the 32px)
-      // and the network health modal's ✕ close (Connection & Storage
-      // Health modal polish — user specified standard 34px soft-slate
-      // ✕ close, the tenth documented exception).
-      if (b.id === 'helpGuideCloseBtn' || b.id === 'closeBulkCollectBtn' || b.id === 'closeTopDefaultersModalBtn' || b.id === 'closeQuickCollectModalBtn' || b.id === 'closePendingActionsModalBtn' || b.id === 'profileSectionSheetClose' || b.id === 'fieldModeCloseBtn' || b.id === 'closeMobileCustomerSearchModalBtn' || b.id === 'networkHealthModalClose') continue;
+      // No skips: every shared-class close is the unified SVG X now — the
+      // sweep converted all seven documented ✕ exceptions (help guide,
+      // Bulk Collect, Top Defaulters, Quick Collect, Pending Actions,
+      // network health, bottom-sheet picker), and the profile sheet,
+      // Field Mode and Fast Customer Search closes already render it
+      // (inline SVG, or the data-ds-icon="X" hook for Fast Customer
+      // Search, which the svg check recognises as an SVG X). A future
+      // bare-glyph close fails here until it is unified or classified.
       checked += 1;
-      assert.equal(b.text, '↩', `${name}: .${b.cls} button #${b.id || '?'} must show ↩, found ${JSON.stringify(b.text)}`);
+      assert.ok(b.svg, `${name}: .${b.cls} button #${b.id || '?'} must render the SVG X icon, found text ${JSON.stringify(b.text)}`);
       assert.ok(ariaClose(b), `${name}: .${b.cls} button #${b.id || '?'} must carry a Close aria-label`);
     }
   }
@@ -259,59 +211,6 @@ const BARE_GLYPH_ALLOWLIST = [
   // not a close-button class, so the modal-close redesign scanner
   // (which matches close classes + Close labels) does not pick it up.
   { file: 'quick-collect-end-of-day-summary.js', id: 'edsEndOfDaySummaryClose', why: 'dismisses the expanded end-of-day summary panel inside the Quick Collect modal' },
-  // QC Modal Fix item 14: the ✕ on the help guide popup IS a dialog
-  // close — the one documented exception to the ↩ rule, classified
-  // here so the audit enumerates it exactly once. Its class is the
-  // shared .close-btn (plus its own .help-guide-close-btn hook), so
-  // the redesign scanner picks it up too (see its own exception).
-  { file: 'index.html', id: 'helpGuideCloseBtn', why: 'QC Modal Fix item 14: the help guide popup uses the user-specified standard circular ✕ close' },
-  // Bulk Collect Modal Fix item 5: the ✕ on the Bulk Collect modal IS a
-  // dialog close — the second documented exception to the ↩ rule,
-  // classified here so the audit enumerates it exactly once. Its class
-  // is the shared .close-button (plus its own .bc-close-btn hook), so
-  // the redesign scanner picks it up too (see its own exception).
-  { file: 'bulk-collect.js', id: 'closeBulkCollectBtn', why: 'Bulk Collect Modal Fix item 5: the Bulk Collect modal uses the user-specified clean neutral ✕ close' },
-  // Top Defaulters Modal Fix item 2: the ✕ on the Top Defaulters modal
-  // IS a dialog close — the third documented exception to the ↩ rule,
-  // classified here so the audit enumerates it exactly once. Its class
-  // is the shared .close-btn (plus its own .td-close-btn hook), so the
-  // redesign scanner picks it up too (see its own exception).
-  { file: 'index.html', id: 'closeTopDefaultersModalBtn', why: 'Top Defaulters Modal Fix item 2: the Top Defaulters modal uses the user-specified clean neutral ✕ close' },
-  // QC Modal Overhaul 2: the ✕ on the Quick Collect modal IS a dialog
-  // close — the fourth documented exception to the ↩ rule, classified
-  // here so the audit enumerates it exactly once. The glyph follows
-  // the action: '✕' on picker/form/confirm, '↩' KEPT on the success
-  // step (PR #1365) — showStep() swaps it per step, and the static
-  // markup is '✕'. Its class is the shared .close-button, so the
-  // redesign scanner picks it up too (see its own exception).
-  { file: 'index.html', id: 'closeQuickCollectModalBtn', why: 'QC Modal Overhaul 2: the Quick Collect modal uses ✕ on close steps and ↩ on the success step (glyph follows action, PR #1365)' },
-  // Pending Actions Center Modal Compression: the ✕ on the Pending
-  // Actions modal IS a dialog close — the fifth documented exception
-  // to the ↩ rule, classified here so the audit enumerates it exactly
-  // once. Its class is the shared .modal-close-btn, so the redesign
-  // scanner picks it up too (see its own exception). The universal
-  // 48px red ↩ rule is NOT changed; the 34px neutral ✕ is a
-  // modal-scoped override mirroring the Quick Collect precedent
-  // (32px -> 34px by the modal layout item 2026-12-06, so Copy +
-  // close are identical circles).
-  { file: 'index.html', id: 'closePendingActionsModalBtn', why: 'Pending Actions modal layout 2026-12-06: the Pending Actions modal uses the user-specified standard 34px neutral ✕ close (identical to the Copy button)' },
-  // Connection & Installation strip (user decision 2026-12-07): the
-  // profile section sheet close carries NO bare glyph any more — it is
-  // a 16px SVG X in a 34px circle, so it needs no allowlist entry
-  // (the rule-3 skip and the DIALOG_CLOSE_EXCEPTIONS entry above
-  // still cover it: the button shows SVG, not ↩). The 2026-12-05
-  // allowlist entry for the 44px neutral ✕ square was removed with
-  // the glyph. SWEEP REBASE NOTE: when the global close sweep
-  // rebases onto a main containing this change, its own allowlist
-  // entry for this button must be dropped too (the rule-3 skip stays
-  // — the button shows SVG, not ↩).
-  { file: 'index.html', id: 'bottomSheetPickerClose', why: 'Bottom-sheet picker (2026-12-06): the generic picker sheet uses the user-specified 34px neutral ✕ close' },
-  // Connection & Storage Health modal polish (user decision 2026-12-06):
-  // the ✕ on the network health modal IS a dialog close — the tenth
-  // documented exception to the ↩ rule, classified here so the audit
-  // enumerates it exactly once. Its class is the shared .close-button,
-  // so the redesign scanner picks it up too (see its own exception).
-  { file: 'index.html', id: 'networkHealthModalClose', why: 'Connection & Storage Health modal polish: the network health modal uses the user-specified standard 34px soft-slate ✕ close' },
   // Plan 459: the × on a saved filter row removes only that filter —
   // an item-level micro-control, never a dialog close.
   { file: 'saved-search-filters.js', cls: 'fcs-clear-recent-btn', why: 'removes one saved filter row' },
@@ -345,7 +244,7 @@ test('SISP-87 audit: bare ✕ / × buttons exist only as allowlisted micro-contr
   for (const b of found) {
     const allowed = BARE_GLYPH_ALLOWLIST.some((a) => a.file === b.file
       && (a.id ? a.id === b.id : a.cls ? b.cls.split(/\s+/).includes(a.cls) : a.aria === b.aria));
-    assert.ok(allowed, `${b.file}: bare-glyph button #${b.id || '?'} class="${b.cls}" is not a dialog close and not on the SISP-87 allowlist — unify it to the ↩ close design or classify it in the allowlist with a reason`);
+    assert.ok(allowed, `${b.file}: bare-glyph button #${b.id || '?'} class="${b.cls}" is not a dialog close and not on the SISP-87 allowlist — unify it to the SVG X close design or classify it in the allowlist with a reason`);
   }
   assert.equal(found.length, BARE_GLYPH_ALLOWLIST.length,
     `expected exactly the ${BARE_GLYPH_ALLOWLIST.length} allowlisted bare-glyph micro-controls, found ${found.length}: ${found.map((b) => `${b.file}#${b.id || b.cls}`).join(', ')}`);
@@ -354,10 +253,10 @@ test('SISP-87 audit: bare ✕ / × buttons exist only as allowlisted micro-contr
 test('SISP-87 audit: the four post-#453 dialogs use the unified close (regression pin)', () => {
   const html = read('index.html');
   for (const id of ['waadaChipCloseBtn', 'voidPaymentCloseBtn', 'advancePaymentCloseBtn', 'paymentProofCloseBtn']) {
-    const m = html.match(new RegExp(`<button id="${id}"[^>]*>([^<]*)</button>`));
+    const m = html.match(new RegExp(`<button id="${id}"[^>]*>([\\s\\S]*?)</button>`));
     assert.ok(m, `${id} exists`);
     assert.ok(m[0].includes('class="close-btn"'), `${id} uses the shared .close-btn class`);
-    assert.equal(m[1], '↩', `${id} shows the unified back-arrow glyph`);
+    assert.ok(m[1].includes('<svg') && m[1].includes('M18 6 6 18'), `${id} shows the unified SVG X close`);
     assert.ok(/aria-label="Close/.test(m[0]), `${id} keeps its Close aria-label`);
   }
 });
@@ -367,7 +266,7 @@ test('SISP-87 audit: the DOM-built confirm dialog and toast dismiss stay classif
   // createElement('dialog') + innerHTML: no literal <dialog> block for rule 1
   // to enumerate, so pin its close button here.
   assert.ok(source.includes('id="appConfirmCloseBtn" class="close-button"'), 'confirm dialog close uses .close-button');
-  assert.ok(source.includes('aria-label="Close">↩</button>'), 'confirm dialog close shows ↩ with aria-label="Close"');
+  assert.ok(source.includes('aria-label="Close">${dsIcon(\'X\', 16)}</button>'), 'confirm dialog close shows the SVG X with aria-label="Close"');
   // The toast dismiss is a notification micro-control (aria-label "Dismiss
   // notification"), not a modal close — pinned so it is a conscious choice.
   assert.ok(source.includes("close.className = 'tsx-close'"), 'toast dismiss keeps .tsx-close');

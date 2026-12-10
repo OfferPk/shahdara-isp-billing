@@ -97,7 +97,9 @@ test('Universal Dialog Controller (#215) - HTML & CSS integrity tests', () => {
   // Verify responsive CSS rules in styles.css
   assert.ok(css.includes('STANDARDIZED RESPONSIVE DIALOGS & BOTTOM-SHEET COMPONENT'), 'styles.css must have dialog section');
   assert.ok(css.includes('max-width: min(560px, calc(100vw - 16px))'), 'styles.css must enforce 560px / 100vw-16px max width');
-  assert.ok(css.includes('min-width: 48px !important;'), 'styles.css must enforce 48px min-width');
-  assert.ok(css.includes('min-height: 48px !important;'), 'styles.css must enforce 48px min-height');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the mobile
+  // 48px !important close rule is deleted; the floor is now the 34px
+  // defeater — closes are unified 34px, not 48px.
+  assert.ok(css.includes('min-height: 34px !important;'), 'styles.css must enforce the 34px close floor');
   assert.ok(css.includes('.qc-customer-list'), 'styles.css must style quick collect customer list responsively');
 });

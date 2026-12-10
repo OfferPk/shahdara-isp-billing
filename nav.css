@@ -7270,17 +7270,12 @@ body {
   flex-shrink: 0;
 }
 
-/* Pending Actions Center compression: deliberate modal-local deviation
-   from the universal 48px red close rule (components.css:1720,
-   styles.css:14872) — the universal rule is NOT changed. Mirrors the
-   Quick Collect Cash precedent (styles.css:9475). 2026-12-06: 32px →
-   34px, and the colours adopt the global close-button sweep's exact
-   style (soft-slate tokens --color-slate-100 / --color-slate-700 /
-   --ds-line) so the sweep (20th) is a no-op for this modal — the old
-   neutral fallback is gone with it (nav.css hex 163 → 162). Recorded
-   in the PR body:
-   QC's effective close is 36px (a later rule, styles.css:10134),
-   this one is 34px. */
+/* Pending Actions Center compression: the close is the unified 34px
+   soft-slate SVG X (global close-button sweep, 2026-12-06) — the
+   modal-local 32px neutral deviation is SUPERSEDED by the later user
+   decision, and so is the universal 48px red rule it deviated from
+   (now 34px slate, components.css). Mirrors the Quick Collect Cash
+   precedent (styles.css:12424). QC's effective close is 34px too. */
 #pendingActionsModal #closePendingActionsModalBtn {
   width: 34px !important;
   height: 34px !important;

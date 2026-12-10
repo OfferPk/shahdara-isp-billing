@@ -465,6 +465,69 @@ test('styles.css: secondary buttons press shallower (0.98), transform only, no u
     'secondary has no hover lift — bg change only otherwise');
 });
 
+// Phase 3 P3-2c (parent decision 2026-12-11): danger/delete/void buttons
+// get NO scale on press — colour deepen only. The grouped override sets
+// transform: none, so the global filter brightness(0.94) still applies as
+// the deepen. The [data-*] list is the item-21 global delete-icon sweep's
+// list; the test keeps the two in sync so a new delete button added to
+// the sweep also stops scaling.
+test('styles.css: danger/delete/void buttons press with NO scale, dim only (Phase 3 P3-2c)', () => {
+  const overrideStart = stylesCss.indexOf('button.danger-button:not(:disabled):active,');
+  assert.ok(overrideStart > -1, 'the danger no-scale override exists');
+  const overrideEnd = stylesCss.indexOf('{ transform: none; }', overrideStart);
+  assert.ok(overrideEnd > overrideStart, 'the override sets transform: none');
+  const override = stylesCss.slice(overrideStart, overrideEnd);
+  // Source order: the override sits after the global, primary and
+  // secondary press rules, so its (0,3,1) selectors tie the primary /
+  // secondary rules and win, and beat the global (0,2,1) outright.
+  assert.ok(overrideStart > stylesCss.indexOf('button:not(:disabled):active { transform: scale(0.95);'),
+    'override is after the global press rule');
+  assert.ok(overrideStart > stylesCss.indexOf('button.primary-button:not(:disabled):active { transform: scale(0.97); }'),
+    'override is after the primary press rule');
+  assert.ok(overrideStart > stylesCss.indexOf('button.secondary-button:not(:disabled):active { transform: scale(0.98); }'),
+    'override is after the secondary press rule');
+  // Every class-based danger/delete/void button is in the list.
+  for (const sel of [
+    'button.danger-button:not(:disabled):active',
+    'button.text-button.danger:not(:disabled):active',
+    'button.customer-card-delete-btn:not(:disabled):active',
+    'button.delete-payment:not(:disabled):active',
+    'button.delete-incident:not(:disabled):active',
+    'button.void-payment:not(:disabled):active',
+    'button.ds-btn--danger:not(:disabled):active',
+    'button.bc-remove-btn:not(:disabled):active',
+    'button.ci-remove:not(:disabled):active',
+    'button#voidPaymentConfirmBtn:not(:disabled):active'
+  ]) assert.ok(override.includes(sel), `override covers ${sel}`);
+  // The [data-*] delete list matches the item-21 sweep's list exactly.
+  const sweepStart = stylesCss.indexOf('[data-delete-payment], [data-transaction-delete]');
+  const sweepEnd = stylesCss.indexOf(' { display:inline-flex;', sweepStart);
+  const sweepAttrs = [...stylesCss.slice(sweepStart, sweepEnd).matchAll(/\[data-[a-z-]+\]/g)].map((m) => m[0]);
+  assert.equal(sweepAttrs.length, 17, 'the item-21 sweep lists 17 delete data-attributes');
+  const overrideAttrs = [...override.matchAll(/\[data-[a-z-]+\]/g)].map((m) => m[0]);
+  assert.deepEqual([...overrideAttrs].sort(), [...sweepAttrs].sort(), 'the danger override covers exactly the item-21 delete list');
+  // No scale anywhere on a danger/delete/void :active rule (the old
+  // profile-delete-confirm 0.97 is gone with it). Comments are stripped
+  // first: the global press why-comment itself mentions "danger", and
+  // the scan must judge selectors, not prose.
+  const noComments = stylesCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of noComments.matchAll(/([^{]+):active[^{]*\{[^}]*\}/g)) {
+    // :not(...) arguments are exclusions, not the button: the sheet close
+    // rule mentions .profile-delete-centered only to EXCLUDE the centred
+    // delete dialog, and the close button itself is not a delete button.
+    const sel = m[1].replace(/:not\([^)]*\)/g, '');
+    if (/danger|delete|void|ds-btn--danger|bc-remove|ci-remove/i.test(sel)) {
+      assert.ok(!m[0].includes('scale('), `no scale on danger :active rule: ${sel.trim().slice(-80)}`);
+    }
+  }
+  assert.ok(!stylesCss.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:scale(0.97)}'),
+    'the old Delete :active 0.97 is gone');
+  assert.ok(stylesCss.includes('.profile-sheet-actions .profile-delete-confirm:active{transform:none}'),
+    'profile Delete :active is no-scale');
+  assert.ok(stylesCss.includes('danger/delete/void buttons\n   get NO scale at all (below, P3-2c)'),
+    'the global press why-comment records the danger no-scale');
+});
+
 test('styles.css: the toggle-row switch is pure CSS on aria-checked, token colours only', () => {
   assert.ok(stylesCss.includes('.mobile-more-menu button.more-menu-toggle-row'), 'the toggle row is scoped to the More menu');
   assert.ok(stylesCss.includes('.more-menu-toggle-switch'), 'the switch track exists');

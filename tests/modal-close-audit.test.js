@@ -123,7 +123,8 @@ test('SISP-87 audit: shared close rule still guarantees the 34px slate token des
   // pending-actions close (the only .modal-close-btn in the app).
   assert.ok(block.includes('padding: 0;'), 'close has no padding (probe-proven SVG squeeze)');
   // The hover/active background lives in the rule right after the shared
-  // block; the :active scale(0.95) comes free from the global button rule.
+  // block; the :active scale(0.92) comes from the P3-2d icon-press rule
+  // (.modal-close-btn carries .icon-button).
   assert.ok(css.includes('background: var(--ds-line);'), 'close hover/active background is the slate-line token');
   // The separate phone close rule is DELETED — the shared rule is the one
   // source of truth at every width (the old ≤640px rule forced 48px red

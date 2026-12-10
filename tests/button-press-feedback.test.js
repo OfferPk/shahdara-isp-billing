@@ -32,6 +32,7 @@ const read = (rel) => readFileSync(join(root, rel), 'utf8');
 const appJs = read('app.js');
 const moduleSrc = read('button-press-sound.js');
 const stylesCss = read('styles.css');
+const navCss = read('nav.css');
 const indexHtml = read('index.html');
 const ownerUiJs = read('owner-ui.js');
 
@@ -526,6 +527,64 @@ test('styles.css: danger/delete/void buttons press with NO scale, dim only (Phas
     'profile Delete :active is no-scale');
   assert.ok(stylesCss.includes('danger/delete/void buttons\n   get NO scale at all (below, P3-2c)'),
     'the global press why-comment records the danger no-scale');
+});
+
+// Phase 3 P3-2d: icon-only buttons press deeper (0.92) than the global
+// 0.95 — a small round target reads as a firmer tap. (0,3,1) beats the
+// global (0,2,1) press rule; transform only, so the global filter dim
+// still applies. .close-button is scale ONLY — the 16px X size is
+// deliberate (item 20) and untouched. Delete buttons are NOT here: they
+// are danger (P3-2c, no scale), and no element carries both an icon
+// class and a delete/danger class.
+test('styles.css: icon-only buttons press deeper (0.92), transform only, no unqualified rule (Phase 3 P3-2d)', () => {
+  const iconStart = stylesCss.indexOf('button.icon-button:not(:disabled):active,');
+  assert.ok(iconStart > -1, 'the grouped icon press rule exists');
+  const iconDecl = '{ transform: scale(0.92); }';
+  const iconEnd = stylesCss.indexOf(iconDecl, iconStart);
+  assert.ok(iconEnd > iconStart, 'the icon rule sets scale 0.92');
+  const iconRule = stylesCss.slice(iconStart, iconEnd + iconDecl.length);
+  assert.ok(iconRule.includes('button.close-button:not(:disabled):active'), 'the icon rule covers .close-button too');
+  // Source order: after global, primary, secondary and danger, so its
+  // (0,3,1) selectors beat the global (0,2,1) outright and tie the
+  // danger override (no class overlap — no element carries both).
+  assert.ok(iconStart > stylesCss.indexOf('button:not(:disabled):active { transform: scale(0.95);'),
+    'icon rule is after the global press rule');
+  assert.ok(iconStart > stylesCss.indexOf('button.primary-button:not(:disabled):active { transform: scale(0.97); }'),
+    'icon rule is after the primary press rule');
+  assert.ok(iconStart > stylesCss.indexOf('button.secondary-button:not(:disabled):active { transform: scale(0.98); }'),
+    'icon rule is after the secondary press rule');
+  assert.ok(iconStart > stylesCss.indexOf('button.danger-button:not(:disabled):active,'),
+    'icon rule is after the danger no-scale override');
+  // No delete/danger/void words in the rule itself (the why-comment above
+  // it mentions them in prose only — the rule must stay clean so the P3-2c
+  // no-scale scan never trips on it).
+  assert.ok(!/danger|delete|void/i.test(iconRule), 'the icon rule mentions no delete/danger/void');
+  assert.ok(!iconRule.includes('.customer-card-delete-btn') && !iconRule.includes('.ci-remove'),
+    'delete buttons are not in the icon rule');
+  // No unqualified icon/close/theme :active rule may exist — the plain
+  // (0,2,0) selector loses to the global (0,2,1) press rule and never renders.
+  assert.ok(!/\.icon-button:active/.test(stylesCss), 'no unqualified .icon-button:active rule may exist');
+  assert.ok(!/\.close-button:active/.test(stylesCss), 'no unqualified .close-button:active rule may exist');
+  assert.ok(!/\.theme-toggle:active/.test(stylesCss), 'no unqualified .theme-toggle:active rule may exist');
+  // The three fixed site rules exist at (0,3,1), 0.92.
+  assert.ok(stylesCss.includes('button.theme-toggle:not(:disabled):active {\n  transform: scale(0.92);\n}'),
+    'theme-toggle presses 0.92');
+  assert.ok(navCss.includes('button.scroll-top-button:not(:disabled):active {\n  transform: scale(0.92);\n}'),
+    'scroll-top presses 0.92');
+  assert.ok(navCss.includes('button.breadcrumb-back-btn:not(:disabled):active {\n  transform: scale(0.92);\n}'),
+    'breadcrumb-back presses 0.92');
+  // Old dead values are gone from their own rules (the remaining
+  // translateY(0) is the sheet open state; the remaining 0.96s are the
+  // bottom-nav press and the QC success pills — all unrelated).
+  const scrollStart = navCss.indexOf('button.scroll-top-button:not(:disabled):active');
+  const scrollRule = navCss.slice(scrollStart, navCss.indexOf('}', scrollStart));
+  assert.ok(!scrollRule.includes('translateY(0)'), 'scroll-top no longer carries the dead translateY(0)');
+  const crumbStart = navCss.indexOf('button.breadcrumb-back-btn:not(:disabled):active');
+  const crumbRule = navCss.slice(crumbStart, navCss.indexOf('}', crumbStart));
+  assert.ok(!crumbRule.includes('scale(0.96)'), 'breadcrumb-back no longer carries the dead 0.96');
+  // The 16px close X is untouched: scale only, no size change in the rule.
+  assert.ok(!iconRule.includes('width') && !iconRule.includes('height'),
+    'icon rule changes no size — the 16px X stays');
 });
 
 test('styles.css: the toggle-row switch is pure CSS on aria-checked, token colours only', () => {

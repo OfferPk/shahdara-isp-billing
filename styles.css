@@ -341,6 +341,19 @@ button[data-pole-delete]:not(:disabled):active,
 button[data-pwr-delete]:not(:disabled):active,
 button[data-delete-visit]:not(:disabled):active,
 button[data-delete-request]:not(:disabled):active { transform: none; }
+/* Icon press (Phase 3 P3-2d): icon buttons press deeper (0.92) than the
+   global 0.95 — a small round target reads as a firmer tap. (0,3,1)
+   beats the global (0,2,1) rule. The rule sets transform only, so the
+   global rule's filter brightness(0.94) still applies. .close-button
+   is scale ONLY — the 16px X size is deliberate (item 20) and untouched,
+   and the components.css grouped :active rule still owns its background.
+   Delete buttons are NOT here: .customer-card-delete-btn / .ci-remove
+   are danger (P3-2c, no scale), and no element carries both an icon
+   class and a delete/danger class. The other icon sites live at their
+   own rules (theme-toggle styles.css:3210, scroll-top + breadcrumb in
+   nav.css) — fixed there the same way, not duplicated here. */
+button.icon-button:not(:disabled):active,
+button.close-button:not(:disabled):active { transform: scale(0.92); }
 input, select, textarea {
   min-width: 0;
   min-height: 44px;
@@ -3207,8 +3220,14 @@ button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;
   border-color: #a8d6ba;
   transform: scale(1.05);
 }
-.theme-toggle:active {
-  transform: scale(0.95);
+/* Icon press (Phase 3 P3-2d): the old plain (0,2,0) :active rule lost to
+   the global (0,2,1) press rule — it was dead (its 0.95 only coincided
+   with the global value, so nothing visibly changed). Now (0,3,1) at
+   0.92: it beats the global rule and the (0,2,0) hover scale(1.05), so
+   the press wins while hovering. Transform only; the global filter
+   brightness(0.94) still applies. */
+button.theme-toggle:not(:disabled):active {
+  transform: scale(0.92);
 }
 .theme-icon-moon {
   display: none;

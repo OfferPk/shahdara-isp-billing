@@ -604,8 +604,15 @@ body.drawer-open {
   background: var(--ds-brand-hover);
 }
 
-.scroll-top-button:active {
-  transform: translateY(0);
+/* Icon press (Phase 3 P3-2d): the old plain (0,2,0) :active rule lost to
+   the global button press rule (0,2,1, styles.css) — translateY(0) never
+   rendered, the button pressed at the global 0.95. Now (0,3,1) at 0.92:
+   it beats the global rule and the (0,2,0) hover lift, and the scale
+   replaces the whole transform so the hover translateY(-2px) is also
+   cancelled while pressing. Transform only; the global filter
+   brightness(0.94) still applies. */
+button.scroll-top-button:not(:disabled):active {
+  transform: scale(0.92);
 }
 
 .scroll-top-button:focus-visible {
@@ -2741,8 +2748,13 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   color: var(--green, #0e5b4d);
 }
 
-.breadcrumb-back-btn:active {
-  transform: scale(0.96);
+/* Icon press (Phase 3 P3-2d): the old plain (0,2,0) :active rule lost to
+   the global button press rule (0,2,1, styles.css) — scale(0.96) never
+   rendered, the button pressed at the global 0.95. Now (0,3,1) at 0.92:
+   it beats the global rule outright. Transform only; the global filter
+   brightness(0.94) still applies. */
+button.breadcrumb-back-btn:not(:disabled):active {
+  transform: scale(0.92);
 }
 
 .breadcrumb-back-btn:focus-visible {

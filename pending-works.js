@@ -358,7 +358,7 @@ export function setupPendingWorksModal(getState, { onWorksChanged, onToast, onCo
             <div class="pending-works-actions">
               <button type="button" class="secondary-button" data-pending-toggle="${escapeHtml(item.id)}">${item.status === 'done' ? '↩ Mark pending' : '✓ Mark done'}</button>
               <button type="button" class="secondary-button" data-pending-edit="${escapeHtml(item.id)}">✏️ Edit</button>
-              <button type="button" class="secondary-button text-button danger" data-pending-delete="${escapeHtml(item.id)}">🗑 Delete</button>
+              <button type="button" class="secondary-button text-button danger" data-pending-delete="${escapeHtml(item.id)}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>
             </div>
           </article>`;
         }).join('');

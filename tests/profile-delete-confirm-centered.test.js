@@ -47,7 +47,7 @@
 //     #dc2626 / 1px #fecaca, Trash2 SVG, disabled + aria-hidden,
 //     opacity 1; warning box 288px, undo line semibold #7f1d1d below
 //     it; heading contains <bdi>; button order Cancel-then-Delete
-//     (Cancel 146px #f1f5f9/#334155, Delete 132px #dc2626 + Trash2);
+//     (Cancel 146px #f1f5f9/#334155, Delete 132px #dc2626 + 🗑️);
 //     Delete :active transform matrix(0.97, ...) — it RENDERS.
 //     Fractions 1/1. After Cancel: ✕ restored, enabled, no SVG,
 //     backdrop + sheet classes removed.
@@ -326,7 +326,11 @@ test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash i
   const cancelAt = template.indexOf('data-profile-sheet-cancel');
   const deleteAt = template.indexOf('profileDeleteConfirmButton');
   assert.ok(cancelAt >= 0 && deleteAt >= 0 && cancelAt < deleteAt, 'Cancel must come first in the template, Delete second');
-  assert.ok(template.includes("dsIcon('Trash2', 14)"), 'the Delete button carries the Trash2 icon (14px, like the card Delete button)');
+  // Global delete-icon sweep (user decision 2026-12-06): the Trash2 SVG
+  // is replaced by the 🗑️ emoji span (the decorative 20px Trash2
+  // badge above the warning box is untouched — it is not a button).
+  assert.ok(template.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>'), 'the Delete button carries the 🗑️ emoji span');
+  assert.ok(!template.includes("dsIcon('Trash2', 14)"), 'no Trash2 SVG on the confirm Delete button any more');
   // Delete: solid #dc2626 (literal, not the shared --qc-rose-text
   // token), white text, icon + label centred. (One-line rule — no
   // space after the colon, matching the file's minified style.)

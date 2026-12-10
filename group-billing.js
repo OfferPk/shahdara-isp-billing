@@ -816,7 +816,7 @@ export function setupGroupBillingModal(getState, {
             <div class="group-billing-actions">
               <button type="button" class="primary-button" data-group-collect="${escapeHtml(group.billingGroupId)}" ${due.totalCents <= 0 ? 'disabled' : ''}>💰 Collect Group Total (${escapeHtml(formatGroupPKR(due.totalCents))})</button>
               <button type="button" class="secondary-button" data-group-edit="${escapeHtml(group.billingGroupId)}">✏️ Edit</button>
-              <button type="button" class="secondary-button text-button danger" data-group-delete="${escapeHtml(group.billingGroupId)}">🗑 Delete</button>
+              <button type="button" class="secondary-button text-button danger" data-group-delete="${escapeHtml(group.billingGroupId)}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>
             </div>
           </article>`;
         }).join('');

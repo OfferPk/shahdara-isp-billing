@@ -319,9 +319,13 @@ test('cards: icon-only Delete button sits on the health row next to Additional (
   const deleteDef = card.slice(card.indexOf('const deleteButton'), card.indexOf('const health =', card.indexOf('const deleteButton')));
   assert.ok(deleteDef.includes('data-card-delete-customer'), 'the Delete button is keyed by data attribute');
   assert.ok(deleteDef.includes('customer-card-delete-btn'), 'the Delete button carries the rose button class');
-  assert.ok(deleteDef.includes("dsIcon('Trash2', 16)"), 'Delete icon is the existing Trash2 at 16px for the 34px target (zero new icons)');
+  // Global delete-icon sweep (user decision 2026-12-06): the Trash2 SVG
+  // is replaced by the 🗑️ emoji span — the button stays icon-only
+  // (the span is aria-hidden; the label lives in the aria-label).
+  assert.ok(deleteDef.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>'), '🗑️ emoji span replaces the Trash2 SVG');
+  assert.ok(!deleteDef.includes("dsIcon('Trash2'"), 'no Trash2 SVG on the card Delete button any more');
   assert.ok(deleteDef.includes("t('prof_action_delete')"), 'Delete aria-label reuses the existing Delete customer key');
-  assert.ok(!deleteDef.includes('<span>'), 'no visible label span — the button is icon-only (the label lives in the aria-label)');
+  assert.ok(!deleteDef.includes('>Delete</button>'), 'no visible label text — icon-only');
   assert.ok(card.includes('const deleteButton = !archived'), 'Delete renders on active cards only (archived cards keep Unarchive, delete stays on the profile)');
   assert.ok(!deleteDef.includes('canAddPending'), 'Delete is NOT gated on canAddPending');
   assert.ok(!deleteDef.includes('isFreeConnection'), 'Delete shows on free-connection cards too');

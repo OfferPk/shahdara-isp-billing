@@ -130,18 +130,19 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid #e2e8f0;/s, 'Edit soft slate');
   assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid #fecaca;/s, 'Delete soft red');
   assert.match(css, /#expensesView \.table-scroll tbody td\.expense-actions button \{\s*min-height: 32px;\s*padding: 0 12px;\s*font-size: 12\.5px;/s, 'mobile action buttons match too');
-  // Text-only Delete on the expense row (the 🗑️ in the spec is the
-  // danger-style label, not a glyph; the one 🗑️ in app.js belongs to
-  // the transaction row, not the expense row).
+  // Delete on the expense row (global delete-icon sweep, 2026-12-10:
+  // the button carries the 🗑️ del-emoji span like every Delete button;
+  // the old "text-only" premise is superseded).
   const expenseRow = app.match(/return `<tr><td>\$\{phase3Cell\(formatDisplayDate\(row\.date\)\)\}[\s\S]*?`;/);
   assert.ok(expenseRow, 'expense row renders with formatDisplayDate');
   // The buttons live in actionsCell, not in the return line — pin the
-  // expense Delete button itself (the one 🗑️ in app.js belongs to the
-  // transaction row, not the expense row).
-  const expenseDeleteBtn = app.match(/<button type="button" class="delete-incident" data-delete-expense="\$\{phase3Cell\(row\.id\)\}">[^<]*<\/button>/);
+  // expense Delete button itself. (Global delete-icon sweep, 2026-12-10:
+  // the button now carries the 🗑️ del-emoji span like every Delete
+  // button — the old "text-only" premise is superseded; the span is the
+  // icon, the label stays plain "Delete".)
+  const expenseDeleteBtn = app.match(/<button type="button" class="delete-incident" data-delete-expense="\$\{phase3Cell\(row\.id\)\}">[\s\S]*?<\/button>/);
   assert.ok(expenseDeleteBtn, 'expense Delete button exists');
-  assert.match(expenseDeleteBtn[0], />Delete<\/button>/, 'expense Delete label present');
-  assert.doesNotMatch(expenseDeleteBtn[0], /🗑/, 'expense Delete is text-only');
+  assert.match(expenseDeleteBtn[0], /<span class="del-emoji" aria-hidden="true">🗑️<\/span>Delete<\/button>/, 'expense Delete carries the 🗑️ span + label');
 
   // Fix 2 — rose outflow colour (light + dark) + 3px left accent strip.
   assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(3\) \{\s*grid-area: amount;\s*font-size: 15px;\s*font-weight: 800;\s*color: var\(--qc-rose-text\);/s, 'mobile amount rose (light)');

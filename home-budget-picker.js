@@ -1,8 +1,8 @@
 // home-budget-picker.js — Home Budget 5 enhancements (2026-12-08).
 //
 // Wires the Home Budget filter selects (month + category) to the reusable Light
-// Emerald Bottom-Sheet Picker. The picker module (queue item 16) does NOT exist
-// on this tree yet, so it is resolved with a LAZY dynamic import at click time
+// Emerald Bottom-Sheet Picker. The picker module (queue item 16) now exists
+// on this tree (Bottom-sheet picker, item 16), so it is resolved with a LAZY dynamic import at click time
 // + a native-select fallback; the unit tests drive it through the injected
 // `openPicker` seam and through the fallback path.
 //
@@ -12,8 +12,8 @@
 // that walks the graph (24 gate failures on the Field Work Orders item,
 // 2026-12-06). The walker's regexes only match string literals, so importing
 // through the constant below stays a runtime dynamic import: it loads the real
-// picker once it lands (16th merge) and rejects here, caught, with the native
-// fallback until then. Same pattern as the expense-form picker and the Dues
+// picker (item 16, on this tree) and rejects here, caught, with the native
+// fallback if the import ever fails. Same pattern as the expense-form picker and the Dues
 // Recovery fix. NEVER write a literal import of the picker path in this file
 // — not even in a comment.
 //

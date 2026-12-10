@@ -296,6 +296,7 @@ const BARE_GLYPH_ALLOWLIST = [
   // rebases onto a main containing this change, its own allowlist
   // entry for this button must be dropped too (the rule-3 skip stays
   // — the button shows SVG, not ↩).
+  { file: 'index.html', id: 'bottomSheetPickerClose', why: 'Bottom-sheet picker (2026-12-06): the generic picker sheet uses the user-specified 34px neutral ✕ close' },
   // Plan 459: the × on a saved filter row removes only that filter —
   // an item-level micro-control, never a dialog close.
   { file: 'saved-search-filters.js', cls: 'fcs-clear-recent-btn', why: 'removes one saved filter row' },

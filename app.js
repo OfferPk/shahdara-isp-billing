@@ -22,6 +22,7 @@ import { formatHumanDateTime } from './nav-language.js';
 import { inferToastType, inferTitle, TOAST_TYPES, defaultDuration, stripLeadingIcon } from './ui-feedback.js?v=1.11.0';
 // Polish #23: first-month tag helpers (badge data + bill waiver read).
 import { taggedFirstMonths, firstMonthWaiverOf } from './new-customer-tag.js';
+import { openSheetElements, closeSheetElements, pickerRowsHtml } from './bottom-sheet-picker.js';
 import { initDigitalPaymentsSettingsModal, getDigitalPaymentsSettings, saveDigitalPaymentsSettings, DIGITAL_PAYMENTS_SETTINGS_KEY } from './digital-payments-settings.js?v=1.11.0';
 import { initReceiptFooterStudioModal, getReceiptFooter, saveReceiptFooter, buildReceiptFooterText, RECEIPT_FOOTER_STORAGE_KEY } from './receipt-footer-studio.js?v=1.11.0';
 import { setupHomeTodaySection } from './home-today.js?v=1.11.0';
@@ -5065,7 +5066,17 @@ function renderNewCustomersPanel() {
   if (monthTrigger) monthTrigger.addEventListener('click', () => openNewCustMonthSheet());
   const monthSheetList = $('#newCustomersMonthSheetList');
   if (monthSheetList) {
-    monthSheetList.innerHTML = report.months.map(entry => `<li><button type="button" class="newcust-month-row${entry.month === newCustomersMonth ? ' newcust-month-row--active' : ''}" data-newcust-month="${escapeHtml(entry.month)}"${entry.month === newCustomersMonth ? ' aria-current="true"' : ''}><span class="newcust-month-row-name">${escapeHtml(displayMonthName(entry.month))}</span><span class="newcust-month-row-count">${entry.totals.count}</span><span class="newcust-month-row-check" aria-hidden="true">✓</span></button></li>`).join('');
+    // Bottom-sheet picker (2026-12-06): the month rows are rendered by the
+    // picker's shared row builder — same row shape (name + count pill + ✓),
+    // same classes, so the month sheet and the generic picker can never
+    // drift. The month classes are passed inline so the month test's
+    // renderNewCustomersPanel assertions keep matching these literals.
+    monthSheetList.innerHTML = pickerRowsHtml(
+      report.months.map(entry => ({ value: entry.month, label: displayMonthName(entry.month), count: entry.totals.count })),
+      newCustomersMonth,
+      { row: 'newcust-month-row', name: 'newcust-month-row-name', count: 'newcust-month-row-count', check: 'newcust-month-row-check', active: 'newcust-month-row--active' },
+      'data-newcust-month'
+    );
     monthSheetList.querySelectorAll('[data-newcust-month]').forEach(button => button.addEventListener('click', () => {
       newCustomersView = 'month';
       newCustomersMonth = button.dataset.newcustMonth;
@@ -17708,27 +17719,18 @@ function openNewCustMonthSheet() {
   const sheet = document.getElementById('newCustomersMonthSheet');
   const backdrop = document.getElementById('newCustomersMonthSheetBackdrop');
   if (!sheet || !backdrop) return;
-  const heading = document.getElementById('newCustomersMonthSheetHeading');
-  if (heading) heading.textContent = t('cust_newcust_select_month');
   wireNewCustMonthSheetOnce();
-  sheet.hidden = false;
-  backdrop.hidden = false;
-  sheet.setAttribute('aria-hidden', 'false');
-  backdrop.setAttribute('aria-hidden', 'false');
-  requestAnimationFrame(() => { sheet.classList.add('is-open'); backdrop.classList.add('is-open'); });
-  const focusable = sheet.querySelector('button:not([hidden]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-  if (focusable) focusable.focus();
+  // Bottom-sheet picker (2026-12-06): the month sheet's open/close now run
+  // through the picker's shared sheet primitives — same unhide, same 0.2s
+  // slide-up, same first-focusable focus. Its dismiss wiring stays local
+  // (wireNewCustMonthSheetOnce) — the month test pins those literals.
+  openSheetElements({ sheet, backdrop, heading: document.getElementById('newCustomersMonthSheetHeading'), title: t('cust_newcust_select_month') });
 }
 function closeNewCustMonthSheet() {
   const sheet = document.getElementById('newCustomersMonthSheet');
   const backdrop = document.getElementById('newCustomersMonthSheetBackdrop');
   if (!sheet || !backdrop) return;
-  sheet.classList.remove('is-open');
-  backdrop.classList.remove('is-open');
-  sheet.hidden = true;
-  backdrop.hidden = true;
-  sheet.setAttribute('aria-hidden', 'true');
-  backdrop.setAttribute('aria-hidden', 'true');
+  closeSheetElements({ sheet, backdrop });
 }
 function openProfileDeleteConfirmSheet(options, onChoice) {
   const sheet = document.getElementById('profileSectionSheet');

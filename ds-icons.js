@@ -199,6 +199,10 @@ const DS_ICON_PATHS = Object.freeze({
    * literal (Zap and MessageCircle already exist; User did not).
    * Lucide user, same 24x24 stroke set, same licence. */
   User: "<circle cx=\"12\" cy=\"7\" r=\"4\" /> <path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" />",
+  /* Expenses 6-screens polish (2026-12-06, D1): the Photo se Hisaab
+   * scan button in the Expenses header gets a Lucide Camera icon —
+   * same 24x24 stroke set, same licence. Total 99 (98 + 1). */
+  Camera: "<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z\" /> <circle cx=\"12\" cy=\"13\" r=\"3\" />",
 });
 
 export const DS_ICON_NAMES = Object.freeze(Object.keys(DS_ICON_PATHS));

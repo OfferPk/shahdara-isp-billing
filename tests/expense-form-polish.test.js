@@ -360,7 +360,11 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
   // Buttons keep their own focus rule — the ring is for fields only.
   assert.ok(styles.includes('.primary-button:focus-visible'), 'buttons keep their own focus-visible rule');
   assert.match(styles, /#expenseNotes\{min-height:68px;resize:none\}/);
-  assert.match(styles, /#expenseSubmit\{width:100%;height:44px\}/);
+  // Rebase (2026-12-10, #1679 D5): the 44px rule is consolidated into the
+  // single 46px rule — the Dec-6 PR's min-height:46px !important beats the
+  // global 44px !important floor, so two #expenseSubmit rules would fight;
+  // the Record stays full-width at the user-spec'd 46px.
+  assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/);
   assert.match(styles, /#expenseCancel\{width:100%\}/);
   assert.match(styles, /#expenseForm\{padding-bottom:24px\}/);
   assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:8px\}/);

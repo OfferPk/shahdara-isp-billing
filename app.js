@@ -92,6 +92,7 @@ import { buildWelcomeSlipModel, buildWelcomeSlipPreviewHtml, buildWelcomeSlipPri
 import { thermalPrinter, buildEscPosReceipt, escPosFieldsFromPaymentReceipt, isWebBluetoothAvailable } from './thermal-printer.js?v=1.11.0';
 import { customerHasMonthlyFee, executeQuickCollection, getCustomerPaymentDefaults, compressPaymentProofImage, getPakistanLocalDate } from './nav-quick-collect.js';
 import { setupExpenseFormPickers, syncExpenseFormControls } from './expense-form-picker.js';
+import { setupExpenseFilterPickers, syncExpenseFilterTriggers } from './expense-filter-picker.js';
 import { buildClearDuesConfirm, clearDuesRemainderLine } from './profile-clear-dues.js';
 import { setupFieldMode, speakCustomerDue } from './field-mode.js?v=1.11.0';
 import { QUICK_UNDO_WINDOW_MS, createQuickUndoController, findCollectedPayment, quickUndoReceiptRef, reverseCollectedPayment } from './quick-undo-toast.js';
@@ -46397,6 +46398,11 @@ function renderExpenses() {
     expenseRoznamchaCategorySelect.value = roznamchaCategories.includes(currentRoznamchaCategory) ? currentRoznamchaCategory : 'all';
     expenseRoznamchaCategoryFilter = expenseRoznamchaCategorySelect.value;
   }
+  // Expenses 6-screens polish (2026-12-06, D3 at rebase): the filter
+  // triggers mirror the live selected options — the month + roznamcha
+  // options are rebuilt above, so re-sync here (programmatic sets fire
+  // no 'change' event; the change listeners cover picker picks).
+  syncExpenseFilterTriggers();
   document.querySelectorAll('[data-expense-source]').forEach(chip => {
     const active = chip.dataset.expenseSource === expenseSourceFilter;
     chip.classList.toggle('is-active', active);
@@ -46414,22 +46420,33 @@ function renderExpenses() {
   const filteredTotal = filteredRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const filteredTotalEl = $('#expenseFilteredTotal');
   if (filteredTotalEl) filteredTotalEl.textContent = formatAmount(filteredTotal);
+  const hasFilter = expenseMonthFilter !== 'all' || expenseCategoryFilter !== 'all' || Boolean(expenseSearchQuery) || expenseSourceFilter !== 'all' || expenseRoznamchaCategoryFilter !== 'all';
   const filteredHelpEl = $('#expenseFilteredHelp');
   if (filteredHelpEl) {
-    const hasFilter = expenseMonthFilter !== 'all' || expenseCategoryFilter !== 'all' || Boolean(expenseSearchQuery) || expenseSourceFilter !== 'all' || expenseRoznamchaCategoryFilter !== 'all';
     if (hasFilter) {
       filteredHelpEl.textContent = `${filteredRows.length} of ${allRows.length} entries matching filters`;
     } else {
       filteredHelpEl.textContent = allRows.length ? `${allRows.length} total entries` : 'No expense entries recorded';
     }
   }
+  // Expenses 6-screens polish (2026-12-06, D3): Clear only shows when a
+  // filter is active — reuse the same hasFilter the help text uses.
+  const clearExpenseFiltersBtn = $('#clearExpenseFilters');
+  if (clearExpenseFiltersBtn) clearExpenseFiltersBtn.hidden = !hasFilter;
 
   const categoryTotals = buildExpenseCategoryTotals(filteredRows);
   const categoryTotalsList = $('#expenseCategoryTotalsList');
   if (categoryTotalsList) {
-    const totalRow = `<li class="partner-share-row"><span>Total · ${filteredRows.length} entries</span><strong>${escapeHtml(formatAmount(filteredTotal))}</strong></li>`;
+    // Expenses 6-screens polish (2026-12-06, D2): a thin proportional
+    // bar per category (share of the filtered total) + the Total row as
+    // a bold tinted strip. The share is computed from the same totals,
+    // never hardcoded; a zero filtered total yields a 0-width bar.
+    const totalRow = `<li class="partner-share-row partner-share-row--total"><span>Total · ${filteredRows.length} entries</span><strong>${escapeHtml(formatAmount(filteredTotal))}</strong></li>`;
     categoryTotalsList.innerHTML = categoryTotals.length
-      ? categoryTotals.map(entry => `<li class="partner-share-row"><span>${escapeHtml(entry.category)} · ${entry.count} entr${entry.count === 1 ? 'y' : 'ies'}</span><strong>${escapeHtml(formatAmount(entry.total))}</strong></li>`).join('') + totalRow
+      ? categoryTotals.map(entry => {
+        const share = filteredTotal > 0 ? (entry.total / filteredTotal) * 100 : 0;
+        return `<li class="partner-share-row expense-category-row"><span>${escapeHtml(entry.category)} · ${entry.count} entr${entry.count === 1 ? 'y' : 'ies'}</span><strong>${escapeHtml(formatAmount(entry.total))}</strong><span class="expense-category-bar"><span style="width:${share.toFixed(1)}%"></span></span></li>`;
+      }).join('') + totalRow
       : '<li class="empty-state">No expenses match the current filters.</li>';
   }
 
@@ -46669,6 +46686,7 @@ $('#expenseCancel').addEventListener('click',resetExpenseForm);
 const expenseDateInput=$('#expenseDate');
 if(expenseDateInput&&!expenseDateInput.value)expenseDateInput.value=getPakistanLocalDate();
 setupExpenseFormPickers({ getToday: getPakistanLocalDate });
+setupExpenseFilterPickers();
 document.querySelectorAll('[data-sort-expense]').forEach(th=>{
   const toggle=()=>{
     const key=th.dataset.sortExpense;

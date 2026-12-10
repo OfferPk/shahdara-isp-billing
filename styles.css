@@ -251,7 +251,7 @@ button, [role="button"], summary, .customer-select, .view-nav-button {
 button {
   font-size: 14px;
   line-height: 1.35;
-  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .08s ease, filter .08s ease;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform var(--motion-fast) var(--motion-ease), filter var(--motion-fast) var(--motion-ease);
 }
 button:disabled, button[aria-disabled="true"],
 [role="button"][aria-disabled="true"] {
@@ -260,11 +260,13 @@ button:disabled, button[aria-disabled="true"],
   box-shadow: none;
 }
 /* Global button-press feel: every tap visibly presses (scale 0.95 +
-   slight dim). This (0,2,1) rule is the ONE global press rule — the
-   scoped :active scale rules elsewhere in the app score below it and
-   their values do not render (pre-existing cascade, not this change).
-   The press animation is unconditional: the Settings toggle gates sound
-   + haptics only, never this. */
+   slight dim). This (0,2,1) rule is the ONE global press rule — a
+   scoped :active scale below it does not render (pre-existing cascade);
+   per-type overrides must score above it: primary 0.97 (below) and
+   neon 0.97 (components.css) are (0,3,1) and render. The press
+   animation is unconditional: the Settings toggle gates sound +
+   haptics only, never this. The press transition runs on the motion
+   tokens (transform/filter on --motion-fast / --motion-ease). */
 button:not(:disabled):active { transform: scale(0.95); filter: brightness(0.94); }
 /* -webkit-tap-highlight-color on every button surface (no grey flash on
    tap); the press transition for [role="button"] non-button elements,
@@ -276,9 +278,20 @@ button, [role="button"], .btn {
   -webkit-tap-highlight-color: transparent;
 }
 [role="button"]:not(button) {
-  transition: transform .08s ease, filter .08s ease;
+  transition: transform var(--motion-fast) var(--motion-ease), filter var(--motion-fast) var(--motion-ease);
 }
 [role="button"]:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(0.95); filter: brightness(0.94); }
+/* Primary press (Phase 3 P3-2a): Collect/Save buttons press a touch
+   shallower (0.97) than the global 0.95, with a hover lift. (0,3,1)
+   beats the global (0,2,1) rule. :active comes after :hover at equal
+   specificity so the press wins while hovering. The lift is guarded by
+   @media (hover: hover) — P3-4 guards the remaining :hover rules; this
+   one is guarded now because it is new. The rule sets transform only,
+   so the global rule's filter brightness(0.94) still applies. */
+@media (hover: hover) {
+  button.primary-button:not(:disabled):hover { transform: translateY(-1px); }
+}
+button.primary-button:not(:disabled):active { transform: scale(0.97); }
 input, select, textarea {
   min-width: 0;
   min-height: 44px;

@@ -5738,16 +5738,18 @@ export function setupQuickCollectModal({
     // class on the modal (the header sits outside the step div).
     if (modal) modal.classList.toggle('qc-success-open', stepName === 'success');
     // QC receipt micro-polish (user instruction 2026-11-20): the header
-    // button is ✕ on EVERY step, and on success it is a true close —
+    // button is the SVG X on EVERY step (global close-button sweep,
+    // 2026-12-06 — was a bare ✕ text glyph), and on success it is a
+    // true close —
     // a NAMED REVERSAL of PR #1365 and of the QC-top D7(a) KEEP
     // decision. The one-tap back-to-picker from the header is gone;
     // the "Next Customer" button still offers it. The close-button
-    // audit carries this button as its fourth documented exception.
+    // audit carries this button as a conforming SVG X close (no exceptions remain).
     if (closeBtn && typeof closeBtn.setAttribute === 'function') {
       closeBtn.setAttribute('aria-label', 'Close quick collect modal');
     }
-    if (closeBtn && typeof closeBtn.textContent !== 'undefined') {
-      closeBtn.textContent = '✕';
+    if (closeBtn && typeof closeBtn.innerHTML !== 'undefined') {
+      closeBtn.innerHTML = dsIcon('X', 16);
     }
     // Polish 21 (Req 7): the tick animation must visibly play on EVERY
     // showing. The base rules carry no animation (it would run once at

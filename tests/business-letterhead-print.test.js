@@ -331,7 +331,8 @@ test('wiring: app.js controller, toolbar button, dialog markup, token CSS, runti
   }
   const dialogStart = indexHtml.indexOf('id="letterheadDialog"');
   const dialogBlock = indexHtml.slice(dialogStart, dialogStart + 4000);
-  assert.ok(/id="letterheadCloseBtn" class="close-btn"[^>]*>↩<\/button>/.test(dialogBlock), 'shared ↩ close button');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X, not the ↩ glyph.
+  assert.ok(/id="letterheadCloseBtn" class="close-btn"[^>]*><svg/.test(dialogBlock), 'shared SVG X close button');
 
   const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
   const cssStart = css.indexOf('.letterhead-help');

@@ -422,10 +422,10 @@ test('PIN: the empty batch hides the whole review block (no placeholder box, no 
   assert.ok(!read('bulk-collect.css').includes('.bc-review-empty'), 'dead empty-placeholder rule is gone');
 });
 
-test('PIN: neutral ✕ close is scoped to #closeBulkCollectBtn (item 5)', () => {
+test('PIN: unified SVG X close is scoped to #closeBulkCollectBtn (item 5, sweep-converted)', () => {
   const src = read('bulk-collect.js');
   assert.ok(src.includes('id="closeBulkCollectBtn" class="close-button bc-close-btn"'), 'shared class kept, own hook added');
-  assert.ok(src.includes('aria-label="Close bulk collect">✕</button>'), '✕ glyph with Close label');
+  assert.ok(src.includes('aria-label="Close bulk collect">${dsIcon(\'X\', 16)}</button>'), 'SVG X icon with Close label');
   const css = read('bulk-collect.css');
   assert.ok(css.includes('#bulkCollectModal #closeBulkCollectBtn.bc-close-btn'), 'scoped override exists');
   assert.ok(css.includes('background: var(--color-slate-100) !important;'), 'neutral slate background');

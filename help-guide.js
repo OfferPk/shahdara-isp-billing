@@ -18,7 +18,7 @@
  *   class "billing-modal" (the shared shell whose surface is
  *   var(--modal-surface)) with the unified close button
  *   (class="close-btn", PR #453 / SISP-87 conforming). QC Modal Fix:
- *   the close is a standard circular ✕ (not the red ↩), and a
+ *   the close is the unified 34px soft-slate SVG X, and a
  *   prominent "✓ Got it, Thanks" button dismisses the popup — the
  *   dialog is a nested overlay (data-nested-dialog) that opens ON
  *   TOP of the screen it was tapped from and never navigates away

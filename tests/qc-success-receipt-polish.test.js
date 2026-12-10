@@ -237,10 +237,15 @@ test('C6 vertical padding reduced (banner/callout/card/step/actions), measured s
   assert.ok(savedTotal >= 56, `measured saving ~${savedTotal}px must be >= 56px`);
 });
 
-// --- Steady state: ✕ on every step (PR #1365 reversed) ---
-test('S3 header button is ✕ on every step (true close, PR #1365 reversed)', () => {
-  assert.ok(qcJs.includes("closeBtn.textContent = '✕';"),
-    'showStep must set ✕ unconditionally — the ↩ swap is gone (QC receipt micro-polish, user instruction 2026-11-20)');
+// --- Steady state: SVG X on every step (PR #1365 reversed) ---
+// Global close-button sweep (2026-12-06): showStep sets the SVG X via
+// innerHTML on every step (was a bare ✕ text glyph) — the S3 pin moves
+// with it; the true-close behaviour (closeModal on every step) is unchanged.
+test('S3 header button is the SVG X on every step (true close, PR #1365 reversed)', () => {
+  assert.ok(qcJs.includes("closeBtn.innerHTML = dsIcon('X', 16);"),
+    'showStep must set the SVG X via innerHTML on every step (global close-button sweep)');
+  assert.ok(!qcJs.includes("closeBtn.textContent = '✕';"),
+    'showStep must no longer set a bare ✕ text glyph');
   assert.ok(!qcJs.includes("stepName === 'success' ? '↩'"),
     'no ↩ ternary may remain in showStep');
   assert.ok(qcJs.includes("closeBtn?.addEventListener('click', closeModal);"),

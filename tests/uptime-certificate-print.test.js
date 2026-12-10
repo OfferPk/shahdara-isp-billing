@@ -292,7 +292,8 @@ test('wiring: profile section, dialog, controller, token CSS, runtime graph', as
   const dialogStart = indexHtml.indexOf('id="uptimeCertificateDialog"');
   const dialogSlice = indexHtml.slice(dialogStart, dialogStart + 700);
   assert.ok(dialogSlice.includes('id="uptimeCertificateCloseBtn" class="close-btn"'), 'shared close button present');
-  assert.ok(dialogSlice.includes('↩'), 'close button shows the shared back-arrow glyph');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X, not the ↩ glyph.
+  assert.ok(dialogSlice.includes('<svg'), 'close button shows the shared SVG X');
 
   assert.ok(app.includes("from './uptime-certificate-print.js'"), 'app.js imports the module');
   assert.ok(app.includes('id="profileOpenUptimeCertBtn"'), 'profile print action present');

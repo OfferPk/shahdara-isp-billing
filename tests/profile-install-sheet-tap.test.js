@@ -205,7 +205,9 @@ test('install sheet: the delete-confirm trash badge still swaps in and restores 
     'the soft-red badge rules are untouched');
 });
 
-test('install sheet: the month-picker sheet keeps its red circle + ↩ (D2 scope)', () => {
-  assert.ok(index.includes('id="newCustomersMonthSheetClose" class="sheet-close-btn" type="button" aria-label="Close">↩</button>'),
-    'the month-picker sheet close is untouched');
+test('install sheet: the month-picker sheet close is the unified SVG X (sweep, D2 scope)', () => {
+  const monthMatch = index.match(/<button id="newCustomersMonthSheetClose"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(monthMatch, 'the month-picker sheet close exists');
+  assert.ok(monthMatch[1].includes('<svg') && monthMatch[1].includes('M18 6 6 18'),
+    'the month-picker sheet close is the SVG X (the sweep supersedes its ↩; the profile-sheet ✕ outlier above is untouched)');
 });

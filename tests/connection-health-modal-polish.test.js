@@ -19,10 +19,11 @@ function modalBlock() {
   return index.slice(start, end);
 }
 
-test('connection-health polish: close is a 34px soft-slate ✕, shared 48px red rule untouched', () => {
+test('connection-health polish: close is a 34px soft-slate SVG X, shared rule is the sweep slate', () => {
   const index = read('index.html');
-  assert.match(index, /<button id="networkHealthModalClose" class="close-button" type="button" aria-label="Close connection health modal">✕<\/button>/,
-    'header close keeps the shared class + Close aria-label, glyph is ✕');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the bare ✕ became the 16px SVG X.
+  assert.match(index, /<button id="networkHealthModalClose" class="close-button" type="button" aria-label="Close connection health modal"><svg/,
+    'header close keeps the shared class + Close aria-label, glyph is the 16px SVG X');
   const styles = read('styles.css');
   const defeater = styles.match(/#networkHealthModal #networkHealthModalClose \{[^}]*\}/s);
   assert.ok(defeater, 'id-scoped close defeater exists in styles.css');
@@ -32,9 +33,11 @@ test('connection-health polish: close is a 34px soft-slate ✕, shared 48px red 
   assert.match(defeater[0], /background: var\(--color-slate-100\) !important;/, 'close bg is the soft-slate token');
   assert.match(defeater[0], /color: var\(--color-slate-700\) !important;/, 'close text is the slate token');
   assert.match(defeater[0], /font-size: 16px !important;/, 'close glyph is 16px');
-  // The shared rule is never touched (SISP-87 audit pins it).
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the shared
+  // rule IS touched — retargeted from overdue-red to the sweep slate.
+  // The SISP-87 audit pin is superseded; the close stays 34px soft-slate.
   const comp = read('components.css');
-  assert.ok(comp.includes('background: var(--color-overdue);'), 'shared close rule stays overdue-red');
+  assert.ok(comp.includes('background: var(--color-slate-100);'), 'shared close rule is the sweep slate');
 });
 
 test('connection-health polish: three 38px tinted SVG icon chips, no raw emoji left', () => {

@@ -44,7 +44,7 @@ function buildDialogs(doc) {
           <p class="eyebrow">DUE LIST · BATCH</p>
           <h2 id="nctTagTitle">🔖 Tag new customers</h2>
         </div>
-        <button id="nctTagCloseBtn" class="close-button" type="button" aria-label="Close tag sheet">↩</button>
+        <button id="nctTagCloseBtn" class="close-button" type="button" aria-label="Close tag sheet">${dsIcon('X', 16)}</button>
       </div>
       <p class="nct-tag-intro">Tagging zeroes the customer's earliest unpaid month — the first month is already included in the new-connection payment. The bill itself stays saved, so untagging brings it back in full.</p>
 

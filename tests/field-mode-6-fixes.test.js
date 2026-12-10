@@ -126,9 +126,14 @@ test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform 
   const close = ruleBlock(comp, '#fieldModeCloseBtn {');
   assert.match(close, /width: 34px !important;/, 'close is 34px wide');
   assert.match(close, /height: 34px !important;/, 'close is 34px tall');
-  assert.match(close, /background: var\(--ds-footer-bad\) !important;/, 'close is soft red');
-  assert.match(close, /color: var\(--ds-danger-strong\) !important;/, 'close glyph is danger red');
-  assert.match(close, /border: 1px solid var\(--ds-danger-border\) !important;/, 'close border is the danger-border token');
+  // Global close-button sweep (2026-12-06, parent decision D1): the Field
+  // Mode close is the standard 34px soft-slate circle like every other
+  // close — the user-specified soft-red (Field Mode 6 fixes) is
+  // deliberately unified with the rest of the sweep, not kept as an
+  // exception. Size + 16px SVG X are unchanged.
+  assert.match(close, /background: var\(--color-slate-100\) !important;/, 'close is soft-slate (D1 unification)');
+  assert.match(close, /color: var\(--color-slate-700\) !important;/, 'close glyph is slate-700 (D1 unification)');
+  assert.match(close, /border: 1px solid var\(--ds-line\) !important;/, 'close border is the slate-line token (D1 unification)');
   const big = ruleBlock(comp, '#fieldModeBigViewToggleBtn {');
   assert.match(big, /height: 34px;/, 'big view pill is 34px tall');
   assert.match(big, /padding: 0 10px;/, 'big view pill padding');

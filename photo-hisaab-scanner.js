@@ -51,6 +51,7 @@ import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { normalizeEasypaisaPhone } from './easypaisa-parser.js';
 import { findDuplicatePaymentReference } from './core.js';
 import { findCandidateBillMonth } from './payments-inbox.js';
+import { dsIcon } from './ds-icons.js';
 
 export const PHOTO_HISAAB_OCR_MAX_DIMENSION = 1600;
 export const PHOTO_HISAAB_THUMB_MAX_DIMENSION = 480;
@@ -224,7 +225,7 @@ export function setupPhotoHisaabScanner(getState, options = {}) {
     dialog.className = 'modal';
     dialog.setAttribute('aria-label', t('photo_hisaab_title'));
     dialog.innerHTML = `
-      <form method="dialog" class="modal-close-form"><button class="modal-close" type="submit" aria-label="${escapeHtml(t('close'))}">↩</button></form>
+      <form method="dialog" class="modal-close-form"><button class="modal-close" type="submit" aria-label="${escapeHtml(t('close'))}">${dsIcon('X', 16)}</button></form>
       <h2 class="modal-title">${escapeHtml(t('photo_hisaab_title'))}</h2>
       <div class="photo-hisaab-body">
         <div data-step="pick">

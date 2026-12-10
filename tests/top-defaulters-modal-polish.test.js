@@ -189,9 +189,11 @@ test('modal polish: semantic tints — Lock Due rose, Thermal blue, Router Scrip
     'dark mode prelock border must be #0b7a6c');
 });
 
-test('modal polish: the header ✕ is the only close (id + classes + ✕ text)', () => {
+test('modal polish: the header SVG X is the only close (id + classes + SVG X)', () => {
   const modal = modalSlice();
-  assert.match(modal, /<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*>✕<\/button>/);
+  const closeMatch = modal.match(/<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(closeMatch, 'closeTopDefaultersModalBtn missing');
+  assert.ok(closeMatch[1].includes('<svg') && closeMatch[1].includes('M18 6 6 18'), 'close must be the SVG X (the sweep supersedes the user-specified ✕ exception)');
   assert.ok(!modal.includes('id="closeTopDefaultersSecondaryBtn"'), 'bottom Close must stay removed');
 });
 

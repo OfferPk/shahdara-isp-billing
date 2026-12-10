@@ -262,7 +262,8 @@ test('markup + css: commission dialog follows the shared close design and token-
   const html = read('index.html');
   assert.ok(html.includes('id="commissionModal"'), 'dialog exists');
   assert.ok(html.includes('id="openCommissionModalBtn"'), 'dashboard open button exists');
-  assert.ok(/id="commissionCloseBtn" class="modal-close"[^>]*>↩<\/button>/.test(html), 'shared red-circle close button with back arrow');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X in the soft-slate circle, not the red-circle ↩.
+  assert.ok(/id="commissionCloseBtn" class="modal-close"[^>]*><svg/.test(html), 'shared soft-slate SVG X close button');
   const css = read('components.css');
   const block = css.slice(css.indexOf('SISP-93: collector commission'), css.indexOf('SISP-2: monthly billing cycle'));
   assert.ok(block.length > 0, 'commission css block present');

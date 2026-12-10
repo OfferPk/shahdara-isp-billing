@@ -244,12 +244,13 @@ test('(9) the High filter pill is rose and the counts are counter badges', () =>
   // header (i)/(X) are 34px now — the user-specified picker density
   // (Sharafat 96's 40px floor is REVERSED for the picker only). The
   // 34px sizes live in picker-scoped :not(.qc-success-open) rules;
-  // the unscoped §4.1.3/(9) rules still say 40px/36px, and the
-  // SUCCESS header keeps those sizes.
+  // the unscoped §4.1.3/(9) rules still say 40px for the info button,
+  // and the SUCCESS header close is 34px too (global close-button
+  // sweep, 2026-12-06 — the unscoped rule was 36px before the sweep).
   assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) \.help-info-btn\s*\{[^}]*width:\s*34px/, 'picker header info button must be 34px');
   assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px !important/, 'picker header close button must be 34px');
   assert.match(styles, /#quickCollectModal \.help-info-btn\s*\{[^}]*width:\s*40px/, 'success header info button must stay 40px');
-  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*36px !important/, 'success header close button must stay 36px');
+  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px !important/, 'success header close button is 34px (sweep-unified, was 36px)');
 });
 
 test('(10) Day Summary is a borderless mint button and the footer is a slate segmented bar', () => {
@@ -393,9 +394,11 @@ test('(13) the one-screen keys are 42–44px with tighter gaps and the save bar 
 
 // --- (14) Info-modal routing bug ---------------------------------------
 
-test('(14) the help dialog is a nested overlay with a ✕ close and a Got-it button', () => {
+test('(14) the help dialog is a nested overlay with an SVG X close and a Got-it button', () => {
   assert.match(html, /<dialog id="helpGuideDialog"[^>]*data-nested-dialog/, 'help dialog must be a nested dialog, never a root one');
-  assert.match(html, /<button id="helpGuideCloseBtn"[^>]*>✕<\/button>/, 'close must be the standard ✕');
+  const closeMatch = html.match(/<button id="helpGuideCloseBtn"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(closeMatch, 'helpGuideCloseBtn missing');
+  assert.ok(closeMatch[1].includes('<svg') && closeMatch[1].includes('M18 6 6 18'), 'close must be the SVG X (the sweep supersedes the user-specified ✕ exception)');
   assert.equal(HELP_GOT_IT_ID, 'helpGuideGotItBtn');
   assert.match(html, /<button id="helpGuideGotItBtn"[^>]*>✓ Got it, Thanks<\/button>/, 'Got-it button must be present');
   assert.ok(read('help-guide.js').includes("gotItBtn.addEventListener('click'"), 'Got-it must dismiss the popup');

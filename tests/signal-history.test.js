@@ -369,7 +369,8 @@ test('i18n: every sig_* key used in app code exists in both dictionaries with ma
 test('wiring: dialog, ticket field, area button, and app imports are in place', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="areaSignalModal"/);
-  assert.match(html, /id="areaSignalCloseBtn" class="modal-close"[^>]*>↩</);
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X, not the ↩ glyph.
+  assert.match(html, /id="areaSignalCloseBtn" class="modal-close"[^>]*><svg/);
   assert.match(html, /id="openAreaSignalModalBtn"/);
   assert.match(html, /id="ticketAddSignalBefore"/);
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');

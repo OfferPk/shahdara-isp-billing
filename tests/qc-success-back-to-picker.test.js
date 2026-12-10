@@ -169,15 +169,15 @@ async function saveToSuccess({ controller, getEl, getState }) {
   assert.equal(getEl('quickCollectModal').open, true, 'precondition: modal open on success');
 }
 
-test('REPRO: on the success card, the header ✕ CLOSES the modal (PR #1365 reversed)', async () => {
+test('REPRO: on the success card, the header SVG X CLOSES the modal (PR #1365 reversed)', async () => {
   await withController(fixtureState(), async (h) => {
     await saveToSuccess(h);
     await h.getEl('closeQuickCollectModalBtn').click();
-    assert.equal(h.getEl('quickCollectModal').open, false, 'the modal must CLOSE — ✕ is a true close on success now, not back-to-picker');
+    assert.equal(h.getEl('quickCollectModal').open, false, 'the modal must CLOSE — the SVG X is a true close on success now, not back-to-picker');
   });
 });
 
-test('on the success card, the header ✕ announces itself as a close', async () => {
+test('on the success card, the header SVG X announces itself as a close', async () => {
   await withController(fixtureState(), async (h) => {
     await saveToSuccess(h);
     assert.equal(
@@ -185,30 +185,35 @@ test('on the success card, the header ✕ announces itself as a close', async ()
       'Close quick collect modal',
       'on success the button must say it closes — the back-to-picker label is gone',
     );
+    assert.ok(
+      h.getEl('closeQuickCollectModalBtn').innerHTML.includes('<svg')
+        && h.getEl('closeQuickCollectModalBtn').innerHTML.includes('M18 6 6 18'),
+      'on success the button must show the SVG X, never ↩',
+    );
     assert.equal(
       h.getEl('closeQuickCollectModalBtn').textContent,
-      '✕',
-      'on success the button must show ✕, never ↩',
+      '',
+      'on success the button carries no bare text glyph — the SVG is the whole label',
     );
   });
 });
 
-test('on the picker step, the header ✕ still closes the sheet (unchanged)', async () => {
+test('on the picker step, the header SVG X still closes the sheet (unchanged)', async () => {
   await withController(fixtureState(), async (h) => {
     h.controller.open();
     assert.equal(h.getEl('quickCollectStepPick').hidden, false, 'precondition: picker showing');
     assert.equal(h.getEl('quickCollectModal').open, true, 'precondition: modal open');
     await h.getEl('closeQuickCollectModalBtn').click();
-    assert.equal(h.getEl('quickCollectModal').open, false, 'on the picker the ✕ still closes the sheet');
+    assert.equal(h.getEl('quickCollectModal').open, false, 'on the picker the SVG X still closes the sheet');
   });
 });
 
-test('on the form step, the header ✕ still closes the sheet (unchanged)', async () => {
+test('on the form step, the header SVG X still closes the sheet (unchanged)', async () => {
   await withController(fixtureState(), async (h) => {
     h.controller.open('seed-001');
     assert.equal(h.getEl('quickCollectStepForm').hidden, false, 'precondition: form showing');
     await h.getEl('closeQuickCollectModalBtn').click();
-    assert.equal(h.getEl('quickCollectModal').open, false, 'on the form the ✕ still closes the sheet');
+    assert.equal(h.getEl('quickCollectModal').open, false, 'on the form the SVG X still closes the sheet');
   });
 });
 
@@ -227,14 +232,16 @@ test('wiring source: the close-button handler calls closeModal directly, and the
   const btnAt = pageSrc.indexOf('id="closeQuickCollectModalBtn"');
   assert.ok(btnAt >= 0, 'header close button exists in the markup');
   assert.ok(pageSrc.slice(btnAt, btnAt + 200).includes('aria-label="Close quick collect modal"'), 'markup keeps the close label as the default');
-  // QC receipt micro-polish: the static markup is '✕' (the modal opens
-  // on the picker, a close step) — and showStep now keeps it '✕' on
-  // every step, including success. No '↩' swap remains anywhere.
-  assert.ok(pageSrc.slice(btnAt, btnAt + 200).includes('✕'), 'header button is ✕ in the static markup (picker step closes)');
+  // Global close-button sweep (2026-12-06): the static markup carries
+  // the SVG X (the modal opens on the picker, a close step) — and
+  // showStep now sets the SVG X via innerHTML on every step, including
+  // success. No '↩' swap remains anywhere.
+  assert.ok(pageSrc.slice(btnAt, btnAt + 600).includes('<svg'), 'header button is the SVG X in the static markup (picker step closes)');
   const showStepAt = quickCollectSrc.indexOf('function showStep');
   assert.ok(showStepAt >= 0, 'showStep exists');
   const showStepBlock = quickCollectSrc.slice(showStepAt, showStepAt + 2000);
-  assert.ok(showStepBlock.includes("closeBtn.textContent = '✕';"), 'showStep must set ✕ unconditionally on every step');
+  assert.ok(showStepBlock.includes("closeBtn.innerHTML = dsIcon('X', 16);"), 'showStep must set the SVG X via innerHTML on every step');
+  assert.ok(!showStepBlock.includes("closeBtn.textContent = '✕';"), 'showStep must no longer set a bare ✕ text glyph');
   assert.ok(showStepBlock.includes("closeBtn.setAttribute('aria-label', 'Close quick collect modal');"), 'showStep must set the close label unconditionally');
   assert.ok(!showStepBlock.includes("stepName === 'success' ? '↩'"), 'showStep must no longer swap in ↩ on success');
 });

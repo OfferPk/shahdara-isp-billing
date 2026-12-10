@@ -42,20 +42,23 @@
 #bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 #bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
 
-/* Item 5: a clean neutral ✕ close, scoped to THIS button only. The shared
-   48px red-circle rule (components.css) and the phone universal rule
-   (styles.css) are untouched — the double ID + !important mirrors the QC
-   fix §4.1.4 precedent for a header close that keeps its close class.
-   Same 36×36 slate treatment as the QC help-guide close. */
+/* Item 5: a clean neutral close, scoped to THIS button only — now the
+   unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06;
+   the user-specified ✕ exception is superseded). The shared rule
+   (components.css) is the unified 34px slate circle; the double ID +
+   !important mirrors the QC fix §4.1.4 precedent for a header close
+   that keeps its close class. Same 34×34 slate treatment as the QC
+   help-guide close. No font-size here — the shared rule provides
+   16px (and the SVG X ignores font-size); a hard-coded 16px trips
+   the Plan A token pin. */
 #bulkCollectModal #closeBulkCollectBtn.bc-close-btn {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  min-height: 36px !important;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   border-radius: 50% !important;
   background: var(--color-slate-100) !important;
   color: var(--color-slate-700) !important;
-  font-size: 18px !important;
   flex-shrink: 0 !important;
 }
 

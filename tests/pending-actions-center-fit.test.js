@@ -132,7 +132,7 @@ test('header: the badge is a bare count [29] — "29 Pending" wraps to two lines
   assert.ok(badge.includes('flex-shrink: 0'), 'badge never shrinks');
 });
 
-test('header: the close is a modal-scoped 34px soft-slate [x] — the universal 48px red rule is untouched', () => {
+test('header: the close is the unified 34px soft-slate SVG X — the sweep supersedes the 32px neutral ✕', () => {
   // 2026-12-06: 32px → 34px, and the colours adopt the global
   // close-button sweep's exact style (soft-slate tokens) so the sweep
   // (20th) is a no-op for this modal. The old neutral fallback is gone
@@ -146,14 +146,17 @@ test('header: the close is a modal-scoped 34px soft-slate [x] — the universal 
   assert.ok(close.includes('color: var(--color-slate-700) !important'), 'close glyph uses slate-700');
   assert.ok(close.includes('border: 1px solid var(--ds-line) !important'), 'close has the sweep border');
   assert.ok(close.includes('font-size: 16px !important'), 'close glyph is 16px');
-  // The universal rule stays 48px red for every other modal.
+  // The universal rule is 34px soft-slate now (the sweep supersedes the
+  // 48px red rule for every modal).
   const global = rule(compSrc, '.close-button,');
-  assert.ok(global.includes('width: 48px'), 'universal close stays 48px');
-  assert.ok(global.includes('background: var(--color-overdue)'), 'universal close stays overdue-red');
-  // Markup: same id + class + wiring, glyph is now x (U+2715, matching QC).
+  assert.ok(global.includes('width: 34px'), 'universal close is 34px');
+  assert.ok(global.includes('background: var(--color-slate-100)'), 'universal close is soft-slate');
+  // Markup: same id + class + wiring, glyph is now the SVG X.
   assert.ok(pageSrc.includes('id="closePendingActionsModalBtn" class="modal-close-btn"'),
     'close keeps its id and class (wiring is by id)');
-  assert.ok(pageSrc.includes('>✕</button>'), 'close glyph is ✕, not the 48px red ↩');
+  const closeMatch = pageSrc.match(/<button id="closePendingActionsModalBtn"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(closeMatch, 'closePendingActionsModalBtn missing');
+  assert.ok(closeMatch[1].includes('<svg') && closeMatch[1].includes('M18 6 6 18'), 'close glyph is the SVG X, not the 32px neutral ✕');
 });
 
 test('header: the Copy button is an icon-only 34×34 circle — never inside [data-i18n]', () => {

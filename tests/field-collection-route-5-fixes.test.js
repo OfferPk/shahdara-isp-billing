@@ -289,11 +289,14 @@ test('no "Rs. " anywhere the modal renders or exports — PKR throughout', () =>
   assert.ok(slip.includes('PKR 5,500'), 'slip amounts are PKR');
 });
 
-// --- (7) close button untouched ---
+// --- (7) close button — the 20th sweep owns it ---
 
-test('the close button is untouched by this item (the 20th sweep owns it)', () => {
+// Global close-button sweep (2026-12-06, rebased 2026-12-10): the route
+// close is the sweep's 34px soft-slate SVG X, not the ↩ glyph this test
+// pinned before the sweep landed. Wiring (below) is unchanged.
+test('the close button is the sweep SVG X (the 20th sweep owns it)', () => {
   const modal = routeModalHtml();
-  assert.ok(modal.includes('<button id="fieldRouteCloseBtn" class="close-button" type="button" aria-label="Close field route sheet">↩</button>'), 'close button markup is unchanged');
+  assert.ok(modal.includes('<button id="fieldRouteCloseBtn" class="close-button" type="button" aria-label="Close field route sheet"><svg'), 'close button is the sweep SVG X');
   const js = read('nav-collection-rounds.js');
   assert.ok(js.includes("const closeBtn = document.getElementById('fieldRouteCloseBtn');"), 'close wiring is unchanged');
   assert.ok(!js.includes('fieldRouteCloseBtn') || !/fieldRouteCloseBtn.*(style|classList)/.test(js), 'no close styling change in this module');

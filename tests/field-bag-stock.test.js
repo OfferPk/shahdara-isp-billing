@@ -408,7 +408,8 @@ test('wiring: dialog, dashboard button and controller seams exist; CSS is token-
   assert.ok(dialogStart > -1 && closeBtnAt > dialogStart, 'close button inside the dialog');
   const closeTag = html.slice(html.lastIndexOf('<button', closeBtnAt), html.indexOf('>', closeBtnAt) + 1);
   assert.ok(closeTag.includes('modal-close'), 'shared close class');
-  assert.ok(html.slice(closeBtnAt, closeBtnAt + 140).includes('↩'), 'shared close glyph');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X, not the ↩ glyph.
+  assert.ok(html.slice(closeBtnAt, closeBtnAt + 140).includes('<svg'), 'shared SVG X close');
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("from './field-bag-stock.js'"), 'app.js imports the module');

@@ -163,6 +163,8 @@ test('R C1: no new i18n keys needed (the fix adds no user-facing strings)', () =
 
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
+// Global close-button sweep (2026-12-06) re-pins nav.css 163 -> 162:
+// the #f0f4f2 var() fallback on the Pending Actions close is gone.
 // Title + assert move together (Plan 586 rule).
 test('R C2: hex counts unchanged (styles 611 / nav 162 / components 0)', () => {  const distinctHex = (name) => {
     const stripped = read(name).replace(/\/\*[\s\S]*?\*\//g, '');

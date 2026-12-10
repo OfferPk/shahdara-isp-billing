@@ -17744,7 +17744,7 @@ function openProfileDeleteConfirmSheet(options, onChoice) {
     const cancelBtn = content.querySelector('[data-profile-sheet-cancel]');
     if (cancelBtn) cancelBtn.addEventListener('click', () => closeProfileSectionSheet());
   }
-  // Delete-confirm polish (user decision 2026-12-05): the top-right ↩
+  // Delete-confirm polish (user decision 2026-12-05): the top-right SVG X
   // becomes a decorative soft-red trash badge (44×44, #fef2f2 /
   // #dc2626 / 1px #fecaca) — disabled + aria-hidden, so it cannot close
   // the sheet (a trash icon that cancels is a mis-tap trap). Close

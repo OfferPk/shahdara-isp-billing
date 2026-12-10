@@ -90,13 +90,13 @@ test('OWNER-HELP (c): shared dialog uses the unified close-btn and the var(--mod
   const dialogMatch = html.match(/<dialog id="helpGuideDialog"[^>]*>/);
   assert.ok(dialogMatch, 'helpGuideDialog missing from index.html');
   assert.match(dialogMatch[0], /class="[^"]*\bbilling-modal\b/, 'dialog must use the shared billing-modal shell');
-  const closeMatch = html.match(/<button id="helpGuideCloseBtn"[^>]*>([^<]*)<\/button>/);
+  const closeMatch = html.match(/<button id="helpGuideCloseBtn"[^>]*>([\s\S]*?)<\/button>/);
   assert.ok(closeMatch, 'helpGuideCloseBtn missing');
-  // QC Modal Fix: the close keeps the unified close-btn class (plus
-  // its own hook class for the ✕ styling) but the glyph is the
-  // standard circular ✕, not the red ↩.
+  // Global close-button sweep (2026-12-06): the close keeps the unified
+  // close-btn class (plus its own hook class) and now carries the SVG X
+  // — the user-specified ✕ exception is superseded by the unified design.
   assert.match(closeMatch[0], /class="[^"]*\bclose-btn\b/, 'close button must use the unified close-btn class');
-  assert.equal(closeMatch[1].trim(), '✕', 'close button glyph must be the standard ✕');
+  assert.ok(closeMatch[1].includes('<svg') && closeMatch[1].includes('M18 6 6 18'), 'close button glyph must be the SVG X');
   const styles = read('styles.css');
   assert.match(
     styles,

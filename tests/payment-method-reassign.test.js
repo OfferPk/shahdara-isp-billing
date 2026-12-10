@@ -331,5 +331,6 @@ test('wiring: app.js imports the module only there, both surfaces bind the actio
   for (const id of ['paymentReassignMethodSelect', 'paymentReassignTidInput', 'paymentReassignConfirmBtn', 'paymentReassignCloseBtn']) {
     assert.ok(html.includes(`id="${id}"`), `dialog control #${id} present`);
   }
-  assert.match(html, /id="paymentReassignCloseBtn" class="modal-close"[^>]*>↩<\/button>/, 'shared red-circle close design');
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X in the soft-slate circle, not the red-circle ↩.
+  assert.match(html, /id="paymentReassignCloseBtn" class="modal-close"[^>]*><svg/, 'shared soft-slate SVG X close design');
 });

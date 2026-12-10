@@ -291,10 +291,10 @@ test('F13 queue-nav-btn carries min-height >=40', () => {
 });
 
 // --- D: doc claims already true on base (PASS by design — the doc is stale here) ---
-test('D1 .close-button already carries >=44px in its own rules (doc says 33x33)', () => {
+test('D1 .close-button is 34px in the shared rule (sweep supersedes the 48px doc claim)', () => {
   assert.ok(hasProp(ruleBodies(stylesNC, '.close-button'), /width\s*:\s*44px/)
-    && hasProp(ruleBodiesList(compNC, '.close-button'), /width\s*:\s*48px/),
-    'close-button is 44x44 at styles.css:530/:928 and 48x48 in the universal rule — the line-1 33px rule is dead');
+    && hasProp(ruleBodiesList(compNC, '.close-button'), /width\s*:\s*34px/),
+    'close-button is 44x44 in the dead styles.css rules and 34x34 in the shared rule — the line-1 33px rule is dead and the 48px universal rule is superseded by the sweep');
 });
 
 test('D2 .edit-payment already renders >=44px tall via the global floor', () => {
@@ -346,7 +346,7 @@ test('C2 user-specified Pending Actions close is 34px (modal layout 2026-12-06 �
   // goes 32px -> 34px so Copy + close are identical 34x34 circles.
   // The old 32px was user-specified (modal-close-audit:242) and this
   // item's 34px is ALSO user-specified — the newer decision wins.
-  // The universal 48px red rule is untouched.
+  // The universal rule is 34px soft-slate now (the sweep supersedes the 48px red rule for every modal).
   assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 34px !important'),
     'the 34px neutral x close is user-specified (modal layout 2026-12-06) — the 32px is superseded');
 });
@@ -368,10 +368,10 @@ test('C5 field-mode-head + customerPane help-info-btn stay 44x44', () => {
     'the two 44px help-info-btn variants are already correct');
 });
 
-test('C6 universal 48px red close rule untouched', () => {
-  assert.ok(hasProp(ruleBodiesList(compNC, '.close-button'), /width\s*:\s*48px/)
-    && hasProp(ruleBodiesList(compNC, '.close-button'), /background\s*:\s*var\(--color-overdue\)/),
-    'the PR #453 universal close must stay 48px red');
+test('C6 universal close rule is 34px soft-slate (sweep SUPERSEDES the 48px red rule)', () => {
+  assert.ok(hasProp(ruleBodiesList(compNC, '.close-button'), /width\s*:\s*34px/)
+    && hasProp(ruleBodiesList(compNC, '.close-button'), /background\s*:\s*var\(--color-slate-100\)/),
+    'the PR #453 universal close is 34px soft-slate now — the sweep is the later user decision');
 });
 
 test('C7 spec-d Pending Actions rows stay 34px / 38px (EXCLUDED)', () => {

@@ -486,7 +486,8 @@ test('HTML and CSS - verify top defaulters modal elements and styles exist', () 
   // Top Defaulters Modal Fix item 2 (2026-11-13): the header close is
   // the clean neutral ✕ (shared .close-btn class + Close aria-label,
   // scoped .td-close-btn hook) — the bottom green Close is gone.
-  assert.match(html, /<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*>✕<\/button>/);
+  // Global close-button sweep (2026-12-06, rebased 2026-12-10): the close is the 16px SVG X, not the bare ✕.
+  assert.match(html, /<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*><svg/);
   assert.ok(!html.includes('id="closeTopDefaultersSecondaryBtn"'), 'bottom Close must be removed');
 
   const css = fs.readFileSync(path.resolve('./styles.css'), 'utf-8');
@@ -611,7 +612,7 @@ test('setupTopDefaultersModal - re-opening an already-open dialog does not throw
 
 // Top Defaulters Modal Fix (2026-11-13): the wide 8-column table is
 // replaced by full-width stacked cards, the 4 filter selects sit in a
-// 2×2 grid, the bottom green Close is removed (the header ✕ is the
+// 2×2 grid, the bottom green Close is removed (the header SVG X is the
 // only close), and the ten action buttons are grouped under 3
 // mini-labels in a compact 2-column grid. This test replaces the old
 // 'table first, actions collapsed' pin: the card list is the primary
@@ -669,9 +670,9 @@ test('HTML - card list is the primary content: filters first, actions grouped an
   assert.ok(modalHtml.indexOf('id="topDefaultersPrelockNoticeBtn"') < modalHtml.indexOf('id="topDefaultersHideContactedBtn"'));
   assert.ok(modalHtml.indexOf('id="topDefaultersHideContactedBtn"') < modalHtml.indexOf('id="topDefaultersLockDueBtn"'));
 
-  // The bottom green Close is removed: the header ✕ is the only close.
+  // The bottom green Close is removed: the header SVG X is the only close (global close-button sweep, 2026-12-06, rebased 2026-12-10).
   assert.ok(!modalHtml.includes('id="closeTopDefaultersSecondaryBtn"'), 'bottom Close must be removed');
-  assert.match(modalHtml, /<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*>✕<\/button>/, 'header ✕ is the only close');
+  assert.match(modalHtml, /<button id="closeTopDefaultersModalBtn" class="close-btn td-close-btn"[^>]*><svg/, 'header SVG X is the only close');
   assert.ok(modalHtml.includes('defaulters-actions-summary'), 'actions toggle must exist');
 
   // The card + grouped-actions styles exist and introduce no new hex.

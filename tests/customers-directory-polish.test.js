@@ -352,7 +352,14 @@ test('pills: single-line full-width rows in one card — measured 274px at 360px
   assert.ok(grid.includes('flex-direction: column'), 'revenue group must stack its rows');
   assert.ok(!grid.includes('grid-template-columns'), 'revenue group must not keep a 2-column template');
   const gridPill = ruleBlock(compCss, '.roster-pill-grid .roster-pill {');
-  assert.ok(gridPill.includes('flex-direction: row'), 'revenue rows must be single-line rows');
+  // Status summary pills alignment (2026-12-06): the revenue rows are
+  // grids now — 20px marker / 1fr label / 38px count / 104px total — so
+  // the counts lock into one dead-straight column no matter how wide
+  // the PKR total is (the flex row let the count ride the total's
+  // varying width). The single-line row + 44px + padding pins stay.
+  assert.ok(gridPill.includes('display: grid'), 'revenue rows must be grids (count-alignment fix)');
+  assert.ok(gridPill.includes('grid-template-columns: 20px 1fr 38px 104px'), 'revenue rows must use the 20px/1fr/38px/104px columns');
+  assert.ok(!gridPill.includes('flex-direction: row'), 'revenue rows must no longer be flex rows');
   assert.ok(gridPill.includes('align-items: center'), 'revenue rows must centre their contents');
   assert.ok(gridPill.includes('min-height: 44px'), 'revenue rows must keep the 44px tap target');
   assert.ok(gridPill.includes('padding: 4px 10px'), 'revenue rows must use the count-pill 4px 10px padding');

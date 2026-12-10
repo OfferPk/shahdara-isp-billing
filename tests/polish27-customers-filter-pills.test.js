@@ -291,12 +291,16 @@ test('micro-fix: revenue-pill labels left-align with their dot/icon on one strai
   // Root cause: the label span flexes to fill the row, but a <button>'s
   // UA text-align: center was inherited, so short labels (worst: Paid)
   // floated in the middle of their span. Probe-measured at 360px: all
-  // four labels now start 45px from the button edge (10px padding +
-  // 1px border + 16px marker + 8px gap + 10px margin).
+  // four labels now start 49px from the button edge (10px padding +
+  // 1px border + 20px marker column + 8px gap + 10px margin).
+  // (Status summary pills alignment, 2026-12-06: the rows are grids
+  // now — 20px marker / 1fr label / 38px count / 104px total — so the
+  // label edge moved 45px → 49px and the label's flex is dead; the 1fr
+  // track is what yields.)
   const label = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
   assert.ok(label.includes('text-align: left'), 'grid labels must be left-aligned (the button UA centers them)');
   assert.ok(label.includes('margin-left: 10px'), 'grid labels must sit 10px after their dot/icon');
-  assert.ok(label.includes('flex: 1 1 auto'), 'labels must still flex (the spec flex: 1 is already there)');
+  assert.ok(!label.includes('flex: 1 1 auto'), 'labels must not keep a dead flex (the 1fr grid track replaces it)');
   // D2 normalisation: the 8px dot carries 4px inline margins so its
   // leading footprint is 16px — the same as the 16px ds-icons — and the
   // dot pills' labels share the icon pills' left edge instead of
@@ -309,8 +313,16 @@ test('micro-fix: revenue-pill labels left-align with their dot/icon on one strai
 test('micro-fix D5 UR-mode: longer UR labels fit — the ellipsis guard holds, no label pushes the count/total out', () => {
   // UR labels are longer than EN and the grid label span is 10px
   // narrower; the guard is the rule's overflow hidden + ellipsis +
-  // min-width 0. Probe-verified: no ellipsis at 360px or 320px, all
-  // four UR labels fit. On-phone UR check stays owed after deploy.
+  // min-width 0. Probe-verified at 360px: the UR unpaid label
+  // ellipsizes by ~2px (the disclosed cost of the count-alignment
+  // fix); the other three UR labels fit. On-phone UR check stays owed
+  // after deploy.
+  // (Status summary pills alignment, 2026-12-06: the rows are grids
+  // now, so the label content box is 100px — the 110px 1fr track minus
+  // its 10px left margin — and 'Unpaid This Month' ellipsizes by ~30px
+  // at 360px EN, the UR unpaid label by ~2px. That is the disclosed
+  // cost of the count-alignment fix; the guard above is what keeps the
+  // ellipsis clean instead of pushing the count/total out.)
   // In RTL the physical text-align: left puts the text at the span's
   // left edge (away from the right-side icon) — recorded, not a
   // failure; the on-phone check judges the UR look.

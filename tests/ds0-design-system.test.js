@@ -71,6 +71,31 @@ test('DS-0 tokens: the existing tokens are NOT redefined', () => {
   assert.ok(tokensSrc.includes('--bottom-nav-height: 64px'), '--bottom-nav-height must be 64px');
 });
 
+// --- Phase 3 P3-1: the --motion-* token family ------------------------------
+// Motion durations + easing live in tokens.css (one place) so press/hover/
+// spinner rules tokenize onto them instead of scattering 0.08s/0.15s/0.2s.
+// --motion-med (150ms) codifies the dominant 0.15s `ease` value already in
+// the tree; existing `ease` stays where it is — --motion-ease is for new work.
+const MOTION_TOKENS = [
+  ['--motion-fast', '120ms'],
+  ['--motion-med', '150ms'],
+  ['--motion-slow', '200ms'],
+  ['--motion-ease', 'cubic-bezier(.2,.8,.2,1)'],
+];
+
+test('Phase 3 P3-1 motion tokens: every --motion-* token is defined with its spec value', () => {
+  for (const [token, value] of MOTION_TOKENS) {
+    assert.ok(tokensSrc.includes(`${token}: ${value}`), `tokens.css must define ${token}: ${value}`);
+  }
+});
+
+test('Phase 3 P3-1 motion tokens: each token is defined exactly once', () => {
+  for (const [token] of MOTION_TOKENS) {
+    const occurrences = tokensSrc.split(`${token}:`).length - 1;
+    assert.equal(occurrences, 1, `${token} must be defined exactly once (found ${occurrences})`);
+  }
+});
+
 test('DS-0 tokens: no hard-coded hex in any touched rule', () => {
   // Every rule DS-0 touched must reference var(--ds-*) (or an rgba
   // translucent surface) only — a hard-coded hex here is a regression.

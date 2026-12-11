@@ -15,7 +15,7 @@
 // carries its own stack-scoped [hidden] guard; it is pinned below.)
 //
 // This change adds specificity-adequate guards mirroring those
-// competing selectors, and removes 33 class-specific [hidden]
+// competing selectors, and removes 32 class-specific [hidden]
 // selectors in styles.css whose elements face no competing display
 // rule with !important, so the nav.css bare guard provably covers
 // them. Rules pinned by older tests and descendant guards stay for
@@ -120,7 +120,7 @@ test('4af-1: redundant class-specific [hidden] selectors removed', () => {
     '.qa-recent-row[hidden]', '.qa-tool-cell[hidden]',
     '.voice-mic-btn[hidden]', '.home-backup-chip[hidden]',
     '.billing-slip-segment[hidden]', '.draft-restore-notice[hidden]',
-    '.rqp-rows[hidden]', '.profile-prorata-preview[hidden]',
+    '.profile-prorata-preview[hidden]',
     '.customer-table-wrap[hidden]', '.field-error[hidden]',
     '#expensePayrollPrefillNotice[hidden]', '#expenseTableCount[hidden]',
   ];
@@ -142,6 +142,10 @@ test('4af-1: pinned and descendant [hidden] rules stay for the tail', () => {
     '[data-area-network-tab][hidden]{display:none!important}',
     '#inventoryMetricGrid[hidden] { display: none; }',
     '#inventoryFilterToolbar[hidden] { display: none; }',
+    // Pinned by qc-cash-modal-overhaul.test.js (CI caught its removal:
+    // the bare guard covers .rqp-rows, but the older pin stays until
+    // the tail programme retires both together).
+    '.rqp-rows[hidden] {\n  display: none;\n}',
     '.form-actions [hidden]{display:none!important}',
     '.analytics-panel [hidden]{display:none!important}',
     '.form-grid [hidden] { display: none !important; }',

@@ -11696,6 +11696,9 @@ button:not([hidden]).eds-panel-dismiss {
   border-radius: 12px;
   padding: 6px;
 }
+.rqp-rows[hidden] {
+  display: none;
+}
 .rqp-date-badge {
   background: var(--ds-nested);
   border-radius: 999px;

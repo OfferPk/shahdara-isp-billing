@@ -1098,7 +1098,7 @@ export class PaymentsInboxController {
             <small class="form-hint">Publish your Google Sheet: File &gt; Share &gt; Publish to web &gt; Select 'Easypaisa Transactions' sheet tab &gt; CSV.</small>
           </div>
           <div class="form-group">
-            <label for="settingOwnerNumber">Your Registered Easypaisa Mobile Number</label>
+            <label for="settingOwnerNumber">Your Registered Easypaisa Mobile Number <span class="required-star" aria-hidden="true">*</span></label>
             <input type="tel" id="settingOwnerNumber" name="ownerNumber" class="form-input" placeholder="Your Easypaisa number, e.g. 03XX-XXXXXXX" value="${escapeHtml(settings.ownerNumber)}" required>
             <small class="form-hint">Used to automatically classify transfers as Received vs Sent.</small>
           </div>

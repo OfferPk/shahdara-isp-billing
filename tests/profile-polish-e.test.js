@@ -171,7 +171,7 @@ test('Polish E (21): the Wada none line, health line and history rows are pills;
   // text — the chip class is shared by package-change, quality-log and
   // info-card, so it is never restyled globally; the look rides on a
   // scoped .wada-quick-form label span rule in styles.css instead.
-  assert.ok(app.includes('<label for="wadaQuickDate"><span class="text-xs font-medium text-slate-600">${t(\'prv_wd_promised_date\')}</span><input id="wadaQuickDate"'), 'the date label carries its plain text');
+  assert.ok(app.includes('<label for="wadaQuickDate"><span class="text-xs font-medium text-slate-600">${t(\'prv_wd_promised_date\')}</span><span class="required-star" aria-hidden="true">*</span> <input id="wadaQuickDate"'), 'the date label carries its plain text'); // G11-T2: required star after the plain-text span
   assert.ok(app.includes('<label for="wadaQuickAmount"><span class="text-xs font-medium text-slate-600">${t(\'prv_wd_amount\')}</span><input id="wadaQuickAmount"'), 'the amount label carries its plain text');
   assert.ok(app.includes('<label for="wadaQuickNote"><span class="text-xs font-medium text-slate-600">${t(\'prv_wd_note\')}</span><input id="wadaQuickNote"'), 'the note label carries its plain text');
   assert.ok(styles.match(/\.wada-quick-form label span\{[^}]*font-size:12px[^}]*\}/), 'the scoped label rule carries the small-text look');

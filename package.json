@@ -9,7 +9,8 @@
     "test:gate": "node scripts/test-gate.mjs unit",
     "test:e2e": "node build.mjs && playwright test",
     "android:sync": "npm run build && cap sync android",
-    "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug"
+    "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "check:css": "node scripts/css-check.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.6.9",

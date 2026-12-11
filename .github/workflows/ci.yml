@@ -17,6 +17,12 @@ jobs:
           node-version: 20
           cache: 'npm'
       - run: npm ci
+      # CSS Phase 4 G01: checker warning-first — findings print in
+      # the log; the hard gate for new errors is the unit test
+      # tests/css-phase4-g01-checker-token-test.test.js.
+      - name: CSS check (warning-first)
+        run: node scripts/css-check.mjs
+        continue-on-error: true
       - run: node scripts/test-gate.mjs unit
       - run: npm run build
 

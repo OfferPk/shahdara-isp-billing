@@ -133,4 +133,5 @@
 .bog-status { margin: 10px 0 0; padding: var(--space-2) 10px; border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
 .bog-status[data-kind="error"] { background: #fff1f0; color: var(--color-danger); }
 .bog-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-@media (max-width: 560px) { .bog-fields { grid-template-columns: minmax(0, 1fr); } }
+/* G27: rare 560 breakpoint consolidated to the de-facto 620 step. */
+@media (max-width: 620px) { .bog-fields { grid-template-columns: minmax(0, 1fr); } }

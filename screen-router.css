@@ -133,7 +133,8 @@ body.sr-screen-mode #billingDashboard {
   position: relative !important; /* clip absolutely positioned descendants too */
 }
 body.sr-screen-mode #main { padding-top: 12px; }
-@media (min-width: 621px) {
+/* G27: range syntax closes the fractional 620-621 zoom gap. */
+@media (width > 620px) {
   /* Sticky topbar + sticky screen header: keep scrolled-to elements below both. */
   html:has(body.sr-screen-mode) { scroll-padding-top: 170px; }
 }
@@ -153,7 +154,8 @@ body.sr-screen-mode[data-screen="customers"] #customerPane > .sr-moved-filters {
 body.sr-screen-mode[data-screen="customers"] #customerPane > .archived-customers-panel,
 body.sr-screen-mode[data-screen="customers"] #customerPane > .empty-search,
 body.sr-screen-mode[data-screen="customers"] #customerPane > .pane-footer { order: 2; }
-@media (min-width: 621px) {
+/* G27: range syntax closes the fractional 620-621 zoom gap. */
+@media (width > 620px) {
   body.sr-screen-mode .sr-filter-jump.sr-mobile-only { display: none; }
 }
 [data-theme="dark"] body.sr-screen-mode .sr-filter-jump { background: #1b2f29; border-color: #2c463d; color: #e4efe9; }
@@ -245,7 +247,8 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane > .tabl
 /* Desktop Customers screen: the left pane is a fixed-height sticky column. Let the pane itself
    scroll so the customer list keeps its natural height (it was squeezed to ~24px by the filter
    panel), with filters/sort below it — reachable by scrolling or "Filters & sort ↓". */
-@media (min-width: 621px) {
+/* G27: range syntax closes the fractional 620-621 zoom gap. */
+@media (width > 620px) {
   body.sr-screen-mode[data-screen="customers"] #customerPane { overflow-y: auto; overscroll-behavior: contain; }
   body.sr-screen-mode[data-screen="customers"] #customerPane > #customerList { flex: 0 0 auto; overflow: visible; }
   body.sr-screen-mode[data-screen="customers"] #customerPane > * { flex-shrink: 0; }
@@ -311,7 +314,8 @@ body.sr-screen-mode[data-screen="transactions"] .transactions-heading .transacti
 /* #256 Desktop Customers screen with no customer open: the detail pane only said "Your ledger
    starts empty", so hide it and give the list the full width as a card grid. Opening a customer
    (the welcome state hides) brings back the normal list + ledger layout. */
-@media (min-width: 621px) {
+/* G27: range syntax closes the fractional 620-621 zoom gap. */
+@media (width > 620px) {
   body.sr-screen-mode[data-screen="customers"] .app-shell:has(#welcomeState:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
   body.sr-screen-mode[data-screen="customers"] .app-shell:has(#welcomeState:not([hidden])) > #detailPane { display: none; }
   body.sr-screen-mode[data-screen="customers"] .app-shell:has(#welcomeState:not([hidden])) > #customerPane {

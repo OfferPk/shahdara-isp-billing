@@ -297,7 +297,8 @@
   #bulkCollectModal .bulk-collect-card { padding-top: var(--space-1); padding-bottom: 0; gap: 10px; max-height: calc(100dvh - 64px); }
   .bc-footer { bottom: 0; margin: 0; padding: 10px 0 2px; }
 }
-@media (max-width: 560px) {
+/* G27: rare 560 breakpoint consolidated to the de-facto 620 step. */
+@media (max-width: 620px) {
   .bc-settings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px var(--space-2); }
   .bc-review-list { max-height: 118px; }
   .bc-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

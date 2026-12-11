@@ -101,7 +101,9 @@ const isGuarded = (r) => r.media.some((m) => m.includes('hover'));
 // :hover/:active counts — the guard this file pins — are unchanged.
 const FILES = [
   ['customer-import.css', 1, 0, 12],
-  ['dark-contrast.css', 2, 0, 0],
+  // G23a: five guarded dark hover rules added (secondary group, danger,
+  // QC WA, WhatsApp, receipt actions) — 2 -> 7, all inside guards.
+  ['dark-contrast.css', 7, 0, 0],
   ['payments-inbox.css', 2, 0, 0],
   ['payments-list.css', 1, 0, 1],
   ['profile-ui.css', 1, 0, 0],
@@ -130,7 +132,7 @@ test('P3-4g: comment-stripped counts match raw (no :hover hides in a comment)', 
   }
 });
 
-test('P3-4g: all 7 :hover rules sit inside @media (hover: hover), none unguarded, none nested', () => {
+test('P3-4g: all 12 :hover rules sit inside @media (hover: hover), none unguarded, none nested', () => {
   let total = 0;
   for (const [name, hover] of FILES) {
     const rules = hoverRulesOf(name);
@@ -141,7 +143,7 @@ test('P3-4g: all 7 :hover rules sit inside @media (hover: hover), none unguarded
     // Wrapped whole, 0 split: one guard block per moved rule.
     assert.equal(occurrences(parsed.get(name).css, '@media (hover: hover)'), hover, `${name} guard blocks`);
   }
-  assert.equal(total, 7);
+  assert.equal(total, 12); // G23a: 7 + 5 new guarded dark hover rules
 });
 
 test('P3-4g: no :active/:focus rule inside any hover guard; focus outlines stay unguarded', () => {
@@ -165,7 +167,7 @@ test('P3-4g: no hover body reveals anything (touch-reachability)', () => {
   }
 });
 
-test('P3-4g: all 7 hover rules are guarded with bodies intact, order preserved per file', () => {
+test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved per file', () => {
   const expected = {
     'customer-import.css': [
       ['.ci-open-btn:hover', 'background: var(--mint, #e6f3ee);'],

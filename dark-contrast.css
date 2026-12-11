@@ -68,6 +68,22 @@
   border-color: var(--dk-line) !important;
 }
 [data-theme="dark"] .text-button.danger { background: transparent !important; }
+/* G23a audit: the group rule above carries background !important with no
+   hover exclusion, so it beat every component dark hover rule (styles,
+   nav and dashboard) and dark hover feedback was dead on all 14 members.
+   One guarded hover rule restores it uniformly with the existing line
+   token, lighter than the resting surface token. The danger text button
+   likewise suppressed its light hover tint with nothing in its place. */
+@media (hover: hover) {
+  [data-theme="dark"] :is(.secondary-button, .pagination-btn, .backup-controls-toggle, .language-toggle-btn,
+    .network-status-pill, .view-nav-button, .customer-filter-button, .chart-range-btn, .heatmap-filter-btn, .ci-open-btn, .wizard-trigger-btn,
+    .quick-action-tile, .home-primary-btn, .service-choice-not-set):not(.is-active):not(.is-selected):not([aria-pressed="true"]):not([aria-current="page"]):hover {
+    background: var(--dk-line) !important;
+  }
+}
+@media (hover: hover) {
+  [data-theme="dark"] .text-button.danger:hover { background: var(--ds-danger-bg) !important; }
+}
 
 /* 4. White text on the bright green buttons was 2.5:1; dark text reads at 8:1 (same pattern as .quick-method-chip.is-active). */
 [data-theme="dark"] :is(.primary-button, #srPrimaryAction, .skip-link) { color: #04231a !important; }
@@ -98,11 +114,23 @@
    so the dark count stays 19. No !important needed: specificity (1,3,0)
    beats the light rule's (1,2,0). */
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn { background: #075e54; border-color: #0b7a6c; }
+/* G23a: equal specificity and later load order meant the rule above also
+   beat the styles.css hover gradient, so dark hover was dead here too. */
+@media (hover: hover) {
+  [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn:hover { background: #0b7a6c; }
+}
 /* WhatsApp green with white text was 1.98:1 -> WhatsApp's dark teal. */
 [data-theme="dark"] :is(.whatsapp-button, .wa-button, [class*="whatsapp"][class*="btn"], [class*="remind"][class*="btn"], #remindPendingBtn, .remind-pending-btn) {
   background: #075e54 !important;
   color: #fff !important;
   border-color: #0b7a6c !important;
+}
+/* G23a: same load-order trap as the QC button above — the styles.css
+   hover rule is also !important at equal specificity and loads earlier. */
+@media (hover: hover) {
+  [data-theme="dark"] :is(.whatsapp-button, .wa-button, [class*="whatsapp"][class*="btn"], [class*="remind"][class*="btn"], #remindPendingBtn, .remind-pending-btn):hover {
+    background: #0b7a6c !important;
+  }
 }
 
 /* Top Defaulters modal polish (2026-11-22): the prelock WhatsApp
@@ -335,12 +363,20 @@
 }
 
 /* Receipt actions outside .tx-details (profile/payment detail):
-   they kept the light #f4faf6 background. (Inside .tx-details they
-   were already covered in payments-list.css.) */
-[data-theme="dark"] :is(.receipt-whatsapp-action, .receipt-phone-help) {
+   they kept the light background. G23a: this rule previously had no
+   .tx-details exclusion, so its !important background also beat the
+   payments-list.css dark base and hover rules inside .tx-details
+   (P3-4g finding) — the exclusion restores those, and the guarded
+   hover below covers the outside case the light hover rule lost to. */
+[data-theme="dark"] :is(.receipt-whatsapp-action, .receipt-phone-help):not(.tx-details *) {
   background: var(--dk-surface-2) !important;
   color: var(--dk-ink) !important;
   border-color: var(--dk-line) !important;
+}
+@media (hover: hover) {
+  [data-theme="dark"] :is(.receipt-whatsapp-action, .receipt-phone-help):not(.tx-details *):hover {
+    background: var(--dk-line) !important;
+  }
 }
 
 /* 8. Plan 590 — Dark mode gets dark values for dashboard status colours.

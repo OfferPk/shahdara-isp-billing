@@ -120,11 +120,15 @@ test('dark archived summary rule does not repaint the light grey', () => {
 // --- Receipt preview (paper sheet deliberately untouched) ---
 
 test('dark gives receipt WhatsApp actions a dark surface outside tx-details', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.receipt-whatsapp-action, \.receipt-phone-help\) \{[^}]*background: var\(--dk-surface-2\)[^}]*color: var\(--dk-ink\)/);
+  // G23a: selector gained the :not(.tx-details *) exclusion the test
+  // name always claimed, restoring payments-list dark base + hover inside.
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.receipt-whatsapp-action, \.receipt-phone-help\):not\(\.tx-details \*\) \{[^}]*background: var\(--dk-surface-2\)[^}]*color: var\(--dk-ink\)/);
 });
 
 test('dark gives receipt phone help a dark surface outside tx-details', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.receipt-whatsapp-action, \.receipt-phone-help\) \{[^}]*background: var\(--dk-surface-2\)[^}]*color: var\(--dk-ink\)/);
+  // G23a: selector gained the :not(.tx-details *) exclusion the test
+  // name always claimed, restoring payments-list dark base + hover inside.
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.receipt-whatsapp-action, \.receipt-phone-help\):not\(\.tx-details \*\) \{[^}]*background: var\(--dk-surface-2\)[^}]*color: var\(--dk-ink\)/);
 });
 
 test('dark gives the print-receipt button a dark surface (styles.css rule, unchanged)', () => {

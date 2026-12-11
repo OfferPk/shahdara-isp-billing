@@ -6277,10 +6277,14 @@
 @media (prefers-reduced-motion: reduce) {
   .summary-card::before,
   .home-today-card::before,
-  /* Total Installation animated strip (2026-12-05): the scoped
-     override is (1,1,1) and beats this gate's (0,1,1) selectors, so
-     it must be listed here too or the 6s strip keeps animating
-     under reduced motion. */
+  /* Total Installation animated strip (2026-12-05): listed here as
+     belt-and-braces only. The global reduced-motion kill in
+     styles.css (`* { animation: none !important; }`) already stops
+     the 6s strip, because !important beats the scoped override's
+     (1,1,1) specificity — specificity only decides between
+     declarations of the same importance. This block is harmless
+     redundancy, kept so the strip's stop stays visible next to the
+     summary-card gate (CSS Phase 3 P3-5 verify). */
   #totalInstallationSection .home-today-card::before {
     animation: none;
   }

@@ -5340,8 +5340,14 @@
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Clip family G13a (4b-6 + 4ad-3): dashboard text, name, label and
+   sentence lines use break-word so long names wrap between words
+   instead of shredding mid-word or collapsing to a narrow strip;
+   a single over-long word still breaks rather than clipping.
+   Bare amount/count values keep anywhere (tile value below), and
+   row amounts stay nowrap with flex-shrink 0 so they never clip. */
 .hisaab-provider-line {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .hisaab-actions {
   display: flex;
@@ -5597,12 +5603,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .recent-payment-sub {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .recent-payment-amount {
   font-size: 13px;
@@ -5665,7 +5671,7 @@
 .power-outage-name {
   font-size: 13px;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .power-outage-sub {
   font-size: var(--text-xs);
@@ -5752,12 +5758,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .expired-hold-meta {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .expired-holds-resume-btn {
   margin-top: 10px;
@@ -6020,12 +6026,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .hwaudit-sub-line {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .hwaudit-rx {
   font-size: 13px;
@@ -6109,18 +6115,18 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .revleak-sub-line {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .revleak-flag {
   font-size: 11px;
   font-weight: 700;
   color: var(--color-overdue);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .revleak-amount {
   font-size: 13px;
@@ -6229,12 +6235,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .winback-sub-line {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .winback-offer-btn {
   flex-shrink: 0;
@@ -6319,12 +6325,12 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .advance-holder-sub {
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .advance-holder-amount {
   font-size: 13px;
@@ -6467,7 +6473,7 @@
   font-size: 12.5px;
   color: var(--ink);
   padding: 3px 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .fuel-efficiency-ok {
   font-size: 12.5px;
@@ -6618,7 +6624,7 @@
   font-size: var(--text-xs);
   line-height: 1.4;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .qc5-field-recovery-tiles {
@@ -6642,7 +6648,7 @@
   font-size: var(--text-xs);
   line-height: 1.4;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .qc5-field-recovery-tile-value {

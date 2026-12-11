@@ -163,21 +163,21 @@ test('P3-4a: no hover body reveals anything (touch-reachability)', () => {
   assert.equal(revealing.length, 0, 'no hover body uses display/visibility');
 });
 
-test('P3-4a: other files untouched — nav 68, dashboard 33, components 22 raw :hover, components still unguarded', () => {
+test('P3-4a: other files untouched — nav 68, dashboard 33, components 22 raw :hover, components now guarded', () => {
   assert.equal(occurrences(navCss, ':hover'), 68);
   assert.equal(occurrences(dashboardCss, ':hover'), 33);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   // P3-4b (2026-12-11): nav.css now HAS its hover guard (66 guarded rules),
-  // and P3-4c (2026-12-11): dashboard.css now HAS its hover guard (32
-  // guarded rules) — so only components is still unguarded here. nav's
-  // guard is pinned by tests/css-phase3-p4b-hover-guard-nav.test.js and
-  // dashboard's by tests/css-phase3-p4c-hover-guard-dashboard.test.js.
-  for (const [name, css] of [['components.css', componentsCss]]) {
+  // P3-4c (2026-12-11): dashboard.css now HAS its hover guard (32 guarded
+  // rules), and P3-4d (2026-12-11): components.css now HAS its hover guard
+  // (14 guarded rules) — each pinned by its own
+  // tests/css-phase3-p4*-hover-guard-*.test.js file.
+  for (const [name, css, guarded] of [['components.css', componentsCss, 14]]) {
     const { rules } = parseRules(css);
     assert.equal(
       rules.filter((r) => r.selector.includes(':hover') && r.media.some((m) => m.includes('hover'))).length,
-      0,
-      `${name}: no hover guard yet (P3-4d..g scope)`,
+      guarded,
+      `${name}: P3-4d guards intact`,
     );
   }
 });

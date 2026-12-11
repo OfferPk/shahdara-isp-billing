@@ -19,9 +19,13 @@
   gap: var(--space-2);
 }
 .ds-btn--primary { background: var(--green); color: var(--surface); border-color: var(--green); }
-.ds-btn--primary:hover { background: var(--green-dark); }
+@media (hover: hover) {
+  .ds-btn--primary:hover { background: var(--green-dark); }
+}
 .ds-btn--ghost { background: var(--surface); color: var(--ink); border-color: var(--line); }
-.ds-btn--ghost:hover { background: var(--surface-soft); }
+@media (hover: hover) {
+  .ds-btn--ghost:hover { background: var(--surface-soft); }
+}
 .ds-btn--danger { background: var(--surface); color: var(--color-overdue); border-color: var(--color-overdue); }
 .ds-btn--whatsapp { background: var(--color-whatsapp); color: var(--surface); border-color: var(--color-whatsapp); }
 
@@ -1735,7 +1739,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   touch-action: manipulation;
   white-space: nowrap;
 }
-.backup-health-badge:hover { border-color: var(--muted); }
+@media (hover: hover) {
+  .backup-health-badge:hover { border-color: var(--muted); }
+}
 .backup-health-badge:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .backup-health-badge.is-critical { animation: backup-health-pulse 1.6s ease-in-out infinite; }
 @keyframes backup-health-pulse {
@@ -1954,7 +1960,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    reassign dialog bits. Token-only, both themes (the button mirrors the
    .void-payment row-action pattern; the dialog rides .billing-modal). */
 .reassign-channel { border: 1px solid var(--line); background: var(--color-neutral-0); color: var(--color-overdue); border-radius: 7px; padding: 7px 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.reassign-channel:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .reassign-channel:hover { text-decoration: underline; }
+}
 .channel-lock-note { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
 .payment-reassign-body { display: grid; gap: 8px; min-width: 0; }
 .payment-reassign-summary { font-weight: 700; margin: 0; overflow-wrap: anywhere; }
@@ -1988,7 +1996,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .prepay-section { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px; margin-top: 12px; display: grid; gap: 8px; }
 .prepay-section legend { font-weight: 700; padding: 0 6px; }
 .void-payment { border: 1px solid var(--line); background: var(--color-neutral-0); color: var(--color-overdue); border-radius: 7px; padding: 7px 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.void-payment:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .void-payment:hover { text-decoration: underline; }
+}
 /* Sharafat 63: the void dialog's undo preview list (what voiding this
    payment will restore / reopen). Token-only, same muted pair as the
    wallet-ledger note lists; no new hex. The list is created only when
@@ -2140,13 +2150,6 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Global close-button sweep (2026-12-06): one unified 34px soft-slate
    close — the hover/active background is the slate line token. The
    :active scale(0.95) comes free from the global button rule. */
-.close-button:hover,
-.modal-close-btn:hover,
-.billing-modal-close:hover,
-.modal-close:hover,
-.close-btn:hover,
-.field-tools-close-btn:hover,
-.sheet-close-btn:hover,
 .close-button:active,
 .modal-close-btn:active,
 .billing-modal-close:active,
@@ -2155,6 +2158,17 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-tools-close-btn:active,
 .sheet-close-btn:active {
   background: var(--ds-line);
+}
+@media (hover: hover) {
+  .close-button:hover,
+  .modal-close-btn:hover,
+  .billing-modal-close:hover,
+  .modal-close:hover,
+  .close-btn:hover,
+  .field-tools-close-btn:hover,
+  .sheet-close-btn:hover {
+    background: var(--ds-line);
+  }
 }
 
 .close-button:focus-visible,
@@ -2197,7 +2211,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-dashboard-heading h3 { margin: 2px 0 4px; color: var(--ink); font-size: 17px; }
 .mohalla-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; margin-top: 10px; }
 .mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px; color: var(--ink); min-height: 92px; }
-.mohalla-card:hover { border-color: var(--green); }
+@media (hover: hover) {
+  .mohalla-card:hover { border-color: var(--green); }
+}
 /* SISP-175: the card is a container now — the main button carries the
    name/count/stats and the Customers navigation, the collect button is
    its sibling so a tap on it can never trigger the navigation. */
@@ -2214,7 +2230,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    each card is ~20% shorter. */
 .mohalla-card-collect--primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--ds-success-border); }
 .mohalla-card-collect--compact { min-height: 32px; padding: 5px 8px; }
-.mohalla-card-collect:hover { border-color: var(--green); }
+@media (hover: hover) {
+  .mohalla-card-collect:hover { border-color: var(--green); }
+}
 .mohalla-card-collect:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 @media (max-width: 480px) {
   .mohalla-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -3696,7 +3714,9 @@ button.expense-roznamcha-badge {
   font-weight: 600;
   cursor: pointer;
 }
-.roster-pill:hover { background: var(--surface-soft); }
+@media (hover: hover) {
+  .roster-pill:hover { background: var(--surface-soft); }
+}
 /* Sharafat 31: the removable global-query chip — the roster-effective
    global filter made visible. Token-only, same vocabulary as .roster-pill. */
 .global-search-chip {
@@ -3778,7 +3798,9 @@ button.expense-roznamcha-badge {
   border-color: var(--roster-teal-200);
   color: var(--roster-teal-800);
 }
-.roster-pill[data-roster-pill]:hover { filter: brightness(0.97); }
+@media (hover: hover) {
+  .roster-pill[data-roster-pill]:hover { filter: brightness(0.97); }
+}
 /* Customers stat cards (2026-11-21): pressed revenue cards keep
    their tint and gain a 2px ring; pressed count pills go solid
    (theme-stable --roster-*-active backgrounds) with white text.
@@ -4126,7 +4148,9 @@ button.expense-roznamcha-badge {
 .speed-entry-status-error { color: var(--color-overdue); font-weight: 600; }
 .speed-entry-picks { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); font-size: var(--text-sm); color: var(--ink); }
 .speed-entry-pick { border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2); cursor: pointer; font-size: var(--text-sm); min-height: 48px; }
-.speed-entry-pick:hover { border-color: var(--green); }
+@media (hover: hover) {
+  .speed-entry-pick:hover { border-color: var(--green); }
+}
 .speed-entry-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .speed-entry-totals { margin: 0 0 0 auto; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 @media (max-width: 700px) {
@@ -4578,7 +4602,9 @@ button:not([hidden]).help-info-btn {
    untouched. */
 .mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }
 .mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform .12s ease; --mohalla-band: var(--mohalla-band-low); }
-.mohalla-card-btn:hover { border-color: var(--green); }
+@media (hover: hover) {
+  .mohalla-card-btn:hover { border-color: var(--green); }
+}
 /* The generic button:not(:disabled):active (styles.css:235, (0,2,1),
    scale 0.95) BEATS a plain .mohalla-card-btn:active (0,2,0), so the
    press scale must be scoped to (0,3,0) or the live tap renders 0.95
@@ -4805,9 +4831,11 @@ button:not([hidden]).help-info-btn {
   text-shadow: 0 1px 2px var(--btn-glass-text-shadow);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
-.btn-neon-glass:hover {
-  box-shadow: 0 0 24px var(--btn-glass-glow-hover), inset 0 1px 1px var(--btn-glass-highlight);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .btn-neon-glass:hover {
+    box-shadow: 0 0 24px var(--btn-glass-glow-hover), inset 0 1px 1px var(--btn-glass-highlight);
+    transform: translateY(-1px);
+  }
 }
 /* Phase 3 P3-2a: qualified to (0,3,1) — the plain .btn-neon-glass:active
    (0,2,0) lost to the global (0,2,1) press rule in styles.css, so the
@@ -4823,9 +4851,11 @@ button.btn-neon-glass:not(:disabled):active {
   box-shadow: 0 2px 10px var(--btn-glass-shadow), inset 0 1px 0 var(--btn-glass-highlight-strong);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
-.btn-glass-secondary:hover {
-  border-color: var(--btn-glass-border-hover);
-  box-shadow: 0 0 12px var(--btn-glass-glow-soft), inset 0 1px 0 var(--btn-glass-highlight-strong);
+@media (hover: hover) {
+  .btn-glass-secondary:hover {
+    border-color: var(--btn-glass-border-hover);
+    box-shadow: 0 0 12px var(--btn-glass-glow-soft), inset 0 1px 0 var(--btn-glass-highlight-strong);
+  }
 }
 /* Phase 3 P3-2b: qualified to (0,3,1) — the plain .btn-glass-secondary:active
    (0,2,0) lost to the global (0,2,1) press rule in styles.css, so the

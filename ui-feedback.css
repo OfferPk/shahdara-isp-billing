@@ -116,7 +116,7 @@ button.toast-action-btn:not([hidden]) {
 .app-confirm-subject { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: #f3f7f5; font-weight: 800; color: var(--ink, #182e2a); overflow-wrap: anywhere; }
 .app-confirm-message { margin: 0; color: #4a5f57; line-height: 1.5; font-size: 14px; }
 .app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-button.app-confirm-btn:not([hidden]) { min-height: 48px !important; padding: 0 18px !important; font-size: 14px !important; border-radius: 12px !important; }
+button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; font-size: 14px !important; border-radius: 12px !important; }
 .app-confirm .danger-button { background: #b3261e !important; border-color: #b3261e !important; color: #fff !important; }
 .app-confirm .warning-button { background: #8a5a00 !important; border-color: #8a5a00 !important; color: #fff !important; }
 @media (max-width: 480px) {
@@ -131,7 +131,7 @@ button.app-confirm-btn:not([hidden]) { min-height: 48px !important; padding: 0 1
 [data-theme="dark"] .app-confirm .warning-button { background: #f2b23a !important; border-color: #f2b23a !important; color: #241500 !important; }
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
-#editProfileButton.profile-edit-button:not([hidden]) { min-height: 48px !important; min-width: 48px; padding: 0 16px !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green, #0e5b4d); border-radius: 12px !important; background: var(--green, #0e5b4d); color: #fff; box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 16px !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green, #0e5b4d); border-radius: 12px !important; background: var(--green, #0e5b4d); color: #fff; box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (hover: hover) {
   #editProfileButton.profile-edit-button:hover { background: var(--green-dark, #094338); border-color: var(--green-dark, #094338); }
 }
@@ -144,12 +144,12 @@ button.app-confirm-btn:not([hidden]) { min-height: 48px !important; padding: 0 1
    '✎' was deleted here — the button already carries the ds-icons
    Pencil SVG in its .ds-action-icon span, so the ::before rendered
    a second pencil beside it. Do not re-add it. */
-button.profile-action-btn:not([hidden]) { min-height: 48px !important; padding: 0 10px !important; white-space: nowrap; border-radius: 12px !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 10px !important; white-space: nowrap; border-radius: 12px !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .profile-delete-btn { border: 1px solid #e3b4ae !important; background: #fff6f5 !important; color: #b3261e !important; text-decoration: none !important; }
 @media (hover: hover) {
   .profile-delete-btn:hover { background: #fde8e6 !important; }
 }
-#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: 48px !important; padding: 0 18px !important; border-radius: 12px !important; font-size: 14px !important; }
+#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; border-radius: 12px !important; font-size: 14px !important; }
 #saveMohallaButton { background: var(--green, #0e5b4d); border-color: var(--green, #0e5b4d); color: #fff; display: inline-flex; align-items: center; gap: 6px; }
 /* Fixed 14px slot: the check and the busy spinner occupy the same
    width, so the button does not jump when saving starts. */
@@ -314,6 +314,6 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
   background: linear-gradient(to bottom, rgba(255,255,255,.85), #fff 30%);
   border-top: 1px solid #e1ebe6;
 }
-#addCustomerDialog .add-customer-actions > button:not([hidden]) { min-height: 48px !important; }
+#addCustomerDialog .add-customer-actions > button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; }
 [data-theme="dark"] #addCustomerDialog .add-customer-actions { background: linear-gradient(to bottom, rgba(24,45,39,.85), #182d27 30%); border-top-color: #2d4a40; }
 #newCustomerServiceStatus { min-height: 44px; }

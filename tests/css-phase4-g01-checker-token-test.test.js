@@ -65,9 +65,14 @@ test('G01 current tree has no new checker errors past baseline', () => {
     [],
     'new invalid CSS or undefined-token-no-fallback growth — fix it, do not extend the baseline',
   );
-  // The baseline findings stay visible, not hidden: exactly the
-  // G03/G06 invalid pair+typo and the G07 no-fallback token set.
-  assert.ok(result.knownErrors.length > 0, 'baseline findings are reported');
+  // WHY (CSS Phase 4 G07 rebase, 2026-12-11): this pin asserted the
+  // baseline findings stay visible (the G03/G06 invalid pair+typo and
+  // the G07 no-fallback token set). All three groups have now landed
+  // — G03/G06 fixed the invalid functions and G07 defined every
+  // undefined token, emptying the baselines — so the known-error set
+  // is exactly empty. Any future baseline entry must update this pin
+  // with its owning PR named.
+  assert.deepEqual(result.knownErrors, [], 'no baseline findings remain (G03/G06/G07 landed)');
 });
 
 test('G01 token-name: no undefined token outside the recorded baseline', () => {

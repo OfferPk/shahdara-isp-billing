@@ -325,10 +325,16 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
+  // Phase 4 G07 (2026-12-11): tokens 128 → 136 — defining the 41
+  // formerly-undefined tokens names eight fallback values that
+  // already lived in legacy stylesheets (--bg-soft, --line-strong,
+  // --surface-2/-alt/-bg-subtle/-muted/-subtle/-sunken light values);
+  // every other G07 definition aliases an existing token or reuses
+  // a hex already in this file. No new colour enters the app.
   const distinctHex = (s) => new Set(stripComments(s).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss) },
-    { styles: 611, nav: 162, dark: 19, comp: 0, tokens: 128 },    'a hex ratchet moved — the glassy change must be token-only (rgba)');
+    { styles: 611, nav: 162, dark: 19, comp: 0, tokens: 136 },    'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 
 test('neon glassy: this file asserts no parity total and carries neither parity literal', () => {

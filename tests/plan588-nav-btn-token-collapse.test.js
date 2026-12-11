@@ -226,19 +226,26 @@ test('G1: usage counts are btn-primary 17 / btn-secondary 41 / btn-success 1 / b
 
 // ---------- G2 — The in-place replaces + resolution ----------
 
-test('G2: the 5 variables are UNDEFINED repo-wide — no aliases are defined anywhere (D1(b), not D1(a))', () => {
-  // WHY (parent re-decision): defining the five aliases globally would
-  // have recoloured 83 declarations app-wide (parent-verified sweep:
-  // 148 uses with fallbacks on the base, 65 same / 83 different). D1(b)
-  // replaces the 8 .btn-* uses in place instead, so the variables stay
-  // undefined and every other use keeps rendering via its own fallback.
+test('G2: --primary stays UNDEFINED; the other four are defined once in tokens.css (CSS Phase 4 G07 supersedes D1(b) for them)', () => {
+  // WHY (parent re-decision, Plan 588): defining the five aliases
+  // globally would have recoloured 83 declarations app-wide (parent-
+  // verified sweep: 148 uses with fallbacks on the base, 65 same / 83
+  // different). D1(b) replaced the 8 .btn-* uses in place instead.
+  // WHY (CSS Phase 4 G07, 2026-12-11): the token-definitions PR then
+  // defined --text, --text-color, --bg-muted and --border-color at
+  // their DOMINANT fallback values (aliases to existing tokens), so
+  // the majority of uses render byte-identically and only minority-
+  // fallback sites move — disclosed in that PR body with before/after
+  // probe evidence. --primary was NOT defined (it is JS-set) and
+  // stays undefined, so its uses still render via their fallbacks.
   // Body-only definition counting (T3): the anchored `^\s*--name\s*:`
   // form never matches the `.ds-btn--primary:hover` selector, which a
   // naive `--primary:` grep falsely counts as a definition.
-  for (const name of ['--primary', '--text', '--text-color', '--bg-muted', '--border-color']) {
+  for (const name of ['--text', '--text-color', '--bg-muted', '--border-color']) {
     const defs = (tokensCss.match(new RegExp(`^\\s*${name.replace(/-/g, '\\-')}\\s*:`, 'gm')) || []).length;
-    assert.equal(defs, 0, `${name} is defined nowhere in tokens.css`);
+    assert.equal(defs, 1, `${name} is defined exactly once in tokens.css (G07 light alias; dark follows the alias)`);
   }
+  assert.equal((tokensCss.match(/^\s*--primary\s*:/gm) || []).length, 0, '--primary is defined nowhere in tokens.css');
   // The same names are absent from the repo-wide defined set swept from
   // rule BODIES across all stylesheets (selectors never count).
   const defined = new Set();
@@ -247,10 +254,20 @@ test('G2: the 5 variables are UNDEFINED repo-wide — no aliases are defined any
       for (const m of body.matchAll(/--([\w-]+)\s*:/g)) defined.add(`--${m[1]}`);
     }
   }
-  for (const name of ['--primary', '--text', '--text-color', '--bg-muted', '--border-color']) {
-    assert.ok(!defined.has(name), `${name} is defined nowhere repo-wide`);
-    assert.equal(resolveToken(name, 'light'), null, `${name} resolves to nothing (undefined)`);
-    assert.equal(resolveToken(name, 'dark'), null, `${name} resolves to nothing in dark too`);
+  assert.ok(!defined.has('--primary'), '--primary is defined nowhere repo-wide');
+  assert.equal(resolveToken('--primary', 'light'), null, '--primary resolves to nothing (undefined)');
+  assert.equal(resolveToken('--primary', 'dark'), null, '--primary resolves to nothing in dark too');
+  // G07 values = dominant fallbacks, via existing-token aliases.
+  const g07Values = {
+    '--text': ['#0f172a', '#f8fafc'],
+    '--text-color': ['#0f172a', '#f8fafc'],
+    '--bg-muted': ['#f8fafc', '#0f172a'],
+    '--border-color': ['#e2e8f0', '#253d35'],
+  };
+  for (const [name, [light, dark]] of Object.entries(g07Values)) {
+    assert.ok(defined.has(name), `${name} is defined (G07)`);
+    assert.equal(resolveToken(name, 'light'), light, `${name} resolves (light) to its dominant fallback ${light}`);
+    assert.equal(resolveToken(name, 'dark'), dark, `${name} resolves (dark) to ${dark} via its alias`);
   }
   // The T3 trap itself: the naive grep DOES "find" --primary in the
   // .ds-btn--primary:hover selector — which is why the sweep above uses
@@ -303,10 +320,12 @@ test('G2: no .btn-* rule in nav.css references an undefined variable', () => {
       for (const m of body.matchAll(/--([\w-]+)\s*:/g)) defined.add(`--${m[1]}`);
     }
   }
-  // The five named variables are NOT in the defined set (D1(b)) — the
-  // fix is the in-place re-spelling, not a definition.
-  for (const name of ['--primary', '--text', '--text-color', '--bg-muted', '--border-color']) {
-    assert.ok(!defined.has(name), `${name} stays undefined by design`);
+  // --primary is NOT in the defined set (D1(b) still holds for it);
+  // the other four were defined by CSS Phase 4 G07 at their dominant
+  // fallback values. The .btn-* fix remains the in-place re-spelling.
+  assert.ok(!defined.has('--primary'), '--primary stays undefined by design');
+  for (const name of ['--text', '--text-color', '--bg-muted', '--border-color']) {
+    assert.ok(defined.has(name), `${name} is defined (G07)`);
   }
   const btnRules = cssRules(navCss).filter((r) => r.selector.includes('.btn-'));
   assert.ok(btnRules.length >= 20, `the .btn-* family has ${btnRules.length} rule blocks`);
@@ -484,13 +503,13 @@ test('G5: .ds-btn--primary still resolves #145b4b, the base .secondary-button ru
   assert.ok(!/\.btn-sm/.test(navCss), 'nav.css carries no .btn-sm rule');
 });
 
-test('G5: all 18 undefined vars are still undefined (KNOWN-OPEN — D2(a) under D1(b))', () => {
-  // WHY: D2(a) covers the `.btn-*` rules only. Under D1(b) the 5 named
-  // vars stay undefined BY DESIGN (no aliases are defined — defining
-  // them would recolour 83 declarations app-wide, parent-verified) and
-  // the other 13 (101 uses, all non-button modal chrome) stay undefined
-  // as a different item. This test pins that boundary so a future plan
-  // cannot mistake "still undefined" for "missed".
+test('G5: 17 of the 18 formerly-undefined vars are now defined (CSS Phase 4 G07); only --primary stays open', () => {
+  // WHY: D2(a) covered the `.btn-*` rules only; under D1(b) these 18
+  // vars stayed undefined BY DESIGN. CSS Phase 4 G07 (2026-12-11) was
+  // that different item: it defined 17 of the 18 at their dominant
+  // fallback values (aliases to existing tokens where possible, dark
+  // values following the alias), leaving only --primary undefined
+  // (JS-set). This test pins the new boundary.
   const defined = new Set();
   for (const css of [tokensCss, stylesCss, componentsCss, dashboardCss, navCss]) {
     for (const { body } of cssRules(css)) {
@@ -504,13 +523,17 @@ test('G5: all 18 undefined vars are still undefined (KNOWN-OPEN — D2(a) under 
     '--bg-subtle', '--input-bg', '--surface-secondary', '--topbar-height',
     '--bg-hover',
   ];
-  assert.equal(stillOpen.length, 18, '18 vars stay open (5 named + 13 others)');
+  assert.equal(stillOpen.length, 18, 'the original 18 vars (5 named + 13 others)');
   for (const name of stillOpen) {
-    assert.ok(!defined.has(name), `${name} is still undefined (KNOWN-OPEN)`);
+    if (name === '--primary') {
+      assert.ok(!defined.has(name), '--primary is still undefined (JS-set, KNOWN-OPEN)');
+    } else {
+      assert.ok(defined.has(name), `${name} is now defined (G07)`);
+    }
   }
 });
 
-test('G5: the blast radius is ZERO — all 152 repo-wide uses of the five variables still resolve via their own fallback, exactly as on the base', () => {
+test('G5: all 152 repo-wide uses of the five variables remain; four now resolve via their G07 dominant-fallback token, --primary via its own fallback', () => {
   // WHY (Plan 588 D1(b), parent re-decision — see the PR body): the
   // prep recommended D1(a) (5 global aliases) on sim-alias 8/0, which
   // sampled ONLY the 8 button uses. A repo-wide sweep on the base finds
@@ -573,18 +596,22 @@ test('G5: the blast radius is ZERO — all 152 repo-wide uses of the five variab
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');
-  // Spot-checks: the three surfaces D1(a) would have recoloured still
-  // resolve to their OWN fallbacks, because the variables are undefined.
+  // Spot-checks: --primary is still undefined, so selected rows still
+  // render their OWN fallback. --text-color and --border-color were
+  // defined by G07 AT these surfaces' fallback values, so they render
+  // byte-identically — now via the token, not the fallback.
   assert.ok(stylesCss.includes('var(--primary, #0284c7)'), 'selected rows still spell var(--primary, #0284c7)');
   assert.equal(resolveVarUse('--primary', '#0284c7', 'light'), '#0284c7', 'selected rows still render #0284c7 (not #0e5b4d)');
   assert.ok(navCss.includes('var(--text-color, #0f172a)'), 'pending-card titles still spell var(--text-color, #0f172a)');
-  assert.equal(resolveVarUse('--text-color', '#0f172a', 'light'), '#0f172a', 'pending-card titles still render #0f172a (not #334155)');
+  assert.equal(resolveVarUse('--text-color', '#0f172a', 'light'), '#0f172a', 'pending-card titles still render #0f172a (G07 token = dominant fallback)');
   assert.ok(stylesCss.includes('var(--border-color, #e2e8f0)'), 'cards still spell var(--border-color, #e2e8f0)');
-  assert.equal(resolveVarUse('--border-color', '#e2e8f0', 'light'), '#e2e8f0', 'cards still render #e2e8f0 (not #cbd5e1)');
-  // And the base's 65/83 split is now a historical fact, not a live
-  // change: with the variables undefined, all 144 fallback uses render
-  // their fallback — the "different"-fallback ones never move.
-  for (const name of names) {
-    assert.equal(resolveToken(name, 'light'), null, `${name} is undefined, so no use can recolour through it`);
-  }
+  assert.equal(resolveVarUse('--border-color', '#e2e8f0', 'light'), '#e2e8f0', 'cards still render #e2e8f0 (G07 token = dominant fallback)');
+  // The base's 65/83 split is now historical: G07 defined four of the
+  // five at their dominant fallbacks (minority-fallback sites moved,
+  // disclosed in that PR); --primary remains undefined.
+  assert.equal(resolveToken('--primary', 'light'), null, '--primary is undefined, so no use can recolour through it');
+  assert.equal(resolveToken('--text', 'light'), '#0f172a', '--text resolves to its dominant fallback (G07)');
+  assert.equal(resolveToken('--text-color', 'light'), '#0f172a', '--text-color resolves to its dominant fallback (G07)');
+  assert.equal(resolveToken('--bg-muted', 'light'), '#f8fafc', '--bg-muted resolves to its dominant fallback (G07)');
+  assert.equal(resolveToken('--border-color', 'light'), '#e2e8f0', '--border-color resolves to its dominant fallback (G07)');
 });

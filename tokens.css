@@ -328,6 +328,76 @@
   --td-risk-high: #F97316;
   --td-risk-moderate: #F59E0B;
   --td-risk-moderate-deep: #D97706;
+
+  /* Phase 4 G07 (4u-1/36-4/42-1): definitions for the 41 tokens root
+     CSS referenced but defined nowhere (G01 checker baseline). Values
+     are the dominant existing fallback at the use sites, aliased to
+     the existing token with that exact light value wherever one
+     exists; literal pairs below repeat values already in the tree
+     (no new hex). Minority-fallback sites move to the dominant
+     value — disclosed in the PR body, screenshot-gated. Dark values
+     in the two dark blocks below follow the alias or reuse the
+     existing dark scale, so dark stops rendering frozen light
+     fallbacks. */
+  --accent: var(--color-brand-600);
+  --amber-strong: var(--amber);
+  --badge-bg: var(--color-slate-100);
+  --bg: var(--color-slate-50);
+  --bg-card: #ffffff;
+  --bg-card-subtle: var(--color-slate-50);
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --bg-muted: var(--color-slate-50);
+  --bg-soft: #f4f8f6;
+  --bg-subtle: var(--color-slate-50);
+  --bg-surface: #ffffff;
+  --border: rgba(0, 0, 0, 0.1);
+  --border-color: var(--ds-line);
+  --border-width: 1px;
+  --card-bg: var(--surface);
+  --color-partial: var(--color-pending);
+  --ds-muted: var(--ds-label);
+  --ds-surface: var(--ds-card);
+  --ds-tab-active-bg: var(--ds-brand-soft);
+  --ds-tab-active-text: var(--ds-brand);
+  --input-bg: var(--surface);
+  --line-strong: #c8ded4;
+  --primary-dark: var(--color-info);
+  --primary-light: var(--color-info-soft);
+  --space-xxs: var(--space-1);
+  --space-xs: var(--space-2);
+  --space-sm: var(--space-3);
+  --surface-2: #f3f7f5;
+  --surface-alt: #f7fbf9;
+  --surface-bg: var(--color-slate-50);
+  --surface-bg-subtle: #f6f8fa;
+  --surface-muted: #f7faf8;
+  --surface-secondary: var(--color-slate-50);
+  --surface-subtle: #f8faf9;
+  --surface-sunken: #f0f5f2;
+  --text: var(--color-slate-900);
+  --text-color: var(--color-slate-900);
+  --text-main: var(--color-slate-900);
+  --text-muted: var(--color-slate-500);
+  --text-primary: var(--color-slate-900);
+  /* 36-4: the real topbar heights (desktop 78, <=620px 58, <=380px
+     56 — responsive overrides at the end of this file). Consumers
+     (offline banner, screen-router header) used a 66px fallback, so
+     their offsets move to the true topbar edge. */
+  --topbar-height: 78px;
+  /* 4b-5 z-index layer tokens — definitions only; adoption is G10.
+     Current z values (950-10000) do not match this scale, so the
+     adoption PR must map layers, not blind-replace numbers. */
+  --z-nav: 100;
+  --z-sticky: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+  /* 4b-4 radius/spacing scale completion — definitions only;
+     adoption is G37-G41. Existing steps: radius xs/sm/md/lg/pill,
+     space 1-6. These add the missing ends of both scales. */
+  --radius-none: 0;
+  --radius-xl: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
 }
 
 [data-theme="dark"] {
@@ -474,6 +544,23 @@
   --roster-all-active: #065f46;
   --roster-waada-active: #6d28d9;
   --roster-kist-active: #115e59;
+
+  /* Phase 4 G07: dark values for the literal-pair tokens above —
+     existing dark-scale hexes only (slate-800 #1e293b is the inline
+     simulator fallback today; the rest reuse the dk/ds dark set).
+     Aliased tokens follow their alias and need no entry here. */
+  --bg-card: #1e293b;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --bg-soft: #192d27;
+  --bg-surface: #1e293b;
+  --border: #334155;
+  --line-strong: #2d4a40;
+  --surface-2: #1d352e;
+  --surface-alt: #192d27;
+  --surface-bg-subtle: #182d27;
+  --surface-muted: #192d27;
+  --surface-subtle: #192d27;
+  --surface-sunken: #14241f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -600,5 +687,30 @@
     --roster-all-active: #065f46;
     --roster-waada-active: #6d28d9;
     --roster-kist-active: #115e59;
+    /* Phase 4 G07: dark values for the literal-pair tokens above —
+       existing dark-scale hexes only (slate-800 #1e293b is the inline
+       simulator fallback today; the rest reuse the dk/ds dark set).
+       Aliased tokens follow their alias and need no entry here. */
+    --bg-card: #1e293b;
+    --bg-hover: rgba(255, 255, 255, 0.05);
+    --bg-soft: #192d27;
+    --bg-surface: #1e293b;
+    --border: #334155;
+    --line-strong: #2d4a40;
+    --surface-2: #1d352e;
+    --surface-alt: #192d27;
+    --surface-bg-subtle: #182d27;
+    --surface-muted: #192d27;
+    --surface-subtle: #192d27;
+    --surface-sunken: #14241f;
   }
+}
+
+/* Phase 4 G07 (36-4): --topbar-height follows the real topbar —
+   58px at <=620px, 56px at <=380px (styles.css topbar rules). */
+@media (max-width: 620px) {
+  :root { --topbar-height: 58px; }
+}
+@media (max-width: 380px) {
+  :root { --topbar-height: 56px; }
 }

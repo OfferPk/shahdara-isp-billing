@@ -115,6 +115,7 @@ test('G7: this file pins no parity total and stays free of the parity bare digit
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
   // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
-  assert.ok(!selfSrc.includes('54' + '64'), 'this file carries the current parity bare digits');
-  assert.ok(!selfSrc.includes('54' + '49'), 'this file carries the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the older parity bare digits');
+  // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
+  assert.ok(!selfSrc.includes('54' + '67'), 'this file carries the current parity bare digits');
+  assert.ok(!selfSrc.includes('54' + '64'), 'this file carries the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file carries the older parity bare digits');
 });

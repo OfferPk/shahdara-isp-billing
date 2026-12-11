@@ -238,6 +238,7 @@ test('neon glassy: every modal-actions button in index.html is glassy (28 primar
   // (Cancel) glassy button — 26 → 27 primary, 50 → 51 secondary.
   // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog adds three modal-actions blocks — Add key (primary glassy), Add all + footer Close (secondary glassy) — 27 → 30 blocks, 27 → 28 primary, 51 → 53 secondary.
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   const opens = [...indexHtml.matchAll(/<div class="modal-actions[^"]*"/g)].map((m) => m.index);
   assert.equal(opens.length, 30, `modal-actions blocks: ${opens.length}, expected 30`);
   let primary = 0, secondary = 0, bare = 0;
@@ -303,6 +304,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // button carries btn-sm, so the count moves 1314 → 1315.
   // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog's Show button carries btn-sm, so the count moves 1315 → 1316.
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
   assert.equal(btnSmCount, 1316, `.btn-sm count: ${btnSmCount}, expected 1316`);
@@ -363,6 +365,7 @@ test('neon glassy: this file asserts no parity total and carries neither parity 
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
   // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
-  assert.ok(!selfSrc.includes('54' + '64'), 'file contains the current parity total as a bare literal');
-  assert.ok(!selfSrc.includes('54' + '49'), 'file contains the previous parity total as a bare literal');  assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
+  // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
+  assert.ok(!selfSrc.includes('54' + '67'), 'file contains the current parity total as a bare literal');
+  assert.ok(!selfSrc.includes('54' + '64'), 'file contains the previous parity total as a bare literal');  assert.ok(!selfSrc.includes('nav-' + 'language.js'), 'this file must not assert a parity total');
 });

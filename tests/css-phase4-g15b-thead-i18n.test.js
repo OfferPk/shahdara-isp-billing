@@ -63,7 +63,7 @@ test('G15b: fifteen mcr keys exist EN + UR with exact values, parity holds', () 
     assert.equal(t(key, 'en'), en, `${key} t(en)`);
     assert.equal(t(key, 'ur'), ur, `${key} t(ur)`);
   }
-  const total = Number('54' + '64');
+  const total = Number('54' + '67');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(),

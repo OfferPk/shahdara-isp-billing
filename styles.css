@@ -3210,7 +3210,7 @@ button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;
   place-items: center;
   cursor: pointer;
   padding: 0;
-  transition: all .2s cubic-bezier(.4, 0, .2, 1);
+  transition: background-color .2s cubic-bezier(.4, 0, .2, 1), color .2s cubic-bezier(.4, 0, .2, 1), border-color .2s cubic-bezier(.4, 0, .2, 1), transform .2s cubic-bezier(.4, 0, .2, 1), filter .2s cubic-bezier(.4, 0, .2, 1);
   box-shadow: 0 2px 6px rgba(22, 52, 43, .04);
   flex-shrink: 0;
 }
@@ -14264,7 +14264,7 @@ dialog.help-guide-modal::backdrop {
   padding: 3px 8px;
   border-radius: 12px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .target-preset-chip:hover {
@@ -15068,7 +15068,7 @@ dialog.help-guide-modal::backdrop {
   color: var(--muted, #64748b);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   white-space: nowrap;
 }
 
@@ -15274,7 +15274,7 @@ dialog.help-guide-modal::backdrop {
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .waive-late-fee-btn:hover {
@@ -16576,7 +16576,7 @@ dialog.help-guide-modal::backdrop {
   font-size: 0.85rem;
   font-weight: 600;
   min-height: 40px;
-  transition: all 0.15s ease-in-out;
+  transition: background-color var(--motion-med) ease-in-out, color var(--motion-med) ease-in-out, border-color var(--motion-med) ease-in-out, transform var(--motion-med) ease-in-out, filter var(--motion-med) ease-in-out;
 }
 
 .customer-view-btn.is-active {
@@ -16913,7 +16913,7 @@ dialog.help-guide-modal::backdrop {
   border: 1px solid var(--border-color, #cbd5e1);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s ease-in-out;
+  transition: background-color var(--motion-med) ease-in-out, border-color var(--motion-med) ease-in-out, transform var(--motion-med) ease-in-out, filter var(--motion-med) ease-in-out;
 }
 
 .export-roster-btn:hover {
@@ -18196,7 +18196,7 @@ dialog::backdrop {
   justify-content: center;
   gap: 6px;
   touch-action: manipulation;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   /* QC Step 2 polish (2026-11-19): one line, always — the label wrapped at
      the space between the emoji and the word in the 3-column grid
      ('JazzCash' / 'Easypaisa' stacked, 'Cash' did not). */
@@ -18282,7 +18282,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   justify-content: center;
   gap: 6px;
   touch-action: manipulation;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 /* Quick Collect polish (2026-11-17, D1): the Other button is a 40px
    pill now — the heavier selector beats the 44px floor. Written as
@@ -18568,7 +18568,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 .wada-tab-btn:hover {
   background: var(--mint, #f4faf7);
@@ -19415,7 +19415,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   cursor: pointer;
   min-height: 32px;
   color: var(--text-color, #1e293b);
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 .inline-bill-quick-picks .chip-btn:hover {
   background: var(--primary-light, #e0f2fe);

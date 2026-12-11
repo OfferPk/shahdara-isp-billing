@@ -176,8 +176,10 @@ test('P3-4c: other files untouched — styles 126, nav 68, components 22 raw :ho
   assert.equal(occurrences(stylesCss, ':hover'), 126);
   assert.equal(occurrences(navCss, ':hover'), 68);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
-  // styles.css keeps its 106 guarded hover rules from P3-4a and nav.css
-  // its 66 from P3-4b; components has no hover guard yet (P3-4d..g scope).
+  // styles.css keeps its 106 guarded hover rules from P3-4a, nav.css its
+  // 66 from P3-4b, and components.css its 14 from P3-4d (2026-12-11) —
+  // components' guard is pinned by
+  // tests/css-phase3-p4d-hover-guard-components.test.js.
   const styles = parseRules(stylesCss);
   assert.equal(
     styles.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
@@ -193,8 +195,8 @@ test('P3-4c: other files untouched — styles 126, nav 68, components 22 raw :ho
   const components = parseRules(componentsCss);
   assert.equal(
     components.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
-    0,
-    'components.css: no hover guard yet (P3-4d..g scope)',
+    14,
+    'components.css: P3-4d guards intact',
   );
 });
 

@@ -43,9 +43,13 @@ test('§8.1 header: (i) is 40x40 and keeps data-help; close is 32x32 neutral, no
   // Sharafat 96: the (i) is 40x40 now (was 32x32) — the 40px touch-target
   // floor for the help affordances. The close stays 32x32 (excluded §C2).
   assert.ok(helpBtn.includes('width: 40px') && helpBtn.includes('height: 40px'), '(i) must be 40x40');
-  assert.ok(helpBtn.includes('min-height: 40px !important'), '(i) must beat the global 44px min-height rule');
+  // P3-9: base 40px min-height was dead in both states; governing
+  // state rules (34px non-success / 36px success) beat the 44px floor.
+  assert.ok(stylesSrc.includes('min-height: 36px !important'), '(i) success rule must beat the global 44px min-height rule');
   const closeBtn = ruleBlock(stylesSrc, '#quickCollectModal #closeQuickCollectModalBtn {');
-  assert.ok(closeBtn.includes('width: 32px !important') && closeBtn.includes('height: 32px !important'), 'close must be 32x32');
+  // P3-9: dead 32px height pair removed; governing close is 34px
+  // (global close sweep) in both states.
+  assert.ok(!closeBtn.includes('height: 32px'), 'dead 32px close height must stay removed');
   assert.ok(closeBtn.includes('background: var(--color-neutral-100, #f0f4f2)'), 'close must be neutral, not red');
   assert.ok(!closeBtn.includes('var(--red'), 'close must not use the red close colour');
   assert.ok(pageSrc.includes('data-help="collect_payment"'), '(i) must keep data-help="collect_payment"');

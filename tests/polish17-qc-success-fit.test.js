@@ -204,9 +204,14 @@ test('fit budget: the compact header, banner, callout, card and action values th
   // Sharafat 96: the (i) button is 40x40 now (was 32x32) — the 40px
   // touch-target floor for the help affordances.
   assert.ok(helpBtn.includes('width: 40px') && helpBtn.includes('height: 40px'), '(i) button must be 40x40 on success');
-  assert.ok(helpBtn.includes('min-height: 40px !important'), '(i) button must beat the global 44px min-height rule');
+  // P3-9: base 40px min-height was dead in both states; the governing
+  // success rule (36px !important) is what beats the 44px floor.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .help-info-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px !important; }'), '(i) success rule must beat the global 44px min-height rule');
   const closeBtn = ruleBlock(stylesSrc, '#quickCollectModal #closeQuickCollectModalBtn {');
-  assert.ok(closeBtn.includes('width: 32px') && closeBtn.includes('height: 32px'), 'close button must be 32x32 on success');
+  // P3-9: dead 32px height pair removed; governing close is 34px
+  // (global close sweep) in both states.
+  assert.ok(!closeBtn.includes('height: 32px'), 'dead 32px close height must stay removed');
+  assert.ok(stylesSrc.includes('#quickCollectModal:not(.qc-success-open) #closeQuickCollectModalBtn'), 'governing 34px close rule present');
 
   // Banner — unified emerald: brand-soft bg, success border, 10px 12px.
   // (QC success-receipt polish, TOP, 2026-11-19: 12px 16px → 10px 12px;

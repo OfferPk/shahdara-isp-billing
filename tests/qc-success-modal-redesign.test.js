@@ -489,9 +489,9 @@ test('redesign: touch targets — (i) 36px / (X) 34px; Change pills 22px visual 
   const info = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .help-info-btn {');
   assert.ok(info.includes('width: 36px') && info.includes('height: 36px'), '(i) button must be 36x36');
   assert.ok(info.includes('min-height: 36px'), '(i) button min-height must be 36px');
-  // The close-button selector occurs three times (32px first) — pin
-  // the sweep 34px rule by its full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }'), '(X) button must be 34x34');
+  // P3-9: the duplicated one-line 34px rule was removed; pin the
+  // governing 34px block (with background/color) by its full text.
+  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {\n  width: 34px !important;\n  height: 34px !important;\n  min-width: 34px !important;\n  min-height: 34px !important;\n  background: var(--color-slate-100) !important;'), '(X) button must be 34x34');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
   assert.ok(pill.includes('height: 22px'), 'Change pill visual height must be 22px');
   assert.ok(pill.includes('-webkit-tap-highlight-color: transparent'), 'Change pill must suppress the tap highlight');

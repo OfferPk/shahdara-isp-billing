@@ -151,10 +151,27 @@ button.profile-action-btn:not([hidden]) { min-height: 48px !important; padding: 
 }
 #saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: 48px !important; padding: 0 18px !important; border-radius: 12px !important; font-size: 14px !important; }
 #saveMohallaButton { background: var(--green, #0e5b4d); border-color: var(--green, #0e5b4d); color: #fff; display: inline-flex; align-items: center; gap: 6px; }
-#saveMohallaButton::before { content: '✓'; font-weight: 800; }
+/* Fixed 14px slot: the check and the busy spinner occupy the same
+   width, so the button does not jump when saving starts. */
+#saveMohallaButton::before { content: '✓'; font-weight: 800; width: 14px; flex: none; text-align: center; }
 #saveMohallaButton:disabled { background: #dfe8e4; border-color: #dfe8e4; color: #61766d; cursor: not-allowed; }
-#saveMohallaButton.is-saving::before { content: ''; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pf-spin .7s linear infinite; }
+/* Shared button spinner (CSS Phase 3 P3-6): ONE pattern for any busy
+   button — drop a .btn-spinner span beside the label, or (profile
+   save, the existing user) let .is-saving swap the ::before check
+   for the same ring. Both selectors share this single declaration
+   and the existing pf-spin keyframes (no new keyframes; the P3-5
+   reduced-motion inventory stays 15 sites / pf-spin x1, and the
+   global reduce kill stops it like every other animation).
+   Duration is the --motion-spin token (700ms, the old literal .7s).
+   Save Payment keeps its own overlay spinner (item 38 / PR #1693)
+   and is NOT wired to this pattern here. */
+.btn-spinner, #saveMohallaButton.is-saving::before { content: ''; display: inline-block; width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pf-spin var(--motion-spin) linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
+/* Busy buttons take no taps: aria-busy is set alongside the JS
+   double-tap guards (profile save, payment submit, clear dues,
+   photo confirm), so this only closes the tap path while a save is
+   in flight — programmatic clicks still hit the JS guard. */
+button[aria-busy="true"] { pointer-events: none; }
 .profile-save-hint { font-size: 12px; color: #61766d; }
 .profile-save-hint[data-state="dirty"] { color: #8a5a00; font-weight: 700; }
 [data-theme="dark"] .profile-delete-btn { background: #3a1513 !important; border-color: #6b2a24 !important; color: #ffb4a8 !important; }

@@ -85,6 +85,7 @@
   --motion-fast: 120ms;
   --motion-med: 150ms;
   --motion-slow: 200ms;
+  --motion-spin: 700ms;
   --motion-ease: cubic-bezier(.2,.8,.2,1);
 
   /* Brand — Shahdara green family */

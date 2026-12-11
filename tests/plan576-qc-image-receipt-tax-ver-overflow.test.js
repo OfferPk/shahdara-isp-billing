@@ -276,6 +276,16 @@ const splitReceipt = {
 };
 const longName = { ...ordinary, customerName: 'Synthetic Customer With A Very Long Name That Keeps Going And Going' };
 const longMethod = { ...ordinary, method: 'Cash + JazzCash + EasyPaisa' };
+// Partial (balance due) twin of longMethod: the 3-column layout, so
+// the 155px method column still binds (see the G3 test below).
+const longMethodPartial = { ...longMethod, payableRemaining: 500, newTotalDues: 500, newBalanceDue: 500 };
+// Settled receipt with a long pattern-fake shop method: the wide
+// 2-column layout must show it IN FULL (receipt-method fix).
+const longMethodSettled = { ...ordinary, method: 'Cash at Synthetic Corner Store Branch' };
+// Settled receipt with a method too long even for the wide column:
+// the ellipsis stays (genuine space limit — no second line, the VER
+// strip sits at y=394).
+const overLongMethodSettled = { ...ordinary, method: 'Cash at Synthetic Corner Store Branch Number Twelve' };
 const longPaidBy = { ...ordinary, transactionId: 'TXN-9876543210', paidBy: 'Muhammad Ahmed Raza Khan Sherwani' };
 const longPaidByAlone = { ...ordinary, paidBy: 'Muhammad Ahmed Raza Khan Sherwani' };
 // Partial: a balance remains, so both pills render amber.
@@ -433,11 +443,40 @@ test('plan576 G3: long customer name is truncated with an ellipsis inside x=470'
 });
 
 test('plan576 G3: long joined method is truncated with an ellipsis before the Month column', async () => {
-  const { fills } = await imageFills(longMethod);
+  // The truncation pin lives on the PARTIAL fixture: only the 3-column
+  // (balance due) layout has the narrow 155px method column. The
+  // settled longMethod renders IN FULL now (receipt-method fix — the
+  // wide 2-column layout), so pinning truncation on it would pin the
+  // bug back in.
+  const { fills } = await imageFills(longMethodPartial);
   const method = fillAt(fills, 30, 379);
   assert.ok(method, `no method fill at (30,379): ${JSON.stringify(fills)}`);
   assert.ok(endX(method) < 185, `long method ends x≈${Math.round(endX(method))}, into the Month column at 185: ${JSON.stringify(method)}`);
   assert.ok(method.text.endsWith('…'), `truncation must end with an ellipsis: ${JSON.stringify(method.text)}`);
+});
+
+test('receipt-method fix: long method renders IN FULL on a settled receipt (wide 2-column layout)', async () => {
+  const { fills } = await imageFills(longMethodSettled);
+  const method = fillAt(fills, 30, 379);
+  assert.ok(method, `no method fill at (30,379): ${JSON.stringify(fills)}`);
+  assert.equal(method.text, 'Cash at Synthetic Corner Store Branch', `settled method must render in full, no ellipsis: ${JSON.stringify(method.text)}`);
+  assert.ok(!method.text.endsWith('…'), `settled method must not be truncated: ${JSON.stringify(method.text)}`);
+  // The month value is the other fill on the values row — the full
+  // method must end before it starts (real gap, not the old 155px bound).
+  const month = fills.find((f) => f.y === 379 && f.x > 185);
+  assert.ok(month, `no month fill on the values row: ${JSON.stringify(fills)}`);
+  assert.ok(endX(method) < month.x, `full method ends x≈${Math.round(endX(method))}, into the month value at x≈${Math.round(month.x)}: ${JSON.stringify(method)}`);
+});
+
+test('receipt-method fix: method too long even for the wide column still ellipsises before the month value', async () => {
+  const { fills } = await imageFills(overLongMethodSettled);
+  const method = fillAt(fills, 30, 379);
+  assert.ok(method, `no method fill at (30,379): ${JSON.stringify(fills)}`);
+  assert.ok(method.text.endsWith('…'), `over-long method must end with an ellipsis: ${JSON.stringify(method.text)}`);
+  const month = fills.find((f) => f.y === 379 && f.x > 185);
+  assert.ok(month, `no month fill on the values row: ${JSON.stringify(fills)}`);
+  assert.ok(endX(method) < month.x, `clamped method ends x≈${Math.round(endX(method))}, into the month value at x≈${Math.round(month.x)}: ${JSON.stringify(method)}`);
+  assert.ok(endX(method) <= 470, `clamped method ends x≈${Math.round(endX(method))}, past the edge: ${JSON.stringify(method)}`);
 });
 
 test('plan576 G3: long paid-by is truncated with an ellipsis inside x=470, with and without a TID', async () => {
@@ -590,7 +629,7 @@ test('plan576 G5: the rows sit in the decided slots of the new y-map', async () 
 });
 
 test('plan576 G5: every fill on every fixture ends inside x=470 — no exclusions', async () => {
-  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longMethodSettled, overLongMethodSettled, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
   for (const receipt of fixtures) {
     const { fills } = await imageFills(receipt);
     for (const f of fills) {
@@ -658,7 +697,7 @@ test('plan576 G6: the PAID pill is gone from the header and sits beside the cust
   // the pill moved, it did not just change colour. (The amount-box
   // status pill texts — '✓ Bill Settled / …', '⏳ Partial payment / …' —
   // do not match these patterns, and sit at y299 in any case.)
-  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longMethodSettled, overLongMethodSettled, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
   for (const receipt of fixtures) {
     const { fills } = await imageFills(receipt);
     const inHeader = fills.find((f) => /✓ PAID|⏳ PARTIAL/.test(f.text) && f.y < 100);
@@ -1081,7 +1120,7 @@ test('plan576 G9: the generator still resolves a blob when the fake document has
 /* ---------------- G10 — the terms box (receipt-instructions move, 2026-12-05) ---------------- */
 
 test('plan576 G10: the terms box renders on EVERY fixture — package or not, split or not, partial or not', async () => {
-  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
+  const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longMethodSettled, overLongMethodSettled, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
   for (const receipt of fixtures) {
     const dueShift = receipt.nextDueDate && receipt.nextDueDate === '2027-01-05' ? 24 : 0;
     const packageLines = packageSuccessMessage(receipt.amount) === null ? 0 : STUB_BOX_LINES[receipt.amount];

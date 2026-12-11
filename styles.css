@@ -4354,8 +4354,9 @@ html, body {
     min-height: 44px;
     font-size: 14px;
   }
+  /* P3-9: min-height 44px !important removed — it only restated the
+     global button floor (button:not([hidden]) 44px !important). */
   .report-filter-button {
-    min-height: 44px !important;
     font-size: 12px !important;
   }
   .transaction-actions .edit-payment,
@@ -11330,15 +11331,15 @@ button:not([hidden]).qc-date-chip {
   text-overflow: ellipsis;
 }
 
-/* §4.1.3 — (i) button 40x40 circle. The !important on min-height is
-   required: the global button rule floors every button at 44px
-   !important. The global rule is NOT changed. The Info icon comes from
-   ds-icons.js via the data-ds-icon hook (boot wireDsIcons). */
+/* §4.1.3 — (i) button 40x40 circle (P3-9: its min-height !important
+   was dead — the state rules below govern at 34/36px). The Info icon
+   comes from ds-icons.js via the data-ds-icon hook (boot wireDsIcons). */
 #quickCollectModal .help-info-btn {
   width: 40px;
   height: 40px;
   min-width: 40px;
-  min-height: 40px !important;
+  /* P3-9: min-height 40px !important removed — dead in both modal
+     states (non-success 34px and success 36px rules outrank it). */
   margin-inline-start: 0;
   flex-shrink: 0;
 }
@@ -11351,9 +11352,9 @@ button:not([hidden]).qc-date-chip {
    32px values below are dead). Recorded in the PR body. */
 #quickCollectModal #closeQuickCollectModalBtn {
   width: 32px !important;
-  height: 32px !important;
+  /* P3-9: height/min-height 32px !important removed — dead under the
+     later governing 34px rules (both modal states measure 34px). */
   min-width: 32px !important;
-  min-height: 32px !important;
   border-radius: 50% !important;
   background: var(--color-neutral-100, #f0f4f2) !important;
   color: var(--ink) !important;
@@ -12186,10 +12187,11 @@ button:not([hidden]).eds-panel-dismiss {
    into the right group changes the pick/form header too, by design. */
 #quickCollectModal .qc-header-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 #quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: #059669; border-radius: 8px; }
-#quickCollectModal #closeQuickCollectModalBtn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
+/* P3-9: duplicated 34px close rule removed — the identical later
+   rule (with background/color) is the governing copy. */
 /* The (i) button is 40px in the base (two rules: §4.1.3 + (9)); this
    success-scoped rule brings it to 36px so it groups with the (X).
-   The min-height needs !important — the base carries it. */
+   The min-height needs !important to beat the 44px floor. */
 #quickCollectModal.qc-success-open .help-info-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px !important; }
 /* Banner merged (16:10) + I4: check left, white chips. */
 #quickCollectModal.qc-success-open .qc-success-heading-row { display: flex; align-items: center; gap: 10px; }
@@ -12688,7 +12690,8 @@ button:not([hidden]).eds-panel-dismiss {
   width: 40px;
   height: 40px;
   min-width: 40px;
-  min-height: 40px !important;
+  /* P3-9: min-height 40px !important removed — dead in both modal
+     states (34px non-success / 36px success rules govern). */
   background: var(--color-slate-100);
   border-color: transparent;
   color: var(--color-slate-700);

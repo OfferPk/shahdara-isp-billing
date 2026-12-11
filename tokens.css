@@ -88,6 +88,14 @@
   --motion-spin: 700ms;
   --motion-ease: cubic-bezier(.2,.8,.2,1);
 
+  /* Button min-height — Phase 3 P3-9 PR-C: the 44px tap floor and the
+     48px large-button size live here (one place) so height rules
+     tokenize onto them. Values equal the literals they replace
+     exactly; the floor rule itself (styles.css) migrates in a later
+     same-file PR, its selector/!important untouched. */
+  --btn-min-h: 44px;
+  --btn-min-h-lg: 48px;
+
   /* Brand — Shahdara green family */
   --color-brand-700: #094338;
   --color-brand-600: #0e5b4d;

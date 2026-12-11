@@ -30,7 +30,11 @@ test('profile Edit button is a filled primary button', () => {
 test('profile Edit button keeps its thumb-sized target and single pencil icon', () => {
   const css = read('ui-feedback.css');
   const body = ruleBody(css, /#editProfileButton\.profile-edit-button:not\(\[hidden\]\) \{([^}]*)\}/);
-  assert.match(body, /min-height: 48px/);
+  // P3-9 PR-C: the 48px literal moved onto the --btn-min-h-lg token
+  // (tokens.css, value still 48px); pin both ends so the thumb-sized
+  // target cannot silently shrink.
+  assert.match(body, /min-height: var\(--btn-min-h-lg\) !important/);
+  assert.match(read('tokens.css'), /--btn-min-h-lg: 48px/);
   assert.match(body, /font-size: 14px/);
   assert.match(body, /padding: 0 16px/);
   // Live visual bugs (Nov 2026): the button rendered TWO pencils — the

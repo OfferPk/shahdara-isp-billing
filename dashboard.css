@@ -438,8 +438,11 @@
   stroke: #253d35 !important;
 }
 
-/* Responsive adjustments for charts */
-@media (max-width: 1100px) {
+/* Responsive adjustments for charts.
+   G26 breakpoint consolidation (de-facto set 380/480/620/640/700/900/1150):
+   charts two-column step moved 1100 -> 1150 so the 1101-1150 band uses the
+   two-column grid instead of squeezing three columns. */
+@media (max-width: 1150px) {
   .dashboard-charts-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -448,7 +451,9 @@
   }
 }
 
-@media (max-width: 680px) {
+/* G26: charts one-column step 680 -> 700 (de-facto set); the 681-700 band
+   stacks charts instead of two narrow columns. */
+@media (max-width: 700px) {
   .dashboard-charts-region {
     padding: 14px var(--space-3);
     margin: 14px 0 10px;
@@ -3966,8 +3971,10 @@
   color: var(--muted, #586e65);
 }
 
-/* Responsive adjustments */
-@media (max-width: 820px) {
+/* Responsive adjustments.
+   G26: home two-column step 820 -> 800 (de-facto set, joins the quick-actions
+   800 block above); the 801-820 band keeps the desktop 4/5-column grids. */
+@media (max-width: 800px) {
   .home-primary-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);

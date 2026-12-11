@@ -187,8 +187,10 @@ test('measured container widths at 360px / 320px (from the live CSS rules)', () 
     if (parts.length === 2) return [num(parts[0]), num(parts[1])];
     return [num(parts[0]), num(parts[1])];
   }
-  const regionOverride = dashboardCss.match(/@media \(max-width: 680px\) \{[\s\S]*?\.dashboard-charts-region \{([^}]*)\}/);
-  const cardOverride = dashboardCss.match(/@media \(max-width: 680px\) \{[\s\S]*?\.dashboard-chart-card \{([^}]*)\}/);
+  // G26 breakpoint consolidation moved the charts one-column step
+  // 680 -> 700 (de-facto set); padding values inside are unchanged.
+  const regionOverride = dashboardCss.match(/@media \(max-width: 700px\) \{[\s\S]*?\.dashboard-charts-region \{([^}]*)\}/);
+  const cardOverride = dashboardCss.match(/@media \(max-width: 700px\) \{[\s\S]*?\.dashboard-chart-card \{([^}]*)\}/);
   const regionPad = pxPerSide(regionOverride[1], 'padding');
   const cardPad = pxPerSide(cardOverride[1], 'padding');
   const widthAt = (viewport) => viewport - 2 * 14 - 2 * regionPad[1] - 2 * 1 - 2 * cardPad[1];

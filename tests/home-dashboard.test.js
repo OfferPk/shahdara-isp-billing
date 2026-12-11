@@ -262,13 +262,16 @@ test('small fixes: help-info 40px, fuel month width, FAB safe area, header stack
 
 test('home dashboard polish: Active Subscribers spans the full row (Sharafat 20, subsumed) with a horizontal strip', () => {
   // Sharafat 20's designed retarget lands here (D1 = full-width span);
-  // the 820px block's stale Advance Held rule is gone with it.
-  const start820 = dashboardCss.indexOf('@media (max-width: 820px)');
-  assert.ok(start820 >= 0, 'missing <= 820px media block');
-  const block820 = dashboardCss.slice(start820, dashboardCss.indexOf('@media (max-width: 620px)', start820));
-  assert.ok(block820.includes('.home-kpi-card.kpi-card-active {'), 'Active card spans in the 820px block');
-  assert.ok(block820.includes('grid-column: 1 / -1;'), 'Active card spans the full row');
-  assert.ok(!block820.includes('.kpi-card-advance'), 'no Advance span rule survives in the 820px block');
+  // the home block's stale Advance Held rule is gone with it.
+  // G26 breakpoint consolidation moved this block 820 -> 800 (de-facto
+  // set); anchor on the home-primary-actions opener because an earlier
+  // quick-actions block also sits at 800.
+  const start800 = dashboardCss.indexOf('@media (max-width: 800px) {\n  .home-primary-actions {');
+  assert.ok(start800 >= 0, 'missing <= 800px home media block');
+  const block800 = dashboardCss.slice(start800, dashboardCss.indexOf('@media (max-width: 620px)', start800));
+  assert.ok(block800.includes('.home-kpi-card.kpi-card-active {'), 'Active card spans in the 800px home block');
+  assert.ok(block800.includes('grid-column: 1 / -1;'), 'Active card spans the full row');
+  assert.ok(!block800.includes('.kpi-card-advance'), 'no Advance span rule survives in the 800px home block');
   assert.ok(!dashboardCss.includes('Advance Held) spans'), 'the stale Advance Held comment is gone');
   // The strip: icon + label left, value + sub right; ids kept.
   const strip = page.slice(page.indexOf('id="kpiCardActive"'), page.indexOf('id="kpiCardActive"') + 800);

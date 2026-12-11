@@ -56,10 +56,11 @@ test('G22b four variants ride existing tokens with dark values', () => {
 
 test('G22b first migration: legacy classes grouped onto variants', () => {
   // Grouped selectors at the definition site (top of file).
-  assert.ok(bare.includes('.ds-status--paid, .ticket-status-resolved'));
-  assert.ok(bare.includes('.ds-status--baqaya, .ticket-status-open, .ticket-warning-badge, .fix-collect-badge, .sla-badge'));
-  assert.ok(bare.includes('.ds-status--waada, .ticket-status-progress'));
-  assert.ok(bare.includes('.ds-status, .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge'));
+  // G22d slice 2 appended the payment-row badge cluster to these groups.
+  assert.ok(bare.includes('.ds-status--paid, .ticket-status-resolved, .wallet-ledger-badge.verified,'));
+  assert.ok(bare.includes('.ds-status--baqaya, .ticket-status-open, .ticket-warning-badge, .fix-collect-badge, .sla-badge,'));
+  assert.ok(bare.includes('.ds-status--waada, .ticket-status-progress, .mac-oui-badge'));
+  assert.ok(bare.includes('.ds-status, .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,'));
   // Legacy rules are gone: each migrated class now appears ONLY in the
   // grouped ds-status selectors at the top of the file (sla-badge also
   // keeps its geometry + border rules at the SISP-84 site).

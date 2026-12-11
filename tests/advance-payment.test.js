@@ -290,10 +290,12 @@ test('wiring: dialog, buttons, badge style and build entry are in place', () => 
   const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8');
   assert.ok(build.includes("'advance-payment.js'"));
   const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
-  const badgeRule = css.match(/\.advance-badge \{[^}]*\}/);
-  assert.ok(badgeRule, 'advance-badge rule exists');
-  assert.ok(badgeRule[0].includes('var(--color-paid)'));
-  assert.ok(!/#[0-9a-fA-F]{3,8}/.test(badgeRule[0]), 'advance-badge uses tokens only, no hex');
+  // G22d: advance-badge migrated onto .ds-status--paid (grouped selector
+  // at the top of components.css) — paid-green intent now rides the ds
+  // success tokens, still token-only, no hex.
+  assert.ok(css.includes('.advance-badge, .split-badge, .free-connection-badge, .prepaid-until-badge'),
+    'advance-badge rides the ds-status--paid group');
+  assert.ok(!/\.advance-badge \{[^}]*#[0-9a-fA-F]{3,8}/.test(css), 'advance-badge uses tokens only, no hex');
 });
 
 // ---------------------------------------------------------------------

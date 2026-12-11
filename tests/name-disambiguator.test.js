@@ -146,10 +146,14 @@ test('i18n: every t() key used by the module exists in en and ur', () => {
 
 test('CSS: badge uses pending theme tokens only, no hardcoded colours', () => {
   const css = readRepoFile('components.css');
-  const rule = css.match(/\.same-name-badge\s*\{([^}]*)\}/);
-  assert.ok(rule, 'badge rule exists');
-  assert.ok(rule[1].includes('var(--color-pending)'), rule[1]);
-  assert.ok(rule[1].includes('var(--color-pending-bg)'), rule[1]);
+  // G22d: same-name badge migrated onto .ds-status--baqaya — pending
+  // intent now rides the ds warning tokens (dark values in tokens.css),
+  // border kept locally; still token-only, no hardcoded colours.
+  assert.ok(css.includes('.suspension-shield-badge, .star-timely-payer-badge, .loyalty-badge, .same-name-badge'),
+    'same-name badge rides the ds-status--baqaya group');
+  const rule = css.match(/^\.same-name-badge \{([^}]*)\}/m);
+  assert.ok(rule, 'badge border rule exists');
+  assert.ok(rule[1].includes('var(--ds-warning-border)'), rule[1]);
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(rule[1]), rule[1]);
 });
 

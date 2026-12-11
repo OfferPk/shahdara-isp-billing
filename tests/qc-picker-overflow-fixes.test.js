@@ -107,7 +107,7 @@ test('C1 labels unchanged: Bulk Collect Cash + Tag new customers still render', 
 });
 
 // --- Item 2: filter dropdowns ------------------------------------------
-test('C2 sort labels are shortened EN+UR and the selects run at scoped 13px', () => {
+test('C2 sort labels are shortened EN+UR and the selects run at scoped 16px', () => {
   assert.equal(en.qc2_sort_amount, 'Highest dues', 'EN sort must read Highest dues');
   assert.equal(en.qc2_sort_oldest, 'Oldest due', 'EN sort must read Oldest due');
   assert.equal(ur.qc2_sort_amount, 'زیادہ بقایا پہلے', 'UR sort must be shortened too');
@@ -115,7 +115,9 @@ test('C2 sort labels are shortened EN+UR and the selects run at scoped 13px', ()
   assert.ok(html.includes('>Highest dues</option>'), 'the markup fallback must be the short label');
   assert.ok(html.includes('>Oldest due</option>'), 'the markup fallback must be the short label');
   const scoped = ruleBlock(styles, '.qc-filter-row-2col .qc-input {');
-  assert.ok(scoped.includes('font-size: 13px'), 'the filter-row selects must be 13px');
+  // Phase 4 G12 (4g-2): scoped size raised 13px -> 16px (iOS focus
+  // zoom guard); the 36px height/line-height fit is unchanged.
+  assert.ok(scoped.includes('font-size: 16px'), 'the filter-row selects must be 16px');
   // QC list view 3 glitches (2026-12-05, parent G3): the 10px
   // vertical padding left a 14px content box for a ~15.6px line
   // box, so the 'g' descender clipped. padding-block: 0 grows
@@ -126,7 +128,7 @@ test('C2 sort labels are shortened EN+UR and the selects run at scoped 13px', ()
   assert.ok(scoped.includes('padding-block: 0'), 'the filter-row selects must have no vertical padding — the descender needs the full 34px content box');
   assert.ok(scoped.includes('line-height: 36px'), 'the filter-row selects must declare a 36px line-height');
   const base = ruleBlock(styles, '.qc-input {');
-  assert.ok(base.includes('font-size: 1rem'), 'the shared .qc-input must stay 1rem — the 13px is scoped, never global');
+  assert.ok(base.includes('font-size: 1rem'), 'the shared .qc-input must stay 1rem — the scoped size is never global');
 });
 
 const MOHALLAS = ['BANII', 'GANGALL', 'KISHTII'];

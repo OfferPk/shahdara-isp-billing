@@ -139,7 +139,9 @@ test('JSON backup controls sit at the bottom behind an accessible eye toggle and
 test('narrow mobile header and global search can flex and wrap instead of clipping', () => {
   assert.match(styles, /@media\s*\(max-width:\s*380px\)[^{]*\{[\s\S]*?\.privacy-pill\s*\{[^}]*min-width:\s*0;[^}]*white-space:\s*normal;/);
   assert.match(styles, /\.global-search-control input\s*\{[^}]*flex:\s*1 1 0;[^}]*min-width:\s*0;/);
-  assert.match(styles, /\.global-search-control input::placeholder\s*\{[^}]*font-size:\s*11px/);
+  // Phase 4 G12 (4g-2): placeholder matches the 16px input size so the
+  // narrow-mobile search text does not shrink below the input itself.
+  assert.match(styles, /\.global-search-control input::placeholder\s*\{[^}]*font-size:\s*16px/);
   assert.doesNotMatch(styles, /@media\s*\(max-width:\s*340px\)[^{]*\{[^}]*font-size:\s*13px/);
   assert.ok(styles.includes('@media(max-width:620px){.global-result-option{gap:7px;padding:10px}'), 'mobile search results keep compact spacing');
   assert.ok(styles.includes('.payment-row{align-items:flex-start;flex-wrap:wrap}.payment-main{flex:1 1 100%}.payment-actions,.transaction-actions{width:100%;justify-content:flex-start}'), 'mobile receipt and transaction actions wrap beneath their details');

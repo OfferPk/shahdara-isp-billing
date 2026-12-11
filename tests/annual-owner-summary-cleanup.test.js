@@ -238,5 +238,7 @@ test('cleanup: shared .table-scroll rule keeps cells on one line with a sticky f
   // Sharafat 95: the sticky first column is logical now
   // (inset-inline-start: 0) so it sticks to the start edge in Urdu mode.
   assert.ok(styles.includes('.table-scroll th:first-child, .table-scroll td:first-child { position: sticky; inset-inline-start: 0;'), 'sticky first column');
-  assert.ok(styles.includes('.table-scroll thead th:first-child { z-index: 4; background: #f6faf8; }'), 'corner cell keeps the header colour');
+  // G06: corner uses the surface-soft token, not #f6faf8 — the literal
+  // stayed near-white in dark mode under light header text.
+  assert.ok(styles.includes('.table-scroll thead th:first-child { z-index: 4; background: var(--surface-soft); }'), 'corner cell keeps the header colour');
 });

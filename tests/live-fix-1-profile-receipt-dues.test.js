@@ -152,7 +152,9 @@ test('LIVE FIX 2: the Add-customer dialog labels wrap (scoped — the global now
 test('LIVE FIX 2: the Add-customer sheet cannot overflow horizontally and its Save sticks to the bottom', () => {
   assert.ok(styles.includes('#addCustomerDialog:has(#addCustomerForm){max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden}'), 'the dialog clips horizontal overflow');
   assert.ok(styles.includes('.new-customer-fields>*{min-width:0}'), 'grid children can shrink below content width, so nothing forces the track wide');
-  assert.ok(styles.includes('.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:#fff;padding-top:9px}'), 'the Save row sticks to the bottom (backup-modal pattern) while the sheet scrolls');
+  // G06 (35-6): background is var(--surface), not #fff — the literal
+  // was a white bar across the dark modal; sticky behaviour unchanged.
+  assert.ok(styles.includes('.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding-top:9px}'), 'the Save row sticks to the bottom (backup-modal pattern) while the sheet scrolls');
 });
 
 test('LIVE FIX 2: the Save button exists in the Add-customer form', () => {

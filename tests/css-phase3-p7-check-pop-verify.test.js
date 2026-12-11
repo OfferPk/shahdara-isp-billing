@@ -9,16 +9,13 @@
 //
 //  1. Reduced motion REALLY stops the pop. Two layers exist: the
 //     global kill (* { animation: none !important }) and the local
-//     Polish 17 block. The local block's bare .qc-success-check
-//     selector (0,1,0) loses to the triggered rule (1,3,0), so its
-//     animation:none never applies — the global kill is the operative
-//     layer (probe-proven: animation-name none, dashoffset 0,
-//     transform none under emulated reduce). P3-7 found this but did
-//     not edit styles.css (a parallel P3-9 implementer owns it under
-//     the fast-track one-agent-per-file rule); the exact fix — adding
-//     the two triggered selectors to the local block — is recorded in
-//     the P3-7 PR body for the styles.css owner. The pin below is a
-//     tripwire: when that fix lands, this test must be updated.
+//     Polish 17 block. P3-7 found the local block's bare
+//     .qc-success-check selector (0,1,0) lost to the triggered rule
+//     (1,3,0), so its animation:none never applied — the global kill
+//     was the operative layer (probe-proven: animation-name none,
+//     dashoffset 0, transform none under emulated reduce). G06 landed
+//     the recorded fix (triggered selectors named in the local
+//     block); the pin below now guards that fix.
 //  2. No layout shift: the pop keyframes animate transform only and
 //     the tick box is a fixed 24px flex-shrink:0 slot, so the
 //     heading row cannot move while the tick plays.
@@ -76,15 +73,19 @@ test('P3-7: global reduced-motion kill stops every animation with !important (th
     'global kill must also remove transitions');
 });
 
-test('P3-7: local reduced-motion block shows the drawn, unscaled tick (operative animation kill is the global layer)', () => {
+test('P3-7: local reduced-motion block shows the drawn, unscaled tick (specificity fix landed in G06)', () => {
   const local = extractBalanced(polishCss, '@media (prefers-reduced-motion: reduce)');
-  // Tripwire pin of the CURRENT selector list: bare classes only.
-  // Their animation:none (0,1,0) loses to the triggered rules (1,3,0);
-  // reduced motion still works because the global kill above uses
-  // !important. When the recorded P3-7 fix adds the triggered
-  // selectors here, update this pin to match.
+  // G06 landed the recorded P3-7 fix: the triggered selectors are
+  // named explicitly, so this block's animation:none now beats the
+  // triggered rules (1,3,0) on its own instead of relying on the
+  // global kill. Pin the triggered selectors so the trap cannot
+  // silently return.
+  assert.ok(local.includes('#quickCollectModal.qc-success-open .qc-success-check.qc-tick-play,'),
+    'local block must name the triggered pop selector');
+  assert.ok(local.includes('#quickCollectModal.qc-success-open .qc-success-check.qc-tick-play .qc-check-draw,'),
+    'local block must name the triggered draw selector');
   assert.ok(local.includes('.qc-check-draw, .qc-success-check {'),
-    'local block selector list changed — if the P3-7 specificity fix landed, update this tripwire pin');
+    'local block keeps the bare selectors for the untriggered state');
   assert.ok(local.includes('animation: none'),
     'local block must declare animations off (effective once specificity is fixed)');
   assert.ok(local.includes('stroke-dashoffset: 0'),

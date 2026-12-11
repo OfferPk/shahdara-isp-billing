@@ -597,13 +597,15 @@ textarea { line-height: 1.5; }
    rule sits after the :127 white-space:normal rule so it wins at
    equal specificity; overflow-wrap:anywhere is inert under nowrap
    but is switched off explicitly so a long value can never split
-   mid-word again. The sticky first column reuses the header's
-   #f6faf8 for the corner cell so the header row stays one colour;
-   body cells get opaque var(--white) so scrolled content never
-   shows through. Zero new hex — both colours already exist. */
+   mid-word again. The sticky first column reuses the header tint
+   var(--surface-soft) for the corner cell so the header row stays
+   one colour; body cells get opaque var(--surface) so scrolled
+   content never shows through. G06: surface tokens, not #f6faf8 /
+   var(--white) — the literals stayed white in dark mode while the
+   text turned light (contrast ~1.14). Zero new hex. */
 .table-scroll th, .table-scroll td { white-space: nowrap; overflow-wrap: normal; }
-.table-scroll th:first-child, .table-scroll td:first-child { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--white); }
-.table-scroll thead th:first-child { z-index: 4; background: #f6faf8; }
+.table-scroll th:first-child, .table-scroll td:first-child { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--surface); }
+.table-scroll thead th:first-child { z-index: 4; background: var(--surface-soft); }
 /* Reports → Compare polish: empty annual months hide behind a toggle;
    the scoped [hidden] rule keeps the rows hidden even if a later author
    display rule beats the UA [hidden] rule (same pattern as the dedup
@@ -633,6 +635,7 @@ textarea { line-height: 1.5; }
 .registry-create-details > summary::-webkit-details-marker { display: none; }
 .sortable-th {
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   transition: background-color 0.15s ease;
 }@media (hover: hover) {
@@ -905,8 +908,8 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
 .roll-forward-table tbody td:first-child {
   position: sticky; inset-inline-start: 0; z-index: 1;
 }
-.roll-forward-table thead th:first-child { z-index: 3; background: #f6faf8; }
-.roll-forward-table tbody td:first-child { background: #fff; }
+.roll-forward-table thead th:first-child { z-index: 3; background: var(--surface-soft); }
+.roll-forward-table tbody td:first-child { background: var(--surface); }
 
 /* Area Analytics polish: the roll-forward equation renders as a 2x3
  * stat-box grid (totals view only) instead of one long wrapping
@@ -3142,7 +3145,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 #addCustomerDialog .optional-label{white-space:normal}
 .new-customer-fields>*{min-width:0}
 .new-customer-fields .field-label{margin-top:3px}
-.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:#fff;padding-top:9px}
+.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding-top:9px}
 .duplicate-customer-review{margin-top:14px;padding:15px;border:1px solid #ead9b2;border-radius:13px;background:#fff9eb;color:var(--ink)}
 .duplicate-customer-review h3{margin:0;font:700 18px Manrope,sans-serif}
 .duplicate-customer-guidance{margin:8px 0 12px;color:#685b43;font-size:13px;line-height:1.5}
@@ -4332,6 +4335,12 @@ html, body {
 #inventoryFilterToolbar[hidden] { display: none; }
 #inventoryMovementForm label[hidden] { display: none; }
 #inventoryTabs { position: sticky; top: 78px; z-index: 5; }
+/* G06 (36-3): phone topbar is 58px (56px at <=380), so the sticky
+   inventory tabs must sit at 58/56 there, not 78 — same pattern as
+   .profile-tabs. Doubled id at <=380 so the later <=620 rule cannot
+   win the cascade at 360px. */
+@media (max-width: 620px) { #inventoryTabs { top: 58px; } }
+@media (max-width: 380px) { #inventoryTabs#inventoryTabs { top: 56px; } }
 
 @media (max-width: 620px) {
   .table-pagination {
@@ -4717,6 +4726,7 @@ html, body {
   font-weight: 700;
   color: #334155;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
   list-style: none;
@@ -11262,8 +11272,14 @@ button:not([hidden]).qc-date-chip {
 /* G1: success step gap 12 → 8px. */
 #quickCollectModal.qc-success-open #quickCollectStepSuccess { gap: 6px; }
 
-/* Reduced motion: the tick shows drawn and unscaled. */
+/* Reduced motion: the tick shows drawn and unscaled. The triggered
+   selectors are named explicitly (G06, P3-7 finding): bare classes
+   (0,1,0) lost to the triggered animation rules (1,3,0), so this
+   block's animation:none never applied and only the global kill
+   covered it. Now the local block stands on its own. */
 @media (prefers-reduced-motion: reduce) {
+  #quickCollectModal.qc-success-open .qc-success-check.qc-tick-play,
+  #quickCollectModal.qc-success-open .qc-success-check.qc-tick-play .qc-check-draw,
   .qc-check-draw, .qc-success-check { animation: none; stroke-dashoffset: 0; transform: none; }
 }
 
@@ -11841,6 +11857,7 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal .qc-cust-name {
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   white-space: normal;
   overflow: hidden;
@@ -13449,6 +13466,7 @@ dialog.help-guide-modal::backdrop {
 
 .qc-override-summary {
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   color: #2563eb;
   font-weight: 500;
@@ -14622,7 +14640,7 @@ dialog.help-guide-modal::backdrop {
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: linear-space(135deg, #0284c7, #0369a1);
+  background: linear-gradient(135deg, #0284c7, #0369a1);
   background-color: #0270a8;
   color: #ffffff;
   display: flex;
@@ -16307,6 +16325,7 @@ dialog.help-guide-modal::backdrop {
   gap: 8px;
   min-height: 44px;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 .csv-import-options input[type="checkbox"] {
@@ -16616,6 +16635,7 @@ dialog.help-guide-modal::backdrop {
 
 .mom-growth-table th[data-sort-mom] {
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   transition: background-color 0.15s ease;
 }@media (hover: hover) {
@@ -16808,6 +16828,7 @@ dialog.help-guide-modal::backdrop {
   font-weight: 700;
   color: var(--text-main, #0f172a);
   white-space: nowrap;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -17492,6 +17513,7 @@ dialog.help-guide-modal::backdrop {
 
 .daily-closing-receipts-wrap th[data-sort-dcr] {
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   transition: background-color 0.15s ease, color 0.15s ease;
 }@media (hover: hover) {
@@ -17773,6 +17795,7 @@ dialog.help-guide-modal::backdrop {
 
 th[data-sort-expense] {
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
   transition: background 0.15s ease;
 }@media (hover: hover) {
@@ -19564,6 +19587,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   align-items: center;
   gap: 4px;
   transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  -webkit-user-select: none;
   user-select: none;
 }@media (hover: hover) {
 

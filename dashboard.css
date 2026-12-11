@@ -173,7 +173,7 @@
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
   color: var(--ink, #16342b);
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .daily-slip-btn:hover {
@@ -578,7 +578,7 @@
   border-radius: 6px;
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .chart-range-btn:hover {
@@ -606,7 +606,7 @@
   border-radius: 6px;
   padding: var(--space-1) var(--space-2-5);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -784,7 +784,7 @@
   padding: var(--space-1) var(--space-2);
   min-height: 44px;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease, filter var(--motion-fast) ease;
 }
 
 .action-btn-sm:hover {
@@ -891,7 +891,7 @@
   padding: var(--space-1) var(--space-2);
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .health-btn-good {
@@ -1266,7 +1266,7 @@
   font: 700 11px/1 Manrope, system-ui, sans-serif;
   color: var(--muted, #60756c);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .heatmap-filter-btn:hover {
@@ -1435,7 +1435,7 @@
   font-weight: 600;
   color: var(--ink, #182e2a);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .sim-preset-btn:hover {
@@ -4136,7 +4136,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   min-height: 44px;
 }
 

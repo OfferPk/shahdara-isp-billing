@@ -2998,6 +2998,56 @@
     background: var(--surface) !important;
     color: #000000 !important;
   }
+  /* G14a (batch 30-3, dashboard part): status colour must reach
+     paper. Browsers drop backgrounds when printing unless the
+     element opts into exact colour adjustment, so the briefing
+     slip (its surface, brand green and success/warning/danger
+     figures) and the KPI icon tiles (paid/info/overdue/whatsapp
+     fills) printed washed out or blank. Exact adjustment is
+     scoped to those status-coloured pieces only — the rest of
+     the dashboard keeps the browser ink-saving default, and the
+     receipt/statement flows in styles.css are untouched. */
+  #billingDashboard .home-kpi-card .ds-icon-tile,
+  .briefing-slip .briefing-brand-name,
+  .briefing-slip .text-success,
+  .briefing-slip .text-warning,
+  .briefing-slip .text-danger,
+  .briefing-slip {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* G14a (batch 35-4, dashboard part): a heading must not be
+     stranded at the foot of a printed page, and body text keeps
+     at least two lines on each side of a page break. Scoped to
+     the dashboard section so no other print flow (receipt,
+     statement, register) inherits these rules from this file. */
+  #billingDashboard h2,
+  #billingDashboard h3,
+  #billingDashboard h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  #billingDashboard p,
+  #billingDashboard li {
+    orphans: 2;
+    widows: 2;
+  }
+  /* G14a (batch 4h-2, dashboard part): cards that survive a
+     plain print (the hide list above already strips summary,
+     charts and chrome) must not split across pages. A card
+     taller than one page still breaks — the browser ignores
+     avoid when the box cannot fit — so long lists degrade to
+     the old behaviour instead of clipping. */
+  #billingDashboard .home-kpi-card,
+  #billingDashboard .morning-briefing-card,
+  #billingDashboard .home-today-card,
+  #billingDashboard .recent-payments-card,
+  #billingDashboard .expired-holds-card,
+  #billingDashboard .power-outage-card,
+  .briefing-slip {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }
 
 /* Metro Ethernet Ring Protection (ITU-T G.8032 ERPS) Styles */

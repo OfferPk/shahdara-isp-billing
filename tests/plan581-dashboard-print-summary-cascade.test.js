@@ -198,9 +198,12 @@ const sectionEl = (classes) => ({
 const areaEl = (classes) => ({ tag: 'section', id: 'receiptPrintArea', classes: new Set(), open: false, parent: bodyEl(classes) });
 const dialogEl = (id, classes, open = true) => ({ tag: 'dialog', id, classes: new Set(), open, parent: bodyEl(classes) });
 
-// The blanket rule, found by its dead #dashboardView exclusion.
-const blanketRules = allPrintDisplayRules.filter((r) => r.selector.includes('#dashboardView'));
-assert.equal(blanketRules.length, 1, 'exactly one blanket rule carries the #dashboardView exclusion');
+// The blanket rule, found by its main exclusion. (G04/batch 38-2:
+// the old finder keyed on the dead #dashboardView exclusion, which
+// named an element that exists nowhere and made plain Ctrl+P blank;
+// the blanket now spares <main> itself.)
+const blanketRules = allPrintDisplayRules.filter((r) => r.selector.includes(':not(main)'));
+assert.equal(blanketRules.length, 1, 'exactly one blanket rule carries the :not(main) exclusion');
 const blanket = blanketRules[0];
 
 // The seven live print-flow classes the guard must exempt (Plan 581
@@ -214,23 +217,28 @@ const FLOW_CLASSES = [
 ];
 
 // ---- G1 — the cascade ----
-test('cascade: the guarded blanket scores (1,8,2) and outranks the summary display rule (1,1,1)', () => {
+test('cascade: the guarded blanket scores (0,8,3); the guard, not specificity, exempts the flows', () => {
   // Plan 581: the guard lists the seven flow classes explicitly, so
   // each :not(.printing-*) contributes one class to the specificity.
-  assert.deepEqual(specificity(blanket.selector), [1, 8, 2], `blanket specificity, got ${JSON.stringify(specificity(blanket.selector))}`);
+  // G04 (batch 38-2) replaced the dead ID exclusion with :not(main),
+  // so the blanket no longer carries an ID and no longer outranks
+  // body.printing-* #id display rules — it does not need to: under
+  // every flow class the guard stops it matching at all (pinned by
+  // the guard-exemption test below).
+  assert.deepEqual(specificity(blanket.selector), [0, 8, 3], `blanket specificity, got ${JSON.stringify(specificity(blanket.selector))}`);
   const summaryRule = allPrintDisplayRules.find((r) => r.selector === 'body.printing-dashboard-summary #printSummarySection');
   assert.ok(summaryRule, 'the summary display rule exists');
   assert.deepEqual(specificity(summaryRule.selector), [1, 1, 1]);
-  assert.ok(cmpSpec(specificity(blanket.selector), specificity(summaryRule.selector)) > 0, 'the blanket outranks the summary rule where both match');
   assert.equal(blanket.display, 'none', 'the blanket still hides');
   assert.ok(blanket.important, 'the blanket is still !important');
 });
 
-test('cascade: the :not() specificity rule itself — the unguarded blanket scores (1,1,2)', () => {
+test('cascade: the :not() specificity rule itself — an ID argument scores a full ID', () => {
   // Selectors Level 4 §4.3: :not() takes its most specific argument,
-  // so :not(#dashboardView) contributes a full ID. This is why the
-  // blanket used to beat every body.printing-* #id display rule.
-  assert.deepEqual(specificity('body > *:not(#dashboardView):not(dialog[open])'), [1, 1, 2]);
+  // so :not(#anything) contributes a full ID. This is why the old
+  // blanket (dead ID exclusion, removed by G04/batch 38-2) used to
+  // beat every body.printing-* #id display rule.
+  assert.deepEqual(specificity('body > *:not(#anything):not(dialog[open])'), [1, 1, 2]);
   assert.deepEqual(specificity('body.printing-receipt #receiptPrintArea'), [1, 1, 1]);
 });
 
@@ -272,11 +280,18 @@ test('guards: #ppsPrintBtn stays hidden on paper under the summary class', () =>
   assert.equal(disp.display, 'none', `button display, got ${disp.display} via ${disp.selector}`);
 });
 
-test('guards: plain dashboard print (no class) still hides <main> — the blanket survives, guarded not deleted', () => {
+test('guards: plain dashboard print (no class) keeps <main> — Ctrl+P is not blank (G04/batch 38-2)', () => {
+  // Supersedes the Plan 581 pin that plain print hid <main> "exactly
+  // as today": batch 38-2 requires Ctrl+P to print the current
+  // screen (nav/buttons stripped by the hide list) instead of a
+  // blank page. The blanket survives for every other body child.
   const disp = effectiveDisplay(mainEl([]), []);
-  assert.ok(disp, 'a print display rule must resolve <main> on a plain print');
-  assert.equal(disp.display, 'none', `main display on a plain print, got ${disp.display}`);
-  assert.ok(disp.selector.includes('#dashboardView'), `the winning rule must be the blanket, got ${disp.selector}`);
+  assert.ok(!disp || disp.display !== 'none', `main must not be display:none on a plain print, got ${disp ? `${disp.display} via ${disp.selector}` : 'no rule'}`);
+  const header = { tag: 'header', id: null, classes: new Set(), open: false, parent: bodyEl([]) };
+  const headerDisp = effectiveDisplay(header, []);
+  assert.ok(headerDisp, 'a print display rule must resolve <header> on a plain print');
+  assert.equal(headerDisp.display, 'none', `header display on a plain print, got ${headerDisp.display}`);
+  assert.ok(headerDisp.selector.includes(':not(main)'), `the winning rule must be the blanket, got ${headerDisp.selector}`);
 });
 
 test('guards: the briefing-dialog print rule is intact (open dialog resolves display:block)', () => {

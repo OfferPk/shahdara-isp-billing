@@ -1,6 +1,6 @@
 // CSS Phase 3 P3-3b: `transition: all` in styles.css replaced by explicit
-// property lists (one file at a time — dashboard.css is P3-3c and must still
-// carry its own `transition: all`; nav.css was P3-3a and must stay at 0).
+// property lists (one file at a time — dashboard.css was P3-3c and must
+// stay at 0; nav.css was P3-3a and must stay at 0).
 //
 // Each entry pins the exact replacement for one of the 10 styles.css sites:
 // the properties that actually change in its paired state rule (hover /
@@ -97,7 +97,7 @@ test('P3-3b: `transition: none` rules and reduced-motion kills untouched', () =>
   assert.match(stylesCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?transition: none !important;/);
 });
 
-test('P3-3b: nav.css still 0 and dashboard.css `transition: all` untouched (P3-3c scope)', () => {
+test('P3-3b: nav.css still 0 and dashboard.css `transition: all` gone (P3-3c)', () => {
   assert.equal((navCss.match(/transition: all/g) || []).length, 0);
-  assert.equal((dashboardCss.match(/transition: all/g) || []).length, 8);
+  assert.equal((dashboardCss.match(/transition: all/g) || []).length, 0);
 });

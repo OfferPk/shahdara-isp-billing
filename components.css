@@ -1513,7 +1513,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-nomobile { color: var(--muted); font-size: 12px; }
 .post-repair-checkin-empty { color: var(--muted); font-size: 13px; }
 @media (max-width: 700px) {
-  .monthly-report-table thead { display: none; }
+  /* G15b (38-4): thead stays reachable for screen readers at card width
+     (sr-only clip, same pattern as .sr-only) instead of display:none;
+     the visual card layout below is unchanged. */
+  .monthly-report-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .monthly-report-table, .monthly-report-table tbody, .monthly-report-table tr, .monthly-report-table td { display: block; width: 100%; box-sizing: border-box; }
   .monthly-report-table tr { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: var(--surface); }
   .monthly-report-table td { border: 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }

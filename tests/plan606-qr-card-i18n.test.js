@@ -134,8 +134,9 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
 // Re-pin (Field Mode lower half + card middle 7 fixes 2026-12-09): parity 5,360 → 5,365 — the item adds five i18n keys, visitwin_*_short, EN + UR.
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
-  assert.equal(Object.keys(en).length, 5449, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5449, 'UR parity');  const qrkhEn = Object.keys(en).filter((k) => k.startsWith('qrkh_'));
+// Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  assert.equal(Object.keys(en).length, 5464, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5464, 'UR parity');  const qrkhEn = Object.keys(en).filter((k) => k.startsWith('qrkh_'));
   const qrkhUr = Object.keys(ur).filter((k) => k.startsWith('qrkh_'));
   assert.equal(qrkhEn.length, 16, 'exactly the 16 qrkh_ keys in EN');
   assert.equal(qrkhUr.length, 16, 'exactly the 16 qrkh_ keys in UR');
@@ -318,7 +319,7 @@ test('G12: the 16 keys are clean — EN byte-identical, EN differs from UR, no R
 test('G13: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.ok(selfSrc.includes('5449'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
+  assert.ok(selfSrc.includes('5464'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');
   assert.ok(!selfSrc.includes('51' + '45'), 'this file must stay free of the older-count literal');

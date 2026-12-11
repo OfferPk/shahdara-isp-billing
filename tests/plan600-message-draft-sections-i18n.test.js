@@ -128,8 +128,9 @@ test('G1: parity is the new total in both dicts', () => {
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
-  assert.equal(Object.keys(en).length, 5449, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5449, 'UR parity');});
+// Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  assert.equal(Object.keys(en).length, 5464, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5464, 'UR parity');});
 
 // ================= G2 — the dft_ family is complete and clean =================
 

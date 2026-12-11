@@ -360,7 +360,7 @@ body.drawer-open {
   background: transparent;
   color: var(--muted, #5c6e66);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
 }
 
 .sidebar-rail-toggle:hover {
@@ -676,7 +676,7 @@ body:has(.mobile-speed-dial.is-open) #scrollTopButton {
   font: 600 11.5px/1 Manrope, system-ui, sans-serif;
   color: var(--ink, #182e2a);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
   touch-action: manipulation;
 }
 
@@ -729,7 +729,7 @@ body:has(.mobile-speed-dial.is-open) #scrollTopButton {
   font: 600 11.5px/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted, #5c6e66);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .nav-drawer-status-pill:hover {
@@ -798,7 +798,7 @@ body:has(.mobile-speed-dial.is-open) #scrollTopButton {
   display: grid;
   place-items: center;
   font-size: 15px;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .nav-drawer-shortcuts-btn:hover {
@@ -817,7 +817,7 @@ body:has(.mobile-speed-dial.is-open) #scrollTopButton {
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
   touch-action: manipulation;
 }
 
@@ -1964,7 +1964,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   font: 500 13px/1.3 Manrope, system-ui, sans-serif;
   cursor: pointer;
 }
@@ -2526,7 +2526,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .queue-filter-btn.is-active {
@@ -2941,7 +2941,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted, #60756c);
   font: 600 12px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, filter 0.18s ease;
   white-space: nowrap;
 }
 
@@ -3237,7 +3237,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 600;
   padding: 4px 10px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .wizard-trigger-btn:hover {
@@ -3605,7 +3605,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s ease;
+  transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease, color var(--motion-slow) ease, box-shadow var(--motion-slow) ease, transform var(--motion-slow) ease, filter var(--motion-slow) ease;
 }
 
 .route-filter-tab:hover {
@@ -4444,7 +4444,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: all 0.2s ease;
+  /* P3-3a: the is-* states change only the inline-start border (a logical
+     longhand — `border-color` does not cover it), the background and the
+     opacity, so those four are the whole list. */
+  transition: background-color var(--motion-slow) ease, border-inline-start-color var(--motion-slow) ease, border-inline-start-width var(--motion-slow) ease, opacity var(--motion-slow) ease;
 }
 
 .conflict-card.is-critical {
@@ -4557,7 +4560,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 6px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s ease;
+  /* P3-3a: the .btn-accept/.btn-keep/.btn-merge :hover rules change only the
+     background; the press changes transform/filter (global rule). */
+  transition: background-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .btn-accept {
@@ -5145,7 +5150,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink, #182e2a);
   border: 1px solid var(--border, #cbd5e1);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .weather-preset-btn:hover {
@@ -6928,7 +6933,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink, #182e2a);
   font: 600 13px/1 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   flex-shrink: 0;
@@ -6992,7 +6997,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   flex-shrink: 0;
@@ -7413,7 +7418,7 @@ body {
   justify-content: space-between;
   gap: 6px;
   min-height: 36px;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   /* 2026-12-06: the tile is a grid item now (2×2 grid) — flex-shrink
      is inert on a grid item, so it is gone. The label never clips
      mid-word because the tile is a fixed 1fr column and the label is
@@ -8033,7 +8038,9 @@ body {
   font-family: inherit;
   position: relative;
   z-index: 95;
-  transition: all 0.2s ease-in-out;
+  /* P3-3a: show/hide is via the [hidden] attribute (display — not
+     transitionable); only the dark-theme border/shadow change animates. */
+  transition: border-color var(--motion-slow) ease-in-out, box-shadow var(--motion-slow) ease-in-out;
 }
 
 [data-theme="dark"] .pwa-install-banner {
@@ -8353,7 +8360,7 @@ body {
   align-items: center;
   gap: 4px;
   text-align: center;
-  transition: all 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
 .pwa-shortcut-btn:hover {

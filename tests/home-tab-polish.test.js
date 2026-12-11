@@ -282,15 +282,16 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
 // Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
 // 124 -> 128 — the four new HUD tokens (--fm-hud-amber-mid,
+// Phase 4 G07 (2026-12-11): tokens 128 -> 136, eight named fallback values, no new colour.
 // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
 // four new distinct hexes; their dark values reuse existing amber /
 // mint dark hexes, so the pin moves by four, not eight.
 // Field Mode lower half + card middle 7 fixes (2026-12-09): tokens
-test('B1: hex ratchets unchanged (styles 611 / nav 162 / dark 19 / comp 0 / tokens 128 / dashboard 84)', () => {
+test('B1: hex ratchets unchanged (styles 611 / nav 162 / dark 19 / comp 0 / tokens 136 / dashboard 84)', () => {
   // Pending Actions modal layout 2026-12-06 re-pins nav 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 611, nav: 162, dark: 19, comp: 0, tokens: 128, dashboard: 84 },
+    { styles: 611, nav: 162, dark: 19, comp: 0, tokens: 136, dashboard: 84 },
     'a hex ratchet moved — the polish must be token-only');
 });
 

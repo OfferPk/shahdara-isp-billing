@@ -282,10 +282,11 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // hexes and the card-shadow token is rgba, so they add 0.
   // Field Mode lower half + card middle 7 fixes (2026-12-06): tokens
   // 124 → 128 — the four new HUD tokens (--fm-hud-amber-mid,
+  // Phase 4 G07 (2026-12-11): tokens 128 -> 136, eight named fallback values, no new colour.
   // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
-  assert.equal(hexCount('tokens.css'), 128);
+  assert.equal(hexCount('tokens.css'), 136);
 });
 
 // ================= G3 — The labels in both languages =================

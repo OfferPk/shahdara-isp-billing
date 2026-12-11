@@ -64,39 +64,17 @@ export const BASELINE_INVALID = {
 // such declaration is silently dropped today. Value is the exact
 // no-fallback use count. G07 (4u-1 token definitions) owns fixing
 // these; until then the count may shrink but never grow.
-export const BASELINE_UNDEFINED_NO_FALLBACK = {
-  '--border': 1,
-  '--border-color': 8,
-  '--border-width': 1,
-  '--color-partial': 2,
-  '--ds-muted': 5,
-  '--ds-surface': 1,
-  '--ds-tab-active-bg': 1,
-  '--ds-tab-active-text': 1,
-  '--space-sm': 3,
-  '--space-xs': 1,
-  '--space-xxs': 1,
-  '--surface-2': 10,
-};
+// G07 defined all 12 in tokens.css (2026-12-11); the list is empty
+// and any new no-fallback undefined token is an error.
+export const BASELINE_UNDEFINED_NO_FALLBACK = {};
 
 // Every token referenced by root CSS but defined in none of it
 // (excluding JS_SET_TOKENS), at G01 time. A var() naming a token
 // outside defined ∪ JS-set ∪ this list is a NEW undefined token and
 // fails the token-name test — define it in tokens.css instead.
 // G07 deletes entries from this list as it defines them.
-export const BASELINE_UNDEFINED_TOKENS = [
-  '--accent', '--amber-strong', '--badge-bg', '--bg', '--bg-card',
-  '--bg-card-subtle', '--bg-hover', '--bg-muted', '--bg-soft',
-  '--bg-subtle', '--bg-surface', '--border', '--border-color',
-  '--border-width', '--card-bg', '--color-partial', '--ds-muted',
-  '--ds-surface', '--ds-tab-active-bg', '--ds-tab-active-text',
-  '--input-bg', '--line-strong', '--primary-dark', '--primary-light',
-  '--space-sm', '--space-xs', '--space-xxs', '--surface-2',
-  '--surface-alt', '--surface-bg', '--surface-bg-subtle',
-  '--surface-muted', '--surface-secondary', '--surface-subtle',
-  '--surface-sunken', '--text', '--text-color', '--text-main',
-  '--text-muted', '--text-primary', '--topbar-height',
-];
+// G07 defined all 41 in tokens.css (2026-12-11); the list is empty.
+export const BASELINE_UNDEFINED_TOKENS = [];
 
 // Standard CSS functions (values, selectors, at-rules). Anything
 // else followed by `(` is treated as a typo like linear-space(.

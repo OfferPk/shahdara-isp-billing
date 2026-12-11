@@ -280,12 +280,8 @@ button {
   line-height: 1.35;
   transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform var(--motion-fast) var(--motion-ease), filter var(--motion-fast) var(--motion-ease);
 }
-button:disabled, button[aria-disabled="true"],
-[role="button"][aria-disabled="true"] {
-  opacity: .58;
-  cursor: not-allowed;
-  box-shadow: none;
-}
+/* Shared disabled state lives with the form states below (G11 dedupe:
+   this earlier copy was identical minus the saturate filter). */
 /* Global button-press feel: every tap visibly presses (scale 0.95 +
    slight dim). This (0,2,1) rule is the ONE global press rule — a
    scoped :active scale below it does not render (pre-existing cascade);
@@ -1109,6 +1105,38 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
 :where(input, select, textarea)[aria-invalid="true"] {
   border-color: #a3231b !important;
   box-shadow: 0 0 0 2px rgba(163, 35, 27, .16);
+}
+/* G11 4b-8: green-on-fixed. :user-valid only matches after the user
+   has interacted, so prefilled fields do not paint green on load
+   (plain :valid would). Token is dark-defined. aria-invalid wins. */
+:where(input, select, textarea):user-valid:not([aria-invalid="true"]) {
+  border-color: var(--ds-success);
+  box-shadow: 0 0 0 2px var(--ds-success-bg);
+}
+/* Dark generic input border is !important (styles dark block) and
+   beats both state rules above; these dark-scoped overrides restore
+   the valid/invalid signal in dark mode. */
+[data-theme="dark"] :where(input, select, textarea):user-valid:not([aria-invalid="true"]) {
+  border-color: var(--ds-success) !important;
+}
+[data-theme="dark"] :where(input, select, textarea):user-invalid,
+[data-theme="dark"] :where(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--ds-danger) !important;
+}
+/* G11 4b-8: one shared placeholder colour; scoped placeholder rules
+   (bulk-collect, nav palette, global search) still win on specificity.
+   opacity 1 stops Firefox dimming it further. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+/* G11 4ag-1 Tier 1: one shared required-star rule. Bare .required
+   stars (adjustment form) had no rule and rendered body colour.
+   nav.css keeps its identical .required-star copy (NAV lane cleanup).
+   Tier 2 (starring unstarred required fields) is a separate HTML PR. */
+.required-star, .qc-required, .required {
+  color: var(--color-danger);
+  font-weight: 700;
 }
 .form-error:not([hidden]) {
   padding: 8px 10px;
@@ -7200,6 +7228,27 @@ html, body {
   margin-bottom: 10px;
 }
 
+.adj-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.adj-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.adj-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
 .adj-calc-result {
   display: flex;
   flex-direction: column;
@@ -10265,9 +10314,7 @@ html, body {
   color: var(--text-main, #1e293b);
 }
 
-.qc-required {
-  color: #ef4444;
-}
+/* .qc-required star: shared required-star rule with the form states. */
 
 .qc-input {
   width: 100%;

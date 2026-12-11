@@ -95,8 +95,12 @@ const isGuarded = (r) => r.media.some((m) => m.includes('hover'));
 
 // [file, raw :hover, raw :active, raw :focus] at base — moving rules
 // cannot change any of these counts.
+// CSS Phase 4 G03 (32-1): three @supports-not color-mix fallback
+// rules in customer-import.css add 4 :focus occurrences
+// (.ci-text, .ci-f input, .bog-f select + input), 8 -> 12.
+// :hover/:active counts — the guard this file pins — are unchanged.
 const FILES = [
-  ['customer-import.css', 1, 0, 8],
+  ['customer-import.css', 1, 0, 12],
   ['dark-contrast.css', 2, 0, 0],
   ['payments-inbox.css', 2, 0, 0],
   ['payments-list.css', 1, 0, 1],

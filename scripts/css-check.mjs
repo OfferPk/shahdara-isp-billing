@@ -53,10 +53,10 @@ import { fileURLToPath } from 'node:url';
 export const JS_SET_TOKENS = ['--hop', '--summary-depth'];
 
 // Existing invalid values on main (2026-12-11, ac4ec433). Key is
-// `file:detail`, value is the exact count found. G03 fixes the
-// bulk-collect -var( pair; G06 fixes the styles linear-space typo.
+// `file:detail`, value is the exact count found. G03 fixed the
+// bulk-collect -var( pair (entry deleted there); G06 fixes the
+// styles linear-space typo.
 export const BASELINE_INVALID = {
-  'bulk-collect.css:-var(': 2,
   'styles.css:linear-space(': 1,
 };
 

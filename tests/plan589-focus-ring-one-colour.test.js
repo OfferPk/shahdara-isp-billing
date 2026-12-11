@@ -148,14 +148,20 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   }
 });
 
-test('G1b repo-wide 3px tally: 81 rules, 50 green, 12 distinct colours', () => {
+test('G1b repo-wide 3px tally: 86 rules, 51 green, 12 distinct colours', () => {
   // Mohalla Analytics 6 upgrades: the new .mohalla-card-btn:focus-visible
   // ring (3px var(--green), offset 2px) is the 81st rule and the 50th
   // green one; the 12 distinct colours and the 5 two-px exceptions are
   // unchanged.
+  // CSS Phase 4 G03 (32-1): five @supports-not color-mix fallback rings
+  // (bulk-collect amount, customer-import x3, new-customer-tag search)
+  // move the total 81 -> 86. The new-customer-tag fallback is the
+  // 51st var(--green) ring; the other four reuse the recorded
+  // var(--green, #0e5b4d) exception form, so the distinct-colour
+  // count is unchanged.
   const got = tally(threePx(allFocus));
-  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 81);
-  assert.equal(got['var(--green)'], 50);
+  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 86);
+  assert.equal(got['var(--green)'], 51);
   assert.equal(Object.keys(got).length, 12);
   // Every remaining 2px focus rule is a named D5(a)/D2(b) exception.
   const twoPx = allFocus.filter((r) => r.info && r.info.width === '2px');
@@ -401,7 +407,10 @@ test('G5c the baseline + QC comments tell the truth about the change', () => {
 
 test('G5d customer-import.css focus rules are covered (no test read this file before)', () => {
   const rules = focusRules('customer-import.css');
-  assert.equal(rules.length, 5);
+  // CSS Phase 4 G03 (32-1): +3 @supports-not color-mix fallback rings
+  // (.ci-text / .ci-f input / .bog-f) move the count 5 -> 8; the
+  // original color-mix rules asserted below are unchanged.
+  assert.equal(rules.length, 8);
   const bySel = (frag) => rules.find((r) => r.sel.includes(frag));
   assert.equal(bySel('.ci-open-btn').info.outline, '3px solid var(--color-info-strong)');
   assert.equal(bySel('.ci-text').info.outline,

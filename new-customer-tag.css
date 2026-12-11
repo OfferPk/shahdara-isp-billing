@@ -36,6 +36,11 @@
   border: 2px solid var(--green); border-radius: 12px; background: var(--surface); color: var(--ink);
 }
 .nct-search-input:focus { outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent); outline-offset: 1px; }
+/* G03 (32-1): browsers without color-mix drop the outline above;
+   fall back to a solid ring in the existing green token. */
+@supports not (color: color-mix(in srgb, red 50%, transparent)) {
+  .nct-search-input:focus { outline: 3px solid var(--green); }
+}
 .nct-hint { margin: 0; font-size: 0.72rem; color: var(--muted); }
 @media (pointer: coarse) { .nct-hint { display: none; } }
 

@@ -151,7 +151,12 @@ test('sheet: the close is a 34px circle with a 16px SVG X; restore puts the X ba
   }
   assert.ok(!rule[0].includes('width: 44px'), 'the close is no longer the 44px square');
   assert.ok(!rule[0].includes('var(--color-overdue)'), 'the override must not re-apply the red token');
-  assert.ok(styles.includes('.profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:hover {\n  background: #e2e8f0;\n}'),
+  // P3-4a: the sweep hover rule now lives inside @media (hover: hover) —
+  // same selector, same background; only the guard moved around it. The
+  // old assertion pinned the unguarded literal text, so it is updated to
+  // the guarded form (intent preserved: the close still has its sweep
+  // hover state, and it must not apply on touch).
+  assert.ok(styles.includes('@media (hover: hover) {\n  .profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:hover {\n    background: #e2e8f0;\n  }\n}'),
     'the close has the sweep hover state');
   assert.ok(styles.includes('.profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:active {\n  transform: scale(0.95);\n}'),
     'the close has the sweep press state');

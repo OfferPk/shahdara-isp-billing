@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "screens": [
+    "home",
+    "customers",
+    "collection",
+    "baqaya",
+    "reports"
+  ],
+  "widths": [
+    {
+      "width": 360,
+      "height": 740
+    },
+    {
+      "width": 768,
+      "height": 1024
+    }
+  ],
+  "langs": [
+    "en",
+    "ur"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "seed": "synthetic roster (tests/e2e/seed-roster.mjs), frozen clock 2026-12-11",
+  "entries": [
+    {
+      "file": "baqaya-360-en-dark.webp",
+      "screen": "baqaya",
+      "width": 360,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 25056,
+      "sha256": "6315ba47521e32f662f10148b59fa5db182c87ae34c6a6f997936ff0d8b3efa2"
+    },
+    {
+      "file": "baqaya-360-en-light.webp",
+      "screen": "baqaya",
+      "width": 360,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 27386,
+      "sha256": "d68e60af0c2c7e612a8822a7cb6a549db5fc54fbc62763301c7d3824b244f769"
+    },
+    {
+      "file": "baqaya-360-ur-dark.webp",
+      "screen": "baqaya",
+      "width": 360,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 24130,
+      "sha256": "b23fabe0387bea15a1604debca7b41ad46335f56f0834e7387caf993b5ad2426"
+    },
+    {
+      "file": "baqaya-360-ur-light.webp",
+      "screen": "baqaya",
+      "width": 360,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 26674,
+      "sha256": "7fea5bb96ae059bb4769dd59c623741eb4b876dad286210bcfc96afcca276454"
+    },
+    {
+      "file": "baqaya-768-en-dark.webp",
+      "screen": "baqaya",
+      "width": 768,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 48750,
+      "sha256": "d4c33deb5b9cca3702f990061468db47d03b3301447b6ae8ad535934095b8f3e"
+    },
+    {
+      "file": "baqaya-768-en-light.webp",
+      "screen": "baqaya",
+      "width": 768,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 52784,
+      "sha256": "b3381235d4603e1b658b230a305eb0ac0a51499cbc9598f1c447baf0c42564ad"
+    },
+    {
+      "file": "baqaya-768-ur-dark.webp",
+      "screen": "baqaya",
+      "width": 768,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 45680,
+      "sha256": "1292702c1019cf43e668665202cad6f645835f893c281401be36bd279dfc1cd5"
+    },
+    {
+      "file": "baqaya-768-ur-light.webp",
+      "screen": "baqaya",
+      "width": 768,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 50184,
+      "sha256": "7fd76ad36e7ec8a0583fadc79022fce65ab0b020616d4b0eb5e045c7662017c6"
+    },
+    {
+      "file": "collection-360-en-dark.webp",
+      "screen": "collection",
+      "width": 360,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 18394,
+      "sha256": "f2f04d2f8940c66a3b0ca9a369a2e08a35d8970456d58e1000c29c0865c973ff"
+    },
+    {
+      "file": "collection-360-en-light.webp",
+      "screen": "collection",
+      "width": 360,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 20718,
+      "sha256": "4cb45fe8b456b90f5f6e57aa20711f47bf4fa2e4f855b8bd8c9419f8b110056d"
+    },
+    {
+      "file": "collection-360-ur-dark.webp",
+      "screen": "collection",
+      "width": 360,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 17774,
+      "sha256": "628ab471497339faa8a894d5e31e7cd0d25f7de752d8a603f03189c2399cd406"
+    },
+    {
+      "file": "collection-360-ur-light.webp",
+      "screen": "collection",
+      "width": 360,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 20236,
+      "sha256": "fa6d959864bfb665d04e3bb54d61db7bba152d4354487045b8593123ba2e3dfb"
+    },
+    {
+      "file": "collection-768-en-dark.webp",
+      "screen": "collection",
+      "width": 768,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 29030,
+      "sha256": "20d34b09950b6aca11244767c4cfc0d952200e7d31f00162b6a4d4580a38d674"
+    },
+    {
+      "file": "collection-768-en-light.webp",
+      "screen": "collection",
+      "width": 768,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 31600,
+      "sha256": "90df52a119303f69764191d7a1f498f3596fffdc989bf051d10378dbb58665fb"
+    },
+    {
+      "file": "collection-768-ur-dark.webp",
+      "screen": "collection",
+      "width": 768,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 26700,
+      "sha256": "14746d3e51858fca380cd5daffe141605beca55f8fc58236e09c2afb9e9168df"
+    },
+    {
+      "file": "collection-768-ur-light.webp",
+      "screen": "collection",
+      "width": 768,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 29428,
+      "sha256": "c81791b631b2677d5c1477c1409a4cba40dac4262079a39e8a7933cdfdec7d4b"
+    },
+    {
+      "file": "customers-360-en-dark.webp",
+      "screen": "customers",
+      "width": 360,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 20046,
+      "sha256": "db9e542dafe56457174ba7c0a7793035a030645fa901b9cb5b0c998f7621e586"
+    },
+    {
+      "file": "customers-360-en-light.webp",
+      "screen": "customers",
+      "width": 360,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 21444,
+      "sha256": "a333048750fad85edbdf2f6b47266afe48924064991157c81610c67cff081ebf"
+    },
+    {
+      "file": "customers-360-ur-dark.webp",
+      "screen": "customers",
+      "width": 360,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 18850,
+      "sha256": "832d2c6e670b7de0b3225d7865843b6ccaaff773d2ac9268ff719b2f312baa45"
+    },
+    {
+      "file": "customers-360-ur-light.webp",
+      "screen": "customers",
+      "width": 360,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 20306,
+      "sha256": "9612c508dba2854e1ff849e7d8a1ad84364e2bfbacff5cd7326aa9516b0a9d34"
+    },
+    {
+      "file": "customers-768-en-dark.webp",
+      "screen": "customers",
+      "width": 768,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 34898,
+      "sha256": "fcd43c9ded97dc2f57d78c927b589b6ee39cfdaad2cbdc390c742c01859123cc"
+    },
+    {
+      "file": "customers-768-en-light.webp",
+      "screen": "customers",
+      "width": 768,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 36516,
+      "sha256": "dc27bad221776fbcdd77ae316d43216286b439a5010fb60c0dbd813d0ebccab4"
+    },
+    {
+      "file": "customers-768-ur-dark.webp",
+      "screen": "customers",
+      "width": 768,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 33780,
+      "sha256": "d1d52234defa1e50565ca1334d528de8ea9b22c00f968f366ead4ffa68c952f5"
+    },
+    {
+      "file": "customers-768-ur-light.webp",
+      "screen": "customers",
+      "width": 768,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 35296,
+      "sha256": "ff63c88d033a4c33bbbd7b4e032ed29d53c11cb6062534b7329ec97ddd18bcbb"
+    },
+    {
+      "file": "home-360-en-dark.webp",
+      "screen": "home",
+      "width": 360,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 26052,
+      "sha256": "9712ae7c6fce1982f39a6f273ee049ba068c3f723941026e24456a7b66a1c018"
+    },
+    {
+      "file": "home-360-en-light.webp",
+      "screen": "home",
+      "width": 360,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 26736,
+      "sha256": "bc3e093618e87a505b1e56de0b69b956e038a0b6ab8cf9cc33a915a79ac9446a"
+    },
+    {
+      "file": "home-360-ur-dark.webp",
+      "screen": "home",
+      "width": 360,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 25088,
+      "sha256": "38f5460d30cb7f080dcf1f28a26ebfd6657d3ecaa6a57066dd4b7de93c80adf8"
+    },
+    {
+      "file": "home-360-ur-light.webp",
+      "screen": "home",
+      "width": 360,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 25538,
+      "sha256": "fdc13a77c342d2c493ce4d05a0e84a49c5b3d731557c9a69d9a9ecdca6efdde6"
+    },
+    {
+      "file": "home-768-en-dark.webp",
+      "screen": "home",
+      "width": 768,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 43536,
+      "sha256": "83dda5b76ebab77415ebb3f2b20b0b1dde134f8004c112bec530a7401829bfe2"
+    },
+    {
+      "file": "home-768-en-light.webp",
+      "screen": "home",
+      "width": 768,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 44798,
+      "sha256": "f7e0a8dfc91e8b61cf46928a10cfdf67f31fc1194780f7bcc15254c71bde4fb1"
+    },
+    {
+      "file": "home-768-ur-dark.webp",
+      "screen": "home",
+      "width": 768,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 42314,
+      "sha256": "b03f7c651fb54e4ca8f5046815893ce1c64f36ec19b32455e097398c1e6835d2"
+    },
+    {
+      "file": "home-768-ur-light.webp",
+      "screen": "home",
+      "width": 768,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 43620,
+      "sha256": "0c769c6c878545bcb8ac9e3d8118754f2fff939bc22c8e796671aefa4b6fd03f"
+    },
+    {
+      "file": "reports-360-en-dark.webp",
+      "screen": "reports",
+      "width": 360,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 22550,
+      "sha256": "850406e43b2dca675c3d700f5f5e74377d173973067d7d4a2a88efcd90ad3c0a"
+    },
+    {
+      "file": "reports-360-en-light.webp",
+      "screen": "reports",
+      "width": 360,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 23940,
+      "sha256": "e6b5d02343e6f4ba99c0d4decb0a57cb6009dc12d4c1913c6ed86d71dbc6b934"
+    },
+    {
+      "file": "reports-360-ur-dark.webp",
+      "screen": "reports",
+      "width": 360,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 20368,
+      "sha256": "51b65740f556f0a4589167cb3eaca1349791cf4c80c622788586cf1fc7b1edd6"
+    },
+    {
+      "file": "reports-360-ur-light.webp",
+      "screen": "reports",
+      "width": 360,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 360,
+      "heightPx": 740,
+      "bytes": 21966,
+      "sha256": "aa9eb27f48142a59d50ace104ca35c6a41b212e3e46bc7ded2dbd68183e729b8"
+    },
+    {
+      "file": "reports-768-en-dark.webp",
+      "screen": "reports",
+      "width": 768,
+      "lang": "en",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 41000,
+      "sha256": "401af325c8b54324ff32ce4868f844e7d85a87a6e073272263d7fbd28333238f"
+    },
+    {
+      "file": "reports-768-en-light.webp",
+      "screen": "reports",
+      "width": 768,
+      "lang": "en",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 42390,
+      "sha256": "93b397cc2aa3bd157bf5dd564e43fbd1bd4ccf7bc19b8ea12ceeeef51be70935"
+    },
+    {
+      "file": "reports-768-ur-dark.webp",
+      "screen": "reports",
+      "width": 768,
+      "lang": "ur",
+      "theme": "dark",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 38676,
+      "sha256": "98288647e54647d2c148a2aba1116f3ebfcfb7fdb276187b9d529f651771dc8e"
+    },
+    {
+      "file": "reports-768-ur-light.webp",
+      "screen": "reports",
+      "width": 768,
+      "lang": "ur",
+      "theme": "light",
+      "widthPx": 768,
+      "heightPx": 1024,
+      "bytes": 40748,
+      "sha256": "fd0732bd016868c2c9966d9b962fe6a81b9a8ac70f5f1e510631f043d1cce962"
+    }
+  ]
+}

@@ -87,7 +87,9 @@ button.toast-action-btn:not([hidden]) {
   width: 44px; height: 44px; border: 0; border-radius: 10px;
   background: transparent; color: #b9cdc5; font-size: 22px; line-height: 1; cursor: pointer;
 }
-.tsx-close:hover { background: rgba(255,255,255,.08); color: #fff; }
+@media (hover: hover) {
+  .tsx-close:hover { background: rgba(255,255,255,.08); color: #fff; }
+}
 .tsx-progress {
   position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
   background: var(--tsx-accent, #88c5a3); transform-origin: left center;
@@ -130,7 +132,9 @@ button.app-confirm-btn:not([hidden]) { min-height: 48px !important; padding: 0 1
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
 #editProfileButton.profile-edit-button:not([hidden]) { min-height: 48px !important; min-width: 48px; padding: 0 16px !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green, #0e5b4d); border-radius: 12px !important; background: var(--green, #0e5b4d); color: #fff; box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-#editProfileButton.profile-edit-button:hover { background: var(--green-dark, #094338); border-color: var(--green-dark, #094338); }
+@media (hover: hover) {
+  #editProfileButton.profile-edit-button:hover { background: var(--green-dark, #094338); border-color: var(--green-dark, #094338); }
+}
 #editProfileButton.profile-edit-button:active { transform: translateY(1px); box-shadow: 0 2px 6px rgba(14, 91, 77, 0.28); }
 /* Customer information card polish (2026-11-22): the nowrap rule that
    kept each tile label on one line is DELETED — it is the proven cause
@@ -142,7 +146,9 @@ button.app-confirm-btn:not([hidden]) { min-height: 48px !important; padding: 0 1
    a second pencil beside it. Do not re-add it. */
 button.profile-action-btn:not([hidden]) { min-height: 48px !important; padding: 0 10px !important; white-space: nowrap; border-radius: 12px !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .profile-delete-btn { border: 1px solid #e3b4ae !important; background: #fff6f5 !important; color: #b3261e !important; text-decoration: none !important; }
-.profile-delete-btn:hover { background: #fde8e6 !important; }
+@media (hover: hover) {
+  .profile-delete-btn:hover { background: #fde8e6 !important; }
+}
 #saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: 48px !important; padding: 0 18px !important; border-radius: 12px !important; font-size: 14px !important; }
 #saveMohallaButton { background: var(--green, #0e5b4d); border-color: var(--green, #0e5b4d); color: #fff; display: inline-flex; align-items: center; gap: 6px; }
 #saveMohallaButton::before { content: '✓'; font-weight: 800; }
@@ -256,7 +262,9 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    was squeezed to ~42 px and ellipsized to "N…" — the name must own the
    full heading width; see tests/e2e/customer-name-visible.spec.mjs.) */
 .cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: 12px; box-shadow: none; }
-.cust-compact .customer-item:hover { transform: none; }
+@media (hover: hover) {
+  .cust-compact .customer-item:hover { transform: none; }
+}
 .cust-compact .customer-select.customer-profile-card-open { padding: 8px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .cust-compact .customer-card-heading { gap: 4px 10px; flex-wrap: wrap; }
 .cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: 10px; }

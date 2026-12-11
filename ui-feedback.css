@@ -183,7 +183,7 @@ button[aria-busy="true"] { pointer-events: none; }
 /* ---------- Payment form ---------- */
 .payment-form .form-grid { gap: 10px 10px; }
 .payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; }
-.payment-form input, .payment-form select { min-height: 48px; font-size: 15px !important; }
+.payment-form input, .payment-form select { min-height: 48px; font-size: 16px !important; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: 12px; margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: #b3261e !important; outline: 2px solid #f3c2bd; }
@@ -317,3 +317,23 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 #addCustomerDialog .add-customer-actions > button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; }
 [data-theme="dark"] #addCustomerDialog .add-customer-actions { background: linear-gradient(to bottom, rgba(24,45,39,.85), #182d27 30%); border-top-color: #2d4a40; }
 #newCustomerServiceStatus { min-height: 44px; }
+
+/* ---------- Safe-area top/sides (Phase 4 G12, 4ad-2) ----------
+   viewport-fit=cover is set, so in landscape/notch the shell needs
+   side insets and the sticky topbar needs the top inset. Fixed
+   elements (bottom nav, toast stack) ignore body padding and keep
+   their own env() rules, so nothing double-insets. */
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.topbar {
+  height: calc(78px + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@media (max-width: 620px) {
+  .topbar {
+    height: calc(58px + env(safe-area-inset-top, 0px));
+    max-height: calc(64px + env(safe-area-inset-top, 0px));
+  }
+}

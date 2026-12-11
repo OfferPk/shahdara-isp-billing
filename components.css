@@ -55,8 +55,17 @@
    left light pills on dark screens). Legacy components-local status
    classes migrate onto these variants group by group — 510
    status-ish class names programme-wide, tail in later COMP/STY
-   groups. Urdu status words come from i18n, never CSS content. */
-.ds-status, .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge {
+   groups. Urdu status words come from i18n, never CSS content.
+   G22d slice 2: payment-row badge cluster (wallet-ledger, void,
+   channel-lock, advance, archived, split, free-connection, prepaid,
+   suspension-shield, star-timely, mac-oui, loyalty, same-name)
+   migrated the same way; bordered badges keep only their border
+   locally, re-pointed to the ds border tokens. */
+.ds-status, .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,
+.wallet-ledger-badge, .void-badge, .channel-lock-note, .advance-badge,
+.archived-badge, .split-badge, .free-connection-badge, .prepaid-until-badge,
+.suspension-shield-badge, .star-timely-payer-badge, .mac-oui-badge,
+.loyalty-badge, .same-name-badge {
   font-family: var(--font-sans);
   font-size: var(--text-xs);
   font-weight: 700;
@@ -71,10 +80,12 @@
   white-space: nowrap;
 }
 .ds-status svg { width: 14px; height: 14px; flex: 0 0 auto; }
-.ds-status--paid, .ticket-status-resolved { background: var(--ds-success-bg); color: var(--ds-success); }
-.ds-status--baqaya, .ticket-status-open, .ticket-warning-badge, .fix-collect-badge, .sla-badge { background: var(--ds-warning-bg); color: var(--ds-warning); }
-.ds-status--overdue { background: var(--ds-danger-bg); color: var(--ds-danger); }
-.ds-status--waada, .ticket-status-progress { background: var(--color-info-bg); color: var(--color-info-strong); }
+.ds-status--paid, .ticket-status-resolved, .wallet-ledger-badge.verified,
+.advance-badge, .split-badge, .free-connection-badge, .prepaid-until-badge { background: var(--ds-success-bg); color: var(--ds-success); }
+.ds-status--baqaya, .ticket-status-open, .ticket-warning-badge, .fix-collect-badge, .sla-badge,
+.suspension-shield-badge, .star-timely-payer-badge, .loyalty-badge, .same-name-badge { background: var(--ds-warning-bg); color: var(--ds-warning); }
+.ds-status--overdue, .wallet-ledger-badge.pending, .void-badge { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.ds-status--waada, .ticket-status-progress, .mac-oui-badge { background: var(--color-info-bg); color: var(--color-info-strong); }
 
 /* Phase 4 G11b (34-1): shared readonly state — deferred from G11,
    whose lane could not touch this file. Plain element+attribute
@@ -2009,12 +2020,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; margin: 6px 0; font-size: 13px; color: var(--muted); }
 .wallet-ledger-line p strong, .wallet-ledger-payment p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.wallet-ledger-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
-.wallet-ledger-badge.verified { background: var(--green); color: var(--color-neutral-0); }
-.wallet-ledger-badge.pending { background: var(--color-overdue); color: var(--color-neutral-0); }
-/* SISP-34: VOID badge on voided payment rows. Token-only, same pair as the
-   wallet pending badge, so it stays readable in light and dark mode. */
-.void-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--color-overdue); color: var(--color-neutral-0); white-space: nowrap; }
+/* G22d: wallet-ledger badges migrated onto .ds-status (top of file). */
+/* SISP-34: VOID badge on voided payment rows. G22d: migrated onto
+   .ds-status--overdue (top of file). */
 /* SISP-156: channel-reassign action + lock note on payment rows and the
    reassign dialog bits. Token-only, both themes (the button mirrors the
    .void-payment row-action pattern; the dialog rides .billing-modal). */
@@ -2022,36 +2030,40 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 @media (hover: hover) {
   .reassign-channel:hover { text-decoration: underline; }
 }
-.channel-lock-note { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+/* G22d: channel-lock note migrated onto the .ds-status base (top of
+   file); border stays here so geometry does not change. */
+.channel-lock-note { border: 1px solid var(--line); }
 .payment-reassign-body { display: grid; gap: 8px; min-width: 0; }
 .payment-reassign-summary { font-weight: 700; margin: 0; overflow-wrap: break-word; }
 .payment-reassign-error { color: var(--color-overdue); font-weight: 600; margin: 4px 0 0; overflow-wrap: break-word; }
 /* Advance payments: tag on history / transaction rows for payments tagged
-   kind:'advance'. Token-only (paid-green pair, like the free-connection
-   badge), readable in light and dark mode. */
-.advance-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--color-paid); color: var(--color-neutral-0); white-space: nowrap; }
+   kind:'advance'. G22d: migrated onto .ds-status--paid (top of file). */
 /* Sharafat 62: Archived badge on Transactions rows and receipt-finder
-   rows — token-only muted pair (like .channel-lock-note), readable in
-   light and dark mode; no new hex. */
-.archived-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
-.split-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--color-paid); border: 1px solid var(--color-paid); white-space: nowrap; }
-.free-connection-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--color-paid); color: var(--color-neutral-0); white-space: nowrap; }
-.prepaid-until-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--color-paid); border: 1px solid var(--color-paid); white-space: nowrap; }
+   rows. G22d: archived/split/free-connection/prepaid badges migrated
+   onto .ds-status (top of file); bordered ones keep only their border
+   here, re-pointed to the ds border tokens. */
+.archived-badge { border: 1px solid var(--line); }
+.split-badge { border: 1px solid var(--ds-success-border); }
+.prepaid-until-badge { border: 1px solid var(--ds-success-border); }
 /* SISP-148: do-not-suspend shield badge (profile header stack,
    Customers card, profile view heading, Top Defaulters rows).
-   Token-only (pending-amber pair), readable in light and dark mode. */
-.suspension-shield-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--color-pending-bg); color: var(--color-pending); border: 1px solid var(--color-pending); white-space: nowrap; }
-/* SISP-120: Star Timely Payer profile badge (theme tokens only). */
-.star-timely-payer-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--color-partial); border: 1px solid var(--color-partial); white-space: nowrap; }
+   G22d: migrated onto .ds-status--baqaya (top of file); border stays. */
+.suspension-shield-badge { border: 1px solid var(--ds-warning-border); }
+/* SISP-120: Star Timely Payer profile badge. G22d: .ds-status--baqaya. */
+.star-timely-payer-badge { border: 1px solid var(--ds-warning-border); }
 .mac-oui-hint { display: block; margin-top: 6px; }
 .mac-oui-hint[hidden] { display: none; }
-.mac-oui-badge { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--color-info); border: 1px solid var(--color-info); white-space: nowrap; }
+/* G22d: mac-oui badge migrated onto .ds-status--waada (top of file);
+   border stays here so geometry does not change. */
+.mac-oui-badge { border: 1px solid var(--color-info); }
 .mac-oui-warning { display: inline-block; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; background: var(--color-pending-bg); color: var(--color-pending); border: 1px solid var(--color-pending); }
 /* Polish #28 Phase E: the live MAC invalid-format note — same shape as
    the amber warning, in the danger tokens (never a new hex). */
 .mac-oui-invalid { display: inline-block; border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-danger); }
-.loyalty-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--color-pending); border: 1px solid var(--color-pending); white-space: nowrap; }
-.same-name-badge { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; background: var(--color-pending-bg); color: var(--color-pending); border: 1px solid var(--color-pending); white-space: nowrap; }
+/* G22d: loyalty + same-name badges migrated onto .ds-status--baqaya
+   (top of file); borders stay here so geometry does not change. */
+.loyalty-badge { border: 1px solid var(--ds-warning-border); }
+.same-name-badge { border: 1px solid var(--ds-warning-border); }
 .prepay-section { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px; margin-top: 12px; display: grid; gap: 8px; }
 .prepay-section legend { font-weight: 700; padding: 0 6px; }
 .void-payment { border: 1px solid var(--line); background: var(--color-neutral-0); color: var(--color-overdue); border-radius: 7px; padding: 7px 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }

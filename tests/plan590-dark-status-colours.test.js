@@ -327,7 +327,7 @@ test('G4b tile distinctness is DISCLOSED as a measured shortfall, never claimed'
   }
 });
 
-test('G4c the 16 white-text button pairings are unchanged in both themes', () => {
+test('G4c the white-text button pairings are unchanged in both themes', () => {
   const defs = tokenDefs('tokens.css');
   // The tokens resolve to their light hex in dark — so every white-text
   // pairing renders exactly as it did before (the sim-redefine guard: a
@@ -339,14 +339,13 @@ test('G4c the 16 white-text button pairings are unchanged in both themes', () =>
   for (const [t, hex] of Object.entries(resolved)) {
     assert.equal(resolveToken(defs, t, 'dark'), hex, `${t} must resolve to ${hex} in dark`);
   }
+  // G22d: advance/free-connection/void/wallet-pending badges migrated
+  // onto .ds-status soft variants — no longer white-text pairings, so
+  // they leave this list (ds tokens carry dark values; see G22d test).
   const pairings = [
-    ['components.css', '.advance-badge', '--color-paid', 'var(--color-neutral-0)'],
     ['components.css', '.ds-btn--success', '--color-success', 'var(--surface)'],
     ['components.css', '.ds-btn--whatsapp', '--color-whatsapp', 'var(--surface)'],
     ['components.css', '.sla-vip-badge', '--color-info', 'var(--surface)'],
-    ['components.css', '.wallet-ledger-badge.pending', '--color-overdue', 'var(--color-neutral-0)'],
-    ['components.css', '.void-badge', '--color-overdue', 'var(--color-neutral-0)'],
-    ['components.css', '.free-connection-badge', '--color-paid', 'var(--color-neutral-0)'],
     ['components.css', '.shift-weekday-pill.is-on', '--color-success', 'var(--surface)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--paid .ds-icon-tile', '--color-paid', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--info .ds-icon-tile', '--color-info', 'var(--white)'],

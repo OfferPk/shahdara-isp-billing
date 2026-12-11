@@ -4,7 +4,9 @@
   border: 1px solid var(--green, #0e5b4d); border-radius: var(--radius-sm); background: var(--surface, #fff);
   color: var(--green, #0e5b4d); font: 700 13px 'DM Sans', system-ui, sans-serif; cursor: pointer; white-space: nowrap;
 }
-.ci-open-btn:hover { background: var(--mint, #e6f3ee); }
+@media (hover: hover) {
+  .ci-open-btn:hover { background: var(--mint, #e6f3ee); }
+}
 .ci-open-btn:focus-visible, .ci-remove:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
 .ci-form-link { margin: 0 0 10px; padding: var(--space-2) 10px; border-radius: var(--radius-sm); background: var(--mint, #e6f3ee); font-size: 0.82rem; color: var(--ink, #172e29); }
 .ci-form-link .text-button { min-height: 36px; font-weight: 700; }

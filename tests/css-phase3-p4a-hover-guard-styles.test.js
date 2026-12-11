@@ -167,7 +167,10 @@ test('P3-4a: other files untouched — nav 68, dashboard 33, components 22 raw :
   assert.equal(occurrences(navCss, ':hover'), 68);
   assert.equal(occurrences(dashboardCss, ':hover'), 33);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
-  for (const [name, css] of [['nav.css', navCss], ['dashboard.css', dashboardCss], ['components.css', componentsCss]]) {
+  // P3-4b (2026-12-11): nav.css now HAS its hover guard (66 guarded rules),
+  // so only dashboard/components are still unguarded here — nav's guard is
+  // pinned by tests/css-phase3-p4b-hover-guard-nav.test.js instead.
+  for (const [name, css] of [['dashboard.css', dashboardCss], ['components.css', componentsCss]]) {
     const { rules } = parseRules(css);
     assert.equal(
       rules.filter((r) => r.selector.includes(':hover') && r.media.some((m) => m.includes('hover'))).length,

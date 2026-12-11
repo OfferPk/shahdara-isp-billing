@@ -2418,14 +2418,16 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .register-customer-sub { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
 /* Reports Register & audit polish: the Period + Print size selects and
    the two action buttons each share one 2-column grid row on phones.
-   On desktop the wrappers vanish (display:contents) so the labels and
-   buttons sit in the flex row exactly as before. The old ≤700px rule
-   that forced every .report-month-label to width:100% (stacking the
-   selects full-width) is deleted — the grid row owns the widths now,
-   and the labels' min-width is lifted inside it so two 185px labels
-   fit two ~150px columns. */
+   On desktop the wrappers are real flex boxes with the same 10px gap
+   as the parent row, so the labels and buttons sit exactly as before
+   (CSS Phase 4 G05 / batch 37-3a: display:contents could drop the
+   wrappers from the accessibility tree in some browsers). The old
+   ≤700px rule that forced every .report-month-label to width:100%
+   (stacking the selects full-width) is deleted — the grid row owns
+   the widths now, and the labels' min-width is lifted inside it so
+   two 185px labels fit two ~150px columns. */
 .billing-register-select-row,
-.billing-register-actions { display: contents; }
+.billing-register-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 @media (max-width: 700px) {
   .register-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
   .register-customer { grid-column: 1 / -1; }
@@ -4243,7 +4245,9 @@ button.expense-roznamcha-badge {
   display: flex; align-items: baseline; gap: var(--space-2);
   font-size: var(--text-sm); color: var(--ink);
   background: none; border: none; padding: 2px 0; text-align: start;
-  font: inherit; width: 100%;
+  /* font-family only: a font:inherit shorthand here reset the
+     --text-sm size above back to the parent size (batch 36-6). */
+  font-family: inherit; width: 100%;
 }
 button.field-dispatch-item { cursor: pointer; }
 .field-dispatch-item-icon { flex-shrink: 0; }
@@ -4899,4 +4903,53 @@ button.btn-glass-secondary:not(:disabled):active {
 .photo-hisaab-field--low select {
   border-color: var(--color-warning);
   background: var(--amber-bg);
+}
+
+/* CSS Phase 4 G05 — components broken group (batches 37-6, 34-2, 4j-4).
+   Token-only; components.css stays hex-free. */
+
+/* Batch 37-6: one shared fieldset base. Two of the eight fieldsets had
+   no border rule at all (the classless Group Billing fieldset and
+   Quick Collect's .opc-choice), so the browser's groove box showed.
+   Class rules still win over this element base, so the styled
+   fieldsets keep their own border/padding; min-width:0 also stops a
+   fieldset forcing its container wider than the screen. No display
+   is set here, so [hidden] fieldsets stay hidden. */
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin: 0;
+  min-width: 0;
+}
+fieldset > legend {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0 6px;
+}
+
+/* Batch 34-2: no grey tap flash on the non-button tappables either.
+   Buttons already get this from the styles.css global rule; links,
+   summaries and labels (checkbox/radio rows) did not. */
+a, summary, label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Batch 4j-4: the native calendar/clock indicator had no style, so in
+   dark mode the black glyph sat invisible on the dark input. Dim it
+   to the text tone in light mode and invert it in dark mode. */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  opacity: .65;
+  cursor: pointer;
+}
+[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="month"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator,
+[data-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: .85;
 }

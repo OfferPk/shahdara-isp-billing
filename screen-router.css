@@ -24,7 +24,9 @@
   background: #f4f7f5; color: var(--ink, #16342b);
   font: 700 14px 'DM Sans', system-ui, sans-serif; cursor: pointer;
 }
-.sr-back-button:hover { background: #e6f3ee; }
+@media (hover: hover) {
+  .sr-back-button:hover { background: #e6f3ee; }
+}
 .sr-title-block { min-width: 0; }
 /* Home Budget 5 polishes (D1): the 36px 🏠 badge beside the title. The
    title row is a flex line inside the title block so the badge never
@@ -62,7 +64,9 @@
   font: 800 15px 'DM Sans', system-ui, sans-serif; white-space: nowrap; cursor: pointer;
   box-shadow: 0 4px 14px rgba(14, 91, 77, 0.25);
 }
-.sr-primary-action:hover { filter: brightness(1.08); }
+@media (hover: hover) {
+  .sr-primary-action:hover { filter: brightness(1.08); }
+}
 .sr-primary-action[hidden] { display: none !important; }
 .sr-back-button[hidden] { display: none !important; }
 
@@ -418,8 +422,10 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .home-collapsible-summary::-webkit-details-marker {
   display: none;
 }
-.home-collapsible-summary:hover {
-  background: rgba(14, 91, 77, 0.08);
+@media (hover: hover) {
+  .home-collapsible-summary:hover {
+    background: rgba(14, 91, 77, 0.08);
+  }
 }
 .home-collapsible-summary .collapsible-badge {
   font-size: 11px;
@@ -525,9 +531,11 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   box-shadow: 0 3px 10px rgba(14, 122, 61, 0.3);
   transition: filter 0.15s ease, transform 0.15s ease;
 }
-.home-today-wa-btn:hover {
-  filter: brightness(1.05);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .home-today-wa-btn:hover {
+    filter: brightness(1.05);
+    transform: translateY(-1px);
+  }
 }
 .home-today-metrics-grid {
   display: grid;
@@ -585,8 +593,10 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   white-space: nowrap;
   flex-shrink: 0;
 }
-.overdue-view-all-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .overdue-view-all-link:hover {
+    text-decoration: underline;
+  }
 }
 .home-top-overdue-list {
   list-style: none;
@@ -686,8 +696,10 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   color: #1b7a35;
   border: 1px solid #bce9cc;
 }
-.overdue-wa-link:hover {
-  background: #d4f5e0;
+@media (hover: hover) {
+  .overdue-wa-link:hover {
+    background: #d4f5e0;
+  }
 }
 /* Home Dashboard polish (A4): the grey Collect pill is gone — the
    solid emerald 32px rule lives after the dark block below. */
@@ -795,14 +807,18 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: 12.5px;
   border-color: transparent;
 }
-.overdue-collect-link:hover {
-  background: var(--ds-brand-hover);
+@media (hover: hover) {
+  .overdue-collect-link:hover {
+    background: var(--ds-brand-hover);
+  }
 }
 [data-theme="dark"] .overdue-collect-link {
   background: var(--ds-brand, #0F5338);
   color: var(--white);
   border-color: transparent;
 }
-[data-theme="dark"] .overdue-collect-link:hover {
-  background: var(--ds-brand-hover);
+@media (hover: hover) {
+  [data-theme="dark"] .overdue-collect-link:hover {
+    background: var(--ds-brand-hover);
+  }
 }

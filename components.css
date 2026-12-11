@@ -76,6 +76,31 @@
 .ds-status--overdue { background: var(--ds-danger-bg); color: var(--ds-danger); }
 .ds-status--waada, .ticket-status-progress { background: var(--color-info-bg); color: var(--color-info-strong); }
 
+/* Phase 4 G11b (34-1): shared readonly state — deferred from G11,
+   whose lane could not touch this file. Plain element+attribute
+   selectors (0,1,1), not :where(): the static readonly fields carry
+   single-class backgrounds (.mikrotik-script-box,
+   .monthly-report-summary-text) that a zero-specificity rule would
+   lose to. Soft surface + muted text reads as "not editable" in both
+   themes (tokens carry dark values); text stays selectable and
+   copyable — no user-select:none. Readonly fields do not match
+   :user-valid/:user-invalid, so no green/red state leaks in. */
+input[readonly], textarea[readonly] {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: default;
+}
+/* Dark generic input rule (styles.css) paints every field with
+   !important background/colour/border, which would erase the
+   readonly distinction above; this dark-scoped twin restores it.
+   components.css loads after styles.css, so equal !important wins. */
+[data-theme="dark"] input[readonly], [data-theme="dark"] textarea[readonly] {
+  background: var(--surface-soft) !important;
+  color: var(--muted) !important;
+  border-color: var(--line) !important;
+}
+
 .ds-card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -553,7 +578,7 @@
 .contrib-rows { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .contrib-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); }
 .contrib-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1 1 120px; min-width: 0; }
-.contrib-field input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.contrib-field input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 16px; }
 .contrib-remove-btn { flex: 0 0 auto; }
 /* SISP-117: upstream SLA & rebate claim log. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .upstream-sla-summary { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
@@ -1528,7 +1553,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-empty { color: var(--muted); font-size: 13px; }
 .monthly-report-share-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .monthly-report-share-row label { color: var(--muted); font-size: 13px; }
-.monthly-report-summary-text { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 13px; margin: 0 0 12px; }
+.monthly-report-summary-text { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; margin: 0 0 12px; }
 .monthly-report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 /* SISP-104: Post-Repair Check-In queue (theme tokens only). */
 .post-repair-checkin-intro { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
@@ -1835,7 +1860,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   width: 100%;
   box-sizing: border-box;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--ink);
   background: var(--modal-surface);
@@ -2239,7 +2264,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 
 /* Owner feature (2026-10-29): customer search field filter + Mohalla dashboard cards — theme tokens only, mobile-first. */
-.customer-search-field-select { flex: 0 0 auto; max-width: 132px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0 8px; font: 600 12px 'DM Sans', sans-serif; }
+.customer-search-field-select { flex: 0 0 auto; max-width: 132px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0 8px; font: 600 16px 'DM Sans', sans-serif; }
 .customer-search-field-select:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; }
 .mohalla-dashboard-heading h3 { margin: 2px 0 4px; color: var(--ink); font-size: 17px; }
@@ -2270,7 +2295,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-card-collect:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 @media (max-width: 480px) {
   .mohalla-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .customer-search-field-select { height: 44px; font-size: 14px; }
+  .customer-search-field-select { height: 44px; font-size: 16px; }
 }
 /* SISP-37: suspense payments — theme tokens only, mobile-first cards. */
 .suspense-intro, .suspense-count-note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
@@ -2711,7 +2736,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   background: var(--surface);
   color: var(--ink);
   padding: 6px 8px;
-  font: 600 12px 'DM Sans', sans-serif;
+  font: 600 16px 'DM Sans', sans-serif;
 }
 .uptime-summary-grid {
   display: grid;

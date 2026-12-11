@@ -174,20 +174,28 @@ test('P3-4b: other files untouched — styles 126, dashboard 33, components 22 r
   assert.equal(occurrences(stylesCss, ':hover'), 126);
   assert.equal(occurrences(dashboardCss, ':hover'), 33);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
-  // styles.css keeps its 106 guarded hover rules from P3-4a; dashboard and
-  // components have no hover guard yet (P3-4c..g scope).
+  // styles.css keeps its 106 guarded hover rules from P3-4a; dashboard
+  // keeps its 32 from P3-4c (2026-12-11) — dashboard's guard is pinned by
+  // tests/css-phase3-p4c-hover-guard-dashboard.test.js. components has no
+  // hover guard yet (P3-4d..g scope).
   const styles = parseRules(stylesCss);
   assert.equal(
     styles.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
     106,
     'styles.css: P3-4a guards intact',
   );
-  for (const [name, css] of [['dashboard.css', dashboardCss], ['components.css', componentsCss]]) {
+  const dashboard = parseRules(dashboardCss);
+  assert.equal(
+    dashboard.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
+    32,
+    'dashboard.css: P3-4c guards intact',
+  );
+  for (const [name, css] of [['components.css', componentsCss]]) {
     const { rules } = parseRules(css);
     assert.equal(
       rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
       0,
-      `${name}: no hover guard yet (P3-4c..g scope)`,
+      `${name}: no hover guard yet (P3-4d..g scope)`,
     );
   }
 });

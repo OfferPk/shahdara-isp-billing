@@ -28,10 +28,12 @@
   min-height: 58px;
 }
 
-.quick-action-tile:hover {
-  transform: translateY(-2px);
-  border-color: var(--green, #0e5b4d);
-  box-shadow: 0 6px 16px rgba(14, 91, 77, 0.09);
+@media (hover: hover) {
+  .quick-action-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--green, #0e5b4d);
+    box-shadow: 0 6px 16px rgba(14, 91, 77, 0.09);
+  }
 }
 
 .quick-action-tile:active {
@@ -176,9 +178,11 @@
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
-.daily-slip-btn:hover {
-  background: var(--green, #0e5b4d);
-  color: var(--surface);
+@media (hover: hover) {
+  .daily-slip-btn:hover {
+    background: var(--green, #0e5b4d);
+    color: var(--surface);
+  }
 }
 
 .velocity-progress-bar {
@@ -204,10 +208,12 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
 }
 
-[data-theme="dark"] .quick-action-tile:hover {
-  background: #1a2c26;
-  border-color: #4da686;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+@media (hover: hover) {
+  [data-theme="dark"] .quick-action-tile:hover {
+    background: #1a2c26;
+    border-color: #4da686;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
 }
 
 [data-theme="dark"] .quick-action-icon {
@@ -372,9 +378,11 @@
   cursor: pointer;
 }
 
-.bar-billed:hover,
-.bar-collected:hover {
-  opacity: 0.85;
+@media (hover: hover) {
+  .bar-billed:hover,
+  .bar-collected:hover {
+    opacity: 0.85;
+  }
 }
 
 .chart-month-group:focus-visible rect,
@@ -581,8 +589,10 @@
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
-.chart-range-btn:hover {
-  color: var(--ink, #182e2a);
+@media (hover: hover) {
+  .chart-range-btn:hover {
+    color: var(--ink, #182e2a);
+  }
 }
 
 .chart-range-btn.is-active {
@@ -611,8 +621,10 @@
   flex-shrink: 0;
 }
 
-.chart-action-link:hover {
-  background: color-mix(in srgb, var(--color-brand-600) 14%, transparent);
+@media (hover: hover) {
+  .chart-action-link:hover {
+    background: color-mix(in srgb, var(--color-brand-600) 14%, transparent);
+  }
 }
 
 /* Home Tab M3 polish (user decision 2026-11-22): the three delinquency
@@ -787,8 +799,10 @@
   transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease, filter var(--motion-fast) ease;
 }
 
-.action-btn-sm:hover {
-  background: rgba(14, 91, 77, 0.16);
+@media (hover: hover) {
+  .action-btn-sm:hover {
+    background: rgba(14, 91, 77, 0.16);
+  }
 }
 
 /* Dark mode enhancements */
@@ -900,8 +914,10 @@
   border-color: rgba(16, 185, 129, 0.25);
 }
 
-.health-btn-good:hover {
-  background: rgba(16, 185, 129, 0.22);
+@media (hover: hover) {
+  .health-btn-good:hover {
+    background: rgba(16, 185, 129, 0.22);
+  }
 }
 
 .health-btn-watch {
@@ -910,8 +926,10 @@
   border-color: rgba(245, 158, 11, 0.25);
 }
 
-.health-btn-watch:hover {
-  background: rgba(245, 158, 11, 0.22);
+@media (hover: hover) {
+  .health-btn-watch:hover {
+    background: rgba(245, 158, 11, 0.22);
+  }
 }
 
 .health-btn-delinquent {
@@ -920,8 +938,10 @@
   border-color: rgba(239, 68, 68, 0.25);
 }
 
-.health-btn-delinquent:hover {
-  background: rgba(239, 68, 68, 0.22);
+@media (hover: hover) {
+  .health-btn-delinquent:hover {
+    background: rgba(239, 68, 68, 0.22);
+  }
 }
 
 .health-btn-offline {
@@ -930,8 +950,10 @@
   border-color: rgba(100, 116, 139, 0.25);
 }
 
-.health-btn-offline:hover {
-  background: rgba(100, 116, 139, 0.22);
+@media (hover: hover) {
+  .health-btn-offline:hover {
+    background: rgba(100, 116, 139, 0.22);
+  }
 }
 
 /* Executive Briefing Modal & Slip */
@@ -1146,8 +1168,10 @@
   cursor: pointer;
 }
 
-.donut-slice:hover {
-  opacity: 0.88;
+@media (hover: hover) {
+  .donut-slice:hover {
+    opacity: 0.88;
+  }
 }
 
 .donut-slice:focus-visible {
@@ -1160,8 +1184,10 @@
   cursor: default;
 }
 
-.method-legend-row:hover {
-  opacity: 0.85;
+@media (hover: hover) {
+  .method-legend-row:hover {
+    opacity: 0.85;
+  }
 }
 
 .cohort-card {
@@ -1169,9 +1195,11 @@
   cursor: default;
 }
 
-.cohort-card:hover {
-  transform: translateX(2px);
-  opacity: 0.95;
+@media (hover: hover) {
+  .cohort-card:hover {
+    transform: translateX(2px);
+    opacity: 0.95;
+  }
 }
 
 .cohort-card:focus-visible {
@@ -1269,8 +1297,10 @@
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
-.heatmap-filter-btn:hover {
-  color: var(--ink, #16342b);
+@media (hover: hover) {
+  .heatmap-filter-btn:hover {
+    color: var(--ink, #16342b);
+  }
 }
 
 .heatmap-filter-btn.is-active {
@@ -1296,9 +1326,11 @@
   transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.heatmap-area-row:hover {
-  opacity: 0.9;
-  transform: translateX(2px);
+@media (hover: hover) {
+  .heatmap-area-row:hover {
+    opacity: 0.9;
+    transform: translateX(2px);
+  }
 }
 
 .heatmap-area-row:focus-visible {
@@ -1351,13 +1383,17 @@
   transition: transform 0.15s ease, opacity 0.15s ease;
 }
 
-.seasonal-chart-svg circle:hover {
-  transform: scale(1.3);
-  transform-origin: center;
+@media (hover: hover) {
+  .seasonal-chart-svg circle:hover {
+    transform: scale(1.3);
+    transform-origin: center;
+  }
 }
 
-.margin-row:hover rect {
-  opacity: 0.85;
+@media (hover: hover) {
+  .margin-row:hover rect {
+    opacity: 0.85;
+  }
 }
 
 /* Margin Simulator Modal & Controls */
@@ -1438,10 +1474,12 @@
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
 
-.sim-preset-btn:hover {
-  background: var(--green, #0e5b4d);
-  color: var(--surface);
-  border-color: var(--green, #0e5b4d);
+@media (hover: hover) {
+  .sim-preset-btn:hover {
+    background: var(--green, #0e5b4d);
+    color: var(--surface);
+    border-color: var(--green, #0e5b4d);
+  }
 }
 
 .sim-kpi-summary-grid {
@@ -1531,9 +1569,11 @@
   color: var(--line);
 }
 
-[data-theme="dark"] .sim-preset-btn:hover {
-  background: var(--color-emerald);
-  color: #042f2e;
+@media (hover: hover) {
+  [data-theme="dark"] .sim-preset-btn:hover {
+    background: var(--color-emerald);
+    color: #042f2e;
+  }
 }
 
 [data-theme="dark"] .sim-kpi-card {
@@ -2071,9 +2111,11 @@
   color: var(--muted, #60756c);
 }
 
-.otdr-reset-btn:hover {
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--ink, #182e2a);
+@media (hover: hover) {
+  .otdr-reset-btn:hover {
+    background: rgba(0, 0, 0, 0.05);
+    color: var(--ink, #182e2a);
+  }
 }
 
 .otdr-range-slider {
@@ -3704,9 +3746,11 @@
   width: 100%;
 }
 
-.home-primary-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(14, 91, 77, 0.12);
+@media (hover: hover) {
+  .home-primary-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(14, 91, 77, 0.12);
+  }
 }
 
 .home-primary-btn:active {
@@ -3757,8 +3801,10 @@
   background: rgba(14, 91, 77, 0.12);
   color: var(--color-brand-600);
 }
-.primary-action-collect:hover {
-  border-color: var(--color-brand-600);
+@media (hover: hover) {
+  .primary-action-collect:hover {
+    border-color: var(--color-brand-600);
+  }
 }
 
 .primary-action-customer {
@@ -3768,8 +3814,10 @@
   background: rgba(13, 110, 163, 0.12);
   color: #0d6ea3;
 }
-.primary-action-customer:hover {
-  border-color: #0d6ea3;
+@media (hover: hover) {
+  .primary-action-customer:hover {
+    border-color: #0d6ea3;
+  }
 }
 
 .primary-action-dues {
@@ -3779,8 +3827,10 @@
   background: rgba(217, 119, 6, 0.12);
   color: #d97706;
 }
-.primary-action-dues:hover {
-  border-color: #d97706;
+@media (hover: hover) {
+  .primary-action-dues:hover {
+    border-color: #d97706;
+  }
 }
 
 .primary-action-closing {
@@ -3790,8 +3840,10 @@
   background: rgba(109, 40, 217, 0.12);
   color: #6d28d9;
 }
-.primary-action-closing:hover {
-  border-color: #6d28d9;
+@media (hover: hover) {
+  .primary-action-closing:hover {
+    border-color: #6d28d9;
+  }
 }
 
 /* Polish #18 — Installation tile accent: the dashboard's own pie
@@ -3805,8 +3857,10 @@
   background: rgba(13, 148, 136, 0.12);
   color: rgb(13, 148, 136);
 }
-.primary-action-installation:hover {
-  border-color: rgb(13, 148, 136);
+@media (hover: hover) {
+  .primary-action-installation:hover {
+    border-color: rgb(13, 148, 136);
+  }
 }
 
 /* Secondary Tools Region */
@@ -4140,9 +4194,11 @@
   min-height: 44px;
 }
 
-.worklist-tab-btn:hover {
-  background: rgba(0, 0, 0, 0.04);
-  color: var(--ink, #14211e);
+@media (hover: hover) {
+  .worklist-tab-btn:hover {
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--ink, #14211e);
+  }
 }
 
 .worklist-tab-btn.active {
@@ -4252,8 +4308,10 @@
   transition: border-color 0.15s ease;
 }
 
-.worklist-item:hover {
-  border-color: #a4c2b7;
+@media (hover: hover) {
+  .worklist-item:hover {
+    border-color: #a4c2b7;
+  }
 }
 
 .worklist-item-disconnect {
@@ -4797,8 +4855,10 @@
   border-bottom: 2px solid var(--line);
 }
 
-.staff-perf-table th:hover {
-  background: var(--line);
+@media (hover: hover) {
+  .staff-perf-table th:hover {
+    background: var(--line);
+  }
 }
 
 .staff-perf-table td {
@@ -4808,8 +4868,10 @@
   font-variant-numeric: var(--numeric);
 }
 
-.staff-perf-table tr:hover {
-  background: var(--surface-soft);
+@media (hover: hover) {
+  .staff-perf-table tr:hover {
+    background: var(--surface-soft);
+  }
 }
 
 .collector-rank-tag {
@@ -4918,8 +4980,10 @@
   border-color: var(--line);
 }
 
-[data-theme="dark"] .staff-perf-table tr:hover {
-  background: var(--surface-soft);
+@media (hover: hover) {
+  [data-theme="dark"] .staff-perf-table tr:hover {
+    background: var(--surface-soft);
+  }
 }
 
 

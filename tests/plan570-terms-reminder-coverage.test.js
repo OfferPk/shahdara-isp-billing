@@ -271,8 +271,9 @@ test('plan570 G4 parity: EN/UR stays 4,669/4,669 — no new i18n keys', () => {
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5464, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5464, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
+  // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5467, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5467, 'UR key count moved');  const en = Object.keys(TRANSLATIONS.en).sort();
   const ur = Object.keys(TRANSLATIONS.ur).sort();
   assert.deepEqual(en, ur, 'the two languages must carry exactly the same keys');
 });

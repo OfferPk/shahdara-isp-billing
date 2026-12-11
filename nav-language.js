@@ -5735,6 +5735,10 @@ export const TRANSLATIONS = {
     mcr_resolved_datetime: 'Resolved date/time',
     mcr_hours_off: 'Hours off',
     mcr_resolution_note: 'Resolution note',
+    // Content words moved out of CSS (G22a)
+    tx_summary_total_short: 'Total',
+    tx_summary_avg_short: 'Avg',
+    exp_recorded_heading: 'Recorded expenses',
   },
 
   ur: {
@@ -11364,6 +11368,10 @@ export const TRANSLATIONS = {
     mcr_resolved_datetime: 'حل کی تاریخ / وقت',
     mcr_hours_off: 'بند گھنٹے',
     mcr_resolution_note: 'حل کا نوٹ',
+    // Content words moved out of CSS (G22a)
+    tx_summary_total_short: 'کل',
+    tx_summary_avg_short: 'اوسط',
+    exp_recorded_heading: 'درج شدہ اخراجات',
   }
 };
 

@@ -109,6 +109,8 @@
   #transactionsView .transaction-filter-actions { flex: 0 0 auto; display: flex; gap: 6px; margin: 0; }
   #transactionsView .tx-filter-help-tip { order: 10; align-self: center; }
 }
+/* G22a (4x-3): short summary labels only replace the full labels on phones. */
+#transactionSummaryBar .tx-summary-label-short { display: none; }
 /* Phone: "Filters & sort" and the filtered total share one line. */
 @media (max-width: 620px) {
   #transactionsView .transactions-pane { display: flex !important; flex-direction: row !important; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
@@ -129,9 +131,9 @@
   .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: 11px !important; }
   .tx-side .tx-status-chip { line-height: 15px !important; }
   #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: 6px; }
-  #transactionSummaryBar .tx-summary-label { font-size: 0; }
-  #transactionSummaryBar .tx-summary-item:first-child .tx-summary-label::before { content: 'Total'; font-size: var(--text-xs); margin-right: var(--space-1); }
-  #transactionSummaryBar .tx-summary-item:nth-child(2) .tx-summary-label::before { content: 'Avg'; font-size: var(--text-xs); margin-right: var(--space-1); }
+  /* G22a (4x-3): short labels are real HTML spans (data-i18n), not CSS content. */
+  #transactionSummaryBar .tx-summary-label-full { display: none; }
+  #transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); }
   /* #303: the two totals wrap onto a second line instead of running past the card (360-390 px). */
   #transactionSummaryBar { flex-wrap: wrap; column-gap: 10px; row-gap: 2px; white-space: normal; min-width: 0; overflow: hidden; }
   #transactionSummaryBar .tx-summary-item { white-space: nowrap; min-width: 0; }

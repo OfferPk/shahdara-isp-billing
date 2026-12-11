@@ -171,7 +171,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
 body.sr-screen-mode[data-screen="inventory"] #inventoryView .table-card:has(#inventoryItemForm) > .table-scroll,
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .table-scroll { order: 2; }
 body.sr-screen-mode[data-screen="inventory"] #inventoryView .table-card:has(#inventoryItemForm) > *:not(.table-heading):not(.table-filter-toolbar):not(.table-scroll),
-body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > *:not(.table-heading):not(.table-filter-toolbar):not(.table-scroll) { order: 3; margin-top: 16px; }
+body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > *:not(.table-heading):not(.table-filter-toolbar):not(.table-scroll):not(.expenses-recorded-heading) { order: 3; margin-top: 16px; }
 @media (max-width: 620px) {
   .sr-screen-header {
     grid-template-columns: auto minmax(0, 1fr);
@@ -261,8 +261,11 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane > .tabl
 
 /* #257 Expenses screen: list first, then the "Add or correct an expense" heading directly above
    its form ("+ Add Expense" in the screen header jumps there). Empty-state lines stay with the table. */
-body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm)::before {
-  content: "Recorded expenses"; order: 0; display: block; margin: 0 0 4px;
+/* G22a (4x-3): the heading is a real HTML element (data-i18n), not CSS content;
+   it only shows in expenses screen mode, where the list card leads. */
+.expenses-recorded-heading { display: none; }
+body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .expenses-recorded-heading {
+  order: 0; display: block; margin: 0 0 4px;
   color: var(--ink, #172e29); font: 700 16px Manrope, system-ui, sans-serif;
 }
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .table-filter-toolbar { order: 1; margin-top: 0; }

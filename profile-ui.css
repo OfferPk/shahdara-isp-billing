@@ -292,7 +292,14 @@
  * the phone), mirroring the toast and the profile sticky-save bar; the
  * solid bands above and below the button mask form content scrolling
  * past the gap, so it reads as a bar. */
+/* G03 (32-2): overflow:clip fallback. Browsers without clip drop
+   the clip declaration; the hidden rule first keeps the rounded-
+   corner clipping there (sticky stays disabled on those browsers,
+   exactly as with the styles.css base rule). Where clip is
+   supported the later clip rule wins, so sticky keeps working. */
+.detail-pane { overflow: hidden; }
 .detail-pane { overflow: clip; }
+.month-card { overflow: hidden; }
 .month-card { overflow: clip; }
 
 /* Billing history: empty 'Not set' months collapse into one drawer
@@ -300,7 +307,7 @@
  * Custom target, instead of 20+ full month cards. Token colours only;
  * the Paid pill reuses the .status-received tint. Rows run ~60px tall:
  * the Sharafat 96 44px button floor sets the height, not the padding. */
-.empty-months { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: clip; }
+.empty-months { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; overflow: clip; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
 .empty-months summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 15px; }
 .empty-months summary::-webkit-details-marker { display: none; }
 .empty-months summary::after { content: '⌄'; font-size: 18px; color: var(--muted); margin-inline-start: auto; transition: transform .15s; }
@@ -319,6 +326,7 @@
  * keeps the rounded-corner clipping without creating a scroll
  * container. Measured in Chromium at 360px: tab top after scrolling
  * 600px went from -430px (gone) to 56px (stuck). */
+.customer-profile-card { overflow: hidden; } /* G03 (32-2): no-clip fallback, see .detail-pane note above */
 .customer-profile-card { overflow: clip; }
 .payment-form > .primary-button[type="submit"] {
   position: sticky;

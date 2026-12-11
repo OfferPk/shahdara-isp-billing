@@ -219,8 +219,9 @@ test('G5: parity holds at 4,722/4,722 with equal key sets', () => {
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5449, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5449, 'UR keys');  assert.deepEqual(
+// Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5464, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5464, 'UR keys');  assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
     'no key is missing from either dict',

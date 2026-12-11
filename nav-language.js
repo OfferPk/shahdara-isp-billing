@@ -5719,6 +5719,22 @@ export const TRANSLATIONS = {
     wada_home_none: 'No promises recorded yet',
     wada_select_customer_first: 'Select a customer first.',
     wada_choose_date: 'Please choose a promised date.',
+    // Monthly complaint report table headers (G15b)
+    mcr_customer: 'Customer',
+    mcr_area_zone: 'Area/Zone',
+    mcr_complaints: 'Complaints',
+    mcr_total_hours_off: 'Total hours off',
+    mcr_last_resolved: 'Last resolved',
+    mcr_status: 'Status',
+    mcr_issue_cause: 'Issue cause',
+    mcr_incidents: 'Incidents',
+    mcr_share: 'Share',
+    mcr_ticket_id: 'Ticket ID',
+    mcr_issue: 'Issue',
+    mcr_complaint_datetime: 'Complaint date/time',
+    mcr_resolved_datetime: 'Resolved date/time',
+    mcr_hours_off: 'Hours off',
+    mcr_resolution_note: 'Resolution note',
   },
 
   ur: {
@@ -11332,6 +11348,22 @@ export const TRANSLATIONS = {
     wada_home_none: 'ابھی کوئی وعدہ درج نہیں ہوا',
     wada_select_customer_first: 'پہلے گاہک منتخب کریں۔',
     wada_choose_date: 'براہ کرم وعدے کی تاریخ منتخب کریں۔',
+    // Monthly complaint report table headers (G15b)
+    mcr_customer: 'گاہک',
+    mcr_area_zone: 'علاقہ / زون',
+    mcr_complaints: 'شکایات',
+    mcr_total_hours_off: 'کل بند گھنٹے',
+    mcr_last_resolved: 'آخری حل',
+    mcr_status: 'حالت',
+    mcr_issue_cause: 'مسئلے کی وجہ',
+    mcr_incidents: 'واقعات',
+    mcr_share: 'حصہ',
+    mcr_ticket_id: 'ٹکٹ نمبر',
+    mcr_issue: 'مسئلہ',
+    mcr_complaint_datetime: 'شکایت کی تاریخ / وقت',
+    mcr_resolved_datetime: 'حل کی تاریخ / وقت',
+    mcr_hours_off: 'بند گھنٹے',
+    mcr_resolution_note: 'حل کا نوٹ',
   }
 };
 

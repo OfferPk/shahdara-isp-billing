@@ -129,5 +129,6 @@ test('Plan 599: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
   // Re-pin (Voice payment mic permission flow 2026-12-10): current 5,411 → 5,415, previous 5,410 → 5,411.
   // Re-pin (Gemini API Keys settings 2026-12-10): current 5,415 → 5,449, previous 5,411 → 5,415.
-  assert.ok(!selfSrc.includes('54' + '49'), 'this file must stay free of the current-count literal');
-  assert.ok(!selfSrc.includes('54' + '11'), 'this file must stay free of the previous-count literal');});
+  // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  assert.ok(!selfSrc.includes('54' + '64'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('54' + '49'), 'this file must stay free of the previous-count literal');});

@@ -13,6 +13,7 @@ import {
   pakistanMonthNow
 } from './complaint-register.js';
 import { buildMonthlyDowntimeAnalytics } from './downtime-analytics.js';
+import { t } from './nav-language.js';
 
 const MONTH_INPUT_RE = /^\d{4}-\d{2}$/;
 
@@ -332,22 +333,22 @@ export function setupMonthlyComplaintReportModal(getState, { onToast } = {}) {
     if (customerEl) {
       customerEl.innerHTML = report.perCustomer.length === 0
         ? '<p class="monthly-report-empty">No customer complaints in this month.</p>'
-        : `<table class="monthly-report-table"><thead><tr><th>Customer</th><th>Area/Zone</th><th>Complaints</th><th>Total hours off</th><th>Last resolved</th><th>Status</th></tr></thead><tbody>${report.perCustomer.map((row) => `
-          <tr><td data-label="Customer">${escapeHtml(row.customerName)}</td><td data-label="Area/Zone">${escapeHtml(row.areaZone || '—')}</td><td data-label="Complaints">${row.complaintCount}</td><td data-label="Total hours off">${row.totalDowntime} h</td><td data-label="Last resolved">${escapeHtml(row.lastResolvedAt || '—')}</td><td data-label="Status">${escapeHtml(row.status)}</td></tr>`).join('')}</tbody></table>`;
+        : `<table class="monthly-report-table"><thead><tr><th>${escapeHtml(t('mcr_customer'))}</th><th>${escapeHtml(t('mcr_area_zone'))}</th><th>${escapeHtml(t('mcr_complaints'))}</th><th>${escapeHtml(t('mcr_total_hours_off'))}</th><th>${escapeHtml(t('mcr_last_resolved'))}</th><th>${escapeHtml(t('mcr_status'))}</th></tr></thead><tbody>${report.perCustomer.map((row) => `
+          <tr><td data-label="${escapeHtml(t('mcr_customer'))}">${escapeHtml(row.customerName)}</td><td data-label="${escapeHtml(t('mcr_area_zone'))}">${escapeHtml(row.areaZone || '—')}</td><td data-label="${escapeHtml(t('mcr_complaints'))}">${row.complaintCount}</td><td data-label="${escapeHtml(t('mcr_total_hours_off'))}">${row.totalDowntime} h</td><td data-label="${escapeHtml(t('mcr_last_resolved'))}">${escapeHtml(row.lastResolvedAt || '—')}</td><td data-label="${escapeHtml(t('mcr_status'))}">${escapeHtml(row.status)}</td></tr>`).join('')}</tbody></table>`;
     }
     const causeEl = $('monthlyReportCauseTable');
     if (causeEl) {
       causeEl.innerHTML = report.byCause.length === 0
         ? '<p class="monthly-report-empty">No outages in this month.</p>'
-        : `<table class="monthly-report-table"><thead><tr><th>Issue cause</th><th>Incidents</th><th>Total hours off</th><th>Share</th></tr></thead><tbody>${report.byCause.map((row) => `
-          <tr><td data-label="Issue cause">${escapeHtml(row.category)}</td><td data-label="Incidents">${row.incidents}</td><td data-label="Total hours off">${row.totalDowntime} h</td><td data-label="Share">${row.sharePct}%</td></tr>`).join('')}</tbody></table>`;
+        : `<table class="monthly-report-table"><thead><tr><th>${escapeHtml(t('mcr_issue_cause'))}</th><th>${escapeHtml(t('mcr_incidents'))}</th><th>${escapeHtml(t('mcr_total_hours_off'))}</th><th>${escapeHtml(t('mcr_share'))}</th></tr></thead><tbody>${report.byCause.map((row) => `
+          <tr><td data-label="${escapeHtml(t('mcr_issue_cause'))}">${escapeHtml(row.category)}</td><td data-label="${escapeHtml(t('mcr_incidents'))}">${row.incidents}</td><td data-label="${escapeHtml(t('mcr_total_hours_off'))}">${row.totalDowntime} h</td><td data-label="${escapeHtml(t('mcr_share'))}">${row.sharePct}%</td></tr>`).join('')}</tbody></table>`;
     }
     const logEl = $('monthlyReportLogTable');
     if (logEl) {
       logEl.innerHTML = report.log.length === 0
         ? '<p class="monthly-report-empty">No complaints in this month.</p>'
-        : `<table class="monthly-report-table"><thead><tr><th>Ticket ID</th><th>Customer</th><th>Issue</th><th>Complaint date/time</th><th>Resolved date/time</th><th>Hours off</th><th>Resolution note</th></tr></thead><tbody>${report.log.map((row) => `
-          <tr><td data-label="Ticket ID">${escapeHtml(row.id)}</td><td data-label="Customer">${escapeHtml(row.customer)}</td><td data-label="Issue">${escapeHtml(row.issueCategory)}</td><td data-label="Complaint date/time">${escapeHtml(row.reportedAt || '—')}</td><td data-label="Resolved date/time">${escapeHtml(row.resolvedAt || '—')}</td><td data-label="Hours off">${row.downtimeHours} h</td><td data-label="Resolution note">${escapeHtml(row.resolutionNote || '—')}</td></tr>`).join('')}</tbody></table>`;
+        : `<table class="monthly-report-table"><thead><tr><th>${escapeHtml(t('mcr_ticket_id'))}</th><th>${escapeHtml(t('mcr_customer'))}</th><th>${escapeHtml(t('mcr_issue'))}</th><th>${escapeHtml(t('mcr_complaint_datetime'))}</th><th>${escapeHtml(t('mcr_resolved_datetime'))}</th><th>${escapeHtml(t('mcr_hours_off'))}</th><th>${escapeHtml(t('mcr_resolution_note'))}</th></tr></thead><tbody>${report.log.map((row) => `
+          <tr><td data-label="${escapeHtml(t('mcr_ticket_id'))}">${escapeHtml(row.id)}</td><td data-label="${escapeHtml(t('mcr_customer'))}">${escapeHtml(row.customer)}</td><td data-label="${escapeHtml(t('mcr_issue'))}">${escapeHtml(row.issueCategory)}</td><td data-label="${escapeHtml(t('mcr_complaint_datetime'))}">${escapeHtml(row.reportedAt || '—')}</td><td data-label="${escapeHtml(t('mcr_resolved_datetime'))}">${escapeHtml(row.resolvedAt || '—')}</td><td data-label="${escapeHtml(t('mcr_hours_off'))}">${row.downtimeHours} h</td><td data-label="${escapeHtml(t('mcr_resolution_note'))}">${escapeHtml(row.resolutionNote || '—')}</td></tr>`).join('')}</tbody></table>`;
     }
     const summaryTextEl = $('monthlyReportSummaryText');
     if (summaryTextEl) summaryTextEl.value = buildReportWhatsAppSummary(report, script);

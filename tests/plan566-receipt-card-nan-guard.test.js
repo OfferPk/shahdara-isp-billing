@@ -432,8 +432,9 @@ test('plan566 G1: EN/UR parity stays 4,669/4,669 — the guard adds no i18n keys
 // Re-pin (Pending Actions modal layout 2026-12-06): parity 5,365 → 5,364 — removes exactly one i18n key, pending_copy_list, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5449, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5449, 'UR key count moved');});
+// Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5464, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5464, 'UR key count moved');});
 
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).

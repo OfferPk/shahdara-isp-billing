@@ -8580,7 +8580,6 @@ body {
   justify-content: flex-start !important;
   width: 100% !important;
   padding: 12px 14px !important;
-  min-height: 44px !important;
   font: 600 13px/1.3 'DM Sans', system-ui, sans-serif !important;
   color: var(--ink, #182e2a) !important;
   background: transparent !important;

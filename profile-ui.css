@@ -126,7 +126,9 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
 }
-.profile-name-edit-btn:hover { background: var(--mint); }
+@media (hover: hover) {
+  .profile-name-edit-btn:hover { background: var(--mint); }
+}
 
 /* Payment proof (owner feature 2026-10-29): the thumbnail button on a
    payment row and the full-size image inside the proof viewer dialog

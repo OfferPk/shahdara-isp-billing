@@ -145,7 +145,9 @@
 [data-theme="dark"] .tx-details .whatsapp-receipt-unavailable { color: var(--dk-muted); }
 [data-theme="dark"] .tx-details .payment-allocation { background: #20403a; color: var(--dk-ink); border-color: var(--dk-line); }
 [data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action) { background: #1f3a33; color: var(--dk-ink); border-color: #3b5d51; }
-[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover { background: #27483f; border-color: #5d8a78; }
+@media (hover: hover) {
+  [data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover { background: #27483f; border-color: #5d8a78; }
+}
 
 /* Collect Tab polish: day-group accordion wrappers — the <li> and
    the inner row <ul> carry no list styling of their own, and the

@@ -227,8 +227,10 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   vertical-align: middle;
 }
 
-.easypaisa-row:hover {
-  background: rgba(14, 91, 77, 0.02);
+@media (hover: hover) {
+  .easypaisa-row:hover {
+    background: rgba(14, 91, 77, 0.02);
+  }
 }
 
 .easypaisa-row.row-recorded {
@@ -352,8 +354,10 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   white-space: nowrap;
 }
 
-.btn-record-payment:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .btn-record-payment:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .btn-record-payment:disabled {

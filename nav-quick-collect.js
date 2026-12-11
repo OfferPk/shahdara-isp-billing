@@ -2359,8 +2359,18 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.fillStyle = '#4c1d95';
   ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
   // Plan 576 (D5(a)): the method is clamped to its column (x=30..185) —
-  // a joined split method ran into the Month column (repro C2).
-  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', 155), 30, 379);
+  // a joined split method ran into the Month column (repro C2). That
+  // bound only holds for the 3-column layout (balance due): on a settled
+  // receipt Billing Month moves right-aligned to the 470 edge (receipt
+  // final polish 2026-12-09), so the method column is wide — the clamp
+  // is the real gap to the month value (470 − month width − 10 − 30),
+  // and a long method name renders in full whenever it fits. If it
+  // still does not fit even the wide column, the ellipsis stays — a
+  // second line would collide with the VER strip at y=394.
+  const methodMaxWidth = settled
+    ? 470 - measureCanvasText(ctx, monthText) - 10 - 30
+    : 155;
+  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', methodMaxWidth), 30, 379);
   // Billing month prints short ("Dec 2026", user decision 2026-12-02),
   // formatted at draw time so the shared receipt object is untouched.
   if (remainingPayable > 0) {

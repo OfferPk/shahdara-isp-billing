@@ -6,7 +6,8 @@
    their labels instead of clipping. Phones (<= 620 px) keep their 2-column layout from styles.css.
    Plan 492 moved those 13 buttons behind a "More actions" disclosure; the same grid treatment now lives on
    .profile-more-actions-grid below, and only Archive/Unarchive stay as direct children of the group. */
-@media (min-width: 621px) {
+/* G27: range syntax closes the fractional 620-621 zoom gap. */
+@media (width > 620px) {
   .profile-action-group {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
     align-items: stretch;
@@ -101,7 +102,8 @@
 
 /* #302 (1024 px): the profile pane beside the customer list is only ~300 px wide, so the name ("NA/ZE/ER") and the
    eyebrow wrapped letter by letter next to the status chips. Stack the status chips under the name there. */
-@media (min-width: 621px) and (max-width: 1180px) {
+/* G27: range syntax + rare 1180 consolidated to the de-facto 1150 step. */
+@media (width > 620px) and (max-width: 1150px) {
   .detail-title-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .profile-status-stack { max-width: none; flex-flow: row wrap; align-items: flex-start; justify-content: flex-start; }
   .detail-title-row h2 { font-size: clamp(22px, 2.6vw, 30px); overflow-wrap: break-word; }

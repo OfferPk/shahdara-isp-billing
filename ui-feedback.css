@@ -98,7 +98,8 @@ button.toast-action-btn:not([hidden]) {
 .tsx.is-paused .tsx-progress { animation-play-state: paused; }
 @keyframes tsx-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @keyframes tsx-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (max-width: 420px) {
+/* G27: rare 420 breakpoint consolidated to the de-facto 480 step. */
+@media (max-width: 480px) {
   .tsx-stack > .tsx, .tsx-stack > #toast { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .tsx-actions { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
   .tsx-close { grid-column: 3; grid-row: 1; }

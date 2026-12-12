@@ -166,7 +166,7 @@ test('.action-btn-sm carries its own min-height 44px', () => {
   assert.equal(decl(rule, 'min-height'), '44px');
   // Nothing else about the small action buttons changed: same 11px
   // Manrope, same green tint, same padding.
-  assert.match(rule, /font:\s*700 11px\/1\.2 Manrope/);
+  assert.match(rule, /font:\s*700 var\(--text-xs\)\/1\.2 Manrope/); // G35c: 12px label floor
   assert.match(rule, /padding:\s*var\(--space-1\) var\(--space-2\)/);
 });
 

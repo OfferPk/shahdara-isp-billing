@@ -258,7 +258,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // case-sensitive — the pin method); the pill hex already occur
   // elsewhere, and the three new rules use var() only.
   assert.equal(hexCount('styles.css'), 611);
-  assert.equal(hexCount('dark-contrast.css'), 8); // G42b hex-to-token
+  assert.equal(hexCount('dark-contrast.css'), 1); // G45a hex tail
   assert.equal(hexCount('components.css'), 0);
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):
   // the close adopts the sweep token --color-slate-100 and the old

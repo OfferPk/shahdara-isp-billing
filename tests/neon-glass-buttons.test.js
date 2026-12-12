@@ -340,7 +340,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss) },
     // G42a: nav hex 162 -> 87; G42b: dark 8.
-    { styles: 611, nav: 87, dark: 8, comp: 0, tokens: 136 },
+    { styles: 611, nav: 87, dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

@@ -185,8 +185,8 @@ test('B1: dark mode gives the WhatsApp button a dark teal (reusing the existing 
   const at = dark.indexOf('#quickCollectModal.qc-success-open .qc-wa-btn');
   assert.ok(at !== -1, 'dark-contrast.css must carry a success-open WA override');
   const block = dark.slice(at, dark.indexOf('}', at));
-  assert.ok(/#075e54/.test(block), 'dark WA background must reuse #075e54 (already in dark-contrast.css)');
-  assert.ok(/#0b7a6c/.test(block), 'dark WA border must reuse #0b7a6c (already in dark-contrast.css)');
+  assert.ok(/var\(--roster-kist-active\)/.test(block), 'dark WA background rides the kist-active token (G45a)');
+  assert.ok(/var\(--color-brand-dark\)/.test(block), 'dark WA border rides brand-dark token (G45a)');
 });
 
 test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sensitive)', () => {
@@ -212,7 +212,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
   assert.equal(distinctHex(tokens).size, 136, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 136`);
-  assert.equal(distinctHex(dark).size, 8, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 8 (G42b hex-to-token)`);
+  assert.equal(distinctHex(dark).size, 1, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 1 (G45a hex tail)`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

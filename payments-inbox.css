@@ -139,7 +139,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-kpi-card .kpi-sub {
   font-size: var(--text-xs);
-  color: #71887e;
+  color: var(--muted);
   font-weight: 500;
 }
 
@@ -212,7 +212,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: var(--space-3) 14px;
   font-size: var(--text-xs);
   font-weight: 700;
-  color: #4a6358;
+  color: var(--color-ink-soft);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   border-bottom: 1px solid var(--line);
@@ -242,7 +242,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .col-date .date-secondary {
   font-size: var(--text-xs);
-  color: #71887e;
+  color: var(--muted);
   margin-top: 2px;
 }
 
@@ -271,7 +271,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .fee-val {
   font-size: 11px;
-  color: #71887e;
+  color: var(--muted);
 }
 
 .col-party .phone-num {
@@ -299,7 +299,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .badge-sent {
   background: var(--color-info-bg);
-  color: #1e40af;
+  color: var(--color-info-strong);
 }
 
 .badge-recorded {
@@ -371,7 +371,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .text-muted {
   font-size: 13px;
-  color: #8c9e96;
+  color: var(--muted);
 }
 
 /* Empty State */
@@ -464,7 +464,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .form-hint {
   font-size: var(--text-xs);
-  color: #71887e;
+  color: var(--muted);
   line-height: 1.4;
 }
 
@@ -514,23 +514,23 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 [data-theme="dark"] .badge-received {
-  background: #064e3b;
+  background: var(--roster-all-active);
   color: var(--phs-dues-zero-border);
 }
 
 [data-theme="dark"] .badge-sent {
-  background: #1e3a8a;
-  color: #bfdbfe;
+  background: var(--color-info-bg);
+  color: var(--color-info-strong);
 }
 
 [data-theme="dark"] .badge-recorded {
-  background: #0c4a6e;
-  color: #bae6fd;
+  background: var(--color-info-bg);
+  color: var(--color-info-strong);
 }
 
 [data-theme="dark"] .badge-review {
-  background: #78350f;
-  color: #fde68a;
+  background: var(--color-warning-bg);
+  color: var(--ds-warning);
 }
 
 [data-theme="dark"] .badge-pending {
@@ -588,7 +588,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-heading p {
   margin: 2px 0 0;
   font-size: var(--text-xs);
-  color: #71887e;
+  color: var(--muted);
 }
 
 .wallet-review-group {
@@ -632,7 +632,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .wallet-review-main span {
   font-size: var(--text-xs);
-  color: #71887e;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 

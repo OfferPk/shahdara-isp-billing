@@ -181,7 +181,7 @@ test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved 
       ['.btn-record-payment:hover', 'filter: brightness(1.08);'],
     ],
     'payments-list.css': [
-      ['[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover', 'background: var(--dk-line); border-color: #5d8a78;'],
+      ['[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover', 'background: var(--dk-line); border-color: var(--color-muted-soft);'], // G45a token
     ],
     'profile-ui.css': [
       ['.profile-name-edit-btn:hover', 'background: var(--mint);'],

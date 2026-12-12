@@ -36,7 +36,7 @@
 [data-theme="dark"] #exportAllButton,
 [data-theme="dark"] .closing-metrics strong + small,
 [data-theme="dark"] #welcomeCount { color: var(--dk-accent) !important; }
-[data-theme="dark"] .danger, [data-theme="dark"] .text-button.danger { color: #ff9d92 !important; }
+[data-theme="dark"] .danger, [data-theme="dark"] .text-button.danger { color: var(--ds-danger) !important; }
 
 /* 3. Cards and chips that stayed white in dark mode. */
 [data-theme="dark"] :is(.profile-summary-stat, .current-bill-stat, .customer-card-stat, .customer-health-summary, .smart-alert-insufficient,
@@ -86,7 +86,7 @@
 }
 
 /* 4. White text on the bright green buttons was 2.5:1; dark text reads at 8:1 (same pattern as .quick-method-chip.is-active). */
-[data-theme="dark"] :is(.primary-button, #srPrimaryAction, .skip-link) { color: #04231a !important; }
+[data-theme="dark"] :is(.primary-button, #srPrimaryAction, .skip-link) { color: var(--dk-bg) !important; }
 /* Neon Glassy buttons (dark). The :is(.primary-button) rule above forces
    dark text (#04231a) on green buttons — on the darker glassy gradient
    that reads 2.09:1, so the glassy primary re-asserts light text here
@@ -113,23 +113,23 @@
    why this scoped override exists. Both hexes already occur in this file,
    so the dark count stays 19. No !important needed: specificity (1,3,0)
    beats the light rule's (1,2,0). */
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn { background: #075e54; border-color: #0b7a6c; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn { background: var(--roster-kist-active); border-color: var(--color-brand-dark); }
 /* G23a: equal specificity and later load order meant the rule above also
    beat the styles.css hover gradient, so dark hover was dead here too. */
 @media (hover: hover) {
-  [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn:hover { background: #0b7a6c; }
+  [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-btn:hover { background: var(--color-brand-dark); }
 }
 /* WhatsApp green with white text was 1.98:1 -> WhatsApp's dark teal. */
 [data-theme="dark"] :is(.whatsapp-button, .wa-button, [class*="whatsapp"][class*="btn"], [class*="remind"][class*="btn"], #remindPendingBtn, .remind-pending-btn) {
-  background: #075e54 !important;
+  background: var(--roster-kist-active) !important;
   color: var(--white) !important;
-  border-color: #0b7a6c !important;
+  border-color: var(--color-brand-dark) !important;
 }
 /* G23a: same load-order trap as the QC button above — the styles.css
    hover rule is also !important at equal specificity and loads earlier. */
 @media (hover: hover) {
   [data-theme="dark"] :is(.whatsapp-button, .wa-button, [class*="whatsapp"][class*="btn"], [class*="remind"][class*="btn"], #remindPendingBtn, .remind-pending-btn):hover {
-    background: #0b7a6c !important;
+    background: var(--color-brand-dark) !important;
   }
 }
 
@@ -138,8 +138,8 @@
    precedent); both hexes already occur in this file, dark count
    stays 19. */
 [data-theme="dark"] .td-prelock-btn {
-  background: #075e54 !important;
-  border-color: #0b7a6c !important;
+  background: var(--roster-kist-active) !important;
+  border-color: var(--color-brand-dark) !important;
 }
 
 /* 5. Remaining muted text found by the dark audit (customer list/profile, reports, transactions, analytics). */
@@ -154,14 +154,14 @@
 [data-theme="dark"] .customer-card-open-hint { color: var(--dk-accent) !important; }
 [data-theme="dark"] :is(#exportAllButton, .app-footer, .backup-summary, .backup-summary > div) { background: transparent !important; }
 [data-theme="dark"] .app-footer { background: var(--dk-bg) !important; }
-[data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: #04231a !important; }
+[data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: var(--dk-bg) !important; }
 [data-theme="dark"] #customerViewCardsBtn { background: var(--color-info-dark) !important; color: var(--white) !important; }
 [data-theme="dark"] :is(.profile-summary-stat span, .receipt-month-heading strong, .receipt-month-heading span) { color: var(--dk-muted) !important; }
 [data-theme="dark"] .receipt-month-heading strong { color: var(--dk-ink) !important; }
 [data-theme="dark"] :is(.backup-manager-heading strong, #backupLastSize, #backupLastSuccess, #backupStatus, #backupStoragePersistence, #backupStorageQuota) { color: var(--dk-ink) !important; }
 [data-theme="dark"] :is(.phase3-metric span, .global-search-help, .smart-alert-insufficient li, .customer-card-stats span, .customer-card-stats small,
   .chart-card figcaption p, .chart-card p) { color: var(--dk-muted) !important; }
-[data-theme="dark"] .view-nav-button:is(.is-active, [aria-current="page"], [aria-pressed="true"]) { color: #04231a !important; }
+[data-theme="dark"] .view-nav-button:is(.is-active, [aria-current="page"], [aria-pressed="true"]) { color: var(--dk-bg) !important; }
 /* Field-engineering chart SVGs kept a white background with light dark-theme text (1.14:1). */
 [data-theme="dark"] svg[class*="svg"] { background: var(--dk-surface) !important; }
 /* Profile header: back link, avatar initial and inactive tabs. */
@@ -195,13 +195,13 @@
   color: var(--dk-ink) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] .service-choice-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .service-choice-offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .service-choice-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .service-choice-offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
 [data-theme="dark"] .service-choice-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: the service badge reuses the service-choice
    dark palette (same values as above, no new hex). */
-[data-theme="dark"] .customer-service-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .customer-service-offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-service-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-service-offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
 [data-theme="dark"] .customer-service-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
 /* Customers List Cards polish: the dark-theme values for the
    directory-card name colours (billing-driven, same classes as
@@ -210,23 +210,23 @@
    token, pending the pink token, not-set the muted token; chips take
    dark surface/border tokens plus the existing sky/green/pink/amber
    values. All !important, like the rest of this sheet. */
-[data-theme="dark"] .customer-card-name--paid { color: #9cc2f0 !important; }
+[data-theme="dark"] .customer-card-name--paid { color: var(--color-info-strong) !important; }
 [data-theme="dark"] .customer-card-name--pending { color: var(--ds-danger) !important; }
 [data-theme="dark"] .customer-card-name--not-set { color: var(--dk-muted) !important; }
-[data-theme="dark"] .customer-card-meta-chip--active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .customer-card-meta-chip--offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--not-set { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--area { background: var(--bg-card) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: var(--bg-card) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-card-meta-chip--not-set { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-card-meta-chip--area { background: var(--bg-card) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: var(--bg-card) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
 /* QC speed pill two-tone (user, 2026-12-02): mirrors the directory
    card's dark area/package chips — both texts pale blue on the
    dark-blue pill. The light blue literal is unreadable on the flipped
    dark-green pill background, so this override is mandatory. Values
    already in this sheet: 0 new hex. The package rule is scoped under
    the pill so the no-pill (unparseable / area-only) line stays grey. */
-[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card) !important; color: #9cc2f0 !important; }
-[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: #9cc2f0 !important; }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card) !important; color: var(--color-info-strong) !important; }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: var(--color-info-strong) !important; }
 [data-theme="dark"] .customer-card-meta-chip--ref { background: var(--ds-warning-bg) !important; color: var(--ds-warning) !important; border-color: var(--dk-line) !important; }
 [data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: row labels + sub-line use the muted dark text;
@@ -242,7 +242,7 @@
   color: var(--dk-accent) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: #9cc2f0 !important; background: var(--bg-card) !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: var(--color-info-strong) !important; background: var(--bg-card) !important; }
 
 /* Business Health panel (issue 367): the panel itself kept its light gradient
    background in dark mode while its text had already switched to the
@@ -311,10 +311,10 @@
 [data-theme="dark"] :is(.ds-chip--paid, .ds-chip--success) {
   background: var(--ds-success-bg) !important;
   color: var(--ds-success) !important;
-  border-color: #2c5c46 !important;
+  border-color: var(--dk-line) !important;
 }
 [data-theme="dark"] .ds-chip--overdue {
-  background: #402a24 !important;
+  background: var(--color-danger-bg) !important;
   color: var(--ds-danger) !important;
   border-color: #6e453c !important;
 }
@@ -518,7 +518,7 @@
    and are used verbatim. */
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container { background: var(--ds-nested); border-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { border-bottom-color: var(--dk-line); }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: var(--color-info-strong); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val { color: var(--dk-ink); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .modal-heading { border-bottom-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-footer { background: var(--ds-nested); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35); }
@@ -530,9 +530,9 @@
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--ds-nested) !important; border-color: var(--dk-line); color: var(--qc-emerald-text); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-block { background: var(--ds-nested); border-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-value { color: var(--dk-ink); }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-label { color: #9cc2f0; }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-empty { color: #9cc2f0; }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-copy-btn { background: var(--ds-nested); border-color: var(--dk-line); color: #9cc2f0; }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-label { color: var(--color-info-strong); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-empty { color: var(--color-info-strong); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-copy-btn { background: var(--ds-nested); border-color: var(--dk-line); color: var(--color-info-strong); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-vip-badge { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-num-badge { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-modal-grabber { background: var(--dk-line); }

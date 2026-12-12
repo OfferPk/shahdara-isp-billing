@@ -287,12 +287,12 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // four new distinct hexes; their dark values reuse existing amber /
 // mint dark hexes, so the pin moves by four, not eight.
 // Field Mode lower half + card middle 7 fixes (2026-12-09): tokens
-test('B1: hex ratchets unchanged (styles 611 / nav 162 / dark 8 / comp 0 / tokens 136 / dashboard 33)', () => { // G28b: badge hexes migrated to ds tokens
+test('B1: hex ratchets unchanged (styles 611 / nav 87 / dark 1 / comp 0 / tokens 136 / dashboard 33)', () => { // G28b: badge hexes migrated to ds tokens
   // Pending Actions modal layout 2026-12-06 re-pins nav 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
     // G42a: nav hex 162 -> 87; G42b: dark 8.
-    { styles: 611, nav: 87, dark: 8, comp: 0, tokens: 136, dashboard: 33 }, // G42c hex-to-token
+    { styles: 611, nav: 87, dark: 1, comp: 0, tokens: 136, dashboard: 33 }, // G45a hex tail
     'a hex ratchet moved — the polish must be token-only');
 });
 

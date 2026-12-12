@@ -94,17 +94,16 @@
 }
 
 [data-theme="dark"] .ci-open-btn { background: transparent; color: var(--dk-accent); border-color: #2f6b58; }
-[data-theme="dark"] .ci-row, [data-theme="dark"] .ci-text, [data-theme="dark"] .ci-f input { background: var(--surface); border-color: var(--line); color: var(--ink); }
 [data-theme="dark"] .ci-row:not(.is-included), [data-theme="dark"] .ci-done-list li { background: var(--surface); }
 [data-theme="dark"] .ci-chip-ok { background: var(--dk-surface-2); color: var(--dk-accent); }
-[data-theme="dark"] .ci-chip-warn { background: var(--color-warning-bg); color: var(--color-warning); }
-[data-theme="dark"] .ci-chip-error { background: var(--color-danger-bg); color: var(--color-danger); }
-[data-theme="dark"] .ci-row.is-warn .ci-detail { color: var(--color-warning); }
+[data-theme="dark"] .ci-chip-warn { background: var(--color-warning-bg); }
+[data-theme="dark"] .ci-chip-error { color: var(--color-danger); }
 [data-theme="dark"] .ci-row.is-error .ci-detail { color: var(--color-danger); }
 [data-theme="dark"] .ci-remove { border-color: #6b2622; }
-[data-theme="dark"] .ci-footer { background: var(--surface); box-shadow: 0 24px 0 0 var(--surface); }
 [data-theme="dark"] .ci-status, [data-theme="dark"] .ci-form-link { background: var(--color-brand-soft); color: var(--dk-accent); }
 [data-theme="dark"] .ci-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
+/* G43a missing dark: bog mint text (see bulk-collect note). */
+[data-theme="dark"] .bog-chip-free, [data-theme="dark"] .bog-status:not([data-kind="error"]) { color: var(--dk-accent); }
 
 /* SISP-172: Bulk Setup grid + private roster import (bulk-onboarding-grid.js).
    Theme tokens only (with light fallbacks, like the ci- styles above), so

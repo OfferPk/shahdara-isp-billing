@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Field Mode lower half + card middle 7 fixes (2026-12-06): time pills in
 // one scroll row with compact labels; the two summary lines become a
 // 2-column Field Summary HUD; the card strip is a straight 4px bar; the
@@ -241,8 +242,8 @@ test('HUD CSS: grid, uppercase label, nowrap KPI, token-only colours', () => {
   const hud = cssBlock(componentsCss, '.field-mode-hud {');
   assert.match(hud, /display:\s*grid/, '2-column grid');
   assert.match(hud, /grid-template-columns:\s*1fr 1fr/, 'equal columns');
-  assert.match(hud, /gap:\s*10px/, '10px gap');
-  assert.match(hud, /margin:\s*10px 0 12px/, 'spec margin');
+  assert.match(hud, /gap:\s*var\(--space-2-5\)/, '10px gap');
+  assert.match(hud, /margin:\s*var\(--space-2-5\) 0 var\(--space-3\)/, 'spec margin');
   const label = cssBlock(componentsCss, '.field-mode-hud-label {');
   assert.match(label, /text-transform:\s*uppercase/, 'label uppercased by CSS, not JS');
   const kpi = cssBlock(componentsCss, '.field-mode-hud-kpi {');
@@ -287,7 +288,7 @@ test('card: reason text gone, badge row holds Due + priority + tiers', () => {
     assert.ok(badgeRow.includes('qc2-tier-label'), 'tier label joins the same row');
     const rowCss = cssBlock(componentsCss, '.field-mode-badge-row {');
     assert.match(rowCss, /display:\s*flex/, 'badge row is flex');
-    assert.match(rowCss, /margin-top:\s*8px/, 'spec margin');
+    assert.match(rowCss, /margin-top:\s*var\(--space-2\)/, 'spec margin');
   } finally {
     h.restore();
   }

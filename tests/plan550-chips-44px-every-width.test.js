@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Plan 550: Amount, date, filter and loose-change chips are 44px at every
 // width.
 // The 44px tap-target minimum for the Quick Collect chips lived only in
@@ -157,8 +158,8 @@ test('chip rules keep their old sizes and colours', () => {
   // the count badges keep their breathing room and the row scrolls.
   assert.equal(decl(baseRule(styles, '.quick-collect-filter-chip'), 'padding'), '5px 12px');
   assert.equal(decl(baseRule(styles, '.quick-collect-filter-chip'), 'font-size'), '0.78rem');
-  assert.equal(decl(baseRule(components, '.loose-change-chip'), 'padding'), '4px 10px');
-  assert.equal(decl(baseRule(components, '.qc-shop-chip'), 'padding'), '7px 12px');
+  assert.equal(decl(baseRule(components, '.loose-change-chip'), 'padding'), 'var(--space-1) var(--space-2-5)');
+  assert.equal(decl(baseRule(components, '.qc-shop-chip'), 'padding'), '7px var(--space-3)');
   assert.equal(decl(baseRule(components, '.qc-shop-chip'), 'font-size'), '13px');
   // No new hex in any touched rule. The date/loose-change/shop rules
   // are token-only already; the filter rule carries hex only as

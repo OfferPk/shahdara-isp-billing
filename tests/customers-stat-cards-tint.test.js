@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Customers stat cards — billing summary cards + status filter pills
 // get soft semantic tints, separated count badges, and a single
 // scrollable count row on the Customers tab (user spec 2026-11-21).
@@ -267,8 +268,8 @@ test('C6 tints: each count pill carries its subtle matching tint when inactive',
 
 test('C7 badge: the count renders inside a tiny rounded badge', () => {
   const badge = ruleBlock(css, '.roster-pill-count {');
-  assert.ok(/border-radius\s*:\s*999px/.test(badge), 'count badge must be fully rounded');
-  assert.ok(/font-size\s*:\s*11px/.test(badge), 'count badge text must be 11px');
+  assert.ok(/border-radius\s*:\s*var\(--radius-pill\)/.test(badge), 'count badge must be fully rounded');
+  assert.ok(/font-size\s*:\s*var\(--text-xs\)/.test(badge), 'count badge text must be 11px');
   assert.ok(/font-weight\s*:\s*600/.test(badge), 'count badge text must be semibold');
   assert.ok(/padding\s*:\s*0\s+6px/.test(badge) || /padding\s*:\s*[^;}]*6px/.test(badge), 'count badge must carry horizontal padding');
 });

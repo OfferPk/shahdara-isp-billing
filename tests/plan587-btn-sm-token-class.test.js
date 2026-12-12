@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Plan 587 — `.btn-sm` becomes a real token-based class.
 //
 // The class was defined nowhere: 1,314 buttons carried the name while
@@ -321,7 +322,7 @@ test('G4: the 10 unstyled buttons inside .analytics-btn-row keep padding 0 8px /
     assert.ok(btn, `${id} exists`);
     assert.equal(btn.style, null, `${id} is unstyled (its size comes from rules, not inline styles)`);
   }
-  assert.match(componentsCss, /\.analytics-btn-row \.secondary-button \{[^}]*padding: 0 8px;/, 'the row rule still sets padding 0 8px');
+  assert.match(componentsCss, /\.analytics-btn-row \.secondary-button \{[^}]*padding: 0 var\(--space-2\);/, 'the row rule still sets padding 0 8px');
   assert.match(componentsCss, /\.analytics-btn-row \.secondary-button \{[^}]*height: 42px;/, 'the row rule still sets height 42px');
   assert.match(componentsCss, /@media \(max-width: 620px\) \{[\s\S]*?\.analytics-btn-row \.secondary-button \{[^}]*font-size: 12\.5px;/, 'the row rule still sets 12.5px font at <=620px');
 });

@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Polish #27 — Customers filter pills: wrap, full figures, one visual
 // language. The pill bar was a horizontal scroller by design, so at
 // 360 px the Unpaid pill's PKR total clipped at the screen edge and six
@@ -128,10 +129,10 @@ test('D1 pin: the base bar rule still scrolls on wide screens (desktop unchanged
   assert.ok(bar.includes('gap: var(--space-2)'), 'bar gap must stay var(--space-2)');
   // Customers directory merge (2026-12-04): the bar is a card now, so
   // its padding is the card padding 10px 12px (the old 8px 0 is gone).
-  assert.ok(bar.includes('padding: 10px 12px'), 'bar padding must be the card padding 10px 12px');
+  assert.ok(bar.includes('padding: var(--space-2-5) var(--space-3)'), 'bar padding must be the card padding 10px 12px');
   assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
   assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
-  assert.ok(bar.includes('border-radius: 12px'), 'bar must carry the card radius');
+  assert.ok(bar.includes('border-radius: var(--ds-radius)'), 'bar must carry the card radius');
 });
 
 // --- D6: own 44 px tap-target guarantee -------------------------------------
@@ -299,14 +300,14 @@ test('micro-fix: revenue-pill labels left-align with their dot/icon on one strai
   // track is what yields.)
   const label = ruleBlock(css, '.roster-pill-grid .roster-pill-label {');
   assert.ok(label.includes('text-align: left'), 'grid labels must be left-aligned (the button UA centers them)');
-  assert.ok(label.includes('margin-left: 10px'), 'grid labels must sit 10px after their dot/icon');
+  assert.ok(label.includes('margin-left: var(--space-2-5)'), 'grid labels must sit 10px after their dot/icon');
   assert.ok(!label.includes('flex: 1 1 auto'), 'labels must not keep a dead flex (the 1fr grid track replaces it)');
   // D2 normalisation: the 8px dot carries 4px inline margins so its
   // leading footprint is 16px — the same as the 16px ds-icons — and the
   // dot pills' labels share the icon pills' left edge instead of
   // sitting 8px left of them.
   const dot = ruleBlock(css, '.roster-pill-dot {');
-  assert.ok(dot.includes('margin-inline: 4px'), 'dot must carry 4px inline margins (16px footprint, matches the icons)');
+  assert.ok(dot.includes('margin-inline: var(--space-1)'), 'dot must carry 4px inline margins (16px footprint, matches the icons)');
   assert.ok(dot.includes('width: 8px'), 'dot must stay 8px wide (only its footprint grows)');
 });
 

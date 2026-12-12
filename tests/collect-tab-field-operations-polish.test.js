@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -195,7 +196,7 @@ test('mohalla card: name nowrap+ellipsis, count row, primary Bike collect, compa
   assert.ok(app.includes('mohalla-card-collect--compact'), 'compact area-view modifier missing');
   const css = read('components.css');
   assert.ok(css.includes('white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'), 'name must ellipsize on one line');
-  assert.ok(css.includes('.mohalla-card-collect--compact { min-height: 32px; padding: 5px 8px; }'), 'area view must be 32px');
+  assert.ok(css.includes('.mohalla-card-collect--compact { min-height: 32px; padding: 5px var(--space-2); }'), 'area view must be 32px');
 });
 
 test('dispatch board: Briefcase title icon, Plug type icon, pill total', () => {

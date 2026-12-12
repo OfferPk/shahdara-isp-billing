@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // CSS Phase 4 G05 — components broken group (components.css only).
 // Five fixes: batch 36-6 (font:inherit killing the dispatch item size),
 // batch 37-3a (billing-register wrappers display:contents), batch 37-6
@@ -41,7 +42,7 @@ test('36-6: field-dispatch-item keeps its --text-sm size (no font shorthand rese
 test('37-3a: billing-register wrappers are real flex boxes, not display:contents', () => {
   assert.ok(
     componentsCss.includes(
-      '.billing-register-select-row,\n.billing-register-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }',
+      '.billing-register-select-row,\n.billing-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; }',
     ),
     'desktop wrappers flex with the parent 10px gap',
   );
@@ -49,7 +50,7 @@ test('37-3a: billing-register wrappers are real flex boxes, not display:contents
   // The phone layout is untouched: one 2-column grid row each at <=700px.
   assert.ok(
     componentsCss.includes(
-      '.billing-register-select-row,\n  .billing-register-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }',
+      '.billing-register-select-row,\n  .billing-register-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); width: 100%; }',
     ),
     'phone grid row preserved',
   );

@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // DS-0 — design-system global layer (spec §§1–4, §15).
 // Tokens + Inter font + Lucide icon helper + bottom nav 64px + segmented
 // sticky tabs + 40px scroll-top (>400px) + bottom padding per view.
@@ -413,7 +414,7 @@ test('DS-0 components: the new .ds-* pieces exist, token-driven and hex-free', (
   }
   const tile = ruleBlock(componentsSrc, '.ds-icon-tile {');
   assert.ok(tile.includes('width: 36px') && tile.includes('height: 36px'), 'the icon tile must be 36x36');
-  assert.ok(tile.includes('border-radius: 8px'), 'the icon tile radius must be 8px');
+  assert.ok(tile.includes('border-radius: var(--radius-xs)'), 'the icon tile radius must be 8px');
   assert.ok(tile.includes('background: var(--ds-brand-soft)'), 'the icon tile must be soft-tinted');
   const tileIcon = ruleBlock(componentsSrc, '.ds-icon-tile svg {');
   assert.ok(tileIcon.includes('width: 20px') && tileIcon.includes('height: 20px'), 'the tile icon must be 20px');

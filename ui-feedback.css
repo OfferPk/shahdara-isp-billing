@@ -308,7 +308,7 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 /* The current bill now sits right under the name (above the fold); keep a little space before the actions. */
 .customer-profile-card > .profile-bill-first { margin: 12px 0 14px; }
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */
-#addCustomerDialog { overflow-y: auto; }
+#addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; }
 #addCustomerDialog .add-customer-actions {
   position: sticky; bottom: 0; z-index: 2;
   margin: 12px -4px 0; padding: 10px 4px calc(10px + env(safe-area-inset-bottom, 0px));

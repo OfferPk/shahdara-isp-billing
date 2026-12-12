@@ -56,14 +56,13 @@ test('G27: ui-feedback 420 consolidated to 480', () => {
 });
 
 test('G27: every small-file media width is in the de-facto set', () => {
-  // bulk-collect keeps one max-360 phone rule: 360 is below the
-  // smallest de-facto step and prep did not list it for G27, so it
-  // is pinned here as the single named exception.
-  const exceptions = { 'bulk-collect.css': [360] };
+  // G47a: the bulk-collect max-360 exception consolidated to the
+  // de-facto 380 step, so no exceptions remain in the small lane.
+  const exceptions = {};
   for (const f of SMALL) {
     const rare = mediaWidths(read(f))
       .filter((w) => !DE_FACTO.has(w) && !(exceptions[f] || []).includes(w));
     assert.deepEqual(rare, [], `${f} rare media widths: ${rare}`);
   }
-  assert.deepEqual(mediaWidths(read('bulk-collect.css')).filter((w) => w === 360), [360]);
+  assert.deepEqual(mediaWidths(read('bulk-collect.css')).filter((w) => w === 360), []);
 });

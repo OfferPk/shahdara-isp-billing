@@ -378,7 +378,8 @@
 .cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
 .cp-plan-hint[data-state="billed"] { color: var(--green-dark); font-weight: 700; }
 .cp-profile-picker select { width: 100%; min-height: 44px; }
-@media (max-width: 360px) { .cp-plan-row { grid-template-columns: minmax(0, 1fr); } }
+/* G47a: rare 360 breakpoint consolidated to the de-facto 380 step. */
+@media (max-width: 380px) { .cp-plan-row { grid-template-columns: minmax(0, 1fr); } }
 [data-theme="dark"] .cp-plan-group { background: var(--surface); border-color: var(--line); }
 [data-theme="dark"] .cp-plan-hint[data-state="billed"] { color: var(--dk-accent); }
 

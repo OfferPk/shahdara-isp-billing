@@ -12,6 +12,9 @@
 // comment-stripped counts are pinned too so a future comment edit cannot
 // silently shift the numbers. `:active` (61 raw / 52 stripped) and `:focus`
 // (116 raw / 105 stripped) are pinned unchanged — neither was moved.
+// G18 update: simulator-form focus rule adds 3 `:focus` selectors
+// (.form-select/.fdt-input/.form-control), so :focus is now
+// 119 raw / 108 stripped; hover/active counts unchanged.
 //
 // The 6 mixed rules were SPLIT, not wrapped whole: the `:focus` /
 // `:focus-visible` / `[aria-selected]` partner stays unguarded (keyboard and
@@ -107,13 +110,13 @@ function occurrences(text, token) {
 test('P3-4a: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 126);
   assert.equal(occurrences(stylesCss, ':active'), 61);
-  assert.equal(occurrences(stylesCss, ':focus'), 116);
+  assert.equal(occurrences(stylesCss, ':focus'), 119); // G18: +3 simulator-form focus selectors
 });
 
-test('P3-4a: comment-stripped counts — 121 :hover, 52 :active, 105 :focus', () => {
+test('P3-4a: comment-stripped counts — 121 :hover, 52 :active, 108 :focus', () => {
   assert.equal(occurrences(styles.clean, ':hover'), 121);
   assert.equal(occurrences(styles.clean, ':active'), 52);
-  assert.equal(occurrences(styles.clean, ':focus'), 105);
+  assert.equal(occurrences(styles.clean, ':focus'), 108); // G18: +3, see header
 });
 
 test('P3-4a: all 106 :hover rules sit inside @media (hover: hover), none unguarded', () => {

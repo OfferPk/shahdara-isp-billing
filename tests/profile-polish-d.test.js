@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -233,7 +234,7 @@ test('Polish D (16): speed-boost log rows are service pills in the same teal, af
   const rule = styles.match(/\.profile-boost-section \.profile-boost-list li\{[^}]*\}/);
   assert.ok(rule, 'the boost pill rule must exist');
   assert.ok(styles.indexOf(rule[0]) > focusAt, 'the boost pill rule sits after the SISP-106 block, so its hex cannot trip the no-hex test');
-  assert.ok(rule[0].includes('border-radius:999px'), 'a real pill');
+  assert.ok(rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill');
   assert.ok(rule[0].includes('background:#e7f2ec') && rule[0].includes('border:1px solid #9acbad'), 'the same service teal');
   const spanRule = styles.match(/\.profile-boost-section \.profile-boost-list li span\{[^}]*\}/);
   assert.ok(spanRule && spanRule[0].includes('color:#0e5b4d'), 'boost text in the service teal');
@@ -258,7 +259,7 @@ test('Polish D (17): the package-change preview explainer is an info note, wordi
   assert.ok(TRANSLATIONS.en.prv_pc_explainer.includes('This preview applies nothing; the change itself is still made through the profile Edit form, and a ready preview shown here is kept as a note on that change.'), 'the explainer wording is unchanged');
   const rule = styles.match(/\.pcp-explainer\{[^}]*\}/);
   assert.ok(rule && rule[0].includes('background:#e5efff'), 'the explainer takes the info blue');
-  assert.ok(rule && rule[0].includes('border-radius:12px'), 'the long explainer is an info note, not a one-line pill');
+  assert.ok(rule && rule[0].includes('border-radius:var(--ds-radius)'), 'the long explainer is an info note, not a one-line pill');
 });
 
 test('Polish D (17): the kept-preview line is a real pill — "No package change preview kept yet" when none is kept', () => {
@@ -267,7 +268,7 @@ test('Polish D (17): the kept-preview line is a real pill — "No package change
   // carries role="status" aria-live="polite" after the pill class.
   assert.ok(app.includes('<p id="packageChangePreviewKept" class="pcp-kept-pill" role="status" aria-live="polite">'), 'the kept-preview line carries its pill class');
   const rule = styles.match(/\.pcp-kept-pill\{[^}]*\}/);
-  assert.ok(rule && rule[0].includes('border-radius:999px'), 'a real pill');
+  assert.ok(rule && rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill');
   assert.ok(rule && rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
   assert.ok(rule && rule[0].includes('overflow-wrap:anywhere'), 'the kept line wraps instead of clipping');
 });
@@ -277,7 +278,7 @@ test('Polish D (17): "Proposed package" is a compact pill chip on the preview fo
   assert.ok(app.includes('<span class="pcp-field-pill">${t(\'prv_pc_proposed_package\')}</span> <select id="packageChangePreviewPackage">'), 'the label words sit in a pill chip, the select follows it');
   assert.equal(TRANSLATIONS.en.prv_pc_proposed_package, 'Proposed package', 'the label wording is unchanged');
   const rule = styles.match(/\.pcp-field-pill\{[^}]*\}/);
-  assert.ok(rule && rule[0].includes('border-radius:999px'), 'a real pill chip');
+  assert.ok(rule && rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill chip');
   assert.ok(rule && rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
   // The form controls themselves are untouched here — item (19) in
   // Polish E gives them the one consistent button style.

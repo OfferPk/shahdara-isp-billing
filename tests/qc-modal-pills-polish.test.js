@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC Modal Pills Polish (2026-11-22) — the Quick Collect Cash modal:
 // colourful filter pills + hidden scrollbar (issue 1), the unified
@@ -175,7 +176,7 @@ test('unified pill: the scoped rule carries the spec geometry in rose (D3)', () 
   assert.ok(rule.includes('padding: 2px 10px'), 'the unified pill must be 2px 10px');
   assert.ok(rule.includes('font-size: 11px'), 'the unified pill must be 11px');
   assert.ok(rule.includes('font-weight: 600'), 'the unified pill must be weight 600');
-  assert.ok(rule.includes('border-radius: 999px'), 'the unified pill must be a full pill');
+  assert.ok(rule.includes('border-radius: var(--radius-pill)'), 'the unified pill must be a full pill');
   assert.ok(rule.includes('white-space: nowrap'), 'the unified pill must never split across lines');
   assert.ok(rule.includes('background: var(--qc-rose-bg)'), 'the unified pill must use the rose tint (D3)');
   assert.ok(rule.includes('border: 1px solid var(--qc-rose-border)'), 'the unified pill must carry the rose border');

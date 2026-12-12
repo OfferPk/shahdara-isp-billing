@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Area Analytics & Network 6-tab refactor — the analytics tail (Area
 // Intelligence through Power Backup) groups into six numbered tabs with
@@ -159,7 +160,7 @@ test('ops headers: the five title-repeat buttons are gone; each header is a tapp
 });
 
 test('PON badge is an ID rule and the tab sync is wired with no new import edge', () => {
-  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:999px;padding:4px 8px;max-width:62%}'), 'the PON stat is a pill badge by ID rule');
+  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:4px 8px;max-width:62%}'), 'the PON stat is a pill badge by ID rule');
   assert.ok(html.includes('<strong id="dashboardPonCapacityValue" class="summary-value ds-card-metric">'), 'the PON metric markup is untouched');
   assert.ok(ownerUi.includes('export function syncAreaNetworkTabs()'), 'the sync is exported at module top level');
   assert.ok(ownerUi.includes("let areaNetworkTab = 'areas'"), 'the default tab is 1 · Areas');

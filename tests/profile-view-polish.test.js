@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Profile View Polish (user spec 2026-11-13, 2 screenshots + "Active
 // badge 2 jaggah hai yeah 1 jaggah hona chahyee bass"): the top
 // Customer Summary / Billing card and the `2. Info` tab — clean 2x2
@@ -147,7 +148,7 @@ test('profile view polish: utility labels concise, no duplicate speaker emoji, 1
   assert.equal(TRANSLATIONS.ur.speak_due_btn, 'بقایا سنیں');
   assert.ok(!TRANSLATIONS.en.speak_due_btn.includes('🔊'), 'no speaker emoji in the English Speak Due label');
   assert.ok(!TRANSLATIONS.ur.speak_due_btn.includes('🔊'), 'no speaker emoji in the Urdu Speak Due label');
-  assert.match(styles, /\.profile-view-actions>button\{[^}]*padding:10px 6px;[^}]*font-size:var\(--text-table-head\)/, 'utility buttons are 11px (var(--text-table-head)) with 10px 6px padding');
+  assert.match(styles, /\.profile-view-actions>button\{[^}]*padding:10px 6px;[^}]*font-size:var\(--text-table-head\)/, 'utility buttons are 11px (var\(--text-table-head)) with 10px 6px padding');
 });
 
 // (7) Strip zero case: a zero balance reads soft emerald (modifier
@@ -169,7 +170,7 @@ test('profile view polish: zero dues read soft emerald, positive dues stay red, 
   assert.ok(owedHtml.includes('PKR 3000'), 'the owed figure is unchanged');
   assert.ok(tokens.includes('--phs-dues-zero-bg: #ECFDF5'), 'the zero background token exists');
   assert.ok(tokens.includes('--phs-dues-zero-border: #A7F3D0'), 'the zero border token exists');
-  assert.match(styles, /\.phs-pill\{[^}]*border-radius:12px/, 'strip pills are 12px cards');
+  assert.match(styles, /\.phs-pill\{[^}]*border-radius:var\(--ds-radius\)/, 'strip pills are 12px cards');
   assert.match(styles, /\.phs-pill-dues-zero\{[^}]*background:var\(--phs-dues-zero-bg\)/, 'the zero modifier reads the token, not a literal hex');
   // Plan 591 (D1(a)) re-pin: the 2-column grid moved out of the module's
   // inline style into the .profile-header-strip class rule (styles.css),

@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC Modal Fix (2026-11-13) — Quick Collect Cash modal UI/UX fix,
 // from the user's running list (items 1–14), all in one PR.
 //
@@ -196,7 +197,7 @@ test('(6) the action buttons are solid fills', () => {
   assert.match(styles, /\.qc3-collect\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--qc-collect-from\), var\(--ds-success\)\)/, 'Collect must be the emerald gradient');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*box-shadow:\s*0 4px 12px rgba\(22, 163, 74, 0.25\)/, 'Collect must carry its shadow');
   assert.match(styles, /\.qc3-collect:active\s*\{[^}]*transform:\s*scale\(0.98\)/, 'Collect must press in');
-  assert.match(styles, /\.qc3-collect\s*\{[^}]*border-radius:\s*10px/, 'Collect radius must be 10px');
+  assert.match(styles, /\.qc3-collect\s*\{[^}]*border-radius:\s*var\(--radius-sm\)/, 'Collect radius must be 10px');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*font-weight:\s*600/, 'Collect weight must be 600');
 });
 
@@ -237,7 +238,7 @@ test('(8) the scroll container is tinted and the #ID badge is an emerald-tint pi
 
 test('(9) the High filter pill is rose and the counts are counter badges', () => {
   assert.match(styles, /\.quick-collect-filter-chip\.qc-filter-high\s*\{[^}]*background:\s*var\(--qc-rose-bg\)/, 'High pill must be rose');
-  assert.match(styles, /\.qc-count-badge\s*\{[^}]*border-radius:\s*999px/, 'counts must be rounded badges');
+  assert.match(styles, /\.qc-count-badge\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/, 'counts must be rounded badges');
   assert.match(html, /<span class="qc-count-badge" id="quickCollectDuesCount">0<\/span>/, 'Pending count must be a badge, not parens');
   assert.equal(html.includes('(<span id="quickCollectDuesCount">'), false, 'no parens around the counts');
   // QC list polish (2026-12-05, item 2, parent D2): the PICKER

@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC Cash Modal Overhaul (Nov 2026) — the operator reaches the
 // Unpaid Customer Queue immediately, without scrolling past truncated
@@ -626,7 +627,7 @@ test('tightening: the round banner is two stacked lines with the progress track 
   assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
   assert.ok(banner.includes('background: var(--color-slate-50)'), 'the banner must be slate-50, not slate-100');
   assert.ok(banner.includes('border: 1px solid var(--ds-border)'), 'the banner must carry a ds-border edge');
-  assert.ok(banner.includes('border-radius: 10px'), 'the banner radius must be 10px');
+  assert.ok(banner.includes('border-radius: var(--radius-sm)'), 'the banner radius must be 10px');
   const track = ruleBlock(stylesSrc, '.qc-round-banner .route-progress-track {');
   assert.ok(track.includes('grid-column: 1 / -1'), 'the track must take its own full-width row');
   assert.ok(track.includes('grid-row: 3'), 'the track must sit below the two lines');

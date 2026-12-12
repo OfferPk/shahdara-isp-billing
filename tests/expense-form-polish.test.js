@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // "Add or correct an expense" form polish (2026-12-08).
 //
@@ -367,7 +368,7 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
   // the Record stays full-width at the user-spec'd 46px.
   assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/);
   assert.match(styles, /#expenseCancel\{width:100%\}/);
-  assert.match(styles, /#expenseForm\{padding-bottom:24px\}/);
+  assert.match(styles, /#expenseForm\{padding-bottom:var\(--space-6\)\}/);
   assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:var\(--space-2\)\}/);
   // Scoped by id, not by a compound selector on the QC chips container
   // class: the backdated-payment-helper test slices styles.css from the
@@ -380,7 +381,7 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
 test('expense form polish: picker triggers mirror the Field Work Orders triggers', () => {
   const styles = read('styles.css');
 
-  assert.match(styles, /\.expense-picker-trigger\{[^}]*min-height:44px;[^}]*padding:8px 12px;[^}]*border-radius:8px;/);
+  assert.match(styles, /\.expense-picker-trigger\{[^}]*min-height:44px;[^}]*padding:8px 12px;[^}]*border-radius:var\(--radius-xs\);/);
   assert.match(styles, /\.expense-picker-trigger-label\{[^}]*white-space:nowrap;[^}]*text-overflow:ellipsis;?\}/);
   assert.match(styles, /\[data-theme="dark"\] \.expense-picker-trigger\{[^}]*background:#192e27;/);
 });

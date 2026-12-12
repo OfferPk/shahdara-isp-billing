@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 /**
  * expenses-6-screens-polish.test.js — Expenses Ledger 6-screens polish
  * (user-told task, 2026-12-06, BIG WHALE).
@@ -67,7 +68,7 @@ test('D2 totals: per-category share bar + Total row as a bold tinted strip', () 
     'bar is 4px, slate-100 track');
   assert.ok(styles.includes('.expense-category-bar>span{display:block;height:100%;background:var(--qc-rose-text)}'),
     'bar fill is rose');
-  assert.ok(styles.includes('.partner-share-row--total{background:var(--color-slate-50);border-radius:10px;padding:8px 10px;font-weight:800}'),
+  assert.ok(styles.includes('.partner-share-row--total{background:var(--color-slate-50);border-radius:var(--radius-sm);padding:8px 10px;font-weight:800}'),
     'Total strip is slate-50, radius 10px, weight 800');
 });
 

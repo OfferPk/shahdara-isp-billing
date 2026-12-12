@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Polish #26: Customers screen — clean placement, style and design for the
 // ledger, search and new-customers panel.
 //
@@ -283,7 +284,7 @@ test('month panel controls: two-column grid, Month row full-width', () => {
   const trigger = baseRule(styles, '.new-customers-month-trigger');
   assert.equal(decl(trigger, 'flex'), '1');
   assert.equal(decl(trigger, 'height'), '38px');
-  assert.equal(decl(trigger, 'border-radius'), '8px');
+  assert.equal(decl(trigger, 'border-radius'), 'var(--radius-xs)');
   // The rest of the panel is untouched: same margin, same list height.
   assert.match(baseRule(styles, '.new-customers-panel'), /margin:\s*0 10px 14px/);
   assert.match(baseRule(styles, '.new-customers-list'), /max-height:\s*220px/);

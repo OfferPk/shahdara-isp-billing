@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC SUCCESS MODAL REDESIGN (user, 2026-12-03 — 35 items): the pins for
 // the new design. One container with compact rows, a hero amount, method
@@ -236,7 +237,7 @@ test('redesign: container — one clean card, compact rows, hairline dividers, n
   const container = ruleBlock(stylesSrc, '.qc-summary-container {');
   assert.ok(container.includes('background: #ffffff'), 'container background must be #ffffff');
   assert.ok(container.includes('border: 1px solid #d1fae5'), 'container border must be #d1fae5');
-  assert.ok(container.includes('border-radius: 14px'), 'container radius must be 14px');
+  assert.ok(container.includes('border-radius: var(--radius-md)'), 'container radius must be 14px');
   assert.ok(container.includes('padding: 4px 14px'), 'container padding must be 4px 14px');
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
   assert.ok(row.includes('padding: 10px 0'), 'container rows must be 10px 0');
@@ -273,7 +274,7 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   // The compact padding/radius live in the LATER rule for the same
   // selector (the redesign block overrides the 999px pill) — assert
   // the full rule text, since ruleBlock returns the first occurrence.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px 28px 6px 10px; border-radius: 8px !important; }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px var(--space-7) 6px 10px; border-radius: var(--radius-xs) !important; }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
   const html = cardHtml();
   const areaRow = rowOf(html, 'Area / Location');
   assert.ok(areaRow.includes('<select id="quickCollectAreaSelect"'), 'Area row must keep the select');
@@ -307,7 +308,7 @@ test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title 
   assert.ok(chip.includes('height: 28px'), 'title chip must be 28px tall');
   assert.ok(chip.includes('background: #ecfdf5'), 'title chip background must be #ecfdf5');
   assert.ok(chip.includes('color: #059669'), 'title chip icon must be #059669');
-  assert.ok(chip.includes('border-radius: 8px'), 'title chip radius must be 8px');
+  assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'title chip radius must be 8px');
   assert.ok(pageSrc.includes('data-ds-icon="Zap"'), 'title chip must carry the lightning icon');
   // The .modal-heading selector occurs four times in the sheet — pin
   // the redesign rule by its full text, not the first occurrence.
@@ -348,7 +349,7 @@ test('redesign: hero — 1.75rem/800 amount + receipt badge; the Amount/Receipt 
   const badge = ruleBlock(stylesSrc, '.qc-receipt-badge {');
   assert.ok(badge.includes('font-size: 12px'), 'badge text must be 12px');
   assert.ok(badge.includes('font-weight: 600'), 'badge text must be weight 600');
-  assert.ok(badge.includes('border-radius: 8px'), 'badge radius must be 8px');
+  assert.ok(badge.includes('border-radius: var(--radius-xs)'), 'badge radius must be 8px');
   assert.ok(!html.includes('Amount Collected'), 'Amount Collected row must be gone (replaced by the hero)');
   assert.ok(!html.includes('qc-receipt-number-row'), 'Receipt No. row must be gone (replaced by the badge)');
   assert.ok(!html.includes('RCPT-12-202611-01'), 'the long stored number must not be the visible card text');
@@ -437,7 +438,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   const block = ruleBlock(stylesSrc, '.qc-tid-block {');
   assert.ok(block.includes('background: #f8fafc'), 'TID block background must be #f8fafc');
   assert.ok(block.includes('border: 1px solid #e2e8f0'), 'TID block border must be #e2e8f0');
-  assert.ok(block.includes('border-radius: 8px'), 'TID block radius must be 8px');
+  assert.ok(block.includes('border-radius: var(--radius-xs)'), 'TID block radius must be 8px');
   assert.ok(block.includes('padding: 8px 12px'), 'TID block padding must be 8px 12px');
   const value = ruleBlock(stylesSrc, '.qc-tid-value {');
   assert.ok(value.includes('font-family: ui-monospace'), 'TID value must be monospace');
@@ -529,7 +530,7 @@ test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), 
   assert.ok(chip.includes('width: 28px') && chip.includes('height: 28px'), 'lightning chip must be 28x28');
   assert.ok(chip.includes('background: #ecfdf5'), 'lightning chip background must be #ecfdf5');
   assert.ok(chip.includes('color: #059669'), 'lightning chip icon must be #059669');
-  assert.ok(chip.includes('border-radius: 8px'), 'lightning chip radius must be 8px');
+  assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'lightning chip radius must be 8px');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
   assert.ok(group.includes('gap: var(--space-2)'), 'header actions gap must be 8px');
   assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header bottom border must be 1px #f1f5f9');
@@ -554,7 +555,7 @@ test('redesign: focus ring — emerald ring on the inline editors; compact Save/
   const focus = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus {');
   assert.ok(focus.includes('border-color: #10b981'), 'editor focus border must be #10b981');
   assert.ok(focus.includes('box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18)'), 'editor focus ring must be 3px rgba(16,185,129,0.18)');
-  assert.ok(focus.includes('border-radius: 8px'), 'editor focus radius must be 8px');
+  assert.ok(focus.includes('border-radius: var(--radius-xs)'), 'editor focus radius must be 8px');
   const save = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,\n#quickCollectModal.qc-success-open .qc-phone-actions .text-button {');
   assert.ok(save.includes('min-height: 22px'), 'editor Save/Cancel must be compact 22px like the Change pills');
   assert.ok(save.includes('background: #ecfdf5'), 'editor Save/Cancel must carry the Change-pill look');
@@ -599,7 +600,7 @@ test('redesign: select chevron — appearance none, custom ChevronDown SVG, padd
   assert.ok(select.includes('appearance: none'), 'Area select must hide the native arrow');
   assert.ok(select.includes('-webkit-appearance: none'), 'Area select must hide the native arrow on WebKit too');
   assert.ok(select.includes('padding-inline-end: 26px'), 'Area select must clear the chevron (26px inline-end in the base rule)');
-  assert.ok(stylesSrc.includes('padding: 6px 28px 6px 10px'), 'Area select padding must keep 28px on the inline-end (D-24)');
+  assert.ok(stylesSrc.includes('padding: 6px var(--space-7) 6px 10px'), 'Area select padding must keep 28px on the inline-end (D-24)');
   const html = cardHtml();
   assert.ok(html.includes('<span class="qc-area-chevron" aria-hidden="true">'), 'Area row must carry the chevron span');
   // dsIcon renders an inline SVG (not the string "ChevronDown").
@@ -616,7 +617,7 @@ test('redesign: tooltip — 260px popover, right-aligned, closes on outside tap 
   assert.ok(popover.includes('inset-inline-end: 0'), 'popover must be right-aligned to the header');
   assert.ok(popover.includes('background: #0f172a'), 'popover must be the dark high-contrast card');
   assert.ok(popover.includes('color: #f8fafc'), 'popover text must be #f8fafc');
-  assert.ok(popover.includes('border-radius: 10px'), 'popover radius must be 10px');
+  assert.ok(popover.includes('border-radius: var(--radius-sm)'), 'popover radius must be 10px');
   assert.ok(popover.includes('padding: 10px 12px'), 'popover padding must be 10px 12px');
   assert.ok(popover.includes('font-size: 12px'), 'popover text must be 12px');
   assert.ok(popover.includes('box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2)'), 'popover shadow must be 0 10px 25px rgba(0,0,0,0.2)');
@@ -777,7 +778,7 @@ test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=500px), visual 
   assert.ok(media.includes('width: 36px'), 'grabber must be 36px wide');
   assert.ok(media.includes('height: 4px'), 'grabber must be 4px tall');
   assert.ok(media.includes('background: #cbd5e1'), 'grabber must be #cbd5e1');
-  assert.ok(media.includes('border-radius: 999px'), 'grabber must be fully rounded');
+  assert.ok(media.includes('border-radius: var(--radius-pill)'), 'grabber must be fully rounded');
   assert.ok(media.includes('display: block'), 'grabber must show at <=500px');
   assert.ok(!quickCollectSrc.includes('qc-modal-grabber'), 'no drag handler may exist (visual only)');
 });

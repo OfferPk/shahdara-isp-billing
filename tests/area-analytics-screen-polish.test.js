@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Area Analytics screen polish (360px Android): the 4-tab bar below the
 // Network Diagnostics Lab no longer garbles, the header card is one row
 // (title left, compact Export CSV pill right, no Home back button), the
@@ -101,7 +102,7 @@ test('I1b: tab buttons never shrink below their label (shrink-0)', () => {
     'the button rule must be flex:0 0 auto so each button sizes to its label');
   assert.ok(/padding:\s*0\s+14px/.test(rule),
     'the button rule must carry the px-3.5 horizontal padding (0 14px)');
-  assert.ok(/border-radius:\s*12px/.test(rule),
+  assert.ok(/border-radius:\s*var\(--ds-radius\)/.test(rule),
     'the button rule must carry the rounded-xl radius (12px, the container radius)');
 });
 

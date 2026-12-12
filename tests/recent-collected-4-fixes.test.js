@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Recent: 10 collected — 4 fixes (user-told spec, 2026-12-06).
 // 1) The row shows the ACTUAL collected amount (bold emerald, above
 //    the date pill) instead of the remaining dues ("PKR 0 · Settled");
@@ -214,7 +215,7 @@ test('the expanded rows group inside a soft-mint accordion body', () => {
   const wrapper = cssRule(stylesSrc, '.rqp-rows');
   assert.match(wrapper, /background: var\(--ds-footer-good\)/);
   assert.match(wrapper, /border: 1px solid #bbf7d0/);
-  assert.match(wrapper, /border-radius: 12px/);
+  assert.match(wrapper, /border-radius: var\(--ds-radius\)/);
   assert.match(wrapper, /padding: 6px/);
   const dark = cssRule(stylesSrc, '[data-theme="dark"] .rqp-rows');
   assert.match(dark, /border-color: var\(--ds-success-border\)/);

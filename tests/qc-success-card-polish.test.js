@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -144,7 +145,7 @@ test('amount: pill CSS — mint palette, pill radius, emerald label, no new hex'
   const pill = ruleBlock(stylesSrc, '.qc-receipt-amount-row.qc-amount-pill {');
   assert.ok(pill.includes('background: var(--qc-mint-bg)'), 'pill must use the mint background token');
   assert.ok(pill.includes('border: 1px solid var(--qc-mint-border)'), 'pill must use the mint border token');
-  assert.ok(pill.includes('border-radius: 999px'), 'pill must be fully rounded');
+  assert.ok(pill.includes('border-radius: var(--radius-pill)'), 'pill must be fully rounded');
   assert.ok(pill.includes('padding: 2px 14px'), 'pill padding must stay 2px vertical (C4 compactness)');
   assert.ok(!/#[0-9a-fA-F]{3,8}/.test(pill), 'pill rule must carry no hex (tokens only)');
   const label = ruleBlock(stylesSrc, '.qc-receipt-amount-row.qc-amount-pill .qc-receipt-label {');
@@ -387,7 +388,7 @@ test('sender: digits pill CSS — mint palette, small, no new hex', () => {
   assert.ok(pill.includes('background: var(--qc-mint-bg)'), 'digits pill must use the mint background token');
   assert.ok(pill.includes('border: 1px solid var(--qc-mint-border)'), 'digits pill must use the mint border token');
   assert.ok(pill.includes('color: var(--qc-emerald-text)'), 'digits pill text must be emerald');
-  assert.ok(pill.includes('border-radius: 999px'), 'digits pill must be fully rounded');
+  assert.ok(pill.includes('border-radius: var(--radius-pill)'), 'digits pill must be fully rounded');
   assert.ok(pill.includes('font-size: 0.72rem'), 'digits pill must be small');
   assert.ok(!/#[0-9a-fA-F]{3,8}/.test(pill), 'digits pill rule must carry no hex (tokens only)');
 });

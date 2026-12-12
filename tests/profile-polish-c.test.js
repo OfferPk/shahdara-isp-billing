@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -170,11 +171,11 @@ test('Polish C (15): the info texts share one info-blue pill palette, all pre-ex
   }
   const explainerRule = styles.match(/\.phv-explainer\{[^}]*\}/);
   assert.ok(explainerRule && explainerRule[0].includes('background:#e5efff'), 'the explainer takes the info blue');
-  assert.ok(explainerRule && explainerRule[0].includes('border-radius:12px'), 'the long explainer is an info note, not a one-line pill');
+  assert.ok(explainerRule && explainerRule[0].includes('border-radius:var(--ds-radius)'), 'the long explainer is an info note, not a one-line pill');
   const noneRule = styles.match(/\.phv-none\{[^}]*background:#e5efff[^}]*\}/);
-  assert.ok(noneRule && noneRule[0].includes('border-radius:999px'), 'the no-changes note is a real pill');
+  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)'), 'the no-changes note is a real pill');
   const tenureRule = styles.match(/\.stv-primary\{[^}]*background:#e5efff[^}]*\}/);
-  assert.ok(tenureRule && tenureRule[0].includes('border-radius:999px'), 'the tenure line is a real pill');
+  assert.ok(tenureRule && tenureRule[0].includes('border-radius:var(--radius-pill)'), 'the tenure line is a real pill');
   for (const rule of [explainerRule[0], noneRule[0], tenureRule[0]]) {
     assert.ok(rule.includes('color:#174b87') && rule.includes('border:1px solid #adc9f1'), 'all three share the same info-blue palette');
   }

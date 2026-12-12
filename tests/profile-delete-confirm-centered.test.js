@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Delete-confirm popup — CENTRED dialog, not a bottom sheet (user
 // decision 2026-12-03). As a bottom sheet the confirm's Delete/Cancel
 // buttons sat under the fixed bottom nav (nav z-index 1050 > sheet
@@ -293,7 +294,7 @@ test('delete confirm polish: duplicate paragraph gone — warning box + undo lin
   const warning = centredBlock('.profile-delete-warning{');
   assert.ok(warning.includes('background:#fef2f2'), 'the warning box background is #fef2f2');
   assert.ok(warning.includes('border:1px solid #fecaca'), 'the warning box border is 1px #fecaca');
-  assert.ok(warning.includes('border-radius:12px'), 'the warning box radius is 12px');
+  assert.ok(warning.includes('border-radius:var(--ds-radius)'), 'the warning box radius is 12px');
   assert.ok(warning.includes('padding:12px'), 'the warning box padding is 12px');
   assert.ok(warning.includes('font-size:0.85rem'), 'the warning box font is 0.85rem');
   assert.ok(warning.includes('color:#7f1d1d'), 'the warning box colour is #7f1d1d');

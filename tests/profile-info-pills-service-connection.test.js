@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Profile Info tab SERVICE/CONNECTION pills — the right-column tiles
 // ('Vacation hold', 'Package speed', 'ISP provider', 'Cancellation
@@ -266,7 +267,7 @@ test('S1 groups: service + lifecycle keep the class, stay adjacent', () => {
 // Re-pin (P/Q/R rebase 2026-11-23): 'money' drops out of this list —
 // PQR's Group 3 deliberately deletes the 999px pill for the --money
 // group only (its own new test C12 pins the key-value rows), so the
-// money rule no longer carries border-radius:999px. Connection &
+// money rule no longer carries border-radius:var(--radius-pill). Connection &
 // Installation strip (user decision 2026-12-07): 'install' drops out
 // too — the 999px green pill becomes a 12px neutral card (pinned in
 // profile-connection-strip.test.js). The other four groups still keep
@@ -274,7 +275,7 @@ test('S1 groups: service + lifecycle keep the class, stay adjacent', () => {
 test('S2 scope: contact/location/network/hardware keep 999px pills', () => {
   for (const group of ['contact', 'location', 'network', 'hardware']) {
     const rule = ruleBlock(stylesSrc, `.profile-info-group--${group} .profile-readonly-field{`);
-    assert.ok(rule && rule.includes('border-radius:999px'), `${group} keeps its capsule pill`);
+    assert.ok(rule && rule.includes('border-radius:var(--radius-pill)'), `${group} keeps its capsule pill`);
   }
 });
 

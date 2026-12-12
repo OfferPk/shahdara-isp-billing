@@ -222,7 +222,9 @@ test('pagination: one flex row, icon-only arrows, full page text kept', () => {
   assert.ok(css.includes('#transactionPagination { flex-wrap: nowrap;'));
   assert.ok(css.includes('#transactionPagination .pagination-size-label { width: auto;'));
   const app = read('app.js');
-  assert.ok(app.includes('pageInfo.textContent = `Page ${paged.page} of ${paged.totalPages}`;'));
+  // G22f: page info renders through t() (bvouch_page_of) so it follows
+  // the app language; the numbers stay Latin digits.
+  assert.ok(app.includes("pageInfo.textContent = t('bvouch_page_of', null, { page: paged.page, pages: paged.totalPages });"));
 });
 
 test('rows: short shop label, time-or-mohalla instead of the repeated date', () => {

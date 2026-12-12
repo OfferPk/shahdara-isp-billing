@@ -419,8 +419,9 @@ test('S1 EN/UR parity holds (4,669 / 4,669 — Round 2 D9 net −1, Quick Collec
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5467, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5467, 'UR key count moved');});
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5473, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5473, 'UR key count moved');});
 
 test('S2 global button floor intact', () => {
   assert.ok(/button:not\(\[hidden\]\)\s*\{\s*min-height:\s*44px\s*!important/.test(stylesNC),

@@ -5739,6 +5739,13 @@ export const TRANSLATIONS = {
     tx_summary_total_short: 'Total',
     tx_summary_avg_short: 'Avg',
     exp_recorded_heading: 'Recorded expenses',
+    // Transactions screen content words (G22f)
+    tx_summary_total_full: 'Filtered total:',
+    tx_summary_avg_full: 'Average:',
+    tx_export_summary: 'Export',
+    tx_export_csv_title: 'Export transactions to CSV',
+    tx_export_all_txt: 'Download all (.txt)',
+    tx_export_all_txt_title: 'Download all payment details as text',
   },
 
   ur: {
@@ -11372,6 +11379,13 @@ export const TRANSLATIONS = {
     tx_summary_total_short: 'کل',
     tx_summary_avg_short: 'اوسط',
     exp_recorded_heading: 'درج شدہ اخراجات',
+    // Transactions screen content words (G22f)
+    tx_summary_total_full: 'فلٹر شدہ کل:',
+    tx_summary_avg_full: 'اوسط:',
+    tx_export_summary: 'ایکسپورٹ',
+    tx_export_csv_title: 'لین دین CSV میں ایکسپورٹ کریں',
+    tx_export_all_txt: 'تمام ڈاؤن لوڈ کریں (.txt)',
+    tx_export_all_txt_title: 'تمام ادائیگیوں کی تفصیل متن میں ڈاؤن لوڈ کریں',
   }
 };
 

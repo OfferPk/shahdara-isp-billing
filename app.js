@@ -8279,7 +8279,7 @@ function renderTransactions() {
   if (pagNav) {
     pagNav.hidden = transactions.length === 0;
     const pageInfo = $('#txPageInfo');
-    if (pageInfo) pageInfo.textContent = `Page ${paged.page} of ${paged.totalPages}`;
+    if (pageInfo) pageInfo.textContent = t('bvouch_page_of', null, { page: paged.page, pages: paged.totalPages }); // G22f: page info in app language
     const prevBtn = $('#txPrevPage');
     if (prevBtn) prevBtn.disabled = paged.page <= 1;
     const nextBtn = $('#txNextPage');
@@ -18909,6 +18909,7 @@ window.addEventListener('shahdara:language-change', () => {
   renderCustomers();
   renderDashboard();
   renderMonthlyReport();
+  renderTransactions(); // G22f: page info + option labels in the new language
   updateProfileCompletionCounter();
 });
 

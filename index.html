@@ -6841,8 +6841,8 @@
         </section>
         <div class="tx-summary-row">
           <div id="transactionSummaryBar" class="transaction-summary-bar" aria-live="polite">
-            <span class="tx-summary-item"><span class="tx-summary-label"><span class="tx-summary-label-full">Filtered total:</span><span class="tx-summary-label-short" data-i18n="tx_summary_total_short">Total</span></span> <strong id="txSummaryTotal">PKR 0</strong></span>
-            <span class="tx-summary-item"><span class="tx-summary-label"><span class="tx-summary-label-full">Average:</span><span class="tx-summary-label-short" data-i18n="tx_summary_avg_short">Avg</span></span> <span id="txSummaryAverage">PKR 0</span></span>
+            <span class="tx-summary-item"><span class="tx-summary-label"><span class="tx-summary-label-full" data-i18n="tx_summary_total_full">Filtered total:</span><span class="tx-summary-label-short" data-i18n="tx_summary_total_short">Total</span></span> <strong id="txSummaryTotal">PKR 0</strong></span>
+            <span class="tx-summary-item"><span class="tx-summary-label"><span class="tx-summary-label-full" data-i18n="tx_summary_avg_full">Average:</span><span class="tx-summary-label-short" data-i18n="tx_summary_avg_short">Avg</span></span> <span id="txSummaryAverage">PKR 0</span></span>
             <span class="tx-summary-item" id="larRangeSummary" hidden></span>
             <span class="tx-summary-item" id="lsdDaySummary" hidden></span>
             <span class="tx-summary-item" id="lpmMethodSummary" hidden></span>
@@ -6854,10 +6854,10 @@
             <span class="tx-summary-item" id="lrsReferenceSummary" hidden></span>
           </div>
           <details class="tx-export-menu" id="txExportMenu">
-            <summary class="tx-export-summary">Export</summary>
+            <summary class="tx-export-summary" data-i18n="tx_export_summary">Export</summary>
             <div class="tx-export-options">
-              <button id="exportTransactionsCsvBtn" class="secondary-button" type="button" title="Export transactions to CSV">Export CSV</button>
-              <button id="txExportAllTxtBtn" class="secondary-button" type="button" title="Download all payment details as text">Download all (.txt)</button>
+              <button id="exportTransactionsCsvBtn" class="secondary-button" type="button" title="Export transactions to CSV" data-i18n="export_csv" data-i18n-title="tx_export_csv_title">Export CSV</button>
+              <button id="txExportAllTxtBtn" class="secondary-button" type="button" title="Download all payment details as text" data-i18n="tx_export_all_txt" data-i18n-title="tx_export_all_txt_title">Download all (.txt)</button>
             </div>
           </details>
         </div>
@@ -6898,12 +6898,12 @@
           <button id="txPrevPage" class="pagination-btn" type="button" aria-label="Previous transactions page"><span data-ds-icon="ChevronLeft" aria-hidden="true"></span></button>
           <span id="txPageInfo" class="pagination-page-info" aria-live="polite">Page 1 of 1</span>
           <button id="txNextPage" class="pagination-btn" type="button" aria-label="Next transactions page"><span data-ds-icon="ChevronRight" aria-hidden="true"></span></button>
-          <label class="pagination-size-label" for="txPageSize">Per page
+          <label class="pagination-size-label" for="txPageSize"><span data-i18n="cust_per_page">Per page</span>
             <select id="txPageSize">
               <option value="15" selected>15</option>
               <option value="30">30</option>
               <option value="60">60</option>
-              <option value="all">All</option>
+              <option value="all" data-i18n="all">All</option>
             </select>
           </label>
         </nav>

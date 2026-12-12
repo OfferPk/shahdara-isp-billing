@@ -454,7 +454,10 @@ test('installations: pills, cards, net badge, prompt and live-calc rules exist',
     'the subsidy badge reuses the rose token pair');
   assert.ok(styles.includes('.profile-install-prompt {'), 'the tap-edit prompt is styled');
   assert.ok(styles.includes('.install-live-calc {'), 'the live-calc readout is styled');
-  assert.ok(styles.includes('.install-live-calc:empty { display: none; }'), 'an empty readout takes no space');
+  // G24 (39-2): the readout is a live region, so while empty it is
+  // sr-only clipped (still no visual space) instead of display:none,
+  // which would drop it from the accessibility tree.
+  assert.ok(styles.includes('.install-live-calc:empty { position:absolute;'), 'an empty readout takes no space but stays announceable');
 });
 
 test('installations: the sheet-header Edit variant beats the bottom full-width rule', () => {

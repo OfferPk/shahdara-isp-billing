@@ -43,7 +43,7 @@
    clips — it keeps its width while the method chip shrinks. */
 .tx-when { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-method-chip {
-  display: inline-block; padding: 1px var(--space-2); border-radius: var(--radius-pill); font-size: 11px; font-weight: 700;
+  display: inline-block; padding: 1px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700;
   background: var(--surface-soft); color: var(--color-ink-soft); white-space: nowrap;
   /* Transactions Screen Overhaul: the chip shrinks with an ellipsis
      instead of squeezing the time out of the row — the long "Cash at
@@ -55,8 +55,8 @@
 .tx-method-easypaisa { background: var(--color-paid-bg); color: var(--color-paid); }
 .tx-method-bank-transfer, .tx-method-bank { background: var(--color-info-bg); color: var(--color-info-strong); }
 .tx-side { display: grid; justify-items: end; gap: 3px; }
-.tx-side .transaction-amount { font-size: var(--text-sm); white-space: nowrap; }
-.tx-status-chip { font-size: 11px !important; padding: 1px var(--space-2) !important; }
+.tx-side .transaction-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
+.tx-status-chip { font-size: var(--text-xs) !important; padding: 1px var(--space-2) !important; }
 .tx-chevron { color: var(--color-muted-soft); font-size: var(--text-sm); transition: transform .15s ease; }
 .tx-compact.is-expanded .tx-chevron { transform: rotate(180deg); }
 .tx-details { padding: 0 var(--space-3) var(--space-3) 58px; display: grid; gap: var(--space-2); }
@@ -87,7 +87,7 @@
 
 /* Tighter rows + header so 8+ payments fit on a phone screen. */
 .tx-compact > button.tx-row:not([hidden]) { min-height: 54px !important; padding: 6px var(--space-2) 6px 10px; gap: var(--space-2); grid-template-columns: 30px minmax(0, 1fr) auto 14px; }
-.tx-avatar { width: 30px; height: 30px; font-size: 11px; }
+.tx-avatar { width: 30px; height: 30px; font-size: var(--text-xs); }
 .tx-main { gap: 2px; }
 #transactionsList { gap: var(--space-1); }
 .tx-side { gap: 2px; }
@@ -126,9 +126,10 @@
 .tx-sub { line-height: 18px; }
 @media (max-width: 620px) {
   .tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important; padding: 5px 6px 5px var(--space-2); grid-template-columns: 26px minmax(0, 1fr) auto 12px; }
-  .tx-avatar { width: 26px; height: 26px; font-size: var(--text-2xs); }
-  .tx-main .transaction-customer, .tx-sub, .tx-side .transaction-amount { line-height: 17px; font-size: 13px; }
-  .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: 11px !important; }
+  .tx-avatar { width: 26px; height: 26px; font-size: var(--text-xs); }
+  .tx-main .transaction-customer, .tx-sub { line-height: 17px; font-size: 13px; }
+  .tx-side .transaction-amount { line-height: 17px; font-size: var(--text-sm); }
+  .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: var(--text-xs) !important; }
   .tx-side .tx-status-chip { line-height: 15px !important; }
   #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: 6px; }
   /* G22a (4x-3): short labels are real HTML spans (data-i18n), not CSS content. */

@@ -243,8 +243,9 @@ test('search help: one closed details holding both sentences verbatim', () => {
   // The input still describes itself by the help (id moved to the details).
   assert.match(html, /aria-describedby="customerListSearchHelp"/);
   assert.match(details[0], /id="customerListSearchHelp"/, 'id moved onto the details');
-  // When open, the help renders at the 11px floor, not 9px.
-  assert.equal(decl(baseRule(uiFeedbackCss, '.search-help .customer-list-search-help'), 'font-size'), '11px');
+  // When open, the help renders at the 12px label floor (G35a 4b-3
+  // raised it from 11px; intent preserved: never the old 9px).
+  assert.equal(decl(baseRule(uiFeedbackCss, '.search-help .customer-list-search-help'), 'font-size'), 'var(--text-xs)');
   assert.match(baseRule(uiFeedbackCss, '.search-help:not([open]) .search-help-body'), /display:\s*none/);
 });
 

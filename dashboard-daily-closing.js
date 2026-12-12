@@ -935,7 +935,7 @@ export function renderDailyClosingSvg(summary) {
     ? '#f59e0b'
     : '#94a3b8';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" class="daily-closing-svg" role="img" aria-label="Daily register closing visualization" style="height: auto; max-width: 100%; display: block;">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="100%" class="daily-closing-svg" role="img" aria-label="Daily register closing visualization">
   <defs>
     <linearGradient id="dcCashGrad" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#10b981"/>

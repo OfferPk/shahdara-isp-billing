@@ -12,7 +12,7 @@ test('355: .mobile-search-trigger has a base rule with themed background/border'
   assert.ok(base, 'base rule exists');
   assert.match(base[0], /background:\s*var\(--surface/);
   assert.match(base[0], /border:\s*1px solid var\(--line/);
-  assert.match(base[0], /border-radius:\s*8px/);
+  assert.match(base[0], /border-radius:\s*var\(--radius-xs\)/); // G39a: 8px radius token
 });
 
 test('355: dark theme gives the trigger the same dark chrome as its neighbours', () => {

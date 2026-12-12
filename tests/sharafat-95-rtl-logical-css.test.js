@@ -165,8 +165,8 @@ test('F18 remaining asymmetric shorthands mirror', () => {
     [styles, '.scc-record-button', 'margin-inline-end\\s*:\\s*8px'],
     [styles, '.customer-technical-grid .secondary-button', 'padding-inline-end\\s*:\\s*30px'],
     [styles, '.global-result-actions', 'padding-inline-start\\s*:\\s*12px'],
-    [nav, '.nav-drawer-group-title', 'margin-inline-start\\s*:\\s*10px'],
-    [nav, '.speed-dial-action', 'padding-inline-end\\s*:\\s*16px'],
+    [nav, '.nav-drawer-group-title', 'margin-inline-start\\s*:\\s*var\\(--space-2-5\\)'], // G39a: 10px spacing token
+    [nav, '.speed-dial-action', 'padding-inline-end\\s*:\\s*var\\(--space-4\\)'], // G39a: 16px spacing token
   ];
   for (const [css, sel, prop] of shorthands) {
     assert.ok(ruleHas(css, sel, prop), `${sel} shorthand still pins a physical left/right value`);

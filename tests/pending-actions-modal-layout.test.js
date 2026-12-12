@@ -48,7 +48,7 @@ test('tabs: the 4 filter pills are a symmetrical 2x2 grid', () => {
   const tabs = rule(navSrc, '.pending-actions-tabs {');
   assert.match(tabs, /display:\s*grid/, 'tabs container is a grid');
   assert.match(tabs, /grid-template-columns:\s*1fr 1fr/, 'two equal columns');
-  assert.match(tabs, /gap:\s*8px/, '8px gap');
+  assert.match(tabs, /gap:\s*var\(--space-2\)/, '8px gap (G35b spacing token)');
   assert.doesNotMatch(tabs, /flex-wrap\s*:/, 'no wrap on a grid container');
   assert.doesNotMatch(tabs, /overflow-x\s*:/, 'no scroll on a grid container');
   assert.ok(!navSrc.includes('.pending-actions-tabs::-webkit-scrollbar'), 'the scrollbar rule is gone');
@@ -81,7 +81,7 @@ test('tools: Schedule + Mark All Shared share a row, Clear spans full-width', ()
   const tools = rule(navSrc, '.pending-actions-quick-tools {');
   assert.match(tools, /display:\s*grid/, 'tools container is a grid');
   assert.match(tools, /grid-template-columns:\s*1fr 1fr/, 'two equal columns');
-  assert.match(tools, /gap:\s*8px/, '8px gap');
+  assert.match(tools, /gap:\s*var\(--space-2\)/, '8px gap (G35b spacing token)');
   assert.doesNotMatch(tools, /flex-wrap\s*:/, 'no wrap on a grid container');
   const clear = rule(navSrc, '#pendingActionsModal #pendingActionsClearNoPhoneBtn {');
   assert.match(clear, /grid-column:\s*1 \/ -1/, 'Clear spans both columns');

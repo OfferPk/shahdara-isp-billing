@@ -200,7 +200,7 @@ test('tabs: the 4 pills are a 2×2 grid (the wrap-everywhere D2 is superseded)',
   const navTabs = rule(navSrc, '.pending-actions-tabs {');
   assert.ok(navTabs.includes('display: grid'), 'nav.css tabs are a grid');
   assert.ok(navTabs.includes('grid-template-columns: 1fr 1fr'), 'tabs grid is 2 equal columns');
-  assert.ok(navTabs.includes('gap: 8px'), 'tabs grid gap is 8px');
+  assert.ok(navTabs.includes('gap: var(--space-2)'), 'tabs grid gap is 8px (G35b spacing token)');
   assert.ok(!navTabs.includes('flex-wrap'), 'no wrap rule on the grid container');
   assert.ok(!compSrc.includes('.pending-actions-tabs {'), 'components.css has no tabs rule left to override the grid');
   // Each tile is a flex row (label left, count badge right).
@@ -232,7 +232,7 @@ test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark Al
   const tools = rule(navSrc, '.pending-actions-quick-tools {');
   assert.ok(tools.includes('display: grid'), 'tools are a grid');
   assert.ok(tools.includes('grid-template-columns: 1fr 1fr'), 'tools grid is 2 equal columns');
-  assert.ok(tools.includes('gap: 8px'), 'tools grid gap is 8px');
+  assert.ok(tools.includes('gap: var(--space-2)'), 'tools grid gap is 8px (G35b spacing token)');
   const chip = rule(navSrc, '.btn-tool-secondary {');
   assert.ok(chip.includes('min-height: 34px'), 'bulk chips are 34px tall');
   assert.ok(chip.includes('height: 34px'), 'bulk chips are 34px tall (height, not just min-height)');

@@ -107,8 +107,9 @@ test('#230 legacy hex ratchet: counts may only shrink', () => {
     // own fallback). No new hard-coded colour was introduced; the
     // baseline moves because the ratchet counts file-local distinct
     // hex, and these two values did not occur in nav.css before.
+    // G42a lowered nav.css to 87 (exact/near token migration + defined-token fallback drop); G42b small files.
     'bulk-collect.css': 4, 'customer-import.css': 2, 'dark-contrast.css': 8, // G42b hex-to-token
-    'dashboard.css': 87, 'nav.css': 164, 'payments-inbox.css': 11, // G42b
+    'dashboard.css': 87, 'nav.css': 87, 'payments-inbox.css': 11, // G42b
     'payments-list.css': 2, 'profile-ui.css': 1, 'screen-router.css': 9, // G42b
     'styles.css': 616, 'ui-feedback.css': 20, 'urdu-font.css': 1 // G42b
   };

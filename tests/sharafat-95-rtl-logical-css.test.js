@@ -214,7 +214,8 @@ test('C1 hex pins hold (styles.css 611 / nav.css 162, no new hex)', () => {  // 
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   assert.equal(hexCount(styles), 611, `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(hexCount(nav), 162, `nav.css hex count moved (${hexCount(nav)})`);});
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount(nav), 87, `nav.css hex count moved (${hexCount(nav)})`);});
 
 test('C2 numeric columns stay right-aligned (text-align:right untouched)', () => {
   assert.ok(ruleHas(styles, '.transaction-amount', 'text-align\\s*:\\s*right'),

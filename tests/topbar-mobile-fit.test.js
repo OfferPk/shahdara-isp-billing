@@ -154,8 +154,8 @@ test('Sharafat 90: 360px topbar width budget fits with a 32px dot (288 <= 360)',
 
 test('Sharafat 90: dot colours + topbar heights unchanged', () => {
   const nav = readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
-  assert.match(nav, /\.network-status-dot\.online \{\s*background: #10b981;/, 'online dot is still #10b981');
-  assert.match(nav, /\.network-status-dot\.offline \{\s*background: #f59e0b;/, 'offline dot is still #f59e0b');
+  assert.match(nav, /\.network-status-dot\.online \{\s*background: var\(--color-emerald\);/, 'online dot is still emerald (G42a exact token)');
+  assert.match(nav, /\.network-status-dot\.offline \{\s*background: var\(--ds-strip-amber\);/, 'offline dot is still amber (G42a exact token)');
   const block = mediaBlock620();
   assert.ok(block.includes('.topbar{height:58px;max-height:64px;'), 'topbar is still 58px at <=620px');
   assert.match(styles, /@media \(max-width: 360px\) \{\s*\.topbar \{ gap: 4px; padding-inline: 6px; height: 56px; max-height: 64px; \}/,

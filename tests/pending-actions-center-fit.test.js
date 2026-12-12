@@ -277,7 +277,7 @@ test('card actions: [Mark Shared] left, [Send WhatsApp] right, on ONE nowrap row
   assert.ok(shared.includes('white-space: nowrap'), 'Mark Shared label never wraps');
   const wa = rule(navSrc, '.pending-card-receipt .pending-wa-btn {');
   assert.ok(wa.includes('flex: 1.4 1 0'), 'Send WhatsApp takes flex 1.4');
-  assert.ok(wa.includes('background: var(--ds-brand, #0F5338)'), 'Send WhatsApp uses the brand fill (scoped — the promise Collect Cash button keeps its teal)');
+  assert.ok(wa.includes('background: var(--ds-brand)'), 'Send WhatsApp uses the brand fill (scoped — the promise Collect Cash button keeps its teal)');
   assert.ok(wa.includes('white-space: nowrap'), 'Send WhatsApp label never wraps');
   const rowBtn = rule(navSrc, '.pending-card-receipt .pending-card-actions button {');
   assert.ok(rowBtn.includes('min-height: 38px !important'), 'receipt action buttons are 38px (components.css pins 36px and loads later, so this must be restated — and the !important beats the app-wide 44px button floor)');
@@ -350,8 +350,9 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // the close adopts the sweep token --color-slate-100 and the old
   // neutral fallback is dropped (it occurred exactly once in nav.css).
   // Title + assert move together (Plan 586 rule).
-  assert.equal(hexCount(navSrc), 162, 'nav.css is 162 distinct hex (163 - the close fallback, dropped by this item)');
-  assert.ok(navSrc.includes('var(--ds-brand, #0F5338)'), '#0F5338 appears only as the --ds-brand fallback');
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount(navSrc), 87, 'nav.css is 162 distinct hex (163 - the close fallback, dropped by this item)');
+  assert.ok(!navSrc.includes('var(--ds-brand, #0F5338)'), 'G42a dropped the --ds-brand hex fallback (token defined)');
   assert.ok(!navSrc.includes('#f0f4f2'), 'the old close fallback is gone — the close uses the sweep token --color-slate-100 with no literal fallback');
   assert.equal(hexCount(compSrc), 0, 'components.css stays hex-free');
 });

@@ -356,8 +356,8 @@ test('G4c the white-text button pairings are unchanged in both themes', () => {
     ['dashboard.css', '.home-kpi-card.ds-stat--info .ds-icon-tile', '--color-info', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--overdue .ds-icon-tile', '--color-overdue', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--whatsapp .ds-icon-tile', '--color-whatsapp', 'var(--white)'],
-    ['nav.css', '.fdt-actions-row .btn-primary', '--color-info', '#ffffff'],
-    ['nav.css', '.btn-success', '--color-emerald', '#ffffff'],
+    ['nav.css', '.fdt-actions-row .btn-primary', '--color-info', 'var(--white)'],
+    ['nav.css', '.btn-success', '--color-emerald', 'var(--white)'],
   ];
   for (const [file, sel, bg, text] of pairings) {
     const rule = findRule(file, sel);

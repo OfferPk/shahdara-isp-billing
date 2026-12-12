@@ -263,7 +263,8 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):
   // the close adopts the sweep token --color-slate-100 and the old
   // neutral fallback is dropped (it occurred exactly once in nav.css).
-  assert.equal(hexCount('nav.css'), 162);
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount('nav.css'), 87);
   // tokens.css gains exactly one distinct hex: the frozen --phs-label
   // value (116 → 117). tokens.css carries no exact-count pin — this
   // records the move, it does not pin a new baseline.

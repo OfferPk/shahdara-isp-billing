@@ -338,7 +338,8 @@ test('C1 hex pins hold (styles.css 611 / nav.css 162 / components.css 0, no new 
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   assert.equal(hexCount(styles), 611, `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(hexCount(nav), 162, `nav.css hex count moved (${hexCount(nav)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount(nav), 87, `nav.css hex count moved (${hexCount(nav)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 
 test('C2 user-specified Pending Actions close is 34px (modal layout 2026-12-06 — supersedes the 32px)', () => {

@@ -19,6 +19,6 @@ test('355: dark theme gives the trigger the same dark chrome as its neighbours',
   const dark = nav.match(/\[data-theme="dark"\] \.mobile-search-trigger \{[^}]*\}/s);
   assert.ok(dark, 'dark rule exists');
   // #14241f = rgb(20, 36, 31), the dark top-bar button background.
-  assert.match(dark[0], /background:\s*#14241f/);
-  assert.match(dark[0], /border-color:\s*#253d35/);
+  assert.match(dark[0], /background:\s*var\(--surface\)/); // G42a: dark-exact surface token
+  assert.match(dark[0], /border-color:\s*var\(--ds-line\)/); // G42a: dark-exact line token
 });

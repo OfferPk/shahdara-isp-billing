@@ -71,7 +71,7 @@ test('D1: only the Home Budget route carries a badge, and the header toggles it'
   assert.ok(routerJs.includes('badgeEl.hidden = !spec.badge'), 'apply() hides the badge on other screens');
   assert.ok(routerCss.includes('.sr-title-row { display: flex;'), 'title row is a flex line');
   assert.ok(routerCss.includes('width: 36px; height: 36px;'), 'badge is 36px square');
-  assert.ok(routerCss.includes('background: var(--qc-purple-bg);'), 'badge uses the purple token (bare var — no hex fallback, so the screen-router.css hex ratchet stays at 43; the token is defined in tokens.css)');
+  assert.ok(routerCss.includes('background: var(--qc-purple-bg);'), 'badge uses the purple token (bare var — no hex fallback, so the screen-router.css hex ratchet stays at 9 (G42b); the token is defined in tokens.css)');
   assert.ok(routerCss.includes('.sr-screen-badge[hidden] { display: none !important; }'), 'badge hides when the spec has none');
 });
 

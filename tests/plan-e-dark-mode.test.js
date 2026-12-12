@@ -32,15 +32,15 @@ const darkBlock = (() => {
 // --- Shared status chips: paid / success / overdue / info ---
 
 test('dark gives the paid chip the received-green dark pair', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.ds-chip--paid, \.ds-chip--success\) \{[^}]*background: #14382a[^}]*color: #8fe0b6/);
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.ds-chip--paid, \.ds-chip--success\) \{[^}]*background: var\(--ds-success-bg\)[^}]*color: var\(--ds-success\)/);
 });
 
 test('dark gives the success chip the same received-green dark pair', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.ds-chip--paid, \.ds-chip--success\) \{[^}]*background: #14382a[^}]*color: #8fe0b6/);
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.ds-chip--paid, \.ds-chip--success\) \{[^}]*background: var\(--ds-success-bg\)[^}]*color: var\(--ds-success\)/);
 });
 
 test('dark gives the overdue chip the offline-red dark pair', () => {
-  assert.match(dark, /\[data-theme="dark"\] \.ds-chip--overdue \{[^}]*background: #402a24[^}]*color: #ffb4a8/);
+  assert.match(dark, /\[data-theme="dark"\] \.ds-chip--overdue \{[^}]*background: #402a24[^}]*color: var\(--ds-danger\)/);
 });
 
 test('dark gives the info chip the bank-blue dark pair via tokens (not new hex)', () => {
@@ -48,11 +48,11 @@ test('dark gives the info chip the bank-blue dark pair via tokens (not new hex)'
 });
 
 test('dark gives the cash method chip the received-green dark pair explicitly', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.tx-method-cash, \.tx-method-easypaisa\) \{[^}]*background: #14382a[^}]*color: #8fe0b6/);
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.tx-method-cash, \.tx-method-easypaisa\) \{[^}]*background: var\(--ds-success-bg\)[^}]*color: var\(--ds-success\)/);
 });
 
 test('dark gives the easypaisa method chip the received-green dark pair explicitly', () => {
-  assert.match(dark, /\[data-theme="dark"\] :is\(\.tx-method-cash, \.tx-method-easypaisa\) \{[^}]*background: #14382a[^}]*color: #8fe0b6/);
+  assert.match(dark, /\[data-theme="dark"\] :is\(\.tx-method-cash, \.tx-method-easypaisa\) \{[^}]*background: var\(--ds-success-bg\)[^}]*color: var\(--ds-success\)/);
 });
 
 test('light keeps the paid chip on its light pair (unchanged by Plan E)', () => {

@@ -43,14 +43,16 @@ test('G03 32-1: bulk-collect focus ring has a no-color-mix rgba fallback', () =>
 });
 
 test('G03 32-1: bulk-collect amount outline has a token fallback', () => {
-  assert.ok(bulk.includes('.bc-amount:focus { outline: 3px solid var(--green, #0e5b4d); }'));
+  // G42b: defined-token hex fallback dropped; bare token remains.
+  assert.ok(bulk.includes('.bc-amount:focus { outline: 3px solid var(--green); }'));
 });
 
 test('G03 32-1: customer-import focus outlines have token fallbacks (3 sites)', () => {
+  // G42b: defined-token hex fallbacks dropped; bare token remains.
   assert.equal(ci.split(SUPPORTS).length - 1, 3);
-  assert.ok(ci.includes('.ci-text:focus { outline: 3px solid var(--green, #0e5b4d); }'));
-  assert.ok(ci.includes('.ci-f input:focus { outline: 3px solid var(--green, #0e5b4d); }'));
-  assert.ok(ci.includes('.bog-f select:focus, .bog-f input:focus { outline: 3px solid var(--green, #0e5b4d); }'));
+  assert.ok(ci.includes('.ci-text:focus { outline: 3px solid var(--green); }'));
+  assert.ok(ci.includes('.ci-f input:focus { outline: 3px solid var(--green); }'));
+  assert.ok(ci.includes('.bog-f select:focus, .bog-f input:focus { outline: 3px solid var(--green); }'));
 });
 
 test('G03 32-1: new-customer-tag search outline has a token fallback', () => {

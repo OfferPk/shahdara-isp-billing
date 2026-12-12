@@ -5,7 +5,7 @@
    selectors below use the descendant form. */
 #transactionsList .tx-day-header {
   list-style: none; margin: var(--space-2-5) 2px 2px; padding: 0;
-  font: 700 13px/1.3 'DM Sans', system-ui, sans-serif; color: #31584a;
+  font: 700 13px/1.3 'DM Sans', system-ui, sans-serif; color: var(--color-ink-soft);
 }
 #transactionsList .tx-day-group:first-child .tx-day-header { margin-top: 0; }
 #transactionsList .transaction-card.tx-compact {
@@ -63,7 +63,7 @@
 .tx-details[hidden] { display: none !important; }
 .tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; }
 .tx-details .transaction-actions { justify-content: flex-start !important; flex-wrap: wrap; gap: 6px; width: 100%; }
-.tx-details .delete-payment { color: #b3261e; }
+.tx-details .delete-payment { color: var(--color-danger); }
 .tx-details .receipt-network-note { display: none; }
 @media (max-width: 480px) {
   .tx-details { padding-left: var(--space-3); }
@@ -81,7 +81,7 @@
 [data-theme="dark"] .tx-method-chip { background: var(--color-dark-surface); color: var(--dk-ink); }
 [data-theme="dark"] .tx-method-jazzcash { background: var(--color-danger-bg); color: #ffd6d2; }
 [data-theme="dark"] .tx-method-bank-transfer, [data-theme="dark"] .tx-method-bank { background: var(--color-info-bg); color: var(--color-info-strong); }
-[data-theme="dark"] .tx-details .delete-payment { color: #ffb4ab; }
+[data-theme="dark"] .tx-details .delete-payment { color: var(--ds-danger); }
 [data-theme="dark"] .app-confirm-input { color: var(--dk-muted); }
 [data-theme="dark"] .app-confirm-input input { background: var(--dk-surface); color: var(--dk-ink); border-color: var(--dk-line); }
 
@@ -146,10 +146,10 @@
 [data-theme="dark"] .tx-details .transaction-context,
 [data-theme="dark"] .tx-details .receipt-network-note,
 [data-theme="dark"] .tx-details .whatsapp-receipt-unavailable { color: var(--dk-muted); }
-[data-theme="dark"] .tx-details .payment-allocation { background: #20403a; color: var(--dk-ink); border-color: var(--dk-line); }
-[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action) { background: #1f3a33; color: var(--dk-ink); border-color: #3b5d51; }
+[data-theme="dark"] .tx-details .payment-allocation { background: var(--color-dark-surface); color: var(--dk-ink); border-color: var(--dk-line); }
+[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action) { background: var(--ds-line); color: var(--dk-ink); border-color: var(--color-ink-soft); }
 @media (hover: hover) {
-  [data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover { background: #27483f; border-color: #5d8a78; }
+  [data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover { background: var(--dk-line); border-color: #5d8a78; }
 }
 
 /* Collect Tab polish: day-group accordion wrappers — the <li> and

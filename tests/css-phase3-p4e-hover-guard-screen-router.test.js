@@ -135,12 +135,12 @@ test('P3-4e: no hover body reveals anything (touch-reachability)', () => {
 
 test('P3-4e: representative hover rules are guarded with bodies intact', () => {
   const expected = [
-    ['.sr-back-button:hover', 'background: #e6f3ee;'],
+    ['.sr-back-button:hover', 'background: var(--mint);'], // G42b hex-to-token
     ['.sr-primary-action:hover', 'filter: brightness(1.08);'],
     ['.home-collapsible-summary:hover', 'background: rgba(14, 91, 77, 0.08);'],
     ['.home-today-wa-btn:hover', 'filter: brightness(1.05); transform: translateY(-1px);'],
     ['.overdue-view-all-link:hover', 'text-decoration: underline;'],
-    ['.overdue-wa-link:hover', 'background: #d4f5e0;'],
+    ['.overdue-wa-link:hover', 'background: var(--color-success-bg);'],
     ['.overdue-collect-link:hover', 'background: var(--ds-brand-hover);'],
     ['[data-theme="dark"] .overdue-collect-link:hover', 'background: var(--ds-brand-hover);'],
   ];

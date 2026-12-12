@@ -170,18 +170,18 @@ test('P3-4g: no hover body reveals anything (touch-reachability)', () => {
 test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved per file', () => {
   const expected = {
     'customer-import.css': [
-      ['.ci-open-btn:hover', 'background: var(--mint, #e6f3ee);'],
+      ['.ci-open-btn:hover', 'background: var(--mint);'], // G42b fallback dropped
     ],
     'dark-contrast.css': [
       ['[data-theme="dark"] .btn-glass-secondary:hover', 'border-color: rgba(16, 185, 129, 0.7) !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;'],
-      ['[data-theme="dark"] .customer-select.customer-profile-card-open:hover', 'background: linear-gradient(145deg, #224236 0%, var(--dk-surface-2) 100%) !important;'],
+      ['[data-theme="dark"] .customer-select.customer-profile-card-open:hover', 'background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%) !important;'],
     ],
     'payments-inbox.css': [
       ['.easypaisa-row:hover', 'background: rgba(14, 91, 77, 0.02);'],
       ['.btn-record-payment:hover', 'filter: brightness(1.08);'],
     ],
     'payments-list.css': [
-      ['[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover', 'background: #27483f; border-color: #5d8a78;'],
+      ['[data-theme="dark"] .tx-details :is(.receipt-phone-help, .receipt-whatsapp-action):hover', 'background: var(--dk-line); border-color: #5d8a78;'],
     ],
     'profile-ui.css': [
       ['.profile-name-edit-btn:hover', 'background: var(--mint);'],

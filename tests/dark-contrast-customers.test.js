@@ -60,6 +60,6 @@ test('dark tokens live in tokens.css (#230) and dark-contrast still uses them', 
 test('dark-contrast gives the Outstanding bar a dark surface (7 enhancements item 3)', () => {
   // The bar is #fffbeb / #fde68a in light mode — unreadable on a dark
   // card. Its dark override uses the existing --dk-* tokens only
-  // (no new dark hex — dark stays 19).
+  // (no new dark hex — dark stays 8 (G42b)).
   assert.match(css, /\[data-theme="dark"\] \.customer-card-row \{[^}]*background: var\(--dk-surface-2\) !important;[^}]*border-color: var\(--dk-line\) !important;/);
 });

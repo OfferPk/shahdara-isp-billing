@@ -483,7 +483,7 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.ok(distinct.size <= 613, `styles.css has ${distinct.size} distinct hex colours, cap is 613 — no new hex`);
   const darkDistinct = new Set(dark.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.ok(darkDistinct.size <= 20, `dark-contrast.css has ${darkDistinct.size} distinct hex colours, cap is 20 — no new hex`);
+  assert.ok(darkDistinct.size <= 8, `dark-contrast.css has ${darkDistinct.size} distinct hex colours, cap is 8 (G42b) — no new hex`);
   assert.ok(dark.includes('.customer-service-active'), 'dark theme styles the service badge');
 });
 

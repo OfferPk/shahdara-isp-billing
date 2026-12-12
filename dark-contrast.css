@@ -53,10 +53,10 @@
   color: var(--dk-muted) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-received { color: #8fe0b6 !important; background: #14382a !important; }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: #f6cf7a !important; background: #3a2c10 !important; }
-[data-theme="dark"] .profile-service-status-online { color: #8fe0b6 !important; }
-[data-theme="dark"] .profile-service-status-offline { color: #ffb4a8 !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-received { color: var(--ds-success) !important; background: var(--ds-success-bg) !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: var(--ds-warning) !important; background: var(--ds-warning-bg) !important; }
+[data-theme="dark"] .profile-service-status-online { color: var(--ds-success) !important; }
+[data-theme="dark"] .profile-service-status-offline { color: var(--ds-danger) !important; }
 [data-theme="dark"] .help-icon { background: var(--dk-surface-2) !important; color: var(--dk-accent) !important; border-color: var(--dk-line) !important; }
 
 /* Secondary / toggle buttons that kept white backgrounds. */
@@ -122,7 +122,7 @@
 /* WhatsApp green with white text was 1.98:1 -> WhatsApp's dark teal. */
 [data-theme="dark"] :is(.whatsapp-button, .wa-button, [class*="whatsapp"][class*="btn"], [class*="remind"][class*="btn"], #remindPendingBtn, .remind-pending-btn) {
   background: #075e54 !important;
-  color: #fff !important;
+  color: var(--white) !important;
   border-color: #0b7a6c !important;
 }
 /* G23a: same load-order trap as the QC button above — the styles.css
@@ -155,7 +155,7 @@
 [data-theme="dark"] :is(#exportAllButton, .app-footer, .backup-summary, .backup-summary > div) { background: transparent !important; }
 [data-theme="dark"] .app-footer { background: var(--dk-bg) !important; }
 [data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: #04231a !important; }
-[data-theme="dark"] #customerViewCardsBtn { background: #0369a1 !important; color: #fff !important; }
+[data-theme="dark"] #customerViewCardsBtn { background: var(--color-info-dark) !important; color: var(--white) !important; }
 [data-theme="dark"] :is(.profile-summary-stat span, .receipt-month-heading strong, .receipt-month-heading span) { color: var(--dk-muted) !important; }
 [data-theme="dark"] .receipt-month-heading strong { color: var(--dk-ink) !important; }
 [data-theme="dark"] :is(.backup-manager-heading strong, #backupLastSize, #backupLastSuccess, #backupStatus, #backupStoragePersistence, #backupStorageQuota) { color: var(--dk-ink) !important; }
@@ -181,11 +181,11 @@
 }
 @media (hover: hover) {
   [data-theme="dark"] .customer-select.customer-profile-card-open:hover {
-    background: linear-gradient(145deg, #224236 0%, var(--dk-surface-2) 100%) !important;
+    background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%) !important;
   }
 }
 [data-theme="dark"] .customer-select.customer-profile-card-open[aria-current="true"] {
-  background: linear-gradient(145deg, #26503f 0%, #1e3d31 100%) !important;
+  background: linear-gradient(145deg, var(--dk-line) 0%, var(--ds-line) 100%) !important;
   box-shadow: inset 3px 0 0 var(--dk-accent);
 }
 [data-theme="dark"] .customer-card-open-hint { border-top-color: var(--dk-line) !important; }
@@ -195,13 +195,13 @@
   color: var(--dk-ink) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] .service-choice-active { background: #14382a !important; color: #8fe0b6 !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .service-choice-offline { background: #402a24 !important; color: #ffb4a8 !important; border-color: #6e453c !important; }
+[data-theme="dark"] .service-choice-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
+[data-theme="dark"] .service-choice-offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
 [data-theme="dark"] .service-choice-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: the service badge reuses the service-choice
    dark palette (same values as above, no new hex). */
-[data-theme="dark"] .customer-service-active { background: #14382a !important; color: #8fe0b6 !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .customer-service-offline { background: #402a24 !important; color: #ffb4a8 !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-service-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
+[data-theme="dark"] .customer-service-offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
 [data-theme="dark"] .customer-service-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
 /* Customers List Cards polish: the dark-theme values for the
    directory-card name colours (billing-driven, same classes as
@@ -211,24 +211,24 @@
    dark surface/border tokens plus the existing sky/green/pink/amber
    values. All !important, like the rest of this sheet. */
 [data-theme="dark"] .customer-card-name--paid { color: #9cc2f0 !important; }
-[data-theme="dark"] .customer-card-name--pending { color: #ffb4a8 !important; }
+[data-theme="dark"] .customer-card-name--pending { color: var(--ds-danger) !important; }
 [data-theme="dark"] .customer-card-name--not-set { color: var(--dk-muted) !important; }
-[data-theme="dark"] .customer-card-meta-chip--active { background: #14382a !important; color: #8fe0b6 !important; border-color: #2c5c46 !important; }
-[data-theme="dark"] .customer-card-meta-chip--offline { background: #402a24 !important; color: #ffb4a8 !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--not-set { background: #402a24 !important; color: #ffb4a8 !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--area { background: #16283f !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: #2c5c46 !important; }
+[data-theme="dark"] .customer-card-meta-chip--offline { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-card-meta-chip--not-set { background: #402a24 !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
+[data-theme="dark"] .customer-card-meta-chip--area { background: var(--bg-card) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
 [data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: #16283f !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: var(--bg-card) !important; color: #9cc2f0 !important; border-color: var(--dk-line) !important; }
 /* QC speed pill two-tone (user, 2026-12-02): mirrors the directory
    card's dark area/package chips — both texts pale blue on the
    dark-blue pill. The light blue literal is unreadable on the flipped
    dark-green pill background, so this override is mandatory. Values
    already in this sheet: 0 new hex. The package rule is scoped under
    the pill so the no-pill (unparseable / area-only) line stays grey. */
-[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: #16283f !important; color: #9cc2f0 !important; }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card) !important; color: #9cc2f0 !important; }
 [data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: #9cc2f0 !important; }
-[data-theme="dark"] .customer-card-meta-chip--ref { background: #3a2c10 !important; color: #f6cf7a !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--lifetime { background: #1e3d31 !important; color: #8fe0b6 !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--ref { background: var(--ds-warning-bg) !important; color: var(--ds-warning) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: row labels + sub-line use the muted dark text;
    the outstanding value stays ink-bright like the stat values. */
 [data-theme="dark"] :is(.customer-card-subline, .customer-card-meta-line, .customer-card-row, .customer-card-row-sub) { color: var(--dk-muted) !important; }
@@ -242,7 +242,7 @@
   color: var(--dk-accent) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: #9cc2f0 !important; background: #16283f !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: #9cc2f0 !important; background: var(--bg-card) !important; }
 
 /* Business Health panel (issue 367): the panel itself kept its light gradient
    background in dark mode while its text had already switched to the
@@ -309,13 +309,13 @@
    brand-soft bg. All four now use the dark pairs the status rules
    above already use (received green, offline red, bank blue). */
 [data-theme="dark"] :is(.ds-chip--paid, .ds-chip--success) {
-  background: #14382a !important;
-  color: #8fe0b6 !important;
+  background: var(--ds-success-bg) !important;
+  color: var(--ds-success) !important;
   border-color: #2c5c46 !important;
 }
 [data-theme="dark"] .ds-chip--overdue {
   background: #402a24 !important;
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
   border-color: #6e453c !important;
 }
 [data-theme="dark"] .ds-chip--info {
@@ -338,8 +338,8 @@
    specificity); pin the same received-green pair explicitly, so a
    later chip-rule reorder cannot silently re-lighten them. */
 [data-theme="dark"] :is(.tx-method-cash, .tx-method-easypaisa) {
-  background: #14382a !important;
-  color: #8fe0b6 !important;
+  background: var(--ds-success-bg) !important;
+  color: var(--ds-success) !important;
 }
 
 /* Transaction card (old list, outside .tx-details): its meta/context
@@ -401,33 +401,33 @@
 /* Dashboard status text: light red/green/blue text (2.66–2.98:1 on the
    dark card #14241f) becomes the chip-pair text (9.48–12.41:1). */
 [data-theme="dark"] .text-danger {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 /* .badge-below-target keeps its translucent red bg/border (a faint tint on
    a dark card, not a light leak); only the text was unreadable. */
 [data-theme="dark"] .badge-below-target {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .revleak-total {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .revleak-flag {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .revleak-amount {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .hwaudit-count {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .hwaudit-rx {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .power-outage-item-depleted .power-outage-remaining {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .cash-stat {
-  color: #8fe0b6 !important;
+  color: var(--ds-success) !important;
 }
 [data-theme="dark"] .digital-stat {
   color: var(--color-info-strong) !important;
@@ -439,23 +439,23 @@
    (#e8f5ed) as well as the light paid text, so it gets the full chip
    pair, not just the text colour. */
 [data-theme="dark"] .collector-role-badge.field-collector {
-  background: #14382a !important;
-  color: #8fe0b6 !important;
+  background: var(--ds-success-bg) !important;
+  color: var(--ds-success) !important;
 }
 
 /* Search surface: the Quick Collect undo button is the surface's only
    status-token use (bulk-collect.css:31) — light red text + border. */
 [data-theme="dark"] #quickCollectUndoBtn {
-  color: #ffb4a8 !important;
-  border-color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
+  border-color: var(--ds-danger) !important;
 }
 
 /* Ledger surface: recovery list text (styles.css). */
 [data-theme="dark"] .recovery-age-badge {
-  color: #ffb4a8 !important;
+  color: var(--ds-danger) !important;
 }
 [data-theme="dark"] .recovery-phone-line {
-  color: #8fe0b6 !important;
+  color: var(--ds-success) !important;
 }
 
 /* Status icon tiles (D3(b)): the saturated token background is KEPT — a
@@ -471,37 +471,37 @@
    not recolour it. Brand/pending tiles need no border: their tokens
    already resolve to dark values (#29b88f / #fbbf24). */
 [data-theme="dark"] .ds-stat--paid .ds-stat__icon {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 [data-theme="dark"] .ds-stat--info .ds-stat__icon {
   border: 1px solid var(--color-info-strong) !important;
 }
 [data-theme="dark"] .ds-stat--overdue .ds-stat__icon {
-  border: 1px solid #ffb4a8 !important;
+  border: 1px solid var(--ds-danger) !important;
 }
 [data-theme="dark"] .ds-stat--whatsapp .ds-stat__icon {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--paid .ds-icon-tile {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--info .ds-icon-tile {
   border: 1px solid var(--color-info-strong) !important;
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--overdue .ds-icon-tile {
-  border: 1px solid #ffb4a8 !important;
+  border: 1px solid var(--ds-danger) !important;
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--whatsapp .ds-icon-tile {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 [data-theme="dark"] .dc-action-icon--paid {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 [data-theme="dark"] .dc-action-icon--info {
   border: 1px solid var(--color-info-strong) !important;
 }
 [data-theme="dark"] .dc-action-icon--whatsapp {
-  border: 1px solid #8fe0b6 !important;
+  border: 1px solid var(--ds-success) !important;
 }
 
 /* QC success modal redesign (2026-12-03): dark variants for the new
@@ -533,8 +533,8 @@
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-label { color: #9cc2f0; }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-tid-empty { color: #9cc2f0; }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-copy-btn { background: var(--ds-nested); border-color: var(--dk-line); color: #9cc2f0; }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-vip-badge { background: #3a2c10; color: #f6cf7a; border-color: var(--dk-line); }
-[data-theme="dark"] #quickCollectModal.qc-success-open .qc-num-badge { background: #3a2c10; color: #f6cf7a; border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-vip-badge { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-num-badge { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-modal-grabber { background: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-icon { color: var(--qc-emerald-text); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,

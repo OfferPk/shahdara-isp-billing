@@ -141,8 +141,8 @@ test('Plan A touched screens use tokens for radii on the scale', () => {
 
 test('Plan A touched screens keep the lowered hex ratchet (no new hard-coded colours)', () => {
   const max = {
-    'payments-list.css': 12, 'payments-inbox.css': 25, 'dashboard.css': 87,
-    'customer-import.css': 29, 'bulk-collect.css': 37,
+    'payments-list.css': 4, 'payments-inbox.css': 12, 'dashboard.css': 87, // G42b hex-to-token (raw count incl. comments)
+    'customer-import.css': 3, 'bulk-collect.css': 13, // G42b (raw count incl. comments)
   };
   for (const [file, limit] of Object.entries(max)) {
     const distinct = new Set(read(file).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);

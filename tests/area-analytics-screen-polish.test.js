@@ -190,7 +190,7 @@ test('I2c: analytics header is one row on phones — title left, pill action rig
     'the scoped analytics action must be width:auto, not width:100%');
   assert.ok(/\.sr-primary-action\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/.test(scoped),
     'the scoped analytics action must use the pill radius var(--radius-pill)');
-  assert.ok(/\.sr-primary-action\s*\{[^}]*border:\s*1px solid #dce6e1/.test(scoped),
+  assert.ok(/\.sr-primary-action\s*\{[^}]*border:\s*1px solid var\(--line\)/.test(scoped),
     'the scoped analytics action must be outlined (the .secondary-button border)');
 });
 

@@ -85,13 +85,13 @@ test('P3-5: the global reduced-motion kill exists in styles.css, complete', () =
   'styles.css loads before dashboard.css');
 });
 
-test('P3-5: reduce-block inventory — 14 blocks kept, older copy intact', () => {
+test('P3-5: reduce-block inventory — 15 blocks kept, older copy intact', () => {
   assert.equal(cssFiles.length, 17, '17 root CSS files');
   const perFile = {};
   for (const b of reduceBlocks) perFile[b.file] = (perFile[b.file] || 0) + 1;
   assert.deepEqual(perFile, {
-    'dashboard.css': 1, 'nav.css': 6, 'styles.css': 6, 'ui-feedback.css': 1,
-  }, '14 reduce blocks, none added or deleted by this slice');
+    'dashboard.css': 1, 'nav.css': 6, 'styles.css': 7, 'ui-feedback.css': 1,
+  }, '15 reduce blocks (G17a added the dialog backdrop kill, styles part)');
   assert.equal(noPrefBlocks.length, 1, 'exactly one no-preference gate');
   assert.equal(noPrefBlocks[0].file, 'dashboard.css');
   // The older redundant minified copy near the top of styles.css
@@ -101,10 +101,10 @@ test('P3-5: reduce-block inventory — 14 blocks kept, older copy intact', () =>
     '@media(prefers-reduced-motion:reduce){*,*::before,*::after'
     + '{scroll-behavior:auto!important;transition:none!important}}'),
   'older transition-only copy still present');
-  // 16 raw mentions = 14 reduce + 1 no-preference + 1 comment.
+  // 17 raw mentions = 15 reduce + 1 no-preference + 1 comment (G17a +1).
   const mentions = cssFiles.reduce(
     (n, f) => n + (read(f).match(/prefers-reduced-motion/g) || []).length, 0);
-  assert.equal(mentions, 16, '16 prefers-reduced-motion mentions in CSS');
+  assert.equal(mentions, 17, '17 prefers-reduced-motion mentions in CSS');
 });
 
 test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
@@ -153,13 +153,13 @@ test('P3-5: every animation declaration is beaten by the global kill', () => {
       }
     }
   }
-  assert.equal(total, 34, '34 animation declarations in CSS');
-  assert.equal(kills, 5, '5 animation:none !important kills');
+  assert.equal(total, 36, '36 animation declarations in CSS (G17a dialog-enter + its kill)');
+  assert.equal(kills, 6, '6 animation:none !important kills (G17a dialog kill)');
   // Finite enter/pop/draw animations are covered by the same kill —
   // no separate gate needed (and none was added).
   const finite = cssFiles.flatMap((f) => animationDecls(stripped[f]))
     .filter((v) => !v.includes('infinite') && !v.startsWith('none'));
-  assert.equal(finite.length, 11, '11 finite animation declarations, all kill-covered');
+  assert.equal(finite.length, 12, '12 finite animation declarations, all kill-covered (G17a dialog-enter)');
 });
 
 test('P3-5: the one JS-injected infinite animation is covered too', () => {
@@ -218,7 +218,7 @@ test('P3-5: dashboard stale comment corrected, harmless block kept whole', () =>
 test('P3-5: keyframes inventory and animation-name longhands', () => {
   const defined = cssFiles.flatMap((f) =>
     [...stripped[f].matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
-  assert.equal(defined.length, 21, '21 @keyframes defined in CSS');
+  assert.equal(defined.length, 22, '22 @keyframes defined in CSS (G17a dialog-enter)');
   // Every infinite name used in CSS has its keyframes defined, so
   // the inventory above is real motion, not dead declarations.
   for (const name of ['backup-health-pulse', 'ds-pulse', 'pf-spin', 'pullSpin',

@@ -441,7 +441,9 @@ input[readonly], textarea[readonly] {
 .shop-aging-badge--red { border-color: var(--ds-danger-border); }
 .shop-settlement-card--aging-amber { border-color: var(--color-pending); border-left: 4px solid var(--color-pending); }
 .shop-settlement-card--aging-red { border-color: var(--color-overdue); border-left: 4px solid var(--color-overdue); }
-.shop-aging-line { justify-content: flex-start !important; }
+/* G44b: heavier selector (0,2,1) beats .shop-settlement-card p (0,1,1)
+   on specificity, so no important flag is needed here. */
+.shop-settlement-card p.shop-aging-line { justify-content: flex-start; }
 .shop-aging-remind-btn { margin: 6px 0 var(--space-2); min-height: 48px; }
 .shop-aging-remind-link { color: var(--color-pending); font-size: 12px; font-weight: 700; }
 /* Collect Tab polish: the per-shop WhatsApp reminder link becomes a
@@ -859,7 +861,9 @@ body.field-mode-open { overflow: hidden; }
   padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
   overscroll-behavior: contain;
 }
-.field-mode-view[hidden] { display: none !important; }
+/* G44b: .field-mode-view sets no display and JS only toggles the hidden
+   attribute, so this author rule (0,2,0) hides it without the flag. */
+.field-mode-view[hidden] { display: none; }
 .field-mode-inner {
   width: 100%;
   max-width: 560px;
@@ -907,8 +911,9 @@ body.field-mode-open { overflow: hidden; }
    --color-slate-100, soft red is --ds-footer-bad, the close red is
    --ds-danger-strong, and the close border uses --ds-danger-border
    (the spec's border colour has no token; this is the closest token).
-   The close's !important widths/background/border beat the 48px phone
-   close rule (styles.css, max-width 640px) by id specificity. */
+   G44b: the 48px phone close rule is deleted and the unified close
+   rule below carries the same values, so the id selector (1,0,0)
+   wins on specificity alone. */
 .field-mode-head button:not([hidden])[data-help="field_mode"] {
   width: 34px;
   height: 34px;
@@ -934,14 +939,14 @@ body.field-mode-open { overflow: hidden; }
    deliberately unified with the rest of the sweep, not kept as an
    exception. Size + 16px SVG X are unchanged. */
 #fieldModeCloseBtn {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   padding: 0;
-  border: 1px solid var(--ds-line) !important;
+  border: 1px solid var(--ds-line);
   border-radius: 50%;
-  background: var(--color-slate-100) !important;
-  color: var(--color-slate-700) !important;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
 }
 button:not([hidden])#fieldModeCloseBtn,
 button:not([hidden])#fieldModeBigViewToggleBtn,
@@ -1014,15 +1019,17 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* Field Mode 6 fixes: the search (and the panel amount inputs, the same
    latent double-border bug) gets ONE crisp focus ring — the user's spec
-   values via tokens, on :focus-visible with !important, in Field Mode's
-   own file (the Bulk D5 pattern, following the QC precedent). A :focus
-   rule alone loses to the baseline on a real tap. */
+   values via tokens, on :focus-visible, in Field Mode's own file
+   (the Bulk D5 pattern, following the QC precedent). G44b: only the
+   outline keeps the flag (the global focus-visible baseline sets its
+   outline with the flag; a plain :focus rule loses on a real tap);
+   border and shadow win on specificity. */
 .field-mode-search:focus-visible,
 .field-mode-advance-amount:focus-visible,
 .field-mode-loose-change:focus-visible {
   outline: none !important;
-  border: 1.5px solid var(--color-success) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;
+  border: 1.5px solid var(--color-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent);
 }
 .field-mode-zone-filters {
   display: flex;
@@ -4243,7 +4250,9 @@ button.expense-roznamcha-badge {
 .system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); }
 .system-health-card .system-health-note { display: block; text-align: left; }
 .system-health-card-alert { border-color: var(--color-overdue); }
-.system-health-status-alert { color: var(--color-overdue) !important; }
+/* G44b: heavier selector (0,2,2) beats .system-health-card p strong
+   (0,1,2) on specificity, so no important flag is needed here. */
+.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); }
 @media (max-width: 480px) {
   .system-health-actions .daily-slip-btn { width: 100%; text-align: center; justify-content: center; }
 }
@@ -4796,9 +4805,10 @@ button:not([hidden]).help-info-btn {
    --color-slate-100 / --color-slate-700 / --ds-line) so the Copy and
    close buttons are identical circles and the sweep (20th) is a
    no-op for this modal.
-   The !important beats the app-wide button:not([hidden]) 44px floor
-   (styles.css). */
-#pendingActionsModal .pending-header-icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; padding: 0 !important; border-radius: 50% !important; background: var(--color-slate-100) !important; color: var(--color-slate-700) !important; border: 1px solid var(--ds-line) !important; display: inline-flex; align-items: center; justify-content: center; }
+   G44b: only min-height keeps the flag (it beats the app-wide
+   button:not([hidden]) 44px floor in styles.css); the id-scoped
+   selector (1,1,0) wins every other declaration on specificity. */
+#pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%; background: var(--color-slate-100); color: var(--color-slate-700); border: 1px solid var(--ds-line); display: inline-flex; align-items: center; justify-content: center; }
 .pending-actions-toolbar { padding: var(--space-2-5) var(--space-4); gap: var(--space-2); }
 /* 2026-12-06: the tabs are a 2×2 grid in nav.css now — the flex-wrap
    rule that used to live here is gone (it is inert on a grid

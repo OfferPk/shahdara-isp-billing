@@ -138,15 +138,16 @@ test('header: the close is the unified 34px soft-slate SVG X — the sweep super
   // close-button sweep's exact style (soft-slate tokens) so the sweep
   // (20th) is a no-op for this modal. The old neutral fallback is gone
   // (nav.css hex 163 → 162); the PR body states it.
+  // G44d: double-id specificity wins without important flags.
   const close = rule(navSrc, '#pendingActionsModal #closePendingActionsModalBtn {');
-  assert.ok(close.includes('width: 34px !important'), 'close is 34px wide');
-  assert.ok(close.includes('height: 34px !important'), 'close is 34px tall');
-  assert.ok(close.includes('min-width: 34px !important'), 'close min-width is 34px');
-  assert.ok(close.includes('min-height: 34px !important'), 'close min-height is 34px');
-  assert.ok(close.includes('background: var(--color-slate-100) !important'), 'close is soft-slate, not red');
-  assert.ok(close.includes('color: var(--color-slate-700) !important'), 'close glyph uses slate-700');
-  assert.ok(close.includes('border: 1px solid var(--ds-line) !important'), 'close has the sweep border');
-  assert.ok(close.includes('font-size: 16px !important'), 'close glyph is 16px');
+  assert.ok(close.includes('width: 34px'), 'close is 34px wide');
+  assert.ok(close.includes('height: 34px'), 'close is 34px tall');
+  assert.ok(close.includes('min-width: 34px'), 'close min-width is 34px');
+  assert.ok(close.includes('min-height: 34px'), 'close min-height is 34px');
+  assert.ok(close.includes('background: var(--color-slate-100)'), 'close is soft-slate, not red');
+  assert.ok(close.includes('color: var(--color-slate-700)'), 'close glyph uses slate-700');
+  assert.ok(close.includes('border: 1px solid var(--ds-line)'), 'close has the sweep border');
+  assert.ok(close.includes('font-size: 16px'), 'close glyph is 16px');
   // The universal rule is 34px soft-slate now (the sweep supersedes the
   // 48px red rule for every modal).
   const global = rule(compSrc, '.close-button,');

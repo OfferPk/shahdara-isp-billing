@@ -304,7 +304,7 @@ test('G3d nav buttons unify; QC input + profile tab stay named exceptions', () =
   const group = allFocus.filter((r) => r.file === 'nav.css'
     && r.sel.includes('.view-nav-button:focus-visible') && !r.sel.includes('[data-theme'));
   assert.equal(group.length, 1);
-  assert.equal(group[0].info.outline, '3px solid var(--green) !important');
+  assert.equal(group[0].info.outline, '3px solid var(--green)'); // G44d: baseline carries the flag
   const darkGroup = allFocus.filter((r) => r.file === 'nav.css'
     && r.sel.includes('[data-theme="dark"] .view-nav-button:focus-visible'));
   // G43b: the dark group only repeated the base ring and was

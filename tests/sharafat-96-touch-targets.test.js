@@ -348,7 +348,7 @@ test('C2 user-specified Pending Actions close is 34px (modal layout 2026-12-06 �
   // The old 32px was user-specified (modal-close-audit:242) and this
   // item's 34px is ALSO user-specified — the newer decision wins.
   // The universal rule is 34px soft-slate now (the sweep supersedes the 48px red rule for every modal).
-  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 34px !important'),
+  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 34px;'), // G44d: double-id wins without the flag
     'the 34px neutral x close is user-specified (modal layout 2026-12-06) — the 32px is superseded');
 });
 

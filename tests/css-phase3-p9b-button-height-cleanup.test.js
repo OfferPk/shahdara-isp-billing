@@ -47,8 +47,8 @@ test('mobileActionSheetToggle rule carries no min-height', () => {
   assert.ok(m, 'toggle rule exists');
   assert.ok(!/min-height/.test(m[1]), 'floor-redundant min-height removed');
   // The rest of the rule is untouched.
-  assert.ok(m[1].includes('display: flex !important;'));
-  assert.ok(m[1].includes('padding: var(--space-3) 14px !important;')); // G39a: 12px spacing token, value-identical
+  assert.ok(m[1].includes('display: flex;')); // G44d: double-id wins without the flag
+  assert.ok(m[1].includes('padding: var(--space-3) 14px;')); // G39a token; G44d flag stripped
 });
 
 test('44px floor intact and toggle is a real button', () => {

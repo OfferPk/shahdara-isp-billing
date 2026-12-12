@@ -63,7 +63,7 @@ test('nav.css provides responsive drawer styles, dark theme, and reduced motion 
   assert.match(navCss, /\.nav-drawer\s*\{[\s\S]*?transform:\s*translateX\(-100%\)/);
   assert.match(navCss, /\.nav-drawer\.is-open\s*\{[\s\S]*?transform:\s*translateX\(0\)/);
   assert.match(navCss, /\.nav-drawer-backdrop\.is-open/);
-  assert.match(navCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?transition:\s*none\s*!important/);
+  assert.match(navCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?transition:\s*none;/); // G44d: global kill carries the flag
   assert.match(navCss, /\[data-theme="dark"\]\s*\.nav-drawer/);
   assert.match(navCss, /\[data-theme="dark"\]\s*\.nav-drawer-toggle/);
 });
@@ -15232,7 +15232,7 @@ test('Issue #340: breadcrumb bar hides on Home, resets trail, and normalizes rou
   const appCode = read('app.js');
 
   // Verify CSS rule hiding breadcrumbs on Home
-  assert.match(navCss, /body\[data-screen="home"\]\s*\.mobile-breadcrumb-bar\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(navCss, /body\[data-screen="home"\]\s*\.mobile-breadcrumb-bar\s*\{\s*display:\s*none;\s*\}/); // G44d: specificity wins, flag stripped
 
   // Verify app.js hash history normalization
   assert.match(appCode, /const\s+targetHash\s*=\s*'#\/'\s*\+\s*view;/);

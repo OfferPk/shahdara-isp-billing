@@ -233,7 +233,7 @@ test('G2c the status tokens are NOT redefined in either tokens.css dark block', 
 // ================= G3 — Sampled labels =================
 test('G3a overdue labels keep light var(--color-overdue) and go dark #ffb4a8', () => {
   const pairs = [
-    ['dashboard.css', '.text-danger'], ['dashboard.css', '.badge-below-target'],
+    ['dashboard.css', '.text-danger'],
     ['dashboard.css', '.revleak-total'], ['dashboard.css', '.revleak-flag'],
     ['dashboard.css', '.revleak-amount'], ['dashboard.css', '.hwaudit-count'],
     ['dashboard.css', '.hwaudit-rx'],
@@ -246,6 +246,10 @@ test('G3a overdue labels keep light var(--color-overdue) and go dark #ffb4a8', (
     `${file} ${sel} must keep its light overdue colour`);
     assert.equal(decl(findDark(sel).body, 'color').value, '#ffb4a8', `${sel} dark colour`);
   }
+  // G22m: .badge-below-target migrated onto --ds-danger, whose dark
+  // value is the same light red this test pinned — intent preserved.
+  assert.ok(findRule('dashboard.css', '.badge-below-target').body
+    .includes('color: var(--ds-danger);'));
 });
 
 test('G3b paid/info labels and the undo button go to their dark pair colours', () => {
@@ -434,9 +438,13 @@ test('G5c the chip rules and the second palette are unchanged; T10 uses are left
     assert.equal(hits.length, 1, `expected exactly one dashboard dark rule for ${sel}`);
     return hits[0];
   };
-  assert.ok(findDashDark('.status-high').body.includes('color: var(--color-danger-light);'));
-  assert.ok(findDashDark('.status-low').body.includes('color: #6ee7b7;'));
-  assert.ok(findDashDark('.badge-expansion').body.includes('color: var(--color-emerald-light);'));
+  // G22m: status-high/low + badge-expansion migrated onto the
+  // ds-status variant colours, whose tokens carry dark values —
+  // the dashboard dark twins are deleted (pinned in G22m test).
+  for (const sel of ['.status-high', '.status-low', '.badge-expansion']) {
+    const hits = dashDark.filter((r) => norm(r.sel) === norm(`[data-theme="dark"] ${sel}`));
+    assert.equal(hits.length, 0, `no dashboard dark twin for ${sel}`);
+  }
   // G28b: .worklist-tag-overdue/-cleared migrated onto the ds-status
   // variant colours, whose tokens carry dark values — the dashboard
   // dark twins are deleted (pinned in the G28b test file).

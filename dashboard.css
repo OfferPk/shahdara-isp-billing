@@ -128,28 +128,31 @@
   letter-spacing: 0.04em;
 }
 
+/* G22m status tail 2: dashboard badges take the ds-status variant
+   colours (tokens carry dark values, legacy dark twins deleted);
+   geometry untouched. */
 .badge-exceeded {
-  background: rgba(16, 185, 129, 0.15);
-  color: var(--color-emerald-dark);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+  border: 1px solid var(--ds-success-border);
 }
 
 .badge-on-track {
-  background: rgba(245, 158, 11, 0.15);
-  color: #b45309;
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
+  border: 1px solid var(--ds-warning-border);
 }
 
 .badge-below-target {
-  background: rgba(239, 68, 68, 0.15);
-  color: var(--color-overdue);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  border: 1px solid var(--ds-danger-border);
 }
 
 .badge-no-activity {
-  background: rgba(100, 116, 139, 0.12);
-  color: var(--color-slate-600);
-  border: 1px solid rgba(100, 116, 139, 0.25);
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
 }
 
 .daily-closing-actions {
@@ -748,6 +751,7 @@
 
 .dashboard-modal-table-wrap {
   max-height: 380px;
+  overflow-x: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line, #e2ece7);
@@ -1234,45 +1238,27 @@
 }
 
 .status-high {
-  background: rgba(239, 68, 68, 0.12);
-  color: var(--color-overdue);
-  border: 1px solid rgba(239, 68, 68, 0.25);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  border: 1px solid var(--ds-danger-border);
 }
 
 .status-moderate {
-  background: rgba(245, 158, 11, 0.12);
-  color: #b45309;
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
+  border: 1px solid var(--ds-warning-border);
 }
 
 .status-low {
-  background: rgba(16, 185, 129, 0.12);
-  color: var(--color-emerald-dark);
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+  border: 1px solid var(--ds-success-border);
 }
 
 [data-theme="dark"] .chart-card-methods,
 [data-theme="dark"] .chart-card-churn {
   background: #182923;
   border-color: #28443b;
-}
-
-[data-theme="dark"] .status-high {
-  background: rgba(239, 68, 68, 0.22);
-  color: var(--color-danger-light);
-  border-color: rgba(239, 68, 68, 0.4);
-}
-
-[data-theme="dark"] .status-moderate {
-  background: rgba(245, 158, 11, 0.22);
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.4);
-}
-
-[data-theme="dark"] .status-low {
-  background: rgba(16, 185, 129, 0.22);
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.4);
 }
 
 /* Geographic Collection Heatmap Card */
@@ -1694,39 +1680,21 @@
 }
 
 .badge-expansion {
-  background: rgba(16, 185, 129, 0.15);
-  color: var(--color-emerald-dark);
-  border-color: rgba(16, 185, 129, 0.3);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+  border-color: var(--ds-success-border);
 }
 
 .badge-contraction {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  border-color: var(--ds-danger-border);
 }
 
 .badge-stable {
-  background: rgba(37, 99, 235, 0.15);
+  background: var(--color-info-bg);
   color: var(--color-info-strong);
-  border-color: rgba(37, 99, 235, 0.3);
-}
-
-[data-theme="dark"] .badge-expansion {
-  background: rgba(16, 185, 129, 0.25);
-  color: var(--color-emerald-light);
-  border-color: rgba(16, 185, 129, 0.4);
-}
-
-[data-theme="dark"] .badge-contraction {
-  background: rgba(239, 68, 68, 0.25);
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.4);
-}
-
-[data-theme="dark"] .badge-stable {
-  background: rgba(59, 130, 246, 0.25);
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.4);
+  border-color: var(--line);
 }
 
 /* Upstream ISP Transit & Failover Styles */
@@ -1858,20 +1826,18 @@
 }
 
 .acquisition-roi-pill--rapid {
-  background: color-mix(in srgb, var(--color-emerald) 15%, transparent);
-  color: var(--color-emerald-dark);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .acquisition-roi-pill--standard {
-  /* #3b82f6 has no exact token (closest --color-info-strong is a
-     darker blue) — kept as hex so the pill fill does not shift shade. */
-  background: color-mix(in srgb, #3b82f6 15%, transparent);
+  background: var(--color-info-bg);
   color: var(--color-info-strong);
 }
 
 .acquisition-roi-pill--lagging {
-  background: color-mix(in srgb, var(--td-risk-moderate) 15%, transparent);
-  color: var(--td-risk-moderate-deep);
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
 }
 
 .acquisition-roi-footer {
@@ -1946,33 +1912,18 @@
 }
 
 .badge-good {
-  background: rgba(16, 185, 129, 0.15);
-  color: var(--color-emerald-dark);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .badge-normal {
-  background: rgba(59, 130, 246, 0.15);
+  background: var(--color-info-bg);
   color: var(--color-info-strong);
 }
 
 .badge-warn {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-}
-
-[data-theme="dark"] .badge-good {
-  background: rgba(16, 185, 129, 0.25);
-  color: var(--color-emerald-light);
-}
-
-[data-theme="dark"] .badge-normal {
-  background: rgba(59, 130, 246, 0.25);
-  color: #60a5fa;
-}
-
-[data-theme="dark"] .badge-warn {
-  background: rgba(245, 158, 11, 0.25);
-  color: #fbbf24;
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
 }
 
 /* Bandwidth Shaping & Concurrency Styles */

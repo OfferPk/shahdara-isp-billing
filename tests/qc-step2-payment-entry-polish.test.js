@@ -80,7 +80,7 @@ test('C2: the footer stacks its buttons with an 8px gap and stays sticky', () =>
   assert.ok(rule !== null, '.qc-form-actions rule exists');
   assert.ok(rule.includes('display: flex'), 'the footer is a flex column now');
   assert.ok(rule.includes('flex-direction: column'), 'the footer stacks vertically');
-  assert.ok(/gap:\s*8px/.test(rule), 'the footer gap is 8px');
+  assert.ok(/gap:\s*var\(--space-2\)/.test(rule), 'the footer gap is 8px (G35b spacing token)');
   assert.ok(rule.includes('position: sticky;'), 'the footer stays sticky (fit-test pin)');
   assert.ok(rule.includes('bottom: 0;'), 'the footer stays pinned to the bottom');
 });

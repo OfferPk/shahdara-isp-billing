@@ -342,10 +342,11 @@ test('G4c the white-text button pairings are unchanged in both themes', () => {
   // G22d: advance/free-connection/void/wallet-pending badges migrated
   // onto .ds-status soft variants — no longer white-text pairings, so
   // they leave this list (ds tokens carry dark values; see G22d test).
+  // G22e: sla-vip-badge migrated onto .ds-status--waada the same way
+  // and leaves this list too (see G22e test).
   const pairings = [
     ['components.css', '.ds-btn--success', '--color-success', 'var(--surface)'],
     ['components.css', '.ds-btn--whatsapp', '--color-whatsapp', 'var(--surface)'],
-    ['components.css', '.sla-vip-badge', '--color-info', 'var(--surface)'],
     ['components.css', '.shift-weekday-pill.is-on', '--color-success', 'var(--surface)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--paid .ds-icon-tile', '--color-paid', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--info .ds-icon-tile', '--color-info', 'var(--white)'],

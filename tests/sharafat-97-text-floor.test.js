@@ -105,6 +105,13 @@ function fontSizes(body) {
   for (const m of body.matchAll(/font\s*:\s*[^;{}]*?\b([\d.]+)(px|rem)\b/g)) {
     out.push({ value: parseFloat(m[1]), unit: m[2] });
   }
+  // G22e: .ds-status base sets font-size via var(--text-xs) (12px in
+  // tokens.css); migrated badges (register-advance) carry no literal
+  // size any more, so resolve that one token or the floor check sees
+  // no size at all.
+  if (/font-size\s*:\s*var\(--text-xs\)/.test(body)) {
+    out.push({ value: 12, unit: 'px' });
+  }
   return out;
 }
 

@@ -11697,7 +11697,20 @@ export const VISIBLE_TEXT_UR = {
   'Address': 'پتہ',
   'Total': 'کل',
   'Balance': 'بقایا',
-  'Field Diagnostics': 'فیلڈ تشخیص'
+  'Field Diagnostics': 'فیلڈ تشخیص',
+  // CSS Phase 4 G22o (content-words slice 9): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above.
+  'Mohalla': 'محلہ',
+  'Follow-up date': 'فالو اپ تاریخ',
+  'Follow-up note': 'فالو اپ نوٹ',
+  'Subscriber': 'صارف',
+  'Item': 'شے',
+  'Reset': 'ری سیٹ کریں',
+  'Staff member': 'عملے کا فرد',
+  'Operator': 'آپریٹر',
+  'Device': 'آلہ',
+  'Technician': 'ٹیکنیشن'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11734,7 +11747,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter by priority': 'ترجیح سے منتخب کریں',
   'Toggle password visibility': 'پاس ورڈ دکھائیں/چھپائیں',
   'Search customers': 'گاہک تلاش کریں',
-  'Field Route Sheet': 'فیلڈ روٹ شیٹ'
+  'Field Route Sheet': 'فیلڈ روٹ شیٹ',
+  // CSS Phase 4 G22o (content-words slice 9): the next unkeyed
+  // aria-labels from the G22n census, exact-match like the entries above.
+  'Field Work Orders': 'فیلڈ ورک آرڈر',
+  'Sync Conflicts': 'ہم آہنگی کے تنازعات',
+  'Optical Signal Map': 'آپٹیکل سگنل نقشہ',
+  'Van Stock Transfer': 'وین اسٹاک منتقلی',
+  'Voice payment': 'آواز سے ادائیگی',
+  'Filter by home expense category': 'گھر کے خرچ کی قسم سے منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

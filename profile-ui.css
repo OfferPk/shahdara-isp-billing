@@ -70,7 +70,7 @@
   min-height: 52px;
   white-space: normal;
   line-height: 1.25;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -193,7 +193,7 @@
    comes from the global button rule. No colour here, so no new hex. */
 .profile-field-row > .profile-field-reveal {
   flex: 0 0 auto;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   white-space: nowrap;
 }
 .profile-field-save {
@@ -265,12 +265,12 @@
 .profile-form-save-note{grid-column:1/-1;margin:6px 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.5}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
-.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 12px; padding: 12px 14px; background: var(--color-danger-strong); border: 2px solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; }
+.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: 2px solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; }
 .profile-form-error[hidden] { display: none; }
 .contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }
-.profile-completion-counter { margin: 4px 0 12px; font-size: 13px; font-weight: 700; }
-.profile-sticky-save { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bottom-nav-height, 60px) + 8px); z-index: 1030; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+.profile-completion-counter { margin: var(--space-1) 0 var(--space-3); font-size: 13px; font-weight: 700; }
+.profile-sticky-save { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bottom-nav-height, 60px) + 8px); z-index: 1030; display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px rgba(0,0,0,.18); }
 #profileStickySaveBar[hidden] { display: none; }
 #profileStickySaveButton { min-height: 48px; flex: 0 0 auto; }
 .customer-profile-form.has-sticky-save { padding-bottom: 96px; }
@@ -309,18 +309,18 @@
  * Custom target, instead of 20+ full month cards. Token colours only;
  * the Paid pill reuses the .status-received tint. Rows run ~60px tall:
  * the Sharafat 96 44px button floor sets the height, not the padding. */
-.empty-months { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; overflow: clip; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
-.empty-months summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 15px; }
+.empty-months { border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); overflow: hidden; overflow: clip; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
+.empty-months summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-3) 15px; }
 .empty-months summary::-webkit-details-marker { display: none; }
 .empty-months summary::after { content: '⌄'; font-size: 18px; color: var(--muted); margin-inline-start: auto; transition: transform .15s; }
 .empty-months[open] summary::after { transform: rotate(180deg); }
 .empty-months summary .secondary-button { flex: 1; display: inline-flex; align-items: center; justify-content: center; }
 .empty-month-rows { border-top: 1px solid var(--line); padding: 6px 0; display: grid; }
-.empty-month-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; min-height: 44px; }
+.empty-month-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); padding: var(--space-2) var(--space-3); min-height: 44px; }
 .empty-month-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); }
-.empty-month-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.empty-month-paid { border-radius: var(--radius-pill); padding: 5px 10px; font-size: var(--text-xs); font-weight: 700; cursor: pointer; }
-.empty-month-custom { border: 0; background: transparent; color: var(--green); font-size: var(--text-xs); font-weight: 600; cursor: pointer; padding: 8px 4px; }
+.empty-month-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.empty-month-paid { border-radius: var(--radius-pill); padding: 5px var(--space-2-5); font-size: var(--text-xs); font-weight: 700; cursor: pointer; }
+.empty-month-custom { border: 0; background: transparent; color: var(--green); font-size: var(--text-xs); font-weight: 600; cursor: pointer; padding: var(--space-2) var(--space-1); }
 /* Profile tabs: the sticky tab bar was still disabled by a fourth
  * hidden overflow — `.customer-profile-card` itself (styles.css) is
  * the tabs' nearest scroll container, so the bar scrolled away with
@@ -336,7 +336,7 @@
   z-index: 5;
   width: 100%;
   min-height: 44px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   box-shadow: 0 -8px 0 0 var(--surface), 0 10px 0 0 var(--surface);
 }
 
@@ -372,7 +372,7 @@
 /* Billing stats keep the domain rule's 8px padding: .ds-stat-box's
    10px (components.css, later file) was overriding it. Scoped to the
    billing stats only; other .ds-stat-box uses keep 10px. */
-.current-bill-stat.ds-stat-box { padding: 8px; }
+.current-bill-stat.ds-stat-box { padding: var(--space-2); }
 
 .profile-completion-bar {
   height: 6px;
@@ -404,25 +404,25 @@
 .profile-complaints-section {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   padding: 14px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .profile-complaints-list {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .profile-complaints-list li {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: var(--text-xs);
 }
-.profile-complaints-empty { margin: 0 0 12px; color: var(--muted); font-size: var(--text-xs); }
+.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); }

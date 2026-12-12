@@ -87,9 +87,9 @@ test('reorder: the panel is one section element, not split or duplicated', () =>
 test('toolbar: Compact + Filters share one aligned flex row', () => {
   const rule = baseRule(uiFeedbackCss, '.cust-list-toolbar');
   assert.equal(decl(rule, 'display'), 'flex');
-  assert.equal(decl(rule, 'gap'), '8px');
+  assert.equal(decl(rule, 'gap'), 'var(--space-2)'); // G38a: 8px on the spacing token
   assert.equal(decl(rule, 'align-items'), 'center');
-  assert.equal(decl(rule, 'padding'), '0 22px 10px');
+  assert.equal(decl(rule, 'padding'), '0 22px var(--space-2-5)'); // G38a: 10px on the spacing token
   assert.doesNotMatch(rule, /grid-template-columns/, 'no grid columns on the flex toolbar');
   // A wide label still cannot push the other off the row, and a stray
   // margin / align-self on the jump cannot offset the toggle in the

@@ -18,7 +18,7 @@
   width: min(520px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   pointer-events: none;
 }
 @media (min-width: 900px) { .tsx-stack, .tsx-stack[popover] { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); } }
@@ -46,13 +46,13 @@
   display: grid !important;
   grid-template-columns: 32px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 12px 10px 14px 12px !important;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-2-5) 14px var(--space-3) !important;
   background: #14211e !important;
   color: #fff;
   border: 1px solid #2c4a40 !important;
   border-left: 4px solid var(--tsx-accent, #88c5a3) !important;
-  border-radius: 14px !important;
+  border-radius: var(--radius-md) !important;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .28) !important;
   overflow: hidden;
   pointer-events: auto;
@@ -78,13 +78,13 @@
 .tsx-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 button.toast-action-btn:not([hidden]) {
   min-height: 44px; min-width: 64px; padding: 0 14px;
-  border-radius: 10px; border: 1px solid rgba(255,255,255,.35);
+  border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,.35);
   background: #0e5b4d; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
 }
 .tsx .toast-action-btn.tsx-action-secondary { background: transparent; }
 .tsx .toast-action-btn:focus-visible, .tsx-close:focus-visible { outline: 3px solid #9be3c4; outline-offset: 2px; }
 .tsx-close {
-  width: 44px; height: 44px; border: 0; border-radius: 10px;
+  width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm);
   background: transparent; color: #b9cdc5; font-size: 22px; line-height: 1; cursor: pointer;
 }
 @media (hover: hover) {
@@ -108,16 +108,16 @@ button.toast-action-btn:not([hidden]) {
 [data-theme="dark"] .tsx-stack > .tsx, [data-theme="dark"] .tsx-stack > #toast { background: #20352e !important; border-color: #3b5d51 !important; }
 
 /* ---------- In-app confirm dialog ---------- */
-.app-confirm { width: min(420px, calc(100% - 28px)); padding: 20px !important; }
-.app-confirm-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-bottom: 10px; }
-.app-confirm-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: #e6f3ee; }
+.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; }
+.app-confirm-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5); margin-bottom: var(--space-2-5); }
+.app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: 20px; background: #e6f3ee; }
 .app-confirm[data-tone="danger"] .app-confirm-icon { background: #fde8e6; }
 .app-confirm[data-tone="warning"] .app-confirm-icon { background: #fff3d6; }
 .app-confirm-title { margin: 0; font: 800 18px/1.25 Manrope, system-ui, sans-serif; color: var(--ink, #182e2a); }
-.app-confirm-subject { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; background: #f3f7f5; font-weight: 800; color: var(--ink, #182e2a); overflow-wrap: anywhere; }
+.app-confirm-subject { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: #f3f7f5; font-weight: 800; color: var(--ink, #182e2a); overflow-wrap: anywhere; }
 .app-confirm-message { margin: 0; color: #4a5f57; line-height: 1.5; font-size: 14px; }
-.app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; font-size: 14px !important; border-radius: 12px !important; }
+.app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: 18px; }
+button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; font-size: 14px !important; border-radius: var(--ds-radius) !important; }
 .app-confirm .danger-button { background: #b3261e !important; border-color: #b3261e !important; color: #fff !important; }
 .app-confirm .warning-button { background: #8a5a00 !important; border-color: #8a5a00 !important; color: #fff !important; }
 @media (max-width: 480px) {
@@ -132,7 +132,7 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
 [data-theme="dark"] .app-confirm .warning-button { background: #f2b23a !important; border-color: #f2b23a !important; color: #241500 !important; }
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
-#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 16px !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green, #0e5b4d); border-radius: 12px !important; background: var(--green, #0e5b4d); color: #fff; box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4) !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green, #0e5b4d); border-radius: var(--ds-radius) !important; background: var(--green, #0e5b4d); color: #fff; box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (hover: hover) {
   #editProfileButton.profile-edit-button:hover { background: var(--green-dark, #094338); border-color: var(--green-dark, #094338); }
 }
@@ -145,12 +145,12 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
    '✎' was deleted here — the button already carries the ds-icons
    Pencil SVG in its .ds-action-icon span, so the ::before rendered
    a second pencil beside it. Do not re-add it. */
-button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 10px !important; white-space: nowrap; border-radius: 12px !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5) !important; white-space: nowrap; border-radius: var(--ds-radius) !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .profile-delete-btn { border: 1px solid #e3b4ae !important; background: #fff6f5 !important; color: #b3261e !important; text-decoration: none !important; }
 @media (hover: hover) {
   .profile-delete-btn:hover { background: #fde8e6 !important; }
 }
-#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; border-radius: 12px !important; font-size: 14px !important; }
+#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; border-radius: var(--ds-radius) !important; font-size: 14px !important; }
 #saveMohallaButton { background: var(--green, #0e5b4d); border-color: var(--green, #0e5b4d); color: #fff; display: inline-flex; align-items: center; gap: 6px; }
 /* Fixed 14px slot: the check and the busy spinner occupy the same
    width, so the button does not jump when saving starts. */
@@ -182,10 +182,10 @@ button[aria-busy="true"] { pointer-events: none; }
 [data-theme="dark"] .profile-save-hint[data-state="dirty"] { color: #f6cf7a; }
 
 /* ---------- Payment form ---------- */
-.payment-form .form-grid { gap: 10px 10px; }
+.payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); }
 .payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; }
 .payment-form input, .payment-form select { min-height: 48px; font-size: 16px !important; }
-.payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: 12px; margin-top: 6px; }
+.payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: #b3261e !important; outline: 2px solid #f3c2bd; }
 .pf-error { grid-column: 1 / -1; margin: -4px 0 2px; color: #b3261e; font-size: 12.5px; font-weight: 700; }
@@ -227,7 +227,7 @@ button[aria-busy="true"] { pointer-events: none; }
    { margin: 0 }` at (0,2,0) never won, so it is gone; this (0,3,1) rule
    does. align-self: center keeps both buttons on one baseline even if a
    label wraps and the row grows. */
-.cust-list-toolbar { display: flex; gap: 8px; align-items: center; padding: 0 22px 10px; }
+.cust-list-toolbar { display: flex; gap: var(--space-2); align-items: center; padding: 0 22px var(--space-2-5); }
 .cust-list-toolbar > * { min-width: 0; }
 body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: center; }
 @media (max-width: 620px) {
@@ -236,28 +236,28 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* #311: in the narrow desktop list pane the heading actions (Wizard, Bulk
    add) wrap onto their own row instead of squeezing the count badge off
    the "Customers" line. */
-#customerPane .pane-heading { flex-wrap: wrap; row-gap: 8px; }
+#customerPane .pane-heading { flex-wrap: wrap; row-gap: var(--space-2); }
 #customerPane .pane-heading h2 { white-space: nowrap; }
-#customerPane .pane-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#customerPane .pane-heading-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 /* Polish #26 D1: the header actions are two labelled groups, not one
    ragged row — ADD (daily) first, BULK TOOLS behind a closed disclosure
    second. Each group is its own full-width row. */
 .cust-action-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; min-width: 0; }
 .cust-action-group .eyebrow { margin: 0; }
-.cust-action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cust-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 /* Polish #26 D2: the labelled primary — the same green button, now with
    a visible "＋ Add customer" label and its own 44px guarantee. */
-#customerPane #addCustomerButton { width: auto; height: auto; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font: 700 13px 'DM Sans', system-ui, sans-serif; border-radius: 10px; }
+#customerPane #addCustomerButton { width: auto; height: auto; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font: 700 13px 'DM Sans', system-ui, sans-serif; border-radius: var(--radius-sm); }
 /* Polish #26 D1: the BULK TOOLS disclosure (Plan 492 More actions
    precedent): closed by default, the summary is the labelled row. */
 .cust-bulk-tools { flex: 1 1 100%; min-width: 0; }
-.cust-bulk-tools-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; }
+.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; }
 .cust-bulk-tools-summary::-webkit-details-marker { display: none; }
 .cust-bulk-tools-summary .eyebrow { margin: 0; }
 .cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform 0.2s ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
-.cust-bulk-tools .cust-action-row { padding-top: 8px; }
-.cust-density-toggle:not([hidden]) { min-height: 44px !important; padding: 0 12px; border-radius: 10px; border: 1px solid #cfe0d8; background: #fff; color: #174f40; font-weight: 700; font-size: 13px; cursor: pointer; }
+.cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
+.cust-density-toggle:not([hidden]) { min-height: 44px !important; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid #cfe0d8; background: #fff; color: #174f40; font-weight: 700; font-size: 13px; cursor: pointer; }
 /* Polish #26 D6: the search help lives behind one affordance instead of
    a permanent 9px wall; both sentences verbatim, at the 11px floor when
    open. Customers search toolbar (user, 2026-11-21): the affordance is
@@ -268,9 +268,9 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
-.search-help .search-help-body { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(24,57,45,.08); }
+.search-help .search-help-body { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; box-shadow: 0 8px 24px rgba(24,57,45,.08); }
 .search-help .customer-list-search-help { font-size: var(--text-xs); }
-.search-help .customer-list-search-help + .customer-list-search-help { margin-top: 4px; }
+.search-help .customer-list-search-help + .customer-list-search-help { margin-top: var(--space-1); }
 .pane-heading .pane-heading-actions:empty { display: none; }
 
 /* Compact list: one row per customer (~64-72 px). Details stay in the profile and behind "Show details". */
@@ -279,13 +279,13 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    with the 92 px service-status pill inside the heading the customer name
    was squeezed to ~42 px and ellipsized to "N…" — the name must own the
    full heading width; see tests/e2e/customer-name-visible.spec.mjs.) */
-.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: 12px; box-shadow: none; }
+.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: var(--ds-radius); box-shadow: none; }
 @media (hover: hover) {
   .cust-compact .customer-item:hover { transform: none; }
 }
-.cust-compact .customer-select.customer-profile-card-open { padding: 8px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.cust-compact .customer-card-heading { gap: 4px 10px; flex-wrap: wrap; }
-.cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: 10px; }
+.cust-compact .customer-select.customer-profile-card-open { padding: var(--space-2) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: wrap; }
+.cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: var(--radius-sm); }
 .cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; }
 /* The status pill wraps onto its own line under the name (indented to the
    text column), so it never competes with the name for width. */
@@ -294,7 +294,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none !important; }
-.cust-compact .customer-card-controls { padding: 2px 10px 8px 54px; border: 0; margin: 0; background: transparent; display: flex; }
+.cust-compact .customer-card-controls { padding: 2px var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0 !important; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: 12px; }
 .customer-manual-state.is-unset { display: none; }
@@ -306,12 +306,12 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* The Customers screen has its own "+ Add Customer" button, so the floating + speed dial is hidden there. */
 body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #speedDialBackdrop { display: none !important; }
 /* The current bill now sits right under the name (above the fold); keep a little space before the actions. */
-.customer-profile-card > .profile-bill-first { margin: 12px 0 14px; }
+.customer-profile-card > .profile-bill-first { margin: var(--space-3) 0 14px; }
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */
 #addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; }
 #addCustomerDialog .add-customer-actions {
   position: sticky; bottom: 0; z-index: 2;
-  margin: 12px -4px 0; padding: 10px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+  margin: var(--space-3) -4px 0; padding: var(--space-2-5) var(--space-1) calc(10px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to bottom, rgba(255,255,255,.85), #fff 30%);
   border-top: 1px solid #e1ebe6;
 }

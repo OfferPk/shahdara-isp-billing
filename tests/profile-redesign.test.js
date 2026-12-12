@@ -252,7 +252,7 @@ test('profile redesign: billing KPIs are .ds-stat-box with a coloured Net-due', 
   assert.ok(app.includes('class="current-bill-stat ds-stat-box"'), 'billing stats use the DS stat box');
   assert.ok(app.includes('is-due'), 'Net-due marks the owed state');
   assert.ok(app.includes('is-settled'), 'Net-due marks the settled state');
-  assert.match(profileCss, /\.current-bill-stat\.ds-stat-box \{ padding: 8px; \}/, 'billing stats keep the domain 8px padding');
+  assert.match(profileCss, /\.current-bill-stat\.ds-stat-box \{ padding: var\(--space-2\); \}/, 'billing stats keep the domain 8px padding (G38a token)');
   assert.match(styles, /\.current-bill-stat>strong\.is-due\{color:var\(--ds-danger\)\}/, 'owed Net-due is the danger token');
   assert.match(styles, /\.current-bill-stat>strong\.is-settled\{color:var\(--ds-success\)\}/, 'settled Net-due is the success token');
 });

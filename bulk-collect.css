@@ -2,7 +2,7 @@
 .bc-open-btn {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
-  border: 1px solid var(--ds-border); border-radius: 12px;
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint, #e6f3ee); color: var(--green-dark, #094338);
   font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer;
 }
@@ -10,8 +10,8 @@
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
 
 .qc-all-collected h4 { color: var(--green-dark, #094338); }
-.qc-show-all-btn { margin-top: 10px; min-height: 44px; }
-.qc-clear-mohalla-btn { margin-top: 10px; min-height: 44px; }
+.qc-show-all-btn { margin-top: var(--space-2-5); min-height: 44px; }
+.qc-clear-mohalla-btn { margin-top: var(--space-2-5); min-height: 44px; }
 
 /* Plan 548: Quick Collect inline styles moved onto tokens — no style=
    attribute remains on the duplicate, undo, header or one-screen elements.
@@ -26,12 +26,12 @@
    with a fallback hex; the var was never defined anywhere, so the
    fallback was the live colour — the token that owns the overdue red is
    --color-overdue (same value in both themes). */
-.primary-button.qc-duplicate-proceed { background: var(--color-danger); font-size: var(--text-xs); padding: 6px 12px; }
+.primary-button.qc-duplicate-proceed { background: var(--color-danger); font-size: var(--text-xs); padding: 6px var(--space-3); }
 [data-theme="dark"] .primary-button.qc-duplicate-proceed { background: var(--color-danger-strong); }
 #quickCollectUndoBtn { border-color: var(--color-overdue); color: var(--color-overdue); }
 .qc-head-charge-line { display: inline; }
 .qc-head-charges { margin-top: 6px; font-size: 0.85rem; }
-.qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
 .qc-one-screen-save { width: 100%; }
 
 #bulkCollectModal.bulk-collect-modal { width: min(680px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; }
@@ -39,7 +39,7 @@
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
-#bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); }
 #bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
@@ -69,8 +69,8 @@
    (date · method · collector) that expands on tap, so the pick list gets the
    height. The three controls stay in the DOM — only their row is hidden. */
 .bc-settings-summary {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
-  min-height: 44px; padding: 0 12px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%;
+  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm);
   background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
   font-size: 0.85rem; font-weight: 700; font-family: inherit; text-align: left; cursor: pointer;
 }
@@ -81,7 +81,7 @@
 .bc-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted, #546b61); font-size: var(--text-xs); font-weight: 700; }
 .bc-optional { font-weight: 500; opacity: .8; }
 .bc-field input, .bc-field select {
-  width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; font-size: var(--text-md);
+  width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2-5); font-size: var(--text-md);
   border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: var(--surface, #fff); color: var(--ink, #172e29);
 }
 /* Bulk Collect 6 upgrades: the Date / Method controls are buttons that open
@@ -91,8 +91,8 @@
    the hidden stores are forced off here, scoped to this field grid. */
 .bc-field [hidden] { display: none !important; }
 .bc-date-btn, .bc-batch-method-btn {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  width: 100%; min-width: 0; min-height: 44px; padding: 0 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2-5);
   font: inherit; font-size: var(--text-md); font-weight: 700; text-align: left;
   border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm);
   background: var(--surface, #fff); color: var(--ink, #172e29); cursor: pointer;
@@ -106,7 +106,7 @@
 .bc-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #bulkCollectSearch.bc-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px !important; font-size: 17px; font-weight: 600;
-  border: 2px solid var(--green, #0e5b4d); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29);
+  border: 2px solid var(--green, #0e5b4d); border-radius: var(--ds-radius); background: var(--surface, #fff); color: var(--ink, #172e29);
 }
 /* Item 5: one clean theme border on focus, no double ring.
    CORRECTED 2026-12-06 (Bulk Collect 6 upgrades): the old comment claimed
@@ -174,9 +174,9 @@
    hidden` on the row contains any future override the same way. The
    1-line row itself is the deliberate PR #1375 item-2 design and stays. */
 .bc-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
-  min-height: 52px; padding: 8px 10px; min-width: 0; flex: 0 0 auto; overflow: hidden;
-  border: 1px solid var(--line, #e2e8f0); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5);
+  min-height: 52px; padding: var(--space-2) var(--space-2-5); min-width: 0; flex: 0 0 auto; overflow: hidden;
+  border: 1px solid var(--line, #e2e8f0); border-radius: var(--ds-radius); background: var(--surface, #fff); color: var(--ink, #172e29);
   /* G28 (4b-9): offscreen pick rows skip rendering; auto remembers the real height after first paint. */
   content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
@@ -191,7 +191,7 @@
 .bc-badge-added { background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
 .bc-row-entry { display: flex; align-items: center; gap: 6px; }
 #bulkCollectModal .bc-amount {
-  flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 8px; font-size: 17px; font-weight: 700; text-align: right;
+  flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 var(--space-2); font-size: 17px; font-weight: 700; text-align: right;
   border: 1px solid var(--line, #cbd5e1); border-radius: var(--radius-sm); background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
 }
 .bc-amount:focus { outline: 3px solid color-mix(in srgb, var(--green, #0e5b4d) 35%, transparent); border-color: var(--green, #0e5b4d); background: var(--surface, #fff); }
@@ -200,7 +200,7 @@
   .bc-amount:focus { outline: 3px solid var(--green, #0e5b4d); }
 }
 .bc-amount::placeholder { font-size: 13px; font-weight: 600; color: var(--muted, #8a9a94); }
-.bc-row-add { min-height: 44px; min-width: 56px; padding: 0 10px; font-size: 0.95rem; font-weight: 800; border-radius: var(--radius-sm); }
+.bc-row-add { min-height: 44px; min-width: 56px; padding: 0 var(--space-2-5); font-size: 0.95rem; font-weight: 800; border-radius: var(--radius-sm); }
 
 /* Review lines keep their own method select (QC-10): the method can still
    be picked per line here, before Save. The picker rows no longer carry
@@ -218,7 +218,7 @@
 .bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; }
 .bc-review-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-2); min-width: 0;
-  padding: 6px 10px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
+  padding: 6px var(--space-2-5); border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
   content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
 .bc-review-main { display: grid; min-width: 0; font-size: 0.9rem; }
@@ -234,18 +234,18 @@
 }
 .bc-dup-flag { color: var(--amber, #9a5e06); }
 .bc-remove-btn {
-  min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 9px; cursor: pointer;
+  min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
   border: 1px solid #f3c4c0; background: #fff5f4; color: var(--color-danger); font-weight: 700; font-size: 0.78rem;
 }
-.bc-status { margin: 0; padding: var(--space-2) 10px; border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
+.bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
 .bc-status[data-kind="error"] { background: #fff1f0; color: var(--color-danger); }
 .bc-footer {
-  position: sticky; bottom: -16px; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: 10px var(--space-4) var(--space-4); display: grid; gap: 6px;
+  position: sticky; bottom: -16px; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface, #fff); border-top: 1px solid var(--line, #dce6e1);
 }
 .bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted, #586e65); font-size: 0.85rem; }
 .bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink, #172e29); }
-#bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: 12px; }
+#bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 #bulkCollectSaveBtn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Bulk Collect 6 upgrades: the light method + date bottom sheets. The
@@ -258,9 +258,9 @@
    #065f46 fill in both themes; var(--surface) would go dark in dark
    mode and vanish against it). */
 .bc-sheet-list { display: grid; gap: 2px; }
-.bc-sheet-group { margin: 10px 0 2px; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #586e65); }
+.bc-sheet-group { margin: var(--space-2-5) 0 2px; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #586e65); }
 .bc-sheet-group:first-child { margin-top: 0; }
-.bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line, #e2e8f0); background: transparent; color: var(--ink, #172e29); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
+.bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); width: 100%; min-height: 48px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line, #e2e8f0); background: transparent; color: var(--ink, #172e29); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
 .bc-sheet-option:last-child { border-bottom: 0; }
 .bc-sheet-option.is-selected { font-weight: 800; }
 .bc-sheet-option-check { flex: 0 0 auto; color: var(--color-success); font-weight: 800; visibility: hidden; }
@@ -269,8 +269,8 @@
 /* Date sheet: the two quick chips reuse the global .qc-date-chip
    (styles.css, incl. its .is-active fill) — only the 2-column row is
    Bulk's own. */
-.bc-date-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-.bc-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.bc-date-chips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3); }
+.bc-cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
 .bc-cal-title { font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink, #172e29); }
 .bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: transparent; color: var(--ink, #172e29); font-size: 1.25rem; cursor: pointer; }
 .bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
@@ -285,8 +285,8 @@
 
 #bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: #f0c36d; }
 #bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber, #9a5e06); }
-.bc-dup-body p { margin: 0 0 10px; font-size: 0.88rem; }
-.bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 10px; padding: 10px var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg, #fff5df); }
+.bc-dup-body p { margin: 0 0 var(--space-2-5); font-size: 0.88rem; }
+.bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg, #fff5df); }
 .bc-dup-grid dt { font-size: 0.75rem; font-weight: 700; color: #7a5a17; }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bc-dup-warn { color: var(--muted, #586e65); font-size: 0.78rem !important; }
@@ -297,8 +297,8 @@
 /* Phones: settings wrap (date + method side by side, note full width); row entry goes under the name. */
 /* <=640px the shared dialog rules (#215) pad the dialog itself and zero the card's inline padding. */
 @media (max-width: 640px) {
-  #bulkCollectModal .bulk-collect-card { padding-top: var(--space-1); padding-bottom: 0; gap: 10px; max-height: calc(100dvh - 64px); }
-  .bc-footer { bottom: 0; margin: 0; padding: 10px 0 2px; }
+  #bulkCollectModal .bulk-collect-card { padding-top: var(--space-1); padding-bottom: 0; gap: var(--space-2-5); max-height: calc(100dvh - 64px); }
+  .bc-footer { bottom: 0; margin: 0; padding: var(--space-2-5) 0 2px; }
 }
 /* G27: rare 560 breakpoint consolidated to the de-facto 620 step. */
 @media (max-width: 620px) {
@@ -314,7 +314,7 @@
      beat it (0,1,0), so the input stretched to 276px and the name
      clamped to 0px at 360px (probe-measured on the base). The ID-scoped
      selector (1,1,0) is what holds the 76px now. */
-  .bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
   .bc-row-entry { width: auto; }
   #bulkCollectModal .bc-amount { flex: 0 0 auto; width: 76px; min-width: 0; }
   .bc-row-add { flex: 0 0 auto; min-width: 56px; }
@@ -346,12 +346,12 @@
 
 /* #248 empty state + "Set packages & monthly fee" dialog (collect-setup.js) */
 .qc-needs-setup p strong { color: var(--ink, #172e29); }
-.qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: 10px auto 0; }
+.qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; }
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; }
-.qc-generate-result { margin: 10px 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber, #9a5e06); }
+.qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber, #9a5e06); }
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; }
-#collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
-#collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
+#collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); }
 #collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; }
 .cs-note { margin: 0; font-size: 0.8rem; color: var(--muted, #586e65); }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
@@ -359,16 +359,16 @@
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .cs-select-all input, .cs-row input { width: 22px; height: 22px; accent-color: var(--green, #0e5b4d); }
 .cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
-.cs-row { display: flex; align-items: center; gap: 10px; min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px 10px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface, #fff); }
+.cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px var(--space-2-5); border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface, #fff); }
 .cs-row span { display: grid; min-width: 0; }
 .cs-row small { color: var(--muted, #586e65); font-size: 0.75rem; }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted, #586e65); }
-.cs-apply { min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: 12px; }
+.cs-apply { min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 .cs-apply:disabled { opacity: .5; cursor: not-allowed; }
 [data-theme="dark"] .cs-row { background: var(--surface, #14241f); border-color: var(--line, #253d35); }
 
 /* #289 Add Customer: Package / Monthly fee / Connection date (customer-plan.js) */
-.cp-plan-group { display: grid; gap: 6px; margin: 6px 0 var(--space-1); padding: var(--space-3); border: 1px solid var(--line, #dce6e1); border-radius: 12px; background: var(--surface-soft, #f6f9f7); min-width: 0; }
+.cp-plan-group { display: grid; gap: 6px; margin: 6px 0 var(--space-1); padding: var(--space-3); border: 1px solid var(--line, #dce6e1); border-radius: var(--ds-radius); background: var(--surface-soft, #f6f9f7); min-width: 0; }
 .cp-plan-heading { margin: 0 0 2px; font: 800 0.95rem Manrope, system-ui, sans-serif; color: var(--ink, #172e29); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
 .cp-plan-group select, .cp-plan-group input { width: 100%; min-width: 0; min-height: 48px; font-size: var(--text-md); box-sizing: border-box; }
 .cp-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); }

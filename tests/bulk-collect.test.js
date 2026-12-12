@@ -452,7 +452,7 @@ test('PIN: search focus is one clean theme border, no double ring (item 5)', () 
 
 test('PIN: picker rows hold one line at phone widths (item 2)', () => {
   const css = read('bulk-collect.css');
-  assert.ok(css.includes('.bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }'), 'phone rows stay 1-line');
+  assert.ok(css.includes('.bc-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }') /* G38a: 8px gap on the spacing token, value-identical */, 'phone rows stay 1-line');
   assert.ok(!css.includes('.bc-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }'), 'the old stacking rule is gone');
   // Bulk Collect 6 upgrades (fix #1): the bare .bc-amount width NEVER held —
   // styles.css `.modal input { width: 100% }` (0,1,1) beat it (0,1,0), so the

@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // profile-bill-form-polish.test.js — Customer Profile bill/package
 // form polish (user spec, 2026-11-22): crisp 20px toggle-card
 // checkboxes for 'Add sales tax' and 'Free bill', a 1-line preset
@@ -83,7 +84,7 @@ test('C4: the preset note is a 1-line helper (or the full text sits behind an (i
 });
 
 test('C5: the bill form separates Free bill from Optional due date by 12px, not a -3px pull', () => {
-  assert.ok(/\.bill-form[^{]*\{[^}]*gap:\s*12px/.test(stylesSrc) || /\.bill-form[^}]*margin-bottom:\s*12px/.test(stylesSrc),
+  assert.ok(/\.bill-form[^{]*\{[^}]*gap:\s*var\(--space-3\)/.test(stylesSrc) || /\.bill-form[^}]*margin-bottom:\s*12px/.test(stylesSrc),
     'a bill-form-scoped rule gives the 12px (space-y-3) separation');
   const override = /\.bill-form[^{]*\.field-label[^{]*\{[^}]*margin-bottom:\s*0/.test(stylesSrc);
   const globalGone = !/\.form-grid \.field-label\s*\{\s*font-size:10px;grid-column:span 2;margin:0 0 -3px/.test(stylesSrc);

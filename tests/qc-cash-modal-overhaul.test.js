@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC Cash Modal Overhaul (Nov 2026) — the operator reaches the
 // Unpaid Customer Queue immediately, without scrolling past truncated
 // lists and stacked filters.
@@ -103,7 +104,7 @@ test('picker header is one 58px row: eyebrow hidden, 16px ellipsised title', () 
 test('bulk + tag share one 2-column 36px button row, found or created by class', () => {
   const row = ruleBlock(stylesSrc, '.qc-top-actions {');
   assert.ok(row.includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'), 'the top-actions row must be two equal columns');
-  assert.ok(row.includes('gap: 8px'), 'the two cards must keep an 8px gap');
+  assert.ok(row.includes('gap: var(--space-2)'), 'the two cards must keep an 8px gap');
   // QC list polish (2026-12-05, item 1, parent D1): 36px single-line
   // 11.5px buttons — a modal-local density exception to the 44px floor
   // (user-specified). The D-A12 44px two-line row is REVERSED: at

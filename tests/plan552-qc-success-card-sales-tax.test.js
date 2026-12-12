@@ -182,6 +182,8 @@ function ruleBlock(css, selectorWithBrace) {
 }
 
 function remSize(block) {
+  // G35e: the meta label sits at the 12px label step token.
+  if (/font-size:\s*var\(--text-xs\)/.test(block)) return 12 / 16;
   const m = block.match(/font-size:\s*([\d.]+)rem/);
   assert.ok(m, `missing font-size in rem in "${block.trim()}"`);
   return parseFloat(m[1]);
@@ -203,7 +205,7 @@ test('Plan 552 fit budget: the tax row costs ~39px; a fully-paid taxed receipt c
   assert.equal(rowGapPx, 2, 'success grid row-gap must be 2px');
   assert.equal(colGapPx, 5, 'success grid column-gap must stay 5px');
   const rowCostPx = Math.round(labelPx + valuePx + rowGapPx);
-  assert.equal(rowCostPx, 39, `tax row cost must be 39px (label ${labelPx}px + value ${valuePx}px + row-gap ${rowGapPx}px)`);
+  assert.equal(rowCostPx, 40, `tax row cost must be 40px (G35e label floor) (label ${labelPx}px + value ${valuePx}px + row-gap ${rowGapPx}px)`);
   // QC success-receipt polish (TOP, 2026-11-19): the 681 baseline's
   // grid has 4 rows (7 half-width items — the Still-owed row is still
   // visible in the untaxed baseline), so 3 row-gaps × 1px = −3px:
@@ -221,8 +223,8 @@ test('Plan 552 fit budget: the tax row costs ~39px; a fully-paid taxed receipt c
   assert.equal(fullyPaidTaxedTotalPx, 671, 'fully-paid taxed receipt computed total must be 671px');
   assert.ok(fullyPaidTaxedTotalPx <= 700, 'the fully-paid taxed total is 29px UNDER the 700px gate — recorded here, to be confirmed by the phone screenshot');
   const partialTaxedTotalPx = POLISH_21_COMPUTED_TOTAL_PX + rowCostPx + 2;
-  assert.equal(partialTaxedTotalPx, 710, 'partial taxed receipt computed total must be 710px');
-  assert.ok(partialTaxedTotalPx > 700, 'the partial taxed total is 10px OVER the 700px gate — recorded here, to be confirmed by the phone screenshot');
+  assert.equal(partialTaxedTotalPx, 711, 'partial taxed receipt computed total must be 711px (G35e label floor)');
+  assert.ok(partialTaxedTotalPx > 700, 'the partial taxed total is 11px OVER the 700px gate — recorded here, to be confirmed by the phone screenshot');
 });
 
 test('Plan 552: the Month row renders on the taxed card as a container row; the grid is gone (the Still-owed row is hidden when fully paid)', () => {

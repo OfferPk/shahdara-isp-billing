@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 /**
  * expenses-payroll-partners-polish.test.js — Expenses, Payroll & Partner
  * Settlement 3-tab polish (user-told task, 2026-11-20).
@@ -163,7 +164,7 @@ test('payroll tab polish: Paid This Month strip containers + header row + conden
   assert.ok(indexHtml.includes('<div class="payroll-card-head"><span>Saad · payroll</span><details class="help-tip">'),
     '(i) sits inline beside the Saad title in a header row');
   assert.ok(indexHtml.includes('<span id="saadSalaryDetail">'), 'tooltip detail text host is untouched');
-  assert.ok(styles.includes('.payroll-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}'),
+  assert.ok(styles.includes('.payroll-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}'),
     'header-row rule');
   // Fix 3 — disclaimer is the condensed 2-line strip, scoped class only.
   // Trimmed 2026-12-08 after the rendered check measured the D3 draft at
@@ -173,7 +174,7 @@ test('payroll tab polish: Paid This Month strip containers + header row + conden
     'condensed disclaimer text with the scoped class');
   assert.ok(!indexHtml.includes('These calculated amounts are separate from actual cash expense totals'),
     'old 6-line disclaimer text is gone');
-  assert.ok(styles.includes('.payroll-summary-note{font-size:11.5px;'),
+  assert.ok(styles.includes('.payroll-summary-note{font-size: var(--text-xs);'),
     'scoped disclaimer rule (shared .phase3-note is never restyled)');
 });
 
@@ -213,7 +214,7 @@ test('payroll tab polish: strip wiring, badge logic, date pre-fill, Log buttons 
   assert.ok(!app.includes('payrollPanel') || !/is-suppressed[^]*payroll/i.test(app),
     'no JS payroll suppression here either');
   // Strip CSS: 2-col grid, slate token bg, explicit [hidden] guard.
-  assert.ok(styles.includes('.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--color-slate-50);border-radius:10px;padding:10px 12px}'),
+  assert.ok(styles.includes('.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2-5);background:var(--color-slate-50);border-radius:10px;padding:10px 12px}'),
     'strip grid rule (token bg, no new hex)');
   assert.ok(styles.includes('.payroll-paid-strip[hidden]{display:none}'),
     'explicit [hidden] guard — author display:grid would beat the UA rule');
@@ -229,7 +230,7 @@ test('payroll tab polish: strip wiring, badge logic, date pre-fill, Log buttons 
   // (13px) and holds 11px — the Sharafat-97 content-text floor; 10px
   // tripped the floor sweep. The label uses the short month so it fits
   // one line at 360px.
-  assert.ok(styles.includes('.payroll-paid-strip .payroll-paid-label{font-size:11px;'),
+  assert.ok(styles.includes('.payroll-paid-strip .payroll-paid-label{font-size: var(--text-xs);'),
     'scoped label rule beats .phase3-metric span');
   assert.ok(app.includes("shortMonth(selectedPayrollMonth)"), 'strip label uses the short month');
   // i18n (D6): six payroll_* keys, each in EN + UR.

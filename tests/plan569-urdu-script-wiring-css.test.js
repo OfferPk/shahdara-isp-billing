@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 /**
  * plan569-urdu-script-wiring-css.test.js — Plan 569: script-option
  * wiring + CSS for the kist/settlement/offset receipts (parent
@@ -294,7 +295,7 @@ test('plan569 G4 shared rules untouched: the Roman receipt rules are byte-identi
   assert.ok(styles.includes('.receipt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin:24px 0 18px}'), '.receipt-fields rule must be unchanged');
   assert.ok(styles.includes('.receipt-field dt{margin-bottom:5px;color:#64776d;font-size:10px;font-weight:700;letter-spacing:.2px}'), '.receipt-field dt rule must be unchanged');
   assert.ok(styles.includes('.receipt-field dd{min-height:27px;margin:0;padding:3px 0 5px;border-bottom:1px solid #aebdb4;color:#182c24;font-size:13px;font-weight:600;overflow-wrap:anywhere}'), '.receipt-field dd rule must be unchanged');
-  assert.ok(styles.includes('.receipt-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:2px solid #155b49}'), '.receipt-head rule must be unchanged');
+  assert.ok(styles.includes('.receipt-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-bottom:20px;border-bottom:2px solid #155b49}'), '.receipt-head rule must be unchanged');
   assert.ok(styles.includes('.receipt-urdu-notice {\n  margin: 16px 0;\n  padding: 10px 14px;'), '.receipt-urdu-notice base rule must be unchanged');
 });
 

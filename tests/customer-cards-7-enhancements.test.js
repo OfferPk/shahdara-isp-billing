@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Customer Cards 7 Enhancements (user spec 2026-12-04, English + screenshot):
 // keep the existing colourful multi-badge card design and apply exactly
 // seven CSS enhancements — (1) icon-only 34px Delete, (2) 4px left status
@@ -89,7 +90,7 @@ test('cards-7e item 3: the Outstanding row is the full-width soft-amber bar', ()
   assert.match(row, /align-items:\s*center/, 'vertically centred');
   const amount = cssRule(styles, '.customer-card-row-amount strong');
   assert.match(amount, /color:\s*#704600/, 'the amount keeps the #704600 text colour');
-  assert.match(amount, /font-size:\s*11px/, 'the amount keeps the 11px size (bold comes from the <strong> element itself — no font-weight declaration needed)');
+  assert.match(amount, /font-size:\s*var\(--text-md\)/, 'the amount is at the 16px step (G35e)');
   assert.ok(app.includes('<strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong>'), 'the amount is plain bold text — the T8 yellow pill is gone from the row');
 });
 
@@ -155,7 +156,7 @@ test('cards-7e item 6: heading is flex, 8px gap, name line-height 1.35', () => {
   const heading = cssRule(styles, '.customer-card-heading');
   assert.match(heading, /display:\s*flex/, 'heading is flex');
   assert.match(heading, /align-items:\s*center/, 'name + #N badge centred');
-  assert.match(heading, /gap:\s*8px/, 'gap 10px → 8px');
+  assert.match(heading, /gap:\s*var\(--space-2\)/, 'gap 10px → 8px');
   const name = cssRule(styles, '.customer-card-name');
   assert.match(name, /line-height:\s*1\.35/, 'line-height 1.25 → 1.35 (the Urdu probe showed a 1px optical offset — this is the 1px correction)');
 });

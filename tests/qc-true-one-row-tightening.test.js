@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC True 1-Row Tightening (item A, user instruction 2026-11-14,
 // expanded spec Addendum A2) — the six new tests from prep v2 §5.
 // The harness numbers they pin are MEASURED (gen-1row-a.mjs,
@@ -110,7 +111,7 @@ test('1-row: no Bill-status dropdown; the Paid pill reaches the paid pool', () =
 // sticky-header clip does NOT return at 0 — title y stays 30).
 test('1-row: Search-to-Recent gap is 8px — step gap 8, empty lists hidden, toggle margin 0', () => {
   const step = ruleBlock(stylesSrc, '#quickCollectModal #quickCollectStepPick.qc-step {');
-  assert.ok(step.includes('gap: 8px'), 'the picker step gap must be 8px');
+  assert.ok(step.includes('gap: var(--space-2)'), 'the picker step gap must be 8px');
   assert.ok(stylesSrc.includes('#quickCollectModal #nplNamePrefixList:empty,'), 'the empty name-prefix list must hide');
   assert.ok(stylesSrc.includes('#quickCollectModal #lfdLastFourList:empty {'), 'the empty last-four list must hide');
   const toggle = ruleBlock(stylesSrc, '.rqp-toggle {');
@@ -128,7 +129,7 @@ test('1-row: labelled action row — grid auto auto 1fr, 38px, gap 6 at 320px', 
   const row = ruleBlock(stylesSrc, '#quickCollectModal .qc3-card-actions {');
   assert.ok(row.includes('display: grid'), 'the modal action row must be a grid');
   assert.ok(row.includes('grid-template-columns: auto auto 1fr'), 'Call / Map must size to their labels, Collect takes the rest');
-  assert.ok(row.includes('gap: 8px'), 'the row gap must be 8px at 360px');
+  assert.ok(row.includes('gap: var(--space-2)'), 'the row gap must be 8px at 360px');
   const call = ruleBlock(stylesSrc, '#quickCollectModal .qc3-action-btn--call,');
   assert.ok(call.includes('min-height: 38px !important'), 'Call / Map must be 38px');
   assert.ok(call.includes('height: 38px'), 'Call / Map must be exactly 38px tall');

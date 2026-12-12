@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC DUE-badge emoji — the DUE pill picks its emoji from how much of
 // the customer's bill is still remaining (remainingDue / totalBill).
 //
@@ -125,7 +126,7 @@ test('C7: the DUE badge stays compact — inline-flex, gap, nowrap, same size', 
   const rule = ruleBlock(styles, '.qc-due-tag {');
   assert.ok(rule.includes('display: inline-flex'), 'the badge is inline-flex');
   assert.ok(rule.includes('align-items: center'), 'the badge centres its emoji + text');
-  assert.ok(/gap:\s*4px/.test(rule), 'the badge keeps a 4px gap between emoji and text');
+  assert.ok(/gap:\s*var\(--space-1\)/.test(rule), 'the badge keeps a 4px gap between emoji and text');
   assert.ok(rule.includes('white-space: nowrap'), 'emoji + DUE never split across lines');
   assert.ok(rule.includes('font-size: 0.69rem'), 'the shipped 0.69rem stays');
   assert.ok(rule.includes('padding: 1px 6px'), 'the shipped 1px 6px stays');

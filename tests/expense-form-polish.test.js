@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // "Add or correct an expense" form polish (2026-12-08).
 //
 // D1 Category + Area / Mohalla open the light bottom-sheet picker instead
@@ -367,7 +368,7 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
   assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/);
   assert.match(styles, /#expenseCancel\{width:100%\}/);
   assert.match(styles, /#expenseForm\{padding-bottom:24px\}/);
-  assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:8px\}/);
+  assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:var\(--space-2\)\}/);
   // Scoped by id, not by a compound selector on the QC chips container
   // class: the backdated-payment-helper test slices styles.css from the
   // first occurrence of that container selector, so a compound selector

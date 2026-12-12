@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Billing & Ledger redesign (2026-11-11) — the Record Actual
 // Payment form: progressive disclosure by method (§3), the
 // submit-time group filter (§3.3), the large-cash pair (§3.4) and
@@ -162,5 +163,5 @@ test('profile payment form: the guard starts before try and finishes in the fina
 test('profile payment form: inputs are 46px with the DS border and focus ring', () => {
   assert.ok(styles.includes('.payment-form input, .payment-form select, .bill-form input, .bill-form select { height: 46px; border: 1px solid var(--ds-input-border); border-radius: var(--radius-sm); }'), '46px inputs');
   assert.ok(styles.includes('.payment-form input:focus, .payment-form select:focus, .bill-form input:focus, .bill-form select:focus { border: 1.5px solid var(--ds-brand); box-shadow: 0 0 0 3px var(--ds-focus-ring); outline: none; }'), 'DS focus ring');
-  assert.ok(styles.includes('.pay-optional-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }'), 'optional body is one column at phone widths');
+  assert.ok(styles.includes('.pay-optional-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }'), 'optional body is one column at phone widths');
 });

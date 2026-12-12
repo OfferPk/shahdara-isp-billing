@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC Modal Pills Polish (2026-11-22) — the Quick Collect Cash modal:
 // colourful filter pills + hidden scrollbar (issue 1), the unified
 // "High priority · ≥2k" pill (issue 2), the banner gap (issue 3) and
@@ -170,7 +171,7 @@ test('unified pill: a Medium + ≥2k card keeps the separate ≥2k tag and no un
 test('unified pill: the scoped rule carries the spec geometry in rose (D3)', () => {
   const rule = ruleBlock(stylesSrc, '#quickCollectModal .qc-card-chips .qc-unified-priority {');
   assert.ok(rule.includes('display: inline-flex'), 'the unified pill must be inline-flex');
-  assert.ok(rule.includes('gap: 4px'), 'the unified pill must gap the fire marker from the label');
+  assert.ok(rule.includes('gap: var(--space-1)'), 'the unified pill must gap the fire marker from the label');
   assert.ok(rule.includes('padding: 2px 10px'), 'the unified pill must be 2px 10px');
   assert.ok(rule.includes('font-size: 11px'), 'the unified pill must be 11px');
   assert.ok(rule.includes('font-weight: 600'), 'the unified pill must be weight 600');
@@ -217,7 +218,7 @@ test('banner: Today and Round are stacked rows separated by the 4px row gap (D4 
   // the Day Summary button. No separator element was added, and
   // the C5 ::before ban holds (the separator stays deleted).
   const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
-  assert.ok(banner.includes('gap: 4px 8px'), 'the banner gaps must stay 4px rows / 8px columns');
+  assert.ok(banner.includes('gap: var(--space-1) var(--space-2)'), 'the banner gaps must stay 4px rows / 8px columns');
   assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
   assert.ok(!stylesSrc.includes('.qc-round-banner .rtt-round-totals::before {'), 'the deleted separator rule must stay deleted (C5)');
   assert.ok(!html.includes('qc-round-separator'), 'no separator element may be added to the banner');
@@ -259,7 +260,7 @@ test('name: the modal-scoped tightening gives the name column ~6px more room, an
   // mint background + emerald text, pinned by qc-modal-fix.
   assert.ok(/\.qc-cust-num \{[^}]*background: var\(--qc-mint-bg\)[^}]*color: var\(--qc-emerald-text\)/.test(stylesSrc), 'the modal badge tint override must stay');
   const baseMain = ruleBlock(stylesSrc, '.qc3-card-main {');
-  assert.ok(baseMain.includes('gap: 12px'), 'the base card-main gap must stay 12px for Field Mode');
+  assert.ok(baseMain.includes('gap: var(--space-3)'), 'the base card-main gap must stay 12px for Field Mode');
 });
 
 // --- 360px fit (measured model, no browser) ----------------------------

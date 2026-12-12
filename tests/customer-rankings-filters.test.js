@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ test('rankings filters: Ranking + Month share a 2-column row at ≤700px, scoped
 test('desktop filter grids are untouched', () => {
   assert.match(css, /\.owner-filter-grid\{display:grid;grid-template-columns:repeat\(5,minmax\(130px,1fr\)\)/);
   assert.match(css, /@media\(max-width:900px\)\{\.owner-filter-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
-  assert.match(css, /\.owner-filter-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:8px\}/);
+  assert.match(css, /\.owner-filter-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:var\(--space-2\)\}/);
 });
 
 test('ranking subtext wraps instead of overflowing its card', () => {

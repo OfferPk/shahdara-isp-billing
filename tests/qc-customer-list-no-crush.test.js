@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC card-overlap fix — Quick Collect customer cards crush and overlap
 // (user-reported 2026-11-10, two phone screenshots). In the "⚡ Quick
 // Collect Cash" modal the Call / Location action row sat on top of the
@@ -77,7 +78,7 @@ test('qc action row wraps and action buttons stay on one line', () => {
   const modalActions = ruleBlock('#quickCollectModal .qc3-card-actions {');
   assert.ok(modalActions.includes('display: grid'), 'the modal action row must be a grid, not flex');
   assert.ok(modalActions.includes('grid-template-columns: auto auto 1fr'), 'Call / Map must size to their labels and Collect must take the rest');
-  assert.ok(modalActions.includes('gap: 8px'), 'the modal action row must keep an 8px gap at 360px');
+  assert.ok(modalActions.includes('gap: var(--space-2)'), 'the modal action row must keep an 8px gap at 360px');
   assert.ok(stylesSrc.includes('@media (max-width: 320px)'), 'the 320px media block must exist for the gap fix');
   assert.ok(stylesSrc.includes('gap: 6px'), 'the 320px gap fix must drop the row gap to 6px');
   const btn = ruleBlock('.qc3-action-btn {');

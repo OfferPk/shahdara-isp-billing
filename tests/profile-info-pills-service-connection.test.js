@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Profile Info tab SERVICE/CONNECTION pills — the right-column tiles
 // ('Vacation hold', 'Package speed', 'ISP provider', 'Cancellation
 // date') overflow and clip at the right edge on 360px screens, and the
@@ -148,7 +149,7 @@ test('C1 grid: SERVICE + CONNECTION stay 2 columns at 360px, gap 10px', () => {
   assert.ok(servicePhoneGrid, 'a --service-scoped phone grid rule must exist');
   assert.ok(servicePhoneGrid.includes('grid-template-columns:repeat(2,minmax(0,1fr))'),
     'the --service phone grid must stay repeat(2,minmax(0,1fr))');
-  assert.ok(/gap:\s*10px/.test(servicePhoneGrid), `the --service phone grid gap must be 10px (got ${servicePhoneGrid.trim()})`);
+  assert.ok(/gap:\s*var\(--space-2-5\)/.test(servicePhoneGrid), `the --service phone grid gap must be 10px (got ${servicePhoneGrid.trim()})`);
   assert.ok(/gap:\s*7px/.test(phoneGrid), 'the generic phone grid gap stays 7px for the other groups');
   const baseField = ruleBlock(stylesSrc, '.profile-readonly-field{');
   assert.ok(baseField && baseField.includes('min-width:0'), 'every grid item keeps min-width:0');

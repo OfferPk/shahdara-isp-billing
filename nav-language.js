@@ -11781,7 +11781,22 @@ export const VISIBLE_TEXT_UR = {
   'Effective date': 'مؤثر تاریخ',
   'Mark done': 'مکمل نشان لگائیں',
   'Ticket id': 'ٹکٹ شناخت',
-  'Reference date': 'حوالہ تاریخ'
+  'Reference date': 'حوالہ تاریخ',
+  // CSS Phase 4 G22u (content-words slice 15): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above. The amount label above
+  // them in the census stays skipped: the money-format rule bars its
+  // currency spelling anywhere in this file.
+  'Date noted': 'نوٹ کی تاریخ',
+  'Sent date': 'بھیجنے کی تاریخ',
+  'Mark not sent': 'نہ بھیجا نشان لگائیں',
+  'Mark returned': 'واپس نشان لگائیں',
+  'Record checklist': 'چیک لسٹ درج کریں',
+  'Purpose': 'مقصد',
+  'Add annotation': 'تشریح شامل کریں',
+  'Show customer notes': 'گاہک کے نوٹس دکھائیں',
+  'Reviewer': 'جائزہ لینے والا',
+  'Today': 'آج'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11866,7 +11881,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Wi-Fi Survey': 'وائی فائی سروے',
   'Optical Link Budget': 'آپٹیکل لنک بجٹ',
   'FAT Port Matrix': 'ایف اے ٹی پورٹ میٹرکس',
-  'ONT Diagnostics': 'او این ٹی تشخیص'
+  'ONT Diagnostics': 'او این ٹی تشخیص',
+  // CSS Phase 4 G22u (content-words slice 15): the next unkeyed
+  // aria-labels from the G22t census, exact-match like the entries above.
+  'Fiber Probe Scope': 'فائبر پروب اسکوپ',
+  'Splitter Tree ODN': 'اسپلٹر ٹری او ڈی این',
+  'Macro-Bend Loss': 'میکرو بینڈ نقصان',
+  'Optical Attenuator': 'آپٹیکل اٹینیویٹر',
+  'Return Loss (ORL)': 'واپسی نقصان (او آر ایل)',
+  'PWA and Offline Health': 'پی ڈبلیو اے اور آف لائن صحت'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

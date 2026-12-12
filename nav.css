@@ -1348,7 +1348,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: none;
   outline: none;
   background: transparent;
-  font: 600 15px/1.3 Manrope, system-ui, sans-serif;
+  font: 600 16px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink, #182e2a);
 }
 
@@ -2421,7 +2421,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   white-space: nowrap;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 620px) {
   .field-tools-dialog {
     width: 100%;
     max-width: 100%;
@@ -3192,7 +3192,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 8px 12px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
   border-radius: 8px;
-  font: 500 13px/1.4 Manrope, system-ui, sans-serif;
+  font: 500 16px/1.4 Manrope, system-ui, sans-serif;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -3485,7 +3485,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 8px;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
-  font: 600 13px Manrope, system-ui, sans-serif;
+  font: 600 16px Manrope, system-ui, sans-serif;
 }
 
 .diag-results-box {
@@ -3674,7 +3674,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 8px;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
-  font: 600 13px Manrope, system-ui, sans-serif;
+  font: 600 16px Manrope, system-ui, sans-serif;
 }
 
 /* Field Collection Route 5 fixes (D5): one horizontal scroll row —
@@ -4204,7 +4204,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
   color: var(--ink, #12211c);
-  font-size: 13px;
+  font-size: 16px;
   font-family: inherit;
   box-sizing: border-box;
 }
@@ -4883,7 +4883,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line, #e2ece7);
   border-radius: 6px;
   background: var(--surface, #ffffff);
-  font: 600 12px/1.2 'DM Sans', monospace;
+  font: 600 16px/1.2 'DM Sans', monospace;
   color: var(--ink, #182e2a);
 }
 
@@ -5022,7 +5022,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -5111,7 +5111,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .van-qty-control-row {
@@ -5127,7 +5127,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -5161,7 +5161,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: 16px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 800px) {
   .van-details-split-grid {
     grid-template-columns: 1fr;
   }
@@ -5799,7 +5799,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--input-bg, #ffffff);
   color: var(--text, #1e293b);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 16px;
 }
 
 .fdt-metrics-bar {
@@ -5888,7 +5888,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 6px 10px;
   border-radius: 6px;
   border: 1px solid var(--line, #cbd5e1);
-  font-size: 12.5px;
+  font-size: 16px;
   background: var(--input-bg, #ffffff);
   color: var(--text, #0f172a);
 }
@@ -6045,7 +6045,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 6px 10px;
   border-radius: 6px;
   border: 1px solid var(--line, #cbd5e1);
-  font-size: 12.5px;
+  font-size: 16px;
   background: var(--input-bg, #ffffff);
   color: var(--text, #0f172a);
 }
@@ -6255,7 +6255,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-meta-group input {
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: 16px;
   border: 1px solid var(--line, #cbd5e1);
   border-radius: 6px;
   background: var(--surface, #ffffff);

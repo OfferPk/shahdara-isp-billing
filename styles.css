@@ -21252,3 +21252,151 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 @media (max-width: 640px) {
   .form-row-two { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* CSS Phase 4 G19 (40-1, 42-5, 42-7, 40-4, 41-5, 42-6): modal-table
+   and KPI classes that had zero CSS rules anywhere. The scroll
+   wrapper carried inline max-height on most uses but no overflow, so
+   long tables clipped with no way to scroll; KPI value/sub/label all
+   rendered at the same inherited size. Defined tokens only, so both
+   themes follow the token values; inline styles still win. */
+.modal-table-scroll-wrapper,
+.register-table-wrap,
+.table-responsive {
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal-register-table,
+.register-table-wrap > table,
+.table-responsive > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.modal-register-table th,
+.modal-register-table td,
+.register-table-wrap > table th,
+.register-table-wrap > table td,
+.table-responsive > table th,
+.table-responsive > table td {
+  padding: var(--space-2) var(--space-2-5);
+  border-bottom: 1px solid var(--ds-line);
+  text-align: start;
+  vertical-align: top;
+}
+.modal-register-table thead th,
+.register-table-wrap > table thead th,
+.table-responsive > table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-soft);
+  color: var(--ds-label);
+  font-size: var(--text-table-head);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.modal-register-table tbody tr:last-child td,
+.register-table-wrap > table tbody tr:last-child td,
+.table-responsive > table tbody tr:last-child td {
+  border-bottom: 0;
+}
+td.num-cell,
+th.num-cell {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.empty-cell,
+th.empty-cell {
+  text-align: center;
+  color: var(--muted);
+}
+.text-center,
+td.text-center,
+th.text-center {
+  text-align: center;
+}
+.register-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.register-section-header > h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--ink);
+}
+.section-count-badge {
+  padding: 2px var(--space-2);
+  background: var(--ds-brand-soft);
+  color: var(--ds-brand);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ltv-kpi-value,
+.kyc-kpi-val,
+.register-summary-val,
+.van-kpi-value {
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.ltv-kpi-sub,
+.register-summary-sub {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  overflow-wrap: break-word;
+}
+.sim-stat-box,
+.otdr-kpi-card,
+.kyc-kpi-card,
+.register-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.sim-stat-label,
+.kyc-kpi-label,
+.register-summary-label {
+  font-size: var(--text-table-head);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: break-word;
+}
+/* The dashboard sheet paints the shared KPI value with the line
+   token in dark, which vanishes on these card surfaces. */
+[data-theme="dark"] .sim-stat-box .ltv-kpi-val,
+[data-theme="dark"] .otdr-kpi-card .ltv-kpi-val {
+  color: var(--ink);
+}
+@media print {
+  .modal-table-scroll-wrapper,
+  .register-table-wrap,
+  .table-responsive {
+    overflow: visible;
+    max-height: none;
+  }
+  .modal-register-table thead th,
+  .register-table-wrap > table thead th,
+  .table-responsive > table thead th {
+    position: static;
+  }
+}

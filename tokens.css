@@ -384,13 +384,16 @@
      (offline banner, screen-router header) used a 66px fallback, so
      their offsets move to the true topbar edge. */
   --topbar-height: 78px;
-  /* 4b-5 z-index layer tokens — definitions only; adoption is G10.
-     Current z values (950-10000) do not match this scale, so the
-     adoption PR must map layers, not blind-replace numbers. */
-  --z-nav: 100;
+  /* 4b-5 z-index layer tokens. G10a amended the values to the real
+     stack (bottom-nav 1050, sheet backdrop 1060 / sheet 1070, toast
+     1090) so adoption is value-preserving; the original 100/300/400
+     scale would have put sheets and toasts below the bottom nav.
+     Deliberate exceptions above this scale: mobile drawer 1200/1190,
+     delete-confirm 10000/9999, skip-link 9999. */
+  --z-nav: 1050;
   --z-sticky: 200;
-  --z-modal: 300;
-  --z-toast: 400;
+  --z-modal: 1060;
+  --z-toast: 1090;
   /* 4b-4 radius/spacing scale completion — definitions only;
      adoption is G37-G41. Existing steps: radius xs/sm/md/lg/pill,
      space 1-6. These add the missing ends of both scales. */

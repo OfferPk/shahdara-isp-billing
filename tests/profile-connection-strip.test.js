@@ -136,8 +136,11 @@ test('sheet: z-index 1055 sits above the nav and below the toast; bottom padding
   assert.ok(navCss.includes('#profileSectionSheet {\n  z-index: 1055;'), 'the sheet overrides to 1055, above the 1050 nav');
   assert.ok(navCss.includes('#profileSectionSheetBackdrop {\n  z-index: 1054;'), 'the backdrop sits one below the sheet');
   assert.ok(navCss.includes('padding-bottom: max(24px, env(safe-area-inset-bottom))'), 'the sheet bottom padding honours the safe area');
-  assert.ok(/\.mobile-action-sheet \{[^}]*z-index: 960/.test(navCss), 'the shared sheet class stays 960 — the override is id-scoped to the profile sheet');
-  assert.ok(/\.mobile-action-sheet-backdrop \{[^}]*z-index: 950/.test(navCss), 'the shared backdrop class stays 950');
+  // G10a (40-5): the shared sheet/backdrop rose above the nav too
+  // (calc(var(--z-modal) + 10) = 1070 over var(--z-modal) = 1060);
+  // the profile pair stays id-scoped at 1055/1054, still above the nav.
+  assert.ok(/\.mobile-action-sheet \{[^}]*z-index: calc\(var\(--z-modal\) \+ 10\)/.test(navCss), 'the shared sheet class sits at calc(var(--z-modal) + 10)');
+  assert.ok(/\.mobile-action-sheet-backdrop \{[^}]*z-index: var\(--z-modal\)/.test(navCss), 'the shared backdrop class sits at var(--z-modal)');
 });
 
 test('sheet: the close is a 34px circle with a 16px SVG X; restore puts the X back', () => {

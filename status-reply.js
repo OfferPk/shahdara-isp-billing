@@ -381,5 +381,5 @@ export function statusReplyHtml(reply, { draftText, sends, labels = DEFAULT_STAT
   const summary = reply.kind === 'none'
     ? srLabel(labels, 'noOpenCase')
     : srFill(srLabel(labels, reply.items.length === 1 ? 'openOne' : 'openMany'), { count: reply.items.length, list: reply.items.map((item) => (item.kind === 'ticket' ? item.categoryLabel : item.typeLabel)).join(', ') });
-  return `<div><p style="font-size: 12px;">${escapeHtml(summary)}</p><pre style="white-space: pre-wrap; font-size: 12px;">${escapeHtml(draftText ?? reply.text)}</pre><p style="font-size: 12px;">${escapeHtml(statusReplySentText(sends, labels))}</p></div>`;
+  return `<div><p class="ds-note-text">${escapeHtml(summary)}</p><pre class="ds-note-text ds-note-text--prewrap">${escapeHtml(draftText ?? reply.text)}</pre><p class="ds-note-text">${escapeHtml(statusReplySentText(sends, labels))}</p></div>`;
 }

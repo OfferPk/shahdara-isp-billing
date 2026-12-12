@@ -287,14 +287,14 @@ test('html: totals, pie gradient, legend, and status chips', () => {
   assert.ok(html.includes('Broken — 2 (29%)'), 'legend broken present');
   assert.ok(html.includes('Customer One'), 'customer row present');
   assert.ok(html.includes('50% chance to keep a wada'), 'red chance chip present');
-  assert.ok(html.includes('#b91c1c'), 'red chip colour present');
+  assert.ok(html.includes('class="ds-status-bad"'), 'red chip class present (G45f: colour rides ds-danger token in components.css)');
 });
 
 test('html: trusted customer shows a green Trusted chip', () => {
   const kept = Array.from({ length: 20 }, (_, i) => wada(`WD-${i + 1}`, 'CUST-1', 'kept'));
   const html = wadaDashboardHtml(wadaDashboardTotals(kept), wadaDashboardCustomers(kept, CUSTOMERS));
   assert.ok(html.includes('Trusted'), 'Trusted chip present');
-  assert.ok(html.includes('#15803d'), 'green chip colour present');
+  assert.ok(html.includes('class="ds-status-good"'), 'green chip class present (G45f: colour rides ds-success token in components.css)');
 });
 
 test('html: no rows shows the no-match line, empty totals show the empty pie line', () => {

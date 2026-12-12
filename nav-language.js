@@ -11671,7 +11671,20 @@ export const VISIBLE_TEXT_UR = {
   'Category': 'زمرہ',
   'Collector': 'وصول کنندہ',
   'Quantity': 'مقدار',
-  'Zone': 'زون'
+  'Zone': 'زون',
+  // CSS Phase 4 G22l (content-words slice 7): the G22k tail — the
+  // Save/Delete/Edit/Search buttons plus the remaining label/header
+  // words, exact-match like the entries above.
+  'Save': 'محفوظ کریں',
+  'Delete': 'حذف کریں',
+  'Edit': 'ترمیم کریں',
+  'Search': 'تلاش کریں',
+  'Bill': 'بل',
+  'Year': 'سال',
+  'Time': 'وقت',
+  'Description': 'تفصیل',
+  'From': 'از',
+  'To': 'تا'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11692,7 +11705,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Wavelength': 'طولِ موج منتخب کریں',
   'Quantity': 'مقدار',
   'Filter by month': 'مہینے سے منتخب کریں',
-  'Movement date': 'اسٹاک منتقلی کی تاریخ'
+  'Movement date': 'اسٹاک منتقلی کی تاریخ',
+  // CSS Phase 4 G22l (content-words slice 7): the next unkeyed
+  // aria-labels from the G22k census, exact-match like the entries above.
+  'Stock item': 'اسٹاک شے',
+  'Filter by mohalla': 'محلے سے منتخب کریں',
+  'Area Location': 'علاقے کا مقام',
+  'Select Month': 'مہینہ منتخب کریں',
+  'Report month': 'رپورٹ کا مہینہ',
+  'Clear search': 'تلاش صاف کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

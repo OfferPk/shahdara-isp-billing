@@ -1,0 +1,53 @@
+// CSS Phase 4 G43d — dashboard dark + motion tail. Census at base:
+// 200 dark selectors; eight muted-label twins repeated the base
+// var(--muted) (the token already flips in dark via tokens.css) and
+// the whole staff-performance dark block repeated flipping tokens
+// already in its base rules; nineteen transition durations sat
+// exactly on the motion scale as literals; no forced-colors or
+// prefers-contrast block; no will-change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('G43d: redundant muted dark twins deleted, base token carries dark', () => {
+  for (const sel of ['.quick-action-sub', '.dashboard-charts-sub', '.chart-subtitle',
+    '.dashboard-modal-sub', '.home-kpi-label', '.home-kpi-sub',
+    '.home-primary-subtitle', '.dashboard-secondary-title']) {
+    assert.doesNotMatch(css, new RegExp('\\[data-theme="dark"\\] ' + sel.replace('.', '\\.') + '[,\\s{]'), sel);
+    assert.match(css, new RegExp(sel.replace('.', '\\.') + ' \\{[^}]*color: var\\(--muted\\);'), sel + ' base');
+  }
+});
+
+test('G43d: staff-performance dark block deleted (flipping tokens in base)', () => {
+  assert.doesNotMatch(css, /\[data-theme="dark"\] #staffPerformanceModal/);
+  assert.doesNotMatch(css, /\[data-theme="dark"\] \.staff-perf-/);
+  assert.match(css, /\.staff-perf-toolbar \{[^}]*background: var\(--surface-soft\);/);
+  assert.match(css, /\.staff-perf-table tr:hover \{\s*background: var\(--surface-soft\);/);
+});
+
+test('G43d: load-bearing dark twins kept', () => {
+  assert.match(css, /\[data-theme="dark"\] \.dashboard-modal-table th \{\s*background: var\(--dk-bg\);/);
+  assert.match(css, /\[data-theme="dark"\] \.home-kpi-card \{/);
+  assert.match(css, /\[data-theme="dark"\] \.chart-svg text \{/);
+  assert.equal((css.match(/\[data-theme="dark"\]/g) || []).length, 181);
+});
+
+test('G43d: exact-scale transition durations on motion tokens, no will-change', () => {
+  assert.doesNotMatch(css, /transition:[^;]*\b0\.15s\b/);
+  assert.doesNotMatch(css, /transition:[^;]*\.12s\b/);
+  assert.doesNotMatch(css, /will-change/);
+  assert.match(css, /transition: transform var\(--motion-fast\) ease;/);
+  // Off-scale width fills stay literal by design (no token at that step).
+  assert.match(css, /transition: width 0\.3s ease;/);
+});
+
+test('G43d: forced-colors and prefers-contrast tail present', () => {
+  const fc = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)[1];
+  assert.match(fc, /\.status-pill[^{]*\{[^}]*border: 1px solid CanvasText;/);
+  assert.match(fc, /\.recent-payment-pill\.is-active \{[^}]*outline: 2px solid Highlight;/);
+  const pc = css.match(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/)[1];
+  assert.match(pc, /\.recent-payment-pill-count \{ opacity: 1; \}/);
+});

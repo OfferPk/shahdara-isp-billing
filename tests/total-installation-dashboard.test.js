@@ -336,7 +336,7 @@ test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + t
   // must release, or the :active tap scale below could never apply.
   assert.ok(!dashboardCss.includes('total-install-pop-in .45s ease-out 0ms both'), 'no `both` fill on the pop-in');
   assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric:active {\n  transform: scale(.96);'), 'tap feedback scales the tile');
-  assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric {\n  transition: transform .12s ease;'), 'the tap transition lives on the tile (press + release)');
+  assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric {\n  transition: transform var(--motion-fast) ease;'), 'the tap transition lives on the tile (press + release)');
   // The sheen: 5s cycle, sweep in the first ~20% then hold (no
   // animation-delay — it restarts oddly on infinite), transform-only.
   assert.ok(dashboardCss.includes('animation: total-install-sheen 5s linear infinite;'), 'the sheen runs on a 5s cycle');

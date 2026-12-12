@@ -172,7 +172,7 @@ test('P3-4b: no hover body reveals anything (touch-reachability)', () => {
 
 test('P3-4b: other files untouched — styles 131, dashboard 33, components 22 raw :hover', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
-  assert.equal(occurrences(dashboardCss, ':hover'), 33);
+  assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   // styles.css keeps its 110 guarded hover rules from P3-4a + G20; dashboard
   // keeps its 32 from P3-4c (2026-12-11) and components its 14 from
@@ -187,7 +187,7 @@ test('P3-4b: other files untouched — styles 131, dashboard 33, components 22 r
   const dashboard = parseRules(dashboardCss);
   assert.equal(
     dashboard.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
-    32,
+    31, // G43d: redundant dark hover twin deleted
     'dashboard.css: P3-4c guards intact',
   );
   for (const [name, css, guarded] of [['components.css', componentsCss, 14]]) {

@@ -11723,7 +11723,20 @@ export const VISIBLE_TEXT_UR = {
   'All categories': 'تمام زمرے',
   'Priority': 'ترجیح',
   'Step': 'مرحلہ',
-  'Filter status': 'حیثیت سے منتخب کریں'
+  'Filter status': 'حیثیت سے منتخب کریں',
+  // CSS Phase 4 G22q (content-words slice 11): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above.
+  'Inspect Linked Subscribers': 'منسلک صارف دیکھیں',
+  'Entry id': 'اندراج شناخت',
+  'Cert ID': 'سرٹیفکیٹ شناخت',
+  'Record note': 'نوٹ درج کریں',
+  'Add dated follow-up note': 'تاریخ والا فالو اپ نوٹ شامل کریں',
+  'Dated follow-up note / remove': 'تاریخ والا فالو اپ نوٹ / حذف کریں',
+  'Note id': 'نوٹ شناخت',
+  'Checklist id': 'چیک لسٹ شناخت',
+  'Note (optional)': 'نوٹ (اختیاری)',
+  'Filter mohalla': 'محلہ منتخب کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11776,7 +11789,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Search subscribers': 'صارف تلاش کریں',
   'Payment method': 'ادائیگی کا طریقہ',
   'Filter by Area': 'علاقے سے منتخب کریں',
-  'Filter by status': 'حیثیت سے منتخب کریں'
+  'Filter by status': 'حیثیت سے منتخب کریں',
+  // CSS Phase 4 G22q (content-words slice 11): the next unkeyed
+  // aria-labels from the G22p census, exact-match like the entries above.
+  'Filter by customer': 'گاہک سے منتخب کریں',
+  'Splitter box': 'اسپلٹر باکس',
+  'Lineman name': 'لائن مین کا نام',
+  'Movement type': 'منتقلی کی قسم',
+  'Summary month': 'خلاصے کا مہینہ',
+  'Fiber meters used': 'استعمال شدہ فائبر میٹر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

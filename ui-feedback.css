@@ -61,7 +61,7 @@
   overflow: hidden;
   pointer-events: auto;
   cursor: default;
-  animation: tsx-in .18s ease-out;
+  animation: tsx-in var(--motion-slow) ease-out; /* G46a duration token */
   font-size: 14px;
 }
 .tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }

@@ -77,7 +77,7 @@
 .bulk-collect-card:not(.bc-settings-open) .bc-settings { display: none; }
 .bulk-collect-card.bc-settings-open .bc-summary-caret { transform: rotate(180deg); }
 .bc-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 700; }
-.bc-optional { font-weight: 500; opacity: .8; }
+.bc-optional { font-weight: 500; opacity: .85; } /* G46a faded floor */
 .bc-field input, .bc-field select {
   width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2-5); font-size: var(--text-md);
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink);

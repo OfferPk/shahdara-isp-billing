@@ -95,3 +95,12 @@
   border-color: var(--green);
   color: var(--surface);
 }
+
+/* G46a contrast tail: outcome/zone pressed state is never colour alone. */
+@media (forced-colors: active) {
+  .field-view-outcome-btn.is-active { outline: 2px solid Highlight; outline-offset: 1px; }
+  .field-view-outcome-btn { border: 1px solid CanvasText; }
+}
+@media (prefers-contrast: more) {
+  .field-view-outcome-btn { border-color: var(--muted); }
+}

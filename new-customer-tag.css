@@ -59,7 +59,7 @@
   cursor: pointer;
 }
 .nct-row:focus-within { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
-.nct-row.is-untaggable { opacity: 0.75; cursor: default; }
+.nct-row.is-untaggable { opacity: 0.85; cursor: default; } /* G46a faded floor */
 .nct-select { width: 22px; height: 22px; accent-color: var(--green); flex: 0 0 auto; }
 .nct-row-info { display: grid; gap: 2px; min-width: 0; }
 .nct-row-name { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -109,3 +109,14 @@
 [data-theme="dark"] .nct-count,
 [data-theme="dark"] .nct-badge,
 [data-theme="dark"] .nct-status:not([data-kind="error"]) { color: var(--dk-accent); }
+
+/* G46a contrast tail: status/badge edges survive forced colours;
+   faded rows go full opacity when more contrast is asked. */
+@media (forced-colors: active) {
+  .nct-badge, .nct-status, .nct-count { border: 1px solid CanvasText; }
+  .nct-view-btn.is-active { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-contrast: more) {
+  .nct-row.is-untaggable { opacity: 1; }
+  .nct-badge, .nct-status { border: 1px solid var(--muted); }
+}

@@ -107,7 +107,7 @@ test('header: 8px/12px padding + flex-shrink 0 in BOTH files (components.css win
   // the one that actually renders — the two must agree, or the header
   // silently grows back to 16px/20px padding.
   const navHeader = rule(navSrc, '.pending-actions-header {');
-  assert.ok(navHeader.includes('padding: 8px 12px'), 'nav.css header padding is 8px 12px');
+  assert.ok(navHeader.includes('padding: var(--space-2) var(--space-3)'), 'nav.css header padding is 8px 12px (G39a spacing tokens)');
   assert.ok(navHeader.includes('align-items: center'), 'nav.css header is vertically centred');
   assert.ok(navHeader.includes('flex-shrink: 0'), 'nav.css header never gives up height to the list');
   assert.ok(compSrc.includes('.pending-actions-header { padding: 8px 12px; align-items: center; flex-shrink: 0; }'),
@@ -118,7 +118,7 @@ test('header: 8px/12px padding + flex-shrink 0 in BOTH files (components.css win
   // !important override to win it. Without it the harness measures
   // 57px, not 48px.
   const scoped = rule(navSrc, '#pendingActionsModal .pending-actions-header {');
-  assert.ok(scoped.includes('padding: 8px 12px !important'), 'scoped header padding beats the global !important');
+  assert.ok(scoped.includes('padding: var(--space-2) var(--space-3) !important'), 'scoped header padding beats the global !important (G39a spacing tokens)');
   assert.ok(scoped.includes('align-items: center !important'), 'scoped header centring beats the global !important');
 });
 
@@ -207,8 +207,8 @@ test('tabs: the 4 pills are a 2×2 grid (the wrap-everywhere D2 is superseded)',
   const tab = rule(navSrc, '.pending-actions-tab {');
   assert.ok(tab.includes('display: flex'), 'tile is a flex row');
   assert.ok(tab.includes('justify-content: space-between'), 'label left, count badge right');
-  assert.ok(tab.includes('padding: 9px 12px'), 'tile padding is 9px 12px');
-  assert.ok(tab.includes('border-radius: 12px'), 'tile radius is 12px');
+  assert.ok(tab.includes('padding: 9px var(--space-3)'), 'tile padding is 9px 12px (G39a spacing token)');
+  assert.ok(tab.includes('border-radius: var(--ds-radius)'), 'tile radius is 12px (G39a radius token)');
   assert.ok(tab.includes('white-space: nowrap'), 'tile label never wraps mid-word');
   // Receipts tab icon is a sibling span (the label span keeps data-i18n).
   assert.ok(pageSrc.includes('<span data-ds-icon="MessageCircle" aria-hidden="true"></span><span data-i18n="pending_tab_receipts">'),
@@ -236,7 +236,7 @@ test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark Al
   const chip = rule(navSrc, '.btn-tool-secondary {');
   assert.ok(chip.includes('min-height: 34px'), 'bulk chips are 34px tall');
   assert.ok(chip.includes('height: 34px'), 'bulk chips are 34px tall (height, not just min-height)');
-  assert.ok(chip.includes('padding: 0 10px'), 'bulk chips use compact padding');
+  assert.ok(chip.includes('padding: 0 var(--space-2-5)'), 'bulk chips use compact padding (G39a: 10px spacing token)');
   assert.ok(chip.includes('font-size: 12px'), 'bulk chips use 12px labels');
   assert.ok(chip.includes('white-space: nowrap'), 'bulk chip labels never wrap mid-label');
   const scopedChip = rule(navSrc, '#pendingActionsModal .btn-tool-secondary {');
@@ -271,7 +271,7 @@ test('card actions: [Mark Shared] left, [Send WhatsApp] right, on ONE nowrap row
     'Mark Shared comes before Send WhatsApp in the receipt template');
   const actions = rule(navSrc, '.pending-card-receipt .pending-card-actions {');
   assert.ok(actions.includes('flex-wrap: nowrap'), 'receipt actions never wrap to a second row');
-  assert.ok(actions.includes('margin-top: 8px'), 'receipt actions sit 8px below the meta line');
+  assert.ok(actions.includes('margin-top: var(--space-2)'), 'receipt actions sit 8px below the meta line (G39a spacing token)');
   const shared = rule(navSrc, '.pending-card-receipt .pending-mark-shared-btn {');
   assert.ok(shared.includes('flex: 1 1 0'), 'Mark Shared takes flex 1');
   assert.ok(shared.includes('white-space: nowrap'), 'Mark Shared label never wraps');

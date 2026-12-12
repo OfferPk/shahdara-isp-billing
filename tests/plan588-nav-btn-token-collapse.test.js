@@ -389,11 +389,11 @@ test('G3: fdt Cancel resolves #334155 text via the in-place token; bulk chips ke
   const cancel = ruleBody(navCss, /^\.fdt-actions-row \.btn-secondary$/);
   assert.match(cancel, /color:\s*var\(--color-slate-700, #334155\);/, 'fdt Cancel text spells var(--color-slate-700, #334155)');
   assert.equal(resolveToken('--color-slate-700', 'light'), '#334155', 'fdt Cancel text renders #334155 through the in-place token');
-  assert.match(cancel, /padding:\s*7px 12px;/, 'fdt Cancel padding 7px 12px');
+  assert.match(cancel, /padding:\s*7px var\(--space-3\);/, 'fdt Cancel padding 7px 12px (G39a spacing token)');
   const chips = ruleBody(navCss, /^\.btn-tool-secondary$/);
   assert.match(chips, /min-height:\s*34px;/, 'bulk chips keep min-height 34px');
   assert.match(chips, /height:\s*34px;/, 'bulk chips keep height 34px');
-  assert.match(chips, /padding:\s*0 10px;/, 'bulk chips keep padding 0 10px');
+  assert.match(chips, /padding:\s*0 var\(--space-2-5\);/, 'bulk chips keep padding 0 10px (G39a spacing token)');
   const scoped = ruleBody(navCss, /^#pendingActionsModal \.btn-tool-secondary$/);
   assert.match(scoped, /min-height:\s*34px !important;/, 'the modal-scoped 34px !important still beats the 44px floor');
   assert.match(scoped, /height:\s*34px !important;/, 'the modal-scoped height 34px !important is intact');

@@ -29,7 +29,7 @@
   color: var(--ink, #182e2a);
   border-radius: 11px;
   cursor: pointer;
-  margin-inline-end: 4px;
+  margin-inline-end: var(--space-1);
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform 0.1s ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -107,7 +107,7 @@ body.drawer-open {
 
 /* Drawer Header */
 .nav-drawer-header {
-  padding: 18px 20px;
+  padding: 18px var(--space-5);
   border-bottom: 1px solid var(--line, #e2ece7);
   display: flex;
   align-items: center;
@@ -168,7 +168,7 @@ body.drawer-open {
 
 /* Drawer Body & Sections */
 .nav-drawer-body {
-  padding: 14px 12px;
+  padding: 14px var(--space-3);
   overflow-y: auto;
   flex: 1;
   display: flex;
@@ -182,7 +182,7 @@ body.drawer-open {
   letter-spacing: 0.8px;
   color: var(--muted, #5c6e66);
   text-transform: uppercase;
-  margin-block: 0 6px; margin-inline-start: 10px; margin-inline-end: 0;
+  margin-block: 0 6px; margin-inline-start: var(--space-2-5); margin-inline-end: 0;
 }
 
 .nav-drawer-list {
@@ -198,11 +198,11 @@ body.drawer-open {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px 14px;
+  padding: var(--space-2-5) 14px;
   min-height: 44px;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--ink, #182e2a);
   font: 600 13px/1.3 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
@@ -245,7 +245,7 @@ body.drawer-open {
   font-size: 11px;
   font-weight: 700;
   padding: 3px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #eff4f1;
   color: #5b7068;
 }
@@ -257,7 +257,7 @@ body.drawer-open {
 
 /* Drawer Footer */
 .nav-drawer-footer {
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border-top: 1px solid var(--line, #e2ece7);
   display: flex;
   flex-direction: column;
@@ -369,7 +369,7 @@ body.drawer-open {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: transparent;
   color: var(--muted, #5c6e66);
@@ -391,7 +391,7 @@ body.drawer-open {
 
 /* Technical tools drawer details */
 .drawer-technical-tools {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   border-radius: 9px;
   background: var(--surface-2, #f5f8f6);
   border: 1px solid var(--line, #e2ece7);
@@ -402,7 +402,7 @@ body.drawer-open {
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   font: 600 12px 'DM Sans', sans-serif;
   color: var(--muted, #5c6e66);
   list-style: none;
@@ -426,13 +426,13 @@ body.drawer-open {
 .nav-drawer-sublist {
   list-style: none;
   margin: 0;
-  padding: 4px 6px 8px;
+  padding: var(--space-1) 6px var(--space-2);
   display: grid;
   gap: 2px;
 }
 
 .nav-drawer-sublist .nav-drawer-item button {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   min-height: 36px;
   font-size: 12px;
 }
@@ -512,7 +512,7 @@ body.drawer-open {
   }
   body.sidebar-rail-collapsed .nav-drawer-item button {
     justify-content: center;
-    padding: 10px 0;
+    padding: var(--space-2-5) 0;
   }
   body.sidebar-rail-collapsed .sidebar-rail-toggle svg {
     transform: rotate(180deg);
@@ -530,8 +530,8 @@ body.drawer-open {
   right: calc(50% - 26px);
   min-width: 18px;
   height: 18px;
-  padding: 0 4px;
-  border-radius: 999px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
   background: var(--ds-brand);
   color: var(--white);
   font: 800 10px/18px Manrope, system-ui, sans-serif;
@@ -697,8 +697,8 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   align-items: center;
   gap: 7px;
   height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-pill);
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
   font: 600 11.5px/1 Manrope, system-ui, sans-serif;
@@ -752,8 +752,8 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 6px var(--space-2-5);
+  border-radius: var(--radius-xs);
   background: transparent;
   border: 1px solid transparent;
   font: 600 11.5px/1.2 Manrope, system-ui, sans-serif;
@@ -823,7 +823,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   width: 36px;
   height: 36px;
   min-height: 36px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: transparent;
   cursor: pointer;
@@ -886,7 +886,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   border-radius: 16px;
   box-shadow: 0 18px 48px rgba(14, 30, 24, 0.22);
   overflow: hidden;
-  padding: 24px;
+  padding: var(--space-6);
 }
 
 .shortcuts-grid {
@@ -901,7 +901,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--muted, #5c6e66);
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-2-5);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line, #e2ece7);
 }
@@ -947,7 +947,7 @@ kbd {
 }
 
 .shortcuts-modal-footer {
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line, #e2ece7);
 }
 
@@ -973,8 +973,8 @@ kbd {
   border: none;
   cursor: pointer;
   touch-action: manipulation;
-  padding: 4px 6px;
-  border-radius: 8px;
+  padding: var(--space-1) 6px;
+  border-radius: var(--radius-xs);
 }
 
 .mobile-action-plus {
@@ -1034,7 +1034,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   z-index: calc(var(--z-modal) + 10);
   transform: translateY(100%);
   transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
-  padding: 12px 18px max(24px, env(safe-area-inset-bottom));
+  padding: var(--space-3) 18px max(24px, env(safe-area-inset-bottom));
   max-width: 560px;
   max-height: 82vh;
   overflow-y: auto;
@@ -1050,17 +1050,17 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .sheet-handle {
   width: 38px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line, #cbd5e1);
-  margin: 4px auto 14px;
+  margin: var(--space-1) auto 14px;
 }
 
 .sheet-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
-  padding: 0 4px;
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-1);
 }
 
 .sheet-title {
@@ -1072,7 +1072,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .sheet-close-btn {
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: transparent;
   color: var(--muted, #5c6e66);
@@ -1092,8 +1092,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: var(--space-3) 14px;
+  border-radius: var(--ds-radius);
   border: 1px solid var(--line, #e2ece7);
   background: var(--mint, #f8fafc);
   color: var(--ink, #182e2a);
@@ -1129,11 +1129,11 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: var(--space-2-5) 14px;
   background: var(--surface-sunken, #f0f7f4);
   border: 1px solid var(--line, #d4e7dc);
-  border-radius: 12px;
-  margin-bottom: 12px;
+  border-radius: var(--ds-radius);
+  margin-bottom: var(--space-3);
   animation: navFadeIn var(--motion-slow) ease-out;
 }
 
@@ -1168,7 +1168,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: var(--muted, #60756c);
   font-size: 16px;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 6px;
 }
 
@@ -1377,15 +1377,15 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .command-palette-results {
   max-height: 380px;
   overflow-y: auto;
-  padding: 8px;
+  padding: var(--space-2);
 }
 
 .palette-item {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: var(--space-2-5) 14px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 0.1s ease;
 }
@@ -1462,7 +1462,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .palette-empty-state {
-  padding: 32px 20px;
+  padding: var(--space-8) var(--space-5);
   text-align: center;
   color: var(--muted, #5c6e66);
 }
@@ -1477,7 +1477,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 18px;
+  padding: var(--space-2-5) 18px;
   background: var(--surface-sunken, #f8faf9);
   border-top: 1px solid var(--line, #e2ece7);
   font-size: var(--text-xs);
@@ -1625,7 +1625,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   background: rgba(14, 30, 24, 0.88);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -1726,19 +1726,19 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .network-status-pill {
-    padding: 3px 8px;
+    padding: 3px var(--space-2);
     font-size: 11px;
   }
 
   /* Compact view navigation bar */
   .view-nav {
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-2-5);
     gap: var(--space-1);
   }
 
   .view-nav-button {
     min-height: 32px;
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-2-5);
     font-size: 12px;
   }
 
@@ -1751,7 +1751,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   .mobile-bottom-nav button {
     font-size: 11px;
     min-height: 38px;
-    padding: 2px 4px;
+    padding: 2px var(--space-1);
   }
 
   /* DS-0: landscape keeps labels only — a 22px icon + label does not
@@ -1778,7 +1778,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .summary-card {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-2-5);
   }
 
   .summary-value {
@@ -1800,7 +1800,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   .table-scroll th,
   .table-scroll td {
-    padding: 6px 8px;
+    padding: 6px var(--space-2);
     font-size: 12px;
   }
 
@@ -1821,7 +1821,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   .swipe-nav-indicator {
     bottom: 52px;
-    padding: 5px 12px;
+    padding: 5px var(--space-3);
     font-size: 11px;
   }
 }
@@ -1833,7 +1833,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .network-health-modal {
   padding: 0;
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--surface, #ffffff);
   box-shadow: 0 24px 60px rgba(14, 30, 24, 0.28);
   max-width: 520px;
@@ -1842,7 +1842,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .network-health-card {
-  padding: 24px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -1858,10 +1858,10 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
+  padding: 14px var(--space-4);
   background: var(--surface, #ffffff);
   border: 1px solid var(--ds-line);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
 }
 
 /* Connection & Storage Health modal polish (user, 2026-12-06): 3px
@@ -1886,7 +1886,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   line-height: 1;
 }
 
@@ -2020,8 +2020,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 10px 16px;
-  border-radius: 10px;
+  padding: var(--space-2-5) var(--space-4);
+  border-radius: var(--radius-sm);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -2097,7 +2097,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: #ffffff;
   border: none;
   border-radius: 6px;
-  padding: 5px 12px;
+  padding: 5px var(--space-3);
   font: 600 12px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
   transition: opacity var(--motion-med) ease;
@@ -2114,7 +2114,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: inherit;
   border: 1px solid currentColor;
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
   transition: opacity var(--motion-med) ease, background var(--motion-med) ease;
@@ -2133,7 +2133,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font-size: 16px;
   color: inherit;
   cursor: pointer;
-  padding: 4px;
+  padding: var(--space-1);
   line-height: 1;
   opacity: 0.85;
 }
@@ -2240,7 +2240,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   background: var(--surface, #ffffff);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 30px;
-  padding-block: 8px; padding-inline-start: 12px; padding-inline-end: 16px;
+  padding-block: var(--space-2); padding-inline-start: var(--space-3); padding-inline-end: var(--space-4);
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.15);
   cursor: pointer;
   white-space: nowrap;
@@ -2281,7 +2281,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   width: min(680px, calc(100% - 24px));
   max-height: 85vh;
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   padding: 0;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -2301,7 +2301,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-header {
-  padding: 16px 20px;
+  padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--line, #e2ece7);
   display: flex;
   align-items: center;
@@ -2347,7 +2347,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-body {
-  padding: 16px 20px 24px;
+  padding: var(--space-4) var(--space-5) var(--space-6);
   overflow-y: auto;
   max-height: calc(85vh - 75px);
   display: flex;
@@ -2382,8 +2382,8 @@ body:has(dialog[open]) #mobileSpeedDial,
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 10px 14px;
-  border-radius: 12px;
+  padding: var(--space-2-5) 14px;
+  border-radius: var(--ds-radius);
   border: 1px solid var(--line, #e2ece7);
   background: #fafcfb;
   color: var(--ink, #182e2a);
@@ -2438,7 +2438,7 @@ body:has(dialog[open]) #mobileSpeedDial,
     gap: var(--space-2);
   }
   .field-tools-btn {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-2-5);
     font-size: 12px;
     min-height: 44px;
   }
@@ -2562,7 +2562,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .queue-modal-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -2572,8 +2572,8 @@ body:has(dialog[open]) #mobileSpeedDial,
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: var(--space-2-5) 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-sunken, #f0f5f2);
   border: 1px solid var(--line, #e2ece7);
   font-size: 13px;
@@ -2583,7 +2583,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-weight: 700;
   color: #d97706;
   background: #fef3c7;
-  padding: 3px 8px;
+  padding: 3px var(--space-2);
   border-radius: 6px;
   font-size: 12px;
 }
@@ -2619,8 +2619,8 @@ body:has(dialog[open]) #mobileSpeedDial,
   background: var(--surface, #ffffff);
   color: var(--muted, #60756c);
   font: 600 12px/1.3 Manrope, system-ui, sans-serif;
-  padding: 6px 12px;
-  border-radius: 999px;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-pill);
   cursor: pointer;
   white-space: nowrap;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
@@ -2637,8 +2637,8 @@ body:has(dialog[open]) #mobileSpeedDial,
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 10px 14px;
-  border-radius: 8px;
+  padding: var(--space-2-5) 14px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
 }
@@ -2709,7 +2709,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   background: var(--surface-sunken, #f8fafc);
   color: var(--ink, #182e2a);
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border-radius: 6px;
   cursor: pointer;
 }
@@ -2734,7 +2734,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2-5);
-  margin-top: 8px;
+  margin-top: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -2809,7 +2809,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   background: var(--surface, #ffffff);
   border-bottom: 1px solid var(--line, #e2ece7);
   overflow-x: auto;
@@ -2829,8 +2829,8 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 5px 10px;
-  border-radius: 8px;
+  padding: 5px var(--space-2-5);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface-sunken, #f0f5f2);
   color: var(--ink, #182e2a);
@@ -2884,7 +2884,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .breadcrumb-link {
   background: none;
   border: none;
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
   border-radius: 6px;
   color: var(--muted, #60756c);
   font-size: 13px;
@@ -2916,7 +2916,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .breadcrumb-current-label {
   font-weight: 700;
   color: var(--ink, #182e2a);
-  padding: 4px 6px;
+  padding: var(--space-1) 6px;
 }
 
 /* Sliding Tab Indicator */
@@ -2926,7 +2926,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   inset-inline-start: 0;
   pointer-events: none;
   background: var(--mint, #e6f3ee);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   z-index: 0;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
               width 0.22s cubic-bezier(0.16, 1, 0.3, 1),
@@ -3012,7 +3012,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: 18px 20px 14px;
+  padding: 18px var(--space-5) 14px;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
 }
 
@@ -3025,7 +3025,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Stepper Tabs */
 .wizard-stepper {
   display: flex;
-  padding: 10px 16px;
+  padding: var(--space-2-5) var(--space-4);
   background: var(--surface-subtle, #f8faf9);
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
   gap: var(--space-2);
@@ -3040,7 +3040,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   border-radius: 20px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   background: var(--surface, #ffffff);
@@ -3104,8 +3104,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-error-box {
   background: #fef2f2;
   border-inline-start: 4px solid #ef4444;
-  padding: 10px 16px;
-  margin: 12px 16px 0;
+  padding: var(--space-2-5) var(--space-4);
+  margin: var(--space-3) var(--space-4) 0;
   border-radius: 4px;
 }
 
@@ -3134,7 +3134,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex: 0 0 25%;
   width: 25%;
   box-sizing: border-box;
-  padding: 16px 20px 20px;
+  padding: var(--space-4) var(--space-5) var(--space-5);
   max-height: 56vh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -3142,25 +3142,25 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-slide-title {
   font: 700 15px/1.3 Manrope, system-ui, sans-serif;
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--ink, #182e2a);
 }
 
 .wizard-slide-sub {
   font-size: 12px;
   color: var(--muted, #60756c);
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
 }
 
 /* Form inputs inside wizard */
 .wizard-form-group {
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .wizard-form-row {
   display: flex;
   gap: var(--space-3);
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .wizard-form-row .flex-1 {
@@ -3172,7 +3172,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: block;
   font: 600 12px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink, #182e2a);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .required-star {
@@ -3191,9 +3191,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-textarea {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   font: 500 16px/1.4 Manrope, system-ui, sans-serif;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -3216,7 +3216,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-checkbox-row {
-  margin: 12px 0;
+  margin: var(--space-3) 0;
 }
 
 .wizard-checkbox-label {
@@ -3231,8 +3231,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-agreement-box {
   background: var(--surface-subtle, #f8faf9);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-3);
   margin: 14px 0 6px;
 }
 
@@ -3245,7 +3245,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-summary-card {
   background: var(--surface-subtle, #f8faf9);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 14px;
   margin-bottom: 14px;
 }
@@ -3254,8 +3254,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
+  margin-bottom: var(--space-2-5);
+  padding-bottom: var(--space-2);
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
@@ -3267,8 +3267,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-status-tag {
   font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 12px;
+  padding: 2px var(--space-2);
+  border-radius: var(--ds-radius);
   background: var(--mint, #e6f3ee);
   color: var(--green, #0e5b4d);
   font-weight: 600;
@@ -3302,7 +3302,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-highlight-dues {
   grid-column: span 1;
   background: rgba(14, 91, 77, 0.05);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border-radius: 6px;
 }
 
@@ -3311,7 +3311,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
+  padding: 14px var(--space-5);
   border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   background: var(--surface, #ffffff);
 }
@@ -3322,7 +3322,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-nav-btn {
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   font-size: 13px;
   min-width: 90px;
 }
@@ -3337,10 +3337,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--mint, #e6f3ee);
   color: var(--green, #0e5b4d);
   border: 1px solid rgba(14, 91, 77, 0.2);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   font-size: 12px;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   cursor: pointer;
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }
@@ -3450,7 +3450,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .diag-panel {
   background: var(--bg-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -3482,9 +3482,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .diag-input,
 .diag-select {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--line, #c8dad2);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
   font: 600 16px Manrope, system-ui, sans-serif;
@@ -3493,8 +3493,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .diag-results-box {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #d4e3dc);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3517,8 +3517,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .diag-advice-banner {
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: var(--radius-xs);
   font-size: 12px;
   line-height: 1.4;
   background: rgba(14, 91, 77, 0.08);
@@ -3590,8 +3590,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-metric-pill {
   background: var(--bg-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
-  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -3612,7 +3612,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .route-progress-container {
-  margin-top: 12px;
+  margin-top: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3630,14 +3630,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-progress-track {
   height: 8px;
   background: var(--line, #e2ece7);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
 .route-progress-fill {
   background: linear-gradient(90deg, #0e5b4d, #10b981);
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: width 0.3s ease;
 }
 
@@ -3646,7 +3646,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: 1fr 1fr 1.4fr;
   gap: var(--space-2-5);
   margin-top: 14px;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 @media (max-width: 640px) {
@@ -3671,9 +3671,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-select,
 .route-input {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--line, #c8dad2);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
   font: 600 16px Manrope, system-ui, sans-serif;
@@ -3687,7 +3687,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-filter-tabs {
   display: flex;
   gap: var(--space-2);
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2-5);
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
@@ -3745,8 +3745,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   max-height: 400px;
   overflow-y: auto;
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
-  padding: 10px;
+  border-radius: var(--ds-radius);
+  padding: var(--space-2-5);
   background: var(--bg-soft, #f8faf9);
 }
 
@@ -3762,8 +3762,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-card {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
-  padding: 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -3882,7 +3882,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .route-empty-state {
-  padding: 30px 16px;
+  padding: 30px var(--space-4);
   text-align: center;
 }
 
@@ -3943,9 +3943,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: 6px;
   background: var(--surface, #ffffff);
   border: 1px solid var(--ds-line, #e2e8f0);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  padding: 8px;
+  padding: var(--space-2);
   z-index: 20;
   min-width: 220px;
 }
@@ -3967,12 +3967,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-view-tabs {
   display: flex;
   gap: var(--space-2);
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .route-view-tab {
   flex: 1;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -4084,8 +4084,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin-top: 14px;
   background: var(--bg-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) var(--space-3);
 }
 
 .route-visit-history-summary {
@@ -4096,11 +4096,11 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .route-visit-history .route-filter-group {
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
 }
 
 .route-visit-history-list {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4148,14 +4148,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
-  margin: 14px 0 16px 0;
+  margin: 14px 0 var(--space-4) 0;
 }
 
 .work-order-metric-pill {
   background: var(--surface-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) 14px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -4201,8 +4201,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .work-order-input,
 .work-order-textarea {
   width: 100%;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
   color: var(--ink, #12211c);
@@ -4218,8 +4218,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .work-order-new-panel {
   background: var(--surface-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
-  padding: 14px 16px;
+  border-radius: var(--ds-radius);
+  padding: 14px var(--space-4);
   margin-bottom: 14px;
   animation: navFadeIn var(--motion-slow) ease-out;
 }
@@ -4228,7 +4228,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .work-order-panel-title {
@@ -4242,7 +4242,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: var(--space-2-5);
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .work-order-form-field {
@@ -4271,9 +4271,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
   max-height: 420px;
   overflow-y: auto;
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   background: var(--surface, #ffffff);
-  padding: 10px;
+  padding: var(--space-2-5);
 }
 
 .field-work-order-list {
@@ -4286,10 +4286,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   background: var(--surface-soft, #f8faf9);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   gap: var(--space-3);
   transition: border-color var(--motion-med) ease, box-shadow var(--motion-med) ease;
 }
@@ -4370,7 +4370,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   color: var(--ink, #12211c);
   background: rgba(0, 0, 0, 0.03);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   margin-top: 2px;
 }
@@ -4379,7 +4379,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   color: #047857;
   background: rgba(16, 185, 129, 0.08);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   margin-top: 2px;
   font-weight: 600;
@@ -4388,7 +4388,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wo-card-contact-row {
   display: flex;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: var(--space-1);
   flex-wrap: wrap;
 }
 
@@ -4401,7 +4401,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .work-order-empty-state {
-  padding: 30px 16px;
+  padding: 30px var(--space-4);
   text-align: center;
 }
 
@@ -4442,8 +4442,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
     flex-direction: row;
     justify-content: flex-end;
     border-top: 1px dashed var(--line, #e2ece7);
-    padding-top: 8px;
-    margin-top: 4px;
+    padding-top: var(--space-2);
+    margin-top: var(--space-1);
   }
   .work-order-modal-actions {
     flex-direction: column;
@@ -4521,14 +4521,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .conflict-metric-pill {
   background: var(--bg-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
-  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4549,9 +4549,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .conflict-card {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   padding: 14px;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
@@ -4628,7 +4628,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .conflict-amount-pill {
   background: rgba(14, 91, 77, 0.1);
   color: var(--green, #0e5b4d);
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   border-radius: 6px;
   font-size: 12px;
 }
@@ -4639,8 +4639,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-3);
   background: var(--bg-soft, #f8faf9);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2-5) var(--space-3);
 }
 
 .diff-column-header {
@@ -4662,12 +4662,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2-5);
   flex-wrap: wrap;
   border-top: 1px solid var(--line, #e2ece7);
-  padding-top: 8px;
+  padding-top: var(--space-2);
 }
 
 .btn-conflict-action {
   font: 700 11.5px/1.2 Manrope, system-ui, sans-serif;
-  padding: 5px 10px;
+  padding: 5px var(--space-2-5);
   border-radius: 6px;
   cursor: pointer;
   border: 1px solid transparent;
@@ -4788,10 +4788,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-map-canvas-wrap {
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
   background: #0f172a;
 }
 
@@ -4803,10 +4803,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-inspector-panel {
   margin-top: 14px;
-  padding: 16px;
+  padding: var(--space-4);
   background: var(--bg-soft, #f4f8f6);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -4841,10 +4841,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-inspector-stat-pill {
   display: flex;
   flex-direction: column;
-  padding: 8px 14px;
+  padding: var(--space-2) 14px;
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   min-width: 130px;
 }
 
@@ -4881,7 +4881,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-num-input {
   width: 90px;
-  padding: 5px 8px;
+  padding: 5px var(--space-2);
   border: 1px solid var(--line, #e2ece7);
   border-radius: 6px;
   background: var(--surface, #ffffff);
@@ -4910,10 +4910,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   gap: var(--space-2-5);
 }
 
@@ -4993,7 +4993,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-inventory-modal-card {
-  padding: 24px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -5005,9 +5005,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-subtle, #f4f8f6);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   border: 1px solid var(--line, #e2ece7);
 }
 
@@ -5018,8 +5018,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-select-input {
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -5037,10 +5037,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .van-kpi-card {
   display: flex;
   flex-direction: column;
-  padding: 6px 12px;
+  padding: 6px var(--space-3);
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
 }
 
 .van-kpi-label {
@@ -5060,15 +5060,15 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .van-section-heading {
   font-size: 13px;
   font-weight: 800;
-  margin: 0 0 10px 0;
+  margin: 0 0 var(--space-2-5) 0;
   color: var(--ink, #182e2a);
 }
 
 .van-rack-visualizer-container {
-  padding: 16px;
+  padding: var(--space-4);
   background: var(--bg-subtle, #f8faf9);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
 }
 
 .van-inventory-chart-wrap {
@@ -5078,10 +5078,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-transfer-form-card {
-  padding: 16px;
+  padding: var(--space-4);
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
 }
 
 .van-transfer-form-grid {
@@ -5108,8 +5108,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-text-input {
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -5124,8 +5124,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-qty-input {
   width: 70px;
-  padding: 7px 10px;
-  border-radius: 8px;
+  padding: 7px var(--space-2-5);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -5134,7 +5134,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .quick-qty-btn {
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   border-radius: 6px;
   border: 1px solid var(--line-strong, #c8ded4);
   background: var(--bg-subtle, #f4f8f6);
@@ -5171,10 +5171,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-stock-table-card,
 .van-transfers-log-card {
-  padding: 16px;
+  padding: var(--space-4);
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
 }
 
 .van-stock-table {
@@ -5185,7 +5185,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-stock-table th {
   text-align: start;
-  padding: 8px 6px;
+  padding: var(--space-2) 6px;
   border-bottom: 2px solid var(--line, #e2ece7);
   color: var(--muted, #60756c);
   font-size: 11px;
@@ -5193,7 +5193,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-stock-table td {
-  padding: 8px 6px;
+  padding: var(--space-2) 6px;
   border-bottom: 1px solid var(--line, #e2ece7);
   color: var(--ink, #182e2a);
 }
@@ -5261,7 +5261,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .weather-preset-btn {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   font-size: 11px;
   font-weight: 700;
   border-radius: 4px;
@@ -5299,13 +5299,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .aerial-catenary-chart-wrap {
   width: 100%;
   margin: 14px 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   border: 1px solid var(--border, #e2e8f0);
 }
 
 .aerial-sectors-table-card {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .aerial-catenary-svg {
@@ -5366,8 +5366,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .gps-badge-in {
   display: inline-block;
-  padding: 3px 8px;
-  border-radius: 999px;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-pill);
   background: rgba(16, 185, 129, 0.2);
   color: #10b981;
   font-weight: 700;
@@ -5376,8 +5376,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .gps-badge-out {
   display: inline-block;
-  padding: 3px 8px;
-  border-radius: 999px;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-pill);
   background: rgba(239, 68, 68, 0.15);
   color: #f87171;
   font-weight: 700;
@@ -5485,7 +5485,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   height: auto;
   display: block;
   margin: 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
@@ -5512,7 +5512,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   height: auto;
   display: block;
   margin: 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
@@ -5531,7 +5531,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(820px, calc(100vw - 24px));
   padding: 0;
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--surface, #ffffff);
   box-shadow: 0 24px 60px rgba(14, 30, 24, 0.32);
   overflow: hidden;
@@ -5551,10 +5551,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2-5);
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   background: var(--mint, #f4faf7);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
 }
 
 .budget-kpi-item {
@@ -5585,7 +5585,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .budget-kpi-badge-wrap .badge {
   font-size: 12px;
-  padding: 5px 12px;
+  padding: 5px var(--space-3);
   font-weight: 800;
   letter-spacing: 0.5px;
 }
@@ -5616,20 +5616,20 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--ink, #182e2a);
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 
 .optical-budget-chart-section {
   background: var(--surface-sunken, #f8faf9);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   padding: 14px;
 }
 
 .optical-budget-chart-wrap {
   width: 100%;
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   background: #0d161d;
 }
 
@@ -5643,7 +5643,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-budget-table-section {
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   padding: 14px;
   background: var(--surface, #ffffff);
 }
@@ -5656,7 +5656,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-breakdown-table th,
 .optical-breakdown-table td {
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   text-align: start;
   border-bottom: 1px solid var(--line, #e2ece7);
 }
@@ -5672,7 +5672,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted, #5c6e66);
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   line-height: 1.4;
 }
 
@@ -5720,10 +5720,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--mint, #f4faf7);
   border: 1px solid var(--line, #e2ece7);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   font-size: 12px;
 }
 
@@ -5772,7 +5772,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: 20px;
+  padding: var(--space-5);
   max-height: 90vh;
   overflow-y: auto;
 }
@@ -5795,8 +5795,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fdt-select {
   flex: 1;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #cbd5e1);
   background: var(--input-bg, #ffffff);
   color: var(--text, #1e293b);
@@ -5814,7 +5814,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   border-radius: 6px;
   background: var(--mint, #f1f5f9);
   border: 1px solid var(--line, #e2e8f0);
@@ -5834,7 +5834,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fdt-svg-container {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   border: 1px solid #334155;
   background: #0f172a;
@@ -5887,7 +5887,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fdt-form-group input,
 .fdt-form-group select {
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   border-radius: 6px;
   border: 1px solid var(--line, #cbd5e1);
   font-size: 16px;
@@ -5900,7 +5900,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .fdt-actions-row .btn-primary {
@@ -5924,7 +5924,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: transparent;
   border: 1px solid var(--line, #cbd5e1);
   color: var(--color-slate-700, #334155);
-  padding: 7px 12px;
+  padding: 7px var(--space-3);
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
@@ -6005,14 +6005,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: 20px;
+  padding: var(--space-5);
   max-height: 90vh;
   overflow-y: auto;
 }
 
 .ont-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   border: 1px solid #334155;
   background: #0f172a;
@@ -6044,7 +6044,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .ont-form-group input,
 .ont-form-group select {
-  padding: 6px 10px;
+  padding: 6px var(--space-2-5);
   border-radius: 6px;
   border: 1px solid var(--line, #cbd5e1);
   font-size: 16px;
@@ -6075,7 +6075,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--mint, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 6px;
@@ -6121,7 +6121,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .probe-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6129,7 +6129,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #030712;
@@ -6147,8 +6147,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .probe-zone-badge {
   background: var(--mint, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 8px;
-  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2) var(--space-2-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -6188,8 +6188,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-around;
   background: var(--mint, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 8px;
-  padding: 10px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2-5);
   text-align: center;
 }
 
@@ -6225,8 +6225,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2-5);
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
-  border-radius: 8px;
-  padding: 10px 14px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2-5) 14px;
   font-size: 12px;
   color: #166534;
   line-height: 1.4;
@@ -6256,7 +6256,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .probe-meta-group input {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   font-size: 16px;
   border: 1px solid var(--line, #cbd5e1);
   border-radius: 6px;
@@ -6276,7 +6276,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: #ffffff;
   border: none;
   border-radius: 6px;
-  padding: 8px 14px;
+  padding: var(--space-2) 14px;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -6292,7 +6292,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-history-section {
   border-top: 1px solid var(--line, #e2e8f0);
-  padding-top: 12px;
+  padding-top: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -6313,7 +6313,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--mint, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 6px;
@@ -6374,7 +6374,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .splitter-tree-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6382,7 +6382,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .splitter-tree-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6410,7 +6410,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .macro-bend-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6418,7 +6418,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .macro-bend-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #0b1329;
@@ -6445,7 +6445,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .attenuator-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6453,7 +6453,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .attenuator-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #0b1329;
@@ -6480,7 +6480,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .orl-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6488,7 +6488,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .orl-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #0b1329;
@@ -6515,7 +6515,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .cleaver-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6523,7 +6523,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .cleaver-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6551,7 +6551,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .olts-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6559,7 +6559,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .olts-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6570,7 +6570,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .olts-ref-wrap {
   width: 100%;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   background: #090d16;
@@ -6585,8 +6585,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .olts-metric-card {
   background: var(--surface-secondary, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) 14px;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -6610,8 +6610,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .olts-advisory-panel {
   background: #0f172a;
   border: 1px solid #1e293b;
-  border-radius: 10px;
-  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
 }
 
 [data-theme="dark"] .mobile-olts-modal {
@@ -6652,7 +6652,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .identifier-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6660,7 +6660,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .identifier-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6678,8 +6678,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .identifier-metric-card {
   background: var(--surface-secondary, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) 14px;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -6703,8 +6703,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .identifier-advisory-panel {
   background: #0f172a;
   border: 1px solid #1e293b;
-  border-radius: 10px;
-  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
 }
 
 [data-theme="dark"] .mobile-identifier-modal {
@@ -6745,7 +6745,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .mpo-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6753,7 +6753,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .mpo-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6771,8 +6771,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mpo-metric-card {
   background: var(--surface-secondary, #f8fafc);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2-5) 14px;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -6796,8 +6796,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mpo-advisory-panel {
   background: #0f172a;
   border: 1px solid #1e293b;
-  border-radius: 10px;
-  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
 }
 
 [data-theme="dark"] .mobile-mpo-modal {
@@ -6825,7 +6825,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .fast-connector-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6833,7 +6833,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fast-connector-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6855,7 +6855,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .otdr-launch-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6863,7 +6863,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .otdr-launch-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6888,7 +6888,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    Bare Fiber Adapter (BFA) & Temporary Splice Assistant (agent2)
    ========================================================================== */
 .bfa-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6896,7 +6896,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .bfa-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6933,7 +6933,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    Stabilized Light Source (SLS) & Modulated Tone Generator Assistant (agent2)
    ========================================================================== */
 .sls-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6941,7 +6941,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .sls-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -6978,7 +6978,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    Optical Fiber Talk Set (FOTS) Assistant (agent2)
    ========================================================================== */
 .talkset-card {
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6986,7 +6986,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .talkset-svg-wrap {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   background: #090d16;
@@ -7053,10 +7053,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
   height: 38px;
   min-height: 38px;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -7094,7 +7094,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .drawer-language-toggle-btn {
   height: 34px;
   min-height: 34px;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   font-size: 12px;
 }
 
@@ -7123,7 +7123,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   height: 38px;
   min-height: 38px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
@@ -7230,8 +7230,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   left: 16px;
   background: var(--green, #0e5b4d);
   color: #ffffff;
-  padding: 8px 16px;
-  border-radius: 8px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
   z-index: 9999;
   font-weight: 700;
   text-decoration: none;
@@ -7253,7 +7253,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    urdu-font.css, which is only loaded in Urdu mode. */
 .lang-ur .nav-drawer-icon,
 [dir="rtl"] .nav-drawer-icon {
-  margin-inline-end: 10px;
+  margin-inline-end: var(--space-2-5);
   margin-inline-start: 0;
 }
 .lang-ur .nav-drawer-badge,
@@ -7272,7 +7272,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 .lang-ur .tx-chevron,
 [dir="rtl"] .tx-chevron {
-  margin-inline-start: 8px;
+  margin-inline-start: var(--space-2);
   transform: scaleX(-1);
 }
 .lang-ur p,
@@ -7328,7 +7328,7 @@ body {
   }
 
   .nav-drawer-header {
-    padding: 12px 14px;
+    padding: var(--space-3) 14px;
     gap: var(--space-2);
     box-sizing: border-box;
   }
@@ -7360,8 +7360,8 @@ body {
   background: transparent;
   border: none;
   color: var(--text-color, #1e293b);
-  padding: 8px;
-  border-radius: 8px;
+  padding: var(--space-2);
+  border-radius: var(--radius-xs);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -7386,7 +7386,7 @@ body {
   font-size: 0.7rem;
   font-weight: 700;
   padding: 1px 5px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   min-width: 18px;
   text-align: center;
   line-height: 1.3;
@@ -7419,7 +7419,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-color, #e2e8f0);
   background: var(--bg-muted, #f8fafc);
   /* Compression: the header is a flex-column child of the modal card — it
@@ -7453,7 +7453,7 @@ body {
    modal-scoped !important override to win it. The universal rule is
    NOT changed. */
 #pendingActionsModal .pending-actions-header {
-  padding: 8px 12px !important;
+  padding: var(--space-2) var(--space-3) !important;
   align-items: center !important;
 }
 
@@ -7491,8 +7491,8 @@ body {
 .pending-total-badge {
   font-size: 0.75rem;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 12px;
+  padding: 2px var(--space-2);
+  border-radius: var(--ds-radius);
   background: #ef4444;
   color: #ffffff;
   /* Compression: the badge is a bare count ([29]) on the single 48px
@@ -7522,7 +7522,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
-  padding: 12px 20px;
+  padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border-color, #e2e8f0);
   /* Pills fix: the toolbar is a flex-column child of the modal card — it
      must never give up height to the scrolling list (same pattern as the
@@ -7548,8 +7548,8 @@ body {
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-color, #cbd5e1);
   color: var(--text-muted, #64748b);
-  padding: 9px 12px;
-  border-radius: 12px;
+  padding: 9px var(--space-3);
+  border-radius: var(--ds-radius);
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
@@ -7592,7 +7592,7 @@ body {
   font-size: 0.72rem;
   font-weight: 700;
   padding: 1px 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.08);
 }
 
@@ -7612,11 +7612,11 @@ body {
    rather than shortening the label). */
 @media (max-width: 480px) {
   .pending-actions-toolbar {
-    padding: 12px;
+    padding: var(--space-3);
   }
 
   .pending-actions-tab {
-    padding: 9px 10px;
+    padding: 9px var(--space-2-5);
     font-size: 0.78rem;
   }
 }
@@ -7661,8 +7661,8 @@ body {
   background: var(--color-slate-100, #f1f5f9);
   border: 1px solid var(--color-slate-300, #cbd5e1);
   color: var(--color-slate-700, #334155);
-  padding: 0 10px;
-  border-radius: 8px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-xs);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -7705,7 +7705,7 @@ body {
 }
 
 .pending-promise-form-container {
-  padding: 14px 20px;
+  padding: 14px var(--space-5);
   background: var(--bg-muted, #f8fafc);
   border-bottom: 1px solid var(--border-color, #e2e8f0);
 }
@@ -7736,9 +7736,9 @@ body {
 
 .pending-promise-form input,
 .pending-promise-form select {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   border: 1px solid var(--border-color, #cbd5e1);
-  border-radius: 8px;
+  border-radius: var(--radius-xs);
   font-size: 0.88rem;
   background: var(--bg-surface, #ffffff);
   color: var(--text-color, #0f172a);
@@ -7748,11 +7748,11 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .pending-actions-list {
-  padding: 16px 20px;
+  padding: var(--space-4) var(--space-5);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -7762,8 +7762,8 @@ body {
 
 .pending-action-card {
   border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: 12px;
-  padding: 12px 14px;
+  border-radius: var(--ds-radius);
+  padding: var(--space-3) 14px;
   background: var(--bg-surface, #ffffff);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   display: flex;
@@ -7787,8 +7787,8 @@ body {
 .pending-card-badge {
   font-size: 0.72rem;
   font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 8px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
   text-transform: uppercase;
 }
 
@@ -7875,7 +7875,7 @@ body {
   font-size: 0.82rem;
   color: #0369a1;
   background: #f0f9ff;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   border-inline-start: 3px solid #0284c7;
 }
@@ -7884,15 +7884,15 @@ body {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .pending-card-actions button,
 .pending-card-actions a {
   font-size: 0.82rem;
   font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-xs);
   cursor: pointer;
   min-height: 38px;
   display: inline-flex;
@@ -7916,7 +7916,7 @@ body {
    and loads after nav.css, so the base 38px above would not win. */
 .pending-card-receipt .pending-card-actions {
   flex-wrap: nowrap;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .pending-card-receipt .pending-mark-shared-btn {
@@ -7997,7 +7997,7 @@ body {
 }
 
 .pending-actions-empty {
-  padding: 48px 24px;
+  padding: 48px var(--space-6);
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -8035,7 +8035,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
+  padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--border-color, #e2e8f0);
   background: var(--bg-muted, #f8fafc);
   gap: var(--space-2-5);
@@ -8186,7 +8186,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: 12px 18px;
+  padding: var(--space-3) 18px;
   background: linear-gradient(135deg, #f0fdf4 0%, #e6fcf5 100%);
   border-bottom: 1px solid #bbf7d0;
   box-shadow: 0 4px 12px rgba(14, 91, 77, 0.08);
@@ -8262,8 +8262,8 @@ body {
   background: #0e5b4d;
   color: #ffffff;
   border: none;
-  border-radius: 8px;
-  padding: 8px 16px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2) var(--space-4);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -8295,8 +8295,8 @@ body {
   background: transparent;
   color: #4b5563;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 8px 12px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2) var(--space-3);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -8325,7 +8325,7 @@ body {
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-2-5);
-    padding: 12px 14px;
+    padding: var(--space-3) 14px;
   }
   .pwa-banner-desc {
     white-space: normal;
@@ -8360,7 +8360,7 @@ body {
 }
 
 .pwa-status-card {
-  padding: 24px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -8417,8 +8417,8 @@ body {
 .pwa-metric-item {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) 14px;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -8453,7 +8453,7 @@ body {
 .pwa-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2-5);
   border-radius: 20px;
   font-size: 11px;
   font-weight: 700;
@@ -8512,8 +8512,8 @@ body {
 .pwa-shortcut-btn {
   background: #f1f5f9;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2-5) var(--space-3);
   font-size: 12px;
   font-weight: 600;
   color: #1e293b;
@@ -8562,8 +8562,8 @@ body {
   background: #0e5b4d;
   color: #ffffff;
   border: none;
-  border-radius: 8px;
-  padding: 10px 16px;
+  border-radius: var(--radius-xs);
+  padding: var(--space-2-5) var(--space-4);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -8594,12 +8594,12 @@ body {
   align-items: center !important;
   justify-content: flex-start !important;
   width: 100% !important;
-  padding: 12px 14px !important;
+  padding: var(--space-3) 14px !important;
   font: 600 13px/1.3 'DM Sans', system-ui, sans-serif !important;
   color: var(--ink, #182e2a) !important;
   background: transparent !important;
   border: 1px solid var(--line, #e2ece7) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-sm) !important;
   text-align: start !important;
 }
 
@@ -8613,7 +8613,7 @@ body {
   position: sticky;
   bottom: 0;
   background: var(--surface, #ffffff);
-  padding: 10px 0;
+  padding: var(--space-2-5) 0;
   border-top: 1px solid var(--line, #e2ece7);
   z-index: 10;
   /* QC Step 2 polish (2026-11-19): the two footer buttons stack with a
@@ -8629,10 +8629,10 @@ body {
 }
 
 .qc-more-options {
-  margin: 10px 0;
-  border-radius: 8px;
+  margin: var(--space-2-5) 0;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2-5);
   background: var(--surface-2, #f8faf9);
 }
 
@@ -8645,13 +8645,13 @@ body {
   font: 600 12px 'DM Sans', sans-serif;
   color: var(--muted, #5c6e66);
   cursor: pointer;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .qc-duplicate-card {
-  margin: 12px 0;
+  margin: var(--space-3) 0;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   background: #fff5f5;
   border: 1px solid #fed7d7;
   color: #9b2c2c;
@@ -8675,13 +8675,13 @@ body {
 .qc-duplicate-msg {
   font-size: 13px;
   line-height: 1.4;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2-5);
 }
 
 .qc-duplicate-actions {
   display: flex;
   gap: var(--space-2);
-  margin-top: 10px;
+  margin-top: var(--space-2-5);
 }
 
 /* Fast Customer Search keyboard navigation highlight (#312) */

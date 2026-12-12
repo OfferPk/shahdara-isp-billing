@@ -47,7 +47,7 @@ test('G10a action sheet and backdrop sit above the bottom nav', () => {
   const sheet = block(nav, '.mobile-action-sheet');
   assert.ok(sheet.includes('z-index: calc(var(--z-modal) + 10);'));
   assert.ok(sheet.includes(
-    'padding: 12px 18px max(24px, env(safe-area-inset-bottom));'));
+    'padding: var(--space-3) 18px max(24px, env(safe-area-inset-bottom));')); // G39a: 12px spacing token
   assert.ok(!nav.includes('z-index: 950;'));
   assert.ok(!nav.includes('z-index: 960;'));
 });

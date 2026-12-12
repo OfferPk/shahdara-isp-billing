@@ -55,11 +55,11 @@ test('tabs: the 4 filter pills are a symmetrical 2x2 grid', () => {
   const tab = rule(navSrc, '.pending-actions-tab {');
   assert.match(tab, /display:\s*flex/, 'each tile is flex');
   assert.match(tab, /justify-content:\s*space-between/, 'label left + count right');
-  assert.match(tab, /padding:\s*9px 12px/, 'spec tile padding');
-  assert.match(tab, /border-radius:\s*12px/, 'tile radius');
+  assert.match(tab, /padding:\s*9px var\(--space-3\)/, 'spec tile padding (G39a: 12px spacing token)');
+  assert.match(tab, /border-radius:\s*var\(--ds-radius\)/, 'tile radius (G39a: 12px radius token)');
   // The <=480px block tightens the tile padding (D4 fallback) so the
   // widest tile ("Offline Queue") fits its column at 360px.
-  assert.match(navSrc, /\.pending-actions-tab\s*\{\s*padding:\s*9px 10px;/, 'narrow tile padding is 9px 10px (D4 fallback)');
+  assert.match(navSrc, /\.pending-actions-tab\s*\{\s*padding:\s*9px var\(--space-2-5\);/, 'narrow tile padding is 9px 10px (D4 fallback, G39a spacing token)');
 });
 
 // --- §2: the tab labels are shortened (EN + UR) ---

@@ -70,7 +70,7 @@
 }
 .tx-filter-help-tip { grid-column: 1 / -1; justify-self: start; }
 .tx-filter-help-tip > .transaction-filter-help { margin: 6px 0 0; max-width: 60ch; }
-.app-confirm-input { display: grid; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--color-ink-soft); }
+.app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); }
 .app-confirm-input[hidden] { display: none !important; }
 .app-confirm-input input { min-height: 44px; padding: var(--space-2) 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }
 

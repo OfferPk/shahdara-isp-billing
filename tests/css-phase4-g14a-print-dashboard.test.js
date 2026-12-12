@@ -6,7 +6,7 @@
 //     (break-after avoid); p/li keep orphans/widows at 2.
 //  3. batch 4h-2: dashboard cards that survive a plain print do
 //     not split across pages (break-inside avoid).
-// Fences: no new hex (distinct stays 84, plan581), no page:
+// Fences: no new hex (distinct stays 81 (G28b badge hexes removed), plan581), no page:
 // assignment, every new selector scoped so receipt/statement
 // print flows in styles.css stay untouched.
 import test from 'node:test';
@@ -76,7 +76,7 @@ test('G14a-3: printing dashboard cards do not split across pages', () => {
   }
 });
 
-test('G14a fences: scoped selectors only, no page:, hex distinct stays 84', () => {
+test('G14a fences: scoped selectors only, no page:, hex distinct stays 81 (G28b badge hexes removed)', () => {
   // No bare heading/text selectors anywhere in the print block:
   // an unscoped h3/p rule would leak into receipt/statement flows.
   assert.ok(!/(^|[},])\s*h[1-6]\s*[,{]/.test(print), 'no bare heading selector in print block');
@@ -86,5 +86,5 @@ test('G14a fences: scoped selectors only, no page:, hex distinct stays 84', () =
   // including comments is 86 on base and after this PR alike — the
   // G14a rules and comments add no hex at all.)
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 84, `dashboard.css distinct hex stays 84, got ${distinct.size}`);
+  assert.equal(distinct.size, 81, `dashboard.css distinct hex stays 81, got ${distinct.size}`); // G28b
 });

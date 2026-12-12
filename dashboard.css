@@ -475,6 +475,7 @@
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin-top: 10px;
   position: sticky;
   top: 78px;
@@ -673,6 +674,7 @@
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   gap: 8px;
   scrollbar-width: none;
 }
@@ -747,6 +749,7 @@
 .dashboard-modal-table-wrap {
   max-height: 380px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line, #e2ece7);
   border-radius: var(--radius-sm);
 }
@@ -790,13 +793,13 @@
 }
 
 .status-pill.status-active {
-  background: rgba(16, 185, 129, 0.12);
-  color: #065f46;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .status-pill.status-offline {
-  background: rgba(239, 68, 68, 0.12);
-  color: #991b1b;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
 }
 
 /* Polish #26 D3: the small action buttons carry their own 44px
@@ -866,16 +869,6 @@
 [data-theme="dark"] .dashboard-modal-table td {
   border-color: #28443b;
   color: var(--surface-soft);
-}
-
-[data-theme="dark"] .status-pill.status-active {
-  background: rgba(16, 185, 129, 0.2);
-  color: var(--color-emerald-light);
-}
-
-[data-theme="dark"] .status-pill.status-offline {
-  background: rgba(239, 68, 68, 0.2);
-  color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .summary-velocity {
@@ -999,6 +992,7 @@
   padding: var(--space-4);
   max-height: 70vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .briefing-slip {
@@ -2152,6 +2146,7 @@
 .otdr-modal-chart-wrap {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border-radius: 12px;
   margin-top: 10px;
 }
@@ -4257,6 +4252,7 @@
   gap: 6px;
   border-bottom: 1px solid var(--line, #e2ece7);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
   box-sizing: border-box;
@@ -4341,6 +4337,7 @@
 
 #worklistRulesPane {
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .worklist-toolbar {
@@ -4381,10 +4378,13 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .worklist-item {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 43px;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
@@ -4425,13 +4425,16 @@
   gap: var(--space-2);
 }
 
+/* G28b status tail: dashboard badges take the ds-status variant
+   colours (components.css); local geometry stays. The ds tokens
+   carry dark values, so the old dark twins are deleted. */
 .worklist-cust-badge {
   font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--bg-soft, #f0f4f2);
-  color: var(--muted, #5b6b67);
+  background: var(--surface-soft);
+  color: var(--muted);
 }
 
 .worklist-cust-name {
@@ -4447,13 +4450,13 @@
 }
 
 .worklist-tag-overdue {
-  background: #fee2e2;
-  color: var(--color-overdue);
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
 }
 
 .worklist-tag-cleared {
-  background: var(--color-success-bg);
-  color: var(--color-emerald-dark);
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .worklist-item-meta {
@@ -4639,23 +4642,8 @@
   border-color: #243530;
 }
 
-[data-theme="dark"] .worklist-cust-badge {
-  background: #101917;
-  color: #9db0ab;
-}
-
 [data-theme="dark"] .worklist-cust-name {
   color: #e3ece9;
-}
-
-[data-theme="dark"] .worklist-tag-overdue {
-  background: #3f1717;
-  color: var(--color-danger-light);
-}
-
-[data-theme="dark"] .worklist-tag-cleared {
-  background: #0f3223;
-  color: #6ee7b7;
 }
 
 [data-theme="dark"] .worklist-search-wrap input,
@@ -4841,6 +4829,7 @@
 .staff-perf-modal-body {
   padding: var(--space-4, 16px) var(--space-5, 20px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -4914,6 +4903,7 @@
 .staff-perf-svg-host {
   width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   background: var(--surface-soft);
   border: 1px solid var(--line, var(--border-color));
   border-radius: var(--radius-sm);
@@ -4922,6 +4912,7 @@
 
 .staff-perf-table-wrap {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--line, var(--border-color));
   border-radius: var(--radius-sm);
 }
@@ -5487,6 +5478,7 @@
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   white-space: nowrap;
   scrollbar-width: none;
   gap: 6px;
@@ -5531,6 +5523,8 @@
    never nested inside it (the SISP-174 rule). */
 .recent-payment-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
   flex-direction: row;
   align-items: center;
   gap: 10px;
@@ -5662,6 +5656,8 @@
 }
 .power-outage-item {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -5743,6 +5739,8 @@
 }
 .expired-hold-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24px;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -5841,6 +5839,8 @@
 }
 .upsell-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 31px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6010,6 +6010,8 @@
 }
 .hwaudit-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6100,6 +6102,8 @@
 }
 .revleak-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6219,6 +6223,8 @@
 }
 .winback-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6310,6 +6316,8 @@
 }
 .advance-holder-row {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

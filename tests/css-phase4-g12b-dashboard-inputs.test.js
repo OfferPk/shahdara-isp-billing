@@ -58,7 +58,8 @@ test('4g-2: raised sites keep 44px floor and geometry', () => {
 
 test('leftover: dashboard-modal-table-wrap styled, dark border present', () => {
   assert.ok(dashboardCss.includes(
-    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-y: auto;\n  border: 1px solid var(--line, #e2ece7);\n  border-radius: var(--radius-sm);\n}'));
+    // G28b: overscroll contain added inside the rule (31-2).
+    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  border: 1px solid var(--line, #e2ece7);\n  border-radius: var(--radius-sm);\n}'));
   assert.ok(dashboardCss.includes(
     '[data-theme="dark"] .dashboard-modal-table-wrap {\n  border-color: #28443b;\n}'));
 });

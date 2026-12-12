@@ -586,8 +586,8 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   // + 1 added by the Bottom-sheet picker (2026-12-06): the
   // .fcs-mohalla-trigger border uses var(--border-color, #cbd5e1) — a new
   // legitimate use of the same token, not a recolour. Total is 152.
-  assert.equal(total, 160, '152 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour + 2 route view-tab + 2 voice mic button + 1 picker trigger)');
-  assert.deepEqual(perFile, { 'nav.css': 48, 'styles.css': 102, 'dashboard.css': 10 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 102 (100 − 1 expense-amount recolour + 2 voice mic button + 1 picker trigger), dashboard.css 10');
+  assert.equal(total, 158, 'uses of the five variables remain (160 before G42c migrated the 2 dashboard --primary uses to --accent)');
+  assert.deepEqual(perFile, { 'nav.css': 48, 'styles.css': 102, 'dashboard.css': 8 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 102 (100 − 1 expense-amount recolour + 2 voice mic button + 1 picker trigger), dashboard.css 8 (G42c)');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;
@@ -600,7 +600,7 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   }
   assert.equal(nestedNoFallback, 16, // G42a: nav border-color fallbacks dropped, 8 more bare uses
      'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 105, '144 uses carry a fallback (152 total − 8 nested)');
+  assert.equal(withFallback, 103, 'uses carry a fallback (105 before G42c migrated 2 dashboard --primary uses)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');

@@ -45,11 +45,11 @@ test('4g-2: no sub-16px input font-size left in dashboard.css', () => {
 
 test('4g-2: raised sites keep 44px floor and geometry', () => {
   assert.ok(dashboardCss.includes(
-    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
-    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
-    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
     "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) 6px;\n    font-size: var(--text-md);"));
   assert.ok(dashboardCss.includes(
@@ -60,7 +60,7 @@ test('leftover: dashboard-modal-table-wrap styled, dark border present', () => {
   assert.ok(dashboardCss.includes(
     // G28b: overscroll contain added inside the rule (31-2).
     // G22m: overflow-x auto added (wide tables scroll, G19 pattern).
-    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-x: auto;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  border: 1px solid var(--line, #e2ece7);\n  border-radius: var(--radius-sm);\n}'));
+    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-x: auto;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  border: 1px solid var(--line);\n  border-radius: var(--radius-sm);\n}'));
   assert.ok(dashboardCss.includes(
-    '[data-theme="dark"] .dashboard-modal-table-wrap {\n  border-color: #28443b;\n}'));
+    '[data-theme="dark"] .dashboard-modal-table-wrap {\n  border-color: var(--dk-line);\n}'));
 });

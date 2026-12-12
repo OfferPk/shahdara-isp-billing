@@ -142,18 +142,18 @@ test('velocity pill fills and texts are tokenized', () => {
   assert.ok(html.includes('acquisition-roi-pill--standard'), 'STANDARD pill class renders');
 });
 
-test('footer colours are tokenized except the kept red', () => {
+test('footer colours are tokenized (G42c: red rides the strong-danger token)', () => {
   const fn = dcSrc.slice(dcSrc.indexOf('export function renderAcquisitionRoiSvg'), dcSrc.indexOf('export function renderBandwidthShapingSvg'));
   assert.ok(!fn.includes('#047857'), 'footer Realized Rev #047857 is tokenized');
   assert.ok(!fn.includes('#dc2626'), 'footer Total CAC #dc2626 is not a literal in the renderer');
   assert.match(cssSrc, /\.acquisition-roi-footer-rev\s*\{[^}]*color:\s*var\(--color-emerald-dark\);/);
   // Kept hex with a why-comment: #dc2626 must not shift to --color-danger
   // #b42318 (the modal's ROI red uses the same value).
-  assert.match(cssSrc, /\.acquisition-roi-footer-cac\s*\{[^}]*color:\s*#dc2626;/);
+  assert.match(cssSrc, /\.acquisition-roi-footer-cac\s*\{[^}]*color:\s*var\(--ds-danger-strong\);/);
   assert.match(cssSrc, /must not become different shades/);
   // Bar track: rgba(0, 0, 0, 0.05) -> color-mix ink 5% (near-exact, disclosed).
   assert.ok(!/fill="rgba\(0,\s*0,\s*0,\s*0\.05\)"/.test(fn), 'no rgba bar track in the renderer');
-  assert.match(cssSrc, /\.acquisition-roi-bar\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--ink, #182e2a\) 5%, transparent\);/);
+  assert.match(cssSrc, /\.acquisition-roi-bar\s*\{[^}]*background:\s*color-mix\(in srgb, var\(--ink\) 5%, transparent\);/);
 });
 
 test('numbers are unchanged vs the fixture', () => {

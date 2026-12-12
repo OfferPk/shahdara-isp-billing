@@ -154,8 +154,8 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   // Spot-checks across the file (top, middle, bottom + dark variant):
   // same selectors, same bodies as at base, now guarded.
   const expected = [
-    ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green, #0e5b4d); box-shadow: 0 6px 16px rgba(14, 91, 77, 0.09);'],
-    ['[data-theme="dark"] .quick-action-tile:hover', 'background: #1a2c26; border-color: #4da686; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'],
+    ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green); box-shadow: 0 6px 16px rgba(14, 91, 77, 0.09);'],
+    ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: #4da686; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'],
     ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: 0 6px 18px rgba(14, 91, 77, 0.12);'],
     ['.worklist-item:hover', 'border-color: #a4c2b7;'],
     ['[data-theme="dark"] .staff-perf-table tr:hover', 'background: var(--surface-soft);'],

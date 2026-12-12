@@ -326,12 +326,12 @@ test('no new hex in any changed rule', () => {
   ]) {
     assert.doesNotMatch(baseRule(css, selector), /#[0-9a-fA-F]{3,8}\b/, `${selector} adds no hex`);
   }
-  // .action-btn-sm keeps its one pre-existing hex (#0e5b4d, the
-  // var(--green) fallback from before this polish) and gains no other.
+  // .action-btn-sm is hex-free since G42c dropped the defined-token
+  // var(--green) fallback this polish originally left in place.
   assert.deepEqual(
     [...new Set(baseRule(dashboard, '.action-btn-sm').match(/#[0-9a-fA-F]{3,8}\b/g) || [])].sort(),
-    ['#0e5b4d'],
-    '.action-btn-sm hex set unchanged'
+    [],
+    '.action-btn-sm hex set empty (G42c)'
   );
   // .new-customers-month keeps its one pre-existing hex (#4b6259, the
   // label colour from before this polish) and gains no other.

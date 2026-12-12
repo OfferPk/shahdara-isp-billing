@@ -336,9 +336,9 @@ input[readonly], textarea[readonly] {
    Status tab and this tab so adjacent panels never show two reds/blues.
    The modifiers sit on the VALUE div (not the box) so the existing
    `class="ds-stat-box"` count pin in annual-owner-summary-cleanup keeps
-   passing. Both --qc-* tokens carry dark values; --color-emerald-dark is
-   the exact Tailwind emerald-700. */
-.ds-stat-box__value--emerald { color: var(--color-emerald-dark); }
+   passing. Both --qc-* tokens carry dark values; --qc-emerald-text is
+   the exact Tailwind emerald-700 in light and flips in dark. */
+.ds-stat-box__value--emerald { color: var(--qc-emerald-text); }
 .ds-stat-box__value--rose { color: var(--qc-rose-strong-text); }
 .ds-stat-box__value--indigo { color: var(--qc-indigo-text); }
 /* Collect Tab polish: the payment-method breakdown renders as a
@@ -1143,7 +1143,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   white-space: nowrap;
 }
 .field-mode-hud-tile--remaining .field-mode-hud-kpi { color: var(--qc-amber-text); }
-.field-mode-hud-tile--collected .field-mode-hud-kpi { color: var(--color-emerald-dark); }
+.field-mode-hud-tile--collected .field-mode-hud-kpi { color: var(--qc-emerald-text); }
 .field-mode-hud-sub {
   font-size: var(--text-xs);
 }
@@ -2060,7 +2060,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-156: channel-reassign action + lock note on payment rows and the
    reassign dialog bits. Token-only, both themes (the button mirrors the
    .void-payment row-action pattern; the dialog rides .billing-modal). */
-.reassign-channel { border: 1px solid var(--line); background: var(--color-neutral-0); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.reassign-channel { border: 1px solid var(--line); background: var(--surface); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
 @media (hover: hover) {
   .reassign-channel:hover { text-decoration: underline; }
 }
@@ -2100,7 +2100,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .same-name-badge { border: 1px solid var(--ds-warning-border); }
 .prepay-section { border: 1px solid var(--border); border-radius: var(--ds-radius); background: var(--surface-2); padding: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); }
 .prepay-section legend { font-weight: 700; padding: 0 6px; }
-.void-payment { border: 1px solid var(--line); background: var(--color-neutral-0); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.void-payment { border: 1px solid var(--line); background: var(--surface); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
 @media (hover: hover) {
   .void-payment:hover { text-decoration: underline; }
 }
@@ -2625,6 +2625,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
 }
+/* Load-bearing: screen-router.css paints a stronger dark shadow on
+   this card; this twin keeps the summary-card shadow in dark too. */
 [data-theme="dark"] .home-today-card {
   box-shadow: var(--elevation-1);
 }
@@ -2760,10 +2762,6 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .morning-briefing-pills {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-[data-theme="dark"] .ds-stat {
-  background: var(--surface);
-  border-color: var(--line);
 }
 
 /* Uptime tracking: profile month summary tiles + offline period list.
@@ -3321,12 +3319,12 @@ button:not([hidden]).qc-shop-chip {
    (the ≤620px column rule would push the badge/button below the
    title). The pill rules sit after .collection-forecast-collected so
    the direction colours win over its ink colour at equal specificity. */
-.ncm-count-pill { display: inline-flex; align-items: center; padding: var(--space-1) var(--space-2-5); border: 1px solid var(--qc-mint-border); border-radius: var(--radius-pill); background: var(--qc-mint-bg); color: var(--color-emerald-dark); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
+.ncm-count-pill { display: inline-flex; align-items: center; padding: var(--space-1) var(--space-2-5); border: 1px solid var(--qc-mint-border); border-radius: var(--radius-pill); background: var(--qc-mint-bg); color: var(--qc-emerald-text); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
 #newCustomersSection .collection-forecast-header,
 #printSummarySection .collection-forecast-header { flex-direction: row; align-items: center; gap: var(--space-3); }
 .mvc-diff-pill { display: inline-flex; align-items: center; padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; }
 .mvc-diff-pill--less { background: var(--qc-rose-bg); color: var(--qc-rose-text); border: 1px solid var(--qc-rose-border); }
-.mvc-diff-pill--more { background: var(--qc-mint-bg); color: var(--color-emerald-dark); border: 1px solid var(--qc-mint-border); }
+.mvc-diff-pill--more { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border: 1px solid var(--qc-mint-border); }
 .mvc-diff-pill--same { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .collection-forecast-line { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
 .collection-forecast-areas-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); color: var(--ink); }
@@ -5104,4 +5102,17 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* G43c dark tail: the paid/success light pills below pair a non-flipping
+   light bg token with dark text, so they stayed light pills on dark
+   screens (the ds-chip pair was fixed the same way in dark-contrast.css).
+   Dark twins reuse the flipping ds-success pair; light is untouched. */
+[data-theme="dark"] :is(.ticket-preset-btn.ticket-preset-active, .manual-baqaya-status-paid, .contact-cooldown-badge) {
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+}
+[data-theme="dark"] .speed-entry-row-recorded { background: var(--ds-success-bg); }
+[data-theme="dark"] .field-mode-hud-tile--collected {
+  background: linear-gradient(135deg, var(--qc-mint-bg) 0%, var(--ds-success-bg) 100%);
 }

@@ -27,7 +27,9 @@ test('accent modifiers colour only the icon tile, from tokens', () => {
   for (const [mod, token] of [['brand', '--color-brand-500'], ['paid', '--color-paid'], ['info', '--color-info'], ['pending', '--color-pending'], ['overdue', '--color-overdue'], ['whatsapp', '--color-whatsapp']]) {
     assert.ok(block.includes(`.ds-stat--${mod} .ds-stat__icon { background: var(${token}); }`), `${mod} tile uses ${token}`);
   }
-  assert.ok(block.includes('[data-theme="dark"] .ds-stat'), 'dark-mode surface rule present');
+  // G43c: base .ds-stat already rides flipping surface/line tokens, so
+  // the dark twin was redundant and is deleted; parity is the base rule.
+  assert.ok(!block.includes('[data-theme="dark"] .ds-stat {'), 'redundant ds-stat dark twin deleted (G43c)');
 });
 
 test('KPI strip cards carry the shared card, a tile and their original hooks', () => {

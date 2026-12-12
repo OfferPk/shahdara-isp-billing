@@ -792,7 +792,18 @@ test('redesign: capture/print hiding — .is-capturing + @media print hide the f
   const captureAt = stylesSrc.indexOf('#quickCollectModal.qc-success-open.is-capturing .change-btn,');
   const captureBlock = stylesSrc.slice(captureAt, stylesSrc.indexOf('}', captureAt));
   assert.ok(captureBlock.includes('display: none !important'), '.is-capturing must hide with display none !important');
-  const printAt = stylesSrc.lastIndexOf('@media print {');
+  // G19 appended its own @media print block after this one, so the
+  // QC print block is no longer the last in the file: find the print
+  // block that actually carries the QC chrome-hiding rule.
+  let printAt = -1;
+  for (let at = stylesSrc.indexOf('@media print {'); at >= 0;
+       at = stylesSrc.indexOf('@media print {', at + 1)) {
+    if (stylesSrc.slice(at, at + 600)
+        .includes('#quickCollectModal.qc-success-open .change-btn')) {
+      printAt = at;
+      break;
+    }
+  }
   assert.ok(printAt >= 0, 'print block must exist');
   const printBlock = stylesSrc.slice(printAt, printAt + 600);
   assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .change-btn'), 'print block must hide .change-btn');

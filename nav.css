@@ -8834,3 +8834,113 @@ body {
     border: 1px solid currentColor;
   }
 }
+
+/* Phase 4 G28d (31-2 overscroll, 4b-9 content-visibility, nav lane):
+   every scroll container in this sheet now contains its scroll, so a
+   list reaching its end no longer drags the page behind it. The
+   body.drawer-open overflow rule is the page itself, not a container,
+   and stays out. Horizontal scrollers contain on x only. */
+.nav-drawer-body,
+.mobile-action-sheet,
+.command-palette-results,
+.field-tools-body,
+.offline-queue-list,
+.wizard-slide,
+.route-stops-container,
+.work-order-cards-container,
+.optical-customers-roster,
+.van-inventory-modal,
+.van-transfers-log-list,
+.opm-testing-modal-card,
+.vfl-modal-card,
+.fusion-splice-modal-card,
+.wifi-survey-modal-card,
+.optical-budget-card,
+.optical-budget-history-list,
+.fdt-card,
+.ont-card,
+.ont-history-list,
+.fiber-probe-modal,
+.probe-history-list,
+.splitter-tree-modal,
+.macro-bend-modal,
+.attenuator-modal,
+.orl-modal,
+.mobile-cleaver-modal,
+.mobile-olts-modal,
+.mobile-identifier-modal,
+.mobile-mpo-modal,
+.pending-actions-list {
+  overscroll-behavior: contain;
+}
+.queue-filter-bar,
+.mobile-breadcrumb-bar,
+.wizard-stepper,
+.route-filter-tabs,
+.optical-budget-chart-wrap {
+  overscroll-behavior-x: contain;
+}
+
+/* Long uniform lists skip off-screen row rendering; the auto keyword
+   remembers each row's real height after first paint, the size is the
+   first-paint estimate (content box). */
+.command-palette-results > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+.offline-queue-list > *,
+.optical-customers-roster > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+.pending-actions-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+.route-stops-container .field-route-stops-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.work-order-cards-container > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+/* Phase 4 G28d (33-2 reduced transparency, 4ag-2 prefix pairs, nav
+   lane): four backdrop surfaces lacked the -webkit- pair their
+   neighbours carry; add it so older Safari blurs too. */
+.command-palette-dialog::backdrop {
+  -webkit-backdrop-filter: blur(5px);
+}
+.queue-modal::backdrop {
+  -webkit-backdrop-filter: blur(2px);
+}
+.pending-actions-modal::backdrop,
+.pwa-status-dialog::backdrop {
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* When the user asks the system for reduced transparency, scrims keep
+   their dimming but drop the blur, and the translucent banner and
+   swipe indicator go fully opaque on the card token (its dark value
+   follows the theme). */
+@media (prefers-reduced-transparency: reduce) {
+  .nav-drawer-backdrop,
+  .mobile-action-sheet-backdrop,
+  .speed-dial-backdrop,
+  .command-palette-dialog::backdrop,
+  .field-tools-dialog::backdrop,
+  .queue-modal::backdrop,
+  .enrollment-wizard-modal::backdrop,
+  .pending-actions-modal::backdrop,
+  .pwa-status-dialog::backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .offline-sync-banner,
+  .swipe-nav-indicator {
+    background: var(--ds-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

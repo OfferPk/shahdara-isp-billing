@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Top Defaulters modal polish (2026-11-22, user decision): clipped
 // header/close + KPI cards, name/bar collision in the debt-concentration
@@ -69,8 +70,8 @@ const rows = svgRows();
 test('modal polish: header has pt-4 top padding, sticks at top 0, and scrolled sections clear it', () => {
   const header = /\.top-defaulters-modal\s+\.billing-modal-header\s*\{([^}]*)\}/.exec(stylesCss);
   assert.ok(header, 'no .top-defaulters-modal .billing-modal-header rule');
-  const pad = /padding-top:\s*(\d+)px/.exec(header[1]);
-  assert.ok(pad && Number(pad[1]) >= 16, `header top padding must be >= 16px (pt-4) — got: ${header[1]}`);
+  const pad = /padding-top:\s*(?:(\d+)px|var\(--space-4\))/.exec(header[1]); // G38c: 16px is --space-4
+  assert.ok(pad && (pad[1] === undefined || Number(pad[1]) >= 16), `header top padding must be >= 16px (pt-4) — got: ${header[1]}`);
   assert.ok(/top:\s*0(!important)?/.test(header[1]),
     'the modal header must override the generic sticky top:-16px with top: 0');
   const dialogRule = /\.top-defaulters-modal\s*\{([^}]*)\}/.exec(stylesCss);

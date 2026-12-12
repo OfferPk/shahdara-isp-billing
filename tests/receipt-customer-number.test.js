@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 /**
  * receipt-customer-number.test.js — receipt customer number + official
  * name/number setting + one-page receipt print (user asks 2026-12-02).
@@ -198,10 +199,10 @@ test('print CSS: the receipt is tightened for print so the standard receipt fits
   // Spacing only — no font-size or line-height change, so Urdu glyphs
   // never clip and the screen receipt is untouched.
   for (const rule of [
-    'body.printing-receipt .receipt-fields{gap:6px 22px;margin:16px 0 12px}',
+    'body.printing-receipt .receipt-fields{gap:6px 22px;margin:var(--space-4) 0 var(--space-3)}',
     'body.printing-receipt .receipt-field dt{margin-bottom:2px}',
     'body.printing-receipt .receipt-field dd{min-height:20px;padding:1px 0 2px}',
-    'body.printing-receipt .receipt-head{padding-bottom:12px}',
+    'body.printing-receipt .receipt-head{padding-bottom:var(--space-3)}',
     'body.printing-receipt .receipt-terms{margin-top:10px;padding-top:8px}',
     'body.printing-receipt .receipt-signatures{margin-top:10px;padding-top:8px}'
   ]) {

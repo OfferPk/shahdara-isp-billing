@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Customer Cards 7 Enhancements (user spec 2026-12-04, English + screenshot):
@@ -85,7 +86,7 @@ test('cards-7e item 3: the Outstanding row is the full-width soft-amber bar', ()
   assert.match(row, /background:\s*#fffbeb/, 'soft-amber background');
   assert.match(row, /border:\s*1px solid #fde68a/, 'amber border');
   assert.match(row, /border-radius:\s*var\(--radius-sm\)/, '10px radius');
-  assert.match(row, /padding:\s*6px 12px/, '6px 12px padding');
+  assert.match(row, /padding:\s*6px var\(--space-3\)/, '6px 12px padding');
   assert.match(row, /display:\s*flex/, 'flex row');
   assert.match(row, /justify-content:\s*space-between/, 'label left, amount right');
   assert.match(row, /align-items:\s*center/, 'vertically centred');

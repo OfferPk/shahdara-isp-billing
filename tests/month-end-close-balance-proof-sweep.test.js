@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 /**
  * month-end-close-balance-proof-sweep.test.js — Month-End Close,
@@ -142,7 +143,7 @@ test('D4: record summaries are inline-flex, centred, with the spec padding', () 
   assert.match(summaryRule, /display:\s*inline-flex/);
   assert.match(summaryRule, /align-items:\s*center/);
   assert.match(summaryRule, /justify-content:\s*center/);
-  assert.match(summaryRule, /padding:\s*10px 16px/);
+  assert.match(summaryRule, /padding:\s*10px var\(--space-4\)/);
 });
 
 test('D4: the three + Record summaries exist in markup', () => {

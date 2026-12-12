@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Plan 550: Amount, date, filter and loose-change chips are 44px at every
 // width.
@@ -156,7 +157,7 @@ test('chip rules keep their old sizes and colours', () => {
   // rule keeps its old size. QC picker overflow (2026-11-19, item 3)
   // moves it to 5px 12px / 0.78rem — the chips no longer shrink, so
   // the count badges keep their breathing room and the row scrolls.
-  assert.equal(decl(baseRule(styles, '.quick-collect-filter-chip'), 'padding'), '5px 12px');
+  assert.equal(decl(baseRule(styles, '.quick-collect-filter-chip'), 'padding'), '5px var(--space-3)');
   assert.equal(decl(baseRule(styles, '.quick-collect-filter-chip'), 'font-size'), '0.78rem');
   assert.equal(decl(baseRule(components, '.loose-change-chip'), 'padding'), 'var(--space-1) var(--space-2-5)');
   assert.equal(decl(baseRule(components, '.qc-shop-chip'), 'padding'), '7px var(--space-3)');

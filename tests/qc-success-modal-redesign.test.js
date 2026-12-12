@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC SUCCESS MODAL REDESIGN (user, 2026-12-03 — 35 items): the pins for
@@ -439,7 +440,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   assert.ok(block.includes('background: #f8fafc'), 'TID block background must be #f8fafc');
   assert.ok(block.includes('border: 1px solid #e2e8f0'), 'TID block border must be #e2e8f0');
   assert.ok(block.includes('border-radius: var(--radius-xs)'), 'TID block radius must be 8px');
-  assert.ok(block.includes('padding: 8px 12px'), 'TID block padding must be 8px 12px');
+  assert.ok(block.includes('padding: 8px var(--space-3)'), 'TID block padding must be 8px 12px');
   const value = ruleBlock(stylesSrc, '.qc-tid-value {');
   assert.ok(value.includes('font-family: ui-monospace'), 'TID value must be monospace');
   assert.ok(value.includes('overflow-wrap: anywhere'), 'TID value must break a long token instead of overflowing');
@@ -545,8 +546,8 @@ test('redesign: footer shadow + safe-area padding + compact 380px padding', () =
   const mediaAt = stylesSrc.lastIndexOf('@media (max-width: 380px) {');
   assert.ok(mediaAt >= 0, '380px breakpoint must exist');
   const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt));
-  assert.ok(media.includes('padding-left: 12px'), 'small screens must compact the modal to 12px horizontal padding');
-  assert.ok(media.includes('padding-right: 12px'), 'small screens must compact the modal to 12px horizontal padding');
+  assert.ok(media.includes('padding-left: var(--space-3)'), 'small screens must compact the modal to 12px horizontal padding');
+  assert.ok(media.includes('padding-right: var(--space-3)'), 'small screens must compact the modal to 12px horizontal padding');
 });
 
 test('redesign: focus ring — emerald ring on the inline editors; compact Save/Cancel', () => {
@@ -618,7 +619,7 @@ test('redesign: tooltip — 260px popover, right-aligned, closes on outside tap 
   assert.ok(popover.includes('background: #0f172a'), 'popover must be the dark high-contrast card');
   assert.ok(popover.includes('color: #f8fafc'), 'popover text must be #f8fafc');
   assert.ok(popover.includes('border-radius: var(--radius-sm)'), 'popover radius must be 10px');
-  assert.ok(popover.includes('padding: 10px 12px'), 'popover padding must be 10px 12px');
+  assert.ok(popover.includes('padding: 10px var(--space-3)'), 'popover padding must be 10px 12px');
   assert.ok(popover.includes('font-size: 12px'), 'popover text must be 12px');
   assert.ok(popover.includes('box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2)'), 'popover shadow must be 0 10px 25px rgba(0,0,0,0.2)');
   const popoverAt = pageSrc.indexOf('id="qcSuccessHelpPopover"');

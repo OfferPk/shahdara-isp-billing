@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC-7 — Small fixes batch (TID normaliser + QC pill wrap + 360px
 // rules + one-screen keypad).
 //
@@ -344,7 +345,7 @@ test('QC-7 fix 3: modal padding at 360px is pinned (the <= 640px dialog rule is 
   assert.equal(dialog.length, 1, 'exactly one 640px media rule must carry the dialog rules');
   const rule = dialog[0];
   assert.ok(rule.includes('width: calc(100vw - 16px)'), 'dialog must be 16px narrower than the viewport');
-  assert.ok(rule.includes('padding: 16px 14px'), 'dialog must keep 14px side padding');
+  assert.ok(rule.includes('padding: var(--space-4) 14px'), 'dialog must keep 14px side padding');
   assert.ok(rule.includes('overflow-x: hidden'), 'dialog must never scroll sideways');
   // At 360px: dialog 344px wide, 14px padding each side -> 316px of
   // modal content, which is the width the card geometry above uses.

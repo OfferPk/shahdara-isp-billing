@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC Success Receipt polish (TOP section) — user-told CSS polish, 2026-11-19.
 //
 // Receipt-instructions move (2026-12-05): spec item 1 below is
@@ -208,8 +209,8 @@ test('C6 vertical padding reduced (banner/callout/card/step/actions), measured s
   const cardRule = ruleBody('#quickCollectModal.qc-success-open .qc-receipt-card');
   const stepRule = ruleBody('#quickCollectModal.qc-success-open #quickCollectStepSuccess');
   const actionsRule = ruleBody('.qc-success-actions');
-  const bannerPad = bannerRule?.match(/padding:\s*([0-9.]+)px\s+([0-9.]+)px/);
-  const calloutPad = calloutRule?.match(/padding:\s*([0-9.]+)px\s+([0-9.]+)px/);
+  const bannerPad = bannerRule?.match(/padding:\s*([0-9.]+)px\s+(?:[0-9.]+px|var\(--space-\d+\))/); // G38c: horizontal pad is a space token
+  const calloutPad = calloutRule?.match(/padding:\s*([0-9.]+)px\s+(?:[0-9.]+px|var\(--space-\d+\))/); // G38c: horizontal pad is a space token
   const bannerV = bannerPad ? Number(bannerPad[1]) : 12;
   const calloutV = calloutPad ? Number(calloutPad[1]) : 10;
   const cardP = num(cardRule, 'padding') ?? 10;

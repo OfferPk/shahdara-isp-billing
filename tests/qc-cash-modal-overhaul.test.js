@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC Cash Modal Overhaul (Nov 2026) — the operator reaches the
@@ -84,7 +85,7 @@ test('picker header is one 58px row: eyebrow hidden, 16px ellipsised title', () 
   // around the 34px buttons makes 58px — the 6px/32px/44px row is
   // REVERSED (the 12px padding + sticky-top neutralisation fix the
   // 10px/8px header clip the 44px row had at rest).
-  assert.ok(heading.includes('padding: 12px 16px'), '12px top/bottom padding around the 34px buttons makes 58px');
+  assert.ok(heading.includes('padding: var(--space-3) var(--space-4)'), '12px top/bottom padding around the 34px buttons makes 58px');
   assert.ok(heading.includes('top: 0'), 'the sticky offset must be neutralised so the header never clips');
   const eyebrow = ruleBlock(stylesSrc, '#quickCollectModal:not(.qc-success-open) .modal-heading .eyebrow {');
   assert.ok(eyebrow.includes('display: none'), 'the eyebrow must hide on the picker steps (it is what made the header two lines)');
@@ -206,7 +207,7 @@ test('filter pills: four pills at 0.78rem, Emerald active, short High label', ()
   // room and the row scrolls instead of squeezing them.
   const chip = ruleBlock(stylesSrc, '.quick-collect-filter-chip {');
   assert.ok(chip.includes('font-size: 0.78rem'), 'pills must be 0.78rem');
-  assert.ok(chip.includes('padding: 5px 12px'), 'pills must be 5px 12px');
+  assert.ok(chip.includes('padding: 5px var(--space-3)'), 'pills must be 5px 12px');
   assert.ok(chip.includes('flex-shrink: 0'), 'pills must not shrink — the row scrolls');
   assert.ok(chip.includes('min-height: 44px'), 'pills must keep their 44px tap target');
   assert.ok(chip.includes('white-space: nowrap'), 'pill labels must not wrap mid-label');

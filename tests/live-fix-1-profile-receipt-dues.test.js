@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // LIVE FIX 1 (2026-11-12): four user-priority live fixes in one PR —
 //  (1) the profile Clear dues tap did NOTHING on the user's phone (no
 //      dialog, no toast, button idle) + the action group needed polish;
@@ -154,7 +155,7 @@ test('LIVE FIX 2: the Add-customer sheet cannot overflow horizontally and its Sa
   assert.ok(styles.includes('.new-customer-fields>*{min-width:0}'), 'grid children can shrink below content width, so nothing forces the track wide');
   // G06 (35-6): background is var(--surface), not #fff — the literal
   // was a white bar across the dark modal; sticky behaviour unchanged.
-  assert.ok(styles.includes('.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding-top:9px}'), 'the Save row sticks to the bottom (backup-modal pattern) while the sheet scrolls');
+  assert.ok(styles.includes('.new-customer-fields .modal-actions{margin-top:var(--space-3);position:sticky;bottom:0;background:var(--surface);padding-top:9px}'), 'the Save row sticks to the bottom (backup-modal pattern) while the sheet scrolls');
 });
 
 test('LIVE FIX 2: the Save button exists in the Add-customer form', () => {

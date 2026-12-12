@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Plan 385 — Transaction partial settlement preview as the amount is
 // typed: the operator sees, before saving, which bills the typed
 // amount settles in full, which partly, and what remains on each.
@@ -389,7 +390,7 @@ test('Plan 385: the preview has its own styles and no colour of its own', () => 
   assert.ok(stylesSrc.includes('.psp-preview ul {'));
   // Sharafat 95: the preview list's indent is a logical padding now
   // (padding-inline-start) so it indents from the start edge in Urdu mode.
-  assert.ok(stylesSrc.includes('padding-inline-start: 16px;'));
+  assert.ok(stylesSrc.includes('padding-inline-start: var(--space-4);'));
 });
 
 // ---- Guards ----

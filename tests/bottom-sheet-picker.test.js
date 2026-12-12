@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // bottom-sheet-picker.test.js — Reusable Light Custom Bottom-Sheet Picker
 // (2026-12-06). Fixture figures are pattern-fake only (FIELD ALI/BILAL/CHAND
@@ -104,7 +105,7 @@ test('picker: the sheet shares the month sheet geometry (18px radius, 70dvh, 0.2
   const styles = read('styles.css');
   assert.match(styles, /#bottomSheetPicker \{[^}]*border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;[^}]*max-height: 70dvh;[^}]*transition: transform 0\.2s ease;/s, 'sheet geometry matches the month sheet');
   assert.match(styles, /#bottomSheetPicker::backdrop \{[^}]*backdrop-filter: blur\(4px\);/s, 'backdrop blurs like the month sheet');
-  assert.match(styles, /\.bsp-row \{[^}]*padding: 13px 16px;/s, 'rows are 13px/16px like the month rows');
+  assert.match(styles, /\.bsp-row \{[^}]*padding: 13px var\(--space-4\);/s, 'rows are 13px/16px like the month rows');
   assert.match(styles, /\.bsp-row--active \{[^}]*background: var\(--qc-mint-bg\);[^}]*color: var\(--qc-mint-strong-text\);/s, 'active row is the month-sheet mint');
   assert.match(styles, /\.bsp-search-wrap \{[^}]*position: sticky;[^}]*top: 50px;/s, 'the search row sticks below the header (34px close row + 16px header margin), never over it');
 });

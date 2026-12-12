@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Quick Collect Cash polish (user spec 2026-11-17, parent decisions
 // D1–D14): the list, the filter pills, the settled CTA, the × button,
 // the date chips, the Step 2 header, the amount, the method/shop
@@ -164,7 +165,7 @@ test('G2 pills: the user cuts land — padding 5px 12px, font 0.78rem', () => {
   // keep their breathing room and the row scrolls instead of
   // squeezing them. Same pin as plan550:139 + overhaul:181.
   const rule = baseRule(styles, '.quick-collect-filter-chip');
-  assert.equal(decl(rule, 'padding'), '5px 12px');
+  assert.equal(decl(rule, 'padding'), '5px var(--space-3)');
   assert.equal(decl(rule, 'font-size'), '0.78rem');
 });
 

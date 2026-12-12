@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC receipt Final Micro-Polish (user instruction 2026-11-20) —
 // behaviour-only pins for the five items. This file asserts NO parity
@@ -61,7 +62,7 @@ test('micro-polish: the shared Nastaliq rule is GONE (message + card terms left 
 
 test('micro-polish: callout padding 12px 16px with the accent on the RTL start (right) edge', () => {
   const callout = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-callout {');
-  assert.ok(callout.includes('padding: 12px 16px'), 'callout padding must be 12px 16px (py-3 px-4 translated — the app has no Tailwind)');
+  assert.ok(callout.includes('padding: var(--space-3) var(--space-4)'), 'callout padding must be 12px 16px (py-3 px-4 translated — the app has no Tailwind)');
   assert.ok(callout.includes('border-inline-start: 3px solid var(--ds-brand)'), 'callout accent must be border-inline-start (renders right under RTL)');
   assert.ok(!callout.includes('border-inline-end'), 'callout must no longer carry border-inline-end (rendered left)');
   assert.ok(callout.includes('direction: rtl'), 'callout must stay RTL');

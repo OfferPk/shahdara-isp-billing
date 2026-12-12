@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -129,7 +130,7 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   assert.ok(rule[0].includes('border-radius:var(--radius-lg)'), 'a card, not a capsule');
   assert.ok(rule[0].includes('background:#e7f2ec'), 'the service teal background');
   assert.ok(rule[0].includes('border:1px solid #9acbad'), 'the service teal border');
-  assert.ok(rule[0].includes('padding:10px 12px'), 'one padding for every field');
+  assert.ok(rule[0].includes('padding:10px var(--space-3)'), 'one padding for every field');
   const dtRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dt\{[^}]*\}/);
   const ddRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dd\{[^}]*\}/);
   assert.ok(dtRule && dtRule[0].includes('color:#0e5b4d'), 'label in the service teal');

@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC Modal Fix (2026-11-13) — Quick Collect Cash modal UI/UX fix,
 // from the user's running list (items 1–14), all in one PR.
@@ -71,7 +72,7 @@ test('(1) the banner stacks the two lines, Today first', () => {
   assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*grid-row:\s*1/, 'Today line must sit on grid row 1');
   assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*grid-row:\s*2/, 'Round line must sit on grid row 2');
   assert.match(styles, /\.qc-round-banner \.dtp-daily-target-progress\s*\{[^}]*display:\s*contents/, 'day-target host must not box the line');
-  assert.match(styles, /\.qc-step\s*\{[^}]*margin-top:\s*12px/, 'picker step must clear the sticky heading');
+  assert.match(styles, /\.qc-step\s*\{[^}]*margin-top:\s*var\(--space-3\)/, 'picker step must clear the sticky heading');
   // QC True 1-Row Tightening (item A, spec §0.4 + parent decision
   // D-A8): the banner keeps the 2px padding (the spec's 6px makes
   // a 46px box); the stacked two-line bar is 46px by design

@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Home 'Billing dashboard' polish (2026-12-05, 7 items): compact search
@@ -27,8 +28,8 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   // Card padding 10px 12px in all three places: styles.css base +
   // @620px, and the dashboard.css @620px !important override (which
   // wins at phone widths).
-  assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;'), 'base card padding is 10px 12px');
-  assert.ok(styles.includes('.global-search-main{padding:10px 12px}'), '@620px card padding is 10px 12px');
+  assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px var(--space-3);'), 'base card padding is 10px 12px');
+  assert.ok(styles.includes('.global-search-main{padding:10px var(--space-3)}'), '@620px card padding is 10px 12px');
   assert.ok(dashboardCss.includes('padding: 10px 12px !important;'), 'dashboard @620px card padding is 10px 12px');
   // The inline search icon lives inside the input (absolute SVG, not a
   // CSS background — the dark-mode input background carries !important
@@ -63,7 +64,7 @@ test('dashboard polish 1: Clear shows only when the input has text (JS sync, no 
 
 test('dashboard polish 2: backup chip is a slim red alert strip with a Backup now pill', () => {
   const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 200);
-  assert.ok(chip.includes('padding:8px 12px'), 'strip padding is 8px 12px');
+  assert.ok(chip.includes('padding:8px var(--space-3)'), 'strip padding is 8px 12px');
   assert.ok(chip.includes('background:#fef2f2'), 'strip background is the spec red tint');
   assert.ok(chip.includes('border:1px solid #fecaca'), 'strip border is the spec red');
   assert.ok(chip.includes('color:#991b1b'), 'strip text is the spec dark red');

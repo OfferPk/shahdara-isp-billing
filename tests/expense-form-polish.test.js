@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // "Add or correct an expense" form polish (2026-12-08).
@@ -381,7 +382,7 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
 test('expense form polish: picker triggers mirror the Field Work Orders triggers', () => {
   const styles = read('styles.css');
 
-  assert.match(styles, /\.expense-picker-trigger\{[^}]*min-height:44px;[^}]*padding:8px 12px;[^}]*border-radius:var\(--radius-xs\);/);
+  assert.match(styles, /\.expense-picker-trigger\{[^}]*min-height:44px;[^}]*padding:8px var\(--space-3\);[^}]*border-radius:var\(--radius-xs\);/);
   assert.match(styles, /\.expense-picker-trigger-label\{[^}]*white-space:nowrap;[^}]*text-overflow:ellipsis;?\}/);
   assert.match(styles, /\[data-theme="dark"\] \.expense-picker-trigger\{[^}]*background:#192e27;/);
 });

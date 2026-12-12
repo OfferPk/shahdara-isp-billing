@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Customers Directory Cards — ROUND 2 Ultra-Compact (user request
 // 2026-11-17, screenshot-driven follow-up to Round 1): the ＋ Additional
 // button becomes a 24px micro-pill on the health row; the two meta-pills
@@ -561,7 +562,7 @@ test('r2 R5e: the row still fits at 360px — Collect flex:1 absorbs the rename'
 // ---------- R6 — geometry + guards (4) ----------
 
 test('r2 R6a: card padding is 10px 12px in BOTH the base rule and the ≤620px media query (D10)', () => {
-  const hits = styles.match(/\.customer-select\.customer-profile-card-open \{[^}]*padding: 10px 12px;/gs) || [];
+  const hits = styles.match(/\.customer-select\.customer-profile-card-open \{[^}]*padding: 10px var\(--space-3\);/gs) || [];
   assert.equal(hits.length, 2, `padding 10px 12px appears twice (base + media query), found ${hits.length}`);
 });
 

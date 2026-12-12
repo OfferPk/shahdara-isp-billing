@@ -14,6 +14,7 @@
   border: 1px solid var(--line, #dfe8e3);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.96);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   box-shadow: 0 6px 20px rgba(22, 52, 43, 0.08);
 }
@@ -227,6 +228,21 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
 }
 
 [data-theme="dark"] .sr-screen-header { background: rgba(20, 36, 31, 0.95); border-color: #253d35; }
+
+/* Phase 4 G32 (33-2 reduced transparency, 4b-7 glass restraint): the
+   sticky screen header is the only backdrop-blur surface in the small
+   files, and it is already near-opaque. When the user asks the system
+   for reduced transparency, drop the blur and go fully opaque on the
+   card token (its dark value follows the theme) so text over scrolled
+   content keeps full contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  .sr-screen-header,
+  [data-theme="dark"] .sr-screen-header {
+    background: var(--ds-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 [data-theme="dark"] .sr-back-button { background: #1b2f29; border-color: #2c463d; color: #e4efe9; }
 [data-theme="dark"] .sr-screen-title { color: #eef6f2; }
 [data-theme="dark"] .sr-screen-subtitle { color: #9fb5ac; }

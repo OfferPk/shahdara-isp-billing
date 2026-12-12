@@ -317,6 +317,13 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 }
 #addCustomerDialog .add-customer-actions > button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; }
 [data-theme="dark"] #addCustomerDialog .add-customer-actions { background: linear-gradient(to bottom, rgba(24,45,39,.85), #182d27 30%); border-top-color: #2d4a40; }
+/* Phase 4 G32 (33-2 reduced transparency): the sticky submit bar fades
+   from translucent to solid; under reduced transparency it is solid
+   card colour from the top edge, both themes via the token. */
+@media (prefers-reduced-transparency: reduce) {
+  #addCustomerDialog .add-customer-actions,
+  [data-theme="dark"] #addCustomerDialog .add-customer-actions { background: var(--ds-card); }
+}
 #newCustomerServiceStatus { min-height: 44px; }
 
 /* ---------- Safe-area top/sides (Phase 4 G12, 4ad-2) ----------

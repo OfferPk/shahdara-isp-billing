@@ -212,7 +212,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
   assert.equal(distinctHex(tokens).size, 136, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 136`);
-  assert.equal(distinctHex(dark).size, 19, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 19`);
+  assert.equal(distinctHex(dark).size, 8, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 8 (G42b hex-to-token)`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

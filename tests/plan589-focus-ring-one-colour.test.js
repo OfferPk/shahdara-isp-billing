@@ -148,7 +148,7 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   }
 });
 
-test('G1b repo-wide 3px tally: 86 rules, 51 green, 12 distinct colours', () => {
+test('G1b repo-wide 3px tally: 86 rules, 59 green, 11 distinct colours', () => {
   // Mohalla Analytics 6 upgrades: the new .mohalla-card-btn:focus-visible
   // ring (3px var(--green), offset 2px) is the 81st rule and the 50th
   // green one; the 12 distinct colours and the 5 two-px exceptions are
@@ -161,8 +161,11 @@ test('G1b repo-wide 3px tally: 86 rules, 51 green, 12 distinct colours', () => {
   // count is unchanged.
   const got = tally(threePx(allFocus));
   assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 86);
-  assert.equal(got['var(--green)'], 51);
-  assert.equal(Object.keys(got).length, 12);
+  // G42b: the 8 bulk/import color-mix + @supports-not rings drop their
+  // defined-token hex fallback, joining var(--green): 51 -> 59 green,
+  // and the fallback colour key leaves the tally: 12 -> 11 distinct.
+  assert.equal(got['var(--green)'], 59);
+  assert.equal(Object.keys(got).length, 11);
   // Every remaining 2px focus rule is a named D5(a)/D2(b) exception.
   const twoPx = allFocus.filter((r) => r.info && r.info.width === '2px');
   assert.equal(twoPx.length, 5);
@@ -216,7 +219,11 @@ test('G2b no in-scope focus rule carries a literal hex or a fallback hex', () =>
   // new .mohalla-card-btn:focus-visible ring is the 50th green rule
   // and is in-scope, so the count below moves 48 → 49.)
   const inScope = allFocus.filter((r) => r.info && r.info.width === '3px' && r.info.colour === GREEN
-    && !(r.file === 'new-customer-tag.css' && r.sel.includes('.nct-search-input')));
+    && !(r.file === 'new-customer-tag.css' && r.sel.includes('.nct-search-input'))
+    // G42b: bulk/import color-mix + @supports-not rings are recorded
+    // exceptions (no 2px offset by design), asserted in G03/G5d.
+    && !((r.file === 'bulk-collect.css' && r.sel.includes('.bc-amount'))
+      || (r.file === 'customer-import.css' && /\.ci-text|\.ci-f input|\.bog-f/.test(r.sel))));
   assert.equal(inScope.length, 49);
   for (const r of inScope) {
     assert.ok(!r.info.outline.includes('#'),
@@ -369,7 +376,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.equal(distinctHex('nav.css'), 162, 'nav.css stays 162 (this item dropped it from 163 — the close fallback is gone)');
-  assert.equal(distinctHex('payments-list.css'), 9, 'payments-list 10 -> 9: #1f7a5a leaves');
+  assert.equal(distinctHex('payments-list.css'), 2, 'payments-list 9 -> 2: G42b hex-to-token');
   assert.equal(distinctHex('components.css'), 0, 'components.css stays hex-free');
 });
 
@@ -417,11 +424,11 @@ test('G5d customer-import.css focus rules are covered (no test read this file be
   const bySel = (frag) => rules.find((r) => r.sel.includes(frag));
   assert.equal(bySel('.ci-open-btn').info.outline, '3px solid var(--color-info-strong)');
   assert.equal(bySel('.ci-text').info.outline,
-    '3px solid color-mix(in srgb, var(--green, #0e5b4d) 30%, transparent)');
+    '3px solid color-mix(in srgb, var(--green) 30%, transparent)');
   assert.equal(bySel('.ci-file').info.outline, '3px solid var(--color-info-strong)');
   assert.equal(bySel('.ci-f input').info.outline,
-    '3px solid color-mix(in srgb, var(--green, #0e5b4d) 30%, transparent)');
+    '3px solid color-mix(in srgb, var(--green) 30%, transparent)');
   assert.equal(bySel('.bog-f select').info.outline,
-    '3px solid color-mix(in srgb, var(--green, #0e5b4d) 30%, transparent)');
+    '3px solid color-mix(in srgb, var(--green) 30%, transparent)');
   // Import stays a recorded exception (D2(b)) — asserted, not unified.
 });

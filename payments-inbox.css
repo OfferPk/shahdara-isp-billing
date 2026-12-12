@@ -101,8 +101,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #dfe8e3);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 16px;
   padding: var(--space-4);
   box-shadow: 0 2px 8px rgba(18, 48, 38, 0.04);
@@ -112,8 +112,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card.highlight-green {
-  border-left: 5px solid var(--green, #0e5b4d);
-  background: linear-gradient(135deg, rgba(14, 91, 77, 0.04) 0%, var(--surface, #ffffff) 100%);
+  border-left: 5px solid var(--green);
+  background: linear-gradient(135deg, rgba(14, 91, 77, 0.04) 0%, var(--surface) 100%);
 }
 
 /* More Tab polish (Nov 2026): the blue "info" accent becomes DS-0
@@ -121,13 +121,13 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    tint is the same slate (rgba 100,116,139 = --color-slate-500). */
 .easypaisa-kpi-card.highlight-blue {
   border-left: 5px solid var(--color-slate-500);
-  background: linear-gradient(135deg, rgba(100, 116, 139, 0.04) 0%, var(--surface, #ffffff) 100%);
+  background: linear-gradient(135deg, rgba(100, 116, 139, 0.04) 0%, var(--surface) 100%);
 }
 
 .easypaisa-kpi-card .kpi-label {
   font-size: 13px;
   font-weight: 600;
-  color: #5d7269;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -135,7 +135,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-kpi-card .kpi-value {
   font-size: 22px;
   font-weight: 800;
-  color: var(--ink, #16342b);
+  color: var(--ink);
   letter-spacing: -0.3px;
 }
 
@@ -147,8 +147,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 /* Filter & Search Toolbar */
 .easypaisa-filter-toolbar {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #dfe8e3);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-3) 14px;
   display: flex;
@@ -165,10 +165,10 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid var(--line, #dfe8e3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--surface-soft, #f8faf9);
-  color: var(--ink, #16342b);
+  background: var(--surface-soft);
+  color: var(--ink);
   font: 500 14px 'DM Sans', system-ui, sans-serif;
   box-sizing: border-box;
 }
@@ -183,18 +183,18 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .filter-selects-group select {
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--line, #dfe8e3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--surface, #ffffff);
-  color: var(--ink, #16342b);
+  background: var(--surface);
+  color: var(--ink);
   font: 600 13px 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
 }
 
 /* Transactions Table */
 .easypaisa-table-card {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #dfe8e3);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(18, 48, 38, 0.05);
   overflow-x: auto;
@@ -210,20 +210,20 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-table th {
-  background: var(--surface-soft, #f4f7f5);
+  background: var(--surface-soft);
   padding: var(--space-3) 14px;
   font-size: var(--text-xs);
   font-weight: 700;
   color: #4a6358;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--line, #dfe8e3);
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
 .easypaisa-table td {
   padding: 14px;
-  border-bottom: 1px solid var(--line, #edf2ef);
+  border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
 
@@ -239,7 +239,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .col-date .date-primary {
   font-weight: 700;
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .col-date .date-secondary {
@@ -255,19 +255,19 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: 2px 6px;
   border-radius: 6px;
   background: rgba(14, 91, 77, 0.08);
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .col-txnid .txnid-type {
   font-size: var(--text-xs);
-  color: #5d7269;
+  color: var(--muted);
   margin-top: var(--space-1);
 }
 
 .amount-val {
   font-size: 15px;
   font-weight: 800;
-  color: var(--ink, #16342b);
+  color: var(--ink);
   display: block;
 }
 
@@ -278,7 +278,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .col-party .phone-num {
   font-size: var(--text-xs);
-  color: #5d7269;
+  color: var(--muted);
   font-family: ui-monospace, monospace;
 }
 
@@ -296,7 +296,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .badge-received {
   background: var(--color-success-bg);
-  color: #065f46;
+  color: var(--qc-mint-strong-text);
 }
 
 .badge-sent {
@@ -326,7 +326,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .matched-cust-badge {
   font-size: 13px;
   font-weight: 700;
-  color: #065f46;
+  color: var(--qc-mint-strong-text);
 }
 
 .easypaisa-customer-select {
@@ -334,10 +334,10 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   max-width: 240px;
   min-height: 38px;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line, #dfe8e3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-xs);
-  background: var(--surface, #ffffff);
-  color: var(--ink, #16342b);
+  background: var(--surface);
+  color: var(--ink);
   font: 500 13px 'DM Sans', system-ui, sans-serif;
 }
 
@@ -347,7 +347,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: 13px;
   font-weight: 700;
   border-radius: var(--radius-xs);
-  background: var(--green, #0e5b4d);
+  background: var(--green);
   color: var(--surface);
   border: 0;
   cursor: pointer;
@@ -380,8 +380,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-empty-state {
   padding: 48px var(--space-4);
   text-align: center;
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #dfe8e3);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 16px;
 }
 
@@ -408,13 +408,13 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-empty-state h3 {
   font-size: 18px;
   font-weight: 800;
-  color: var(--ink, #16342b);
+  color: var(--ink);
   margin: 0 0 6px;
 }
 
 .easypaisa-empty-state p {
   font-size: var(--text-sm);
-  color: #5d7269;
+  color: var(--muted);
   margin: 0 0 var(--space-5);
 }
 
@@ -429,9 +429,9 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   max-width: 540px;
   width: 90%;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--line, #dfe8e3);
-  background: var(--modal-surface, #ffffff);
-  color: var(--ink, #16342b);
+  border: 1px solid var(--line);
+  background: var(--modal-surface);
+  color: var(--ink);
   padding: var(--space-5);
   box-shadow: 0 12px 32px rgba(18, 48, 38, 0.16);
 }
@@ -451,17 +451,17 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-form label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .easypaisa-form .form-input {
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--line, #dfe8e3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   font: 500 14px 'DM Sans', system-ui, sans-serif;
-  background: var(--surface, #ffffff);
-  color: var(--ink, #16342b);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 .form-hint {
@@ -481,31 +481,31 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-sm);
   font-weight: 700;
   margin: 0 0 var(--space-2);
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .form-textarea {
   width: 100%;
   padding: 10px;
-  border: 1px solid var(--line, #dfe8e3);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   font: 500 13px 'DM Sans', system-ui, sans-serif;
-  background: var(--surface, #ffffff);
-  color: var(--ink, #16342b);
+  background: var(--surface);
+  color: var(--ink);
   box-sizing: border-box;
   margin-bottom: 10px;
 }
 
 .modal-separator {
   border: 0;
-  border-top: 1px solid var(--line, #dfe8e3);
+  border-top: 1px solid var(--line);
   margin: var(--space-2) 0;
 }
 
 /* Dark Mode Adjustments */
 [data-theme="dark"] .easypaisa-kpi-card {
-  background: var(--surface, #1e293b);
-  border-color: var(--line, #334155);
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 [data-theme="dark"] .easypaisa-kpi-card .kpi-label {
@@ -519,23 +519,23 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 [data-theme="dark"] .easypaisa-filter-toolbar,
 [data-theme="dark"] .easypaisa-table-card,
 [data-theme="dark"] .easypaisa-empty-state {
-  background: var(--surface, #1e293b);
-  border-color: var(--line, #334155);
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 [data-theme="dark"] .easypaisa-table th {
-  background: var(--surface-soft, #0f172a);
-  border-color: var(--line, #334155);
+  background: var(--surface-soft);
+  border-color: var(--line);
   color: var(--color-slate-400);
 }
 
 [data-theme="dark"] .easypaisa-table td {
-  border-color: var(--line, #334155);
+  border-color: var(--line);
 }
 
 [data-theme="dark"] .badge-received {
   background: #064e3b;
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 [data-theme="dark"] .badge-sent {
@@ -577,8 +577,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    digital payments, duplicate TIDs and unclaimed suspense, listed
    for review inside the Inbox. Token-only styles, no new hex. */
 .easypaisa-wallet-review {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--line, #dfe8e3);
+  background: var(--surface);
+  border: 1px solid var(--line);
   /* More Tab polish (Nov 2026): the blue left border becomes DS-0
      Emerald — the review card is the action surface. */
   border-left: 5px solid var(--ds-brand);
@@ -601,7 +601,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   margin: 0;
   font-size: 15px;
   font-weight: 800;
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .wallet-review-heading p {
@@ -622,7 +622,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: #5d7269;
+  color: var(--muted);
 }
 
 .wallet-review-row {
@@ -631,9 +631,9 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  border: 1px solid var(--line, #edf2ef);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-soft, #f8faf9);
+  background: var(--surface-soft);
 }
 
 .wallet-review-main {
@@ -646,7 +646,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .wallet-review-main strong {
   font-size: var(--text-sm);
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .wallet-review-main span {
@@ -658,7 +658,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-amount {
   font-size: 15px;
   font-weight: 800;
-  color: var(--ink, #16342b);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -680,7 +680,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .wallet-review-dup {
   padding: 10px 12px;
-  border: 1px solid var(--line, #edf2ef);
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--color-warning-bg);
 }
@@ -688,30 +688,30 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-dup p {
   margin: 0 0 6px;
   font-size: 13px;
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .wallet-review-dup ul {
   margin: 0 0 6px;
   padding-left: 18px;
   font-size: 13px;
-  color: var(--ink, #16342b);
+  color: var(--ink);
 }
 
 .wallet-review-note {
   font-size: var(--text-xs);
-  color: #5d7269;
+  color: var(--muted);
 }
 
 [data-theme="dark"] .easypaisa-wallet-review {
-  background: var(--surface, #1e293b);
-  border-color: var(--line, #334155);
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 [data-theme="dark"] .wallet-review-row,
 [data-theme="dark"] .wallet-review-dup {
-  background: var(--surface-soft, #0f172a);
-  border-color: var(--line, #334155);
+  background: var(--surface-soft);
+  border-color: var(--line);
 }
 
 /* Mobile Responsive */

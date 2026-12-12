@@ -91,7 +91,7 @@ test('G31a: prefers-contrast firms faded lane text (4d-2, 4l-1)', () => {
   assert.match(read('customer-import.css'),
     /@media \(prefers-contrast: more\) \{[^@]*\.ci-row:not\(\.is-included\) \.ci-fields \{ opacity: 1; \}/);
   assert.match(read('ui-feedback.css'),
-    /@media \(prefers-contrast: more\) \{[^@]*\.tsx-message \{ color: #fff; \}/);
+    /@media \(prefers-contrast: more\) \{[^@]*\.tsx-message \{ color: var\(--white\); \}/);
   assert.match(read('payments-list.css'),
     /@media \(prefers-contrast: more\) \{[^@]*\.tx-method-chip \{ border: 1px solid currentColor; \}/);
 });

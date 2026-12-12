@@ -182,5 +182,5 @@ test('PIN: one Save still saves the whole batch (commitBatch records every entry
 test('PIN: bulk-collect.css adds no new hex colour (37-colour cap holds)', () => {
   const css = read('bulk-collect.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.ok(distinct.size <= 37, `bulk-collect.css has ${distinct.size} distinct hex colours, cap is 37`);
+  assert.ok(distinct.size <= 4, `bulk-collect.css has ${distinct.size} distinct hex colours, cap is 4 (G42b hex-to-token)`);
 });

@@ -21,7 +21,7 @@ test('profile Edit button is a filled primary button', () => {
   const body = ruleBody(css, /#editProfileButton\.profile-edit-button:not\(\[hidden\]\) \{([^}]*)\}/);
   assert.match(body, /background: var\(--green/);
   assert.match(body, /border: 1px solid var\(--green/);
-  assert.match(body, /color: #fff/);
+  assert.match(body, /color: var\(--white\)/); // G42b
   assert.match(body, /font-weight: 700/);
   assert.match(body, /white-space: nowrap/);
   assert.match(body, /box-shadow:/);

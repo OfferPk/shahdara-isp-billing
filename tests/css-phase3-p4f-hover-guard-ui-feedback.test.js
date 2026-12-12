@@ -145,9 +145,9 @@ test('P3-4f: no hover body reveals anything (touch-reachability)', () => {
 
 test('P3-4f: all 4 hover rules are guarded with bodies intact, order preserved', () => {
   const expected = [
-    ['.tsx-close:hover', 'background: rgba(255,255,255,.08); color: #fff;'],
-    ['#editProfileButton.profile-edit-button:hover', 'background: var(--green-dark, #094338); border-color: var(--green-dark, #094338);'],
-    ['.profile-delete-btn:hover', 'background: #fde8e6 !important;'],
+    ['.tsx-close:hover', 'background: rgba(255,255,255,.08); color: var(--white);'], // G42b
+    ['#editProfileButton.profile-edit-button:hover', 'background: var(--green-dark); border-color: var(--green-dark);'],
+    ['.profile-delete-btn:hover', 'background: var(--color-danger-bg) !important;'],
     ['.cust-compact .customer-item:hover', 'transform: none;'],
   ];
   for (const [sel, body] of expected) {

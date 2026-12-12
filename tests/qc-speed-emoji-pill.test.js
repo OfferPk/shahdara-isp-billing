@@ -137,7 +137,7 @@ test('the speed pill is two-tone blue/purple on a blue tint', () => {
   const pkg = ruleBlock(stylesSrc, '.qc-speed-pill .qc-speed-package {');
   assert.ok(pkg.includes('color: var(--qc-purple-text)'), 'package text takes the package purple');
   const darkPill = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal .qc-speed-pill {');
-  assert.ok(darkPill.includes('background: #16283f'), 'dark pill takes the dark-blue background');
+  assert.ok(darkPill.includes('background: var(--bg-card)'), 'dark pill (G42b near-duplicate token) takes the dark-blue background');
   assert.ok(darkPill.includes('color: #9cc2f0'), 'dark mohalla text is pale blue');
   const darkPkg = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package {');
   assert.ok(darkPkg.includes('color: #9cc2f0'), 'dark package text is pale blue too');

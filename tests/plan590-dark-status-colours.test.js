@@ -120,17 +120,17 @@ const TEXT_OVERRIDES = [
   '#quickCollectUndoBtn', '.recovery-age-badge', '.recovery-phone-line',
 ];
 const TILE_BORDER_RULES = [
-  ['.ds-stat--paid .ds-stat__icon', '#8fe0b6'],
+  ['.ds-stat--paid .ds-stat__icon', 'var(--ds-success)'],
   ['.ds-stat--info .ds-stat__icon', 'var(--color-info-strong)'],
-  ['.ds-stat--overdue .ds-stat__icon', '#ffb4a8'],
-  ['.ds-stat--whatsapp .ds-stat__icon', '#8fe0b6'],
-  ['.home-kpi-card.ds-stat--paid .ds-icon-tile', '#8fe0b6'],
+  ['.ds-stat--overdue .ds-stat__icon', 'var(--ds-danger)'],
+  ['.ds-stat--whatsapp .ds-stat__icon', 'var(--ds-success)'],
+  ['.home-kpi-card.ds-stat--paid .ds-icon-tile', 'var(--ds-success)'],
   ['.home-kpi-card.ds-stat--info .ds-icon-tile', 'var(--color-info-strong)'],
-  ['.home-kpi-card.ds-stat--overdue .ds-icon-tile', '#ffb4a8'],
-  ['.home-kpi-card.ds-stat--whatsapp .ds-icon-tile', '#8fe0b6'],
-  ['.dc-action-icon--paid', '#8fe0b6'],
+  ['.home-kpi-card.ds-stat--overdue .ds-icon-tile', 'var(--ds-danger)'],
+  ['.home-kpi-card.ds-stat--whatsapp .ds-icon-tile', 'var(--ds-success)'],
+  ['.dc-action-icon--paid', 'var(--ds-success)'],
   ['.dc-action-icon--info', 'var(--color-info-strong)'],
-  ['.dc-action-icon--whatsapp', '#8fe0b6'],
+  ['.dc-action-icon--whatsapp', 'var(--ds-success)'],
 ];
 
 // ================= G1 — Inventory =================
@@ -192,27 +192,27 @@ test('G2a every 590 override declaration carries !important (T5)', () => {
 test('G2b the dark text colours resolve to the chip pairs', () => {
   const defs = tokenDefs('tokens.css');
   assert.equal(resolveToken(defs, '--color-info-strong', 'dark'), '#d5e2ff');
-  // Paid green text #8fe0b6.
+  // Paid green text var(--ds-success) (G42b; dark value near the old literal).
   for (const sel of ['.cash-stat', '.recovery-phone-line']) {
-    assert.equal(decl(findDark(sel).body, 'color').value, '#8fe0b6', sel);
+    assert.equal(decl(findDark(sel).body, 'color').value, 'var(--ds-success)', sel);
   }
   const fc = findDark('.collector-role-badge.field-collector');
-  assert.equal(decl(fc.body, 'background').value, '#14382a', 'field-collector bg is the chip green bg');
-  assert.equal(decl(fc.body, 'color').value, '#8fe0b6', 'field-collector text is the chip green text');
-  // Overdue red text #ffb4a8.
+  assert.equal(decl(fc.body, 'background').value, 'var(--ds-success-bg)', 'field-collector bg is the chip green bg');
+  assert.equal(decl(fc.body, 'color').value, 'var(--ds-success)', 'field-collector text is the chip green text');
+  // Overdue red text var(--ds-danger) (G42b; dark value is the old literal).
   for (const sel of ['.text-danger', '.badge-below-target', '.revleak-total', '.revleak-flag',
     '.revleak-amount', '.hwaudit-count', '.hwaudit-rx',
     '.power-outage-item-depleted .power-outage-remaining', '.recovery-age-badge']) {
-    assert.equal(decl(findDark(sel).body, 'color').value, '#ffb4a8', sel);
+    assert.equal(decl(findDark(sel).body, 'color').value, 'var(--ds-danger)', sel);
   }
-  assert.equal(decl(findDark('#quickCollectUndoBtn').body, 'color').value, '#ffb4a8');
-  assert.equal(decl(findDark('#quickCollectUndoBtn').body, 'border-color').value, '#ffb4a8');
+  assert.equal(decl(findDark('#quickCollectUndoBtn').body, 'color').value, 'var(--ds-danger)');
+  assert.equal(decl(findDark('#quickCollectUndoBtn').body, 'border-color').value, 'var(--ds-danger)');
   // Info blue text via the token (resolves to #d5e2ff in dark).
   for (const sel of ['.digital-stat', '.collector-role-badge.digital-gateway']) {
     assert.equal(decl(findDark(sel).body, 'color').value, 'var(--color-info-strong)', sel);
   }
   // Whatsapp reuses the green pair's text (D4) — no whatsapp pair exists.
-  assert.equal(decl(findDark('.ds-stat--whatsapp .ds-stat__icon').body, 'border').value, '1px solid #8fe0b6');
+  assert.equal(decl(findDark('.ds-stat--whatsapp .ds-stat__icon').body, 'border').value, '1px solid var(--ds-success)');
 });
 
 test('G2c the status tokens are NOT redefined in either tokens.css dark block', () => {
@@ -231,7 +231,7 @@ test('G2c the status tokens are NOT redefined in either tokens.css dark block', 
 });
 
 // ================= G3 — Sampled labels =================
-test('G3a overdue labels keep light var(--color-overdue) and go dark #ffb4a8', () => {
+test('G3a overdue labels keep light var(--color-overdue) and go dark var(--ds-danger) (G42b)', () => {
   const pairs = [
     ['dashboard.css', '.text-danger'],
     ['dashboard.css', '.revleak-total'], ['dashboard.css', '.revleak-flag'],
@@ -244,7 +244,7 @@ test('G3a overdue labels keep light var(--color-overdue) and go dark #ffb4a8', (
     assert.ok(findRule(file, sel).body.includes('color: var(--color-overdue)')
       || findRule(file, sel).body.includes('color:var(--color-overdue)'),
     `${file} ${sel} must keep its light overdue colour`);
-    assert.equal(decl(findDark(sel).body, 'color').value, '#ffb4a8', `${sel} dark colour`);
+    assert.equal(decl(findDark(sel).body, 'color').value, 'var(--ds-danger)', `${sel} dark colour`);
   }
   // G22m: .badge-below-target migrated onto --ds-danger, whose dark
   // value is the same light red this test pinned — intent preserved.
@@ -254,12 +254,12 @@ test('G3a overdue labels keep light var(--color-overdue) and go dark #ffb4a8', (
 
 test('G3b paid/info labels and the undo button go to their dark pair colours', () => {
   assert.ok(findRule('dashboard.css', '.cash-stat').body.includes('color: var(--color-paid);'));
-  assert.equal(decl(findDark('.cash-stat').body, 'color').value, '#8fe0b6');
+  assert.equal(decl(findDark('.cash-stat').body, 'color').value, 'var(--ds-success)');
   assert.ok(findRule('dashboard.css', '.digital-stat').body.includes('color: var(--color-info);'));
   assert.equal(decl(findDark('.digital-stat').body, 'color').value, 'var(--color-info-strong)');
   assert.ok(findRule('dashboard.css', '.collector-role-badge.digital-gateway').body.includes('color: var(--color-info);'));
   assert.ok(findRule('styles.css', '.recovery-phone-line').body.includes('color:var(--color-paid)'));
-  assert.equal(decl(findDark('.recovery-phone-line').body, 'color').value, '#8fe0b6');
+  assert.equal(decl(findDark('.recovery-phone-line').body, 'color').value, 'var(--ds-success)');
   const undo = findRule('bulk-collect.css', '#quickCollectUndoBtn');
   assert.ok(undo.body.includes('border-color: var(--color-overdue);'));
   assert.ok(undo.body.includes('color: var(--color-overdue);'));
@@ -267,10 +267,10 @@ test('G3b paid/info labels and the undo button go to their dark pair colours', (
 
 test('G3c the already-fixed ledger chips and inbox badges keep their dark rules', () => {
   const method = findDark(':is(.tx-method-cash, .tx-method-easypaisa)');
-  assert.equal(decl(method.body, 'background').value, '#14382a');
-  assert.equal(decl(method.body, 'color').value, '#8fe0b6');
+  assert.equal(decl(method.body, 'background').value, 'var(--ds-success-bg)');
+  assert.equal(decl(method.body, 'color').value, 'var(--ds-success)');
   for (const [sel, bg, text] of [
-    ['.badge-received', '#064e3b', '#a7f3d0'],
+    ['.badge-received', '#064e3b', 'var(--phs-dues-zero-border)'], // G42b exact stable token
     ['.badge-sent', '#1e3a8a', '#bfdbfe'],
     ['.badge-recorded', '#0c4a6e', '#bae6fd'],
   ]) {
@@ -382,17 +382,16 @@ test('G4c the white-text button pairings are unchanged in both themes', () => {
 });
 
 // ================= G5 — Guards + completeness =================
-test('G5a dark-contrast.css holds exactly 19 distinct hex (no new hex)', () => {
+test('G5a dark-contrast.css holds exactly 8 distinct hex (G42b hex-to-token, no new hex)', () => {
   const text = stripComments(read('dark-contrast.css'));
   const set = new Set([...text.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)]
     .map((m) => m[0].toLowerCase()));
-  assert.equal(set.size, 19, `dark-contrast.css must hold exactly 19 distinct hex, got ${set.size}: ${[...set].sort().join(' ')}`);
-  assert.deepEqual([...set].sort(), ['#0369a1', '#04231a', '#075e54', '#0b7a6c', '#14382a',
-    '#16283f', '#1e3d31', '#224236', '#26503f', '#2c5c46', '#3a2c10', '#402a24',
-    '#6e453c', '#8fe0b6', '#9cc2f0', '#f6cf7a', '#ff9d92', '#ffb4a8', '#fff']);
-  for (const hex of ['#8fe0b6', '#ffb4a8', '#14382a', '#402a24']) {
-    assert.ok(set.has(hex), `the reused chip pair hex ${hex} is already in the file`);
-  }
+  assert.equal(set.size, 8, `dark-contrast.css must hold exactly 8 distinct hex (G42b), got ${set.size}: ${[...set].sort().join(' ')}`);
+  // G42b: exact/near token matches migrated; the remaining eight have
+  // no defined token within a small delta (offline tint, WA teal,
+  // paid-name blue) and stay for a later slice.
+  assert.deepEqual([...set].sort(), ['#04231a', '#075e54', '#0b7a6c', '#2c5c46',
+    '#402a24', '#6e453c', '#9cc2f0', '#ff9d92']);
 });
 
 test('G5b components.css stays hex-free and parity stays 4,722/4,722', () => {
@@ -422,11 +421,11 @@ test('G5b components.css stays hex-free and parity stays 4,722/4,722', () => {
 test('G5c the chip rules and the second palette are unchanged; T10 uses are left by name', () => {
   // Plan E chip rules (re-asserted so a later edit cannot silently move them).
   const paid = findDark(':is(.ds-chip--paid, .ds-chip--success)');
-  assert.equal(decl(paid.body, 'background').value, '#14382a');
-  assert.equal(decl(paid.body, 'color').value, '#8fe0b6');
+  assert.equal(decl(paid.body, 'background').value, 'var(--ds-success-bg)');
+  assert.equal(decl(paid.body, 'color').value, 'var(--ds-success)');
   const overdue = findDark('.ds-chip--overdue');
   assert.equal(decl(overdue.body, 'background').value, '#402a24');
-  assert.equal(decl(overdue.body, 'color').value, '#ffb4a8');
+  assert.equal(decl(overdue.body, 'color').value, 'var(--ds-danger)');
   const info = findDark('.ds-chip--info');
   assert.equal(decl(info.body, 'background').value, 'var(--color-info-bg)');
   assert.equal(decl(info.body, 'color').value, 'var(--color-info-strong)');

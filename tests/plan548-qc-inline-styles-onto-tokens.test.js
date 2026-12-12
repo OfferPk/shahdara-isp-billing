@@ -143,7 +143,7 @@ test('tokens: the moved styles add no new hex anywhere', () => {
   // the Plan 548 rules add none (var() tokens only, no fallbacks with hex).
   const stripped = bulkCss.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.ok(distinct.size <= 37, `bulk-collect.css has ${distinct.size} distinct hex colours, baseline is 37`);
+  assert.ok(distinct.size <= 4, `bulk-collect.css has ${distinct.size} distinct hex colours, baseline is 4 (G42b hex-to-token)`);
   for (const [name, src] of [['index.html', pageSrc], ['nav-quick-collect.js', navSrc], ['quick-collect-one-screen.js', oneScreenSrc], ['bulk-collect.css', bulkCss]]) {
     assert.doesNotMatch(src, /#e53e3e/i, `${name} must not contain the old duplicate red`);
     assert.doesNotMatch(src, /#c62828/i, `${name} must not contain the old undo fallback red`);

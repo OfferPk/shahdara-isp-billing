@@ -233,11 +233,12 @@ test('I3b: the heading-actions row fits at 360px (measured from live CSS values)
   const btnW = Math.ceil(btnText.length * pxPerChar(Number(btnFontToken[1])))
     + iconW + 3 + Number(btnPadToken[1]) * 2 + 2;
 
-  const gapMatch = styles.match(/\.phase3-heading \.phase3-heading-actions\{[^}]*gap:\s*(\d+)px/);
+  const gapMatch = styles.match(/\.phase3-heading \.phase3-heading-actions\{[^}]*gap:\s*var\(--space-([0-9-]+)\)/);
+  const gapPx = gapMatch ? { '1': 4, '2': 8, '2-5': 10, '3': 12, '4': 16 }[gapMatch[1]] : 0; // G35e token form, same value
   assert.ok(gapMatch, 'the actions row gap is readable');
-  const total = badgeW + btnW + Number(gapMatch[1]);
+  const total = badgeW + btnW + gapPx;
   assert.ok(total <= 336,
-    `heading-actions row measures ~${total}px (badge ${badgeW} + button ${btnW} + gap ${gapMatch[1]}) vs 336px content at 360px`);
+    `heading-actions row measures ~${total}px (badge ${badgeW} + button ${btnW} + gap ${gapPx}) vs 336px content at 360px`);
 });
 
 // ---- Issue 4: redundant bottom card -----------------------------------------

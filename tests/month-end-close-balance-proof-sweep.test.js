@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 /**
  * month-end-close-balance-proof-sweep.test.js — Month-End Close,
  * Balance Proof, Wallet Sweep & Collapsed Registries polish.
@@ -107,7 +108,7 @@ test('D2: scoped KPI rule stacks label above value, base .ds-stat-box untouched'
   assert.ok(kpiRule, 'scoped .roll-forward-equation .ds-stat-box rule present');
   assert.match(kpiRule[0], /display:\s*flex/);
   assert.match(kpiRule[0], /flex-direction:\s*column/);
-  assert.match(kpiRule[0], /gap:\s*4px/);
+  assert.match(kpiRule[0], /gap:\s*var\(--space-1\)/);
   const base = ruleBlock(componentsCss, '.ds-stat-box {');
   assert.ok(base && /min-height:\s*56px/.test(base) && /background:\s*var\(--ds-nested\)/.test(base),
     'base .ds-stat-box rule untouched (DS-0 pin)');

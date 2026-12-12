@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Profile tabs: Manual Baqaya is a 4th tab, and all four tabs are
 // unnumbered (Profile Info-tab redesign, user decision 2026-11-22 —
 // the '1·' '2·' '3·' '4·' number spans were removed so all four tabs
@@ -158,7 +159,7 @@ test('profile tabs: the number rule is gone and the sticky fix exists', () => {
   assert.ok(!styles.includes('.profile-tab-number'), 'the number-span rule must be gone with the spans');
   assert.ok(styles.includes('scrollbar-width:none'), 'the tab bar hides its scrollbar (was a thick grey track on the phone)');
   assert.ok(styles.includes('.profile-tabs::-webkit-scrollbar{display:none}'), 'the tab bar hides its WebKit scrollbar too');
-  assert.ok(styles.includes('.profile-tabs{display:flex;gap:4px;'), 'the tab gap is tightened so four tabs fit');
+  assert.ok(styles.includes('.profile-tabs{display:flex;gap:var(--space-1);'), 'the tab gap is tightened so four tabs fit');
   const profileUi = read('profile-ui.css');
   assert.ok(profileUi.includes('.customer-profile-card { overflow: clip; }'),
     'the card uses overflow:clip so the sticky tab bar is not disabled by a hidden-overflow scroll container');

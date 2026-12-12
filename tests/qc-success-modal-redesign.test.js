@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC SUCCESS MODAL REDESIGN (user, 2026-12-03 — 35 items): the pins for
 // the new design. One container with compact rows, a hero amount, method
 // badges with logo marks, Change pills, copy buttons, a VIP crown badge,
@@ -240,7 +241,7 @@ test('redesign: container — one clean card, compact rows, hairline dividers, n
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
   assert.ok(row.includes('padding: 10px 0'), 'container rows must be 10px 0');
   assert.ok(row.includes('border-bottom: 1px solid #f1f5f9'), 'container rows must divide with 1px #f1f5f9');
-  assert.ok(row.includes('gap: 8px'), 'container rows must gap 8px');
+  assert.ok(row.includes('gap: var(--space-2)'), 'container rows must gap 8px');
   const last = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row:last-child {');
   assert.ok(last.includes('border-bottom: 0'), 'last container row must carry no divider');
   const html = cardHtml();
@@ -264,7 +265,7 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   // padding is 6px 28px 6px 10px — the spec's verbatim 6px 10px
   // would clobber the 26px chevron clearance.
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
-  assert.ok(row.includes('gap: 8px'), 'row gap must be 8px');
+  assert.ok(row.includes('gap: var(--space-2)'), 'row gap must be 8px');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-area-pill {');
   assert.ok(pill.includes('margin-inline-start: 4px'), 'Area pill margin must add the remaining 4px (8 + 4 = 12px)');
   const select = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select {');
@@ -300,7 +301,7 @@ test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title 
   assert.ok(closeAt > infoAt, '(X) button must sit after (i) in the group');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
   assert.ok(group.includes('display: flex'), 'header actions must be a flex group');
-  assert.ok(group.includes('gap: 8px'), 'header actions gap must be 8px');
+  assert.ok(group.includes('gap: var(--space-2)'), 'header actions gap must be 8px');
   const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
   assert.ok(chip.includes('width: 28px'), 'title chip must be 28px wide');
   assert.ok(chip.includes('height: 28px'), 'title chip must be 28px tall');
@@ -530,7 +531,7 @@ test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), 
   assert.ok(chip.includes('color: #059669'), 'lightning chip icon must be #059669');
   assert.ok(chip.includes('border-radius: 8px'), 'lightning chip radius must be 8px');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
-  assert.ok(group.includes('gap: 8px'), 'header actions gap must be 8px');
+  assert.ok(group.includes('gap: var(--space-2)'), 'header actions gap must be 8px');
   assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header bottom border must be 1px #f1f5f9');
   assert.ok(pageSrc.includes('<span class="qc-title-icon" data-ds-icon="Zap"'), 'title chip must carry the Zap icon');
 });

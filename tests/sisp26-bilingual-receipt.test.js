@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -119,7 +120,7 @@ test('area summary cards follow-up: switch rule, theme tokens, no-overflow rules
   const index = read('index.html');
   assert.ok(index.includes('id="areaSummaryTable"'));
   assert.ok(index.includes('id="areaSummaryCards"'));
-  assert.ok(css.includes('@media(max-width:700px){.area-summary-card .table-scroll{display:none}.area-summary-cards{display:grid;gap:12px}}'),
+  assert.ok(css.includes('@media(max-width:700px){.area-summary-card .table-scroll{display:none}.area-summary-cards{display:grid;gap:var(--space-3)}}'),
     'at <=700px the wide table hides and the cards grid shows');
   assert.ok(css.includes('.area-intel-card{min-width:0'));
   assert.ok(css.includes('.area-intel-card{') && css.includes('background:var(--surface,'));

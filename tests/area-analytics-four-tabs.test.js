@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Area Analytics 4-tab: the 342 sections of #analyticsView group behind
 // five tabs — Areas (charts + the 6-tab unit, never collapsed), Billing,
 // Audit, Ops and the Telemetry Lab — with one collapsed 1-line card per
@@ -101,7 +102,7 @@ test('tab bar CSS: sticky below the topbar, panels copy the pane grid', () => {
   assert.ok(barRule[1].includes('position:sticky'), 'the bar is sticky');
   assert.ok(barRule[1].includes('top:78px'), 'the bar sits at 78px, below the 50px topbar');
   assert.ok(barRule[1].includes('z-index:2'), 'the bar stays at z-index 2');
-  assert.ok(styles.includes('.analytics-tab-panel{display:grid;gap:16px;min-width:0}'), 'a tab panel lays out like the phase3 pane');
+  assert.ok(styles.includes('.analytics-tab-panel{display:grid;gap:var(--space-4);min-width:0}'), 'a tab panel lays out like the phase3 pane');
 });
 
 test('section counts: 342 in the view, 334 tagged cards, 8 untagged Tab 1 surfaces', () => {

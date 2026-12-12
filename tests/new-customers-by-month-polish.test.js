@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // New customers by month polish (2026-12-04): richer, modern analytics CSS
 // for the panel + the native month <select> replaced by a bottom-sheet
 // month picker (the select opened Android's dark OS radio popup).
@@ -73,7 +74,7 @@ test('mini-cards: 3 elevated white cards with 3px top accent bars, 10px labels, 
     assert.ok(ruleBlock(css, `${cls} {`).includes(`background: ${token}`), `${cls} must use ${token}`);
   }
   const label = ruleBlock(css, '.new-customers-totals .ds-stat-box__label {');
-  assert.ok(label.includes('font-size: 10px'), 'strip labels must be 10px uppercase');
+  assert.ok(label.includes('font-size: var(--text-xs)'), 'strip labels at the 12px label floor uppercase (G35e)');
   const value = ruleBlock(css, '.new-customers-totals .ds-stat-box__value {');
   assert.ok(value.includes('font-size: 1.25rem'), 'strip values must be bold 1.25rem');
 });
@@ -146,7 +147,7 @@ test('card header: monospace ID pill + bold name + area tag + right-aligned shor
   const head = ruleBlock(css, '.new-customer-head-row{');
   assert.ok(head.includes('display:flex'), 'header must be a flex row');
   assert.ok(head.includes('align-items:center'), 'header items must be centred');
-  assert.ok(head.includes('gap:8px'), 'header gap must be 8px');
+  assert.ok(head.includes('gap:var(--space-2)'), 'header gap must be 8px');
 });
 
 test('heading pill + panel top padding and scroll margin', () => {

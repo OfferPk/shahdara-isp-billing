@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Home 'Billing dashboard' polish (2026-12-05, 7 items): compact search
 // card, slim red backup strip, single-row header (in-flow Back to top
@@ -153,7 +154,7 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
 // --- Item 5: gaps ------------------------------------------------------------
 
 test('dashboard polish 5: inter-block gaps are 10px (chip + banner)', () => {
-  assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:8px;margin:0 0 10px;'), 'chip gap is 10px');
+  assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 10px;'), 'chip gap is 10px');
   assert.ok(componentsCss.includes('margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden;'), 'banner margin is the 10px gap');
   assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top-row gap is 10px');
 });

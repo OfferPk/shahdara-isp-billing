@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Dedicated Installations section (Phase 11): its own screen under the
 // Connection & Installation menu — 3 KPI cards (fees / cost / net),
 // Missing Details | Recorded | All pills, a fast search, and one card
@@ -440,12 +441,12 @@ test('installations: KPI grid is 3 across on desktop, stacked by the shared rule
 });
 
 test('installations: pills, cards, net badge, prompt and live-calc rules exist', () => {
-  assert.ok(styles.includes('.installations-pills { display: flex; gap: 8px; flex-wrap: wrap;'),
+  assert.ok(styles.includes('.installations-pills { display: flex; gap: var(--space-2); flex-wrap: wrap;'),
     'the pills wrap instead of overflowing');
   assert.ok(styles.includes('.installations-pill { min-height: 44px;'), 'pill buttons meet the 44px floor');
   assert.ok(styles.includes('.installations-pill[aria-pressed="true"] { background: var(--green);'),
     'the active pill reads selected');
-  assert.ok(styles.includes('.installations-cards { display: grid; gap: 10px; }'), 'the cards stack with a gap');
+  assert.ok(styles.includes('.installations-cards { display: grid; gap: var(--space-2-5); }'), 'the cards stack with a gap');
   assert.ok(styles.includes('.installations-card-edit { margin-inline-start: auto; min-height: 44px;'),
     'card Edit meets the 44px floor and sits at the end');
   assert.ok(styles.includes('.installations-net-badge[data-net-kind="surplus"] { background: var(--qc-indigo-bg);'),
@@ -461,7 +462,7 @@ test('installations: pills, cards, net badge, prompt and live-calc rules exist',
 });
 
 test('installations: the sheet-header Edit variant beats the bottom full-width rule', () => {
-  assert.ok(styles.includes('.profile-section-sheet .sheet-header { gap: 8px; }'), 'the header gaps Edit from close');
+  assert.ok(styles.includes('.profile-section-sheet .sheet-header { gap: var(--space-2); }'), 'the header gaps Edit from close');
   assert.ok(styles.includes('.profile-section-sheet .sheet-header .sheet-title { flex: 1;'), 'the title takes the free space');
   assert.ok(styles.includes('.profile-section-sheet .sheet-header .profile-section-sheet-edit { width: auto; margin: 0; min-height: 44px;'),
     'the header Edit is auto-width, unmargined, 44px tall');

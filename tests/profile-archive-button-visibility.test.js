@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Profile Archive Button Visibility + Record Payment Button
 // (user report 2026-11-13, 2 screenshots): "Record payment WALLA
 // button lamba hai tu Shahid woh archive button kahi gum ho gaya
@@ -82,7 +83,7 @@ test('archive button visibility: Record payment carries the inline-flex gap rule
   // text. The scoped rule centres them with an 8px gap.
   assert.match(
     styles,
-    /\.profile-action-group \.current-payment-shortcut\{display:inline-flex;align-items:center;justify-content:center;gap:8px\}/,
+    /\.profile-action-group \.current-payment-shortcut\{display:inline-flex;align-items:center;justify-content:center;gap:var\(--space-2\)\}/,
     'Record payment has the inline-flex gap rule',
   );
   // The label may wrap to two lines at phone widths (white-space:normal

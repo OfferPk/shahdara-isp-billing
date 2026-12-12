@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Phase 1 — Customer Cards True 3-Per-Screen Compaction (user request
 // 2026-11-17, screenshot-driven follow-up to Round 2): the standalone
 // lifetime/tenure pill row is deleted — Lifetime rides the meta line as
@@ -395,7 +396,7 @@ test('p1 G1g: the height budget rules are tight (margins 5px, rows pad 10px, act
   assert.match(actions, /border-top:\s*1px solid #eef2f0/, 'actions row gains a hairline divider (a hex already in the 608 set)');
   const list620 = styles.match(/@media \(max-width: 620px\) \{\s*\/\* Phase 1[\s\S]*?\.customer-list, \.archived-customer-list \{([^}]*)\}/);
   assert.ok(list620, 'the <=620px list rule exists');
-  assert.match(list620[1], /gap:\s*8px/, 'list gap 9px -> 8px');
+  assert.match(list620[1], /gap:\s*var\(--space-2\)/, 'list gap 9px -> 8px');
   assert.match(list620[1], /padding:\s*6px 10px 76px 10px/, 'list bottom pad 14px -> 76px (clears the bottom nav + FAB zone)');
 });
 

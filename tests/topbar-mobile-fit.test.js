@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Top-bar phone fit (2026-10-29 hotfix): the top bar overflowed phone
 // viewports — at 360px .topbar-actions measured 417.8px wide, the language
 // toggle was clipped and the theme + field-mode buttons sat off-screen.
@@ -54,7 +55,7 @@ test('topbar fit: backup badge label-hide targets the real span (#backupHealthLa
 });
 
 test('topbar fit: <=620px actions row can shrink with a 4px gap', () => {
-  const block = styles.match(/@media \(max-width: 620px\) \{\s*\.topbar-actions \{ flex-shrink: 1; min-width: 0; gap: 4px; \}/s);
+  const block = styles.match(/@media \(max-width: 620px\) \{\s*\.topbar-actions \{ flex-shrink: 1; min-width: 0; gap: var\(--space-1\); \}/s);
   assert.ok(block, 'styles.css carries the <=620px .topbar-actions compaction rule');
 });
 
@@ -64,7 +65,7 @@ test('topbar fit: backup pill is the designated shrinker with an ellipsis label 
 });
 
 test('topbar fit: <=480px compacts brand title and language label, keeps both buttons', () => {
-  const block = styles.match(/@media \(max-width: 480px\) \{\s*\.topbar \{ padding: 0 6px; gap: 4px; \}\s*\.brand-copy \{ display: none; \}/s);
+  const block = styles.match(/@media \(max-width: 480px\) \{\s*\.topbar \{ padding: 0 6px; gap: var\(--space-1\); \}\s*\.brand-copy \{ display: none; \}/s);
   assert.ok(block, '<=480px hides the brand title text (the "S" mark stays)');
   // Home Dashboard overhaul: the language toggle moved from the
   // topbar into the nav drawer header — the topbar-scoped rules
@@ -143,7 +144,7 @@ test('Sharafat 90: 360px topbar width budget fits with a 32px dot (288 <= 360)',
     'backup badge is icon-only 38px at <=480px');
   assert.match(styles, /\.topbar #fieldModeToggleBtn \{ width: 38px; height: 38px;/,
     'field-mode button is 38px at <=620px');
-  assert.match(styles, /\.topbar \{ padding: 0 6px; gap: 4px; \}/, 'topbar padding is 0 6px at <=480px');
+  assert.match(styles, /\.topbar \{ padding: 0 6px; gap: var\(--space-1\); \}/, 'topbar padding is 0 6px at <=480px');
   assert.match(styles, /\.topbar-actions \{ gap: 3px; \}/, 'topbar-actions gap is 3px at <=480px (later than the <=360px 2px rule, so 3px wins)');
   const fixed = 38 + 30 + 32 + 38 + 38 + 38 + 38; // nav toggle + brand mark + network dot + backup badge + search + pending actions + field mode
   const gaps = 3 * 4 + 4 * 3; // topbar gap 4px x 3 visible gaps + actions gap 3px x 4 gaps
@@ -158,7 +159,7 @@ test('Sharafat 90: dot colours + topbar heights unchanged', () => {
   assert.match(nav, /\.network-status-dot\.offline \{\s*background: var\(--ds-strip-amber\);/, 'offline dot is still amber (G42a exact token)');
   const block = mediaBlock620();
   assert.ok(block.includes('.topbar{height:58px;max-height:64px;'), 'topbar is still 58px at <=620px');
-  assert.match(styles, /@media \(max-width: 360px\) \{\s*\.topbar \{ gap: 4px; padding-inline: 6px; height: 56px; max-height: 64px; \}/,
+  assert.match(styles, /@media \(max-width: 360px\) \{\s*\.topbar \{ gap: var\(--space-1\); padding-inline: 6px; height: 56px; max-height: 64px; \}/,
     'topbar is still 56px at <=360px');
 });
 

@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Area Analytics & Network 6-tab refactor — the analytics tail (Area
 // Intelligence through Power Backup) groups into six numbered tabs with
 // compact breakdown cards. This file IS a pinning file: it asserts the
@@ -109,8 +110,8 @@ test('breakdown cards: one header row with a count · rate badge, then Billed | 
 });
 
 test('breakdown CSS: 3-column metrics, 11px labels, 12.5px values — the compact shape', () => {
-  assert.ok(styles.includes('.area-breakdown-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}'), 'metrics are one 3-column row');
-  assert.ok(styles.includes('.area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}'), 'the header is one row');
+  assert.ok(styles.includes('.area-breakdown-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2) var(--space-2-5)}'), 'metrics are one 3-column row');
+  assert.ok(styles.includes('.area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 0 8px}'), 'the header is one row');
   assert.ok(styles.includes('.area-breakdown-badge{flex:0 0 auto;font-size:11px;font-weight:700;'), 'the badge sits at the 11px floor');
   assert.ok(styles.includes('.area-breakdown-metrics span{font-size:11px;'), 'labels stay 11px');
   assert.ok(styles.includes('.area-breakdown-metrics strong{color:var(--ink,#263f34);font-size:12.5px;'), 'values stay 12.5px');

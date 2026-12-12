@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // QC list modal polish — 7 items (user spec 2026-12-05, parent D1–D9).
 // Probe-measured at 360x800 (headless Chrome, .qc-list-polish-scratch):
 // top stack 470 -> 449px; cards 167.3 -> 166.1px (2.77 visible in the
@@ -41,7 +42,7 @@ test('item 2: picker header is 12px 16px with top: 0; (i) and (X) are 34px group
   // same declarations; only the class name changed at rebase time.
   const actions = ruleBlock(styles, '#quickCollectModal .modal-heading .qc-header-actions {');
   assert.ok(actions.includes('display: flex'), 'the (i) and (X) must sit in a right-side flex group');
-  assert.ok(actions.includes('gap: 8px'), 'the group must keep an 8px gap');
+  assert.ok(actions.includes('gap: var(--space-2)'), 'the group must keep an 8px gap');
   assert.ok(actions.includes('flex: none'), 'the group must not shrink into the title');
   // The DOM move: (i) lives inside the actions group with (X), not
   // in the title <div> — the success header keeps its own (i) seat.
@@ -103,6 +104,6 @@ test('D3: the compensating tightening keeps cards at the 167px budget', () => {
   // card padding 8px 12px, card-main gap 6px (probe: 166.1px, 2.77
   // visible in the 460px list). No tightening outside the cards.
   const card = ruleBlock(styles, '#quickCollectModal .qc-customer-card.qc3-card {');
-  assert.ok(card.includes('gap: 4px'), 'the modal card gap must tighten to 4px');
+  assert.ok(card.includes('gap: var(--space-1)'), 'the modal card gap must tighten to 4px');
   assert.ok(card.includes('padding: 8px 12px'), 'the modal card padding must tighten to 8px 12px');
 });

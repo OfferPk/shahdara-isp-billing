@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Equipment Inventory redesign (owner request, 2026-10-29): PRESENTATION
 // ONLY. The Item Definitions table no longer squeezes its headers into
 // mid-word wraps on a phone: at <=700px (the house table-to-cards
@@ -94,7 +95,7 @@ test('redesign: CSS hides the table and shows cards at <=700px, tokens only', ()
   assert.ok(block.includes('.inventory-item-cards { display: none; }'), 'cards hidden by default (desktop keeps the table)');
   assert.ok(block.includes('@media (max-width: 700px)'), 'house phone breakpoint used');
   assert.ok(block.includes('.inventory-items-card .table-scroll { display: none; }'), 'items table hides on phone');
-  assert.ok(block.includes('.inventory-item-cards { display: grid; gap: 12px; }'), 'one card per row grid on phone');
+  assert.ok(block.includes('.inventory-item-cards { display: grid; gap: var(--space-3); }'), 'one card per row grid on phone');
   assert.ok(block.includes('.inventory-item-figure-qty'), 'available quantity is the big figure');
   assert.ok(block.includes('font: 800 26px'), 'big-figure type for the available quantity');
   assert.ok(block.includes('.inventory-item-chip'), 'category chip rule');

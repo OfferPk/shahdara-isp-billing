@@ -264,7 +264,7 @@ test('new customers: KPI label sits above its value at 360px (no label/value col
   // (the 2026-12-04 analytics polish) — the scoped rules, not the base
   // .ds-stat-box label/value sizes.
   const label = ruleBlock(css, '.new-customers-totals .ds-stat-box__label {');
-  assert.ok(label.includes('font-size: 10px'), 'strip labels must be 10px');
+  assert.ok(label.includes('font-size: var(--text-xs)'), 'strip labels at the 12px label floor (G35e)');
   const value = ruleBlock(css, '.new-customers-totals .ds-stat-box__value {');
   assert.ok(value.includes('font-size: 1.25rem'), 'strip values must be 1.25rem');
   // The base .ds-stat-box (DS-0, shared by dozens of surfaces) stays

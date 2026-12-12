@@ -1,3 +1,4 @@
+// G35e: exact gap pins follow the space-token form (same values).
 // Pucho + Profile Header Polish — fit pins (source-scan + arithmetic, in
 // the topbar-mobile-fit.test.js style). The panel must fit within half a
 // screen when expanded and collapse to one line otherwise; the profile
@@ -78,7 +79,7 @@ test('pucho fit: expanded panel (empty answer, voice disarmed) fits within half 
   // - panel padding 13px top + bottom (mobile rule).
   assert.ok(styles.includes('.owner-command-panel,.owner-report-panel{padding:13px;margin:11px 0;border-radius:13px}'), 'mobile panel padding is 13px');
   // - toggle bar 44px (its own rule; the global button floor agrees).
-  assert.ok(styles.includes('.owner-command-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px'), 'toggle bar is 44px');
+  assert.ok(styles.includes('.owner-command-toggle{display:flex;align-items:center;gap:var(--space-2);width:100%;min-height:44px'), 'toggle bar is 44px');
   assert.ok(styles.includes('button:not([hidden]) { min-height: 44px !important; }'), 'global button floor is 44px');
   // - chip rows are 44px each (secondary-button floor) — see the button floor above.
   // Expanded height, empty answer, voice disarmed (360px, EN):

@@ -102,22 +102,22 @@ function occurrences(text, token) {
 }
 
 test('P3-4c: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
-  assert.equal(occurrences(dashboardCss, ':hover'), 33);
+  assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(occurrences(dashboardCss, ':active'), 4);
   assert.equal(occurrences(dashboardCss, ':focus'), 9);
 });
 
-test('P3-4c: comment-stripped counts — 33 :hover, 3 :active, 9 :focus', () => {
-  assert.equal(occurrences(dashboard.clean, ':hover'), 33);
+test('P3-4c: comment-stripped counts — 32 :hover, 3 :active, 9 :focus', () => {
+  assert.equal(occurrences(dashboard.clean, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(occurrences(dashboard.clean, ':active'), 3);
   assert.equal(occurrences(dashboard.clean, ':focus'), 9);
 });
 
-test('P3-4c: all 32 :hover rules sit inside @media (hover: hover), none unguarded', () => {
-  assert.equal(hoverRules.length, 32);
+test('P3-4c: all 31 :hover rules sit inside @media (hover: hover), none unguarded', () => {
+  assert.equal(hoverRules.length, 31); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(hoverRules.filter((r) => !isGuarded(r)).length, 0);
   // 32 wrapped + 0 split = 32 guard blocks, one per moved rule.
-  assert.equal(occurrences(dashboardCss, '@media (hover: hover)'), 32);
+  assert.equal(occurrences(dashboardCss, '@media (hover: hover)'), 31); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   // No guard nests inside another @media in dashboard.css (none of the
   // hover rules lived inside one at base).
   assert.equal(hoverRules.filter((r) => r.media.length > 1).length, 0);
@@ -158,7 +158,6 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
     ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: #4da686; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'],
     ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: 0 6px 18px rgba(14, 91, 77, 0.12);'],
     ['.worklist-item:hover', 'border-color: #a4c2b7;'],
-    ['[data-theme="dark"] .staff-perf-table tr:hover', 'background: var(--surface-soft);'],
   ];
   for (const [sel, body] of expected) {
     const rule = hoverRules.find((r) => r.selector === sel);

@@ -158,9 +158,9 @@ test('P3-4e: representative hover rules are guarded with bodies intact', () => {
 test('P3-4e: other files untouched — styles 131, nav 68, dashboard 33, components 22 raw :hover, guards intact', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
   assert.equal(occurrences(navCss, ':hover'), 68);
-  assert.equal(occurrences(dashboardCss, ':hover'), 33);
+  assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(occurrences(componentsCss, ':hover'), 22);
-  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 66], ['dashboard.css', dashboardCss, 32], ['components.css', componentsCss, 14]]) {
+  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 66], ['dashboard.css', dashboardCss, 31], ['components.css', componentsCss, 14]]) {
     const parsed = parseRules(css);
     assert.equal(
       parsed.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,

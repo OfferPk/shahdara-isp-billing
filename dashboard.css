@@ -421,12 +421,16 @@
   fill: inherit;
 }
 
+/* G44c: no flag needed — author CSS already beats the SVG
+   presentation attributes the renderer emits. The text fill above
+   keeps its flag: it also overrides the fill-inherit exception
+   rules between them, and changing that is a colour change. */
 [data-theme="dark"] .chart-svg line {
-  stroke: var(--line) !important;
+  stroke: var(--line);
 }
 
 [data-theme="dark"] .chart-svg circle[stroke="var(--line)"] {
-  stroke: var(--line) !important;
+  stroke: var(--line);
 }
 
 /* Responsive adjustments for charts.
@@ -521,15 +525,17 @@
   color: var(--ink);
 }
 
-/* LOAD-BEARING: `.dashboard-chart-card` sets author `display: flex`, which
-   beats the UA `[hidden]` rule, so tab-hiding needs this scoped rule. */
+/* G44c: `.dashboard-chart-card` sets author `display: flex`, which
+   beats the UA `[hidden]` rule, so tab-hiding needs this scoped rule —
+   but its specificity already beats the flex rule, and nav.css's bare
+   `[hidden]` guard stands behind it, so no flag is needed. */
 .dashboard-chart-card[hidden] {
-  display: none !important;
+  display: none;
 }
 
 /* Same trap for the summary row: `.chart-summary-row` sets `display: flex`. */
 .chart-summary-row[hidden] {
-  display: none !important;
+  display: none;
 }
 
 /* Same trap for the four de-dupped Home sections: `.summary-card` and
@@ -540,7 +546,7 @@
 #pendingWorksSection[hidden],
 #systemHealthSection[hidden],
 #dataSafetyBanner[hidden] {
-  display: none !important;
+  display: none;
 }
 
 /* Chart card header flex layout */
@@ -1090,6 +1096,9 @@
   color: var(--ink);
 }
 
+/* G44c: these four flags are load-bearing — later equal-specificity
+   component rules (sim/ltv/kyc KPI values) set their own colour, and
+   the utility must win when both classes sit on one element. */
 .text-success { color: var(--color-emerald) !important; }
 /* G04 (batch 36-5): was a raw light amber — 2.15 contrast on white,
    and the same colour in dark mode. --color-warning is the existing
@@ -2896,34 +2905,39 @@
   .modal-close-btn {
     display: none !important;
   }
+  /* G44c: flags kept only where a flagged or higher-specificity rule
+     competes — the styles.css phone dialog shell (width, max-width,
+     margin, padding) and the dark twins of card, wrapper and slip
+     (background, border colour, text colour). The rest win on the
+     ID selector, specificity, or later position in this file. */
   dialog#dashboardBriefingModal {
-    display: block !important;
-    position: static !important;
-    border: none !important;
+    display: block;
+    position: static;
+    border: none;
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
-    background: transparent !important;
+    background: transparent;
   }
   .briefing-modal-card {
     border: none !important;
-    box-shadow: none !important;
-    max-width: 100% !important;
-    padding: 0 !important;
+    box-shadow: none;
+    max-width: 100%;
+    padding: 0;
     background: transparent !important;
   }
   .briefing-slip-wrapper {
     background: transparent !important;
     border: none !important;
-    padding: 0 !important;
+    padding: 0;
   }
   .briefing-slip {
     border: 1px solid #182e2a !important;
-    box-shadow: none !important;
-    padding: var(--space-6) !important;
-    max-width: 480px !important;
-    margin: var(--space-5) auto !important;
+    box-shadow: none;
+    padding: var(--space-6);
+    max-width: 480px;
+    margin: var(--space-5) auto;
     background: var(--surface) !important;
     color: #000000 !important;
   }
@@ -3918,17 +3932,20 @@
 }
 
 @media (max-width: 620px) {
+  /* G44c: no flags — dashboard.css loads after styles.css, so these
+     equal-specificity phone rules already win; the screen-router
+     collapse keeps its own flagged margin in screen mode either way. */
   .global-search-region {
-    margin-bottom: 2px !important;
+    margin-bottom: 2px;
   }
   .global-search-main {
-    padding: 10px 12px !important;
+    padding: 10px 12px;
   }
   .global-search-help {
-    display: none !important;
+    display: none;
   }
   .dashboard-heading {
-    margin-bottom: 2px !important;
+    margin-bottom: 2px;
   }
   .home-kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4585,7 +4602,7 @@
     font-size: var(--text-2xs) !important;
     letter-spacing: 0.04em;
     white-space: nowrap;
-    margin-bottom: 2px !important;
+    margin-bottom: 2px;
   }
 
   #workListModal .worklist-modal-header h2 {

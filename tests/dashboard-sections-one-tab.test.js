@@ -192,7 +192,9 @@ test('restore with a non-section id activates no tab', () => {
 
 test('scoped [hidden] rules hide the three flex sections', () => {
   const css = readFileSync(join(repoRoot, 'dashboard.css'), 'utf8');
-  const rule = css.match(/#pendingWorksSection\[hidden\],\s*#systemHealthSection\[hidden\],\s*#dataSafetyBanner\[hidden\] \{\s*display: none !important;\s*\}/);
+  // G44c: flag dropped — the ID-scoped specificity beats the flex
+  // rules and nav.css's bare [hidden] guard stands behind it.
+  const rule = css.match(/#pendingWorksSection\[hidden\],\s*#systemHealthSection\[hidden\],\s*#dataSafetyBanner\[hidden\] \{\s*display: none;\s*\}/);
   assert.ok(rule, 'dashboard.css must carry one scoped [hidden] rule for the three flex sections');
 });
 

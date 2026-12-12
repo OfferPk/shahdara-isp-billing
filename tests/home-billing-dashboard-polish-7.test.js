@@ -25,11 +25,11 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   assert.ok(page.includes('for="globalCustomerSearch"'), 'label still points at the input');
   assert.ok(page.includes('data-i18n="global_search_label"'), 'label keeps its i18n key');
   // Card padding 10px 12px in all three places: styles.css base +
-  // @620px, and the dashboard.css @620px !important override (which
-  // wins at phone widths).
+  // @620px, and the dashboard.css @620px override (G44c: flag dropped,
+  // dashboard.css loads after styles.css so it wins at phone widths).
   assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;'), 'base card padding is 10px 12px');
   assert.ok(styles.includes('.global-search-main{padding:10px 12px}'), '@620px card padding is 10px 12px');
-  assert.ok(dashboardCss.includes('padding: 10px 12px !important;'), 'dashboard @620px card padding is 10px 12px');
+  assert.ok(dashboardCss.includes('padding: 10px 12px;'), 'dashboard @620px card padding is 10px 12px');
   // The inline search icon lives inside the input (absolute SVG, not a
   // CSS background — the dark-mode input background carries !important
   // and would swallow a background icon).

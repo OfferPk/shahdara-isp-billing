@@ -11751,7 +11751,22 @@ export const VISIBLE_TEXT_UR = {
   'Recorded by': 'درج کرنے والا',
   'Job reference': 'کام کا حوالہ',
   'Show notes': 'نوٹس دکھائیں',
-  'Save note': 'نوٹ محفوظ کریں'
+  'Save note': 'نوٹ محفوظ کریں',
+  // CSS Phase 4 G22s (content-words slice 13): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above. The amount label above
+  // them in the census stays skipped: the money-format rule bars its
+  // currency spelling anywhere in this file.
+  'Complaint reference': 'شکایت کا حوالہ',
+  'Subscribers': 'صارفین',
+  'Primary Sector': 'بنیادی سیکٹر',
+  'Channel': 'چینل',
+  'Return date': 'واپسی کی تاریخ',
+  'Record return': 'واپسی درج کریں',
+  'Source': 'ذریعہ',
+  'Owner': 'مالک',
+  'Segment': 'سیگمنٹ',
+  'Customer page': 'گاہک کا صفحہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11820,7 +11835,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Custom delay reason': 'اپنی پسند کی تاخیر کی وجہ',
   'Dismiss install banner': 'تنصیب بینر بند کریں',
   'Main Navigation Menu': 'مرکزی نیویگیشن مینو',
-  'Toggle sidebar rail': 'سائیڈ بار چھوٹا/بڑا کریں'
+  'Toggle sidebar rail': 'سائیڈ بار چھوٹا/بڑا کریں',
+  // CSS Phase 4 G22s (content-words slice 13): the next unkeyed
+  // aria-labels from the G22r census, exact-match like the entries above.
+  'Close navigation menu': 'نیویگیشن مینو بند کریں',
+  'Drawer navigation': 'دراز نیویگیشن',
+  'Aerial Sag Hazards': 'فضائی تار جھکاؤ کے خطرات',
+  'OTDR Fiber Trace': 'او ٹی ڈی آر فائبر ٹریس',
+  'Tech GPS Radar': 'ٹیک جی پی ایس ریڈار',
+  'Optical Power Meter': 'آپٹیکل پاور میٹر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

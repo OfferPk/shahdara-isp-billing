@@ -75,8 +75,8 @@ test('G22r: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22r: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred eighty-five visible entries before this slice, ten
   // added here; forty-two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 195);
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 48);
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 205); // G22s slice 13 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 54); // G22s slice 13 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   };
   const installEl = ariaEl('Install date');
   const themeEl = ariaEl('Toggle sidebar rail');
-  const otherEl = ariaEl('Close navigation menu');
+  const otherEl = ariaEl('VFL Laser & Core Tracer');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [installEl, themeEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(installEl.attrs['aria-label'], 'تنصیب کی تاریخ');
   assert.equal(themeEl.attrs['aria-label'], 'سائیڈ بار چھوٹا/بڑا کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close navigation menu', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'VFL Laser & Core Tracer', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(installEl.attrs['aria-label'], 'Install date');
   assert.equal(themeEl.attrs['aria-label'], 'Toggle sidebar rail');
-  assert.equal(otherEl.attrs['aria-label'], 'Close navigation menu');
+  assert.equal(otherEl.attrs['aria-label'], 'VFL Laser & Core Tracer');
 });

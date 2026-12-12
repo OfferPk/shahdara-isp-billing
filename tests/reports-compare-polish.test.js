@@ -132,7 +132,8 @@ test('compare polish: annual KPI values are semantically coloured', () => {
   assert.ok(html.includes('ds-stat-box__value--emerald'), 'Collections + Net emerald');
   assert.ok(html.includes('ds-stat-box__value--rose'), 'Expenses rose');
   assert.ok(html.includes('ds-stat-box__value--indigo'), 'Growth indigo');
-  assert.match(componentsCss, /\.ds-stat-box__value--emerald\s*\{\s*color:\s*var\(--color-emerald-dark\)/);
+  // G43c: qc-emerald-text is the same emerald-700 in light and flips in dark.
+  assert.match(componentsCss, /\.ds-stat-box__value--emerald\s*\{\s*color:\s*var\(--qc-emerald-text\)/);
   assert.match(componentsCss, /\.ds-stat-box__value--rose\s*\{\s*color:\s*var\(--qc-rose-strong-text\)/);
   assert.match(componentsCss, /\.ds-stat-box__value--indigo\s*\{\s*color:\s*var\(--qc-indigo-text\)/);
 });

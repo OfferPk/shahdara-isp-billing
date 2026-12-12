@@ -126,7 +126,7 @@ test('S3-1a: the count is a compact emerald pill badge next to the title', () =>
   assert.ok(index.includes('id="ncmNewTotal" class="ncm-count-pill"'), '#ncmNewTotal is not the pill class');
   const rule = /\.ncm-count-pill \{([^}]*)\}/.exec(components)?.[1];
   assert.ok(rule, 'pill rule missing from components.css');
-  assert.ok(rule.includes('var(--qc-mint-bg)') && rule.includes('var(--qc-mint-border)') && rule.includes('var(--color-emerald-dark)'),
+  assert.ok(rule.includes('var(--qc-mint-bg)') && rule.includes('var(--qc-mint-border)') && rule.includes('var(--qc-emerald-text)') /* G43c: same emerald-700 in light, flips in dark */,
     'pill is not the emerald token set');
   assert.ok(rule.includes('var(--radius-pill)'), 'pill radius is not the pill token');
 });

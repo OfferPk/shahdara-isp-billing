@@ -57,8 +57,8 @@ test('G10a deliberate exceptions stay above the nav', () => {
   assert.ok(block(nav, '#profileSectionSheet').includes('z-index: 1055;'));
   assert.ok(block(nav, '#profileSectionSheetBackdrop')
     .includes('z-index: 1054;'));
-  assert.ok(nav.includes('z-index: 1200 !important;'));
-  assert.ok(nav.includes('z-index: 1190 !important;'));
+  assert.ok(nav.includes('z-index: 1200;')); // G44d: no competing z-index, flag stripped
+  assert.ok(nav.includes('z-index: 1190;')); // G44d: flag stripped, value kept
 });
 
 test('G10a save bar hides speed dial and scroll-top while shown', () => {

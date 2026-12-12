@@ -55,8 +55,8 @@ test('G10b-nav: raised controls are exactly 16px', () => {
   assert.ok(navCss.includes('font: 500 16px/1.4 Manrope')); // wizard trio
   assert.equal((navCss.match(/font: 600 16px Manrope/g) || []).length, 2); // diag + route
   assert.ok(navCss.includes("font: 600 16px/1.2 'DM Sans', monospace;")); // optical-num-input
-  // 8 raised here + 15 pre-existing font-size: 16px declarations.
-  assert.equal((navCss.match(/font-size: 16px;/g) || []).length, 23);
+  // 8 raised here + 15 pre-existing + 1 G44d flag strip (pending close).
+  assert.equal((navCss.match(/font-size: 16px;/g) || []).length, 24);
 });
 
 test('G10b-nav: field-tools breakpoint 600 consolidated to 620', () => {

@@ -2096,7 +2096,7 @@
 }
 
 .otdr-select {
-  font: 600 12px/1.3 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-md)/1.3 'DM Sans', system-ui, sans-serif;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--line, #cbd5e1);
   border-radius: 6px;
@@ -4360,7 +4360,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line, #ccd9d3);
   border-radius: var(--radius-xs);
-  font-size: 13px;
+  font-size: var(--text-md);
   min-height: 44px;
   box-sizing: border-box;
 }
@@ -4369,7 +4369,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line, #ccd9d3);
   border-radius: var(--radius-xs);
-  font-size: 13px;
+  font-size: var(--text-md);
   min-height: 44px;
   background: var(--surface, #ffffff);
 }
@@ -4587,7 +4587,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line, #ccd9d3);
   border-radius: var(--radius-xs);
-  font-size: 13px;
+  font-size: var(--text-md);
   min-height: 44px;
   box-sizing: border-box;
 }
@@ -4726,7 +4726,7 @@
   #workListModal .worklist-filter-wrap select {
     width: 100%;
     padding: var(--space-2) 6px;
-    font-size: 12.5px;
+    font-size: var(--text-md);
   }
 
   #workListModal .worklist-footer-actions {

@@ -11710,7 +11710,20 @@ export const VISIBLE_TEXT_UR = {
   'Staff member': 'عملے کا فرد',
   'Operator': 'آپریٹر',
   'Device': 'آلہ',
-  'Technician': 'ٹیکنیشن'
+  'Technician': 'ٹیکنیشن',
+  // CSS Phase 4 G22p (content-words slice 10): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above.
+  'Other': 'دیگر',
+  'Approver': 'منظور کنندہ',
+  'Period from': 'مدت از',
+  'Period to': 'مدت تا',
+  'Cancel edit': 'ترمیم منسوخ کریں',
+  'Clear filters': 'فلٹر صاف کریں',
+  'All categories': 'تمام زمرے',
+  'Priority': 'ترجیح',
+  'Step': 'مرحلہ',
+  'Filter status': 'حیثیت سے منتخب کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11755,7 +11768,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Optical Signal Map': 'آپٹیکل سگنل نقشہ',
   'Van Stock Transfer': 'وین اسٹاک منتقلی',
   'Voice payment': 'آواز سے ادائیگی',
-  'Filter by home expense category': 'گھر کے خرچ کی قسم سے منتخب کریں'
+  'Filter by home expense category': 'گھر کے خرچ کی قسم سے منتخب کریں',
+  // CSS Phase 4 G22p (content-words slice 10): the next unkeyed
+  // aria-labels from the G22o census, exact-match like the entries above.
+  'Filter by zone': 'زون سے منتخب کریں',
+  'Select Connector Type': 'کنیکٹر کی قسم منتخب کریں',
+  'Search subscribers': 'صارف تلاش کریں',
+  'Payment method': 'ادائیگی کا طریقہ',
+  'Filter by Area': 'علاقے سے منتخب کریں',
+  'Filter by status': 'حیثیت سے منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

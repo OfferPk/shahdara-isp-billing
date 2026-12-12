@@ -11632,7 +11632,20 @@ export const VISIBLE_TEXT_UR = {
   "Generate this month's bills": 'اس مہینے کے بل بنائیں',
   'Sab customers dikhayein · Show all': 'تمام گاہک دکھائیں',
   'Switch to Full Ledger & Transactions Table': 'مکمل لیجر و لین دین جدول پر جائیں',
-  'Send to my WhatsApp': 'میرے WhatsApp پر بھیجیں'
+  'Send to my WhatsApp': 'میرے WhatsApp پر بھیجیں',
+  // CSS Phase 4 G22h (content-words slice 4): register/audit form words
+  // from the G22f census — labels, table headers, options and buttons the
+  // exact-match pass now reaches (see translateVisibleElements below).
+  'Customer': 'گاہک',
+  'Remove': 'حذف کریں',
+  'Remove id': 'حذف کے لیے شناخت',
+  'Remove entry id': 'حذف کے لیے اندراج شناخت',
+  'Remove note id': 'حذف کے لیے نوٹ شناخت',
+  'Remove record id': 'حذف کے لیے ریکارڈ شناخت',
+  'Filter by customer': 'گاہک سے منتخب کریں',
+  'Verdict': 'فیصلہ',
+  'Export JSON': 'JSON برآمد کریں',
+  'All customers': 'تمام گاہک'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [
@@ -11825,11 +11838,14 @@ function translateDirectText(el, lang) {
 
 // Translate (or, for 'en', restore) every visible button / summary / heading
 // whose text is in the visible-text dictionary. Returns the number changed.
+// G22h: labels, table headers and options join the pass — the register/audit
+// screens carry their words there (a label's direct text node, a th, an
+// option), and exact-match lookup keeps values and names untouched.
 export function translateVisibleElements(lang, container = (typeof document !== 'undefined' ? document : null)) {
   if (!container || typeof container.querySelectorAll !== 'function') return 0;
   let changed = 0;
   try {
-    container.querySelectorAll('button, summary, h1, h2, h3, h4').forEach(el => {
+    container.querySelectorAll('button, summary, h1, h2, h3, h4, label, th, option').forEach(el => {
       if (isLanguageToggle(el)) return;
       for (const leaf of leafElements(el)) changed += translateLeaf(leaf, lang);
       changed += translateDirectText(el, lang);

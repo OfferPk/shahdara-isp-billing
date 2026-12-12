@@ -46,8 +46,9 @@ test('G22h: each migrated English word really occurs in index.html', () => {
 });
 
 test('G22h: visible map grew by exactly the migrated group, parity unmoved', () => {
-  // One hundred five entries before this slice, ten added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 115);
+  // One hundred five entries before this slice, ten added here; the G22i
+  // slice added ten more form/table words on top.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 125);
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

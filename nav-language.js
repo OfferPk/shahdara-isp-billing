@@ -11645,7 +11645,33 @@ export const VISIBLE_TEXT_UR = {
   'Filter by customer': 'گاہک سے منتخب کریں',
   'Verdict': 'فیصلہ',
   'Export JSON': 'JSON برآمد کریں',
-  'All customers': 'تمام گاہک'
+  'All customers': 'تمام گاہک',
+  // CSS Phase 4 G22i (content-words slice 5): the G22h tail — form and
+  // table words (labels/headers) plus the Close/Cancel buttons, exact-match
+  // like the entries above.
+  'Date': 'تاریخ',
+  'Note': 'نوٹ',
+  'Notes': 'نوٹس',
+  'Reason': 'وجہ',
+  'Status': 'حیثیت',
+  'Action': 'کارروائی',
+  'Actions': 'کارروائیاں',
+  'Close': 'بند کریں',
+  'Cancel': 'منسوخ کریں',
+  'Amount': 'رقم'
+};
+
+// CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
+// reached (close buttons, pagination). Exact-match only, applied and
+// restored by translateVisibleElements alongside the placeholder pass;
+// elements carrying data-i18n-aria-label keep their keyed translation.
+export const ARIA_LABEL_TEXT_UR = {
+  'Close': 'بند کریں',
+  'Close dialog': 'ڈائیلاگ بند کریں',
+  'Note': 'نوٹ',
+  'Notes': 'نوٹس',
+  'Previous transactions page': 'پچھلا لین دین صفحہ',
+  'Next transactions page': 'اگلا لین دین صفحہ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [
@@ -11865,6 +11891,21 @@ export function translateVisibleElements(lang, container = (typeof document !== 
       } else if (el.dataset.i18nOriginalPlaceholder !== undefined) {
         el.setAttribute('placeholder', el.dataset.i18nOriginalPlaceholder);
         delete el.dataset.i18nOriginalPlaceholder;
+      }
+    });
+    container.querySelectorAll('[aria-label]').forEach(el => {
+      if (!el.dataset || typeof el.getAttribute !== 'function' || typeof el.setAttribute !== 'function') return;
+      if (typeof el.hasAttribute === 'function' && el.hasAttribute('data-i18n-aria-label')) return;
+      if (lang === 'ur') {
+        const label = el.getAttribute('aria-label');
+        const ur = label && ARIA_LABEL_TEXT_UR[label];
+        if (ur) {
+          if (el.dataset.i18nOriginalAriaLabel === undefined) el.dataset.i18nOriginalAriaLabel = label;
+          el.setAttribute('aria-label', ur);
+        }
+      } else if (el.dataset.i18nOriginalAriaLabel !== undefined) {
+        el.setAttribute('aria-label', el.dataset.i18nOriginalAriaLabel);
+        delete el.dataset.i18nOriginalAriaLabel;
       }
     });
     if (lang === 'ur') {

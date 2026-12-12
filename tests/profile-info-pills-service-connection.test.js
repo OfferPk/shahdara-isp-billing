@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Profile Info tab SERVICE/CONNECTION pills — the right-column tiles
@@ -163,7 +164,7 @@ test('C2 tiles: rounded-2xl cards (on-scale radius), px-3 py-2.5, flex column', 
   assert.ok(!serviceRule.includes('999px'), 'the capsule radius must be gone from the --service tiles');
   assert.ok(/border-radius:\s*(var\(--radius-(md|lg)\)|14px|18px)/.test(serviceRule),
     `tile radius must be on-scale (14px/18px or --radius-md/lg), got: ${serviceRule.trim()}`);
-  assert.ok(/padding:\s*10px 12px/.test(serviceRule),
+  assert.ok(/padding:\s*10px var\(--space-3\)/.test(serviceRule),
     `tile padding must be py-2.5 px-3 (10px 12px), got: ${serviceRule.trim()}`);
   assert.ok(serviceRule.includes('display:flex'), 'tiles stay flex');
   assert.ok(serviceRule.includes('flex-direction:column'), 'tiles stay column');
@@ -235,7 +236,7 @@ test('C5 dot: the Active tile carries a small emerald status dot', () => {
 test('C6 phone padding: tiles keep 10px 12px at 360px', () => {
   assert.ok(phoneField, 'the 620px phone field rule must exist');
   assert.ok(servicePhoneField, 'a --service-scoped phone field rule must exist');
-  assert.ok(/padding:\s*10px 12px/.test(servicePhoneField),
+  assert.ok(/padding:\s*10px var\(--space-3\)/.test(servicePhoneField),
     `phone tile padding must be 10px 12px, got: ${servicePhoneField.trim()}`);
   assert.ok(/padding:\s*7px 8px/.test(phoneField),
     'the generic phone field padding stays 7px 8px for the other groups');

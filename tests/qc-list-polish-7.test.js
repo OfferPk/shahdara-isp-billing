@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC list modal polish — 7 items (user spec 2026-12-05, parent D1–D9).
 // Probe-measured at 360x800 (headless Chrome, .qc-list-polish-scratch):
@@ -26,7 +27,7 @@ function ruleBlock(src, selector) {
 
 test('item 2: picker header is 12px 16px with top: 0; (i) and (X) are 34px grouped on the right', () => {
   const heading = ruleBlock(styles, '#quickCollectModal:not(.qc-success-open) .modal-heading {');
-  assert.ok(heading.includes('padding: 12px 16px'), 'the picker header must be 12px 16px');
+  assert.ok(heading.includes('padding: var(--space-3) var(--space-4)'), 'the picker header must be 12px 16px');
   assert.ok(heading.includes('top: 0'), 'the sticky offset must be neutralised so the header never clips');
   // The 34px sizes live in picker-scoped :not(.qc-success-open) rules
   // — the unscoped §4.1.3/(9) rules still say 40px/36px, and the
@@ -105,5 +106,5 @@ test('D3: the compensating tightening keeps cards at the 167px budget', () => {
   // visible in the 460px list). No tightening outside the cards.
   const card = ruleBlock(styles, '#quickCollectModal .qc-customer-card.qc3-card {');
   assert.ok(card.includes('gap: var(--space-1)'), 'the modal card gap must tighten to 4px');
-  assert.ok(card.includes('padding: 8px 12px'), 'the modal card padding must tighten to 8px 12px');
+  assert.ok(card.includes('padding: 8px var(--space-3)'), 'the modal card padding must tighten to 8px 12px');
 });

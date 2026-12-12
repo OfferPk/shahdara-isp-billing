@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC success tick in box — the green tick sits INSIDE the bordered
 // heading row, on the right of the heading, instead of floating outside
@@ -92,7 +93,7 @@ test('tick in box: the heading row carries a permanent green border in both them
   // that used to be the only box, and it wraps heading + tick together.
   assert.ok(row.includes('border: 2px solid var(--green, #0e5b4d)'), 'row must carry the permanent 2px green border');
   assert.ok(row.includes('border-radius: var(--ds-radius)'), 'row border radius must be 12px');
-  assert.ok(row.includes('padding: 4px 12px'), 'row must have 4px 12px padding inside the border');
+  assert.ok(row.includes('padding: 4px var(--space-3)'), 'row must have 4px 12px padding inside the border');
   const dark = ruleBlock(stylesSrc, '[data-theme="dark"] .qc-success-heading-row {');
   assert.ok(dark.includes('border-color: #2dd4bf'), 'dark row border must reuse the dark focus teal');
   const tickInRow = ruleBlock(stylesSrc, '.qc-success-heading-row .qc-success-check {');

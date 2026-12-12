@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // New customers by month polish (2026-12-04): richer, modern analytics CSS
@@ -63,7 +64,7 @@ test('mini-cards: 3 elevated white cards with 3px top accent bars, 10px labels, 
   assert.ok(totals.includes('new-customers-stat--routers'), 'box 3 must carry the routers accent class');
   const box = ruleBlock(css, '.new-customers-totals .ds-stat-box {');
   assert.ok(box.includes('position: relative'), 'strip boxes must be positioned for the accent bar');
-  assert.ok(box.includes('padding: 12px 10px'), 'strip boxes must be 12px 10px mini-cards');
+  assert.ok(box.includes('padding: var(--space-3) 10px'), 'strip boxes must be 12px 10px mini-cards');
   assert.ok(box.includes('border: 1px solid var(--ds-line)'), 'strip boxes must carry the #e2e8f0 border');
   assert.ok(box.includes('border-radius: var(--ds-radius)'), 'strip boxes must be 12px radius');
   assert.ok(box.includes('background: var(--white)'), 'strip boxes must be white');
@@ -152,7 +153,7 @@ test('card header: monospace ID pill + bold name + area tag + right-aligned shor
 });
 
 test('heading pill + panel top padding and scroll margin', () => {
-  assert.ok(css.includes('.new-customers-panel{margin:0 10px 14px;padding:16px 15px 14px 15px;'), 'panel must have 16px top padding');
+  assert.ok(css.includes('.new-customers-panel{margin:0 10px 14px;padding:var(--space-4) 15px 14px 15px;'), 'panel must have 16px top padding');
   assert.ok(css.includes('scroll-margin-top:66px'), 'panel must clear the sticky topbar on programmatic scroll');
   const heading = ruleBlock(css, '.new-customers-heading{');
   assert.ok(heading.includes('background:var(--qc-mint-bg)'), 'period heading must be the emerald-tinted pill');
@@ -193,7 +194,7 @@ test('disclaimer note: soft info callout box with an inline info icon', () => {
   assert.ok(box.includes('background:var(--ds-nested)'), 'callout must be the soft #f8fafc');
   assert.ok(box.includes('border:1px solid var(--ds-line)'), 'callout must carry the #e2e8f0 border');
   assert.ok(box.includes('border-radius:var(--radius-sm)'), 'callout radius must be 10px');
-  assert.ok(box.includes('padding:10px 12px'), 'callout padding must be 10px 12px');
+  assert.ok(box.includes('padding:10px var(--space-3)'), 'callout padding must be 10px 12px');
   assert.ok(box.includes('display:flex'), 'icon must sit left of the text in a flex row');
   // Customers screens micro-fixes (2026-12-05): 20px breathing room
   // under the callout. Honest note: the margin sits between the note
@@ -201,7 +202,7 @@ test('disclaimer note: soft info callout box with an inline info icon', () => {
   // the fixed bottom nav (the note is not the screen's last element,
   // and this screen zeroes main's bottom padding); the probe verified
   // the note already scrolls fully clear of the nav at full scroll.
-  assert.ok(box.includes('margin:10px 0 20px'), 'callout must carry 20px breathing room below');
+  assert.ok(box.includes('margin:10px 0 var(--space-5)'), 'callout must carry 20px breathing room below');
 });
 
 test('month picker sheet: static light sheet, sticky header, rows with count pills, active check', () => {
@@ -246,7 +247,7 @@ test('month picker sheet: static light sheet, sticky header, rows with count pil
   const header = ruleBlock(css, '.newcust-month-sheet .sheet-header {');
   assert.ok(header.includes('position: sticky'), 'sheet header must be sticky');
   const row = ruleBlock(css, '.newcust-month-row {');
-  assert.ok(row.includes('padding: 13px 16px'), 'rows must be 13px 16px');
+  assert.ok(row.includes('padding: 13px var(--space-4)'), 'rows must be 13px 16px');
   assert.ok(row.includes('border-bottom: 1px solid var(--ds-divider)'), 'rows must be divided by #f1f5f9');
   const active = ruleBlock(css, '.newcust-month-row--active {');
   assert.ok(active.includes('background: var(--qc-mint-bg)'), 'active row must be soft emerald');

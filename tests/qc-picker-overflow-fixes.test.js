@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC picker overflow — user-told CSS bugfix, 2026-11-19.
 //
 // Five overflow/alignment defects on the Quick Collect Cash picker
@@ -175,7 +176,7 @@ test('C2 mohalla options are count-only; the pending PKR rides the summary line'
 test('C3 filter chips do not shrink and carry 5px 12px', () => {
   const chip = ruleBlock(styles, '.quick-collect-filter-chip {');
   assert.ok(chip.includes('flex-shrink: 0'), 'the chips must not shrink — the row scrolls instead');
-  assert.ok(chip.includes('padding: 5px 12px'), 'the chips must carry the px-3 breathing room');
+  assert.ok(chip.includes('padding: 5px var(--space-3)'), 'the chips must carry the px-3 breathing room');
   assert.ok(chip.includes('min-height: 44px'), 'the 44px tap target stays');
   const row = ruleBlock(styles, '.qc-filter-pills {');
   assert.ok(row.includes('overflow-x: auto'), 'the pill row must still scroll horizontally');
@@ -198,7 +199,7 @@ test('C4 the magnifier is a separate icon; the placeholder carries no 🔍; the 
   assert.ok(scoped.includes('padding-inline-start: 38px'), 'the Quick Collect search must clear the icon with 38px');
   assert.ok(!collectSetupSrc.includes('qc-search-icon'), 'the shared collect-setup search keeps no icon');
   const baseInput = ruleBlock(styles, '.qc-search-input {');
-  assert.ok(baseInput.includes('padding-inline-start: 12px'), 'the shared input keeps 12px — the 38px is scoped, never global');
+  assert.ok(baseInput.includes('padding-inline-start: var(--space-3)'), 'the shared input keeps 12px — the 38px is scoped, never global');
 });
 
 // --- Item 5: summary banner ----------------------------------------------

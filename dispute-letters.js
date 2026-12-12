@@ -353,16 +353,16 @@ export function monthlyDisputeViewText(view) {
 }
 
 export function monthlyDisputeHtml(view) {
-  if (!view) return '<p style="font-size: 12px;">No dispute view.</p>';
+  if (!view) return '<p class="ds-note-text">No dispute view.</p>';
   const reasonRows = view.byReason.map((row) => `<tr><td>${escapeHtml(row.label)}</td><td>${row.count}</td></tr>`).join('');
   const outcomeRows = view.byOutcome.map((row) => `<tr><td>${escapeHtml(row.outcome)}</td><td>${row.count}</td></tr>`).join('');
   const awaitingRows = view.awaiting.map((entry) => `<tr><td>${escapeHtml(entry.id)}</td><td>${escapeHtml(entry.customerName || entry.customerId)}</td><td>${escapeHtml(entry.billId)}</td><td>${escapeHtml(DISPUTE_LETTER_REASON_LABELS[entry.reason] ?? entry.reason)}</td></tr>`).join('');
-  return `<p style="font-size: 12px;">${escapeHtml(monthlyDisputeViewText(view))}</p>`
+  return `<p class="ds-note-text">${escapeHtml(monthlyDisputeViewText(view))}</p>`
     + `<table class="data-table"><thead><tr><th>Reason</th><th>Resolved in month</th></tr></thead><tbody>${reasonRows || '<tr><td colspan="2">No resolved disputes in this month.</td></tr>'}</tbody></table>`
     + `<table class="data-table"><thead><tr><th>Outcome</th><th>Resolved in month</th></tr></thead><tbody>${outcomeRows || '<tr><td colspan="2">No resolved disputes in this month.</td></tr>'}</tbody></table>`
     + (view.awaiting.length > 0
       ? `<table class="data-table"><thead><tr><th>Awaiting letter</th><th>Customer</th><th>Bill</th><th>Reason</th></tr></thead><tbody>${awaitingRows}</tbody></table>`
-      : '<p style="font-size: 12px;">No resolved case is awaiting its letter.</p>');
+      : '<p class="ds-note-text">No resolved case is awaiting its letter.</p>');
 }
 
 export function monthlyDisputeCsv(view) {
@@ -429,7 +429,7 @@ export function letterHtml(letter, { draftText = '', sends = [] } = {}) {
       ? 'Resulting balance: not recorded'
       : `Resulting balance: ${escapeHtml(formatAmount(letter.resultingBalance))}`,
   ];
-  return `<p>${escapeHtml(letterSummaryText(letter))}</p><ul style="font-size: 12px;">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
-    + (draftText ? `<p style="font-size: 12px; white-space: pre-wrap;">${escapeHtml(draftText)}</p>` : '')
-    + `<p style="font-size: 12px;">${escapeHtml(letterSentText(sends))}</p>`;
+  return `<p>${escapeHtml(letterSummaryText(letter))}</p><ul class="ds-note-text">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
+    + (draftText ? `<p class="ds-note-text ds-note-text--prewrap">${escapeHtml(draftText)}</p>` : '')
+    + `<p class="ds-note-text">${escapeHtml(letterSentText(sends))}</p>`;
 }

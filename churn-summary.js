@@ -280,7 +280,7 @@ export function churnSummaryText(view) {
 }
 
 function customerListHtml(title, list, dateLabel, dateKey) {
-  if (!list || list.length === 0) return `<p style="font-size: 12px;">No ${title.toLowerCase()} this month.</p>`;
+  if (!list || list.length === 0) return `<p class="ds-note-text">No ${title.toLowerCase()} this month.</p>`;
   const body = list
     .map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${escapeHtml(row[dateKey] || 'Not recorded')}</td></tr>`)
     .join('');
@@ -288,13 +288,13 @@ function customerListHtml(title, list, dateLabel, dateKey) {
 }
 
 export function churnHtml(view) {
-  if (!view || typeof view !== 'object') return '<p style="font-size: 12px;">No churn view for this month.</p>';
+  if (!view || typeof view !== 'object') return '<p class="ds-note-text">No churn view for this month.</p>';
   const churnCell = view.churnRate === null ? 'Not calculable' : `${view.churnRatePercent}%`;
   const assumptionsHtml = view.assumptions && view.assumptions.length > 0
-    ? `<p style="font-size: 12px;">Assumptions: ${escapeHtml(view.assumptions.join(' '))}</p>`
+    ? `<p class="ds-note-text">Assumptions: ${escapeHtml(view.assumptions.join(' '))}</p>`
     : '';
   return (
-    `<p style="font-size: 12px;">${escapeHtml(view.basis)}</p>` +
+    `<p class="ds-note-text">${escapeHtml(view.basis)}</p>` +
     `<table><thead><tr><th>Measure</th><th>Count</th></tr></thead><tbody>` +
     `<tr><td>Customers at month start</td><td>${view.start}</td></tr>` +
     `<tr><td>New activations</td><td>${view.newCustomers}</td></tr>` +
@@ -305,10 +305,10 @@ export function churnHtml(view) {
     `<tr><td>Churn rate (departed ÷ month start)</td><td>${escapeHtml(churnCell)}</td></tr>` +
     `<tr><td>Monthly revenue at risk (Plan 56 at-risk list)</td><td>Rs. ${view.revenueAtRisk}</td></tr>` +
     `</tbody></table>` +
-    `<p style="font-size: 12px;">Reconciliation: start ${view.start} + new ${view.newCustomers} − departed ${view.departed} = end ${view.end}${view.reconciles ? ' ✓' : ' — does not match the independently counted month-end figure, check the dates.'}</p>` +
+    `<p class="ds-note-text">Reconciliation: start ${view.start} + new ${view.newCustomers} − departed ${view.departed} = end ${view.end}${view.reconciles ? ' ✓' : ' — does not match the independently counted month-end figure, check the dates.'}</p>` +
     assumptionsHtml +
-    `<h4 style="font-size: 13px; margin: 8px 0 4px;">New this month</h4>${customerListHtml('Customer', view.newList, 'Joined', 'joinedDate')}` +
-    `<h4 style="font-size: 13px; margin: 8px 0 4px;">Departed this month</h4>${customerListHtml('Customer', view.departedList, 'Departed', 'leftDate')}`
+    `<h4 class="ds-subhead">New this month</h4>${customerListHtml('Customer', view.newList, 'Joined', 'joinedDate')}` +
+    `<h4 class="ds-subhead">Departed this month</h4>${customerListHtml('Customer', view.departedList, 'Departed', 'leftDate')}`
   );
 }
 

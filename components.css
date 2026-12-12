@@ -5126,3 +5126,13 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 [data-theme="dark"] .field-mode-hud-tile--collected {
   background: linear-gradient(135deg, var(--qc-mint-bg) 0%, var(--ds-success-bg) 100%);
 }
+
+/* G45c components inline: the monthly-review panels (exit reasons,
+   satisfaction, churn, dispute letters, pre-close sweep, balance
+   roll-forward) carried the same note/subhead inline styles in JS.
+   Values are identical to the inline declarations they replace. */
+.ds-note-text { font-size: var(--text-xs); }
+.ds-note-text--prewrap { white-space: pre-wrap; }
+.ds-note-text--title { margin: var(--space-2) 0 2px; }
+.ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); }
+.ds-subhead--roomy { margin-top: var(--space-2-5); }

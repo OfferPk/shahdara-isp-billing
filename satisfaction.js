@@ -309,27 +309,27 @@ export function satisfactionSummaryText(view) {
 }
 
 function groupRowsHtml(rows) {
-  if (!rows || rows.length === 0) return '<p style="font-size: 12px;">No notes recorded.</p>';
+  if (!rows || rows.length === 0) return '<p class="ds-note-text">No notes recorded.</p>';
   const body = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${row.satisfied}</td><td>${row.neutral}</td><td>${row.unhappy}</td><td>${row.total}</td></tr>`).join('');
   return `<table><thead><tr><th>Group</th><th>Satisfied</th><th>Neutral</th><th>Unhappy</th><th>Total</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 export function satisfactionHtml(view) {
-  if (!view || typeof view !== 'object') return '<p style="font-size: 12px;">No satisfaction view for this month.</p>';
+  if (!view || typeof view !== 'object') return '<p class="ds-note-text">No satisfaction view for this month.</p>';
   const t = view.totals || emptyCounts();
   const notes = Array.isArray(view.monthNotes) ? view.monthNotes : [];
   const notesHtml = notes.length === 0
-    ? '<p style="font-size: 12px;">No notes recorded this month.</p>'
+    ? '<p class="ds-note-text">No notes recorded this month.</p>'
     : `<table><thead><tr><th>Ticket</th><th>Rating</th><th>Recorded</th><th>Note</th></tr></thead><tbody>${notes.map((note) => `<tr><td>${escapeHtml(note.ticketId)}</td><td>${escapeHtml(SATISFACTION_RATING_LABELS[note.rating] || note.rating)}</td><td>${escapeHtml(note.recordedDate || 'Not recorded')}</td><td>${escapeHtml(note.note || '—')}</td></tr>`).join('')}</tbody></table>`;
   const noResponse = view.noResponse || { total: 0, byMohalla: [], byCategory: [] };
   const noResponseHtml = noResponse.total === 0
-    ? '<p style="font-size: 12px;">Every resolved ticket has a rating — no silence to follow up.</p>'
-    : `<p style="font-size: 12px;">${noResponse.total} resolved ticket(s) with no response yet (not month-scoped: ticket rows carry no resolved month, so no month is guessed for them).</p>`;
-  return `<p style="font-size: 12px;">${escapeHtml(view.month)}: ${t.total} rated — ${t.satisfied} satisfied, ${t.neutral} neutral, ${t.unhappy} unhappy. ${view.undatedNotes ? `${view.undatedNotes} note(s) with no recorded date belong to no month. ` : ''}${escapeHtml(satisfactionSummaryText(view))}</p>`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">By mohalla</h4>${groupRowsHtml(view.byMohalla)}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">By category</h4>${groupRowsHtml(view.byCategory)}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">Notes this month</h4>${notesHtml}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">No response yet</h4>${noResponseHtml}`;
+    ? '<p class="ds-note-text">Every resolved ticket has a rating — no silence to follow up.</p>'
+    : `<p class="ds-note-text">${noResponse.total} resolved ticket(s) with no response yet (not month-scoped: ticket rows carry no resolved month, so no month is guessed for them).</p>`;
+  return `<p class="ds-note-text">${escapeHtml(view.month)}: ${t.total} rated — ${t.satisfied} satisfied, ${t.neutral} neutral, ${t.unhappy} unhappy. ${view.undatedNotes ? `${view.undatedNotes} note(s) with no recorded date belong to no month. ` : ''}${escapeHtml(satisfactionSummaryText(view))}</p>`
+    + `<h4 class="ds-subhead">By mohalla</h4>${groupRowsHtml(view.byMohalla)}`
+    + `<h4 class="ds-subhead">By category</h4>${groupRowsHtml(view.byCategory)}`
+    + `<h4 class="ds-subhead">Notes this month</h4>${notesHtml}`
+    + `<h4 class="ds-subhead">No response yet</h4>${noResponseHtml}`;
 }
 
 export function satisfactionCsv(view) {

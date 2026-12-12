@@ -1,3 +1,4 @@
+// G45c: empty-state note rides .ds-note-text (was inline 12px).
 /**
  * plan57-exit-reasons.test.js — Plan 57: exit reason log and monthly
  * churn-reason view.
@@ -167,6 +168,6 @@ test('summary, HTML escaping, CSV quoting, and filename are honest', () => {
   assert.equal(exitFilename('2026-10'), 'exit-reasons-2026-10.csv');
   assert.equal(exitFilename('bad'), 'exit-reasons-all.csv');
   assert.equal(exitSummaryText(null), 'No exit view.');
-  assert.equal(exitHtml(null), '<p style="font-size: 12px;">No exit view for this month.</p>');
+  assert.equal(exitHtml(null), '<p class="ds-note-text">No exit view for this month.</p>');
   assert.equal(exitCsv(null), '');
 });

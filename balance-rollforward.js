@@ -249,7 +249,7 @@ const moneyCell = (cents) => (cents === null ? 'Not recorded' : `Rs. ${(cents / 
 function rollLinesHtml(lines, title) {
   if (!lines.length) return '';
   const rows = lines.map((line) => `<tr><td>${escapeHtml(line.label)}</td><td>${escapeHtml(line.sourceId)}</td><td>${moneyCell(line.amountCents)}</td></tr>`).join('');
-  return `<p style="font-size: 12px; margin: 8px 0 2px;"><strong>${escapeHtml(title)}</strong></p><div class="table-scroll"><table class="data-table"><thead><tr><th>Line</th><th>Source record</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<p class="ds-note-text ds-note-text--title"><strong>${escapeHtml(title)}</strong></p><div class="table-scroll"><table class="data-table"><thead><tr><th>Line</th><th>Source record</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 /** Detail table for one customer's roll-forward, every line traced. */
@@ -259,10 +259,10 @@ export function rollForwardHtml(row) {
     : row.reconciles === false ? `Does NOT reconcile — difference ${moneyCell(row.differenceCents)} shown plainly, not forced away.`
     : 'Uncheckable — no independent closing supplied, or a figure is unusable.';
   const unusableNote = (row.unusableLines ?? []).length
-    ? `<p style="font-size: 12px;">Unusable amounts (counted, never zero-filled): ${escapeHtml(row.unusableLines.map((line) => `${line.label} (${line.sourceId})`).join(', '))}.</p>`
+    ? `<p class="ds-note-text">Unusable amounts (counted, never zero-filled): ${escapeHtml(row.unusableLines.map((line) => `${line.label} (${line.sourceId})`).join(', '))}.</p>`
     : '';
-  return `<p style="font-size: 12px;">${escapeHtml(rollForwardSummaryText(row))}</p>`
-    + `<p style="font-size: 12px;"><strong>${escapeHtml(statusText)}</strong></p>`
+  return `<p class="ds-note-text">${escapeHtml(rollForwardSummaryText(row))}</p>`
+    + `<p class="ds-note-text"><strong>${escapeHtml(statusText)}</strong></p>`
     + unusableNote
     + rollLinesHtml(row.charges, 'Charges — bills raised this month')
     + rollLinesHtml(row.payments, 'Payments — cash received this month')
@@ -272,7 +272,7 @@ export function rollForwardHtml(row) {
 /** Summary table over per-customer rows. */
 export function rollForwardTableHtml(rows) {
   const list = Array.isArray(rows) ? rows : [];
-  if (!list.length) return '<p style="font-size: 12px;">No roll-forward rows for this month.</p>';
+  if (!list.length) return '<p class="ds-note-text">No roll-forward rows for this month.</p>';
   const body = list.map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${escapeHtml(row.mohalla || 'Not recorded')}</td><td>${moneyCell(row.openingCents)}</td><td>${moneyCell(row.chargesCents)}</td><td>${moneyCell(row.paymentsCents)}</td><td>${moneyCell(row.concessionsCents)}</td><td>${moneyCell(row.computedCents)}</td><td>${moneyCell(row.reportedCents)}</td><td>${row.reconciles === true ? '<span class="report-status report-status-paid">✓ Match</span>' : row.reconciles === false ? `<span class="report-status report-status-partial">Differs ${moneyCell(row.differenceCents)}</span>` : '<span class="report-status report-status-not-set">Uncheckable</span>'}</td></tr>`).join('');
   // Owner 5-part fix: the nine-column table scrolls inside its own
   // card on a phone instead of clipping the columns after Charges.

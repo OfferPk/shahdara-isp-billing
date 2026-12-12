@@ -306,9 +306,9 @@ export function precloseSweepSummaryText(sweep) {
 }
 
 export function precloseSweepHtml(sweep) {
-  if (!sweep) return '<p style="font-size: 12px;">Pick a valid month to run the pre-close sweep.</p>';
+  if (!sweep) return '<p class="ds-note-text">Pick a valid month to run the pre-close sweep.</p>';
   if (sweep.totalCount === 0) {
-    return '<p style="font-size: 12px;">Nothing unreconciled: no unclaimed suspense, unmatched wallet entries, open payment claims, or unclosed day handovers.</p>';
+    return '<p class="ds-note-text">Nothing unreconciled: no unclaimed suspense, unmatched wallet entries, open payment claims, or unclosed day handovers.</p>';
   }
   const groupHtml = sweep.groups.filter((group) => group.count > 0).map((group) => {
     // Area Analytics polish: each item renders as a structured white
@@ -326,10 +326,10 @@ export function precloseSweepHtml(sweep) {
       if (meta.length) main.push(`<span>${meta.join(' · ')}</span>`);
       return `<article class="sweep-item-card"><div class="sweep-item-main">${main.join('')}</div><div class="sweep-item-side"><strong>${item.amount === null ? 'Amount not recorded' : escapeHtml(formatAmount(item.amount))}</strong><span class="sweep-item-screen">${escapeHtml(item.screen)} →</span></div></article>`;
     }).join('');
-    return `<h4 style="font-size: 13px; margin: 10px 0 4px;">${escapeHtml(group.label)} — ${group.count} item${group.count === 1 ? '' : 's'}${group.amount === null ? '' : ` · ${escapeHtml(formatAmount(group.amount))}`}</h4>${cards}`;
+    return `<h4 class="ds-subhead ds-subhead--roomy">${escapeHtml(group.label)} — ${group.count} item${group.count === 1 ? '' : 's'}${group.amount === null ? '' : ` · ${escapeHtml(formatAmount(group.amount))}`}</h4>${cards}`;
   }).join('');
   const carriedHtml = sweep.carriedForward.length > 0
-    ? `<h4 style="font-size: 13px; margin: 10px 0 4px;">Carried-forward exceptions from closed month ${escapeHtml(sweep.month)}${sweep.closedMonth?.closedDate ? ` (closed ${escapeHtml(sweep.closedMonth.closedDate)}${sweep.closedMonth.closedBy ? ` by ${escapeHtml(sweep.closedMonth.closedBy)}` : ''})` : ''}</h4><p style="font-size: 12px;">These ${sweep.carriedForward.length} item${sweep.carriedForward.length === 1 ? '' : 's'} were still open when the month was marked closed. They stay visible here until cleared from their own screen.</p>`
+    ? `<h4 class="ds-subhead ds-subhead--roomy">Carried-forward exceptions from closed month ${escapeHtml(sweep.month)}${sweep.closedMonth?.closedDate ? ` (closed ${escapeHtml(sweep.closedMonth.closedDate)}${sweep.closedMonth.closedBy ? ` by ${escapeHtml(sweep.closedMonth.closedBy)}` : ''})` : ''}</h4><p class="ds-note-text">These ${sweep.carriedForward.length} item${sweep.carriedForward.length === 1 ? '' : 's'} were still open when the month was marked closed. They stay visible here until cleared from their own screen.</p>`
     : '';
   return groupHtml + carriedHtml;
 }

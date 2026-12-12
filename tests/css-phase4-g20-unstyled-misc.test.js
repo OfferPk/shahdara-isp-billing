@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // CSS Phase 4 G20 — unstyled misc (styles.css only).
 // Fixes: 41-2, 42-2, 42-3, 41-4, 41-6, 39-4 stage 1. Modal
 // title/subtitle, the button-primary/secondary/outline trio (the
@@ -93,7 +94,7 @@ test('G20: button trio geometry, floor and press inheritance', () => {
 test('G20: filter pill active state and whatsapp token colour', () => {
   const pill = ruleBody('\n.work-order-filter-btn {');
   assert.match(pill, /min-height:\s*var\(--btn-min-h\);/);
-  assert.match(pill, /border-radius:\s*999px;/);
+  assert.match(pill, /border-radius:\s*var\(--radius-pill\);/);
   const active = ruleBody('\n.work-order-filter-btn.is-active {');
   assert.match(active, /background:\s*var\(--ds-brand\);/);
   assert.match(active, /color:\s*var\(--surface\);/);

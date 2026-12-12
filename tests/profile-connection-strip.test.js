@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Connection & Installation strip + sheet fixes (user spec 2026-12-07):
 // a one-tap shortcut strip directly below the phone in the top Customer
 // Profile card replaces the old standalone Connection row (one entry
@@ -48,7 +49,7 @@ test('strip: the static element sits below the title row in the top profile card
   assert.ok(index.includes('🔌'), 'the strip keeps the user-specified plug glyph');
   const rule = styles.match(/\.profile-connection-strip\{[^}]*\}/);
   assert.ok(rule, 'the strip rule must exist');
-  for (const part of ['background:#f0fdf4', 'border:1px solid #bbf7d0', 'border-radius:10px', 'padding:9px 12px', 'justify-content:space-between', 'color:#0f172a', 'width:100%', 'font:600 12px/1.3 var(--font-sans)']) {
+  for (const part of ['background:#f0fdf4', 'border:1px solid #bbf7d0', 'border-radius:var(--radius-sm)', 'padding:9px 12px', 'justify-content:space-between', 'color:#0f172a', 'width:100%', 'font:600 12px/1.3 var(--font-sans)']) {
     assert.ok(rule[0].includes(part), `the strip rule must carry ${part}`);
   }
   assert.ok(styles.includes('#profileConnectionStripTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'),
@@ -93,7 +94,7 @@ test('strip: the old connection row is gone — one entry point only', () => {
 test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
   const rule = styles.match(/\.profile-info-group--install \.profile-readonly-field\{[^}]*\}/);
   assert.ok(rule, 'the install card rule must exist');
-  for (const part of ['border-radius:12px', 'padding:10px 12px', 'background:#f8fafc', 'border:1px solid #e2e8f0']) {
+  for (const part of ['border-radius:var(--ds-radius)', 'padding:10px 12px', 'background:#f8fafc', 'border:1px solid #e2e8f0']) {
     assert.ok(rule[0].includes(part), `the install card must carry ${part}`);
   }
   assert.ok(!/\.profile-info-group--install \.profile-readonly-field\{[^}]*999px/.test(styles),
@@ -139,8 +140,8 @@ test('sheet: z-index 1055 sits above the nav and below the toast; bottom padding
   // G10a (40-5): the shared sheet/backdrop rose above the nav too
   // (calc(var(--z-modal) + 10) = 1070 over var(--z-modal) = 1060);
   // the profile pair stays id-scoped at 1055/1054, still above the nav.
-  assert.ok(/\.mobile-action-sheet \{[^}]*z-index: calc\(var\(--z-modal\) \+ 10\)/.test(navCss), 'the shared sheet class sits at calc(var(--z-modal) + 10)');
-  assert.ok(/\.mobile-action-sheet-backdrop \{[^}]*z-index: var\(--z-modal\)/.test(navCss), 'the shared backdrop class sits at var(--z-modal)');
+  assert.ok(/\.mobile-action-sheet \{[^}]*z-index: calc\(var\(--z-modal\) \+ 10\)/.test(navCss), 'the shared sheet class sits at calc(var\(--z-modal) + 10)');
+  assert.ok(/\.mobile-action-sheet-backdrop \{[^}]*z-index: var\(--z-modal\)/.test(navCss), 'the shared backdrop class sits at var\(--z-modal)');
 });
 
 test('sheet: the close is a 34px circle with a 16px SVG X; restore puts the X back', () => {

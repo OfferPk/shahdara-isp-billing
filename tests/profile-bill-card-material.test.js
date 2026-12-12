@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Profile monthly bill card — Material Design 3 / fintech receipt redesign
 // (user decision 2026-11-22). Ported from the prep repro
 // (repro-profile-bill-card.mjs): 15 tests, C1–C9 + S1–S5 + B2.
@@ -97,7 +98,7 @@ test('C3: late-fee button is a full-width 48px tonal button with no blue capsule
   const btn = cssBodies(['.apply-late-fee-btn']);
   assert.ok(/width:\s*100%/.test(btn), 'late-fee button must be full-width');
   assert.ok(/min-height:\s*48px/.test(btn), 'late-fee button must be 48dp tall');
-  assert.ok(/border-radius:\s*12px/.test(btn), 'late-fee button must be rounded-xl, not 4px');
+  assert.ok(/border-radius:\s*var\(--ds-radius\)/.test(btn), 'late-fee button must be rounded-xl, not 4px');
   assert.ok(/background:\s*(#f59e0b|var\(--qc-amber-strong-border\))/.test(btn), 'late-fee button keeps the amber-500 fill');
 });
 

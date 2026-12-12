@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // bottom-sheet-picker.test.js — Reusable Light Custom Bottom-Sheet Picker
 // (2026-12-06). Fixture figures are pattern-fake only (FIELD ALI/BILAL/CHAND
 // family, small counts). No parity total is named in this file.
@@ -101,7 +102,7 @@ test('picker: the 34px close defeater is button:not([hidden]).bsp-close-btn — 
 
 test('picker: the sheet shares the month sheet geometry (18px radius, 70dvh, 0.2s slide-up, 13px/16px rows)', () => {
   const styles = read('styles.css');
-  assert.match(styles, /#bottomSheetPicker \{[^}]*border-radius: 18px 18px 0 0;[^}]*max-height: 70dvh;[^}]*transition: transform 0\.2s ease;/s, 'sheet geometry matches the month sheet');
+  assert.match(styles, /#bottomSheetPicker \{[^}]*border-radius: var\(--radius-lg\) var\(--radius-lg\) 0 0;[^}]*max-height: 70dvh;[^}]*transition: transform 0\.2s ease;/s, 'sheet geometry matches the month sheet');
   assert.match(styles, /#bottomSheetPicker::backdrop \{[^}]*backdrop-filter: blur\(4px\);/s, 'backdrop blurs like the month sheet');
   assert.match(styles, /\.bsp-row \{[^}]*padding: 13px 16px;/s, 'rows are 13px/16px like the month rows');
   assert.match(styles, /\.bsp-row--active \{[^}]*background: var\(--qc-mint-bg\);[^}]*color: var\(--qc-mint-strong-text\);/s, 'active row is the month-sheet mint');

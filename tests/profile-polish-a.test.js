@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -128,7 +129,7 @@ test('Polish A (6): the current-billing heading renders as a pill', () => {
   const src = billSummarySource();
   assert.ok(src.includes('<h3 class="current-bill-heading-pill">'), 'the heading carries the pill class');
   const styles = read('styles.css');
-  assert.match(styles, /\.current-bill-heading-pill\{[^}]*border-radius:999px[^}]*\}/, 'the heading pill is pill-shaped');
+  assert.match(styles, /\.current-bill-heading-pill\{[^}]*border-radius:var\(--radius-pill\)[^}]*\}/, 'the heading pill is pill-shaped');
 });
 
 // ------------------------------------------------------------ (7) hide empty unused credit

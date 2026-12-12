@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Top Defaulters modal polish (2026-11-22, user decision): clipped
 // header/close + KPI cards, name/bar collision in the debt-concentration
 // chart, duplicate nested wrapper, legend crowding, uneven Actions drawer
@@ -132,7 +133,7 @@ test('modal polish: Send Final Pre-Lock is a full-width WhatsApp-green primary b
   assert.ok(/width:\s*100%/.test(rule), 'prelock must be full-width');
   assert.ok(/min-height:\s*44px/.test(rule), 'prelock must be at least 44px tall');
   assert.ok(/color:\s*#ffffff/.test(rule), 'prelock text must be white');
-  assert.ok(/border-radius:\s*12px/.test(rule), 'prelock must be rounded-xl (12px)');
+  assert.ok(/border-radius:\s*var\(--ds-radius\)/.test(rule), 'prelock must be rounded-xl (12px)');
   assert.ok(/font-weight:\s*600/.test(rule), 'prelock must be semibold');
 });
 

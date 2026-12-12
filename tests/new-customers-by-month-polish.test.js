@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // New customers by month polish (2026-12-04): richer, modern analytics CSS
 // for the panel + the native month <select> replaced by a bottom-sheet
@@ -64,7 +65,7 @@ test('mini-cards: 3 elevated white cards with 3px top accent bars, 10px labels, 
   assert.ok(box.includes('position: relative'), 'strip boxes must be positioned for the accent bar');
   assert.ok(box.includes('padding: 12px 10px'), 'strip boxes must be 12px 10px mini-cards');
   assert.ok(box.includes('border: 1px solid var(--ds-line)'), 'strip boxes must carry the #e2e8f0 border');
-  assert.ok(box.includes('border-radius: 12px'), 'strip boxes must be 12px radius');
+  assert.ok(box.includes('border-radius: var(--ds-radius)'), 'strip boxes must be 12px radius');
   assert.ok(box.includes('background: var(--white)'), 'strip boxes must be white');
   assert.ok(box.includes('box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04)'), 'strip boxes must carry the mini-card shadow');
   assert.ok(box.includes('overflow: hidden'), 'accent bar must clip to the card radius');
@@ -137,7 +138,7 @@ test('card header: monospace ID pill + bold name + area tag + right-aligned shor
   assert.ok(fn.includes('displayMonthName(entry.month)'), 'UR date must be the full month name');
   const id = ruleBlock(css, '.new-customer-id{');
   assert.ok(id.includes('font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'), 'ID pill must be monospace');
-  assert.ok(id.includes('border-radius:999px'), 'ID pill must be a pill');
+  assert.ok(id.includes('border-radius:var(--radius-pill)'), 'ID pill must be a pill');
   const name = ruleBlock(css, '.new-customer-name{');
   assert.ok(name.includes('flex:1'), 'name must take the free space');
   assert.ok(name.includes('min-width:0'), 'name must be allowed to shrink');
@@ -156,7 +157,7 @@ test('heading pill + panel top padding and scroll margin', () => {
   const heading = ruleBlock(css, '.new-customers-heading{');
   assert.ok(heading.includes('background:var(--qc-mint-bg)'), 'period heading must be the emerald-tinted pill');
   assert.ok(heading.includes('border:1px solid var(--qc-mint-border)'), 'pill must carry the mint border');
-  assert.ok(heading.includes('border-radius:999px'), 'pill must be fully rounded');
+  assert.ok(heading.includes('border-radius:var(--radius-pill)'), 'pill must be fully rounded');
   assert.ok(heading.includes('padding:2px 8px'), 'pill padding must be 2px 8px');
   assert.ok(heading.includes('font-weight:600'), 'pill text must be semibold');
 });
@@ -165,7 +166,7 @@ test('segmented track: recessed 4px track with elevated active shadow', () => {
   const track = ruleBlock(css, '.new-customers-controls.ds-segmented {');
   assert.ok(track.includes('padding: 4px'), 'track padding must be 4px');
   assert.ok(track.includes('background: var(--ds-divider)'), 'track must be the recessed #f1f5f9');
-  assert.ok(track.includes('border-radius: 12px'), 'track radius must be 12px');
+  assert.ok(track.includes('border-radius: var(--ds-radius)'), 'track radius must be 12px');
   const active = ruleBlock(css, '.new-customers-controls.ds-segmented .ds-segmented__button[aria-selected="true"] {');
   assert.ok(active.includes('box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04)'), 'active button must carry the mini-card shadow');
 });
@@ -191,7 +192,7 @@ test('disclaimer note: soft info callout box with an inline info icon', () => {
   const box = ruleBlock(css, '.new-customers-note-box{');
   assert.ok(box.includes('background:var(--ds-nested)'), 'callout must be the soft #f8fafc');
   assert.ok(box.includes('border:1px solid var(--ds-line)'), 'callout must carry the #e2e8f0 border');
-  assert.ok(box.includes('border-radius:10px'), 'callout radius must be 10px');
+  assert.ok(box.includes('border-radius:var(--radius-sm)'), 'callout radius must be 10px');
   assert.ok(box.includes('padding:10px 12px'), 'callout padding must be 10px 12px');
   assert.ok(box.includes('display:flex'), 'icon must sit left of the text in a flex row');
   // Customers screens micro-fixes (2026-12-05): 20px breathing room
@@ -237,7 +238,7 @@ test('month picker sheet: static light sheet, sticky header, rows with count pil
   assert.ok(backdrop.includes('backdrop-filter: blur(4px)'), 'backdrop must blur');
   const sheet = ruleBlock(css, '.mobile-action-sheet.newcust-month-sheet {');
   assert.ok(sheet.includes('z-index: 1070'), 'sheet must sit above its backdrop');
-  assert.ok(sheet.includes('border-radius: 18px 18px 0 0'), 'sheet radius must be 18px top-only');
+  assert.ok(sheet.includes('border-radius: var(--radius-lg) var(--radius-lg) 0 0'), 'sheet radius must be 18px top-only');
   assert.ok(sheet.includes('max-height: 70dvh'), 'sheet must cap at 70dvh');
   assert.ok(sheet.includes('max-height: 70vh'), 'sheet must fall back to 70vh');
   assert.ok(sheet.includes('transition: transform 0.2s ease'), 'sheet must slide up in 0.2s');

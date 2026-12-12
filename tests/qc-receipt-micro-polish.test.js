@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC receipt Final Micro-Polish (user instruction 2026-11-20) —
 // behaviour-only pins for the five items. This file asserts NO parity
 // total and carries no parity digits (602 pattern): it must contain
@@ -69,7 +70,7 @@ test('micro-polish: callout padding 12px 16px with the accent on the RTL start (
 test('micro-polish: banner has 8px margin-top and keeps its 12px radius; heading 14px + check 24px fit one row', () => {
   const banner = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner {');
   assert.ok(banner.includes('margin-top: 8px'), 'banner must have margin-top: 8px (mt-2)');
-  assert.ok(banner.includes('border-radius: 12px'), 'banner must keep border-radius: 12px (rounded-xl — already present)');
+  assert.ok(banner.includes('border-radius: var(--ds-radius)'), 'banner must keep border-radius: var(--ds-radius) (rounded-xl — already present)');
   const heading = ruleBlock(stylesSrc, '#quickCollectSuccessHeading {');
   assert.ok(heading.includes('font-size: 14px'), 'heading must be 14px (was 16px)');
   const check = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-check {');

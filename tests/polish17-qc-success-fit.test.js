@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC receipt-modal overhaul — BUDGET REWRITE of the polish #17 fit
 // test: the Quick Collect success view is measured by the Chromium
 // harness (~/workspace/shahdara-qc-receipt-modal-harness/), NOT by
@@ -222,7 +223,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   assert.ok(banner.includes('border: 1px solid var(--ds-success-border)'), 'banner must use the success border');
   assert.ok(banner.includes('padding: 10px 12px'), 'banner padding must be 10px 12px on success');
   assert.ok(banner.includes('margin-top: 8px'), 'banner must have 8px margin-top on success');
-  assert.ok(banner.includes('border-radius: 12px'), 'banner must keep its 12px radius on success');
+  assert.ok(banner.includes('border-radius: var(--ds-radius)'), 'banner must keep its 12px radius on success');
 
   // Heading — 14px (was 16px, QC receipt micro-polish 2026-11-20),
   // margin 0. The heading + 24px check fit one line at 360px

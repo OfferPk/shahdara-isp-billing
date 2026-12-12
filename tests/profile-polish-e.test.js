@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,7 +49,7 @@ test('Polish E (18): the Preview incomplete note is an info pill, wording unchan
   const rule = styles.match(/#packageChangePreviewResult \.package-change-preview-incomplete\{[^}]*\}/);
   assert.ok(rule, 'the incomplete note has a scoped pill rule');
   assert.ok(rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
-  assert.ok(rule[0].includes('border-radius:12px'), 'a long note is an info note, not a one-line pill');
+  assert.ok(rule[0].includes('border-radius:var(--ds-radius)'), 'a long note is an info note, not a one-line pill');
 });
 
 // ------------------------------------------------------------ (18b) speed / service-quality log
@@ -66,10 +67,10 @@ test('Polish E (18): the quality-log explainer is an info note, wording unchange
 test('Polish E (18): the quality-log summary and empty state are pills; the module strings are unchanged', () => {
   assert.ok(app.includes('<p id="qualityLogSummary" class="ql-summary-pill">'), 'the summary line carries its pill class');
   const summaryRule = styles.match(/\.ql-summary-pill\{[^}]*\}/);
-  assert.ok(summaryRule && summaryRule[0].includes('border-radius:999px'), 'the summary is a real pill');
+  assert.ok(summaryRule && summaryRule[0].includes('border-radius:var(--radius-pill)'), 'the summary is a real pill');
   assert.ok(summaryRule && summaryRule[0].includes('background:#e5efff'), 'the info-blue palette');
   const emptyRule = styles.match(/#qualityLogList \.empty-state\{[^}]*\}/);
-  assert.ok(emptyRule && emptyRule[0].includes('border-radius:999px'), 'the empty state is a pill too');
+  assert.ok(emptyRule && emptyRule[0].includes('border-radius:var(--radius-pill)'), 'the empty state is a pill too');
   assert.ok(emptyRule && emptyRule[0].includes('background:#e5efff'), 'the info-blue palette');
   // The pill look comes from scoped CSS only — the module strings that
   // plan47 pins byte-exact are untouched.
@@ -139,10 +140,10 @@ test('Polish E (20): the info-card result rows are info-blue pills, ids unchange
   const listRule = styles.match(/#infoCardResult ul\{[^}]*\}/);
   assert.ok(listRule && listRule[0].includes('display:grid'), 'the result list keeps its grid');
   const rowRule = styles.match(/#infoCardResult ul li\{[^}]*\}/);
-  assert.ok(rowRule && rowRule[0].includes('border-radius:999px'), 'each result row is a real pill');
+  assert.ok(rowRule && rowRule[0].includes('border-radius:var(--radius-pill)'), 'each result row is a real pill');
   assert.ok(rowRule && rowRule[0].includes('background:#e5efff') && rowRule[0].includes('color:#174b87'), 'the info-blue palette');
   const emptyRule = styles.match(/#infoCardResult \.empty-state\{[^}]*\}/);
-  assert.ok(emptyRule && emptyRule[0].includes('border-radius:999px'), 'the unavailable state is a pill too');
+  assert.ok(emptyRule && emptyRule[0].includes('border-radius:var(--radius-pill)'), 'the unavailable state is a pill too');
   assert.ok(app.includes('id="infoCardResult"'), 'the result container id is unchanged');
 });
 
@@ -150,7 +151,7 @@ test('Polish E (20): the info-card result rows are info-blue pills, ids unchange
 
 test('Polish E (21): the Wada banner rows are real pills with state borders', () => {
   const rowRule = styles.match(/\.wada-banner-row\{[^}]*\}/);
-  assert.ok(rowRule && rowRule[0].includes('border-radius:999px'), 'banner rows are real pills');
+  assert.ok(rowRule && rowRule[0].includes('border-radius:var(--radius-pill)'), 'banner rows are real pills');
   const onTrack = styles.match(/\.wada-banner-on-track\{[^}]*\}/);
   assert.ok(onTrack && onTrack[0].includes('background:#e8f5ed') && onTrack[0].includes('border:1px solid #b7e1cd'), 'on-track keeps its green with a matching border');
   const overdue = styles.match(/\.wada-banner-overdue\{[^}]*\}/);
@@ -159,11 +160,11 @@ test('Polish E (21): the Wada banner rows are real pills with state borders', ()
 
 test('Polish E (21): the Wada none line, health line and history rows are pills; the quick-form labels are plain text', () => {
   const noneRule = styles.match(/\.wada-banner-none\{[^}]*\}/);
-  assert.ok(noneRule && noneRule[0].includes('border-radius:999px') && noneRule[0].includes('background:#e7f2ec'), 'no open wada reads as a teal pill');
+  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:#e7f2ec'), 'no open wada reads as a teal pill');
   const healthRule = styles.match(/\.wada-health\{[^}]*\}/);
-  assert.ok(healthRule && healthRule[0].includes('border-radius:999px') && healthRule[0].includes('background:#e7f2ec'), 'the health line is a teal pill');
+  assert.ok(healthRule && healthRule[0].includes('border-radius:var(--radius-pill)') && healthRule[0].includes('background:#e7f2ec'), 'the health line is a teal pill');
   const historyRule = styles.match(/\.wada-history li\{[^}]*\}/);
-  assert.ok(historyRule && historyRule[0].includes('border-radius:999px') && historyRule[0].includes('background:#e7f2ec'), 'each history row is a teal pill');
+  assert.ok(historyRule && historyRule[0].includes('border-radius:var(--radius-pill)') && historyRule[0].includes('background:#e7f2ec'), 'each history row is a teal pill');
   // Plan 601 keyed the three quick-form labels: the template now
   // carries t() calls and the English wording lives in nav-language.js.
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
@@ -188,13 +189,13 @@ test('Polish E (21): the Wada none line, health line and history rows are pills;
 test('Polish E (21): the Dues by month rows are teal pills, the total and empty state are pills, pinned strings render', () => {
   const rowRule = styles.match(/\.dmb-list>li\{[^}]*\}/);
   assert.ok(rowRule && rowRule[0].includes('background:#e7f2ec') && rowRule[0].includes('border:1px solid #9acbad'), 'each month row is a teal pill');
-  assert.ok(rowRule && rowRule[0].includes('border-radius:12px'), 'rows are soft-cornered cards, not capsules');
+  assert.ok(rowRule && rowRule[0].includes('border-radius:var(--ds-radius)'), 'rows are soft-cornered cards, not capsules');
   const monthRule = styles.match(/\.dmb-month\{[^}]*\}/);
   assert.ok(monthRule && monthRule[0].includes('color:#0e5b4d'), 'the month reads in teal');
   const totalRule = styles.match(/\.dmb-total\{[^}]*\}/);
-  assert.ok(totalRule && totalRule[0].includes('border-radius:999px') && totalRule[0].includes('background:#e7f2ec'), 'the total is a prominent teal pill');
+  assert.ok(totalRule && totalRule[0].includes('border-radius:var(--radius-pill)') && totalRule[0].includes('background:#e7f2ec'), 'the total is a prominent teal pill');
   const noneRule = styles.match(/\.dmb-none\{[^}]*\}/);
-  assert.ok(noneRule && noneRule[0].includes('border-radius:999px') && noneRule[0].includes('background:#e7f2ec'), 'the empty state is a teal pill');
+  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:#e7f2ec'), 'the empty state is a teal pill');
   // Pinned strings still render (plan370 pins them too — this guards
   // that E changed styling only, never the strings).
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):

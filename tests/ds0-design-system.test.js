@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // DS-0 — design-system global layer (spec §§1–4, §15).
 // Tokens + Inter font + Lucide icon helper + bottom nav 64px + segmented
@@ -345,7 +346,7 @@ test('DS-0 tabs: equal-flex segmented control, sticky under the topbar', () => {
   const tabs = ruleBlock(stylesSrc, '.profile-tabs{');
   assert.ok(tabs.includes('background:var(--ds-tabs-bg)'), 'tabs must use the --ds-tabs-bg token');
   assert.ok(tabs.includes('padding:4px'), 'tabs must keep 4px padding');
-  assert.ok(tabs.includes('border-radius:12px'), 'tabs must be a 12px segmented control');
+  assert.ok(tabs.includes('border-radius:var(--ds-radius)'), 'tabs must be a 12px segmented control');
   assert.ok(tabs.includes('position:sticky'), 'tabs must stick while the profile scrolls');
   assert.ok(tabs.includes('top:78px'), 'tabs must stick under the 78px desktop topbar');
   assert.ok(tabs.includes('z-index:2'), 'tabs must sit below modals and dialogs');

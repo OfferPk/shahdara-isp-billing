@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -148,7 +149,7 @@ test('Polish F: each group pill is a real pill in its rotation colour', () => {
   for (const [group, bg, border, text] of pills) {
     const rule = styles.match(new RegExp(`\\.profile-info-group--${group} \\.profile-readonly-field\\{[^}]*\\}`));
     assert.ok(rule, `the ${group} pill rule must exist`);
-    assert.ok(rule[0].includes('border-radius:999px'), `${group}: a real pill`);
+    assert.ok(rule[0].includes('border-radius:var(--radius-pill)'), `${group}: a real pill`);
     assert.ok(rule[0].includes(`background:${bg}`), `${group}: background ${bg}`);
     assert.ok(rule[0].includes(`border:1px solid ${border}`), `${group}: border ${border}`);
     const dtRule = styles.match(new RegExp(`\\.profile-info-group--${group} \\.profile-readonly-field dt\\{[^}]*\\}`));
@@ -165,7 +166,7 @@ test('Polish F: the money group is a key-value list, not an oval pill', () => {
   // group only, and the teal label/value colour stays.
   const rule = styles.match(/\.profile-info-group--money \.profile-readonly-field\{[^}]*\}/);
   assert.ok(rule, 'the money rule must exist');
-  assert.ok(!rule[0].includes('border-radius:999px'), 'money: no oval pill');
+  assert.ok(!rule[0].includes('border-radius:var(--radius-pill)'), 'money: no oval pill');
   assert.ok(rule[0].includes('background:transparent'), 'money: transparent row');
   assert.ok(rule[0].includes('border-bottom:1px solid'), 'money: a divider between rows');
   const dtRule = styles.match(/\.profile-info-group--money \.profile-readonly-field dt\{[^}]*color:#0e5b4d[^}]*\}/);
@@ -189,7 +190,7 @@ test('Polish F: explainer prose is an info note, not a data pill', () => {
   assert.ok(block.includes('.profile-field-change-history > p:first-of-type'), 'field-change explainer is a note');
   const note = block.match(/\.profile-cross-payments > p:first-of-type,[^{]*\{[^}]*\}/);
   assert.ok(note, 'the explainer-note rule must exist');
-  assert.ok(note[0].includes('border-radius:12px'), 'a note, not a 999px pill');
+  assert.ok(note[0].includes('border-radius:var(--ds-radius)'), 'a note, not a 999px pill');
   assert.ok(note[0].includes('background:#e5efff'), 'info-blue note background');
   assert.ok(note[0].includes('color:#174b87'), 'info-blue note text');
 });
@@ -221,7 +222,7 @@ test('Polish F: Financial data rows are teal pills', () => {
   }
   const teal = block.match(/\.profile-deposit-settlement > p,[^{]*\{[^}]*\}/);
   assert.ok(teal && teal[0].includes('background:#e7f2ec'), 'teal pill background');
-  assert.ok(teal[0].includes('border-radius:999px'), 'teal pill shape');
+  assert.ok(teal[0].includes('border-radius:var(--radius-pill)'), 'teal pill shape');
 });
 
 test('Polish F: bad debt — arrears rose, written-off mint, reason teal, note info', () => {
@@ -284,7 +285,7 @@ test('Polish F: Network rows are info-blue pills; router-cred rows keep their ma
   assert.ok(block.includes('.profile-mikrotik-section .profile-mikrotik-note'), 'MikroTik note is an info note (script and Copy untouched)');
   const info = block.match(/\.profile-handling-note \.chn-current,[^{]*\{[^}]*\}/);
   assert.ok(info && info[0].includes('background:#e5efff'), 'info-blue pill background');
-  assert.ok(info[0].includes('border-radius:999px'), 'info-blue pill shape');
+  assert.ok(info[0].includes('border-radius:var(--radius-pill)'), 'info-blue pill shape');
 });
 
 test('Polish F: referral, upsell and bottleneck share the info-blue pill (one section class)', () => {
@@ -337,7 +338,7 @@ test('Polish F: month-card summary stats are teal pills, wide rows info-blue (pa
   const stat = block.match(/\.month-card \.month-summary-stat\{[^}]*\}/);
   assert.ok(stat, 'the stat pill rule must exist');
   assert.ok(stat[0].includes('background:#e7f2ec'), 'stat pill is teal');
-  assert.ok(stat[0].includes('border-radius:999px'), 'stat pill shape');
+  assert.ok(stat[0].includes('border-radius:var(--radius-pill)'), 'stat pill shape');
   assert.ok(block.includes('.month-card .month-summary-wide:not(.month-status){'), 'wide rows are info-blue pills, excluding the partial badge');
   assert.ok(block.includes('.month-card .month-summary-wide:not(.month-status){display:inline-flex'), 'wide pill is inline-flex');
   // The partial badge is already an amber pill via .status-pending — F must not restyle it.

@@ -1,3 +1,4 @@
+// G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -126,7 +127,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   // Fix 1 — Edit/Delete matched at the user-spec'd 32px (deliberate
   // exception to the 44px floor, disclosed in the PR body). The scoped
   // !important beats the global button floor (higher specificity).
-  assert.match(css, /\.expense-actions \.edit-payment,\s*\.expense-actions \.delete-incident \{\s*min-height: 32px !important;\s*height: 32px;\s*border-radius: 8px;\s*padding: 0 12px;\s*font-size: 12\.5px;\s*font-weight: 600;/s, 'matched 32px/8px button rule');
+  assert.match(css, /\.expense-actions \.edit-payment,\s*\.expense-actions \.delete-incident \{\s*min-height: 32px !important;\s*height: 32px;\s*border-radius: var\(--radius-xs\);\s*padding: 0 12px;\s*font-size: 12\.5px;\s*font-weight: 600;/s, 'matched 32px/8px button rule');
   assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid #e2e8f0;/s, 'Edit soft slate');
   assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid #fecaca;/s, 'Delete soft red');
   assert.match(css, /#expensesView \.table-scroll tbody td\.expense-actions button \{\s*min-height: 32px;\s*padding: 0 12px;\s*font-size: 12\.5px;/s, 'mobile action buttons match too');
@@ -156,7 +157,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   // note is a minimal muted "(No note)" (same literal #1679 uses).
   assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(5\) \{\s*grid-area: notes;\s*font-size: 12px;\s*color: var\(--muted, #556b62\);\s*text-align: start;\s*\}/s, 'notes cell has no divider');
   assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td\.expense-actions \{[^}]*border-top:/s, 'actions cell has no divider');
-  assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: 8px;\s*padding: 6px 10px;\s*font-size: 12\.5px;/s, 'note strip');
+  assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: var\(--radius-xs\);\s*padding: 6px 10px;\s*font-size: 12\.5px;/s, 'note strip');
   assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(5\) \.expense-note-text \{\s*background: var\(--color-slate-100\);/s, 'note strip dark');
   assert.match(css, /\.expense-note-empty \{\s*color: var\(--muted, #667a72\);\s*font-style: italic;/s, 'empty-note style');
   assert.match(app, /<span class="expense-note-text">/, 'note text wrapped in strip span');
@@ -168,8 +169,8 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   assert.doesNotMatch(app, /<td>\$\{phase3Cell\(row\.date\)\}<\/td><th scope="row">\$\{phase3Cell\(row\.category\)\}/, 'raw ISO date gone from expense row');
   const badgeBlock = css.match(/\.expense-area-badge \{[^}]*\}/s);
   assert.ok(badgeBlock, 'area badge rule exists');
-  assert.match(badgeBlock[0], /border-radius: 999px;/, 'area badge is a pill');
-  assert.match(css, /\.expense-area-unallocated \{\s*display: inline-block;\s*background: var\(--color-slate-100\);[^}]*border-radius: 999px;/s, 'Unallocated is a muted slate pill');
+  assert.match(badgeBlock[0], /border-radius: var\(--radius-pill\);/, 'area badge is a pill');
+  assert.match(css, /\.expense-area-unallocated \{\s*display: inline-block;\s*background: var\(--color-slate-100\);[^}]*border-radius: var\(--radius-pill\);/s, 'Unallocated is a muted slate pill');
   assert.match(css, /\[data-theme="dark"\] \.expense-area-unallocated \{\s*background: var\(--color-slate-100\);[^}]*color: #94a3b8;/s, 'Unallocated pill dark');
 
   // Fix 5 — active sort highlight (desktop + mobile), scoped so the

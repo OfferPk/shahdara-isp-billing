@@ -367,7 +367,7 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
 test('G5: .action-btn-sm, the base .secondary-button rule, the 44px floor, and the 7 bare toggles are unchanged', () => {
   // .action-btn-sm (dashboard.css:628) — a different class, 11px / 4px
   // 8px / 44px; never unified with .btn-sm (T7).
-  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*font: 700 11px\/1\.2 Manrope, system-ui, sans-serif;/, '.action-btn-sm keeps its 11px font');
+  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*font: 700 var\(--text-xs\)\/1\.2 Manrope, system-ui, sans-serif;/, '.action-btn-sm at 12px label floor (G35c raised 11px; still never unified with .btn-sm)');
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*padding: var\(--space-1\) var\(--space-2\);/, '.action-btn-sm keeps its 4px 8px padding');
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*min-height: 44px;/, '.action-btn-sm keeps its 44px min-height');
   // The base .secondary-button rule lives on the minified styles.css:1

@@ -109,8 +109,12 @@ function fontSizes(body) {
   // tokens.css); migrated badges (register-advance) carry no literal
   // size any more, so resolve that one token or the floor check sees
   // no size at all.
-  if (/font-size\s*:\s*var\(--text-xs\)/.test(body)) {
-    out.push({ value: 12, unit: 'px' });
+  // G35c: dashboard label floors now resolve through text tokens in
+  // both font-size and font shorthand; resolve the scale tokens.
+  for (const [token, px] of [['--text-xs', 12], ['--text-sm', 14], ['--text-md', 16], ['--text-table-head', 11]]) {
+    if (new RegExp(`font(?:-size)?\\s*:[^;{}]*var\\(${token}\\)`).test(body)) {
+      out.push({ value: px, unit: 'px' });
+    }
   }
   return out;
 }

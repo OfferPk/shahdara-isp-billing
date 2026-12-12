@@ -211,7 +211,7 @@ test('hisaab G4: the section sits directly after Today\'s Summary and before Rec
   // The 3-across grid rule (D4(a)): repeat(3, minmax(0,1fr)), 8px gap,
   // values never wrap (polish reversal — see the note below) — in
   // dashboard.css, never styles.css (which H3 must not touch).
-  assert.ok(/\.hisaab-metric-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)[^}]*gap:\s*8px/s.test(dashboardCss), 'the Hisaab grid is 3-across with an 8px gap');
+  assert.ok(/\.hisaab-metric-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)[^}]*gap:\s*var\(--space-2\)/s.test(dashboardCss), 'the Hisaab grid is 3-across with an 8px gap (G35c tokenised, value-identical)');
   assert.ok(/\.hisaab-metric-grid \.ds-stat\s*\{[^}]*min-width:\s*0/s.test(dashboardCss), 'the metric cards can shrink to their column');
   // Hisaab-home polish — NAMED REVERSAL of the H3 D4(a) "values wrap"
   // pin above: the user reported a 6-digit figure WRAPPING (final digit

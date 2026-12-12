@@ -127,7 +127,7 @@ test('at <= 620 px the shortcuts stay readable: 44 px+ targets, no truncation', 
   assert.ok(block.includes('height: 56px'), 'unified row height is 56px');
   assert.ok(block.includes('min-height: 56px'), 'unified row target is 56px (>= 44px)');
   assert.ok(block.includes('padding: 0 14px'), 'unified row padding is 0 14px');
-  assert.ok(block.includes('gap: 10px'), 'unified row gap is 10px');
+  assert.ok(block.includes('gap: var(--space-2-5)'), 'unified row gap is 10px (G35c tokenised, value-identical)');
   assert.ok(html.includes('home-top-shortcut'), 'the QC-11 hook class stays on the Quick Collect button');
 });
 

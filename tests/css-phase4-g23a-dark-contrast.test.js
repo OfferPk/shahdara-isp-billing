@@ -57,6 +57,6 @@ test('G23a: every new hover rule sits inside a hover guard', () => {
 });
 
 test('G23a: app-confirm-input reaches 16px, no sub-16 input rule returns', () => {
-  assert.match(payments, /\.app-confirm-input \{[^}]*font-size: 16px;/);
+  assert.match(payments, /\.app-confirm-input \{[^}]*font-size: var\(--text-md\);/); // --text-md is 16px (Plan A token rule)
   assert.doesNotMatch(payments, /\.app-confirm-input \{[^}]*font-size: 13px;/);
 });

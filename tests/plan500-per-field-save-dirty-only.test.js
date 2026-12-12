@@ -152,7 +152,7 @@ test('Plan 500: the hidden state reserves space — no display:none, fade via op
   assert.ok(!rule.includes('#'), 'the hidden rule must introduce no hex colour');
   const base = css.slice(css.indexOf('.profile-field-save {'), css.indexOf('}', css.indexOf('.profile-field-save {')) + 1);
   assert.ok(base.includes('min-height: 44px'), 'the 44px touch height is unchanged');
-  assert.ok(base.includes('transition: opacity 150ms ease, visibility 150ms ease'), 'the button must fade between states');
+  assert.ok(base.includes('transition: opacity var(--motion-med) ease, visibility var(--motion-med) ease') /* G31a: 150ms is the motion-med step, token form */, 'the button must fade between states');
 });
 
 test('Plan 500: the field map holds exactly the 70 profile fields (Phase D added otherInstallCost)', () => {

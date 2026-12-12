@@ -689,5 +689,5 @@ test('S3: the indicator classes carry !important and the failed-save red wins', 
   const feedback = readFileSync(join(root, 'ui-feedback.css'), 'utf8');
   const idRule = feedback.match(/#quickCollectTransactionIdInput\[aria-invalid="true"\]\s*\{[^}]*\}/);
   assert.ok(idRule, 'the pre-existing failed-save rule for this input exists in ui-feedback.css');
-  assert.match(idRule[0], /#b3261e\s*!important/, 'the failed-save border is #b3261e, !important — it beats both indicator classes');
+  assert.match(idRule[0], /var\(--ds-danger\)\s*!important/, 'the failed-save border is the ds-danger token (G31a, was a literal red), !important — it beats both indicator classes');
 });

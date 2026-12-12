@@ -187,18 +187,16 @@ button[aria-busy="true"] { pointer-events: none; }
 .payment-form input, .payment-form select { min-height: 48px; font-size: 16px !important; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
-.payment-form [aria-invalid="true"] { border-color: #b3261e !important; outline: 2px solid #f3c2bd; }
-.pf-error { grid-column: 1 / -1; margin: -4px 0 2px; color: #b3261e; font-size: 12.5px; font-weight: 700; }
+.payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
+.pf-error { grid-column: 1 / -1; margin: -4px 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; }
 .pf-error::before { content: '⚠ '; }
-[data-theme="dark"] .pf-error { color: #ffb4a8; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: #ff8a7d !important; outline-color: #6b2a24; }
 
 /* Quick Collect inline Transaction ID error (#292) */
-.qc-field-error { margin: 6px 0 0; color: #b3261e; font-size: 13px; font-weight: 700; }
+.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; }
 .qc-field-error::before { content: '⚠ '; }
 .qc-field-error[hidden] { display: none; }
-#quickCollectTransactionIdInput[aria-invalid="true"] { border-color: #b3261e !important; }
-[data-theme="dark"] .qc-field-error { color: #ffb4a8; }
+#quickCollectTransactionIdInput[aria-invalid="true"] { border-color: var(--ds-danger) !important; }
 
 /* ---------- Customer section (#293) ---------- */
 /* Polish #26: the pane's add button is the labelled primary in the ADD
@@ -254,7 +252,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; }
 .cust-bulk-tools-summary::-webkit-details-marker { display: none; }
 .cust-bulk-tools-summary .eyebrow { margin: 0; }
-.cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform 0.2s ease; }
+.cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform var(--motion-slow) ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
 .cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
 .cust-density-toggle:not([hidden]) { min-height: 44px !important; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid #cfe0d8; background: #fff; color: #174f40; font-weight: 700; font-size: 13px; cursor: pointer; }
@@ -344,4 +342,16 @@ body {
     height: calc(58px + env(safe-area-inset-top, 0px));
     max-height: calc(64px + env(safe-area-inset-top, 0px));
   }
+}
+
+/* G31a contrast (small lane): toast type is an accent bar + icon
+   disc; forced-colors keeps both outlined, prefers-contrast lifts
+   the message text to full white on the dark toast surface. */
+@media (forced-colors: active) {
+  .tsx-stack > .tsx, .tsx-stack > #toast { border: 1px solid CanvasText; }
+  .tsx-icon { border: 1px solid CanvasText; }
+}
+@media (prefers-contrast: more) {
+  .tsx-message { color: #fff; }
+  .tsx-close { color: #fff; }
 }

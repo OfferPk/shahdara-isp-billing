@@ -125,16 +125,16 @@ test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform 
   const defeater = ruleBlock(comp, 'button:not([hidden])#fieldModeCloseBtn,');
   assert.match(defeater, /min-height: 34px !important;/, 'shared 34px defeater lifts the 44px floor');
   const close = ruleBlock(comp, '#fieldModeCloseBtn {');
-  assert.match(close, /width: 34px !important;/, 'close is 34px wide');
-  assert.match(close, /height: 34px !important;/, 'close is 34px tall');
+  assert.match(close, /width: 34px;/, 'close is 34px wide (G44b: id selector wins, flag dropped)');
+  assert.match(close, /height: 34px;/, 'close is 34px tall (G44b)');
   // Global close-button sweep (2026-12-06, parent decision D1): the Field
   // Mode close is the standard 34px soft-slate circle like every other
   // close — the user-specified soft-red (Field Mode 6 fixes) is
   // deliberately unified with the rest of the sweep, not kept as an
   // exception. Size + 16px SVG X are unchanged.
-  assert.match(close, /background: var\(--color-slate-100\) !important;/, 'close is soft-slate (D1 unification)');
-  assert.match(close, /color: var\(--color-slate-700\) !important;/, 'close glyph is slate-700 (D1 unification)');
-  assert.match(close, /border: 1px solid var\(--ds-line\) !important;/, 'close border is the slate-line token (D1 unification)');
+  assert.match(close, /background: var\(--color-slate-100\);/, 'close is soft-slate (D1 unification, G44b flag-free)');
+  assert.match(close, /color: var\(--color-slate-700\);/, 'close glyph is slate-700 (D1 unification, G44b)');
+  assert.match(close, /border: 1px solid var\(--ds-line\);/, 'close border is the slate-line token (D1 unification, G44b)');
   const big = ruleBlock(comp, '#fieldModeBigViewToggleBtn {');
   assert.match(big, /height: 34px;/, 'big view pill is 34px tall');
   assert.match(big, /padding: 0 var\(--space-2-5\);/, 'big view pill padding');
@@ -215,6 +215,6 @@ test('field-mode 6 fixes (fix 5): one crisp focus ring on search + panel amount 
   assert.ok(block.includes('.field-mode-advance-amount:focus-visible'), 'advance amount covered');
   assert.ok(block.includes('.field-mode-loose-change:focus-visible'), 'loose change covered');
   assert.match(block, /outline: none !important;/, 'outline removed');
-  assert.match(block, /border: 1.5px solid var\(--color-success\) !important;/, '1.5px success border');
-  assert.match(block, /box-shadow: 0 0 0 3px color-mix\(in srgb, var\(--color-success\) 14%, transparent\) !important;/, '3px success ring');
+  assert.match(block, /border: 1.5px solid var\(--color-success\);/, '1.5px success border (G44b: specificity wins, flag dropped)');
+  assert.match(block, /box-shadow: 0 0 0 3px color-mix\(in srgb, var\(--color-success\) 14%, transparent\);/, '3px success ring (G44b)');
 });

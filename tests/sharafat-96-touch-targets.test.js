@@ -238,8 +238,8 @@ test('F9 Pending Actions Copy button is 34px by USER DECISION (modal layout 2026
   // is the new user-specified size.)
   assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /min-height\s*:\s*34px !important/),
     'components.css #pendingActionsModal .pending-header-icon-btn is no longer min-height:34px !important');
-  assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /width\s*:\s*34px !important/),
-    'components.css #pendingActionsModal .pending-header-icon-btn is no longer width:34px !important');
+  assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /width\s*:\s*34px;/),
+    'components.css #pendingActionsModal .pending-header-icon-btn is no longer width:34px (G44b flag dropped, id scope wins)');
   assert.ok(hasProp(ruleBodies(compNC, '#pendingActionsModal .pending-header-icon-btn'), /border-radius:\s*50%/),
     'components.css #pendingActionsModal .pending-header-icon-btn is no longer a circle');
 });

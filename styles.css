@@ -21400,3 +21400,150 @@ th.text-center {
     position: static;
   }
 }
+
+/* CSS Phase 4 G20: unstyled misc (41-2, 42-2, 42-3, 41-4, 41-6,
+   39-4 stage 1). Census at base: modal-subtitle 35 (15 inline-styled
+   with the same margin/size/muted recipe, 20 bare), modal-title 8
+   elements (7 h2 + 1 h3, plus 1 JS template), button-primary 3 /
+   button-secondary 5 / button-outline 2 (the .button base class is
+   also unstyled, so the trio rendered browser-default), work-order
+   filter buttons 9 with an is-active state nothing painted, and
+   action-btn-whatsapp 4. Defined tokens only; inline styles on the
+   subtitle/button sites stay and keep winning. */
+/* Modal title/subtitle typography: the inline subtitle recipe
+   (margin 0, small, muted) becomes the class rule so the 20 bare
+   subtitles match the 15 inline ones. */
+.modal-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.modal-subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: break-word;
+}
+/* Button trio: same geometry family as primary/secondary-button
+   (44px floor token, radius token, semibold), token colours so dark
+   follows the theme. No danger variant is invented; the one
+   outline+danger site in markup gets danger ink/border only. */
+.button-primary,
+.button-secondary,
+.button-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--btn-min-h);
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.button-primary {
+  background: var(--ds-brand);
+  border: 1px solid var(--ds-brand);
+  color: var(--surface);
+}
+.button-secondary {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.button-outline {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.button-outline.danger {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+@media (hover: hover) {
+  .button-primary:not(:disabled):hover { background: var(--ds-brand-hover); border-color: var(--ds-brand-hover); }
+  .button-secondary:not(:disabled):hover,
+  .button-outline:not(:disabled):hover { background: var(--surface-soft); }
+}
+/* Press feel matches primary/secondary-button (0.97 / 0.98, above
+   the global 0.95); the danger outline gets no scale, like every
+   other danger button (P3-2c). */
+button.button-primary:not(:disabled):active { transform: scale(0.97); }
+button.button-secondary:not(:disabled):active,
+button.button-outline:not(:disabled):active { transform: scale(0.98); }
+button.button-outline.danger:not(:disabled):active { transform: none; }
+.button-primary:focus-visible,
+.button-secondary:focus-visible,
+.button-outline:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+/* Work-order filter pills: report-filter geometry at the 44px floor,
+   is-active painted brand like the pressed report filter. */
+.work-order-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn-min-h);
+  padding: 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  cursor: pointer;
+}
+.work-order-filter-btn.is-active {
+  background: var(--ds-brand);
+  border-color: var(--ds-brand);
+  color: var(--surface);
+}
+@media (hover: hover) {
+  .work-order-filter-btn:not(.is-active):not(:disabled):hover { background: var(--surface-soft); }
+}
+.work-order-filter-btn:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+/* WhatsApp action: existing whatsapp token; surface ink like
+   ds-btn--primary so dark stays readable on the bright brand. */
+.action-btn-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--btn-min-h);
+  padding: 0 14px;
+  background: var(--color-whatsapp);
+  border: 1px solid var(--color-whatsapp);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--surface);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .action-btn-whatsapp:not(:disabled):hover { filter: brightness(1.08); }
+}
+.action-btn-whatsapp:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+/* 39-4 heading reset, stage 1: scoped to modal and simulator
+   containers only, zero specificity so every class rule still wins.
+   Top margins go (shell padding owns the top gap); bottom rhythm
+   stays. The global reset is a later stage, its own PR. */
+:where(dialog, .billing-modal, .modal, .modal-dialog,
+  .sim-controls-grid, .sim-stats-grid, .sim-kpi-summary-grid)
+  :where(h1, h2, h3, h4, h5, h6, p) {
+  margin-top: 0;
+}

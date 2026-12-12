@@ -39,8 +39,10 @@ test('renderDailyClosingSvg conforms to SVG XML specification', () => {
   // 1. Must not have invalid presentation attribute height="auto"
   assert.ok(!svg.includes('height="auto"'), 'SVG must not contain invalid attribute height="auto"');
 
-  // 2. Must contain valid inline style for responsive display
-  assert.ok(svg.includes('style="height: auto; max-width: 100%; display: block;"'), 'SVG must use style for height: auto');
+  // 2. Responsive sizing rides the daily-closing-svg class (G45b moved
+  // it out of the inline style; dashboard.css owns the declarations).
+  assert.ok(svg.includes('class="daily-closing-svg"'), 'SVG must carry the sizing class');
+  assert.ok(!svg.includes('style="height: auto'), 'SVG sizing must not be inline');
 
   // 3. Must not have invalid 4-value rx on rects
   assert.ok(!svg.includes('rx="4 0 0 4"'), 'SVG rect must not contain invalid 4-value rx="4 0 0 4"');

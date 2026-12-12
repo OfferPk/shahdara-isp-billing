@@ -5,7 +5,7 @@
 // word still breaks rather than clipping. The one bare amount/count
 // value keeps anywhere, and row amounts stay nowrap + flex-shrink 0
 // so amounts never clip. No blanket conversion: every selector is
-// listed below. Fence: no new hex (distinct stays 81 (G28b badge hexes removed), plan581).
+// listed below. Fence: no new hex (distinct stays 33 (G42c hex-to-token), plan581).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -88,9 +88,9 @@ test('G13a-5: row amounts never clip (nowrap, flex-shrink 0)', () => {
   }
 });
 
-test('G13a-6: no new hex in dashboard.css (distinct fence 81)', () => {
+test('G13a-6: no new hex in dashboard.css (distinct fence 33 (G42c))', () => {
   // Same counting as plan581/G14a: comments stripped first (raw
   // count including comments is higher on base and after alike).
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 81); // G28b: badge hexes migrated to ds tokens
+  assert.equal(distinct.size, 33); // G42c: hex-to-token migration
 });

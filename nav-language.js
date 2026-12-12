@@ -11684,7 +11684,20 @@ export const VISIBLE_TEXT_UR = {
   'Time': 'وقت',
   'Description': 'تفصیل',
   'From': 'از',
-  'To': 'تا'
+  'To': 'تا',
+  // CSS Phase 4 G22n (content-words slice 8): the G22l tail — the
+  // Yes/No/Done answers plus the remaining screen/section words,
+  // exact-match like the entries above.
+  'Yes': 'ہاں',
+  'No': 'نہیں',
+  'Done': 'مکمل',
+  'Customers': 'گاہک',
+  'Expenses': 'اخراجات',
+  'Payments': 'ادائیگیاں',
+  'Address': 'پتہ',
+  'Total': 'کل',
+  'Balance': 'بقایا',
+  'Field Diagnostics': 'فیلڈ تشخیص'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11713,7 +11726,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Area Location': 'علاقے کا مقام',
   'Select Month': 'مہینہ منتخب کریں',
   'Report month': 'رپورٹ کا مہینہ',
-  'Clear search': 'تلاش صاف کریں'
+  'Clear search': 'تلاش صاف کریں',
+  // CSS Phase 4 G22n (content-words slice 8): the next unkeyed
+  // aria-labels from the G22l census, exact-match like the entries above.
+  'Field Diagnostics': 'فیلڈ تشخیص',
+  'Audit Notes': 'آڈٹ نوٹس',
+  'Filter by priority': 'ترجیح سے منتخب کریں',
+  'Toggle password visibility': 'پاس ورڈ دکھائیں/چھپائیں',
+  'Search customers': 'گاہک تلاش کریں',
+  'Field Route Sheet': 'فیلڈ روٹ شیٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

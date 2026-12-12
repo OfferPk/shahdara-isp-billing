@@ -1320,7 +1320,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   backdrop-filter: blur(5px);
 }
 
-.command-palette-card {
+.command-palette-box {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2ece7);
   border-radius: 16px;
@@ -1329,7 +1329,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   flex-direction: column;
 }
 
-.palette-search-box {
+.command-palette-search-row {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1343,8 +1343,10 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   flex-shrink: 0;
 }
 
-.palette-input {
+.command-palette-input {
   flex: 1;
+  min-width: 0;
+  min-height: 44px;
   border: none;
   outline: none;
   background: transparent;
@@ -1352,22 +1354,18 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: var(--ink, #182e2a);
 }
 
-.palette-input::placeholder {
+/* The input itself is borderless (one search box), so focus shows on
+   the row underline instead of the browser outline. */
+.command-palette-search-row:focus-within {
+  border-bottom-color: var(--green, #0e5b4d);
+}
+
+.command-palette-input::placeholder {
   color: var(--muted, #5c6e66);
   font-weight: 500;
 }
 
-.palette-close-btn {
-  font-size: 14px;
-  border-radius: 6px;
-  border: 1px solid var(--line, #e2ece7);
-  background: transparent;
-  color: var(--muted, #5c6e66);
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.palette-results {
+.command-palette-results {
   max-height: 380px;
   overflow-y: auto;
   padding: 8px;
@@ -1466,7 +1464,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   margin: 0 0 6px;
 }
 
-.palette-footer {
+.command-palette-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1481,6 +1479,21 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* G21 (33-1 double search x): these five search inputs each carry their
+   own clear button, so the browser-native cancel x beside it is a
+   duplicate. Hide the native one only here; every other search input
+   keeps it as its only clear affordance. The command-palette input
+   keeps its native x too (its button closes the palette, not clears). */
+#globalCustomerSearch::-webkit-search-cancel-button,
+#customerListSearch::-webkit-search-cancel-button,
+.field-mode-search::-webkit-search-cancel-button,
+.fcs-search-input::-webkit-search-cancel-button,
+.qc-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 
 /* ==========================================================================
@@ -1530,22 +1543,17 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 /* Dark mode for palette and pull-to-refresh */
-[data-theme="dark"] .command-palette-card {
+[data-theme="dark"] .command-palette-box {
   background: #14231f;
   border-color: #253d35;
 }
 
-[data-theme="dark"] .palette-search-box {
+[data-theme="dark"] .command-palette-search-row {
   border-bottom-color: #253d35;
 }
 
-[data-theme="dark"] .palette-input {
+[data-theme="dark"] .command-palette-input {
   color: #e6edea;
-}
-
-[data-theme="dark"] .palette-close-btn {
-  border-color: #253d35;
-  color: #8fa59c;
 }
 
 [data-theme="dark"] .palette-item.is-selected {
@@ -1580,7 +1588,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: #e6edea;
 }
 
-[data-theme="dark"] .palette-footer {
+[data-theme="dark"] .command-palette-footer {
   background: #0f1c18;
   border-top-color: #253d35;
   color: #8fa59c;

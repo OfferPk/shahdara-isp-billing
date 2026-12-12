@@ -22,7 +22,7 @@ const noComments = navCss.replace(/\/\*[\s\S]*?\*\//g, '');
 // Classes applied to input/select/textarea elements whose selector
 // carries no element name.
 const INPUT_CLASSES = [
-  'palette-input', 'wizard-input', 'wizard-select', 'wizard-textarea',
+  'command-palette-input', // G21: live class name 'wizard-input', 'wizard-select', 'wizard-textarea',
   'diag-input', 'diag-select', 'route-select', 'route-input',
   'work-order-select', 'work-order-input', 'work-order-textarea',
   'optical-num-input', 'van-select-input', 'van-text-input',
@@ -51,7 +51,7 @@ test('G10b-nav: no sub-16px input font-size left in nav.css', () => {
 });
 
 test('G10b-nav: raised controls are exactly 16px', () => {
-  assert.ok(navCss.includes('font: 600 16px/1.3 Manrope')); // palette-input
+  assert.ok(navCss.includes('font: 600 16px/1.3 Manrope')); // command-palette-input (G21 repoint)
   assert.ok(navCss.includes('font: 500 16px/1.4 Manrope')); // wizard trio
   assert.equal((navCss.match(/font: 600 16px Manrope/g) || []).length, 2); // diag + route
   assert.ok(navCss.includes("font: 600 16px/1.2 'DM Sans', monospace;")); // optical-num-input

@@ -107,13 +107,13 @@ function occurrences(text, token) {
 test('P3-4b: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
   assert.equal(occurrences(navCss, ':hover'), 68);
   assert.equal(occurrences(navCss, ':active'), 5);
-  assert.equal(occurrences(navCss, ':focus'), 38);
+  assert.equal(occurrences(navCss, ':focus'), 39); // G21: +1 palette row :focus-within (counts as :focus)
 });
 
-test('P3-4b: comment-stripped counts — 66 :hover, 3 :active, 36 :focus', () => {
+test('P3-4b: comment-stripped counts — 66 :hover, 3 :active, 37 :focus', () => {
   assert.equal(occurrences(nav.clean, ':hover'), 66);
   assert.equal(occurrences(nav.clean, ':active'), 3);
-  assert.equal(occurrences(nav.clean, ':focus'), 36);
+  assert.equal(occurrences(nav.clean, ':focus'), 37); // G21 palette :focus-within
 });
 
 test('P3-4b: all 66 :hover rules sit inside @media (hover: hover), none unguarded', () => {

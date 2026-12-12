@@ -723,8 +723,8 @@ test('index.html includes accessible command palette, pull-to-refresh indicator,
 test('nav.css includes styling for command palette dialog and pull-to-refresh gestures', () => {
   const navCss = read('nav.css');
   assert.match(navCss, /\.command-palette-dialog/);
-  assert.match(navCss, /\.command-palette-card/);
-  assert.match(navCss, /\.palette-search-box/);
+  assert.match(navCss, /\.command-palette-box/); // G21: live markup class (was dead -card)
+  assert.match(navCss, /\.command-palette-search-row/); // G21: live markup class (was dead palette-search-box)
   assert.match(navCss, /\.palette-item/);
   assert.match(navCss, /\.palette-item\.is-selected/);
   assert.match(navCss, /\.pull-to-refresh-indicator/);
@@ -732,7 +732,7 @@ test('nav.css includes styling for command palette dialog and pull-to-refresh ge
   assert.match(navCss, /\.pull-to-refresh-indicator\.is-pulling/);
   assert.match(navCss, /\.pull-to-refresh-indicator\.ready-to-refresh/);
   assert.match(navCss, /\.pull-to-refresh-indicator\.is-refreshing/);
-  assert.match(navCss, /\[data-theme="dark"\] \.command-palette-card/);
+  assert.match(navCss, /\[data-theme="dark"\] \.command-palette-box/); // G21 repoint
   assert.match(navCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
 });
 

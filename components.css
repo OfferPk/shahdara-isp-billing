@@ -855,6 +855,7 @@ body.field-mode-open { overflow: hidden; }
   background: var(--surface);
   color: var(--ink);
   padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
 }
 .field-mode-view[hidden] { display: none !important; }
 .field-mode-inner {
@@ -1043,6 +1044,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   scrollbar-width: none;
   mask-image: linear-gradient(to right, black 96%, transparent);
   -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
+  overscroll-behavior-x: contain;
 }
 #fieldModeZoneFilters::-webkit-scrollbar { display: none; }
 #fieldModeZoneFilters .field-mode-zone-chip { flex-shrink: 0; }
@@ -1074,6 +1076,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to right, black 96%, transparent);
   mask-image: linear-gradient(to right, black 96%, transparent);
+  overscroll-behavior-x: contain;
 }
 #fieldModeShiftFilters::-webkit-scrollbar {
   display: none;
@@ -1658,7 +1661,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-preset-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ticket-preset-btn.ticket-preset-active { border-color: var(--green); background: var(--color-paid-bg); color: var(--color-paid); }
 .field-tickets-list { display: grid; gap: var(--space-3); }
-.ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); }
+.ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 53px; }
 .ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); }
 .ticket-card p span:first-child { color: var(--muted); }
@@ -1909,6 +1912,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   padding: 10px;
   white-space: pre;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .profile-mikrotik-note,
 .mikrotik-output-note {
@@ -1933,7 +1937,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-note { margin: 12px 0; }
 .qr-khata-link { word-break: break-all; font-size: 0.85em; margin: 10px 0 0; }
 .qr-khata-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.welcome-slip-preview { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 12px 14px; text-align: left; }
+.welcome-slip-preview { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 12px 14px; text-align: left; overscroll-behavior: contain; }
 .welcome-slip-section h4 { margin: 0 0 4px; }
 .welcome-slip-section h5 { margin: 10px 0 2px; }
 .welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
@@ -2283,8 +2287,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-35: group billing — theme tokens only, mobile-first cards. */
 .group-billing-intro, .group-billing-count-note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
-.group-billing-members { display: grid; gap: 8px; margin: 8px 0 16px; max-height: 260px; overflow-y: auto; }
-.group-billing-member { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
+.group-billing-members { display: grid; gap: 8px; margin: 8px 0 16px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.group-billing-member { display: flex; gap: 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .group-billing-member input { width: 20px; height: 20px; flex-shrink: 0; }
 .group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 16px; }
 .group-billing-list { display: grid; gap: 12px; }
@@ -3203,8 +3207,8 @@ button:not([hidden]).qc-shop-chip {
 .bci-primary { width: 100%; }
 .bci-counts { color: var(--muted); font-size: 13px; margin: 0; }
 .bci-attn { color: var(--color-overdue); font-weight: 700; }
-.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow: auto; }
-.bci-row { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow: auto; overscroll-behavior: contain; }
+.bci-row { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .bci-row.is-warn { border-color: var(--amber); }
 .bci-row.is-error { border-color: var(--color-overdue); }
 .bci-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -3413,7 +3417,7 @@ button:not([hidden]).qc-shop-chip {
   font-variant-numeric: var(--numeric);
   max-width: 100%;
 }
-.mmx-table-wrap { margin-top: var(--space-3); overflow-x: auto; }
+.mmx-table-wrap { margin-top: var(--space-3); overflow-x: auto; overscroll-behavior-x: contain; }
 .mmx-table { width: 100%; border-collapse: collapse; font-variant-numeric: var(--numeric); }
 .mmx-table th, .mmx-table td {
   padding: 8px 10px;
@@ -3481,13 +3485,16 @@ button:not([hidden]).qc-shop-chip {
   font-size: var(--text-md);
 }
 .prelock-summary { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
-.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46vh; overflow-y: auto; }
+.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
 .prelock-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+  flex-shrink: 0;
 }
 .prelock-row-main { flex: 1 1 200px; min-width: 0; }
 .prelock-row-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); }
@@ -3568,7 +3575,7 @@ button.expense-roznamcha-badge {
 .daily-method-matrix-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .daily-method-matrix-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
 .daily-method-matrix-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
-.daily-method-matrix-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.daily-method-matrix-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); overscroll-behavior-x: contain; }
 .daily-method-matrix-table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: var(--text-sm); }
 .daily-method-matrix-table th, .daily-method-matrix-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; color: var(--ink); }
 .daily-method-matrix-table thead th { background: var(--surface); color: var(--muted); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .25px; }
@@ -3811,6 +3818,7 @@ button.expense-roznamcha-badge {
   border-radius: 12px;
   scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 .roster-pill {
   display: inline-flex;
@@ -4123,6 +4131,7 @@ button.expense-roznamcha-badge {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    overscroll-behavior-x: contain;
   }
   .roster-pill-row::-webkit-scrollbar { display: none; }
   /* Customers Directory Polish: each group takes the full bar width
@@ -4250,8 +4259,8 @@ button.expense-roznamcha-badge {
 .speed-entry-legend { font-size: var(--text-sm); color: var(--muted); }
 .speed-entry-head, .speed-entry-row { display: grid; grid-template-columns: 2rem minmax(9rem, 1.4fr) minmax(5.5rem, .6fr) 3.2rem minmax(6.5rem, .8fr) minmax(8rem, 1fr); gap: var(--space-2); align-items: center; }
 .speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); }
-.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46vh; overflow-y: auto; padding-right: var(--space-1); }
-.speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); }
+.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46vh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; }
+.speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 40px; }
 .speed-entry-row-recorded { border-color: var(--green); background: var(--color-paid-bg); }
 .speed-entry-rownum { color: var(--muted); font-size: var(--text-sm); text-align: right; font-variant-numeric: var(--numeric); }
 .speed-entry-method { text-transform: uppercase; text-align: center; font-weight: 700; }
@@ -4819,7 +4828,7 @@ button:not([hidden]).help-info-btn {
 .analytics-panel > div { max-width: 100%; box-sizing: border-box; }
 .analytics-panel label { min-width: 0; }
 .analytics-panel input, .analytics-panel select, .analytics-panel textarea { max-width: 100%; box-sizing: border-box; }
-.analytics-panel > div[id$="Body"] { overflow-x: auto; }
+.analytics-panel > div[id$="Body"] { overflow-x: auto; overscroll-behavior-x: contain; }
 /* Reports Tab Part 4B(1): the Analytics pane is a single-column grid,
    so any card whose content is wider than the phone (a wide log table
    in a .chart-card) stretches the grid track and pushes the whole page
@@ -4830,7 +4839,7 @@ button:not([hidden]).help-info-btn {
 /* Reports Tab Part 4B(1), found by the 360px harness: the Collector
    Performance table is 800px+ wide and sits in a .chart-card outside any
    scroll wrapper, so it pushed the whole Analytics page sideways. */
-#collectorPerformanceBody { overflow-x: auto; }
+#collectorPerformanceBody { overflow-x: auto; overscroll-behavior-x: contain; }
 @media (max-width: 620px) {
   .analytics-panel > div[style*="display: flex"] { display: grid !important; grid-template-columns: 1fr; }
   .analytics-panel > div[style*="display: flex"] label { width: 100%; }
@@ -4883,7 +4892,7 @@ button:not([hidden]).help-info-btn {
 #areaAnalyticsModule [role="tabpanel"] { margin-top: 14px; }
 .area-analytics-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 12px; }
 .area-analytics-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.area-analytics-tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; }
+.area-analytics-tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; overscroll-behavior-x: contain; }
 .area-analytics-tab { flex: 1 0 auto; justify-content: center; white-space: nowrap; }
 .area-analytics-chip .ds-action-icon svg,
 .area-analytics-tab .ds-action-icon svg,
@@ -5065,3 +5074,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   filter: invert(1);
   opacity: .85;
 }
+
+/* G28c (31-2 + 4b-9): every scroll container in this file contains
+   its overscroll (x-only rows contain x) so lists and sheets stop
+   chaining to the page behind them; the long-list rows above carry
+   content-visibility auto with probe-measured intrinsic sizes so
+   offscreen rows skip rendering and the browser remembers each
+   row's real height after first paint. */

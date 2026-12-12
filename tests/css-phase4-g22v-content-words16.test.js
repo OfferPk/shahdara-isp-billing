@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  ARIA_LABEL_TEXT_UR,
+  TRANSLATIONS,
+  VISIBLE_TEXT_UR,
+  translateVisibleElements,
+  translateVisibleText
+} from '../nav-language.js';
+
+const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
+// CSS Phase 4 G22v (content-words slice 16): the next census words —
+// the highest-frequency label/header words still exact-match
+// untranslated join the visible-text map, and the G22u tail of
+// unkeyed aria-labels joins the exact-match aria map applied by the
+// same switch-time pass. Neither map is a TRANSLATIONS key set, so
+// i18n parity does not move (the en and ur key counts stay equal,
+// re-derived at base).
+const G22V = {
+  'All Statuses': 'تمام حیثیتیں',
+  'QA Verdict': 'جانچ کا فیصلہ',
+  'Outstanding': 'بقایا',
+  'Contact': 'رابطہ',
+  'Sector / Area': 'سیکٹر / علاقہ',
+  'Wada': 'وعدہ',
+  'Service': 'سروس',
+  'Tick step': 'مرحلہ نشان لگائیں',
+  'Untick step': 'مرحلہ نشان ہٹائیں',
+  'Apply action': 'عمل لاگو کریں'
+};
+
+const G22V_ARIA = {
+  'Command Palette': 'کمانڈ پیلیٹ',
+  'Keyboard shortcuts': 'کی بورڈ شارٹ کٹ',
+  'Scan QR Card': 'کیو آر کارڈ اسکین کریں',
+  'Open navigation menu': 'نیویگیشن مینو کھولیں',
+  'Operator mode — owner or collector': 'آپریٹر موڈ — مالک یا وصول کنندہ',
+  'Fast Customer Search (/)': 'تیز گاہک تلاش (/)'
+};
+
+test('G22v: every migrated census word has its Urdu exact-match entry', () => {
+  for (const [en, ur] of Object.entries(G22V)) {
+    assert.equal(VISIBLE_TEXT_UR[en], ur, `visible Urdu for ${JSON.stringify(en)}`);
+    assert.equal(translateVisibleText(en), ur);
+    assert.ok(/[\u0600-\u06FF]/.test(ur), `${JSON.stringify(en)} translation contains Urdu script`);
+  }
+});
+
+test('G22v: each migrated English word really occurs in index.html or JS templates', () => {
+  const html = read('index.html');
+  const app = read('app.js');
+  for (const en of Object.keys(G22V)) {
+    const inHtml = html.includes(`>${en} <`) || html.includes(`>${en}<`);
+    const inJs = app.includes(`>${en} <`) || app.includes(`>${en}<`);
+    assert.ok(inHtml || inJs,
+      `index.html or app.js renders ${JSON.stringify(en)} as visible text`);
+  }
+});
+
+test('G22v: every migrated aria-label occurs unkeyed in index.html and maps to Urdu', () => {
+  const html = read('index.html');
+  for (const [en, ur] of Object.entries(G22V_ARIA)) {
+    assert.equal(ARIA_LABEL_TEXT_UR[en], ur, `aria Urdu for ${JSON.stringify(en)}`);
+    assert.ok(/[\u0600-\u06FF]/.test(ur), `${JSON.stringify(en)} aria translation contains Urdu script`);
+    const tags = html.match(new RegExp(`<[^>]*aria-label="${en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>`, 'g')) || [];
+    assert.ok(tags.length > 0, `index.html carries aria-label ${JSON.stringify(en)}`);
+    assert.ok(tags.every(tag => !tag.includes('data-i18n-aria-label')),
+      `aria-label ${JSON.stringify(en)} is not already keyed`);
+  }
+});
+
+test('G22v: maps grew by exactly the migrated groups, parity unmoved', () => {
+  // Two hundred twenty-five visible entries before this slice, ten
+  // added here; sixty-six aria entries before, six added here.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 235);
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 72);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
+});
+
+test('G22v: the switch-time pass translates the new aria-labels and restores English', () => {
+  const ariaEl = label => {
+    const attrs = { 'aria-label': label };
+    return {
+      dataset: {}, children: [], childNodes: [], textContent: '',
+      querySelectorAll: () => [],
+      getAttribute: name => (name in attrs ? attrs[name] : null),
+      setAttribute: (name, value) => { attrs[name] = value; },
+      hasAttribute: name => name in attrs,
+      attrs
+    };
+  };
+  const closeEl = ariaEl('Command Palette');
+  const meterEl = ariaEl('Fast Customer Search (/)');
+  const otherEl = ariaEl('Pending Actions Center');
+  const container = {
+    querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
+  };
+
+  translateVisibleElements('ur', container);
+  assert.equal(closeEl.attrs['aria-label'], 'کمانڈ پیلیٹ');
+  assert.equal(meterEl.attrs['aria-label'], 'تیز گاہک تلاش (/)');
+  assert.equal(otherEl.attrs['aria-label'], 'Pending Actions Center', 'unmapped aria-label untouched');
+
+  translateVisibleElements('en', container);
+  assert.equal(closeEl.attrs['aria-label'], 'Command Palette');
+  assert.equal(meterEl.attrs['aria-label'], 'Fast Customer Search (/)');
+  assert.equal(otherEl.attrs['aria-label'], 'Pending Actions Center');
+});

@@ -262,7 +262,7 @@
 /* Plan 499 — the one-line note under the form actions: per-field saves
    are immediate, leaving the form only discards changes not saved yet.
    Token colour only, same muted note treatment as .field-help. */
-.profile-form-save-note{grid-column:1/-1;margin:6px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+.profile-form-save-note{grid-column:1/-1;margin:6px 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.5}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
 .profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 12px; padding: 12px 14px; background: var(--color-danger-strong); border: 2px solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; }
@@ -319,7 +319,7 @@
 .empty-month-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; min-height: 44px; }
 .empty-month-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--ink); }
 .empty-month-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.empty-month-paid { border-radius: var(--radius-pill); padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.empty-month-paid { border-radius: var(--radius-pill); padding: 5px 10px; font-size: var(--text-xs); font-weight: 700; cursor: pointer; }
 .empty-month-custom { border: 0; background: transparent; color: var(--green); font-size: var(--text-xs); font-weight: 600; cursor: pointer; padding: 8px 4px; }
 /* Profile tabs: the sticky tab bar was still disabled by a fourth
  * hidden overflow — `.customer-profile-card` itself (styles.css) is

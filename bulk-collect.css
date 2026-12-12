@@ -78,7 +78,7 @@
 .bc-summary-caret { flex: 0 0 auto; color: var(--muted, #586e65); font-size: 0.8rem; transition: transform .15s; }
 .bulk-collect-card:not(.bc-settings-open) .bc-settings { display: none; }
 .bulk-collect-card.bc-settings-open .bc-summary-caret { transform: rotate(180deg); }
-.bc-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted, #546b61); font-size: 0.72rem; font-weight: 700; }
+.bc-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted, #546b61); font-size: var(--text-xs); font-weight: 700; }
 .bc-optional { font-weight: 500; opacity: .8; }
 .bc-field input, .bc-field select {
   width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; font-size: var(--text-md);
@@ -139,7 +139,7 @@
     box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14) !important;
   }
 }
-.bc-hint { margin: 0; font-size: 0.72rem; color: var(--muted, #586e65); }
+.bc-hint { margin: 0; font-size: var(--text-xs); color: var(--muted, #586e65); }
 @media (pointer: coarse) { .bc-hint { display: none; } }
 
 /* Mohalla filter pills (item 4): one horizontally scrollable chip row under
@@ -187,7 +187,7 @@
 .bc-row-num { color: var(--muted, #586e65); font-weight: 700; }
 .bc-row-meta { font-size: 0.75rem; color: var(--muted, #586e65); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: 0.72rem; font-weight: 800; }
+.bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; }
 .bc-badge-added { background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); }
 .bc-row-entry { display: flex; align-items: center; gap: 6px; }
 #bulkCollectModal .bc-amount {
@@ -223,7 +223,7 @@
 }
 .bc-review-main { display: grid; min-width: 0; font-size: 0.9rem; }
 .bc-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bc-review-meta { font-size: 0.72rem; color: var(--muted, #586e65); overflow-wrap: anywhere; }
+.bc-review-meta { font-size: var(--text-xs); color: var(--muted, #586e65); overflow-wrap: anywhere; }
 .bc-review-amt { font-size: 0.95rem; white-space: nowrap; }
 /* QC-10: each review line carries its own method select. */
 .bc-review-method {
@@ -258,7 +258,7 @@
    #065f46 fill in both themes; var(--surface) would go dark in dark
    mode and vanish against it). */
 .bc-sheet-list { display: grid; gap: 2px; }
-.bc-sheet-group { margin: 10px 0 2px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #586e65); }
+.bc-sheet-group { margin: 10px 0 2px; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted, #586e65); }
 .bc-sheet-group:first-child { margin-top: 0; }
 .bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line, #e2e8f0); background: transparent; color: var(--ink, #172e29); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
 .bc-sheet-option:last-child { border-bottom: 0; }

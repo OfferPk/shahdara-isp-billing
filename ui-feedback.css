@@ -269,7 +269,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
 .search-help .search-help-body { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(24,57,45,.08); }
-.search-help .customer-list-search-help { font-size: 11px; }
+.search-help .customer-list-search-help { font-size: var(--text-xs); }
 .search-help .customer-list-search-help + .customer-list-search-help { margin-top: 4px; }
 .pane-heading .pane-heading-actions:empty { display: none; }
 
@@ -290,7 +290,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* The status pill wraps onto its own line under the name (indented to the
    text column), so it never competes with the name for width. */
 .cust-compact .customer-manual-state { margin-left: 44px; }
-.cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: 11px; }
+.cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); }
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none !important; }

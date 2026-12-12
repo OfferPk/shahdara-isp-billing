@@ -245,8 +245,11 @@ test('shop pill: the reminder link is a pill button with the same wa.me href, mo
   assert.ok(settlement.includes("t('shopage_remind_btn')"), 'the modal button keeps the shared key');
   assert.equal(settlement.includes('shopage_remind_pill'), false, 'the pill key must not leak into the modal');
   const css = read('components.css');
-  const at = css.indexOf('.shop-aging-remind-pill {');
-  assert.ok(at > -1, 'pill rule missing');
+  // G22e: pill migrated onto .ds-status--paid grouped selectors; the
+  // pill radius now comes from the ds-status base group at the top.
+  assert.ok(css.includes('.shop-aging-remind-pill,'), 'pill grouped selector missing');
+  const at = css.indexOf('.ds-status,');
+  assert.ok(at > -1, 'ds-status base missing');
   assert.ok(css.slice(at, css.indexOf('}', at)).includes('border-radius: var(--radius-pill)'));
 });
 

@@ -67,7 +67,10 @@ test('connection-health polish: live dot sits beside the Network value and follo
   assert.ok(dot, 'live dot rule exists');
   assert.match(dot[0], /width: 7px;/, 'dot is 7px');
   assert.match(dot[0], /height: 7px;/, 'dot is 7px tall');
-  assert.match(dot[0], /animation: pulse-warn 2s infinite ease-in-out;/, 'dot reuses the pulse-warn keyframe');
+  // G23b (4d-4): pulse only on warning — base dot is still, the
+  // offline rule carries the pulse-warn animation.
+  assert.doesNotMatch(dot[0], /animation:/, 'dot still while online');
+  assert.match(navCss, /\.health-stat-card\.is-offline \.health-live-dot \{[^}]*animation: pulse-warn 2s infinite ease-in-out;/s, 'dot pulses only offline');
   assert.match(navCss, /\.health-stat-card\.is-offline \.health-live-dot \{[^}]*background: var\(--color-overdue\);/s, 'dot turns red when the card is offline');
   const navJs = read('nav.js');
   const toggles = navJs.match(/healthNetworkCard\.classList\.toggle\('is-online', online\);/g) || [];

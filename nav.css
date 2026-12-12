@@ -28,7 +28,7 @@
   border-radius: 11px;
   cursor: pointer;
   margin-inline-end: 4px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform 0.1s ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -148,7 +148,7 @@ body.drawer-open {
   place-items: center;
   font-size: 20px;
   line-height: 1;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease;
   touch-action: manipulation;
 }
 
@@ -205,7 +205,7 @@ body.drawer-open {
   font: 600 13px/1.3 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
   text-align: start;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -414,7 +414,7 @@ body.drawer-open {
   content: '⌄';
   font-size: 16px;
   margin-inline-start: auto;
-  transition: transform 0.15s ease;
+  transition: transform var(--motion-med) ease;
 }
 
 .drawer-technical-tools[open] .drawer-technical-summary::after {
@@ -463,7 +463,7 @@ body.drawer-open {
     z-index: 90;
     box-shadow: none;
     border-right: 1px solid var(--line, #e2ece7);
-    transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: width var(--motion-slow) cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .nav-drawer-backdrop {
@@ -485,7 +485,7 @@ body.drawer-open {
   #main,
   .app-footer {
     margin-inline-start: 250px !important;
-    transition: margin-inline-start 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: margin-inline-start var(--motion-slow) cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   body.sidebar-rail-collapsed .nav-drawer {
@@ -587,7 +587,7 @@ body.drawer-open {
      the page. It only appears once JS adds .is-visible after scrolling. */
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.15s ease;
+  transition: transform var(--motion-slow) ease, opacity var(--motion-slow) ease, background-color var(--motion-med) ease;
 }
 
 .scroll-top-button[hidden] {
@@ -723,7 +723,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+  transition: background-color var(--motion-slow) ease, box-shadow var(--motion-slow) ease;
 }
 
 .network-status-dot.online {
@@ -1098,7 +1098,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font: 600 13px/1.3 Manrope, system-ui, sans-serif;
   cursor: pointer;
   text-align: start;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease;
   touch-action: manipulation;
   min-height: 48px;
 }
@@ -1115,6 +1115,13 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   line-height: 1;
 }
 
+/* navFadeIn: defined here (G23b) — both uses named it with no
+   keyframes anywhere, so the fade silently never ran. */
+@keyframes navFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Mobile Action Sheet Contextual Customer Header */
 .sheet-context-banner {
   display: flex;
@@ -1125,7 +1132,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: 1px solid var(--line, #d4e7dc);
   border-radius: 12px;
   margin-bottom: 12px;
-  animation: navFadeIn 0.2s ease-out;
+  animation: navFadeIn var(--motion-slow) ease-out;
 }
 
 .sheet-context-info {
@@ -1510,7 +1517,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: var(--muted, #5c6e66);
   font: 600 12px/1 Manrope, system-ui, sans-serif;
   pointer-events: none;
-  transition: transform 0.15s ease-out;
+  transition: transform var(--motion-med) ease-out;
 }
 
 .pull-refresh-spinner {
@@ -1519,7 +1526,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: 2px solid var(--line, #e2ece7);
   border-top-color: var(--green, #0e5b4d);
   border-radius: 50%;
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-slow) ease;
 }
 
 .pull-to-refresh-indicator.is-pulling .pull-refresh-spinner {
@@ -1601,19 +1608,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .network-status-dot.syncing {
   background: #3b82f6;
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
-  animation: syncPulse 1.2s ease-in-out infinite;
-}
-
-@keyframes syncPulse {
-  0%, 100% {
-    transform: scale(0.9);
-    opacity: 0.7;
-  }
-  50% {
-    transform: scale(1.2);
-    opacity: 1;
-    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
-  }
+  animation: pulse-warn 1.2s ease-in-out infinite;
 }
 
 /* ==========================================================================
@@ -1919,8 +1914,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   gap: 7px;
 }
 
-/* Live pulsing dot beside the Network value — reuses the pulse-warn
-   keyframe (offline-sync banner). Colour follows the card's
+/* Live dot beside the Network value — still while online, pulses
+   only offline (warning) via pulse-warn. Colour follows the card's
    is-online / is-offline class, set by nav.js where the state text is
    set (open + Test Connection click). The dot is a sibling of the
    value, never a child: the value is set via textContent, which wipes
@@ -1931,11 +1926,11 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--green, #0e5b4d);
-  animation: pulse-warn 2s infinite ease-in-out;
 }
 
 .health-stat-card.is-offline .health-live-dot {
   background: var(--color-overdue);
+  animation: pulse-warn 2s infinite ease-in-out;
 }
 
 .health-stat-info {
@@ -2103,7 +2098,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   padding: 5px 12px;
   font: 600 12px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -2120,8 +2115,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   padding: 4px 10px;
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
-  opacity: 0.85;
-  transition: opacity 0.15s ease, background 0.15s ease;
+  transition: opacity var(--motion-med) ease, background var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -2139,7 +2133,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   cursor: pointer;
   padding: 4px;
   line-height: 1;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 @media (hover: hover) {
@@ -2156,7 +2150,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   z-index: 1035;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-slow) ease;
 }
 
 .mobile-speed-dial {
@@ -2193,7 +2187,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background var(--motion-med) ease;
   user-select: none;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -2250,7 +2244,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   white-space: nowrap;
   color: var(--ink, #182e2a);
   font: 600 13px/1.2 Manrope, system-ui, sans-serif;
-  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  transition: transform var(--motion-med) ease, background var(--motion-med) ease, box-shadow var(--motion-med) ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -2341,7 +2335,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   place-items: center;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background 0.15s ease;
+  transition: background var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -2396,7 +2390,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   text-align: start;
   min-height: 48px;
   touch-action: manipulation;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background var(--motion-med) ease, border-color var(--motion-med) ease, transform 0.1s ease;
 }
 
 .field-tools-btn:focus-visible {
@@ -2843,7 +2837,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform 0.1s ease;
   touch-action: manipulation;
 }
 
@@ -2894,7 +2888,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color var(--motion-med) ease, background-color var(--motion-med) ease;
   touch-action: manipulation;
 }
 
@@ -2935,8 +2929,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
               width 0.22s cubic-bezier(0.16, 1, 0.3, 1),
               height 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-              opacity 0.15s ease;
-  will-change: transform, width, height;
+              opacity var(--motion-med) ease;
 }
 
 .view-nav {
@@ -3133,7 +3126,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   width: 400%;
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
 }
 
 .wizard-slide {
@@ -3203,7 +3195,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 500 16px/1.4 Manrope, system-ui, sans-serif;
   background: var(--surface, #ffffff);
   color: var(--ink, #182e2a);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-med) ease, box-shadow var(--motion-med) ease;
 }
 
 .wizard-input:focus,
@@ -3774,7 +3766,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
-  transition: border-color 0.2s, background-color 0.2s;
+  transition: border-color var(--motion-slow), background-color var(--motion-slow);
 }
 
 .route-card.is-collected {
@@ -4227,7 +4219,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 12px;
   padding: 14px 16px;
   margin-bottom: 14px;
-  animation: navFadeIn 0.2s ease-out;
+  animation: navFadeIn var(--motion-slow) ease-out;
 }
 
 .work-order-panel-header {
@@ -4297,7 +4289,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line, #e2ece7);
   border-radius: 10px;
   gap: 12px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--motion-med) ease, box-shadow var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -4315,7 +4307,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .work-order-card.is-resolved {
-  opacity: 0.75;
+  opacity: 0.85;
   border-inline-start: 4px solid #047857;
   background: rgba(16, 185, 129, 0.05);
 }
@@ -4577,7 +4569,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-card.is-resolved {
-  opacity: 0.65;
+  opacity: 0.85;
   border-inline-start: 4px solid #10b981;
 }
 
@@ -5148,7 +5140,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -5415,7 +5407,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .opm-log-item {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -5459,7 +5451,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .vfl-log-item {
-  transition: background-color 0.15s ease;
+  transition: background-color var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -6179,13 +6171,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .status-pass {
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .status-fail {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
 }
 
 .probe-summary-strip {
@@ -6218,11 +6210,11 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .text-pass {
-  color: #10b981 !important;
+  color: var(--ds-success) !important;
 }
 
 .text-fail {
-  color: #ef4444 !important;
+  color: var(--ds-danger) !important;
 }
 
 .probe-remediation-box {
@@ -6286,7 +6278,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--motion-med) ease;
   white-space: nowrap;
 }
 
@@ -7374,7 +7366,7 @@ body {
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color var(--motion-med) ease, color var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -8277,7 +8269,7 @@ body {
   align-items: center;
   gap: 6px;
   box-shadow: 0 2px 6px rgba(14, 91, 77, 0.25);
-  transition: background 0.15s ease, transform 0.1s ease;
+  transition: background var(--motion-med) ease, transform 0.1s ease;
 }
 
 @media (hover: hover) {
@@ -8306,7 +8298,7 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--motion-med) ease;
 }
 
 @media (hover: hover) {
@@ -8732,7 +8724,7 @@ body {
   justify-content: center;
   line-height: 1.3;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background var(--motion-med) ease, color var(--motion-med) ease;
 }
 
 .more-menu-badge.badge-alert {
@@ -8791,3 +8783,54 @@ body {
 
 
 
+
+/* G23b contrast/a11y (nav lane): forced-colors + prefers-contrast.
+   Background-only state (active/selected/current, dots, pills) gets a
+   border/outline so Windows High Contrast cannot erase it. The
+   in-app Wazeh rang settings
+   toggle is HTML/JS lane — this honours the system contrast request. */
+@media (forced-colors: active) {
+  .nav-drawer-item button[aria-current="page"],
+  .mobile-more-menu button[aria-current="page"],
+  .palette-item.is-selected,
+  .queue-filter-btn.is-active,
+  .wizard-step-pill.is-active,
+  .route-filter-tab.is-active,
+  .route-view-tab.is-active,
+  .pending-actions-tab.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .nav-slider-indicator {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .health-live-dot,
+  .network-status-dot,
+  .status-pass,
+  .status-fail,
+  .probe-status-pill,
+  .more-menu-badge {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .breadcrumb-separator {
+    opacity: 1;
+  }
+  .wizard-slide-sub,
+  .metric-label,
+  .probe-zone-title {
+    color: var(--ink);
+  }
+  .sheet-context-banner,
+  .probe-zone-badge,
+  .probe-summary-strip {
+    border-color: var(--muted);
+  }
+  .status-pass,
+  .status-fail {
+    border: 1px solid currentColor;
+  }
+}

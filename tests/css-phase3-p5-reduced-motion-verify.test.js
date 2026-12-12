@@ -124,12 +124,13 @@ test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
   }
   assert.deepEqual(byName, {
     // G23b (4v-3): nav syncPulse folded into pulse-warn (2 -> 3 sites,
-    // one fewer name); site total unchanged.
-    'backup-health-pulse': 1, 'ds-pulse': 2, 'pf-spin': 1, 'pullSpin': 1,
+    // one fewer name); site total unchanged. G31b (4v-3): components
+    // backup-health-pulse folded into ds-pulse (2 -> 3 sites).
+    'ds-pulse': 3, 'pf-spin': 1, 'pullSpin': 1,
     'pulse-warn': 3, 'spin-icon': 1, 'sr-loading-slide': 1,
     'summary-line-flow': 2, 'total-install-sheen': 1,
     'total-install-strip-flow': 1, 'waadaPulse': 1,
-  }, '11 distinct infinite keyframe names');
+  }, '10 distinct infinite keyframe names');
   assert.deepEqual(byFile, {
     'components.css': 2, 'dashboard.css': 5, 'nav.css': 5,
     'screen-router.css': 1, 'styles.css': 1, 'ui-feedback.css': 1,
@@ -218,10 +219,10 @@ test('P3-5: dashboard stale comment corrected, harmless block kept whole', () =>
 test('P3-5: keyframes inventory and animation-name longhands', () => {
   const defined = cssFiles.flatMap((f) =>
     [...stripped[f].matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
-  assert.equal(defined.length, 22, '22 @keyframes defined in CSS (G17a dialog-enter)');
+  assert.equal(defined.length, 21, '21 @keyframes defined in CSS (G31b folded backup-health-pulse into ds-pulse; G17a added dialog-enter)');
   // Every infinite name used in CSS has its keyframes defined, so
   // the inventory above is real motion, not dead declarations.
-  for (const name of ['backup-health-pulse', 'ds-pulse', 'pf-spin', 'pullSpin',
+  for (const name of ['ds-pulse', 'pf-spin', 'pullSpin',
     'pulse-warn', 'spin-icon', 'sr-loading-slide', 'summary-line-flow',
     'total-install-sheen', 'total-install-strip-flow', 'waadaPulse']) {
     assert.ok(defined.includes(name), `@keyframes ${name} defined`);

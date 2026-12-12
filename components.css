@@ -1805,7 +1805,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .daisy-chip { font-size: var(--text-xs); border-radius: var(--radius-pill); padding: 2px var(--space-2); background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .daisy-chip-deep { background: var(--color-pending-bg); border-color: var(--color-pending); color: var(--color-pending); font-weight: 600; }
 .daisy-chip-cycle { border-color: var(--color-overdue); color: var(--color-overdue); font-weight: 600; }
-.daisy-node-archived { opacity: 0.65; }
+.daisy-node-archived { opacity: 0.85; }
 
 /* Saad visit log: per-visit job record + month-end summary. Token-only. */
 .saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
@@ -1847,11 +1847,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .backup-health-badge:hover { border-color: var(--muted); }
 }
 .backup-health-badge:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
-.backup-health-badge.is-critical { animation: backup-health-pulse 1.6s ease-in-out infinite; }
-@keyframes backup-health-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
+/* G31b (4v-3): one pulse keyframe in this file — the critical
+   backup badge reuses ds-pulse (deeper .45 dip, same 1.6s period);
+   the global reduced-motion kill stops it like every animation. */
+.backup-health-badge.is-critical { animation: ds-pulse 1.6s ease-in-out infinite; }
 @media (max-width: 480px) {
   /* Keep the top bar from overflowing on phones: emoji only, label hidden.
      The label span carries id="backupHealthLabel" (no .backup-health-label
@@ -1956,7 +1955,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .pending-works-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .pending-works-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .pending-works-card.pending-works-due { border-width: 2px; }
-.pending-works-card.pending-works-done { opacity: 0.65; }
+.pending-works-card.pending-works-done { opacity: 0.85; }
 .pending-works-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .pending-works-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); }
@@ -3991,7 +3990,7 @@ button.expense-roznamcha-badge {
 }
 /* Customers stat cards (2026-11-21): a 0-count status pill is muted
    unless selected (count pills only — the render adds the class). */
-.roster-pill--zero { opacity: 0.7; }
+.roster-pill--zero { opacity: 0.85; }
 .roster-pill--zero[aria-pressed="true"] { opacity: 1; }
 .roster-pill-total {
   font-variant-numeric: var(--numeric);
@@ -4728,7 +4727,7 @@ button:not([hidden]).help-info-btn {
    Home dashboard cards (same class, borderless inner button) are
    untouched. */
 .mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }
-.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform .12s ease; --mohalla-band: var(--mohalla-band-low); }
+.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform var(--motion-fast) ease; --mohalla-band: var(--mohalla-band-low); }
 @media (hover: hover) {
   .mohalla-card-btn:hover { border-color: var(--green); }
 }
@@ -4956,7 +4955,7 @@ button:not([hidden]).help-info-btn {
   color: var(--white);
   font-weight: 700;
   text-shadow: 0 1px 2px var(--btn-glass-text-shadow);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: transform var(--motion-slow) ease, box-shadow var(--motion-slow) ease, border-color var(--motion-slow) ease, background-color var(--motion-slow) ease;
 }
 @media (hover: hover) {
   .btn-neon-glass:hover {
@@ -4976,7 +4975,7 @@ button.btn-neon-glass:not(:disabled):active {
   backdrop-filter: blur(10px);
   border: 1px solid var(--btn-glass-secondary-border);
   box-shadow: 0 2px 10px var(--btn-glass-shadow), inset 0 1px 0 var(--btn-glass-highlight-strong);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+  transition: transform var(--motion-slow) ease, box-shadow var(--motion-slow) ease, border-color var(--motion-slow) ease, background-color var(--motion-slow) ease;
 }
 @media (hover: hover) {
   .btn-glass-secondary:hover {
@@ -5083,3 +5082,26 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    content-visibility auto with probe-measured intrinsic sizes so
    offscreen rows skip rendering and the browser remembers each
    row's real height after first paint. */
+
+/* G31b (30-1 forced-colors, 4d-2 prefers-contrast, 33-2 reduced
+   transparency — components lane): status colour alone must not be
+   the only signal when the OS overrides the palette, faded rows go
+   fully opaque when the user asks for more contrast, and the glass
+   buttons drop their blur when transparency is reduced. */
+@media (forced-colors: active) {
+  .ds-status, .backup-health-badge,
+  .ds-skeleton, .roster-pill { border: 1px solid CanvasText; }
+  .roster-pill[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-contrast: more) {
+  .daisy-node-archived, .pending-works-card.pending-works-done,
+  .roster-pill--zero, .suspense-card-claimed,
+  .supplier-khata-card-settled { opacity: 1; }
+  .ds-status, .backup-health-badge { border: 1px solid var(--muted); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .btn-neon-glass, .btn-glass-secondary {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

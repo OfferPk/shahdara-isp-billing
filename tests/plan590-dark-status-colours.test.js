@@ -437,10 +437,11 @@ test('G5c the chip rules and the second palette are unchanged; T10 uses are left
   assert.ok(findDashDark('.status-high').body.includes('color: var(--color-danger-light);'));
   assert.ok(findDashDark('.status-low').body.includes('color: #6ee7b7;'));
   assert.ok(findDashDark('.badge-expansion').body.includes('color: var(--color-emerald-light);'));
-  assert.ok(findDashDark('.worklist-tag-overdue').body.includes('color: var(--color-danger-light);'));
+  // G28b: .worklist-tag-overdue/-cleared migrated onto the ds-status
+  // variant colours, whose tokens carry dark values — the dashboard
+  // dark twins are deleted (pinned in the G28b test file).
   // T10 light-bg uses left behind BY NAME — no dark-contrast.css rule for them.
-  // (.worklist-tag-cleared keeps its dashboard.css dark rule; the other two
-  // keep their light bgs. None is claimed fixed by this plan.)
+  // (The other two keep their light bgs. None is claimed fixed by this plan.)
   for (const sel of ['.ticket-status-resolved', '.register-advance-badge', '.worklist-tag-cleared']) {
     const hits = darkContrast.filter((r) => norm(r.sel).includes(sel));
     assert.equal(hits.length, 0, `${sel} is left behind by name (T10) — no dark-contrast.css rule`);

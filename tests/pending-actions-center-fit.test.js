@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Pending Actions Center Modal Compression — fit test: the header, the
 // toolbar and the per-card actions are measured by the Chromium harness
 // (~/workspace/shahdara-pending-actions-harness/, gen.mjs + run.mjs),
@@ -110,7 +111,7 @@ test('header: 8px/12px padding + flex-shrink 0 in BOTH files (components.css win
   assert.ok(navHeader.includes('padding: 8px 12px'), 'nav.css header padding is 8px 12px');
   assert.ok(navHeader.includes('align-items: center'), 'nav.css header is vertically centred');
   assert.ok(navHeader.includes('flex-shrink: 0'), 'nav.css header never gives up height to the list');
-  assert.ok(compSrc.includes('.pending-actions-header { padding: 8px 12px; align-items: center; flex-shrink: 0; }'),
+  assert.ok(compSrc.includes('.pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; }'),
     'components.css header rule (the winning one) matches');
   // The app-wide `dialog header` rule (styles.css, <=640px) forces
   // 4px/8px padding + flex-start with !important on every <header>

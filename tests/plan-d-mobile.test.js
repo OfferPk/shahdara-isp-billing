@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Plan D — Mobile responsiveness: the ≤480px operator phone, plus the
 // mandatory build-test fix (the gate only read the Node 22+ spec
 // reporter, so the CI test job on main @ 24f84504 failed with
@@ -200,7 +201,7 @@ test('Plan D QC: step-2 header bar stays one line instead of wrapping', () => {
   // ellipsis (full name in the title attr), and the due box never
   // shrinks. The old wrap pin is reversed with this note.
   assertRule(planD, '.qc-active-cust-bar', 'flex-wrap', 'nowrap');
-  assertRule(planD, '.qc-active-cust-bar', 'gap', '8px');
+  assertRule(planD, '.qc-active-cust-bar', 'gap', 'var\\(--space-2\\)');
 });
 
 test('Plan D QC: header identity shrinks and the due box never shrinks', () => {
@@ -222,7 +223,7 @@ test('Plan D QC: header name truncates with an ellipsis instead of wrapping', ()
 });
 
 test('Plan D QC: customer rows have a gap and a non-shrinking due column', () => {
-  assertRule(planD, '.qc-customer-card', 'gap', '8px');
+  assertRule(planD, '.qc-customer-card', 'gap', 'var\\(--space-2\\)');
   assertRule(planD, '.qc-card-right', 'flex', 'none');
 });
 
@@ -239,7 +240,7 @@ test('Plan D Field Mode: search row wraps so the input gets its own row', () => 
 });
 
 test('Plan D Field Mode: view padding tightens at phone widths', () => {
-  assertRule(planD, '.field-mode-view', 'padding', '12px 12px');
+  assertRule(planD, '.field-mode-view', 'padding', 'var\\(--space-3\\) var\\(--space-3\\) calc\\(var\\(--space-5\\)');
 });
 
 test('Plan D Field Mode: header help button is a 44px target', () => {

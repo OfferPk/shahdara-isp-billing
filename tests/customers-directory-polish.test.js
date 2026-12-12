@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Customers Directory Polish (Nov 2026): the operator sees Customer #1
 // without scrolling 3 screens.
 //
@@ -362,7 +363,7 @@ test('pills: single-line full-width rows in one card — measured 274px at 360px
   assert.ok(!gridPill.includes('flex-direction: row'), 'revenue rows must no longer be flex rows');
   assert.ok(gridPill.includes('align-items: center'), 'revenue rows must centre their contents');
   assert.ok(gridPill.includes('min-height: 44px'), 'revenue rows must keep the 44px tap target');
-  assert.ok(gridPill.includes('padding: 4px 10px'), 'revenue rows must use the count-pill 4px 10px padding');
+  assert.ok(gridPill.includes('padding: var(--space-1) var(--space-2-5)'), 'revenue rows must use the count-pill 4px 10px padding');
   const rowPill = ruleBlock(compCss, '.roster-pill-row .roster-pill {');
   assert.ok(rowPill.includes('min-height: 32px'), 'count pills must keep the 32px height declaration');
   // The declared 32px never renders: the global button floor
@@ -382,8 +383,8 @@ test('pills: single-line full-width rows in one card — measured 274px at 360px
   const bar = compCss.slice(barAt, compCss.indexOf('}', barAt));
   assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
   assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
-  assert.ok(bar.includes('border-radius: 12px'), 'bar must carry the card radius');
-  assert.ok(bar.includes('padding: 10px 12px'), 'bar must carry the card padding');
+  assert.ok(bar.includes('border-radius: var(--ds-radius)'), 'bar must carry the card radius');
+  assert.ok(bar.includes('padding: var(--space-2-5) var(--space-3)'), 'bar must carry the card padding');
   // Measured section height (headless Chromium harness,
   // ~/workspace/shahdara-customers-directory-harness/measure.mjs,
   // 20-customer generic fixture, 0 page errors) — MEASURED, not

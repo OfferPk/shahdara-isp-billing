@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Status summary pills — count alignment (user spec 2026-12-06).
 //
 // The four revenue pills (Unpaid This Month / 2+ Mo Arrears / Paid /
@@ -82,9 +83,9 @@ test('revenue rows are fixed-column grids: 20px marker / 1fr label / 38px count 
   assert.ok(gridPill.includes('display: grid'), 'revenue rows must be grids');
   assert.ok(gridPill.includes('grid-template-columns: 20px 1fr 38px 104px'), 'revenue rows must use the 20px/1fr/38px/104px columns');
   assert.ok(gridPill.includes('align-items: center'), 'revenue rows must centre their contents');
-  assert.ok(gridPill.includes('column-gap: 8px') || gridPill.includes('gap: 8px'), 'revenue rows must keep the 8px column gap');
+  assert.ok(gridPill.includes('column-gap: var(--space-2)') || gridPill.includes('gap: var(--space-2)'), 'revenue rows must keep the 8px column gap');
   assert.ok(gridPill.includes('min-height: 44px'), 'revenue rows must keep the 44px tap target');
-  assert.ok(gridPill.includes('padding: 4px 10px'), 'revenue rows must keep the 4px 10px padding');
+  assert.ok(gridPill.includes('padding: var(--space-1) var(--space-2-5)'), 'revenue rows must keep the 4px 10px padding');
   assert.ok(!gridPill.includes('flex-direction'), 'revenue rows must not keep a flex direction');
 });
 
@@ -135,7 +136,7 @@ test('label yields in the 1fr track — no dead flex, ellipsis guard holds', () 
   assert.ok(label.includes('overflow: hidden'), 'label must hide overflow so a long label never pushes the count out');
   assert.ok(label.includes('text-overflow: ellipsis'), 'long labels must ellipsis, never the total');
   assert.ok(label.includes('text-align: left'), 'label must stay left-aligned');
-  assert.ok(label.includes('margin-left: 10px'), 'label must sit 10px after its dot/icon');
+  assert.ok(label.includes('margin-left: var(--space-2-5)'), 'label must sit 10px after its dot/icon');
   assert.equal(MEASURED.labelEdgePx, 49, 'label edge must be 49px from the button edge (probe-measured)');
 });
 

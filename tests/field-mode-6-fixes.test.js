@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Field Mode 6 fixes (user decision 2026-12-06): the 17 wrapped area
 // pills filled 100% of the screen and hid every customer. Pure-function
 // + structural tests on synthetic data only (pattern-fake customers).
@@ -136,10 +137,10 @@ test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform 
   assert.match(close, /border: 1px solid var\(--ds-line\) !important;/, 'close border is the slate-line token (D1 unification)');
   const big = ruleBlock(comp, '#fieldModeBigViewToggleBtn {');
   assert.match(big, /height: 34px;/, 'big view pill is 34px tall');
-  assert.match(big, /padding: 0 10px;/, 'big view pill padding');
+  assert.match(big, /padding: 0 var\(--space-2-5\);/, 'big view pill padding');
   assert.match(big, /font-size: 12px;/, 'big view pill font');
   assert.match(big, /font-weight: 600;/, 'big view pill weight');
-  assert.match(big, /border-radius: 999px;/, 'big view pill is a pill');
+  assert.match(big, /border-radius: var\(--radius-pill\);/, 'big view pill is a pill');
   // The (i) rule targets [data-help="field_mode"], NOT .help-info-btn:
   // a class selector here would precede the base 40px help-info rule
   // in components.css and shadow it for the first-occurrence pins in
@@ -158,7 +159,7 @@ test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform 
   assert.match(actions, /flex-shrink: 0;/, 'button group never shrinks');
   const sub = ruleBlock(comp, '.field-mode-sub {');
   assert.match(sub, /color: var\(--color-slate-500\);/, 'subtitle is slate 500');
-  assert.match(sub, /margin: 4px 0 0;/, 'subtitle sits 4px below the row');
+  assert.match(sub, /margin: var\(--space-1\) 0 0;/, 'subtitle sits 4px below the row');
 });
 
 test('field-mode 6 fixes (fix 4): clear lives inside the input; scan + nearest share one row', () => {
@@ -194,7 +195,7 @@ test('field-mode 6 fixes (fix 4): clear lives inside the input; scan + nearest s
   // CSS: action row is one equal-width flex row; clear is absolute right.
   const row = ruleBlock(comp, '.field-mode-action-row {');
   assert.match(row, /display: flex;/, 'action row is flex');
-  assert.match(row, /gap: 8px;/, 'action row gap is 8px');
+  assert.match(row, /gap: var\(--space-2\);/, 'action row gap is 8px');
   const rowKids = ruleBlock(comp, '.field-mode-action-row > * {');
   assert.match(rowKids, /flex: 1 1 0;/, 'both actions are equal width');
   const clear = ruleBlock(comp, '#fieldModeSearchClearBtn {');
@@ -202,7 +203,7 @@ test('field-mode 6 fixes (fix 4): clear lives inside the input; scan + nearest s
   assert.match(clear, /inset-inline-end: 6px;/, 'clear sits at the input right edge');
   assert.ok(!clear.includes('display:'), 'clear sets no display (the [hidden] attribute must win)');
   const search = ruleBlock(comp, '.field-mode-search {');
-  assert.match(search, /padding: 0 56px 0 12px;/, 'input keeps room for the in-input clear');
+  assert.match(search, /padding: 0 56px 0 var\(--space-3\);/, 'input keeps room for the in-input clear');
   // The toggle lives in render(): hidden while the input is empty.
   assert.ok(fmSrc.includes("searchClearBtn.hidden = !(searchInput?.value ?? '').trim();"), 'render() toggles the clear on the input value');
 });

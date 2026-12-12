@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Customers Cards Compact (user request 2026-11-14, item B — PILL
 // EVERYTHING + NO EMPTY SPACE): compact cards for the Customers list —
 // TOP header row ([#N] badge + Bold Name + status pill + Paid/Due pill
@@ -512,7 +513,7 @@ test('cards: Delete is a 34px icon-only soft-red button (7 enhancements item 1, 
   assert.ok(rule.includes('min-height: 34px'), '34px icon button like the 24px Additional was');
   assert.ok(!rule.includes('font-size'), 'no text size — the button carries no label');
   assert.ok(rule.includes('white-space: nowrap'), 'label never wraps');
-  assert.ok(rule.includes('border-radius: 999px'), 'pill radius');
+  assert.ok(rule.includes('border-radius: var(--radius-pill)'), 'pill radius');
   assert.ok(components.includes('button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }'), 'the 34px defeater beats the 44px floor, same shape as Additional');
   assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(rule.replace(/\/\*[\s\S]*?\*\//g, '')), 'the Delete rule carries no hex (tokens only)');
 });

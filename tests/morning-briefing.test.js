@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 /**
  * morning-briefing.test.js — SISP-145: Morning Operational Briefing Card.
  *
@@ -296,7 +297,7 @@ test('home dashboard polish (A3): Backup pill value is the label only, with a st
   assert.ok(css.includes('.backup-status-dot {'), 'dot rule exists');
   const dot = css.slice(css.indexOf('.backup-status-dot {'), css.indexOf('.backup-status-dot {') + 200);
   assert.ok(dot.includes('width: 10px') && dot.includes('height: 10px'), 'dot is 10px');
-  assert.ok(dot.includes('border-radius: 9999px'), 'dot is round');
+  assert.ok(dot.includes('border-radius: var(--radius-pill)'), 'dot is round');
   assert.ok(css.includes('.morning-pill.pill-critical .backup-status-dot'), 'critical dot is danger red');
   assert.ok(css.includes('.morning-pill.pill-never .backup-status-dot'), 'never dot is danger red');
   assert.ok(css.includes('border-color: var(--color-danger-light)'), 'critical/never carry the alert border');

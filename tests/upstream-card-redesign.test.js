@@ -1,3 +1,4 @@
+// G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Upstream card redesign (2026-12-05): the Home dashboard's upstream
 // bandwidth reminder becomes a two-row modern fintech alert (32px amber
 // chip + bold 14px title + 11px month pill + solid amber Post button;
@@ -65,19 +66,19 @@ test('upstream redesign 3: month pill formatter derives the short EN badge from 
 test('upstream redesign 4: banner CSS is the warm gradient card with the strip, chip, pill, amber button and dark-mode text', () => {
   assert.ok(componentsCss.includes('background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%)'), 'banner surface is the warm gradient');
   assert.ok(componentsCss.includes('border: 1px solid var(--ds-warning-border)'), 'banner border is the amber token');
-  assert.ok(componentsCss.includes('border-radius: 14px'), 'banner radius is 14px');
+  assert.ok(componentsCss.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
   assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px strip in the strong amber token');
-  assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
+  assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
   assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; }'), 'title is 14px bold and wraps');
-  assert.ok(componentsCss.includes('.overheads-due-month { flex: 0 0 auto; font-size: 11px; white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: 999px; padding: 2px 6px; }'), 'month pill is 11px with the warning tokens');
-  assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
+  assert.ok(componentsCss.includes('.overheads-due-month { flex: 0 0 auto; font-size: var(--text-xs); white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: var(--radius-pill); padding: 2px 6px; }'), 'month pill is 11px with the warning tokens');
+  assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
   // Button text reuses --ds-card, which flips white-to-dark: #ffffff in
   // light, #182d27 in dark — dark text on the light gold, no hex in
   // components.css and no [data-theme] override needed.
   assert.ok(tokensCss.includes('--ds-card: #ffffff;'), 'card token is white in light mode');
   assert.ok(tokensCss.includes('--ds-card: #182d27;'), 'card token is dark in dark mode');
   assert.ok(!componentsCss.includes('[data-theme="dark"] .overheads-due-banner .overheads-due-post'), 'no dark-mode override rule for the button');
-  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--color-warning); }'), 'subtitle is a full-width 12px/1.4 line');
+  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); }'), 'subtitle is a full-width 12px/1.4 line');
   assert.ok(componentsCss.includes('.overheads-due-banner[hidden] { display: none; }'), 'hidden banner stays hidden');
   assert.ok(!componentsCss.includes('.overheads-due-banner .secondary-button'), 'the old banner .secondary-button rule is gone');
 });
@@ -91,7 +92,7 @@ test('upstream redesign 5: fit at 360px — title wraps to 2 lines, card derives
   const titleRule = componentsCss.slice(componentsCss.indexOf('.overheads-due-title {'), componentsCss.indexOf('}', componentsCss.indexOf('.overheads-due-title {')) + 1);
   assert.ok(titleRule.includes('min-width: 0'), 'title can shrink so it wraps');
   assert.ok(!titleRule.includes('white-space: nowrap'), 'title is not forced onto one line');
-  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: 10px; min-width: 0; }'), 'top-row gap is 10px');
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top-row gap is 10px');
   // Derived height: row = max(chip 32, 2-line title 2 x 14 x 1.4 = 39.2,
   // pill ~17, button ~30) = 39.2; + subtitle margin-top 8 + 2 lines
   // 2 x 12 x 1.4 = 33.6 + padding 24 + border 2 = 106.8, recorded as

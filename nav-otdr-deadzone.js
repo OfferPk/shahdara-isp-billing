@@ -313,7 +313,7 @@ export function clearDeadZoneAudits() {
  */
 export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
   if (!metrics) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No OTDR dead zone metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No OTDR dead zone metrics available.</div>`;
   }
 
   const isDark = Boolean(options.isDark !== undefined ? options.isDark : true);

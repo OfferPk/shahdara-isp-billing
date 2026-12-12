@@ -544,7 +544,7 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
   }
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" class="gps-breadcrumbs-svg" style="background:#0b1120; border-radius:10px; width:100%; height:auto;">
+    <svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" class="gps-breadcrumbs-svg">
       <defs>
         <radialGradient id="radarGlow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="#0284c7" stop-opacity="0.15"/>

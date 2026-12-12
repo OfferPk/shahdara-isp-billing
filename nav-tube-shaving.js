@@ -744,7 +744,7 @@ export function setupMobileTubeShavingModal() {
     }
 
     if (records.length === 0) {
-      historyTableBody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#718096;padding:12px;">No calibration logs recorded yet.</td></tr>';
+      historyTableBody.innerHTML = '<tr><td colspan="7" class="nav-inline-empty-cell">No calibration logs recorded yet.</td></tr>';
       return;
     }
 

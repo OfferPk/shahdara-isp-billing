@@ -348,7 +348,7 @@ export function renderOpticalSignalMapSvg(metrics, selectedNodeId = null) {
     const radius = isSelected ? 12 : 9;
 
     nodesSvg += `
-      <g class="map-node-group" data-node-id="${escapeXml(n.id)}" style="cursor: pointer;">
+      <g class="map-node-group" data-node-id="${escapeXml(n.id)}">
         <!-- Pulsing Halo -->
         <circle cx="${n.x}" cy="${n.y}" r="${radius + 7}" fill="${haloColor}" />
         <!-- Main Node Circle -->

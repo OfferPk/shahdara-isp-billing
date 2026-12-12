@@ -24,7 +24,9 @@ test('G35a: no sub-12px font-size remains in the small-file lane', () => {
 test('G35a: raised sites use the text-xs token', () => {
   assert.ok(read('bulk-collect.css').includes('.bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs);'));
   assert.ok(read('customer-import.css').includes('.ci-f { display: grid; gap: 2px; min-width: 0; font-size: var(--text-xs);'));
-  assert.ok(read('payments-list.css').includes('.tx-status-chip { font-size: var(--text-xs) !important;'));
+  // G44a: flag dropped — payments-list.css loads after styles.css and
+  // the chip selector outranks the report-status rules it overrides.
+  assert.ok(read('payments-list.css').includes('.tx-status-chip { font-size: var(--text-xs);'));
 });
 
 test('G35a: transaction amount on scale, bold, never clips', () => {

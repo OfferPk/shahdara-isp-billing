@@ -27,9 +27,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   }
 }
 
-#easypaisaView[hidden] {
-  display: none !important;
-}
+/* G44a: hidden inbox relies on nav.css's bare [hidden] important guard. */
 
 .easypaisa-view {
   width: 100%;

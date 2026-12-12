@@ -428,8 +428,10 @@ test('PIN: unified SVG X close is scoped to #closeBulkCollectBtn (item 5, sweep-
   assert.ok(src.includes('aria-label="Close bulk collect">${dsIcon(\'X\', 16)}</button>'), 'SVG X icon with Close label');
   const css = read('bulk-collect.css');
   assert.ok(css.includes('#bulkCollectModal #closeBulkCollectBtn.bc-close-btn'), 'scoped override exists');
-  assert.ok(css.includes('background: var(--color-slate-100) !important;'), 'neutral slate background');
-  assert.ok(css.includes('color: var(--color-slate-700) !important;'), 'neutral slate glyph');
+  // G44a: flags dropped — the double-ID selector already beats the
+  // shared close rule and its hover; values unchanged.
+  assert.ok(css.includes('background: var(--color-slate-100);'), 'neutral slate background');
+  assert.ok(css.includes('color: var(--color-slate-700);'), 'neutral slate glyph');
 });
 
 test('PIN: search focus is one clean theme border, no double ring (item 5)', () => {

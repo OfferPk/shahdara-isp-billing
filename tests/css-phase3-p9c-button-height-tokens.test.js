@@ -72,12 +72,11 @@ test('P3-9 PR-C: no literal 48px !important min-height left in ui-feedback.css',
   // floor as min-height) is 4aa/4f territory, not this slice.
   assert.equal(ui.split('min-height: 48px;').length - 1, 2,
     'plain payment-form 48px pair untouched');
-  // Deferred, documented: .cust-density-toggle is a <button>
-  // (ui-feedback.js createElement), so its 44px !important restates
-  // the floor and is removable zero-change in a later same-file PR.
+  // G44a was that removal PR: .cust-density-toggle is a <button>, so
+  // the 44px floor supplies the same min-height without the flag.
   assert.match(ruleBody(ui, '.cust-density-toggle:not([hidden])'),
-    /min-height: 44px !important;/,
-    'cust-density-toggle literal left for its own removal PR');
+    /min-height: 44px;/,
+    'cust-density-toggle flag removed in G44a, floor supplies 44px');
 });
 
 test('P3-9 PR-C: P3-6 spinner rules undisturbed', () => {

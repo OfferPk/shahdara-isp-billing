@@ -1,5 +1,6 @@
-/* Screen router (#212 step 1): each feature opens as its own screen at the top. */
-.sr-screen-header[hidden] { display: none !important; }
+/* Screen router (#212 step 1): each feature opens as its own screen at the top.
+   G44a: hidden header/badge/actions rely on nav.css's bare [hidden]
+   important guard; no competing display-important rule matches them. */
 
 .sr-screen-header {
   position: sticky;
@@ -44,7 +45,6 @@
   background: var(--qc-purple-bg);
   font-size: 20px; line-height: 1;
 }
-.sr-screen-badge[hidden] { display: none !important; }
 .sr-title-row .sr-screen-title { min-width: 0; flex: 1 1 auto; }
 .sr-screen-title {
   margin: 0; font: 800 22px/1.15 Manrope, 'DM Sans', system-ui, sans-serif;
@@ -68,8 +68,6 @@
 @media (hover: hover) {
   .sr-primary-action:hover { filter: brightness(1.08); }
 }
-.sr-primary-action[hidden] { display: none !important; }
-.sr-back-button[hidden] { display: none !important; }
 
 /* Plan B — one header pattern: the context action lives in its own
    actions group so back / title / actions keep one layout on every
@@ -140,7 +138,7 @@ body.sr-screen-mode #main { padding-top: var(--space-3); }
   html:has(body.sr-screen-mode) { scroll-padding-top: 170px; }
 }
 /* The screen header replaces the breadcrumb trail while a feature screen is open. */
-body.sr-screen-mode #mobileBreadcrumbBar { display: none !important; }
+body.sr-screen-mode #mobileBreadcrumbBar { display: none; }
 
 /* Feature screens: list first, filters below it (same DOM). */
 .sr-filter-jump { display: none; }
@@ -218,7 +216,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
   /* On phones the header scrolls away so it never covers content. */
   .sr-screen-header { position: static; }
   /* Bottom tabs stay on screen (styles.css makes them fixed; nav.css later reset them to relative). */
-  .mobile-bottom-nav { position: fixed !important; left: 0; right: 0; bottom: 0; }
+  .mobile-bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; }
   /* DS-0: the 96px floor + speed-dial clearance at the 64px nav — the
      dial's top edge sits 130px above the viewport bottom (64px nav +
      16px gap + 50px dial), so content stops at that line. */
@@ -246,7 +244,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
 [data-theme="dark"] .sr-back-button { background: var(--surface-soft); border-color: var(--dk-line); }
 [data-theme="dark"] .sr-screen-subtitle { color: var(--dk-subtle); }
 
-@media print { .sr-screen-header { display: none !important; } }
+@media print { .sr-screen-header { display: none; } }
 
 /* Inventory / Expenses screens: put the main list card right under the title, before the
    tall metric cards, so the list is what you see first (same idea as Customers/Transactions). */
@@ -357,12 +355,12 @@ body.sr-screen-mode[data-screen="alerts"] .report-pane {
 }
 body.sr-screen-mode[data-screen="recovery"] #duesRecoveryPanel {
   order: -1;
-  margin-top: 0 !important;
+  margin-top: 0;
   margin-bottom: var(--space-6);
 }
 body.sr-screen-mode[data-screen="alerts"] #smartAlertsPanel {
   order: -1;
-  margin-top: 0 !important;
+  margin-top: 0;
   margin-bottom: var(--space-6);
 }
 
@@ -376,7 +374,7 @@ body.sr-screen-mode[data-screen="assistant"] #customersView .app-shell > *:not(#
   display: none !important;
 }
 body.sr-screen-mode[data-screen="assistant"] #ownerCommandCenter {
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 
 /* Backup & Restore screen: unhide and pull backupControls to top */
@@ -385,9 +383,11 @@ body.sr-screen-mode[data-screen="backup"] .customer-pane {
   display: none !important;
 }
 body.sr-screen-mode[data-screen="backup"] .app-footer {
-  margin-top: 0 !important;
-  padding-top: 0 !important;
-  border: 0 !important;
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+  /* G44a: background keeps its flag — dark-contrast.css sets the footer
+     background in the important tier and would win in dark mode. */
   background: transparent !important;
 }
 body.sr-screen-mode[data-screen="backup"] .app-footer > span,
@@ -396,8 +396,8 @@ body.sr-screen-mode[data-screen="backup"] .app-footer .backup-controls-toggle {
   display: none !important;
 }
 body.sr-screen-mode[data-screen="backup"] #backupControls {
-  display: block !important;
-  margin-top: 0 !important;
+  display: block;
+  margin-top: 0;
 }
 
 /* Easypaisa Payments Inbox screen: hide customersView */

@@ -159,11 +159,11 @@ test('I2a: analytics header has no Home back button (per-screen exception)', () 
     'headerSpecForScreen must return hasBack:false for analytics');
   assert.ok(/backBtn\.hidden\s*=\s*!spec\.hasBack/.test(routerJs),
     'apply() must hide the back button when !spec.hasBack');
-  // The [hidden] attribute alone does not hide the button: the author
-  // display:inline-flex on .sr-back-button beats the UA [hidden] rule,
-  // so the explicit rule is load-bearing, not decorative.
-  assert.ok(/\.sr-back-button\[hidden\]\s*\{\s*display:\s*none\s*!important/.test(routerCss),
-    'a .sr-back-button[hidden]{display:none!important} rule must exist');
+  // G44a: the scoped guard is gone — nav.css's bare [hidden] important
+  // guard (0,1,0) beats the normal display:inline-flex on
+  // .sr-back-button, and no display-important rule matches the button.
+  assert.ok(!routerCss.includes('.sr-back-button[hidden]'),
+    'scoped back-button hidden guard removed in G44a (bare guard covers it)');
   assert.ok(routerJs.includes('class="sr-back-button" data-sr-home'),
     'the back button stays in the template for every other screen');
 });

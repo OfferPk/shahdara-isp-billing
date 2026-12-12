@@ -6617,7 +6617,7 @@
               <!-- Plan 503: form placeholders are examples ("e.g. …") or empty — "Not set" is the view's empty-state text only, never a placeholder. -->
               <div class="profile-grid">
                 <section class="profile-form-group profile-info-group" data-profile-form-section="customer"><h4 data-i18n="pfh_customer">Contact details</h4><div class="profile-grid">
-                <label class="profile-field" for="profileNameInput"><span class="field-label"><span data-i18n="prof_form_name">Customer name</span> <span class="optional-label" data-i18n="prof_form_name_note">Shown on bills, receipts &amp; lists</span></span><input id="profileNameInput" type="text" maxlength="100" autocomplete="off" required></label>
+                <label class="profile-field" for="profileNameInput"><span class="field-label"><span data-i18n="prof_form_name">Customer name</span> <span class="required-star" aria-hidden="true">*</span> <span class="optional-label" data-i18n="prof_form_name_note">Shown on bills, receipts &amp; lists</span></span> <input id="profileNameInput" type="text" maxlength="100" autocomplete="off" required></label>
                 <label class="profile-field" for="mohallaInput"><span class="field-label"><span data-i18n="prof_form_mohalla">Area / mohalla</span> <span class="optional-label" data-i18n="prof_form_mohalla_note">Optional · parent area in summaries</span></span><input id="mohallaInput" type="text" list="mohallaOptions" maxlength="100" autocomplete="off"><datalist id="mohallaOptions"><option value="CHARYAA"></option><option value="GANGALL"></option><option value="KISHTII"></option><option value="BARRIAN"></option><option value="THALII"></option><option value="CHAMYAAA"></option><option value="PALALIYAA"></option><option value="MALLA"></option><option value="NAKAR"></option><option value="BANII"></option><option value="SODAA"></option><option value="PULL SIDE"></option><option value="JABBIYAA"></option><option value="MOHALLA CHUDRIYAA"></option><option value="MOHALLA end side farm house"></option><option value="END POINT"></option></datalist></label>
                 <label class="profile-field" for="zoneInput"><span class="field-label"><span data-i18n="prof_form_zone">Zone</span> <span class="optional-label" data-i18n="prof_form_zone_note">Optional · nested under area</span></span><input id="zoneInput" type="text" list="zoneOptions" maxlength="100" autocomplete="off"><!-- Plan 518: filled from zones already used under the chosen area --><datalist id="zoneOptions"></datalist></label>
                 <label class="profile-field" for="nameUrduInput"><span class="field-label"><span data-i18n="prof_form_name_urdu">Customer name in Urdu</span> <span class="optional-label" data-i18n="prof_form_name_urdu_note">Optional · shown instead of the auto-transliterated name when Urdu is selected</span></span><input id="nameUrduInput" type="text" maxlength="100" autocomplete="off" placeholder="مثال: راجہ فیصل"></label>
@@ -6746,8 +6746,8 @@
               <button id="addIncidentButton" class="primary-button incident-add-button" type="button"><span class="ds-action-icon" data-ds-icon="Plus" aria-hidden="true"></span><span data-i18n="prof_incident_add">Add complaint/outage</span></button>
               <form id="incidentForm" class="incident-form" hidden>
                 <input id="incidentIdInput" type="hidden" name="incidentId">
-                <label class="incident-field" for="incidentReportedAtInput"><span data-i18n="prof_incident_reported_label">Complaint / report date and time</span><input id="incidentReportedAtInput" name="reportedAt" type="datetime-local" required></label>
-                <label class="incident-field" for="incidentOfflineAtInput"><span data-i18n="prof_incident_offline_label">Offline-start date and time</span><input id="incidentOfflineAtInput" name="offlineAt" type="datetime-local" required></label>
+                <label class="incident-field" for="incidentReportedAtInput"><span data-i18n="prof_incident_reported_label">Complaint / report date and time</span><span class="required-star" aria-hidden="true">*</span> <input id="incidentReportedAtInput" name="reportedAt" type="datetime-local" required></label>
+                <label class="incident-field" for="incidentOfflineAtInput"><span data-i18n="prof_incident_offline_label">Offline-start date and time</span><span class="required-star" aria-hidden="true">*</span> <input id="incidentOfflineAtInput" name="offlineAt" type="datetime-local" required></label>
                 <label class="incident-field" for="incidentRestoredAtInput"><span><span data-i18n="prof_incident_restored_label">Restored-online date and time</span> <span class="optional-label" data-i18n="prof_incident_restored_opt">Optional · blank means open</span></span><input id="incidentRestoredAtInput" name="restoredAt" type="datetime-local"></label>
                 <label class="incident-field incident-note-field" for="incidentNoteInput"><span><span data-i18n="prof_incident_note_label">Complaint / resolution note</span> <span class="optional-label" data-i18n="prof_optional">Optional</span></span><textarea id="incidentNoteInput" name="note" rows="3" maxlength="2000" data-i18n-placeholder="prof_not_set" placeholder="Not set"></textarea></label>
                 <p id="incidentFormError" class="form-error incident-form-error" role="alert" hidden></p>
@@ -14826,7 +14826,7 @@
           <article class="phase3-metric"><span>Total available stock</span><strong id="inventoryTotalStock">Not set</strong><small>Quantities grouped by item unit</small></article><article class="phase3-metric"><span>ONU stock</span><strong id="inventoryOnuStock">Not set</strong><small>Available units only</small></article><article class="phase3-metric"><span>Router stock</span><strong id="inventoryRouterStock">Not set</strong><small>Available units only</small></article><article class="phase3-metric"><span>Fiber cable</span><strong id="inventoryFiberStock">Not set</strong><small>Available quantity in saved unit</small></article><article class="phase3-metric"><span>Connectors</span><strong id="inventoryConnectorStock">Not set</strong><small>Available units only</small></article><article class="phase3-metric"><span>Adapters / power supplies</span><strong id="inventoryAdapterStock">Not set</strong><small>Available units only</small></article><article class="phase3-metric"><span>Low-stock items</span><strong id="inventoryLowStock">Not set</strong><small>At or below configured minimum</small></article><article class="phase3-metric"><span>Installed equipment</span><strong id="inventoryInstalled">Not set</strong><small>Tracked separately from stock</small></article><article class="phase3-metric"><span>Damaged equipment</span><strong id="inventoryDamaged">Not set</strong><small>Tracked separately from stock</small></article><article class="phase3-metric"><span>Returned equipment</span><strong id="inventoryReturned">Not set</strong><small>Tracked separately from stock</small></article><article class="phase3-metric"><span>Available-stock value</span><strong id="inventoryValue">Not set</strong><small>Recorded cost × available quantity only</small></article>
         </div>
         <section class="table-card inventory-items-card"><div class="table-heading"><div><p class="eyebrow">ITEM DEFINITIONS</p><h3>Items &amp; available quantities</h3></div></div>
-          <details class="registry-create-details" id="inventoryItemCreateDetails"><summary class="secondary-button registry-create-summary" id="inventoryItemCreateSummary">+ Add Item</summary><form id="inventoryItemForm" class="phase3-form"><input id="inventoryItemId" name="itemId" type="hidden"><label>Item name<input id="inventoryName" name="name" maxlength="100" required placeholder="Enter an actual item name"></label><label>Category<select id="inventoryCategory" name="category" required><option value="">Choose category</option><option>ONU</option><option>Router</option><option>Fiber cable</option><option>Connector</option><option>Adapter / power supply</option><option>Other</option></select></label><label>Unit of measure<input id="inventoryUnit" name="unit" maxlength="24" required placeholder="e.g. pcs, m"></label><label>Minimum-stock threshold<input id="inventoryMinimum" name="minimumStock" type="number" min="0" step="0.01" value="0" inputmode="decimal"></label><label>Actual unit / acquisition cost (PKR)<input id="inventoryUnitCost" name="unitCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Not set"></label><label>Item record date<input id="inventoryCreatedDate" name="createdDate" type="date"></label><label class="form-wide">Notes<textarea id="inventoryNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional; no supplier details are assumed"></textarea></label><div class="form-actions form-wide"><button id="inventoryItemSubmit" class="primary-button" type="submit">Save item definition</button><button id="inventoryItemCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
+          <details class="registry-create-details" id="inventoryItemCreateDetails"><summary class="secondary-button registry-create-summary" id="inventoryItemCreateSummary">+ Add Item</summary><form id="inventoryItemForm" class="phase3-form"><input id="inventoryItemId" name="itemId" type="hidden"><label>Item name<span class="required-star" aria-hidden="true">*</span> <input id="inventoryName" name="name" maxlength="100" required placeholder="Enter an actual item name"></label><label>Category<span class="required-star" aria-hidden="true">*</span> <select id="inventoryCategory" name="category" required><option value="">Choose category</option><option>ONU</option><option>Router</option><option>Fiber cable</option><option>Connector</option><option>Adapter / power supply</option><option>Other</option></select></label><label>Unit of measure<span class="required-star" aria-hidden="true">*</span> <input id="inventoryUnit" name="unit" maxlength="24" required placeholder="e.g. pcs, m"></label><label>Minimum-stock threshold<input id="inventoryMinimum" name="minimumStock" type="number" min="0" step="0.01" value="0" inputmode="decimal"></label><label>Actual unit / acquisition cost (PKR)<input id="inventoryUnitCost" name="unitCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Not set"></label><label>Item record date<input id="inventoryCreatedDate" name="createdDate" type="date"></label><label class="form-wide">Notes<textarea id="inventoryNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional; no supplier details are assumed"></textarea></label><div class="form-actions form-wide"><button id="inventoryItemSubmit" class="primary-button" type="submit">Save item definition</button><button id="inventoryItemCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
           <div class="table-filter-toolbar inventory-filter-toolbar" id="inventoryFilterToolbar" role="region" aria-label="Filter inventory items">
             <div class="table-filter-group">
               <label for="inventoryCategoryFilter" class="sr-only">Filter by category</label>
@@ -14860,7 +14860,7 @@
           <div class="table-scroll"><table><thead><tr><th scope="col" class="sortable-th" data-sort-inventory="name" tabindex="0" role="columnheader" title="Sort by item name">Item <span class="sort-indicator" aria-hidden="true"></span></th><th scope="col" class="sortable-th" data-sort-inventory="category" tabindex="0" role="columnheader" title="Sort by category">Category <span class="sort-indicator" aria-hidden="true"></span></th><th scope="col" class="sortable-th" data-sort-inventory="available" tabindex="0" role="columnheader" title="Sort by available stock">Available <span class="sort-indicator" aria-hidden="true"></span></th><th scope="col">Unit</th><th scope="col">Minimum</th><th scope="col" class="sortable-th" data-sort-inventory="unitCost" tabindex="0" role="columnheader" title="Sort by unit cost">Unit cost <span class="sort-indicator" aria-hidden="true"></span></th><th scope="col" class="sortable-th" data-sort-inventory="value" tabindex="0" role="columnheader" title="Sort by available value">Available value <span class="sort-indicator" aria-hidden="true"></span></th><th scope="col">Installed / damaged / returned</th><th scope="col">Actions</th></tr></thead><tbody id="inventoryItemsTable"></tbody></table></div><div id="inventoryItemCards" class="inventory-item-cards" aria-label="Inventory items as cards"></div><p id="inventoryItemsEmpty" class="empty-state">No inventory items have been entered.</p><p id="inventoryItemsFilterEmpty" class="empty-state" hidden>No recorded inventory items match the current category and search filter.</p>
         </section>
         <section class="table-card"><div class="table-heading"><div><p class="eyebrow">ACTUAL STOCK MOVEMENTS</p><h3>Receive, install, return, damage or correct</h3></div></div>
-          <details class="registry-create-details" id="inventoryMovementCreateDetails"><summary class="secondary-button registry-create-summary" id="inventoryMovementCreateSummary">+ Record Movement</summary><form id="inventoryMovementForm" class="phase3-form"><label>Item<select id="movementItemId" name="itemId" required><option value="">Choose item</option></select></label><label>Movement<select id="movementType" name="type" required><option value="">Choose movement</option><option value="receive">Receive / purchase</option><option value="install">Install / issue</option><option value="return">Return</option><option value="damage">Mark damaged</option><option value="correction">Stock correction</option></select></label><label>Actual quantity<input id="movementQuantity" name="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter recorded quantity"></label><label>Movement date (PKT)<input id="movementDate" name="date" type="date" required></label><label>Source status (damage / correction)<select id="movementFromState" name="fromState"><option value="">Not applicable</option><option value="available">Available</option><option value="installed">Installed</option><option value="returned">Returned</option><option value="damaged">Damaged</option></select></label><label>Destination (correction only)<select id="movementToState" name="toState"><option value="">Remove from trail</option><option value="available">Available</option><option value="installed">Installed</option><option value="damaged">Damaged</option><option value="returned">Returned</option></select></label><label>Assigned customer (optional)<select id="movementCustomerId" name="customerId"><option value="">Not assigned</option></select></label><label class="form-wide">Notes<textarea id="movementNotes" name="notes" maxlength="1000" rows="2" placeholder="Corrections require a note; record only actual movements"></textarea></label><div class="form-actions form-wide"><button class="primary-button" type="submit">Record actual movement</button></div></form></details>
+          <details class="registry-create-details" id="inventoryMovementCreateDetails"><summary class="secondary-button registry-create-summary" id="inventoryMovementCreateSummary">+ Record Movement</summary><form id="inventoryMovementForm" class="phase3-form"><label>Item<span class="required-star" aria-hidden="true">*</span> <select id="movementItemId" name="itemId" required><option value="">Choose item</option></select></label><label>Movement<span class="required-star" aria-hidden="true">*</span> <select id="movementType" name="type" required><option value="">Choose movement</option><option value="receive">Receive / purchase</option><option value="install">Install / issue</option><option value="return">Return</option><option value="damage">Mark damaged</option><option value="correction">Stock correction</option></select></label><label>Actual quantity<span class="required-star" aria-hidden="true">*</span> <input id="movementQuantity" name="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter recorded quantity"></label><label>Movement date (PKT)<span class="required-star" aria-hidden="true">*</span> <input id="movementDate" name="date" type="date" required></label><label>Source status (damage / correction)<select id="movementFromState" name="fromState"><option value="">Not applicable</option><option value="available">Available</option><option value="installed">Installed</option><option value="returned">Returned</option><option value="damaged">Damaged</option></select></label><label>Destination (correction only)<select id="movementToState" name="toState"><option value="">Remove from trail</option><option value="available">Available</option><option value="installed">Installed</option><option value="damaged">Damaged</option><option value="returned">Returned</option></select></label><label>Assigned customer (optional)<select id="movementCustomerId" name="customerId"><option value="">Not assigned</option></select></label><label class="form-wide">Notes<textarea id="movementNotes" name="notes" maxlength="1000" rows="2" placeholder="Corrections require a note; record only actual movements"></textarea></label><div class="form-actions form-wide"><button class="primary-button" type="submit">Record actual movement</button></div></form></details>
           <div class="table-scroll" id="inventoryMovementTableScroll"><table><thead><tr><th scope="col">Date</th><th scope="col">Item</th><th scope="col">Movement</th><th scope="col">Quantity</th><th scope="col">Status change</th><th scope="col">Customer</th><th scope="col">Notes</th><th scope="col">Action</th></tr></thead><tbody id="inventoryMovementTable"></tbody></table></div><p id="inventoryMovementsEmpty" class="empty-state">No stock movements have been entered.</p>
         </section>
         </div>
@@ -14939,7 +14939,7 @@
         <div class="phase3-metric-grid expense-kpi-grid"><article class="phase3-metric"><span>This month’s recorded expenses</span><strong id="expenseCurrentMonthTotal">Not set</strong><small>By actual payment date (PKT)</small></article><article class="phase3-metric"><span>Filtered expenses total</span><strong id="expenseFilteredTotal">PKR 0</strong><small id="expenseFilteredHelp">Matching current filters</small></article></div>
         <section class="table-card" aria-labelledby="expenseCategoryTotalsHeading"><div class="table-heading"><div><p class="eyebrow">FILTERED TOTALS</p><h3 id="expenseCategoryTotalsHeading">Totals by category</h3></div></div><p class="phase3-note">Matches the current filters (month, category, source and search). Workday logs are not expenses and are never included here.</p><ul id="expenseCategoryTotalsList" class="expense-category-list"></ul></section>
         <section class="table-card"><h3 class="expenses-recorded-heading" data-i18n="exp_recorded_heading">Recorded expenses</h3><div class="table-heading"><div><p class="eyebrow">REAL DATED AMOUNTS ONLY</p><h3>Add or correct an expense</h3></div></div>
-          <form id="expenseForm" class="phase3-form" novalidate><input id="expenseId" name="expenseId" type="hidden"><div id="expenseDraftNotice" class="draft-restore-notice form-wide" role="status" hidden><span>Unsaved expense draft restored from this device.</span><button id="discardExpenseDraftBtn" class="draft-discard-btn" type="button">Discard</button></div><div id="expensePayrollPrefillNotice" class="draft-restore-notice form-wide" role="status" hidden><span id="expensePayrollPrefillText">Payroll payment prefilled into expense form.</span><button id="dismissExpensePayrollNoticeBtn" class="draft-discard-btn" type="button">Dismiss</button></div><label><span class="expense-date-label-row"><span>Payment date (PKT)</span><span class="qc-date-chips" id="expenseDateChips"><button type="button" class="qc-date-chip" data-expense-date-chip="today" data-i18n="bdate_chip_today">Today</button><button type="button" class="qc-date-chip" data-expense-date-chip="yesterday" data-i18n="bdate_chip_yesterday">Yesterday</button></span></span><input id="expenseDate" name="date" type="date" required><span id="expenseDateError" class="field-error" role="alert" hidden></span></label><label>Amount paid (PKR)<input id="expenseAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"><span id="expenseAmountError" class="field-error" role="alert" hidden></span></label><label>Category<button id="expenseCategoryTrigger" class="expense-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="expenseCategoryTriggerLabel" class="expense-picker-trigger-label">Choose category</span><svg class="expense-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="expenseCategory" name="category" required hidden><option value="">Choose category</option><option>Nayatel bill</option><option>Electricity</option><option>Salary — Saad</option><option>Salary — Umair</option><option>Cable</option><option>ONU</option><option>Routers</option><option>Charger</option><option>Repairs</option><option>OLT</option><option>Tools</option><option>RADIUS server bill</option><option>Other expenses</option></select><span id="expenseCategoryError" class="field-error" role="alert" hidden></span></label><label>Area / Mohalla (Optional)<button id="expenseAreaTrigger" class="expense-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="expenseAreaTriggerLabel" class="expense-picker-trigger-label">Whole business (unallocated)</span><svg class="expense-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="expenseArea" name="area" hidden><option value="">Whole business (unallocated)</option></select><span id="expenseAreaError" class="field-error" role="alert" hidden></span></label><label class="form-wide">Notes<textarea id="expenseNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional"></textarea><span id="expenseNotesError" class="field-error" role="alert" hidden></span></label><div class="form-actions form-wide"><button id="expenseSubmit" class="primary-button" type="submit">Record actual expense</button><button id="expenseCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form>
+          <form id="expenseForm" class="phase3-form" novalidate><input id="expenseId" name="expenseId" type="hidden"><div id="expenseDraftNotice" class="draft-restore-notice form-wide" role="status" hidden><span>Unsaved expense draft restored from this device.</span><button id="discardExpenseDraftBtn" class="draft-discard-btn" type="button">Discard</button></div><div id="expensePayrollPrefillNotice" class="draft-restore-notice form-wide" role="status" hidden><span id="expensePayrollPrefillText">Payroll payment prefilled into expense form.</span><button id="dismissExpensePayrollNoticeBtn" class="draft-discard-btn" type="button">Dismiss</button></div><label><span class="expense-date-label-row"><span>Payment date (PKT)</span> <span class="required-star" aria-hidden="true">*</span><span class="qc-date-chips" id="expenseDateChips"><button type="button" class="qc-date-chip" data-expense-date-chip="today" data-i18n="bdate_chip_today">Today</button><button type="button" class="qc-date-chip" data-expense-date-chip="yesterday" data-i18n="bdate_chip_yesterday">Yesterday</button></span></span><input id="expenseDate" name="date" type="date" required><span id="expenseDateError" class="field-error" role="alert" hidden></span></label><label>Amount paid (PKR)<span class="required-star" aria-hidden="true">*</span> <input id="expenseAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"><span id="expenseAmountError" class="field-error" role="alert" hidden></span></label><label>Category<span class="required-star" aria-hidden="true">*</span> <button id="expenseCategoryTrigger" class="expense-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="expenseCategoryTriggerLabel" class="expense-picker-trigger-label">Choose category</span><svg class="expense-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="expenseCategory" name="category" required hidden><option value="">Choose category</option><option>Nayatel bill</option><option>Electricity</option><option>Salary — Saad</option><option>Salary — Umair</option><option>Cable</option><option>ONU</option><option>Routers</option><option>Charger</option><option>Repairs</option><option>OLT</option><option>Tools</option><option>RADIUS server bill</option><option>Other expenses</option></select><span id="expenseCategoryError" class="field-error" role="alert" hidden></span></label><label>Area / Mohalla (Optional)<button id="expenseAreaTrigger" class="expense-picker-trigger" type="button" aria-haspopup="dialog" aria-controls="bottomSheetPicker"><span id="expenseAreaTriggerLabel" class="expense-picker-trigger-label">Whole business (unallocated)</span><svg class="expense-picker-trigger-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><select id="expenseArea" name="area" hidden><option value="">Whole business (unallocated)</option></select><span id="expenseAreaError" class="field-error" role="alert" hidden></span></label><label class="form-wide">Notes<textarea id="expenseNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional"></textarea><span id="expenseNotesError" class="field-error" role="alert" hidden></span></label><div class="form-actions form-wide"><button id="expenseSubmit" class="primary-button" type="submit">Record actual expense</button><button id="expenseCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form>
           <div class="table-filter-toolbar" role="search" aria-label="Filter recorded expenses">
             <div class="table-filter-group expense-source-chips" role="group" aria-label="Filter by expense source" data-i18n-aria-label="exp_source_filter_label">
               <button type="button" class="expense-source-chip is-active" data-expense-source="all" aria-pressed="true" data-i18n="exp_source_all">All sources</button>
@@ -15000,8 +15000,8 @@
         <div id="payrollPanel" role="tabpanel" aria-labelledby="expenseTabPayroll" hidden>
         <section class="table-card payroll-summary" aria-labelledby="payrollSummaryHeading"><div class="table-heading"><div><p class="eyebrow">LOCAL PAYROLL ESTIMATE</p><h3 id="payrollSummaryHeading">Monthly payroll summary</h3></div><label class="payroll-month-label" for="payrollMonth">Selected month<select id="payrollMonth"></select></label></div><p class="phase3-note payroll-summary-note">Estimates, not cash totals. Record salary only when actually paid — never count it twice.</p><div class="phase3-metric-grid payroll-metric-grid"><article class="phase3-metric saad-payroll-card"><div class="payroll-card-head"><span>Saad · payroll</span><details class="help-tip"><summary class="help-icon" aria-label="How Saad's salary is calculated">i</summary><span class="help-tip-content" role="tooltip"><span id="saadSalaryDetail">PKR 15,000 base; eligible active customers are counted only after full payment.</span> New after 2026-09-30, manual Active, unarchived, and fully paid selected-month bill. Unique manually logged dates · no per-day salary multiplier.</span></details></div><strong id="saadMonthlySalary">Not set</strong><div id="saadPaidStrip" class="payroll-paid-strip" hidden></div><span class="saad-payroll-counts">Eligible customers: <strong id="saadEligibleCustomerCount">0</strong> · Attendance: <strong id="saadAttendanceCount">No attendance entries</strong></span><button id="recordSaadSalaryExpenseBtn" class="secondary-button payroll-to-expense-btn" type="button" style="margin-top: 8px; font-size: 11px; padding: 6px 10px; width: 100%;">⚡ Record as paid expense</button></article><article class="phase3-metric"><span>Umair · workday-based amount</span><strong id="umairWorkdayExpense">No workday entries</strong><div id="umairPaidStrip" class="payroll-paid-strip" hidden></div><small id="umairWorkdayDetail">PKR 1,000 per manually logged work date; no dates are assumed.</small><button id="recordUmairSalaryExpenseBtn" class="secondary-button payroll-to-expense-btn" type="button" style="margin-top: 8px; font-size: 11px; padding: 6px 10px; width: 100%;">⚡ Record as paid expense</button></article></div></section>
         <section id="staffSalaryCardsSection" class="table-card staff-salary-cards" aria-labelledby="staffSalaryCardsHeading" hidden><div class="table-heading"><div><p class="eyebrow">ACTUAL SALARY PAID</p><h3 id="staffSalaryCardsHeading" data-i18n="payroll_salary_cards_heading">Monthly salary paid</h3></div></div><p class="phase3-note">Paid salary per staff member, from the dated expense ledger. Tap a card to open that person's entries for this month.</p><ul id="staffSalaryCardsList" class="staff-salary-list"></ul></section>
-        <section class="table-card" aria-labelledby="saadAttendanceHeading"><div class="table-heading"><div><p class="eyebrow">OWNER-ENTERED DATES</p><h3 id="saadAttendanceHeading">Saad’s attendance</h3></div></div><p class="phase3-note">Enter each actual attendance date manually. Duplicate dates are ignored; attendance is informational and does not multiply Saad’s monthly salary.</p><form id="saadAttendanceForm" class="phase3-form"><div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; width: 100%;"><label style="flex: 1; min-width: 160px;">Attendance date (PKT)<input id="saadAttendanceDate" name="date" type="date" required></label><button id="logSaadTodayBtn" class="secondary-button" type="button" style="padding: 6px 10px; font-size: 11px; height: 38px;">Today</button><button class="primary-button payroll-log-btn" type="submit">Log attendance date</button></div><span id="saadAttendanceError" class="field-error" role="alert" hidden></span></form><ul id="saadAttendanceList" class="payroll-date-list" aria-label="Saad attendance dates for selected month"></ul><p id="saadAttendanceEmpty" class="empty-state">No attendance dates recorded for this month.</p></section>
-        <section class="table-card" aria-labelledby="umairWorkdayHeading"><div class="table-heading"><div><p class="eyebrow">OWNER-ENTERED DATES</p><h3 id="umairWorkdayHeading">Umair’s workdays</h3></div></div><p class="phase3-note">Enter each actual work date manually. Each unique logged date contributes PKR 1,000 to the selected month’s calculated workday amount; no unlogged workday is created.</p><form id="umairWorkdayForm" class="phase3-form"><div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; width: 100%;"><label style="flex: 1; min-width: 160px;">Work date (PKT)<input id="umairWorkdayDate" name="date" type="date" required></label><button id="logUmairTodayBtn" class="secondary-button" type="button" style="padding: 6px 10px; font-size: 11px; height: 38px;">Today</button><button class="primary-button payroll-log-btn" type="submit">Log workday</button></div><span id="umairWorkdayError" class="field-error" role="alert" hidden></span></form><ul id="umairWorkdaysList" class="payroll-date-list" aria-label="Umair workdays for selected month"></ul><p id="umairWorkdaysEmpty" class="empty-state">No workdays recorded for this month.</p></section>        </div>
+        <section class="table-card" aria-labelledby="saadAttendanceHeading"><div class="table-heading"><div><p class="eyebrow">OWNER-ENTERED DATES</p><h3 id="saadAttendanceHeading">Saad’s attendance</h3></div></div><p class="phase3-note">Enter each actual attendance date manually. Duplicate dates are ignored; attendance is informational and does not multiply Saad’s monthly salary.</p><form id="saadAttendanceForm" class="phase3-form"><div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; width: 100%;"><label style="flex: 1; min-width: 160px;">Attendance date (PKT)<span class="required-star" aria-hidden="true">*</span> <input id="saadAttendanceDate" name="date" type="date" required></label><button id="logSaadTodayBtn" class="secondary-button" type="button" style="padding: 6px 10px; font-size: 11px; height: 38px;">Today</button><button class="primary-button payroll-log-btn" type="submit">Log attendance date</button></div><span id="saadAttendanceError" class="field-error" role="alert" hidden></span></form><ul id="saadAttendanceList" class="payroll-date-list" aria-label="Saad attendance dates for selected month"></ul><p id="saadAttendanceEmpty" class="empty-state">No attendance dates recorded for this month.</p></section>
+        <section class="table-card" aria-labelledby="umairWorkdayHeading"><div class="table-heading"><div><p class="eyebrow">OWNER-ENTERED DATES</p><h3 id="umairWorkdayHeading">Umair’s workdays</h3></div></div><p class="phase3-note">Enter each actual work date manually. Each unique logged date contributes PKR 1,000 to the selected month’s calculated workday amount; no unlogged workday is created.</p><form id="umairWorkdayForm" class="phase3-form"><div style="display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; width: 100%;"><label style="flex: 1; min-width: 160px;">Work date (PKT)<span class="required-star" aria-hidden="true">*</span> <input id="umairWorkdayDate" name="date" type="date" required></label><button id="logUmairTodayBtn" class="secondary-button" type="button" style="padding: 6px 10px; font-size: 11px; height: 38px;">Today</button><button class="primary-button payroll-log-btn" type="submit">Log workday</button></div><span id="umairWorkdayError" class="field-error" role="alert" hidden></span></form><ul id="umairWorkdaysList" class="payroll-date-list" aria-label="Umair workdays for selected month"></ul><p id="umairWorkdaysEmpty" class="empty-state">No workdays recorded for this month.</p></section>        </div>
         <section id="partnersPanel" class="table-card partner-settlement-panel" role="tabpanel" aria-labelledby="expenseTabPartners" hidden>
           <div class="table-heading"><div><p class="eyebrow">50/50 PARTNER · DRAWINGS &amp; CAPITAL · MONTHLY SLIP</p><h3>Partner settlement</h3></div><label class="payroll-month-label" for="partnerSettlementMonth">Selected month<select id="partnerSettlementMonth"></select></label></div>
           <p class="phase3-note">Record cash Nasir or Aqib drew mid-month, and ISP purchases either paid from personal funds. The month-end payout is then share (50% of profit) + out-of-pocket − drawings. A negative payout is shown as a receivable — the partner owes the business — never hidden. Confirming a slip only saves the slip; it never changes any bill, receipt or expense.</p>
@@ -15015,7 +15015,7 @@
           <p id="partnerSettlementStatus" class="phase3-note" role="status" aria-live="polite"></p>
           <div class="partner-settlement-actions"><button id="partnerSettlementConfirmBtn" class="primary-button" type="button">Confirm monthly settlement slip</button><button id="partnerSettlementReopenBtn" class="secondary-button" type="button">Re-open saved slip</button><a id="partnerSettlementWhatsAppLink" class="secondary-button partner-settlement-whatsapp" href="https://wa.me/" target="_blank" rel="noopener">WhatsApp summary</a></div>
           <section class="table-card" aria-labelledby="partnerLedgerHeading"><div class="table-heading"><div><p class="eyebrow">MID-MONTH MOVEMENTS ONLY</p><h3 id="partnerLedgerHeading">Add a drawing or capital outlay</h3></div></div>
-          <details class="registry-create-details" id="partnerLedgerCreateDetails"><summary class="primary-button">+ Add Drawing / Outlay</summary><form id="partnerLedgerForm" class="phase3-form" novalidate><input id="partnerLedgerId" name="partnerLedgerId" type="hidden"><label>Partner<select id="partnerLedgerPartner" name="partner" required><option value="">Choose partner</option><option>Nasir</option><option>Aqib</option></select></label><label>Type<select id="partnerLedgerType" name="type" required><option value="">Choose type</option><option value="drawing">Drawing — cash taken</option><option value="capital">Capital — out-of-pocket purchase</option></select></label><label>Amount (PKR)<input id="partnerLedgerAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"></label><label>Date (PKT)<input id="partnerLedgerDate" name="date" type="date" required></label><label class="form-wide">Note<textarea id="partnerLedgerNote" name="note" maxlength="500" rows="2" placeholder="Optional — e.g. ONU purchase, cash taken"></textarea></label><div class="form-actions form-wide"><button id="partnerLedgerSubmit" class="primary-button" type="submit">Record movement</button><button id="partnerLedgerCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
+          <details class="registry-create-details" id="partnerLedgerCreateDetails"><summary class="primary-button">+ Add Drawing / Outlay</summary><form id="partnerLedgerForm" class="phase3-form" novalidate><input id="partnerLedgerId" name="partnerLedgerId" type="hidden"><label>Partner<span class="required-star" aria-hidden="true">*</span> <select id="partnerLedgerPartner" name="partner" required><option value="">Choose partner</option><option>Nasir</option><option>Aqib</option></select></label><label>Type<span class="required-star" aria-hidden="true">*</span> <select id="partnerLedgerType" name="type" required><option value="">Choose type</option><option value="drawing">Drawing — cash taken</option><option value="capital">Capital — out-of-pocket purchase</option></select></label><label>Amount (PKR)<span class="required-star" aria-hidden="true">*</span> <input id="partnerLedgerAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"></label><label>Date (PKT)<span class="required-star" aria-hidden="true">*</span> <input id="partnerLedgerDate" name="date" type="date" required></label><label class="form-wide">Note<textarea id="partnerLedgerNote" name="note" maxlength="500" rows="2" placeholder="Optional — e.g. ONU purchase, cash taken"></textarea></label><div class="form-actions form-wide"><button id="partnerLedgerSubmit" class="primary-button" type="submit">Record movement</button><button id="partnerLedgerCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
           <div class="table-scroll"><table><thead><tr><th scope="col">Date</th><th scope="col">Partner</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Note</th><th scope="col">Actions</th></tr></thead><tbody id="partnerLedgerTable"></tbody></table></div><p id="partnerLedgerEmpty" class="empty-state">No drawings or capital outlays recorded for this month.</p></section>
         </section>
         <section id="overheadsPanel" class="table-card overheads-panel" role="tabpanel" aria-labelledby="expenseTabOverheads" hidden>
@@ -15040,7 +15040,7 @@
         <div class="phase3-heading"><div><p class="phase3-note">Personal household expenses only — never enter the business expense ledger, profit, or partner shares.</p></div><p class="local-only-badge">PKR · local only</p></div>
         <div class="phase3-metric-grid"><article class="phase3-metric"><span>All-time home total</span><strong id="homeBudgetAllTimeTotal">PKR 0</strong><small id="homeBudgetAllTimeHelp">All months — always visible</small></article><article class="phase3-metric"><span id="homeBudgetMonthLabel">Selected month total</span><strong id="homeBudgetMonthTotal">PKR 0</strong><small id="homeBudgetMonthHelp">All months</small></article></div>
         <section class="table-card" aria-labelledby="homeBudgetFormHeading"><details id="homeBudgetFormDetails"><summary class="secondary-button registry-create-summary" id="homeBudgetFormHeading">Add or correct a home expense</summary>
-          <form id="homeBudgetForm" class="phase3-form" novalidate><input id="homeBudgetId" name="homeBudgetId" type="hidden"><label>Date (PKT)<input id="homeBudgetDate" name="date" type="date" required><span id="homeBudgetDateError" class="field-error" role="alert" hidden></span></label><label>Amount (PKR)<input id="homeBudgetAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"><span id="homeBudgetAmountError" class="field-error" role="alert" hidden></span></label><label>Category<select id="homeBudgetCategory" name="category" required><option value="">Choose category</option><option>Balla shop</option><option>Waseem shop</option><option>Milk expense</option><option>Electricity bill</option><option>Plumber</option><option>Electrician maintenance</option><option>Wedding expense</option><option>Death expense</option><option value="__custom__">Custom category…</option></select><span id="homeBudgetCategoryError" class="field-error" role="alert" hidden></span></label><label id="homeBudgetCustomCategoryLabel" hidden>Custom category<input id="homeBudgetCustomCategory" name="customCategory" type="text" maxlength="100" autocomplete="off" placeholder="Type a new category"><span id="homeBudgetCustomCategoryError" class="field-error" role="alert" hidden></span></label><label class="form-wide">Notes<textarea id="homeBudgetNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional"></textarea><span id="homeBudgetNotesError" class="field-error" role="alert" hidden></span></label><div class="form-actions form-wide"><button id="homeBudgetSubmit" class="primary-button" type="submit">Record home expense</button><button id="homeBudgetCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
+          <form id="homeBudgetForm" class="phase3-form" novalidate><input id="homeBudgetId" name="homeBudgetId" type="hidden"><label>Date (PKT)<span class="required-star" aria-hidden="true">*</span> <input id="homeBudgetDate" name="date" type="date" required><span id="homeBudgetDateError" class="field-error" role="alert" hidden></span></label><label>Amount (PKR)<span class="required-star" aria-hidden="true">*</span> <input id="homeBudgetAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="Enter actual amount"><span id="homeBudgetAmountError" class="field-error" role="alert" hidden></span></label><label>Category<span class="required-star" aria-hidden="true">*</span> <select id="homeBudgetCategory" name="category" required><option value="">Choose category</option><option>Balla shop</option><option>Waseem shop</option><option>Milk expense</option><option>Electricity bill</option><option>Plumber</option><option>Electrician maintenance</option><option>Wedding expense</option><option>Death expense</option><option value="__custom__">Custom category…</option></select><span id="homeBudgetCategoryError" class="field-error" role="alert" hidden></span></label><label id="homeBudgetCustomCategoryLabel" hidden>Custom category<input id="homeBudgetCustomCategory" name="customCategory" type="text" maxlength="100" autocomplete="off" placeholder="Type a new category"><span id="homeBudgetCustomCategoryError" class="field-error" role="alert" hidden></span></label><label class="form-wide">Notes<textarea id="homeBudgetNotes" name="notes" maxlength="1000" rows="2" placeholder="Optional"></textarea><span id="homeBudgetNotesError" class="field-error" role="alert" hidden></span></label><div class="form-actions form-wide"><button id="homeBudgetSubmit" class="primary-button" type="submit">Record home expense</button><button id="homeBudgetCancel" class="secondary-button" type="button" hidden>Cancel edit</button></div></form></details>
         </section>
         <section class="table-card" id="homeBudgetMonthsCard" aria-labelledby="homeBudgetMonthsHeading"><div class="table-heading"><div><p class="eyebrow">EVERY MONTH · AT A GLANCE</p><h3 id="homeBudgetMonthsHeading">Monthly totals</h3></div></div><p class="phase3-note">Each recorded month with its own total. The all-time total above never changes when you filter by month.</p><ul id="homeBudgetMonthTotals" class="home-budget-month-list" aria-label="Home expense totals by month"></ul></section>
         <section class="table-card" id="homeBudgetTopCategoriesCard" aria-labelledby="homeBudgetTopCategoriesHeading" hidden><div class="table-heading"><div><p class="eyebrow">TOP SPENDING · AT A GLANCE</p><h3 id="homeBudgetTopCategoriesHeading">Top categories</h3></div></div><ul id="homeBudgetTopCategories" class="home-budget-category-pills" aria-label="Top spending categories"></ul></section>
@@ -15079,7 +15079,7 @@
             <label class="form-wide"><span data-i18n="wada_search_customer">Customer</span><input id="wadaQuickAddCustomerSearch" type="search" autocomplete="off" data-i18n-placeholder="wada_search_placeholder" placeholder="Search customer by name…"><span class="field-error" role="alert" hidden></span></label>
             <div id="wadaQuickAddCustomerResults" class="wada-customer-results" role="listbox" aria-label="Matching customers"></div>
             <p id="wadaQuickAddSelected" class="wada-selected-customer" hidden></p>
-            <label><span data-i18n="wada_promised_date">Promised date</span><input id="wadaQuickAddDate" name="date" type="date" required><span class="field-error" role="alert" hidden></span></label>
+            <label><span data-i18n="wada_promised_date">Promised date</span><span class="required-star" aria-hidden="true">*</span> <input id="wadaQuickAddDate" name="date" type="date" required><span class="field-error" role="alert" hidden></span></label>
             <label><span data-i18n="wada_promised_amount">Promised amount (PKR)</span><input id="wadaQuickAddAmount" name="amount" type="number" min="0" step="1" inputmode="decimal" placeholder="0"><span class="field-error" role="alert" hidden></span></label>
             <label class="form-wide"><span data-i18n="wada_note">Commitment note</span><input id="wadaQuickAddNote" name="note" type="text" maxlength="200" autocomplete="off" placeholder="Optional"></label>
             <div class="form-actions form-wide"><button id="wadaQuickAddSave" class="primary-button" type="submit" data-i18n="wada_save">Save Wada</button></div>
@@ -15099,7 +15099,7 @@
           <article class="phase3-metric"><span>Total dena hai</span><strong id="loanTotalDena">No loans recorded</strong><small>You owe across everyone</small></article><article class="phase3-metric"><span>Total lena hai</span><strong id="loanTotalLena">No loans recorded</strong><small>Everyone owes you</small></article><article class="phase3-metric"><span>Net position</span><strong id="loanNetPosition">No loans recorded</strong><small>Lena minus dena</small></article><article class="phase3-metric"><span>People with open loans</span><strong id="loanOpenPeople">No loans recorded</strong><small>Out of total people</small></article>
         </div>
         <section class="table-card"><div class="table-heading"><div><p class="eyebrow">NEW ENTRY</p><h3>Add a loan or repayment</h3></div></div>
-          <form id="loanForm" class="phase3-form"><label>Person name<input id="loanPerson" name="person" maxlength="100" required placeholder="e.g. Ahmed" list="loanPersonOptions"><datalist id="loanPersonOptions"></datalist></label><label>Phone number<input id="loanPhone" name="phone" maxlength="40" autocomplete="off" placeholder="Optional"></label><label>Direction<select id="loanDirection" name="direction" required><option value="">Choose direction</option><option value="dena">Dena hai · I owe them</option><option value="lena">Lena hai · They owe me</option></select></label><label>Entry type<select id="loanKind" name="kind" required><option value="loan">New loan</option><option value="repayment">Repayment</option></select></label><label>Amount (PKR)<input id="loanAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="e.g. 5000"></label><label>Entry date<input id="loanDate" name="date" type="date" required></label><label class="form-wide">Note<textarea id="loanNote" name="note" maxlength="500" rows="2" placeholder="Optional"></textarea></label><div class="form-actions form-wide"><button class="primary-button" type="submit">Save loan entry</button></div></form>
+          <form id="loanForm" class="phase3-form"><label>Person name<span class="required-star" aria-hidden="true">*</span> <input id="loanPerson" name="person" maxlength="100" required placeholder="e.g. Ahmed" list="loanPersonOptions"><datalist id="loanPersonOptions"></datalist></label><label>Phone number<input id="loanPhone" name="phone" maxlength="40" autocomplete="off" placeholder="Optional"></label><label>Direction<span class="required-star" aria-hidden="true">*</span> <select id="loanDirection" name="direction" required><option value="">Choose direction</option><option value="dena">Dena hai · I owe them</option><option value="lena">Lena hai · They owe me</option></select></label><label>Entry type<span class="required-star" aria-hidden="true">*</span> <select id="loanKind" name="kind" required><option value="loan">New loan</option><option value="repayment">Repayment</option></select></label><label>Amount (PKR)<span class="required-star" aria-hidden="true">*</span> <input id="loanAmount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="e.g. 5000"></label><label>Entry date<span class="required-star" aria-hidden="true">*</span> <input id="loanDate" name="date" type="date" required></label><label class="form-wide">Note<textarea id="loanNote" name="note" maxlength="500" rows="2" placeholder="Optional"></textarea></label><div class="form-actions form-wide"><button class="primary-button" type="submit">Save loan entry</button></div></form>
         </section>
         <section class="table-card"><div class="table-heading"><div><p class="eyebrow">ACCOUNTS</p><h3>Per-person loan accounts</h3></div></div>
           <div class="table-filter-toolbar" role="region" aria-label="Filter loan accounts">
@@ -15222,14 +15222,14 @@
       </div>
       <form id="encryptedBackupForm" onsubmit="return false;" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
-          <label for="encryptedBackupPassphrase">Create Passphrase (minimum 6 characters)</label>
+          <label for="encryptedBackupPassphrase">Create Passphrase (minimum 6 characters) <span class="required-star" aria-hidden="true">*</span></label>
           <div class="passphrase-input-wrap" style="position:relative; display:flex;">
             <input id="encryptedBackupPassphrase" class="form-input" type="password" autocomplete="new-password" placeholder="Enter a strong passphrase" style="width:100%; box-sizing:border-box;" required minlength="6">
             <button id="toggleExportPassphraseBtn" class="secondary-button-sm toggle-password-btn" type="button" aria-label="Toggle password visibility" style="position:absolute; right:6px; top:50%; transform:translateY(-50%); padding:4px 8px; font-size:12px;">👁️</button>
           </div>
         </div>
         <div class="form-group">
-          <label for="encryptedBackupPassphraseConfirm">Confirm Passphrase</label>
+          <label for="encryptedBackupPassphraseConfirm">Confirm Passphrase <span class="required-star" aria-hidden="true">*</span></label>
           <input id="encryptedBackupPassphraseConfirm" class="form-input" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="width:100%; box-sizing:border-box;" required minlength="6">
         </div>
         <div class="form-group">
@@ -15293,10 +15293,10 @@
     <form id="manualBaqayaForm" method="dialog">
       <div class="modal-heading"><div><p class="eyebrow" data-i18n="baqaya_title">Manual Baqaya (Loan)</p><h2 id="manualBaqayaDialogTitle" data-i18n="baqaya_dialog_add_title">Add manual baqaya</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button></div>
       <input id="manualBaqayaEntryId" type="hidden">
-      <label class="field-label" for="manualBaqayaAmount"><span data-i18n="baqaya_amount_label">Baqaya amount (PKR)</span></label>
+      <label class="field-label" for="manualBaqayaAmount"><span data-i18n="baqaya_amount_label">Baqaya amount (PKR)</span> <span class="required-star" aria-hidden="true">*</span></label>
       <input id="manualBaqayaAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required>
       <p id="manualBaqayaAmountHint" class="manual-baqaya-hint" role="note" hidden></p>
-      <label class="field-label" for="manualBaqayaDate"><span data-i18n="baqaya_date_label">Date this baqaya belongs to</span></label>
+      <label class="field-label" for="manualBaqayaDate"><span data-i18n="baqaya_date_label">Date this baqaya belongs to</span> <span class="required-star" aria-hidden="true">*</span></label>
       <input id="manualBaqayaDate" type="date" required>
       <label class="field-label" for="manualBaqayaNote"><span data-i18n="baqaya_note_label">Note</span> <span class="optional-label" data-i18n="baqaya_note_optional">Optional · e.g. last month balance</span></label>
       <input id="manualBaqayaNote" type="text" maxlength="200" autocomplete="off">
@@ -15308,7 +15308,7 @@
       <div class="modal-heading"><div><p class="eyebrow" data-i18n="baqaya_title">Manual Baqaya (Loan)</p><h2 id="additionalPendingDialogTitle" data-i18n="addpend_dialog_title">Additional Pending</h2><button class="help-info-btn" type="button" data-help="additional_pending" aria-label="About this feature" data-i18n-aria-label="help_aria_label">ℹ️</button></div><button class="close-button" type="button" data-close-dialog aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button></div>
       <p class="additional-pending-row"><span data-i18n="addpend_bill_label">Bill outstanding (already in bills)</span><strong id="additionalPendingBillDue">PKR 0</strong></p>
       <p id="additionalPendingWarning" class="additional-pending-warning" role="note"></p>
-      <label class="field-label" for="additionalPendingAmount"><span data-i18n="addpend_amount_label">Additional pending (PKR)</span></label>
+      <label class="field-label" for="additionalPendingAmount"><span data-i18n="addpend_amount_label">Additional pending (PKR)</span> <span class="required-star" aria-hidden="true">*</span></label>
       <input id="additionalPendingAmount" type="number" min="0" step="0.01" inputmode="decimal" required>
       <p class="additional-pending-row"><span data-i18n="addpend_total_live">Total pending</span><strong id="additionalPendingTotal">PKR 0</strong></p>
       <label class="field-label" for="additionalPendingNote"><span data-i18n="baqaya_note_label">Note</span> <span class="optional-label" data-i18n="baqaya_note_optional">Optional · e.g. last month balance</span></label>
@@ -15321,7 +15321,7 @@
       <div class="modal-heading"><div><p class="eyebrow">NEW CUSTOMER</p><h2>Add a customer</h2></div><button class="close-button" type="button" data-close-dialog aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button></div>
       <div id="newCustomerDraftNotice" class="draft-restore-notice" role="status" hidden><span>Unsaved customer draft restored from this device.</span><button id="discardNewCustomerDraftBtn" class="draft-discard-btn" type="button">Discard</button></div>
       <fieldset id="newCustomerFields" class="new-customer-fields">
-        <label class="field-label" for="newCustomerName">Customer name</label>
+        <label class="field-label" for="newCustomerName">Customer name <span class="required-star" aria-hidden="true">*</span></label>
         <input id="newCustomerName" name="name" type="text" maxlength="100" required autocomplete="off" placeholder="Enter the real customer name">
         <label class="field-label" for="newCustomerNameUrdu">Customer name in Urdu <span class="optional-label">Optional · shown when Urdu is selected</span></label>
         <input id="newCustomerNameUrdu" name="nameUrdu" type="text" maxlength="100" autocomplete="off" placeholder="مثال: راجہ فیصل">
@@ -16701,7 +16701,7 @@
         <form id="woNewTicketForm" class="work-order-form">
           <div class="work-order-form-grid">
             <div class="work-order-form-field">
-              <label for="woFormCustomer">Subscriber Account</label>
+              <label for="woFormCustomer">Subscriber Account <span class="required-star" aria-hidden="true">*</span></label>
               <select id="woFormCustomer" class="work-order-select" required>
                 <option value="">-- Select Subscriber --</option>
               </select>
@@ -22382,7 +22382,7 @@
 
             <div class="form-row-two">
               <div class="form-field">
-                <label for="disputeAmountInput">Disputed Amount (PKR)</label>
+                <label for="disputeAmountInput">Disputed Amount (PKR) <span class="required-star" aria-hidden="true">*</span></label>
                 <input id="disputeAmountInput" class="form-input font-mono" type="number" min="1" step="1" value="1500" required>
               </div>
               <div class="form-field">
@@ -22397,7 +22397,7 @@
             </div>
 
             <div class="form-field">
-              <label for="disputeReasonInput">Subscriber Grounds &amp; Claim Statement</label>
+              <label for="disputeReasonInput">Subscriber Grounds &amp; Claim Statement <span class="required-star" aria-hidden="true">*</span></label>
               <textarea id="disputeReasonInput" class="form-input" rows="3" placeholder="Describe the billing error, missing payment, or outage reason in detail..." required></textarea>
             </div>
           </div>
@@ -22625,13 +22625,13 @@
         <form id="equipmentRetrievalForm">
           <div class="retrieval-form-grid">
             <div class="retrieval-form-field">
-              <label for="retrievalCustomerSelect">Subscriber Account *</label>
+              <label for="retrievalCustomerSelect">Subscriber Account * <span class="required-star" aria-hidden="true">*</span></label>
               <select id="retrievalCustomerSelect" class="retrieval-select" required>
                 <option value="">-- Select Subscriber --</option>
               </select>
             </div>
             <div class="retrieval-form-field">
-              <label for="retrievalTypeSelect">Equipment Type *</label>
+              <label for="retrievalTypeSelect">Equipment Type * <span class="required-star" aria-hidden="true">*</span></label>
               <select id="retrievalTypeSelect" class="retrieval-select" required>
                 <option value="ont_gpon" selected>GPON ONT / ONU Optical Modem</option>
                 <option value="wifi_router">Dual-Band Gigabit Wi-Fi Router</option>
@@ -22644,7 +22644,7 @@
               <input id="retrievalModelInput" class="retrieval-input" type="text" value="Huawei EchoLife HG8546M" placeholder="e.g. Huawei HG8546M, TP-Link C6">
             </div>
             <div class="retrieval-form-field">
-              <label for="retrievalSerialInput">Serial Number (S/N) *</label>
+              <label for="retrievalSerialInput">Serial Number (S/N) * <span class="required-star" aria-hidden="true">*</span></label>
               <input id="retrievalSerialInput" class="retrieval-input font-mono" type="text" placeholder="e.g. 48575443ABCDEF01" required>
             </div>
             <div class="retrieval-form-field">
@@ -22669,11 +22669,11 @@
               </select>
             </div>
             <div class="retrieval-form-field">
-              <label for="retrievalTechInput">Retrieving Technician *</label>
+              <label for="retrievalTechInput">Retrieving Technician * <span class="required-star" aria-hidden="true">*</span></label>
               <input id="retrievalTechInput" class="retrieval-input" type="text" value="Umair Field Lead" required>
             </div>
             <div class="retrieval-form-field">
-              <label for="retrievalDateInput">Recovery Date *</label>
+              <label for="retrievalDateInput">Recovery Date * <span class="required-star" aria-hidden="true">*</span></label>
               <input id="retrievalDateInput" class="retrieval-input" type="date" required>
             </div>
             <div class="retrieval-form-field">
@@ -22799,23 +22799,23 @@
       <form id="spliceInspectionForm" class="splice-form">
         <div class="splice-form-grid">
           <div class="form-group">
-            <label for="spliceEnclosureIdInput">Enclosure / Pole Identifier *</label>
+            <label for="spliceEnclosureIdInput">Enclosure / Pole Identifier * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceEnclosureIdInput" class="work-order-input" type="text" placeholder="e.g. FDH-WND-01 / Pole #14" required>
           </div>
           <div class="form-group">
-            <label for="spliceLocationInput">Location / Sector / Span *</label>
+            <label for="spliceLocationInput">Location / Sector / Span * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceLocationInput" class="work-order-input" type="text" placeholder="e.g. Vandala Road Main Bazaar" required>
           </div>
           <div class="form-group">
-            <label for="spliceInspectorInput">Lead Splicer / Inspector *</label>
+            <label for="spliceInspectorInput">Lead Splicer / Inspector * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceInspectorInput" class="work-order-input" type="text" placeholder="e.g. Tariq Mehmood" required>
           </div>
           <div class="form-group">
-            <label for="spliceDateInput">Inspection Date *</label>
+            <label for="spliceDateInput">Inspection Date * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceDateInput" class="work-order-input" type="date" required>
           </div>
           <div class="form-group">
-            <label for="spliceCategorySelect">Operation Category *</label>
+            <label for="spliceCategorySelect">Operation Category * <span class="required-star" aria-hidden="true">*</span></label>
             <select id="spliceCategorySelect" class="work-order-input" required>
               <option value="NEW_DEPLOYMENT" selected>New Feeder / Distribution Deployment</option>
               <option value="CUT_REPAIR">Emergency Fiber Cut Splicing Repair</option>
@@ -22825,11 +22825,11 @@
             </select>
           </div>
           <div class="form-group">
-            <label for="spliceCoresInput">Cores Spliced (1 - 96) *</label>
+            <label for="spliceCoresInput">Cores Spliced (1 - 96) * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceCoresInput" class="work-order-input" type="number" min="1" max="96" value="12" required>
           </div>
           <div class="form-group">
-            <label for="spliceLossInput">Average Splice Loss (dB/joint) *</label>
+            <label for="spliceLossInput">Average Splice Loss (dB/joint) * <span class="required-star" aria-hidden="true">*</span></label>
             <input id="spliceLossInput" class="work-order-input" type="number" step="0.001" min="0.001" max="2.000" value="0.035" required>
           </div>
           <div class="form-group">
@@ -29304,7 +29304,7 @@
       <div class="void-payment-body">
         <p id="voidPaymentSummary" class="void-payment-summary"></p>
         <p class="field-help">Voiding keeps the original payment in history and restores the customer's unpaid balance, removes it from shop unsettled cash, and restores a Waada promise it had cleared. A payment already handed over from a shop cannot be voided.</p>
-        <label class="field-label full" for="voidPaymentReasonInput">Void reason <span class="optional-label">Required — kept in the void audit</span></label>
+        <label class="field-label full" for="voidPaymentReasonInput">Void reason <span class="optional-label">Required — kept in the void audit</span> <span class="required-star" aria-hidden="true">*</span></label>
         <textarea id="voidPaymentReasonInput" class="full" rows="2" maxlength="200" placeholder="e.g. entered twice, wrong amount, wrong customer" required></textarea>
       </div>
       <div class="billing-modal-footer">
@@ -29413,10 +29413,10 @@
           <p class="field-help" data-i18n="adv_dialog_help">For money received before its bill — for example next month paid early. Any balance still due this month is settled first; the rest stays as advance credit and reduces the next bill automatically.</p>
           <p id="advancePaymentBalance" class="field-help"></p>
           <div class="form-grid">
-            <div class="form-cell"><label class="field-label full" for="advancePaymentAmount" data-i18n="adv_amount_label">Advance amount (PKR)</label><input id="advancePaymentAmount" class="full" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
-            <div class="form-cell"><label class="field-label full" for="advancePaymentDate" data-i18n="adv_date_label">Payment date (Pakistan local date)</label><input id="advancePaymentDate" class="full" name="date" type="date" required></div>
-            <div class="form-cell"><label class="field-label full" for="advancePaymentMethod" data-i18n="adv_method_label">Payment method</label><select id="advancePaymentMethod" class="full" name="method" required></select></div>
-            <div class="form-cell"><label class="field-label full" for="advancePaymentTargetMonth" data-i18n="adv_target_label">Advance for month</label><select id="advancePaymentTargetMonth" class="full" name="targetMonth" required></select></div>
+            <div class="form-cell"><label class="field-label full" for="advancePaymentAmount" data-i18n="adv_amount_label">Advance amount (PKR) <span class="required-star" aria-hidden="true">*</span></label><input id="advancePaymentAmount" class="full" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></div>
+            <div class="form-cell"><label class="field-label full" for="advancePaymentDate" data-i18n="adv_date_label">Payment date (Pakistan local date) <span class="required-star" aria-hidden="true">*</span></label><input id="advancePaymentDate" class="full" name="date" type="date" required></div>
+            <div class="form-cell"><label class="field-label full" for="advancePaymentMethod" data-i18n="adv_method_label">Payment method <span class="required-star" aria-hidden="true">*</span></label><select id="advancePaymentMethod" class="full" name="method" required></select></div>
+            <div class="form-cell"><label class="field-label full" for="advancePaymentTargetMonth" data-i18n="adv_target_label">Advance for month <span class="required-star" aria-hidden="true">*</span></label><select id="advancePaymentTargetMonth" class="full" name="targetMonth" required></select></div>
             <div class="form-cell"><label class="field-label full" for="advancePaymentPaidBy" data-i18n="adv_paidby_label">Paid by (optional)</label><input id="advancePaymentPaidBy" class="full" name="paidBy" type="text" maxlength="100" data-i18n-placeholder="adv_paidby_ph" placeholder="Leave blank if not specified"></div>
             <div class="form-cell"><label class="field-label full" for="advancePaymentNote" data-i18n="adv_note_label">Note (optional)</label><input id="advancePaymentNote" class="full" name="note" type="text" maxlength="200" data-i18n-placeholder="adv_note_ph" placeholder="e.g. November paid early"></div>
           </div>
@@ -29963,11 +29963,11 @@
         <h3>Pending receipts</h3>
         <div id="shopSettlementReceiptList"></div>
         <form id="shopSettlementForm" class="shop-settlement-form">
-          <label for="shopSettlementShopSelect">Shop</label>
+          <label for="shopSettlementShopSelect">Shop <span class="required-star" aria-hidden="true">*</span></label>
           <select id="shopSettlementShopSelect" class="form-input" required></select>
-          <label for="shopSettlementAmountInput">Amount received (PKR)</label>
+          <label for="shopSettlementAmountInput">Amount received (PKR) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="shopSettlementAmountInput" class="form-input" type="number" min="1" step="1" inputmode="numeric" required placeholder="e.g. 18000">
-          <label for="shopSettlementDateInput">Handover date</label>
+          <label for="shopSettlementDateInput">Handover date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="shopSettlementDateInput" class="form-input" type="date" required>
           <label for="shopSettlementNoteInput">Note (optional)</label>
           <input id="shopSettlementNoteInput" class="form-input" type="text" placeholder="e.g. Cash received at home">
@@ -30009,7 +30009,7 @@
       <div class="modal-body">
         <p class="shop-settlement-intro" data-i18n="comm_intro">Set one commission rule per shop or field collector — a fixed amount per receipt, or a percentage of what they collected. Commission is computed from recorded payments only, and can be posted to Monthly Expenses once per collector per month.</p>
         <label class="field-label" for="commissionMonthInput"><span data-i18n="comm_month_label">Month</span>
-          <input id="commissionMonthInput" class="form-input" type="month" required>
+          <span class="required-star" aria-hidden="true">*</span> <input id="commissionMonthInput" class="form-input" type="month" required>
         </label>
         <div id="commissionRows" class="shop-settlement-cards commission-cards"></div>
         <p id="commissionTotals" class="commission-totals" role="status"></p>
@@ -30031,7 +30031,7 @@
         <p class="billing-cycle-intro">Run one billing cycle for a month: each active customer gets their package bill plus previous arrears, minus advance credit. Rates lock per bill — later price changes never alter this cycle. A month can only be cycled once.</p>
         <p id="billingCycleLastRun" class="billing-cycle-last-run"></p>
         <form class="billing-cycle-form" onsubmit="return false;">
-          <label for="billingCycleMonthInput">Billing month</label>
+          <label for="billingCycleMonthInput">Billing month <span class="required-star" aria-hidden="true">*</span></label>
           <input id="billingCycleMonthInput" class="form-input" type="month" required>
           <button id="billingCyclePreviewBtn" class="secondary-button" type="button">Preview cycle</button>
         </form>
@@ -30067,13 +30067,13 @@
       <div class="modal-body">
         <p class="complaint-register-intro">One register for every fault: who reported it, when it was fixed, and how long the customer was down. Resolving a complaint fills its downtime automatically (resolved − reported); edit any field inline.</p>
         <form id="complaintAddForm" class="complaint-register-form">
-          <label for="complaintAddCustomer">Customer</label>
+          <label for="complaintAddCustomer">Customer <span class="required-star" aria-hidden="true">*</span></label>
           <select id="complaintAddCustomer" class="form-input" required></select>
           <div id="complaintAddUpstreamPreview"></div>
           <label for="complaintAddZone">Zone</label>
           <input id="complaintAddZone" class="form-input" type="text" list="complaintZoneOptions" placeholder="e.g. Shahdara Town">
           <datalist id="complaintZoneOptions"></datalist>
-          <label for="complaintAddCategory">Issue category</label>
+          <label for="complaintAddCategory">Issue category <span class="required-star" aria-hidden="true">*</span></label>
           <select id="complaintAddCategory" class="form-input" required>
             <option value="">Select issue…</option>
             <option value="Fiber Cut">Fiber Cut</option>
@@ -30140,7 +30140,7 @@
       <div class="modal-body">
         <p class="field-tickets-intro">Structured field faults: who fixed what, with which lineman, and how much material left the store. Resolving a ticket logs its materials; Billed to Customer adds the amounts to that customer's pending ticket charges (never to bills).</p>
         <form id="ticketAddForm" class="field-tickets-form">
-          <label for="ticketAddCustomer">Customer</label>
+          <label for="ticketAddCustomer">Customer <span class="required-star" aria-hidden="true">*</span></label>
           <select id="ticketAddCustomer" class="form-input" required></select>
           <label>Fault (tap one)</label>
           <div class="ticket-preset-row" role="group" aria-label="Fault presets">
@@ -30154,7 +30154,7 @@
           <input id="ticketAddCustomFault" class="form-input" type="text" placeholder="e.g. ONT keeps rebooting">
           <label for="ticketAddComplaint">Linked complaint (optional, e.g. CMP-101)</label>
           <input id="ticketAddComplaint" class="form-input" type="text" placeholder="CMP-101">
-          <label for="ticketAddTechnician">Lineman / technician</label>
+          <label for="ticketAddTechnician">Lineman / technician <span class="required-star" aria-hidden="true">*</span></label>
           <input id="ticketAddTechnician" class="form-input" type="text" placeholder="e.g. Saad" required>
           <label for="ticketAddPriority">Priority</label>
           <select id="ticketAddPriority" class="form-input">
@@ -30667,9 +30667,9 @@
             <option value="in" data-i18n="wdmc_kind_in">Stock In</option>
             <option value="out" data-i18n="wdmc_kind_out">Stock Out</option>
           </select>
-          <label for="wdmMatcherQty"><span data-i18n="wdmc_form_qty">Quantity</span></label>
+          <label for="wdmMatcherQty"><span data-i18n="wdmc_form_qty">Quantity</span> <span class="required-star" aria-hidden="true">*</span></label>
           <input id="wdmMatcherQty" class="form-input" type="number" min="1" step="1" required aria-label="Quantity">
-          <label for="wdmMatcherDate"><span data-i18n="wdmc_form_date">Date</span></label>
+          <label for="wdmMatcherDate"><span data-i18n="wdmc_form_date">Date</span> <span class="required-star" aria-hidden="true">*</span></label>
           <input id="wdmMatcherDate" class="form-input" type="date" required aria-label="Movement date">
           <label for="wdmMatcherNote"><span data-i18n="wdmc_form_note">Note</span></label>
           <input id="wdmMatcherNote" class="form-input" type="text" aria-label="Note">
@@ -30686,9 +30686,9 @@
             <option value="in">Stock In (Purchase)</option>
             <option value="out">Stock Out (Used / Assigned)</option>
           </select>
-          <label for="inventoryBookQty">Quantity</label>
+          <label for="inventoryBookQty">Quantity <span class="required-star" aria-hidden="true">*</span></label>
           <input id="inventoryBookQty" class="form-input" type="number" min="0" step="any" required aria-label="Quantity">
-          <label for="inventoryBookDate">Date</label>
+          <label for="inventoryBookDate">Date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="inventoryBookDate" class="form-input" type="date" required aria-label="Movement date">
           <label for="inventoryBookCustomer">Customer (for stock out)</label>
           <input id="inventoryBookCustomer" class="form-input" type="text" aria-label="Customer name">
@@ -30716,9 +30716,9 @@
         <form id="fieldBagIssueForm" class="field-bag-form">
           <label for="fieldBagIssueItem" data-i18n="fbag_item">Item</label>
           <select id="fieldBagIssueItem" class="form-input" aria-label="Stock item"></select>
-          <label for="fieldBagIssueQty" data-i18n="fbag_qty">Quantity</label>
+          <label for="fieldBagIssueQty" data-i18n="fbag_qty">Quantity <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fieldBagIssueQty" class="form-input" type="number" min="0" step="any" required aria-label="Quantity">
-          <label for="fieldBagIssueDate" data-i18n="fbag_date">Date</label>
+          <label for="fieldBagIssueDate" data-i18n="fbag_date">Date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fieldBagIssueDate" class="form-input" type="date" required aria-label="Movement date">
           <label for="fieldBagIssueNote" data-i18n="fbag_note">Note</label>
           <input id="fieldBagIssueNote" class="form-input" type="text" aria-label="Note">
@@ -30728,9 +30728,9 @@
         <form id="fieldBagReturnForm" class="field-bag-form">
           <label for="fieldBagReturnItem" data-i18n="fbag_item">Item</label>
           <select id="fieldBagReturnItem" class="form-input" aria-label="Stock item"></select>
-          <label for="fieldBagReturnQty" data-i18n="fbag_qty">Quantity</label>
+          <label for="fieldBagReturnQty" data-i18n="fbag_qty">Quantity <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fieldBagReturnQty" class="form-input" type="number" min="0" step="any" required aria-label="Quantity">
-          <label for="fieldBagReturnDate" data-i18n="fbag_date">Date</label>
+          <label for="fieldBagReturnDate" data-i18n="fbag_date">Date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fieldBagReturnDate" class="form-input" type="date" required aria-label="Movement date">
           <button class="action-btn-sm daily-slip-btn" type="submit" data-i18n="fbag_return_btn">Return to Main Store</button>
         </form>
@@ -30751,11 +30751,11 @@
         <div id="fiberDrumList" class="fiber-drum-list"></div>
         <h3 data-i18n="drum_add_heading">Add a drum</h3>
         <form id="fiberDrumAddForm" class="fiber-drum-form">
-          <label for="fiberDrumLabel" data-i18n="drum_label">Drum label</label>
+          <label for="fiberDrumLabel" data-i18n="drum_label">Drum label <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fiberDrumLabel" class="form-input" type="text" required aria-label="Drum label">
           <label for="fiberDrumItem" data-i18n="drum_item">Linked stock item (cable)</label>
           <select id="fiberDrumItem" class="form-input" aria-label="Linked stock item"></select>
-          <label for="fiberDrumInitial" data-i18n="drum_initial">Drum length (meters)</label>
+          <label for="fiberDrumInitial" data-i18n="drum_initial">Drum length (meters) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fiberDrumInitial" class="form-input" type="number" min="0" step="any" required aria-label="Drum length in meters">
           <label for="fiberDrumStartMark" data-i18n="drum_start_mark">Starting jacket mark (m)</label>
           <input id="fiberDrumStartMark" class="form-input" type="number" min="0" step="any" aria-label="Starting jacket mark in meters">
@@ -30765,11 +30765,11 @@
         <form id="fiberDrumCutForm" class="fiber-drum-form">
           <label for="fiberDrumPick" data-i18n="drum_pick">Drum</label>
           <select id="fiberDrumPick" class="form-input" aria-label="Drum for the cut"></select>
-          <label for="fiberDrumCutDate" data-i18n="drum_date">Date</label>
+          <label for="fiberDrumCutDate" data-i18n="drum_date">Date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fiberDrumCutDate" class="form-input" type="date" required aria-label="Cut date">
-          <label for="fiberDrumCutStart" data-i18n="drum_cut_start">Start jacket mark (m)</label>
+          <label for="fiberDrumCutStart" data-i18n="drum_cut_start">Start jacket mark (m) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fiberDrumCutStart" class="form-input" type="number" min="0" step="any" required aria-label="Start jacket mark in meters">
-          <label for="fiberDrumCutEnd" data-i18n="drum_cut_end">End jacket mark (m)</label>
+          <label for="fiberDrumCutEnd" data-i18n="drum_cut_end">End jacket mark (m) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="fiberDrumCutEnd" class="form-input" type="number" min="0" step="any" required aria-label="End jacket mark in meters">
           <label for="fiberDrumCutNote" data-i18n="drum_note">Note / used for (optional)</label>
           <input id="fiberDrumCutNote" class="form-input" type="text" aria-label="Cut note">
@@ -30788,17 +30788,17 @@
         <p class="supplier-khata-intro" data-i18n="supkhata_intro">Wholesale hardware bought on credit: log the purchase here — the stock enters the Stock Book, what you pay now is expensed at once, and the balance stays as a supplier payable until you pay it off here.</p>
         <p id="supplierKhataSummaryLine" class="supplier-khata-summary-line"></p>
         <form id="supplierKhataForm" class="supplier-khata-form">
-          <label for="supplierKhataSupplier" data-i18n="supkhata_supplier_label">Supplier name</label>
+          <label for="supplierKhataSupplier" data-i18n="supkhata_supplier_label">Supplier name <span class="required-star" aria-hidden="true">*</span></label>
           <input id="supplierKhataSupplier" class="form-input" type="text" maxlength="100" required aria-label="Supplier name">
           <label for="supplierKhataItem" data-i18n="supkhata_item_label">Stock item</label>
           <select id="supplierKhataItem" class="form-input" aria-label="Stock item"></select>
-          <label for="supplierKhataQty" data-i18n="supkhata_qty_label">Quantity</label>
+          <label for="supplierKhataQty" data-i18n="supkhata_qty_label">Quantity <span class="required-star" aria-hidden="true">*</span></label>
           <input id="supplierKhataQty" class="form-input" type="number" min="0" step="any" required aria-label="Quantity">
-          <label for="supplierKhataTotalBill" data-i18n="supkhata_total_bill_label">Total bill (Rs.)</label>
+          <label for="supplierKhataTotalBill" data-i18n="supkhata_total_bill_label">Total bill (Rs.) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="supplierKhataTotalBill" class="form-input" type="number" min="1" step="any" required aria-label="Total bill in rupees">
           <label for="supplierKhataPaidNow" data-i18n="supkhata_paid_now_label">Paid now (Rs.)</label>
           <input id="supplierKhataPaidNow" class="form-input" type="number" min="0" step="any" aria-label="Amount paid now in rupees" placeholder="0">
-          <label for="supplierKhataDate" data-i18n="supkhata_date_label">Purchase date</label>
+          <label for="supplierKhataDate" data-i18n="supkhata_date_label">Purchase date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="supplierKhataDate" class="form-input" type="date" required aria-label="Purchase date">
           <label for="supplierKhataNote" data-i18n="supkhata_note_input_label">Note (optional)</label>
           <input id="supplierKhataNote" class="form-input" type="text" maxlength="300" aria-label="Note">
@@ -30883,7 +30883,7 @@
         <div id="saadVisitsMonthSummary" class="saad-visits-month-summary"></div>
         <h3>Log a visit</h3>
         <form id="saadVisitForm" class="saad-visits-form">
-          <label for="saadVisitDate">Visit date</label>
+          <label for="saadVisitDate">Visit date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="saadVisitDate" class="form-input" type="date" required aria-label="Visit date">
           <label for="saadVisitType">Work type</label>
           <select id="saadVisitType" class="form-input" aria-label="Work type">
@@ -30915,9 +30915,9 @@
         </form>
         <h3>Record a payment to Saad</h3>
         <form id="saadPaymentForm" class="saad-visits-form">
-          <label for="saadPaymentDate">Payment date</label>
+          <label for="saadPaymentDate">Payment date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="saadPaymentDate" class="form-input" type="date" required aria-label="Payment date">
-          <label for="saadPaymentAmount">Amount (PKR)</label>
+          <label for="saadPaymentAmount">Amount (PKR) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="saadPaymentAmount" class="form-input" type="number" min="0" step="any" inputmode="decimal" required aria-label="Payment amount">
           <label for="saadPaymentType">Payment type</label>
           <select id="saadPaymentType" class="form-input" aria-label="Payment type">
@@ -30946,11 +30946,11 @@
       <div class="modal-body">
         <p class="lineman-payout-intro" data-i18n="linpayout_intro">Month-end hisaab: base salary + installation / visit commissions + bonuses − mid-month advances (upad) = net payable.</p>
         <form id="linemanPayoutForm" class="lineman-payout-form">
-          <label for="linPayoutName" data-i18n="linpayout_name">Lineman name</label>
+          <label for="linPayoutName" data-i18n="linpayout_name">Lineman name <span class="required-star" aria-hidden="true">*</span></label>
           <input id="linPayoutName" class="form-input" type="text" maxlength="100" required aria-label="Lineman name">
-          <label for="linPayoutMonth" data-i18n="linpayout_month">Settlement month</label>
+          <label for="linPayoutMonth" data-i18n="linpayout_month">Settlement month <span class="required-star" aria-hidden="true">*</span></label>
           <input id="linPayoutMonth" class="form-input" type="month" required aria-label="Settlement month">
-          <label for="linPayoutPaidDate" data-i18n="linpayout_paid_date">Paid date</label>
+          <label for="linPayoutPaidDate" data-i18n="linpayout_paid_date">Paid date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="linPayoutPaidDate" class="form-input" type="date" required aria-label="Paid date">
           <label for="linPayoutBaseSalary" data-i18n="linpayout_base_salary">Base salary (PKR)</label>
           <input id="linPayoutBaseSalary" class="form-input" type="number" min="0" step="1" inputmode="numeric" aria-label="Base salary (PKR)">
@@ -30995,7 +30995,7 @@
         <div id="installTrackerMonthSummary" class="install-tracker-month-summary"></div>
         <h3>Log a new request</h3>
         <form id="installRequestForm" class="install-tracker-form">
-          <label for="installRequestName">Requester name (required — need not be a customer yet)</label>
+          <label for="installRequestName">Requester name (required — need not be a customer yet) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="installRequestName" class="form-input" type="text" maxlength="100" required aria-label="Requester name">
           <label for="installRequestCustomerSearch">Find customer to link (name / number / area — optional)</label>
           <input id="installRequestCustomerSearch" class="form-input" type="text" maxlength="100" placeholder="e.g. Faisal" aria-label="Search customers">
@@ -31003,9 +31003,9 @@
           <select id="installRequestCustomer" class="form-input" aria-label="Linked customer"></select>
           <label for="installRequestPhone">Phone (optional)</label>
           <input id="installRequestPhone" class="form-input" type="tel" maxlength="30" aria-label="Phone">
-          <label for="installRequestDate">Request date (when the payment/request came)</label>
+          <label for="installRequestDate">Request date (when the payment/request came) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="installRequestDate" class="form-input" type="date" required aria-label="Request date">
-          <label for="installRequestAmount">Amount paid (PKR — enter 0 if nothing paid yet)</label>
+          <label for="installRequestAmount">Amount paid (PKR — enter 0 if nothing paid yet) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="installRequestAmount" class="form-input" type="number" min="0" step="any" inputmode="decimal" required aria-label="Amount paid">
           <label for="installRequestPayMethod">Payment method</label>
           <select id="installRequestPayMethod" class="form-input" aria-label="Payment method">
@@ -31037,7 +31037,7 @@
         <form id="installMarkForm" class="install-tracker-form">
           <label for="installMarkRequest">Pending request</label>
           <select id="installMarkRequest" class="form-input" aria-label="Pending request"></select>
-          <label for="installMarkDate">Install date</label>
+          <label for="installMarkDate">Install date <span class="required-star" aria-hidden="true">*</span></label>
           <input id="installMarkDate" class="form-input" type="date" required aria-label="Install date">
           <label for="installMarkReasonPreset">Delay reason — quick pick (optional)</label>
           <select id="installMarkReasonPreset" class="form-input" aria-label="Delay reason preset">
@@ -31104,7 +31104,7 @@
         <h3>Add a note</h3>
         <form id="pendingWorksForm" class="pending-works-form">
           <input id="pendingWorksEditId" type="hidden" value="">
-          <label for="pendingWorksNote">Note</label>
+          <label for="pendingWorksNote">Note <span class="required-star" aria-hidden="true">*</span></label>
           <textarea id="pendingWorksNote" class="form-input" rows="2" maxlength="300" required aria-label="Pending work note" placeholder="e.g. Nasir se splicing machine mangwani hai"></textarea>
           <label for="pendingWorksSource">Source (optional — who said it)</label>
           <input id="pendingWorksSource" class="form-input" type="text" maxlength="100" aria-label="Note source" placeholder="e.g. Nasir">
@@ -31137,11 +31137,11 @@
         <form id="relocationForm" class="relocation-form">
           <label for="relocationFromAddress">Previous house address</label>
           <input id="relocationFromAddress" class="form-input" type="text" maxlength="200" aria-label="Previous house address">
-          <label for="relocationToAddress">New house address</label>
+          <label for="relocationToAddress">New house address <span class="required-star" aria-hidden="true">*</span></label>
           <input id="relocationToAddress" class="form-input" type="text" maxlength="200" required aria-label="New house address" placeholder="e.g. Street 4, House 12">
           <label for="relocationFromZone">Previous zone</label>
           <input id="relocationFromZone" class="form-input" type="text" maxlength="100" aria-label="Previous zone">
-          <label for="relocationToZone">New zone</label>
+          <label for="relocationToZone">New zone <span class="required-star" aria-hidden="true">*</span></label>
           <input id="relocationToZone" class="form-input" type="text" maxlength="100" required aria-label="New zone" placeholder="e.g. Barrian">
           <label for="relocationExtraFiber">Extra fiber used (meters, optional)</label>
           <input id="relocationExtraFiber" class="form-input" type="number" min="0" step="1" inputmode="numeric" aria-label="Extra fiber meters" placeholder="e.g. 50">
@@ -31187,7 +31187,7 @@
         <p class="pole-registry-intro" data-i18n="polereg_intro">Register each street pole once, then attach the customer drops and splitter boxes hanging on it. Attachments are references only — customer and inventory records are never changed here.</p>
         <p id="poleRegistrySummaryLine" class="pole-registry-summary-line"></p>
         <form id="poleRegistryForm" class="pole-registry-form">
-          <label for="poleRegistryLabel" data-i18n="polereg_label">Pole label</label>
+          <label for="poleRegistryLabel" data-i18n="polereg_label">Pole label <span class="required-star" aria-hidden="true">*</span></label>
           <input id="poleRegistryLabel" class="form-input" type="text" maxlength="80" required placeholder="Pole-Barrian-14">
           <label for="poleRegistryZone" data-i18n="polereg_zone">Zone</label>
           <input id="poleRegistryZone" class="form-input" type="text" maxlength="60" placeholder="BARRIAN">
@@ -31225,7 +31225,7 @@
         <p id="groupBillingCountNote" class="group-billing-count-note"></p>
         <form id="groupBillingForm" class="group-billing-form">
           <input id="groupBillingEditId" type="hidden" value="">
-          <label for="groupBillingTitle">Group title</label>
+          <label for="groupBillingTitle">Group title <span class="required-star" aria-hidden="true">*</span></label>
           <input id="groupBillingTitle" class="form-input" type="text" maxlength="100" required aria-label="Group title" placeholder="e.g. Khan Family, Plaza Shops">
           <label for="groupBillingMemberFilter">Find connection</label>
           <input id="groupBillingMemberFilter" class="form-input" type="text" aria-label="Filter connections by name or number" placeholder="Search name, number or phone">
@@ -31330,7 +31330,7 @@
         <p class="suspense-intro">Wallet me aayi hui woh transfers jin ka bhejne wala maloom nahi — yahan log karein. Jab asal customer mil jaye to "Claim &amp; Link" se wohi transfer us customer ki verified payment ban jati hai aur receipt issue hoti hai. Claimed entries audit ke liye yahin rehti hain, delete nahi hotin.</p>
         <p id="suspensePaymentsCountNote" class="suspense-count-note"></p>
         <form id="suspensePaymentForm" class="suspense-form">
-          <label for="suspenseAmount">Amount (Rs.)</label>
+          <label for="suspenseAmount">Amount (Rs.) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="suspenseAmount" class="form-input" type="number" min="1" step="any" required aria-label="Amount received in rupees" placeholder="e.g. 3000">
           <label for="suspenseWallet">Wallet</label>
           <select id="suspenseWallet" class="form-input" aria-label="Wallet the transfer arrived in">
@@ -31346,7 +31346,7 @@
           <input id="suspenseSenderMobile" class="form-input" type="text" maxlength="32" aria-label="Sender mobile number" placeholder="Optional — 03xx xxxxxxx">
           <label for="suspenseTid">TID / Transaction ID</label>
           <input id="suspenseTid" class="form-input" type="text" maxlength="64" aria-label="Transaction ID" placeholder="Optional but recommended — duplicate guard uses it">
-          <label for="suspenseDate">Date received</label>
+          <label for="suspenseDate">Date received <span class="required-star" aria-hidden="true">*</span></label>
           <input id="suspenseDate" class="form-input" type="date" required aria-label="Date the transfer was received">
           <button id="suspenseSubmitBtn" class="action-btn-sm daily-slip-btn" type="submit">➕ Log suspense entry</button>
         </form>
@@ -31375,14 +31375,14 @@
         <p id="creditTransferAvailableNote" class="credit-transfer-available"></p>
         <form id="creditTransferForm">
           <label><span data-i18n="trf_field_target">Transfer to</span>
-            <select id="creditTransferTarget" required></select>
+            <span class="required-star" aria-hidden="true">*</span> <select id="creditTransferTarget" required></select>
           </label>
           <p id="creditTransferTargetDue" class="credit-transfer-due-note"></p>
           <label><span data-i18n="trf_field_amount">Amount (Rs.)</span>
-            <input id="creditTransferAmount" type="number" min="1" step="1" required>
+            <span class="required-star" aria-hidden="true">*</span> <input id="creditTransferAmount" type="number" min="1" step="1" required>
           </label>
           <label><span data-i18n="trf_field_date">Date</span>
-            <input id="creditTransferDate" type="date" required>
+            <span class="required-star" aria-hidden="true">*</span> <input id="creditTransferDate" type="date" required>
           </label>
           <label><span data-i18n="trf_field_note">Note (optional)</span>
             <input id="creditTransferNote" type="text" maxlength="200">
@@ -31482,7 +31482,7 @@
         <p class="power-intro" data-i18n="pwr_intro">Register the main OLT and street switches with their rated UPS backup. When WAPDA goes, start the timer with one tap — the app counts down the battery, and if it runs out before power returns, an area outage is logged in the Complaint Register by itself.</p>
         <form id="powerNodeForm" class="power-form">
           <h3 id="powerNodeFormTitle" data-i18n="pwr_add_title">Add a power node</h3>
-          <label for="powerNodeName" data-i18n="pwr_name_label">Node name</label>
+          <label for="powerNodeName" data-i18n="pwr_name_label">Node name <span class="required-star" aria-hidden="true">*</span></label>
           <input id="powerNodeName" class="form-input" type="text" maxlength="80" required aria-label="Power node name" placeholder="e.g. Main OLT — Shahdara">
           <label for="powerNodeKind" data-i18n="pwr_kind_label">Type</label>
           <select id="powerNodeKind" class="form-input" aria-label="Power node type">
@@ -31490,7 +31490,7 @@
             <option value="Switch" data-i18n="pwr_kind_switch">Street switch</option>
             <option value="Other" data-i18n="pwr_kind_other">Other</option>
           </select>
-          <label for="powerNodeHours" data-i18n="pwr_hours_label">Rated battery backup (hours)</label>
+          <label for="powerNodeHours" data-i18n="pwr_hours_label">Rated battery backup (hours) <span class="required-star" aria-hidden="true">*</span></label>
           <input id="powerNodeHours" class="form-input" type="number" min="0.25" step="any" required aria-label="Rated battery backup in hours" placeholder="e.g. 4">
           <span class="power-zones-label" data-i18n="pwr_zones_label">Areas this node feeds</span>
           <div id="powerNodeZones" class="power-zones"></div>
@@ -32211,14 +32211,14 @@
       <div id="pendingPromiseFormContainer" class="pending-promise-form-container" hidden>
         <form id="pendingPromiseForm" class="pending-promise-form">
           <div class="form-row">
-            <label for="promiseCustomerSelect">Subscriber</label>
+            <label for="promiseCustomerSelect">Subscriber <span class="required-star" aria-hidden="true">*</span></label>
             <select id="promiseCustomerSelect" required class="input-select">
               <option value="">-- Choose Customer --</option>
             </select>
           </div>
           <div class="form-row form-row-2col">
             <div>
-              <label for="promiseDateInput">Promised Date (PKT)</label>
+              <label for="promiseDateInput">Promised Date (PKT) <span class="required-star" aria-hidden="true">*</span></label>
               <input id="promiseDateInput" type="date" required class="input-date">
             </div>
             <div>

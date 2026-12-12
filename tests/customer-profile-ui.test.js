@@ -403,8 +403,8 @@ test('transaction receipt drafts retain saved partial status, balance, payer and
 });
 
 test('new-payment and correction forms expose an optional, non-autofilled payer field', () => {
-  assert.match(app, /for="date-\$\{month\}">\$\{t\('prof_hist_pay_date_label'\)\}<\/label><input id="date-\$\{month\}"[^>]*name="date" type="date" max="\$\{localDate\(\)\}"/); // phase 3: payment date label renders via t()
-  assert.match(app, /for="edit-date-\$\{escapeHtml\(payment\.id\)\}">Payment date<\/label><input id="edit-date-\$\{escapeHtml\(payment\.id\)\}"[^>]*name="date" type="date" max="\$\{localDate\(\)\}"/);
+  assert.match(app, /for="date-\$\{month\}">\$\{t\('prof_hist_pay_date_label'\)\} <span class="required-star" aria-hidden="true">\*<\/span><\/label><input id="date-\$\{month\}"[^>]*name="date" type="date" max="\$\{localDate\(\)\}"/); // phase 3: payment date label renders via t(); G11-T2: required star after the label
+  assert.match(app, /for="edit-date-\$\{escapeHtml\(payment\.id\)\}">Payment date <span class="required-star" aria-hidden="true">\*<\/span><\/label><input id="edit-date-\$\{escapeHtml\(payment\.id\)\}"[^>]*name="date" type="date" max="\$\{localDate\(\)\}"/); // G11-T2: required star after the label
   assert.match(app, /t\('prof_paid_by_label'\)/); // phase 3: payer label renders via t()
   assert.match(app, /autocomplete="off"/);
   assert.match(app, /paidBy:data\.get\('paidBy'\)/);

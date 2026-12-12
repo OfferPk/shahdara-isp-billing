@@ -11669,7 +11669,19 @@ export const PLACEHOLDER_TEXT_UR = {
   'Paste standard Easypaisa notification email or SMS text here...': 'ایزی پیسہ اطلاع کی ای میل یا SMS یہاں چسپاں کریں...',
   'Filter technician / area...': 'ٹیکنیشن / علاقہ منتخب کریں...',
   'Filter by ID, location, tech...': 'شناخت، مقام، ٹیکنیشن سے منتخب کریں...',
-  "Search customer in this month's report by name, # or area...": 'اس مہینے کی رپورٹ میں نام، نمبر یا علاقے سے گاہک تلاش کریں...'
+  "Search customer in this month's report by name, # or area...": 'اس مہینے کی رپورٹ میں نام، نمبر یا علاقے سے گاہک تلاش کریں...',
+  // CSS Phase 4 G22g (content-words slice 3): highest-frequency form-hint
+  // placeholders from the G22f census, exact-match like the entries above.
+  'Optional': 'اختیاری',
+  'auto if left blank': 'خالی چھوڑیں تو خودکار',
+  'blank shows all': 'خالی = سب نظر آئیں گے',
+  'Filter by mohalla (or Unassigned)': 'محلے سے منتخب کریں (یا غیر مقرر)',
+  'blank shows the picker note': 'خالی = منتخب کرنے والے کا نوٹ',
+  'Enter actual amount': 'اصل رقم لکھیں',
+  'Optional short note': 'اختیاری مختصر نوٹ',
+  'Leave blank if not known': 'معلوم نہ ہو تو خالی چھوڑ دیں',
+  'Enter only if charged': 'صرف چارج ہو تو لکھیں',
+  'Pick a mohalla or type a new one': 'محلہ منتخب کریں یا نیا لکھیں'
 };
 
 export function translateVisibleText(text) {

@@ -402,8 +402,11 @@ test('(14) the help dialog is a nested overlay with an SVG X close and a Got-it 
   assert.equal(HELP_GOT_IT_ID, 'helpGuideGotItBtn');
   assert.match(html, /<button id="helpGuideGotItBtn"[^>]*>✓ Got it, Thanks<\/button>/, 'Got-it button must be present');
   assert.ok(read('help-guide.js').includes("gotItBtn.addEventListener('click'"), 'Got-it must dismiss the popup');
-  assert.match(styles, /dialog\.help-guide-modal::backdrop\s*\{[^}]*background:\s*rgba\(0, 0, 0, 0.45\)/, 'backdrop must be dimmed');
-  assert.match(styles, /dialog\.help-guide-modal::backdrop\s*\{[^}]*backdrop-filter:\s*blur\(2px\)/, 'backdrop must blur');
+  // G17a 34-3: the help dialog's own backdrop override is deleted; the
+  // one global dialog::backdrop now dims and blurs it like every dialog.
+  assert.equal(styles.includes('dialog.help-guide-modal::backdrop'), false, 'help backdrop override unified away');
+  assert.match(styles, /\ndialog::backdrop \{[^}]*background: rgba\(15, 23, 20, 0\.65\);/, 'backdrop must be dimmed');
+  assert.match(styles, /\ndialog::backdrop \{[^}]*backdrop-filter: blur\(3px\);/, 'backdrop must blur');
   assert.match(styles, /dialog\.help-guide-modal\.billing-modal\s*\{[^}]*border-radius:\s*16px/, 'card radius must be 16px');
   assert.match(styles, /dialog\.help-guide-modal\.billing-modal\s*\{[^}]*box-shadow:\s*0 10px 25px rgba\(0, 0, 0, 0.15\)/, 'card shadow must be the specified one');
   assert.match(read('components.css'), /\.help-guide-modal \.help-guide-body\s*\{[^}]*line-height:\s*1.5/, 'body text must be line-height 1.5');

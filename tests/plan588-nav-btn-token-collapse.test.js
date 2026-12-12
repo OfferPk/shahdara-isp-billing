@@ -195,18 +195,19 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   // var(--primary, #047857), matching the .route-filter-tab.is-active
   // precedent — so the --primary count is 10 + 2 = 12.
   assert.equal(countVarUses(navCss, 'primary'), 1, 'var(--primary) uses in nav.css (11 base − 1 replaced + 2 route view-tab)');
-  assert.equal(countVarUses(navCss, 'text'), 27, 'var(--text) uses in nav.css (9 base − 1 replaced)');
+  assert.equal(countVarUses(navCss, 'text'), 19, 'var(--text) uses in nav.css (G43b: 8 redundant dark twins deleted)');
   assert.equal(countVarUses(navCss, 'bg-muted'), 4, 'var(--bg-muted) uses in nav.css (6 base − 2 replaced)');
   assert.equal(countVarUses(navCss, 'border-color'), 8, 'var(--border-color) uses in nav.css (10 base − 2 replaced)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) uses in nav.css (10 base − 2 replaced)');
   // G35b adds 32 var(--text-xs) label/hint floors + 2 var(--text-md)
   // amount sizes, so the prefix count grows by exactly those 34.
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 89, 'prefix var(--text count (8 + 8 + 12 + 34 G35b)');
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 78, 'prefix var(--text count (G43b dark twins deleted)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
-  assert.equal(countVarUses(navCss, 'text-muted'), 20, 'var(--text-muted) is 12 of the 62');
+  assert.equal(countVarUses(navCss, 'text-muted'), 17, // G43b: 3 redundant dark twins deleted
+     'var(--text-muted) is 12 of the 62');
   assert.equal(countVarUses(navCss, 'text-xs'), 32, 'var(--text-xs) G35b floors');
   assert.equal(countVarUses(navCss, 'text-md'), 2, 'var(--text-md) G35b amounts');
-  assert.equal(27 + 8 + 20 + 32 + 2, 89, 'the prefix count decomposes exactly');
+  assert.equal(19 + 8 + 17 + 32 + 2, 78, 'the prefix count decomposes exactly');
 });
 
 test('G1: the token counter itself is token-exact (var(--text) vs var(--text-color) vs var(--text-muted))', () => {
@@ -421,7 +422,9 @@ test('G4: the fdt dark rule re-tokens identically; the two pending dark rules ke
     const body = ruleBody(navCss, selRe);
     assert.match(body, /background:\s*#1d362e;/, `${selRe} keeps its literal dark background #1d362e`);
     assert.match(body, /border-color:\s*var\(--dk-line\);/, `${selRe} dark border is the dk-line token (G42a near-duplicate)`);
-    assert.match(body, /color:\s*var\(--color-slate-700\);/, `${selRe} dark text is the slate-700 token (G42a dark-exact)`);
+    // G43b: dark text only repeated the base slate-700 token
+    // (which carries its dark value) and was stripped.
+    assert.ok(!/(^|[;{])\s*color:/.test(body), `${selRe} dark twin carries no repeated text colour`);
     assert.ok(/var\(--dk-line\)/.test(body), `${selRe} border token-spelled by G42a`);
   }
 });
@@ -586,8 +589,10 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   // + 1 added by the Bottom-sheet picker (2026-12-06): the
   // .fcs-mohalla-trigger border uses var(--border-color, #cbd5e1) — a new
   // legitimate use of the same token, not a recolour. Total is 152.
-  assert.equal(total, 158, 'uses of the five variables remain (160 before G42c migrated the 2 dashboard --primary uses to --accent)');
-  assert.deepEqual(perFile, { 'nav.css': 48, 'styles.css': 102, 'dashboard.css': 8 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 102 (100 − 1 expense-amount recolour + 2 voice mic button + 1 picker trigger), dashboard.css 8 (G42c)');
+  // G43b deleted 8 redundant dark var(--text) twins in nav.css and G42c
+  // migrated 2 dashboard --primary uses to --accent: 160 - 8 - 2 = 150.
+  assert.equal(total, 150, 'uses of the five variables remain (160 before G43b nav dark twins and G42c dashboard migration)');
+  assert.deepEqual(perFile, { 'nav.css': 40, 'styles.css': 102, 'dashboard.css': 8 }, 'per-file counts: nav.css 40 (48 - 8 G43b dark twins), styles.css 102, dashboard.css 8 (G42c)');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;

@@ -285,14 +285,11 @@ body.drawer-open {
 
 /* Dark Theme Adjustments */
 [data-theme="dark"] .nav-drawer-toggle {
-  background: var(--surface);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .nav-drawer-toggle:hover {
-    background: var(--mint);
     border-color: var(--color-emerald-light);
     color: var(--color-emerald-light);
   }
@@ -308,22 +305,14 @@ body.drawer-open {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .nav-drawer-title {
-  color: var(--ink);
-}
 
-[data-theme="dark"] .nav-drawer-subtitle {
-  color: var(--muted);
-}
 
 [data-theme="dark"] .nav-drawer-close {
   border-color: var(--ds-line);
-  color: var(--muted);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .nav-drawer-close:hover {
-    background: var(--mint);
     color: var(--color-emerald-light);
   }
 }
@@ -340,7 +329,6 @@ body.drawer-open {
 }
 
 [data-theme="dark"] .nav-drawer-item button[aria-current="page"] {
-  background: var(--mint);
   color: var(--color-emerald-light);
   border-color: #295744;
 }
@@ -353,7 +341,6 @@ body.drawer-open {
 [data-theme="dark"] .nav-drawer-footer {
   background: #0f1a16;
   border-color: var(--ds-line);
-  color: var(--muted);
 }
 
 /* Rail Toggle & Header Actions */
@@ -657,7 +644,6 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 
 [data-theme="dark"] .sidebar-rail-toggle {
   border-color: var(--ds-line);
-  color: var(--muted);
 }
 
 @media (hover: hover) {
@@ -1197,14 +1183,11 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
    ========================================================================== */
 
 [data-theme="dark"] .network-status-pill {
-  background: var(--surface);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .network-status-pill:hover {
-    background: var(--mint);
     border-color: var(--color-emerald-light);
   }
 }
@@ -1216,33 +1199,25 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 [data-theme="dark"] .shortcuts-help-button {
-  background: var(--surface);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .shortcuts-help-button:hover {
-    background: var(--mint);
     border-color: var(--color-emerald-light);
     color: var(--color-emerald-light);
   }
 }
 
 [data-theme="dark"] .shortcuts-modal-card {
-  background: var(--surface);
   border-color: var(--ds-line);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 }
 
 [data-theme="dark"] .shortcuts-section h3 {
-  color: var(--muted);
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .shortcuts-list li {
-  color: var(--ink);
-}
 
 [data-theme="dark"] kbd {
   border-color: #334e43;
@@ -1255,9 +1230,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .shortcuts-tip {
-  color: var(--muted);
-}
 
 [data-theme="dark"] .mobile-action-toggle-btn {
   color: var(--color-emerald-light);
@@ -1269,7 +1241,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 [data-theme="dark"] .mobile-action-sheet {
-  background: var(--surface);
   border-color: var(--ds-line);
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.55);
 }
@@ -1278,19 +1249,14 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   background: #334e43;
 }
 
-[data-theme="dark"] .sheet-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .sheet-close-btn {
   border-color: var(--ds-line);
-  color: var(--muted);
 }
 
 [data-theme="dark"] .sheet-action-tile {
   background: var(--ds-card);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
@@ -1324,10 +1290,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   margin: 10vh auto auto;
 }
 
-.command-palette-dialog::backdrop {
-  background: rgba(15, 23, 20, 0.65);
-  backdrop-filter: blur(5px);
-}
 
 .command-palette-box {
   background: var(--surface);
@@ -1553,7 +1515,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 /* Dark mode for palette and pull-to-refresh */
 [data-theme="dark"] .command-palette-box {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
@@ -1561,9 +1522,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-bottom-color: var(--ds-line);
 }
 
-[data-theme="dark"] .command-palette-input {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .palette-item.is-selected {
   background: #1a3229;
@@ -1574,9 +1532,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 }
 
-[data-theme="dark"] .palette-item-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .tag-page {
   background: rgba(59, 130, 246, 0.2);
@@ -1593,14 +1548,10 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: #fcd34d;
 }
 
-[data-theme="dark"] .palette-empty-state p {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .command-palette-footer {
   background: #0f1c18;
   border-top-color: var(--ds-line);
-  color: var(--muted);
 }
 
 /* ==========================================================================
@@ -1994,7 +1945,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 [data-theme="dark"] .network-health-modal {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
@@ -2003,9 +1953,6 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .health-stat-value {
-  color: var(--ink);
-}
 
 /* Offline Sync & Connectivity Resilience Banner */
 .offline-sync-banner {
@@ -2290,11 +2237,6 @@ body:has(dialog[open]) #mobileSpeedDial,
   margin: auto;
 }
 
-.field-tools-dialog::backdrop {
-  background: rgba(17, 45, 36, 0.5);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
 
 .field-tools-dialog[hidden] {
   display: none !important;
@@ -2446,15 +2388,11 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 [data-theme="dark"] .field-tools-dialog {
   background: #132420;
-  color: var(--ink);
   border-color: rgba(255, 255, 255, 0.1);
 }
 [data-theme="dark"] .field-tools-header {
   background: #132420;
   border-color: rgba(255, 255, 255, 0.1);
-}
-[data-theme="dark"] .field-tools-title-group h2 {
-  color: var(--ink);
 }
 [data-theme="dark"] .field-tools-subtitle {
   color: #92a49d;
@@ -2467,7 +2405,6 @@ body:has(dialog[open]) #mobileSpeedDial,
 [data-theme="dark"] .field-tools-btn {
   background: #182b26;
   border-color: rgba(255, 255, 255, 0.08);
-  color: var(--ink);
 }
 [data-theme="dark"] .field-tools-btn:focus-visible {
   background: #203b34;
@@ -2513,7 +2450,6 @@ body:has(dialog[open]) #mobileSpeedDial,
 [data-theme="dark"] .speed-dial-action {
   background: var(--ds-card);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 [data-theme="dark"] .speed-dial-action:focus-visible {
@@ -2556,10 +2492,6 @@ body:has(dialog[open]) #mobileSpeedDial,
   color: var(--ink);
 }
 
-.queue-modal::backdrop {
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(2px);
-}
 
 .queue-modal-card {
   padding: var(--space-5);
@@ -2740,7 +2672,6 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 [data-theme="dark"] .queue-modal {
   background: #152722;
-  color: var(--ink);
 }
 
 [data-theme="dark"] .queue-summary-bar {
@@ -2770,8 +2701,8 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 [data-theme="dark"] .queue-filter-btn.is-active {
-  background: var(--color-emerald);
   color: var(--white);
+  background: var(--color-emerald);
   border-color: var(--color-emerald);
 }
 
@@ -2786,9 +2717,6 @@ body:has(dialog[open]) #mobileSpeedDial,
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .sheet-context-name {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .sheet-action-tile.contextual-action {
   background: #153e34;
@@ -2952,7 +2880,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .breadcrumb-back-btn {
   background: var(--ds-card);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 [data-theme="dark"] .breadcrumb-link {
@@ -2966,9 +2893,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   }
 }
 
-[data-theme="dark"] .breadcrumb-current-label {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .nav-slider-indicator {
   background: rgba(94, 234, 212, 0.15);
@@ -2996,11 +2920,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   max-height: 90vh;
 }
 
-.enrollment-wizard-modal::backdrop {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
 
 .wizard-modal-card {
   display: flex;
@@ -3355,7 +3274,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Dark mode overrides */
 [data-theme="dark"] .enrollment-wizard-modal {
   background: #152722;
-  color: var(--ink);
 }
 
 [data-theme="dark"] .wizard-header,
@@ -3364,13 +3282,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: #152722;
 }
 
-[data-theme="dark"] .wizard-header h2,
-[data-theme="dark"] .wizard-slide-title,
-[data-theme="dark"] .wizard-label,
-[data-theme="dark"] .summary-v,
-[data-theme="dark"] .wizard-summary-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .wizard-stepper,
 [data-theme="dark"] .wizard-summary-card,
@@ -3386,8 +3297,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .wizard-step-pill.is-active {
-  background: var(--color-brand-600);
   color: var(--white);
+  background: var(--color-brand-600);
   border-color: #5eead4;
 }
 
@@ -3401,7 +3312,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .wizard-select,
 [data-theme="dark"] .wizard-textarea {
   background: var(--ds-card);
-  color: var(--ink);
   border-color: var(--ds-line);
 }
 
@@ -3531,18 +3441,11 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .diag-panel-title {
-  color: var(--ink);
-}
 
-[data-theme="dark"] .diag-field label {
-  color: var(--muted);
-}
 
 [data-theme="dark"] .diag-input,
 [data-theme="dark"] .diag-select {
   background: var(--ds-card);
-  color: var(--ink);
   border-color: var(--ds-line);
 }
 
@@ -3551,13 +3454,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .diag-metric-label {
-  color: var(--muted);
-}
 
-[data-theme="dark"] .diag-metric-value {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .diag-advice-banner {
   background: rgba(94, 234, 212, 0.08);
@@ -3730,15 +3627,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .route-filter-tab {
-  background: var(--surface);
   border-color: var(--ds-line);
   color: var(--color-slate-100);
 }
 
 [data-theme="dark"] .route-filter-tab.is-active {
+  color: var(--white);
   background: var(--color-success);
   border-color: var(--color-success);
-  color: var(--white);
 }
 
 .route-stops-container {
@@ -3958,7 +3854,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   white-space: nowrap;
 }
 [data-theme="dark"] .route-footer-menu {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
@@ -3990,14 +3885,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--color-emerald-dark);
 }
 [data-theme="dark"] .route-view-tab {
-  background: var(--surface);
   border-color: var(--ds-line);
   color: var(--color-slate-100);
 }
 [data-theme="dark"] .route-view-tab.is-active {
+  color: var(--white);
   background: var(--color-success);
   border-color: var(--color-success);
-  color: var(--white);
 }
 
 /* Field Collection Route 5 fixes (D3): the intro is a 1-line 12px
@@ -4024,13 +3918,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .route-metric-value {
-  color: var(--ink);
-}
 
-[data-theme="dark"] .route-progress-header {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .route-progress-track {
   background: var(--ds-line);
@@ -4039,7 +3927,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .route-select,
 [data-theme="dark"] .route-input {
   background: var(--ds-card);
-  color: var(--ink);
   border-color: var(--ds-line);
 }
 
@@ -4049,7 +3936,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .route-card {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
@@ -4058,13 +3944,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: rgba(16, 185, 129, 0.4);
 }
 
-[data-theme="dark"] .route-card-name {
-  color: var(--ink);
-}
 
-[data-theme="dark"] .route-card-due {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .route-card-stop-num {
   background: var(--ds-line);
@@ -4459,15 +4339,11 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .work-order-metric-value {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .work-order-select,
 [data-theme="dark"] .work-order-input,
 [data-theme="dark"] .work-order-textarea {
   background: var(--ds-card);
-  color: var(--ink);
   border-color: var(--ds-line);
 }
 
@@ -4476,9 +4352,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .work-order-panel-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .work-order-cards-container {
   background: #0f1c17;
@@ -4495,10 +4368,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: rgba(16, 185, 129, 0.4);
 }
 
-[data-theme="dark"] .wo-card-name,
-[data-theme="dark"] .wo-card-category {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .wo-card-notes {
   background: rgba(255, 255, 255, 0.05);
@@ -4750,18 +4619,11 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .conflict-metric-val {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .conflict-card {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .conflict-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .conflict-diff-grid {
   background: #0f1c17;
@@ -4949,14 +4811,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .optical-inspector-title {
-  color: var(--ink);
-}
 
-[data-theme="dark"] .optical-inspector-specs,
-[data-theme="dark"] .optical-sim-label {
-  color: var(--muted);
-}
 
 [data-theme="dark"] .optical-inspector-stat-pill,
 [data-theme="dark"] .optical-customer-row {
@@ -4964,16 +4819,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .optical-stat-val,
-[data-theme="dark"] .optical-customer-name,
-[data-theme="dark"] .optical-customers-title {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .optical-num-input {
   background: #0f1c17;
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 /* ==========================================================================
@@ -5227,14 +5076,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .quick-qty-btn {
   background: #0f1c17;
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
-[data-theme="dark"] .van-kpi-val,
-[data-theme="dark"] .van-section-heading,
-[data-theme="dark"] .van-stock-table td {
-  color: var(--ink);
-}
 
 /* Aerial Fiber Pole Catenary Sag & Weather Hazard Styles */
 .aerial-alerts-modal {
@@ -5322,14 +5165,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 [data-theme="dark"] .weather-preset-btn {
   background: #182923;
-  color: var(--ink);
   border-color: #28443b;
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .weather-preset-btn:hover {
     background: var(--color-emerald);
-    color: var(--white);
   }
 }
 
@@ -5729,7 +5570,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Dark mode styling */
 [data-theme="dark"] .optical-budget-modal {
-  background: var(--surface);
   border-color: var(--ds-line);
 }
 
@@ -5739,10 +5579,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: var(--ds-line);
 }
 
-[data-theme="dark"] .budget-kpi-val,
-[data-theme="dark"] .budget-section-heading {
-  color: var(--ink);
-}
 
 [data-theme="dark"] .optical-budget-chart-section,
 [data-theme="dark"] .optical-budget-table-section {
@@ -5953,32 +5789,23 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .fdt-select {
   background: var(--bg-card);
   border-color: var(--color-slate-300);
-  color: var(--text);
 }
 
 [data-theme="dark"] .fdt-metric-pill {
   background: var(--bg-card);
   border-color: var(--border);
-  color: var(--text-muted);
 }
 
-[data-theme="dark"] .fdt-metric-pill strong {
-  color: var(--text);
-}
 
 [data-theme="dark"] .fdt-port-edit-section {
   border-top-color: var(--border);
 }
 
-[data-theme="dark"] .fdt-edit-header h3 {
-  color: var(--text);
-}
 
 [data-theme="dark"] .fdt-form-group input,
 [data-theme="dark"] .fdt-form-group select {
   background: var(--bg-card);
   border-color: var(--color-slate-300);
-  color: var(--text);
 }
 
 [data-theme="dark"] .fdt-actions-row .btn-secondary {
@@ -6092,7 +5919,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .ont-form-group select {
   background: var(--bg-card);
   border-color: var(--color-slate-300);
-  color: var(--text);
 }
 
 [data-theme="dark"] .ont-history-section {
@@ -6624,9 +6450,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: #1f2937;
 }
 
-[data-theme="dark"] .olts-metric-val {
-  color: var(--text);
-}
 
 @media (max-width: 640px) {
   .olts-card {
@@ -6717,9 +6540,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: #1f2937;
 }
 
-[data-theme="dark"] .identifier-metric-val {
-  color: var(--text);
-}
 
 @media (max-width: 640px) {
   .identifier-card {
@@ -6810,9 +6630,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-color: #1f2937;
 }
 
-[data-theme="dark"] .mpo-metric-val {
-  color: var(--text);
-}
 
 @media (max-width: 640px) {
   .mpo-card {
@@ -7099,9 +6916,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .language-toggle-btn {
-  background: var(--surface);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
@@ -7145,9 +6960,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .mobile-search-trigger {
-  background: var(--surface);
   border-color: var(--ds-line);
-  color: var(--ink);
 }
 
 @media (hover: hover) {
@@ -7404,10 +7217,6 @@ body {
   overflow: hidden;
 }
 
-.pending-actions-modal::backdrop {
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(4px);
-}
 
 .pending-actions-card {
   display: flex;
@@ -8064,19 +7873,16 @@ body {
 [data-theme="dark"] .pending-actions-tab {
   background: var(--ds-card);
   border-color: var(--dk-line);
-  color: var(--text-muted);
 }
 
 [data-theme="dark"] .pending-actions-tab.active {
   background: var(--color-emerald);
   border-color: var(--color-emerald);
-  color: var(--white);
 }
 
 [data-theme="dark"] .btn-tool-secondary {
   background: #1d362e;
   border-color: var(--dk-line);
-  color: var(--color-slate-700);
 }
 
 [data-theme="dark"] .pending-action-card {
@@ -8093,7 +7899,6 @@ body {
 [data-theme="dark"] .btn-secondary {
   background: #1d362e;
   border-color: var(--dk-line);
-  color: var(--color-slate-700);
 }
 
 [data-theme="dark"] .pending-promise-note {
@@ -8134,17 +7939,6 @@ body {
   outline-offset: 2px !important;
 }
 
-[data-theme="dark"] .view-nav-button:focus-visible,
-[data-theme="dark"] .mobile-bottom-nav button:focus-visible,
-[data-theme="dark"] .shortcuts-help-button:focus-visible,
-[data-theme="dark"] .topbar-pending-btn:focus-visible,
-[data-theme="dark"] .mobile-search-trigger:focus-visible,
-[data-theme="dark"] .language-toggle-btn:focus-visible,
-[data-theme="dark"] .theme-toggle:focus-visible,
-[data-theme="dark"] .shortcuts-modal-card .close-button:focus-visible {
-  outline: 3px solid var(--green) !important;
-  outline-offset: 2px !important;
-}
 
 /* Tick-in-box fix: the heading is programmatically focused for the
    screen-reader announcement only (tabindex="-1", not interactive), so
@@ -8354,10 +8148,6 @@ body {
   border: 1px solid #1f3a33;
 }
 
-.pwa-status-dialog::backdrop {
-  background: rgba(10, 25, 20, 0.65);
-  backdrop-filter: blur(4px);
-}
 
 .pwa-status-card {
   padding: var(--space-6);
@@ -8436,9 +8226,6 @@ body {
   text-transform: uppercase;
 }
 
-[data-theme="dark"] .pwa-metric-label {
-  color: var(--text-muted);
-}
 
 .pwa-metric-value {
   font-size: 13px;
@@ -8757,19 +8544,17 @@ body {
 }
 
 [data-theme="dark"] .more-menu-badge.badge-alert {
-  background: rgba(239, 68, 68, 0.2);
   color: var(--color-overdue);
+  background: rgba(239, 68, 68, 0.2);
 }
 
 [data-theme="dark"] .mobile-more-menu button[aria-current="page"] {
   background: var(--color-brand-soft, rgba(255, 255, 255, 0.1));
-  color: var(--green);
-  box-shadow: inset 3px 0 0 var(--green);
 }
 
 [data-theme="dark"] .mobile-more-menu button[aria-current="page"] .more-menu-badge {
-  background: rgba(41, 184, 143, 0.2);
   color: var(--green);
+  background: rgba(41, 184, 143, 0.2);
 }
 
 
@@ -8908,20 +8693,15 @@ body {
   contain-intrinsic-size: auto 96px;
 }
 
-/* Phase 4 G28d (33-2 reduced transparency, 4ag-2 prefix pairs, nav
-   lane): four backdrop surfaces lacked the -webkit- pair their
-   neighbours carry; add it so older Safari blurs too. */
-.command-palette-dialog::backdrop {
-  -webkit-backdrop-filter: blur(5px);
-}
-.queue-modal::backdrop {
-  -webkit-backdrop-filter: blur(2px);
-}
-.pending-actions-modal::backdrop,
-.pwa-status-dialog::backdrop {
-  -webkit-backdrop-filter: blur(4px);
-}
 
+/* Phase 4 G43b (34-3 backdrop unify, nav lane): the six per-dialog
+   backdrop overrides in this file are deleted, so every nav dialog
+   uses the one global dialog backdrop rule in styles.css (dimming
+   plus blur with its -webkit- pair, reduced-transparency kill
+   included). The non-dialog scrims below keep their own rules.
+   Dark twins that only repeated the base token declaration are
+   deleted or stripped the same way: the tokens already carry
+   their dark values, so computed colours are unchanged. */
 /* When the user asks the system for reduced transparency, scrims keep
    their dimming but drop the blur, and the translucent banner and
    swipe indicator go fully opaque on the card token (its dark value
@@ -8929,13 +8709,7 @@ body {
 @media (prefers-reduced-transparency: reduce) {
   .nav-drawer-backdrop,
   .mobile-action-sheet-backdrop,
-  .speed-dial-backdrop,
-  .command-palette-dialog::backdrop,
-  .field-tools-dialog::backdrop,
-  .queue-modal::backdrop,
-  .enrollment-wizard-modal::backdrop,
-  .pending-actions-modal::backdrop,
-  .pwa-status-dialog::backdrop {
+  .speed-dial-backdrop {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

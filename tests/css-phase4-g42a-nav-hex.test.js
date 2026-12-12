@@ -47,5 +47,5 @@ test('G42a: migrated tokens are defined in tokens.css', () => {
 });
 
 test('G42a: CRLF line endings preserved', () => {
-  assert.equal((raw.match(/\r\n/g) || []).length, 322);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

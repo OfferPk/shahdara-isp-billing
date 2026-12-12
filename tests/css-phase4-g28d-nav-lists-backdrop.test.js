@@ -82,12 +82,13 @@ test('G28d: reduced transparency drops nav blur, banner goes opaque', () => {
       for (const s of selectorsOf(sel)) noBlur.add(s);
     }
   }
+  // G43b: the six per-dialog backdrop overrides were deleted from
+  // nav.css (34-3 unify); the global dialog backdrop rule in
+  // styles.css carries their reduced-transparency kill now, so only
+  // the non-dialog scrims stay pinned here.
   const surfaces = [
     '.nav-drawer-backdrop', '.mobile-action-sheet-backdrop',
-    '.speed-dial-backdrop', '.command-palette-dialog::backdrop',
-    '.field-tools-dialog::backdrop', '.queue-modal::backdrop',
-    '.enrollment-wizard-modal::backdrop',
-    '.pending-actions-modal::backdrop', '.pwa-status-dialog::backdrop',
+    '.speed-dial-backdrop',
     '.offline-sync-banner', '.swipe-nav-indicator',
   ];
   assert.deepEqual(surfaces.filter((s) => !noBlur.has(s)), []);

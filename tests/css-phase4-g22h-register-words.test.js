@@ -49,8 +49,9 @@ test('G22h: visible map grew by exactly the migrated group, parity unmoved', () 
   // One hundred five entries before this slice, ten added here; the G22i
   // slice added ten more form/table words on top, the G22k slice ten
   // more label/header words after that, and the G22l slice ten more
-  // button/label words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 145);
+  // button/label words after that, and the G22n slice ten more
+  // answer/section words after that.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 155);
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

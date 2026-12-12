@@ -257,34 +257,34 @@ export function exitSummaryText(view) {
 }
 
 function reasonRowsHtml(rows) {
-  if (!rows || rows.length === 0) return '<p style="font-size: 12px;">No exits recorded.</p>';
+  if (!rows || rows.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
   const body = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${row.count}</td></tr>`).join('');
   return `<table><thead><tr><th>Reason</th><th>Exits</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 
 function mohallaRowsHtml(rows) {
-  if (!rows || rows.length === 0) return '<p style="font-size: 12px;">No exits recorded.</p>';
+  if (!rows || rows.length === 0) return '<p class="ds-note-text">No exits recorded.</p>';
   const head = `<th>Mohalla</th>${EXIT_REASONS.map((reason) => `<th>${escapeHtml(EXIT_REASON_LABELS[reason])}</th>`).join('')}<th>Total</th>`;
   const body = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td>${EXIT_REASONS.map((reason) => `<td>${row[reason]}</td>`).join('')}<td>${row.total}</td></tr>`).join('');
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 export function exitHtml(view) {
-  if (!view || typeof view !== 'object') return '<p style="font-size: 12px;">No exit view for this month.</p>';
+  if (!view || typeof view !== 'object') return '<p class="ds-note-text">No exit view for this month.</p>';
   const t = view.totals || emptyReasonCounts();
   const records = Array.isArray(view.monthRecords) ? view.monthRecords : [];
   const recordsHtml = records.length === 0
-    ? '<p style="font-size: 12px;">No exits recorded this month.</p>'
+    ? '<p class="ds-note-text">No exits recorded this month.</p>'
     : `<table><thead><tr><th>Customer</th><th>Mohalla</th><th>Reason</th><th>Recorded</th><th>Note</th></tr></thead><tbody>${records.map((record) => `<tr><td>${escapeHtml(record.customerName || record.customerId)}</td><td>${escapeHtml(canonicalExitMohalla(record.mohalla).label)}</td><td>${escapeHtml(EXIT_REASON_LABELS[record.reason] || record.reason)}</td><td>${escapeHtml(record.recordedDate || 'Not recorded')}</td><td>${escapeHtml(record.note || '—')}</td></tr>`).join('')}</tbody></table>`;
   const noReason = view.noReason || { total: 0, customers: [] };
   const noReasonHtml = noReason.total === 0
-    ? '<p style="font-size: 12px;">Every departed customer has a recorded reason.</p>'
-    : `<p style="font-size: 12px;">${noReason.total} departed customer(s) with no reason recorded (not month-scoped: a departed record carries no exit month of its own, so no month is guessed for them).</p>`;
-  return `<p style="font-size: 12px;">${escapeHtml(view.month)}: ${t.total} exit(s) recorded. ${view.undatedRecords ? `${view.undatedRecords} record(s) with no recorded date belong to no month. ` : ''}${escapeHtml(exitSummaryText(view))}</p>`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">By reason</h4>${reasonRowsHtml(view.byReason)}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">By mohalla</h4>${mohallaRowsHtml(view.byMohalla)}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">Exits this month</h4>${recordsHtml}`
-    + `<h4 style="font-size: 13px; margin: 8px 0 4px;">Reason not recorded</h4>${noReasonHtml}`;
+    ? '<p class="ds-note-text">Every departed customer has a recorded reason.</p>'
+    : `<p class="ds-note-text">${noReason.total} departed customer(s) with no reason recorded (not month-scoped: a departed record carries no exit month of its own, so no month is guessed for them).</p>`;
+  return `<p class="ds-note-text">${escapeHtml(view.month)}: ${t.total} exit(s) recorded. ${view.undatedRecords ? `${view.undatedRecords} record(s) with no recorded date belong to no month. ` : ''}${escapeHtml(exitSummaryText(view))}</p>`
+    + `<h4 class="ds-subhead">By reason</h4>${reasonRowsHtml(view.byReason)}`
+    + `<h4 class="ds-subhead">By mohalla</h4>${mohallaRowsHtml(view.byMohalla)}`
+    + `<h4 class="ds-subhead">Exits this month</h4>${recordsHtml}`
+    + `<h4 class="ds-subhead">Reason not recorded</h4>${noReasonHtml}`;
 }
 
 export function exitCsv(view) {

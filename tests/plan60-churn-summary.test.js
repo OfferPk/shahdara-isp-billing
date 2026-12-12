@@ -1,3 +1,4 @@
+// G45c: empty-state note rides .ds-note-text (was inline 12px).
 /**
  * plan60-churn-summary.test.js — Plan 60: monthly churn and retention
  * summary (read-only).
@@ -209,7 +210,7 @@ test('summary text, HTML, CSV and filename', () => {
   assert.match(csv, /churn rate,75/);
   assert.equal(churnFilename('2026-10'), 'churn-summary-2026-10.csv');
   assert.equal(churnFilename('bad'), 'churn-summary-all.csv');
-  assert.equal(churnHtml(null), '<p style="font-size: 12px;">No churn view for this month.</p>');
+  assert.equal(churnHtml(null), '<p class="ds-note-text">No churn view for this month.</p>');
   assert.equal(churnCsv(null), '');
 });
 

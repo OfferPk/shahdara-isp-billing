@@ -1,3 +1,4 @@
+// G45c: empty-state note rides .ds-note-text (was inline 12px).
 /**
  * area-analytics-month-end-close-polish.test.js — Area Analytics,
  * month-end close tables & sidebar drawer CSS polish.
@@ -207,7 +208,7 @@ test('sweep cards: empty sweep renders the exact empty state', () => {
   assert.equal(sweep.totalCount, 0);
   assert.equal(
     precloseSweepHtml(sweep),
-    '<p style="font-size: 12px;">Nothing unreconciled: no unclaimed suspense, unmatched wallet entries, open payment claims, or unclosed day handovers.</p>',
+    '<p class="ds-note-text">Nothing unreconciled: no unclaimed suspense, unmatched wallet entries, open payment claims, or unclosed day handovers.</p>',
   );
 });
 

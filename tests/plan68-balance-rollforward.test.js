@@ -1,3 +1,4 @@
+// G45c: empty-state note rides .ds-note-text (was inline 12px).
 /**
  * plan68-balance-rollforward.test.js — Plan 68: customer balance
  * roll-forward (opening plus charges minus payments equals closing).
@@ -236,7 +237,7 @@ test('HTML escaping, CSV quoting, and filename', () => {
   assert.equal(rollForwardFilename('2026-13'), 'balance-roll-forward.csv');
   const table = rollForwardTableHtml([row]);
   assert.ok(table.includes('Ahmed'));
-  assert.equal(rollForwardTableHtml([]), '<p style="font-size: 12px;">No roll-forward rows for this month.</p>');
+  assert.equal(rollForwardTableHtml([]), '<p class="ds-note-text">No roll-forward rows for this month.</p>');
 });
 
 test('Owner 5-part fix: whole rupees print without decimals, with thousands grouping', () => {

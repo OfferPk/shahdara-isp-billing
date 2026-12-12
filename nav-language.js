@@ -11658,7 +11658,20 @@ export const VISIBLE_TEXT_UR = {
   'Actions': 'کارروائیاں',
   'Close': 'بند کریں',
   'Cancel': 'منسوخ کریں',
-  'Amount': 'رقم'
+  'Amount': 'رقم',
+  // CSS Phase 4 G22k (content-words slice 6): the G22i tail — the
+  // remaining high-frequency label/header words, exact-match like the
+  // entries above.
+  'Type': 'قسم',
+  'Name': 'نام',
+  'Phone': 'فون',
+  'Area': 'علاقہ',
+  'Package': 'پیکیج',
+  'Method': 'طریقہ',
+  'Category': 'زمرہ',
+  'Collector': 'وصول کنندہ',
+  'Quantity': 'مقدار',
+  'Zone': 'زون'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11671,7 +11684,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Note': 'نوٹ',
   'Notes': 'نوٹس',
   'Previous transactions page': 'پچھلا لین دین صفحہ',
-  'Next transactions page': 'اگلا لین دین صفحہ'
+  'Next transactions page': 'اگلا لین دین صفحہ',
+  // CSS Phase 4 G22k (content-words slice 6): the next unkeyed
+  // aria-labels from the G22i census, exact-match like the entries above.
+  'Select Installation Zone': 'تنصیب کا زون منتخب کریں',
+  'Technician Name': 'ٹیکنیشن کا نام',
+  'Select Wavelength': 'طولِ موج منتخب کریں',
+  'Quantity': 'مقدار',
+  'Filter by month': 'مہینے سے منتخب کریں',
+  'Movement date': 'اسٹاک منتقلی کی تاریخ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

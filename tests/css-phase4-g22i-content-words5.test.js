@@ -64,12 +64,14 @@ test('G22i: every migrated aria-label occurs in index.html and maps to Urdu', ()
     assert.ok(html.includes(`aria-label="${en}"`),
       `index.html carries aria-label ${JSON.stringify(en)}`);
   }
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length);
+  // The G22k slice added six more unkeyed aria-labels on top of these.
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 6);
 });
 
 test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
-  // One hundred fifteen visible entries before this slice, ten added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 125);
+  // One hundred fifteen visible entries before this slice, ten added
+  // here; the G22k slice added ten more label/header words on top.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 135);
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

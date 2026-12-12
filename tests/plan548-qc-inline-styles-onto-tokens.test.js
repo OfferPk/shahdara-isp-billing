@@ -65,7 +65,7 @@ test('duplicate: the shared class rule uses the danger token and no hex', () => 
   // 12px on the type scale: the token, not the hard-coded size (Plan A
   // forbids hard-coded scale font sizes in this file).
   assert.match(rule, /font-size:\s*var\(--text-xs\)/);
-  assert.match(rule, /padding:\s*6px 12px/);
+  assert.match(rule, /padding:\s*6px var\(--space-3\)/); // G38a: 12px on the spacing token
   assert.doesNotMatch(rule, /#/);
   // Dark theme keeps a dark-red background with white text: --color-danger
   // resolves to a light pink (#ffb4a8) in dark, so the dark override uses
@@ -133,7 +133,7 @@ test('one-screen: top row and Save have no inline style; new classes carry the l
   assert.match(rowRule, /display:\s*flex/);
   assert.match(rowRule, /align-items:\s*center/);
   assert.match(rowRule, /justify-content:\s*space-between/);
-  assert.match(rowRule, /margin-bottom:\s*8px/);
+  assert.match(rowRule, /margin-bottom:\s*var\(--space-2\)/); // G38a: 8px on the spacing token
   const saveRule = ruleBlock(bulkCss, '.qc-one-screen-save');
   assert.match(saveRule, /width:\s*100%/);
 });

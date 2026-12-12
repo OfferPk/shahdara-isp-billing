@@ -176,7 +176,7 @@ test('C6: Compact + Filters sit side-by-side in one flex row, no VIEW', () => {
   assert.equal(decl(rule, 'display'), 'flex');
   assert.equal(decl(rule, 'align-items'), 'center');
   assert.doesNotMatch(rule, /grid-template-columns/, 'no grid columns on the flex toolbar');
-  assert.equal(decl(rule, 'gap'), '8px');
+  assert.equal(decl(rule, 'gap'), 'var(--space-2)'); // G38a: 8px on the spacing token
   // The VIEW eyebrow is gone: setupCustomerSection no longer creates it
   // (and no longer re-applies its label on language change).
   assert.doesNotMatch(uiFeedbackJs, /eyebrow\.className = 'eyebrow cust-toolbar-eyebrow'/,

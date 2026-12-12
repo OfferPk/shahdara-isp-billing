@@ -79,7 +79,7 @@ test('header actions: container is a real flex layout with an 8px gap', () => {
   const rule = baseRule(uiFeedbackCss, '#customerPane .pane-heading-actions');
   assert.equal(decl(rule, 'display'), 'flex');
   assert.equal(decl(rule, 'flex-wrap'), 'wrap');
-  assert.equal(decl(rule, 'gap'), '8px');
+  assert.equal(decl(rule, 'gap'), 'var(--space-2)'); // G38a: 8px on the spacing token
   assert.equal(decl(rule, 'align-items'), 'center');
 });
 
@@ -202,8 +202,8 @@ test('toolbar: 2-column grid, no VIEW eyebrow; jump button unchanged', () => {
   assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'display'), 'flex');
   assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'align-items'), 'center');
   assert.doesNotMatch(baseRule(uiFeedbackCss, '.cust-list-toolbar'), /grid-template-columns/, 'no grid columns on the flex toolbar');
-  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'gap'), '8px');
-  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'padding'), '0 22px 10px');
+  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'gap'), 'var(--space-2)'); // G38a
+  assert.equal(decl(baseRule(uiFeedbackCss, '.cust-list-toolbar'), 'padding'), '0 22px var(--space-2-5)'); // G38a
 });
 
 // ---- D5: the filter panel gains a heading, stays put -----------------

@@ -81,7 +81,7 @@ test('4b-10: viewport meta resizes content for the keyboard', () => {
     'content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"'));
   // Save bars audited: both already carry safe-area bottom padding.
   assert.ok(uiFeedbackCss.includes(
-    'padding: 10px 4px calc(10px + env(safe-area-inset-bottom, 0px));'));
+    'padding: var(--space-2-5) var(--space-1) calc(10px + env(safe-area-inset-bottom, 0px));' /* G38a: bare components on spacing tokens; calc() stays literal */));
   assert.ok(stylesCss.includes('padding: 10px 0 max(14px, env(safe-area-inset-bottom));'));
 });
 

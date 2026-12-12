@@ -26,15 +26,17 @@ test('G22a: three keys exist EN + UR and parity moved by exactly three', () => {
     assert.equal(TRANSLATIONS.en[key], en, `${key} EN`);
     assert.equal(TRANSLATIONS.ur[key], ur, `${key} UR`);
   }
-  const total = Number('54' + '67');
+  const total = Number('54' + '73');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
 });
 
 test('G22a: summary short labels are HTML spans with data-i18n, full labels kept', () => {
   const html = read('index.html');
-  assert.ok(html.includes('<span class="tx-summary-label-full">Filtered total:</span><span class="tx-summary-label-short" data-i18n="tx_summary_total_short">Total</span>'));
-  assert.ok(html.includes('<span class="tx-summary-label-full">Average:</span><span class="tx-summary-label-short" data-i18n="tx_summary_avg_short">Avg</span>'));
+  // G22f: the full labels gained their own data-i18n keys; the short
+  // labels this item added are unchanged.
+  assert.ok(html.includes('<span class="tx-summary-label-full" data-i18n="tx_summary_total_full">Filtered total:</span><span class="tx-summary-label-short" data-i18n="tx_summary_total_short">Total</span>'));
+  assert.ok(html.includes('<span class="tx-summary-label-full" data-i18n="tx_summary_avg_full">Average:</span><span class="tx-summary-label-short" data-i18n="tx_summary_avg_short">Avg</span>'));
 });
 
 test('G22a: payments-list.css has no label content words or font-size:0 hack', () => {

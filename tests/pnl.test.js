@@ -568,7 +568,7 @@ test('hisaab H4 G3: buried triggers untouched and no Hisaab wiring in the engine
 // G4 — the binding is once-only, and parity moves with the 612 keys.
 // Re-pin (Bill card rebase 2026-11-23): parity 5,229 → 5,231 — L adds 2 keys, prof_hist_snapshot_footnote + prof_hist_due_on, EN + UR.
 // Re-pin (Payroll tab polish 2026-12-08): parity 5,321 → 5,327 — the item adds six i18n keys, payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many, EN + UR.
-// The parity digits are searched as a split literal ('54' + '67'): this// file must NOT contain the bare digits — 591's G5a sweep counts every
+// The parity digits are searched as a split literal ('54' + '73'): this// file must NOT contain the bare digits — 591's G5a sweep counts every
 // test file containing them and asserts 41, so a literal here would make
 // this the 42nd file and break the suite. The count below is 41 pinning
 // files (41 re-pins — the Reports Register & audit polish's +5 keys, then
@@ -617,7 +617,8 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
-  const parityDigits = '54' + '67';  // Three files hold parity digits only inside the amber-700 hex
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
+  const parityDigits = '54' + '73';  // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the
   // hex here, or this file becomes the 42nd.)

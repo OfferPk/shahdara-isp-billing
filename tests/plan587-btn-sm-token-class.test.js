@@ -131,6 +131,7 @@ test('G1: index.html carries 1,316 standalone btn-sm tags (and 81 action-btn-sm 
   // Re-pin (Gemini API Keys settings 2026-12-10): the new dialog's Show button carries btn-sm, so index.html moves 1315 → 1316 and the JS total moves 78 → 80 (the controller's Test + Delete buttons use btn-sm in their template strings); the unstyled group moves 1306 → 1307 (the Show button carries no style attribute).
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   assert.equal(countClassToken(html, 'btn-sm'), 1316, 'standalone btn-sm class tokens in index.html');
   assert.equal(countClassToken(html, 'action-btn-sm'), 81, 'action-btn-sm tags (a different class, own rule)');
   assert.equal(btnSmButtons.length, 1316, 'btn-sm <button> tags in index.html');
@@ -354,8 +355,9 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5467, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5467, 'UR keys');  assert.deepEqual(
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5473, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5473, 'UR keys');  assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
     'no key is missing from either dict',

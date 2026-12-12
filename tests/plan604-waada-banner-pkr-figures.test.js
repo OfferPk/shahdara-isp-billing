@@ -106,8 +106,9 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
-  assert.equal(Object.keys(en).length, 5467, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5467, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
+  assert.equal(Object.keys(en).length, 5473, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5473, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
   const prvUr = Object.keys(ur).filter((k) => k.startsWith('prv_'));
   // Plan 608 adds the 240th prv_ key (prv_wr_toast_past_date).
   assert.equal(prvEn.length, 240, 'exactly the prv_ keys in EN (232 from 601 + 7 toast keys + 1 past-date key from 608)');
@@ -233,7 +234,7 @@ test('G10: the no-labels default still renders raw Rs 100 (documented fallback, 
 test('G11: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.ok(selfSrc.includes('5467'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
+  assert.ok(selfSrc.includes('5473'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');
   assert.ok(!selfSrc.includes('51' + '45'), 'this file must stay free of the older-count literal');

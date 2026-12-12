@@ -507,8 +507,8 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
 // Re-pin (Voice payment Option 1 2026-12-09): parity 5,364 → 5,410 — the item adds forty-six i18n keys, voice_* + voice_reason_*, EN + UR.
 // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
 // Re-pin (Voice payment mic permission flow 2026-12-10): parity 5,411 → 5,415 — the item adds exactly four i18n keys, voice_mic_busy + voice_mic_guide_steps + voice_mic_guide_title + voice_mic_recheck, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5467, 'EN parity 5,467');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5467, 'UR parity 5,467');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5473, 'EN parity 5,473');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5473, 'UR parity 5,473');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -596,6 +596,7 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   const testFiles = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.js'));
   // This file itself mentions the previous total as the literal it checks against,
   // so it is excluded from the sweep — and so is the privacy canary,
@@ -607,10 +608,10 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // older total's digits, not the previous or the new total's, so the
   // exclusion changes neither count this step; it stays as a guard.
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
-  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5464'));
-  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5467'));
-  assert.deepEqual(old, [], 'no test file may still pin 5,464');
-  assert.equal(fresh.length, 41, `expected 41 files containing 5,467 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many), then the Installations section's +13 keys (inst_*), then the Field Mode lower half + card middle 7 fixes' +5 keys (visitwin_*_short), then the Pending Actions modal layout's −1 key (pending_copy_list removed), then the Voice payment Option 1's +46 keys (voice_* + voice_reason_*), then the Bottom-sheet picker's +1 key (picker_select_mohalla), then the Voice payment mic permission flow's +4 keys (voice_mic_busy + voice_mic_guide_steps + voice_mic_guide_title + voice_mic_recheck), then the Gemini API Keys settings' +34 keys (gemini_keys_*), then the CSS Phase 4 G15b thead i18n's +15 keys (mcr_*), then the CSS Phase 4 G22a content-words' +3 keys (tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
+  const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5467'));
+  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5473'));
+  assert.deepEqual(old, [], 'no test file may still pin 5,467');
+  assert.equal(fresh.length, 41, `expected 41 files containing 5,473 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many), then the Installations section's +13 keys (inst_*), then the Field Mode lower half + card middle 7 fixes' +5 keys (visitwin_*_short), then the Pending Actions modal layout's −1 key (pending_copy_list removed), then the Voice payment Option 1's +46 keys (voice_* + voice_reason_*), then the Bottom-sheet picker's +1 key (picker_select_mohalla), then the Voice payment mic permission flow's +4 keys (voice_mic_busy + voice_mic_guide_steps + voice_mic_guide_title + voice_mic_recheck), then the Gemini API Keys settings' +34 keys (gemini_keys_*), then the CSS Phase 4 G15b thead i18n's +15 keys (mcr_*), then the CSS Phase 4 G22a content-words' +3 keys (tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading), then the CSS Phase 4 G22f content-words tail's +6 keys (tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
 
 test('G5b: the wiring is the labels object, and the module stays pure', () => {
@@ -666,6 +667,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   // then the Gemini API Keys settings moved it 5,415 → 5,449;
   // then the CSS Phase 4 G15b thead i18n moved it 5,449 → 5,464;
   // then the CSS Phase 4 G22a content-words moved it 5,464 → 5,467;
+  // then the CSS Phase 4 G22f content-words tail moved it 5,467 → 5,473;
   // the titles stay as they were).
   const staleTitleFiles = [
     'plan566-receipt-card-nan-guard.test.js',
@@ -684,7 +686,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5467'), `${name} pins 5,467 in its asserts`);
-    assert.ok(!src.includes('5464'), `${name} no longer pins 5,464`);
+    assert.ok(src.includes('5473'), `${name} pins 5,473 in its asserts`);
+    assert.ok(!src.includes('5467'), `${name} no longer pins 5,467`);
   }
 });

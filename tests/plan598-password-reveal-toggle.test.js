@@ -291,7 +291,8 @@ test('Plan 598: the toggle label reuses the vault words, no new i18n key', () =>
 // Re-pin (Gemini API Keys settings 2026-12-10): parity 5,415 → 5,449 — the item adds 34 i18n keys, gemini_keys_*, EN + UR.
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
-  const total = Number('54' + '67');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
+  // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
+  const total = Number('54' + '73');  assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
 });
 
@@ -310,5 +311,5 @@ test('Plan 598: this file stays free of the parity-count digits it must not pin'
   // Re-pin (Upstream card redesign 2026-12-05): current 5,314 → 5,315, previous 5,313 → 5,314.
   // Re-pin (Area / Mohalla Analytics 6 upgrades 2026-12-05): current 5,315 → 5,317, previous 5,314 → 5,315.
   // Re-pin (Bottom-sheet picker 2026-12-06): current 5,410 → 5,411, previous 5,364 → 5,410.
-  assert.ok(!selfSrc.includes('54' + '67'), 'this file must stay free of the current-count literal');
+  assert.ok(!selfSrc.includes('54' + '73'), 'this file must stay free of the current-count literal');
   assert.ok(!selfSrc.includes('54' + '64'), 'this file must stay free of the previous-count literal');});

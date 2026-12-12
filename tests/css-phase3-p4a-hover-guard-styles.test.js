@@ -15,6 +15,11 @@
 // G18 update: simulator-form focus rule adds 3 `:focus` selectors
 // (.form-select/.fdt-input/.form-control), so :focus is now
 // 119 raw / 108 stripped; hover/active counts unchanged.
+// G20 update: unstyled-misc pass adds 5 guarded `:hover` selectors
+// in 4 rules (button trio, filter pill, whatsapp), 4 `:active`
+// press selectors and 5 `:focus-visible` selectors, so counts are
+// now :hover 131 raw / 126 stripped in 110 rules, :active 65 / 56,
+// :focus 124 / 113. Every new hover sits inside the guard.
 //
 // The 6 mixed rules were SPLIT, not wrapped whole: the `:focus` /
 // `:focus-visible` / `[aria-selected]` partner stays unguarded (keyboard and
@@ -108,19 +113,19 @@ function occurrences(text, token) {
 }
 
 test('P3-4a: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
-  assert.equal(occurrences(stylesCss, ':hover'), 126);
-  assert.equal(occurrences(stylesCss, ':active'), 61);
-  assert.equal(occurrences(stylesCss, ':focus'), 119); // G18: +3 simulator-form focus selectors
+  assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded, see header
+  assert.equal(occurrences(stylesCss, ':active'), 65); // G20: +4 press selectors
+  assert.equal(occurrences(stylesCss, ':focus'), 124); // G18 +3, G20 +5 focus-visible
 });
 
-test('P3-4a: comment-stripped counts — 121 :hover, 52 :active, 108 :focus', () => {
-  assert.equal(occurrences(styles.clean, ':hover'), 121);
-  assert.equal(occurrences(styles.clean, ':active'), 52);
-  assert.equal(occurrences(styles.clean, ':focus'), 108); // G18: +3, see header
+test('P3-4a: comment-stripped counts — 126 :hover, 56 :active, 113 :focus', () => {
+  assert.equal(occurrences(styles.clean, ':hover'), 126); // G20: +5 guarded
+  assert.equal(occurrences(styles.clean, ':active'), 56); // G20: +4 press
+  assert.equal(occurrences(styles.clean, ':focus'), 113); // G18 +3, G20 +5
 });
 
-test('P3-4a: all 106 :hover rules sit inside @media (hover: hover), none unguarded', () => {
-  assert.equal(hoverRules.length, 106);
+test('P3-4a: all 110 :hover rules sit inside @media (hover: hover), none unguarded', () => {
+  assert.equal(hoverRules.length, 110); // G20: +4 guarded rules
   assert.equal(hoverRules.filter((r) => !isGuarded(r)).length, 0);
   // The P3-2a primary hover lift was already guarded before this slice.
   const lift = hoverRules.find((r) => r.selector === '.icon-button:hover,.primary-button:hover');

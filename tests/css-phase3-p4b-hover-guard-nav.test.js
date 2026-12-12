@@ -170,18 +170,18 @@ test('P3-4b: no hover body reveals anything (touch-reachability)', () => {
   );
 });
 
-test('P3-4b: other files untouched — styles 126, dashboard 33, components 22 raw :hover', () => {
-  assert.equal(occurrences(stylesCss, ':hover'), 126);
+test('P3-4b: other files untouched — styles 131, dashboard 33, components 22 raw :hover', () => {
+  assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
   assert.equal(occurrences(dashboardCss, ':hover'), 33);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
-  // styles.css keeps its 106 guarded hover rules from P3-4a; dashboard
+  // styles.css keeps its 110 guarded hover rules from P3-4a + G20; dashboard
   // keeps its 32 from P3-4c (2026-12-11) and components its 14 from
   // P3-4d (2026-12-11) — pinned by their own
   // tests/css-phase3-p4*-hover-guard-*.test.js files.
   const styles = parseRules(stylesCss);
   assert.equal(
     styles.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
-    106,
+    110, // G20: +4 guarded rules
     'styles.css: P3-4a guards intact',
   );
   const dashboard = parseRules(dashboardCss);

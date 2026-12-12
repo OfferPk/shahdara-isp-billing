@@ -92,8 +92,9 @@ test('P3-3b: the motion token used resolves to the old literal duration', () => 
 });
 
 test('P3-3b: `transition: none` rules and reduced-motion kills untouched', () => {
-  // 3: minified line 1 (transition:none!important), 836, 1947.
-  assert.equal((stylesCss.match(/transition:\s*none/g) || []).length, 3);
+  // 4: minified line 1 (transition:none!important), 836, 1947, plus
+  // the G17a dialog::backdrop reduced-motion kill (39-7 trap).
+  assert.equal((stylesCss.match(/transition:\s*none/g) || []).length, 4);
   assert.match(stylesCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?transition: none !important;/);
 });
 

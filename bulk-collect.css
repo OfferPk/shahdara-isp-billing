@@ -37,7 +37,7 @@
 #bulkCollectModal.bulk-collect-modal { width: min(680px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; }
 #bulkCollectModal .bulk-collect-card {
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
-  max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; padding: var(--space-4);
+  max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
 #bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 #bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
@@ -154,7 +154,7 @@
    the 'All' count badge fades to near-invisible at rest. The mask uses
    the `black` keyword (same opaque stop as the QC #000), so no hex enters
    the 37-colour cap. */
-.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); }
+.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); }
 .bc-mohalla-pills::-webkit-scrollbar { display: none; }
 .bc-mohalla-pills .quick-collect-filter-chip { flex: 0 0 auto; min-height: 36px; }
 
@@ -162,7 +162,7 @@
 /* The result list is the only part that shrinks, so the batch list + Save always stay on screen. */
 #bulkCollectModal .bulk-collect-card > * { flex-shrink: 0; }
 #bulkCollectModal .bulk-collect-card > .bc-pick-list { flex: 1 1 auto; min-height: 136px; }
-.bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; padding: 2px; min-width: 0; }
+.bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; }
 .bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: 0.75rem; font-weight: 700; color: var(--muted, #586e65); }
 /* Bulk Collect 6 upgrades (D1(a)): the amount rule MUST beat styles.css
    `.modal input { width: 100% }` (0,1,1). The bare .bc-amount rule (0,1,0)
@@ -177,6 +177,8 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
   min-height: 52px; padding: 8px 10px; min-width: 0; flex: 0 0 auto; overflow: hidden;
   border: 1px solid var(--line, #e2e8f0); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29);
+  /* G28 (4b-9): offscreen pick rows skip rendering; auto remembers the real height after first paint. */
+  content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
 .bc-row:focus-within { border-color: var(--green, #0e5b4d); box-shadow: inset 0 0 0 1px var(--green, #0e5b4d); }
 .bc-row.is-in-batch { border-style: dashed; opacity: .85; }
@@ -213,10 +215,11 @@
 .bc-review-head h3 { margin: 0; font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink, #172e29); }
 .bc-count { margin-left: 6px; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint, #e6f3ee); color: var(--green-dark, #094338); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; }
 .bc-review-head .secondary-button { min-height: 44px; }
-.bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; }
+.bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; }
 .bc-review-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-2); min-width: 0;
   padding: 6px 10px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); background: var(--surface-soft, #f6f9f7); color: var(--ink, #172e29);
+  content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
 .bc-review-main { display: grid; min-width: 0; font-size: 0.9rem; }
 .bc-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -347,7 +350,7 @@
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; }
 .qc-generate-result { margin: 10px 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber, #9a5e06); }
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; }
-#collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--space-4); }
+#collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 #collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; }
 .cs-note { margin: 0; font-size: 0.8rem; color: var(--muted, #586e65); }
@@ -355,8 +358,8 @@
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; }
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .cs-select-all input, .cs-row input { width: 22px; height: 22px; accent-color: var(--green, #0e5b4d); }
-.cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; }
-.cs-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface, #fff); }
+.cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.cs-row { display: flex; align-items: center; gap: 10px; min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px 10px; border: 1px solid var(--line, #dce6e1); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface, #fff); }
 .cs-row span { display: grid; min-width: 0; }
 .cs-row small { color: var(--muted, #586e65); font-size: 0.75rem; }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted, #586e65); }

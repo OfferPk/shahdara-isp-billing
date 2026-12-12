@@ -44,8 +44,8 @@
 .ci-counts { margin: 0; font-size: 0.9rem; color: var(--ink, #172e29); }
 .ci-attn { color: var(--amber, #9a5e06); font-weight: 700; }
 .ci-preview-head .text-button { min-height: 44px; }
-.ci-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; }
-.ci-row { display: grid; gap: 6px; padding: 10px; min-width: 0; border: 1px solid var(--line, #dce6e1); border-left-width: 4px; border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29); }
+.ci-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.ci-row { display: grid; gap: 6px; padding: 10px; content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: 1px solid var(--line, #dce6e1); border-left-width: 4px; border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29); }
 .ci-row.is-ok { border-left-color: #16a34a; }
 .ci-row.is-warn { border-left-color: #d97706; }
 .ci-row.is-error { border-left-color: #dc2626; }
@@ -114,8 +114,8 @@
 .bog-hint { margin: 0 0 10px; font-size: 0.85rem; color: var(--muted, #586e65); }
 .bog-mohalla-select { width: 100%; min-height: 44px; margin: 2px 0 var(--space-2); padding: 0 10px; box-sizing: border-box; font-size: var(--text-md); color: var(--ink, #172e29); border: 1px solid var(--line, #cbd5e1); border-radius: 9px; background: var(--surface, #fff); }
 .bog-count { margin: 0 0 var(--space-2); font-size: 0.9rem; font-weight: 700; color: var(--ink, #172e29); }
-.bog-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; }
-.bog-row { display: grid; gap: 6px; padding: 10px; min-width: 0; border: 1px solid var(--line, #dce6e1); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29); }
+.bog-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.bog-row { display: grid; gap: 6px; padding: 10px; content-visibility: auto; contain-intrinsic-size: auto 92px; min-width: 0; border: 1px solid var(--line, #dce6e1); border-radius: 12px; background: var(--surface, #fff); color: var(--ink, #172e29); }
 .bog-row-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .bog-mohalla { font-size: 0.78rem; font-weight: 700; color: var(--muted, #586e65); }
 .bog-chip { padding: 3px 10px; border-radius: var(--radius-pill); font-size: 0.72rem; font-weight: 800; white-space: nowrap; }

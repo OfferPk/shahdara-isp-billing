@@ -11766,7 +11766,22 @@ export const VISIBLE_TEXT_UR = {
   'Source': 'ذریعہ',
   'Owner': 'مالک',
   'Segment': 'سیگمنٹ',
-  'Customer page': 'گاہک کا صفحہ'
+  'Customer page': 'گاہک کا صفحہ',
+  // CSS Phase 4 G22t (content-words slice 14): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above. The amount label above
+  // them in the census stays skipped: the money-format rule bars its
+  // currency spelling anywhere in this file.
+  'Location': 'مقام',
+  'Mark sent': 'بھیج دیا نشان لگائیں',
+  'Version': 'ورژن',
+  'Visit reference': 'دورے کا حوالہ',
+  'Distance': 'فاصلہ',
+  'Date issued': 'جاری ہونے کی تاریخ',
+  'Effective date': 'مؤثر تاریخ',
+  'Mark done': 'مکمل نشان لگائیں',
+  'Ticket id': 'ٹکٹ شناخت',
+  'Reference date': 'حوالہ تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11843,7 +11858,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Aerial Sag Hazards': 'فضائی تار جھکاؤ کے خطرات',
   'OTDR Fiber Trace': 'او ٹی ڈی آر فائبر ٹریس',
   'Tech GPS Radar': 'ٹیک جی پی ایس ریڈار',
-  'Optical Power Meter': 'آپٹیکل پاور میٹر'
+  'Optical Power Meter': 'آپٹیکل پاور میٹر',
+  // CSS Phase 4 G22t (content-words slice 14): the next unkeyed
+  // aria-labels from the G22s census, exact-match like the entries above.
+  'VFL Laser & Core Tracer': 'وی ایف ایل لیزر اور کور ٹریسر',
+  'Fusion Splice Audit': 'فیوژن اسپلائس جانچ',
+  'Wi-Fi Survey': 'وائی فائی سروے',
+  'Optical Link Budget': 'آپٹیکل لنک بجٹ',
+  'FAT Port Matrix': 'ایف اے ٹی پورٹ میٹرکس',
+  'ONT Diagnostics': 'او این ٹی تشخیص'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

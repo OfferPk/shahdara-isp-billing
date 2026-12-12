@@ -368,8 +368,8 @@ function buildDialogs(doc) {
 
   <dialog id="bulkDuplicateDialog" class="modal bulk-duplicate-modal" aria-labelledby="bulkDuplicateTitle" aria-describedby="bulkDuplicateBody">
     <section class="bulk-duplicate-card">
-      <div class="modal-heading" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h2 id="bulkDuplicateTitle" style="margin:0;">⚠ Already added</h2>
+      <div class="modal-heading bc-dup-heading">
+        <h2 id="bulkDuplicateTitle">⚠ Already added</h2>
         <button id="closeBulkDuplicateModalBtn" class="close-button" type="button" aria-label="Close duplicate alert">${dsIcon('X', 16)}</button>
       </div>
       <div id="bulkDuplicateBody" class="bc-dup-body"></div>

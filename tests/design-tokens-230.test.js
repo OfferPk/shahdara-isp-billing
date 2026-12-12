@@ -108,10 +108,10 @@ test('#230 legacy hex ratchet: counts may only shrink', () => {
     // baseline moves because the ratchet counts file-local distinct
     // hex, and these two values did not occur in nav.css before.
     // G42a lowered nav.css to 87 (exact/near token migration + defined-token fallback drop); G42b small files.
-    'bulk-collect.css': 4, 'customer-import.css': 2, 'dark-contrast.css': 8, // G42b hex-to-token
-    'dashboard.css': 33, // G42c hex-to-token + backdrop tail 'nav.css': 87, 'payments-inbox.css': 11, // G42b
-    'payments-list.css': 2, 'profile-ui.css': 1, 'screen-router.css': 9, // G42b
-    'styles.css': 616, 'ui-feedback.css': 20, 'urdu-font.css': 1 // G42b
+    'bulk-collect.css': 0, 'customer-import.css': 0, 'dark-contrast.css': 1, // G45a hex tail
+    'dashboard.css': 33, // G42c hex-to-token + backdrop tail 'nav.css': 87, 'payments-inbox.css': 0, // G45a
+    'payments-list.css': 0, 'profile-ui.css': 1, 'screen-router.css': 0, // G45a
+    'styles.css': 616, 'ui-feedback.css': 0, 'urdu-font.css': 1 // G45a
   };
   for (const [file, max] of Object.entries(BASELINE)) {
     // Strip comments first: issue numbers like "#230" or "#381" in comments are not colours

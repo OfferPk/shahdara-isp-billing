@@ -280,11 +280,14 @@
 .bc-cal-blank { min-height: 44px; }
 [data-theme="dark"] .bc-cal-day.is-today { border-color: var(--color-emerald); }
 
-#bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: #f0c36d; }
+/* G45a: duplicate-dialog heading layout moved from inline styles in bulk-collect.js. */
+.bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
+#bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; }
+#bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: var(--ds-warning-border); }
 #bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); }
 .bc-dup-body p { margin: 0 0 var(--space-2-5); font-size: 0.88rem; }
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); }
-.bc-dup-grid dt { font-size: 0.75rem; font-weight: 700; color: #7a5a17; }
+.bc-dup-grid dt { font-size: 0.75rem; font-weight: 700; color: var(--color-warning); }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bc-dup-warn { color: var(--muted); font-size: 0.78rem; }
 .bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
@@ -328,15 +331,16 @@
 [data-theme="dark"] .bc-review-item { background: var(--surface); }
 [data-theme="dark"] .bc-amount { background: var(--surface); border-color: var(--dk-line); }
 [data-theme="dark"] .bc-review-method { background: var(--surface); border-color: var(--dk-line); }
-[data-theme="dark"] .bc-amount:focus { background: #0b1714; }
+[data-theme="dark"] .bc-amount:focus { background: var(--dk-bg); }
 [data-theme="dark"] #bulkCollectSearch.bc-search-input { background: var(--surface); border-color: var(--green); }
 [data-theme="dark"] .bc-badge-added, [data-theme="dark"] .bc-count, [data-theme="dark"] .bc-status { background: var(--color-brand-soft); color: var(--dk-accent); }
 [data-theme="dark"] .bc-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
 /* G43a missing dark: mint surfaces carry dark, green-dark text did not read on them. */
 [data-theme="dark"] .bc-open-btn, [data-theme="dark"] .qc-all-collected h4 { color: var(--dk-accent); }
 [data-theme="dark"] .bc-dup-grid { background: var(--color-warning-bg); }
-[data-theme="dark"] .bc-dup-grid dt { color: #f0c36d; }
-[data-theme="dark"] .bc-remove-btn { border-color: #6b2622; }
+[data-theme="dark"] #bulkDuplicateDialog.bulk-duplicate-modal { border-color: var(--ds-warning); }
+[data-theme="dark"] .bc-dup-grid dt { color: var(--ds-warning); }
+[data-theme="dark"] .bc-remove-btn { border-color: var(--color-danger-bg); }
 
 /* Quick Collect card was 95vw inside a padded dialog, so at 390px it overflowed to the right
    (noted in #241). Fit it to the dialog instead; the desktop max width is unchanged. */

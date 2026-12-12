@@ -154,7 +154,7 @@ test('S4: dash_owner_heading key reused in both languages', () => {
 test('B1: hex ratchets unchanged', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   assert.equal(distinctHex(styles), 611, 'styles.css hex ratchet');
-  assert.equal(distinctHex(routerCss), 9, 'screen-router.css hex ratchet (G42b hex-to-token)');
+  assert.equal(distinctHex(routerCss), 0, 'screen-router.css hex ratchet (G45a hex tail)');
 });
 
 // B2 — parity-literal discipline: this file carries neither the current

@@ -183,10 +183,10 @@ test('modal polish: semantic tints — Lock Due rose, Thermal blue, Router Scrip
   // Dark mode: the prelock gradient becomes the same dark teal as the
   // other WhatsApp buttons (buttons-tint precedent), reusing hex that
   // already occurs in dark-contrast.css.
-  assert.ok(/\[data-theme="dark"\] \.td-prelock-btn\s*\{[^}]*background:\s*#075e54/.test(darkCss),
-    'dark mode must give the prelock button the #075e54 teal');
-  assert.ok(/\[data-theme="dark"\] \.td-prelock-btn\s*\{[^}]*border-color:\s*#0b7a6c/.test(darkCss),
-    'dark mode prelock border must be #0b7a6c');
+  assert.ok(/\[data-theme="dark"\] \.td-prelock-btn\s*\{[^}]*background:\s*var\(--roster-kist-active\)/.test(darkCss),
+    'dark mode must give the prelock button the kist-active teal token (G45a)');
+  assert.ok(/\[data-theme="dark"\] \.td-prelock-btn\s*\{[^}]*border-color:\s*var\(--color-brand-dark\)/.test(darkCss),
+    'dark mode prelock border must be brand-dark token (G45a)');
 });
 
 test('modal polish: the header SVG X is the only close (id + classes + SVG X)', () => {

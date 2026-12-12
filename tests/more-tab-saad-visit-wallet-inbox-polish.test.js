@@ -238,7 +238,7 @@ test('wallet inbox: one-row toolbar, DS-0 tiles, token borders, compact rows, SV
   assert.ok(inboxSrc.includes('TID '));
   // CSS: toolbar never wraps; blue left borders are DS-0 tokens now.
   assert.ok(/\.easypaisa-top-actions\s*\{[^}]*flex-wrap:\s*nowrap/.test(inboxCss));
-  assert.ok(!inboxCss.includes('--color-info-strong'), 'no info-blue token left in the inbox stylesheet');
+  assert.ok(!/\.easypaisa-kpi-card\.highlight-blue\s*\{[^}]*--color-info-strong/.test(inboxCss), 'highlight-blue border is not info-blue (G45a: badge text rides the token)');
   assert.ok(/\.easypaisa-kpi-card\.highlight-blue\s*\{[^}]*--color-slate-500/.test(inboxCss));
   assert.ok(/\.easypaisa-wallet-review\s*\{[^}]*--ds-brand/.test(inboxCss));
   assert.ok(inboxCss.includes('.wallet-review-side'));

@@ -40,7 +40,7 @@ test('dark gives the success chip the same received-green dark pair', () => {
 });
 
 test('dark gives the overdue chip the offline-red dark pair', () => {
-  assert.match(dark, /\[data-theme="dark"\] \.ds-chip--overdue \{[^}]*background: #402a24[^}]*color: var\(--ds-danger\)/);
+  assert.match(dark, /\[data-theme="dark"\] \.ds-chip--overdue \{[^}]*background: var\(--color-danger-bg\)[^}]*color: var\(--ds-danger\)/);
 });
 
 test('dark gives the info chip the bank-blue dark pair via tokens (not new hex)', () => {

@@ -168,9 +168,9 @@ test('header: the Copy button is an icon-only 34×34 circle — never inside [da
   // so the Copy and close buttons are identical circles. The <=380px
   // text-hiding breakpoint is gone with the span (there is nothing
   // left to hide on small phones).
-  assert.ok(compSrc.includes('#pendingActionsModal .pending-header-icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; padding: 0 !important; border-radius: 50% !important;'),
-    'Copy button is a 34×34 circle (the !important beats the app-wide button:not([hidden]) 44px !important floor in styles.css)');
-  assert.ok(compSrc.includes('background: var(--color-slate-100) !important; color: var(--color-slate-700) !important; border: 1px solid var(--ds-line) !important;'),
+  assert.ok(compSrc.includes('#pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%;'),
+    'Copy button is a 34×34 circle (G44b: only min-height keeps the flag vs the 44px floor; id scope wins the rest)');
+  assert.ok(compSrc.includes('background: var(--color-slate-100); color: var(--color-slate-700); border: 1px solid var(--ds-line);'),
     'Copy button uses the sweep colours (identical to the close)');
   assert.ok(pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn"'),
     'Copy button keeps its id and class');

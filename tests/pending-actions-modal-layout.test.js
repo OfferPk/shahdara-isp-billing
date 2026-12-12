@@ -93,12 +93,12 @@ test('tools: Schedule + Mark All Shared share a row, Clear spans full-width', ()
 
 test('header buttons: Copy + close are identical 34x34 circles', () => {
   const copy = rule(compSrc, '#pendingActionsModal .pending-header-icon-btn {');
-  assert.match(copy, /width:\s*34px !important/, 'Copy is 34px wide');
-  assert.match(copy, /height:\s*34px !important/, 'Copy is 34px tall');
-  assert.match(copy, /min-width:\s*34px !important/, 'Copy min-width 34px');
+  assert.match(copy, /width:\s*34px;/, 'Copy is 34px wide (G44b flag-free, id scope wins)');
+  assert.match(copy, /height:\s*34px;/, 'Copy is 34px tall (G44b)');
+  assert.match(copy, /min-width:\s*34px;/, 'Copy min-width 34px (G44b)');
   assert.match(copy, /min-height:\s*34px !important/, 'Copy min-height 34px');
   assert.match(copy, /border-radius:\s*50%/, 'Copy is a circle');
-  assert.match(copy, /padding:\s*0 !important/, 'Copy has no padding');
+  assert.match(copy, /padding:\s*0;/, 'Copy has no padding (G44b)');
   assert.match(copy, /background:\s*var\(--color-slate-100\)/, 'Copy uses the sweep background token');
   assert.match(copy, /color:\s*var\(--color-slate-700\)/, 'Copy uses the sweep glyph token');
   assert.match(copy, /border:\s*1px solid var\(--ds-line\)/, 'Copy uses the sweep border token');

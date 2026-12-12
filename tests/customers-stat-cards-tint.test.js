@@ -280,7 +280,8 @@ test('C8 zero: pills with a 0 count are muted unless selected', () => {
   const fn = renderRosterPillBarFn(appSrc);
   assert.ok(fn.includes('roster-pill--zero') || fn.includes('roster-pill-zero'), 'render must mark zero-count pills');
   const zero = ruleBlock(css, '.roster-pill--zero {');
-  assert.ok(/opacity\s*:\s*0?\.7/.test(zero), 'zero-count pills must sit at opacity 0.7');
+  // G31b (4l-1): faded floor raised 0.7 -> 0.85, still muted.
+  assert.ok(/opacity\s*:\s*0?\.85/.test(zero), 'zero-count pills must sit at opacity 0.85');
   const zeroPressed = ruleBlock(css, '.roster-pill--zero[aria-pressed="true"] {');
   assert.ok(/opacity\s*:\s*1/.test(zeroPressed), 'a selected zero-count pill must return to full opacity');
 });

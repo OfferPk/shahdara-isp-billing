@@ -160,7 +160,8 @@ test('neon glassy: no new :focus-visible rule, no outline, no min-height/height,
     '44px button floor must stay intact');
   // D6(a): transition lists named properties only — never `all`.
   assert.ok(!/transition:[^;]*\ball\b/.test(neon + glass), 'new classes must never transition `all`');
-  assert.match(neon, /transition:\s*transform 0\.2s ease, box-shadow 0\.2s ease, border-color 0\.2s ease, background-color 0\.2s ease/);
+  // G31b (4v-2): the 0.2s durations ride the --motion-slow token.
+  assert.match(neon, /transition:\s*transform var\(--motion-slow\) ease, box-shadow var\(--motion-slow\) ease, border-color var\(--motion-slow\) ease, background-color var\(--motion-slow\) ease/);
 });
 
 test('neon glassy: hover glow + lift exist; hover sets no background (base :hover colour governs — measured, disclosed)', () => {

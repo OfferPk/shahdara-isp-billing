@@ -107,7 +107,7 @@ test('P3-5: reduce-block inventory — 14 blocks kept, older copy intact', () =>
   assert.equal(mentions, 16, '16 prefers-reduced-motion mentions in CSS');
 });
 
-test('P3-5: infinite-animation inventory — 15 CSS sites, 12 names', () => {
+test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
   const sites = [];
   for (const f of cssFiles) {
     for (const value of animationDecls(stripped[f])) {
@@ -123,11 +123,13 @@ test('P3-5: infinite-animation inventory — 15 CSS sites, 12 names', () => {
     byFile[s.file] = (byFile[s.file] || 0) + 1;
   }
   assert.deepEqual(byName, {
+    // G23b (4v-3): nav syncPulse folded into pulse-warn (2 -> 3 sites,
+    // one fewer name); site total unchanged.
     'backup-health-pulse': 1, 'ds-pulse': 2, 'pf-spin': 1, 'pullSpin': 1,
-    'pulse-warn': 2, 'spin-icon': 1, 'sr-loading-slide': 1,
-    'summary-line-flow': 2, 'syncPulse': 1, 'total-install-sheen': 1,
+    'pulse-warn': 3, 'spin-icon': 1, 'sr-loading-slide': 1,
+    'summary-line-flow': 2, 'total-install-sheen': 1,
     'total-install-strip-flow': 1, 'waadaPulse': 1,
-  }, '12 distinct infinite keyframe names');
+  }, '11 distinct infinite keyframe names');
   assert.deepEqual(byFile, {
     'components.css': 2, 'dashboard.css': 5, 'nav.css': 5,
     'screen-router.css': 1, 'styles.css': 1, 'ui-feedback.css': 1,
@@ -221,7 +223,7 @@ test('P3-5: keyframes inventory and animation-name longhands', () => {
   // the inventory above is real motion, not dead declarations.
   for (const name of ['backup-health-pulse', 'ds-pulse', 'pf-spin', 'pullSpin',
     'pulse-warn', 'spin-icon', 'sr-loading-slide', 'summary-line-flow',
-    'syncPulse', 'total-install-sheen', 'total-install-strip-flow', 'waadaPulse']) {
+    'total-install-sheen', 'total-install-strip-flow', 'waadaPulse']) {
     assert.ok(defined.includes(name), `@keyframes ${name} defined`);
   }
   // The 2 animation-name longhands (toast progress) are stopped by

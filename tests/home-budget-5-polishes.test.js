@@ -72,7 +72,8 @@ test('D1: only the Home Budget route carries a badge, and the header toggles it'
   assert.ok(routerCss.includes('.sr-title-row { display: flex;'), 'title row is a flex line');
   assert.ok(routerCss.includes('width: 36px; height: 36px;'), 'badge is 36px square');
   assert.ok(routerCss.includes('background: var(--qc-purple-bg);'), 'badge uses the purple token (bare var — no hex fallback, so the screen-router.css hex ratchet stays at 9 (G42b); the token is defined in tokens.css)');
-  assert.ok(routerCss.includes('.sr-screen-badge[hidden] { display: none !important; }'), 'badge hides when the spec has none');
+  // G44a: scoped guard removed; nav.css bare [hidden] important guard hides it.
+  assert.ok(!routerCss.includes('.sr-screen-badge[hidden]'), 'badge hides via the bare hidden guard when the spec has none');
 });
 
 test('D2: the FAB suppression names homeBudget', () => {

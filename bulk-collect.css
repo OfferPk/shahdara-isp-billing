@@ -44,22 +44,20 @@
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
    unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06;
-   the user-specified ✕ exception is superseded). The shared rule
-   (components.css) is the unified 34px slate circle; the double ID +
-   !important mirrors the QC fix §4.1.4 precedent for a header close
-   that keeps its close class. Same 34×34 slate treatment as the QC
-   help-guide close. No font-size here — the shared rule provides
-   16px (and the SVG X ignores font-size); a hard-coded 16px trips
-   the Plan A token pin. */
+   the user-specified ✕ exception is superseded). G44a: no important
+   flags — the double-ID selector (2,1,0) already beats the shared
+   components.css close rule and its hover, and the styles.css
+   close-button defeater supplies the same 34px min-height in the
+   important tier. No font-size here — the shared rule provides 16px. */
 #bulkCollectModal #closeBulkCollectBtn.bc-close-btn {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
-  min-height: 34px !important;
-  border-radius: 50% !important;
-  background: var(--color-slate-100) !important;
-  color: var(--color-slate-700) !important;
-  flex-shrink: 0 !important;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
+  flex-shrink: 0;
 }
 
 /* Batch settings: one compact row (date · default method · note). The method is the
@@ -86,10 +84,9 @@
 }
 /* Bulk Collect 6 upgrades: the Date / Method controls are buttons that open
    light bottom sheets; the hidden date input / method select stay the
-   single value stores. The [hidden] guard is deliberate (the #1657
-   lesson): a bare [hidden] rule can lose to a competing display rule, so
-   the hidden stores are forced off here, scoped to this field grid. */
-.bc-field [hidden] { display: none !important; }
+   single value stores. G44a: no scoped hidden guard — nav.css's bare
+   [hidden] important guard covers them; no display-important rule
+   matches these stores. */
 .bc-date-btn, .bc-batch-method-btn {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
   width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2-5);
@@ -105,7 +102,7 @@
 .bc-search-box { position: relative; }
 .bc-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #bulkCollectSearch.bc-search-input {
-  width: 100%; min-height: 52px; padding: 0 14px 0 42px !important; font-size: 17px; font-weight: 600;
+  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
   border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 /* Item 5: one clean theme border on focus, no double ring.
@@ -289,7 +286,7 @@
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); }
 .bc-dup-grid dt { font-size: 0.75rem; font-weight: 700; color: #7a5a17; }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.bc-dup-warn { color: var(--muted); font-size: 0.78rem !important; }
+.bc-dup-warn { color: var(--muted); font-size: 0.78rem; }
 .bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .bc-dup-actions button { min-height: 48px; border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; }
 .bc-dup-confirm { border: 1px solid var(--color-danger); background: var(--color-danger); color: var(--surface); }

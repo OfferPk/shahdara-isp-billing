@@ -54,9 +54,10 @@ test('4g-2: no sub-16px input font-size left in styles.css', () => {
 
 test('4g-2: no sub-16px input font-size left in ui-feedback.css', () => {
   assert.deepEqual(sub16InputRules(uiFeedbackCss), []);
-  // Payment form keeps its 48px height and important flag, size now 16.
+  // Payment form keeps its 48px height, size now 16. G44a dropped the
+  // flag: this later equal-specificity rule already beats styles.css.
   assert.ok(uiFeedbackCss.includes(
-    '.payment-form input, .payment-form select { min-height: 48px; font-size: 16px !important; }'));
+    '.payment-form input, .payment-form select { min-height: 48px; font-size: 16px; }'));
 });
 
 test('4g-2: base input rule and 44px floor untouched', () => {

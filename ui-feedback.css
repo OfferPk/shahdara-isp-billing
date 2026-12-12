@@ -40,20 +40,23 @@
 .tsx-stack.tsx-in-dialog > .tsx, .tsx-stack.tsx-in-dialog > #toast { animation-name: tsx-in-top; }
 @keyframes tsx-in-top { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
 .tsx-stack > .tsx, .tsx-stack > #toast {
-  position: relative !important;
-  left: auto !important; bottom: auto !important; transform: none !important;
-  min-width: 0 !important; max-width: none !important; width: 100%;
+  /* G44a: only display keeps its flag (the stack hidden guard below
+     must beat it); the stack selectors already outrank the legacy
+     fixed #toast/.toast rules for every other property here. */
+  position: relative;
+  left: auto; bottom: auto; transform: none;
+  min-width: 0; max-width: none; width: 100%;
   display: grid !important;
   grid-template-columns: 32px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2-5);
-  padding: var(--space-3) var(--space-2-5) 14px var(--space-3) !important;
-  background: #14211e !important;
+  padding: var(--space-3) var(--space-2-5) 14px var(--space-3);
+  background: #14211e;
   color: var(--white);
-  border: 1px solid #2c4a40 !important;
-  border-left: 4px solid var(--tsx-accent, #88c5a3) !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .28) !important;
+  border: 1px solid #2c4a40;
+  border-left: 4px solid var(--tsx-accent, #88c5a3);
+  border-radius: var(--radius-md);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
   overflow: hidden;
   pointer-events: auto;
   cursor: default;
@@ -104,8 +107,8 @@ button.toast-action-btn:not([hidden]) {
   .tsx-actions { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
   .tsx-close { grid-column: 3; grid-row: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .tsx, .tsx-progress { animation: none !important; } }
-[data-theme="dark"] .tsx-stack > .tsx, [data-theme="dark"] .tsx-stack > #toast { background: var(--ds-nested) !important; border-color: var(--color-ink-soft) !important; }
+@media (prefers-reduced-motion: reduce) { .tsx, .tsx-progress { animation: none; } }
+[data-theme="dark"] .tsx-stack > .tsx, [data-theme="dark"] .tsx-stack > #toast { background: var(--ds-nested); border-color: var(--color-ink-soft); }
 
 /* ---------- In-app confirm dialog ---------- */
 .app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; }
@@ -117,9 +120,9 @@ button.toast-action-btn:not([hidden]) {
 .app-confirm-subject { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-2); font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
 .app-confirm-message { margin: 0; color: #4a5f57; line-height: 1.5; font-size: 14px; }
 .app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: 18px; }
-button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; font-size: 14px !important; border-radius: var(--ds-radius) !important; }
-.app-confirm .danger-button { background: var(--color-danger) !important; border-color: var(--color-danger) !important; color: var(--white) !important; }
-.app-confirm .warning-button { background: var(--amber) !important; border-color: var(--amber) !important; color: var(--white) !important; }
+button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px; font-size: 14px; border-radius: var(--ds-radius); }
+.app-confirm .danger-button { background: var(--color-danger); border-color: var(--color-danger); color: var(--white); }
+.app-confirm .warning-button { background: var(--amber); border-color: var(--amber); color: var(--white); }
 @media (max-width: 480px) {
   .app-confirm-actions { flex-direction: column-reverse; }
   .app-confirm-actions .app-confirm-btn { width: 100%; }
@@ -127,11 +130,11 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
 [data-theme="dark"] .app-confirm-subject { background: var(--ds-nested); }
 [data-theme="dark"] .app-confirm-message { color: var(--ds-label); }
 [data-theme="dark"] .app-confirm-icon { background: var(--ds-nested); }
-[data-theme="dark"] .app-confirm .danger-button { background: #e0574b !important; border-color: #e0574b !important; color: #1b0503 !important; }
-[data-theme="dark"] .app-confirm .warning-button { background: #f2b23a !important; border-color: #f2b23a !important; color: #241500 !important; }
+[data-theme="dark"] .app-confirm .danger-button { background: #e0574b; border-color: #e0574b; color: #1b0503; }
+[data-theme="dark"] .app-confirm .warning-button { background: #f2b23a; border-color: #f2b23a; color: #241500; }
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
-#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4) !important; font-size: 14px !important; font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius) !important; background: var(--green); color: var(--white); box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4); font-size: 14px; font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius); background: var(--green); color: var(--white); box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (hover: hover) {
   #editProfileButton.profile-edit-button:hover { background: var(--green-dark); border-color: var(--green-dark); }
 }
@@ -144,12 +147,12 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
    '✎' was deleted here — the button already carries the ds-icons
    Pencil SVG in its .ds-action-icon span, so the ::before rendered
    a second pencil beside it. Do not re-add it. */
-button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5) !important; white-space: nowrap; border-radius: var(--ds-radius) !important; font-size: 14px !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5); white-space: nowrap; border-radius: var(--ds-radius); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .profile-delete-btn { border: 1px solid #e3b4ae !important; background: var(--ds-footer-bad) !important; color: var(--color-danger) !important; text-decoration: none !important; }
 @media (hover: hover) {
   .profile-delete-btn:hover { background: var(--color-danger-bg) !important; }
 }
-#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px !important; border-radius: var(--ds-radius) !important; font-size: 14px !important; }
+#saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px; border-radius: var(--ds-radius); font-size: 14px; }
 #saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: 6px; }
 /* Fixed 14px slot: the check and the busy spinner occupy the same
    width, so the button does not jump when saving starts. */
@@ -183,7 +186,7 @@ button[aria-busy="true"] { pointer-events: none; }
 /* ---------- Payment form ---------- */
 .payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); }
 .payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; }
-.payment-form input, .payment-form select { min-height: 48px; font-size: 16px !important; }
+.payment-form input, .payment-form select { min-height: 48px; font-size: 16px; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
@@ -254,7 +257,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform var(--motion-slow) ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
 .cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
-.cust-density-toggle:not([hidden]) { min-height: 44px !important; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: 13px; cursor: pointer; }
+.cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: 13px; cursor: pointer; }
 /* Polish #26 D6: the search help lives behind one affordance instead of
    a permanent 9px wall; both sentences verbatim, at the 11px floor when
    open. Customers search toolbar (user, 2026-11-21): the affordance is
@@ -290,18 +293,18 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); }
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none !important; }
+.cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }
 .cust-compact .customer-card-controls { padding: 2px var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; }
-.cust-compact .customer-billing-badge[data-short] { font-size: 0 !important; white-space: nowrap; }
+.cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: 12px; }
 .customer-manual-state.is-unset { display: none; }
 
-.backdated-payment-link { justify-self: start; font-size: 13px !important; color: var(--color-brand-600); text-decoration: none; }
-[data-theme="dark"] .cust-density-toggle { background: var(--ds-nested) !important; color: var(--ink) !important; border-color: var(--dk-line) !important; }
+.backdated-payment-link { justify-self: start; font-size: 13px; color: var(--color-brand-600); text-decoration: none; }
+[data-theme="dark"] .cust-density-toggle { background: var(--ds-nested); color: var(--ink); border-color: var(--dk-line); }
 
 /* ---------- #293 follow-up ---------- */
 /* The Customers screen has its own "+ Add Customer" button, so the floating + speed dial is hidden there. */
-body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #speedDialBackdrop { display: none !important; }
+body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #speedDialBackdrop { display: none; }
 /* The current bill now sits right under the name (above the fold); keep a little space before the actions. */
 .customer-profile-card > .profile-bill-first { margin: var(--space-3) 0 14px; }
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */

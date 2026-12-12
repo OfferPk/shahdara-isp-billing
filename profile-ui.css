@@ -426,3 +426,11 @@
   font-size: var(--text-xs);
 }
 .profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+
+/* G46a contrast tail: paid pill edge in forced colours. */
+@media (forced-colors: active) {
+  .empty-month-paid { border: 1px solid CanvasText; }
+}
+@media (prefers-contrast: more) {
+  .empty-month-paid { border: 1px solid var(--muted); }
+}

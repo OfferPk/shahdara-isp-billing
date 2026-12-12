@@ -39,14 +39,15 @@ test('G31a: exact-scale transition durations use motion tokens (4v-2)', () => {
     med += (css.match(/var\(--motion-med\)/g) || []).length;
     slow += (css.match(/var\(--motion-slow\)/g) || []).length;
     // No literal duration may sit on a scale step any more; the
-    // toast entrance and loading slide are off-scale and stay.
+    // loading slide is off-scale and stays; G46a put the toast
+    // entrance on the slow token, so the slow count rose by one.
     for (const m of css.matchAll(/transition:[^;}]+/g)) {
       assert.doesNotMatch(m[0], /(?<![\w.-])(?:0\.15s|\.15s|150ms|0\.2s|\.2s|200ms)(?![\w])/,
         `${f}: ${m[0]}`);
     }
   }
   assert.equal(med, 8);
-  assert.equal(slow, 3);
+  assert.equal(slow, 4); // G46a toast entrance token
 });
 
 test('G31a: status pass/fail colours are ds tokens (36-5)', () => {

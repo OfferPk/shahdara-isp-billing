@@ -50,7 +50,7 @@
 .ci-row.is-warn { border-left-color: var(--ds-warning); }
 .ci-row.is-error { border-left-color: var(--ds-danger-strong); }
 .ci-row:not(.is-included) { background: var(--surface-soft); }
-.ci-row:not(.is-included) .ci-fields { opacity: .78; }
+.ci-row:not(.is-included) .ci-fields { opacity: .85; } /* G46a faded floor */
 .ci-row-top { display: flex; align-items: center; gap: var(--space-2); }
 .ci-include { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; flex: 1 1 auto; cursor: pointer; }
 .ci-include input { width: 22px; height: 22px; accent-color: var(--green); }

@@ -434,10 +434,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   box-shadow: 0 12px 32px rgba(18, 48, 38, 0.16);
 }
 
-.easypaisa-modal::backdrop {
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(4px);
-}
+/* G46a: easypaisa backdrop override deleted; the one global dialog backdrop covers it. */
 
 .easypaisa-form .form-group {
   margin-bottom: var(--space-4);
@@ -739,4 +736,12 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
     display: block;
     margin-top: var(--space-1);
   }
+}
+
+/* G46a contrast tail: inbox badges keep an edge in forced colours. */
+@media (forced-colors: active) {
+  .badge, .matched-cust-badge, .col-txnid .txnid-badge { border: 1px solid CanvasText; }
+}
+@media (prefers-contrast: more) {
+  .badge, .matched-cust-badge { border: 1px solid var(--muted); }
 }

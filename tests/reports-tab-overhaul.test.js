@@ -316,7 +316,9 @@ test('ops forms use dropdowns and weekday pills (Part 4B(3) structure)', () => {
 test('ops panels are overflow-safe and collapsible (Part 4B(1)(2) CSS)', () => {
   const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.analytics-panel { max-width: 100%; box-sizing: border-box; overflow-x: hidden; }'), 'sections are capped and clipped');
-  assert.ok(css.includes('#collectorPerformanceBody { overflow-x: auto; }'), 'the wide collector table scrolls inside its card');
+  // G28c added overscroll containment to this scroll container;
+  // the pin follows the rule, intent unchanged.
+  assert.ok(css.includes('#collectorPerformanceBody { overflow-x: auto; overscroll-behavior-x: contain; }'), 'the wide collector table scrolls inside its card');
   assert.ok(css.includes('#analyticsView .phase3-pane > * { min-width: 0;'), 'pane children cannot stretch the grid track');
   assert.ok(css.includes('grid-template-columns: 1fr;'), 'form rows stack to one column on mobile');
   assert.ok(css.includes('.ops-accordion[data-collapsed="true"] > :not(.table-heading) { display: none !important; }'), 'collapsed cards hide their body');

@@ -21481,8 +21481,8 @@ button.button-outline.danger:not(:disabled):active { transform: none; }
 .button-primary:focus-visible,
 .button-secondary:focus-visible,
 .button-outline:focus-visible {
-  outline: 3px solid var(--green);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ds-focus-ring);
 }
 /* Work-order filter pills: report-filter geometry at the 44px floor,
    is-active painted brand like the pressed report filter. */
@@ -21510,8 +21510,8 @@ button.button-outline.danger:not(:disabled):active { transform: none; }
   .work-order-filter-btn:not(.is-active):not(:disabled):hover { background: var(--surface-soft); }
 }
 .work-order-filter-btn:focus-visible {
-  outline: 3px solid var(--green);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ds-focus-ring);
 }
 /* WhatsApp action: existing whatsapp token; surface ink like
    ds-btn--primary so dark stays readable on the bright brand. */
@@ -21535,8 +21535,8 @@ button.button-outline.danger:not(:disabled):active { transform: none; }
   .action-btn-whatsapp:not(:disabled):hover { filter: brightness(1.08); }
 }
 .action-btn-whatsapp:focus-visible {
-  outline: 3px solid var(--green);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ds-focus-ring);
 }
 /* 39-4 heading reset, stage 1: scoped to modal and simulator
    containers only, zero specificity so every class rule still wins.

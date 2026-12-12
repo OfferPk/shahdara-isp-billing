@@ -203,7 +203,7 @@ test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved 
 test('P3-4g: earlier slices intact and zero-hover files still zero — sweep complete', () => {
   // [file, raw :hover, guarded hover rules] for the P3-4a-f files.
   const earlier = [
-    ['styles.css', 126, 106],
+    ['styles.css', 131, 110], // G20: +5 guarded selectors in 4 rules
     ['nav.css', 68, 66],
     ['dashboard.css', 33, 32],
     ['components.css', 22, 14],

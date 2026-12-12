@@ -270,9 +270,9 @@ test('G3c the already-fixed ledger chips and inbox badges keep their dark rules'
   assert.equal(decl(method.body, 'background').value, 'var(--ds-success-bg)');
   assert.equal(decl(method.body, 'color').value, 'var(--ds-success)');
   for (const [sel, bg, text] of [
-    ['.badge-received', '#064e3b', 'var(--phs-dues-zero-border)'], // G42b exact stable token
-    ['.badge-sent', '#1e3a8a', '#bfdbfe'],
-    ['.badge-recorded', '#0c4a6e', '#bae6fd'],
+    ['.badge-received', 'var(--roster-all-active)', 'var(--phs-dues-zero-border)'], // G45a token
+    ['.badge-sent', 'var(--color-info-bg)', 'var(--color-info-strong)'], // G45a token
+    ['.badge-recorded', 'var(--color-info-bg)', 'var(--color-info-strong)'], // G45a token
   ]) {
     const rule = rulesOf(stripComments(read('payments-inbox.css')))
       .find((r) => norm(r.sel) === `[data-theme="dark"] ${sel}`);
@@ -382,16 +382,14 @@ test('G4c the white-text button pairings are unchanged in both themes', () => {
 });
 
 // ================= G5 — Guards + completeness =================
-test('G5a dark-contrast.css holds exactly 8 distinct hex (G42b hex-to-token, no new hex)', () => {
+test('G5a dark-contrast.css holds exactly 1 distinct hex (G45a hex tail, no new hex)', () => {
   const text = stripComments(read('dark-contrast.css'));
   const set = new Set([...text.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)]
     .map((m) => m[0].toLowerCase()));
-  assert.equal(set.size, 8, `dark-contrast.css must hold exactly 8 distinct hex (G42b), got ${set.size}: ${[...set].sort().join(' ')}`);
-  // G42b: exact/near token matches migrated; the remaining eight have
-  // no defined token within a small delta (offline tint, WA teal,
-  // paid-name blue) and stay for a later slice.
-  assert.deepEqual([...set].sort(), ['#04231a', '#075e54', '#0b7a6c', '#2c5c46',
-    '#402a24', '#6e453c', '#9cc2f0', '#ff9d92']);
+  assert.equal(set.size, 1, `dark-contrast.css must hold exactly 1 distinct hex (G45a), got ${set.size}: ${[...set].sort().join(' ')}`);
+  // G45a: the G42b remainder migrated to defined tokens; only the
+  // offline border tint has no token within a small delta and stays.
+  assert.deepEqual([...set].sort(), ['#6e453c']);
 });
 
 test('G5b components.css stays hex-free and parity stays 4,722/4,722', () => {
@@ -424,7 +422,7 @@ test('G5c the chip rules and the second palette are unchanged; T10 uses are left
   assert.equal(decl(paid.body, 'background').value, 'var(--ds-success-bg)');
   assert.equal(decl(paid.body, 'color').value, 'var(--ds-success)');
   const overdue = findDark('.ds-chip--overdue');
-  assert.equal(decl(overdue.body, 'background').value, '#402a24');
+  assert.equal(decl(overdue.body, 'background').value, 'var(--color-danger-bg)'); // G45a token
   assert.equal(decl(overdue.body, 'color').value, 'var(--ds-danger)');
   const info = findDark('.ds-chip--info');
   assert.equal(decl(info.body, 'background').value, 'var(--color-info-bg)');

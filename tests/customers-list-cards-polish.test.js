@@ -389,7 +389,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // user-specified indigo accent (#4f46e5) for the card top border; the
   // other spec colours enter through their tokens, never as literals.
   assert.equal(hexCount(styles), 611, 'styles.css distinct hex is 611 (+1, the user-specified indigo accent)');
-  assert.equal(hexCount(dark), 8, 'dark-contrast.css distinct hex stays 8 (G42b hex-to-token, 0 new)');
+  assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',
     'customer-card-meta-chip--area', 'customer-card-meta-chip--package', 'customer-card-meta-chip--package-not-set',

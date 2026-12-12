@@ -10,10 +10,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+// G45a lowered the fences again (inline + hex tail); values below are
+// the post-G45a census, intent unchanged.
 const FILES = {
-  'bulk-collect.css': 4, 'customer-import.css': 2, 'screen-router.css': 9,
-  'ui-feedback.css': 20, 'dark-contrast.css': 8, 'payments-list.css': 2,
-  'payments-inbox.css': 11,
+  'bulk-collect.css': 0, 'customer-import.css': 0, 'screen-router.css': 0,
+  'ui-feedback.css': 0, 'dark-contrast.css': 1, 'payments-list.css': 0,
+  'payments-inbox.css': 0,
 };
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');

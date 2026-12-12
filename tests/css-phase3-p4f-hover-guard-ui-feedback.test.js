@@ -135,7 +135,7 @@ test('P3-4f: no :active/:focus rule inside any hover guard; press + focus outlin
   );
   assert.ok(focus, 'toast :focus-visible rule still present');
   assert.equal(isGuarded(focus), false, 'toast :focus-visible rule is unguarded');
-  assert.equal(focus.body, 'outline: 3px solid #9be3c4; outline-offset: 2px;');
+  assert.equal(focus.body, 'outline: 3px solid var(--color-emerald-light); outline-offset: 2px;'); // G45a token
 });
 
 test('P3-4f: no hover body reveals anything (touch-reachability)', () => {

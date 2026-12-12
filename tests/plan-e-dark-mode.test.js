@@ -214,9 +214,11 @@ test('dark gives easypaisa table headers a dark surface (payments-inbox rule, un
   assert.match(inbox, /\[data-theme="dark"\] \.easypaisa-table th \{/);
 });
 
-test('dark gives easypaisa table cells a dark surface (payments-inbox rule, unchanged)', () => {
+test('dark gives easypaisa table cells a dark surface (base line token carries dark)', () => {
+  // G43a: the dark td twin only repeated border-color var(--line);
+  // the base border-bottom token already carries the dark value.
   const inbox = readFileSync(new URL('../payments-inbox.css', import.meta.url), 'utf8');
-  assert.match(inbox, /\[data-theme="dark"\] \.easypaisa-table td \{/);
+  assert.match(inbox, /\.easypaisa-table td \{[^}]*border-bottom: 1px solid var\(--line\);/);
 });
 
 test('dark gives payment rows a dark surface (dark-contrast rule, unchanged)', () => {

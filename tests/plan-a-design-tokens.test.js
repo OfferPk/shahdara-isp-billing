@@ -21,7 +21,9 @@ const NEW_TOKENS = [
   '--color-info-strong', '--color-info-bg', '--color-info-soft', '--color-info-dark',
   '--color-emerald', '--color-emerald-light', '--color-emerald-dark',
   '--color-dark-surface', '--color-muted-soft', '--color-ink-soft',
-  '--color-slate-50', '--color-slate-100', '--color-slate-300', '--color-slate-400',
+  // G43a: --color-slate-50 dropped from this list — its last screen
+  // use was the inbox white-input dark twin, deleted as broken.
+  '--color-slate-100', '--color-slate-300', '--color-slate-400',
   '--color-slate-500', '--color-slate-600', '--color-slate-700', '--color-slate-900',
 ];
 const SCREEN_FILES = [

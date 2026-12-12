@@ -159,7 +159,7 @@ body.sr-screen-mode[data-screen="customers"] #customerPane > .pane-footer { orde
 @media (width > 620px) {
   body.sr-screen-mode .sr-filter-jump.sr-mobile-only { display: none; }
 }
-[data-theme="dark"] body.sr-screen-mode .sr-filter-jump { background: var(--surface-soft); border-color: var(--dk-line); color: var(--ink); }
+[data-theme="dark"] body.sr-screen-mode .sr-filter-jump { background: var(--surface-soft); border-color: var(--dk-line); }
 
 /* Customers screen: the list leads; hide the duplicate small "+" since the header has the big button. */
 body.sr-screen-mode[data-screen="customers"] .customer-pane .pane-heading { margin-top: 0; }
@@ -243,8 +243,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
     backdrop-filter: none;
   }
 }
-[data-theme="dark"] .sr-back-button { background: var(--surface-soft); border-color: var(--dk-line); color: var(--ink); }
-[data-theme="dark"] .sr-screen-title { color: var(--ink); }
+[data-theme="dark"] .sr-back-button { background: var(--surface-soft); border-color: var(--dk-line); }
 [data-theme="dark"] .sr-screen-subtitle { color: var(--dk-subtle); }
 
 @media print { .sr-screen-header { display: none !important; } }
@@ -474,11 +473,9 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 }
 [data-theme="dark"] .home-collapsible-section {
   border-color: var(--ds-line);
-  background: var(--surface);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
 [data-theme="dark"] .home-collapsible-summary {
-  color: var(--ink);
   background: rgba(255, 255, 255, 0.04);
 }
 [data-theme="dark"] .home-collapsible-summary .collapsible-badge {
@@ -737,7 +734,6 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 
 [data-theme="dark"] .home-today-card {
   border-color: var(--ds-line);
-  background: var(--surface);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 [data-theme="dark"] .home-today-header,
@@ -747,9 +743,6 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 [data-theme="dark"] .home-today-badge {
   background: rgba(63, 191, 159, 0.2);
   color: #3fbf9f;
-}
-[data-theme="dark"] .home-today-title {
-  color: var(--ink);
 }
 [data-theme="dark"] .home-today-subtitle {
   color: var(--dk-subtle);
@@ -761,14 +754,8 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 [data-theme="dark"] .today-cell-label {
   color: var(--dk-subtle);
 }
-[data-theme="dark"] .today-cell-val {
-  color: var(--ink);
-}
 [data-theme="dark"] .today-cell-sub {
   color: #7b948a;
-}
-[data-theme="dark"] .overdue-header-title {
-  color: var(--ink);
 }
 [data-theme="dark"] .home-overdue-item {
   background: var(--surface);
@@ -777,9 +764,6 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 [data-theme="dark"] .overdue-item-badge {
   background: var(--surface-soft);
   color: var(--ds-label);
-}
-[data-theme="dark"] .overdue-item-name {
-  color: var(--ink);
 }
 [data-theme="dark"] .overdue-item-sub {
   color: #7b948a;
@@ -806,6 +790,8 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
    checked via theme tokens; wraps instead of widening the row). */
 .pkr-note-chips{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;max-width:150px}
 .pkr-note-chip{display:inline-flex;align-items:center;padding:1px 6px;border-radius:6px;background:var(--mint);border:1px solid var(--line);color:var(--green-dark);font-size:var(--text-xs);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* G43a missing dark: mint chip text. */
+[data-theme="dark"] .pkr-note-chip { color: var(--dk-accent); }
 .pkr-note-remainder{display:inline-flex;align-items:center;padding:1px 6px;border-radius:6px;background:var(--amber-bg);border:1px solid var(--line);color:var(--amber);font-size:var(--text-xs);font-weight:700;white-space:nowrap}
 
 /* Transactions & Recent Receipts Polish §1 (D1): the recovery-screen

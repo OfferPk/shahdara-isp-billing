@@ -101,3 +101,11 @@
 
 .nct-status { margin: 0; padding: var(--space-2) 10px; border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
 .nct-status[data-kind="error"] { background: var(--color-danger-bg); color: var(--color-danger); }
+
+/* G43a missing dark: mint surfaces carry dark, green-dark text did not
+   read on them (same fix as bulk-collect badges). */
+[data-theme="dark"] .nct-open-btn,
+[data-theme="dark"] .nct-view-btn.is-active,
+[data-theme="dark"] .nct-count,
+[data-theme="dark"] .nct-badge,
+[data-theme="dark"] .nct-status:not([data-kind="error"]) { color: var(--dk-accent); }

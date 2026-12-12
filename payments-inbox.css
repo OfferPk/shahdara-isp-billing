@@ -503,34 +503,16 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 /* Dark Mode Adjustments */
-[data-theme="dark"] .easypaisa-kpi-card {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
 [data-theme="dark"] .easypaisa-kpi-card .kpi-label {
-  color: var(--color-slate-400);
+  color: var(--dk-muted);
 }
 
 [data-theme="dark"] .easypaisa-kpi-card .kpi-sub {
   color: var(--color-slate-500);
 }
 
-[data-theme="dark"] .easypaisa-filter-toolbar,
-[data-theme="dark"] .easypaisa-table-card,
-[data-theme="dark"] .easypaisa-empty-state {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
 [data-theme="dark"] .easypaisa-table th {
-  background: var(--surface-soft);
-  border-color: var(--line);
-  color: var(--color-slate-400);
-}
-
-[data-theme="dark"] .easypaisa-table td {
-  border-color: var(--line);
+  color: var(--dk-muted);
 }
 
 [data-theme="dark"] .badge-received {
@@ -554,23 +536,24 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 [data-theme="dark"] .badge-pending {
-  background: var(--color-slate-700);
-  color: var(--color-slate-300);
+  background: var(--dk-surface-2);
+  color: var(--dk-muted);
 }
 
-[data-theme="dark"] .easypaisa-customer-select,
-[data-theme="dark"] .easypaisa-search-input,
-[data-theme="dark"] .filter-selects-group select,
-[data-theme="dark"] .easypaisa-form .form-input,
-[data-theme="dark"] .form-textarea {
-  background: var(--color-slate-900);
-  border-color: var(--color-slate-700);
-  color: var(--color-slate-50);
-}
+/* G43a: dark input twin deleted — base surface/ink/line tokens carry
+   dark (the slate twin rendered white inputs in dark). */
 
 [data-theme="dark"] .col-txnid .txnid-badge {
-  background: var(--color-slate-700);
-  color: var(--color-slate-50);
+  background: var(--dk-surface-2);
+  color: var(--dk-muted);
+}
+/* G43a missing dark: muted hex text on dark surfaces. */
+[data-theme="dark"] .col-date .date-secondary,
+[data-theme="dark"] .fee-val,
+[data-theme="dark"] .form-hint,
+[data-theme="dark"] .wallet-review-heading p,
+[data-theme="dark"] .wallet-review-main span {
+  color: var(--dk-muted);
 }
 
 /* Wallet review (Payments Inbox cleanup): the ledger's unverified
@@ -703,15 +686,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   color: var(--muted);
 }
 
-[data-theme="dark"] .easypaisa-wallet-review {
-  background: var(--surface);
-  border-color: var(--line);
-}
-
-[data-theme="dark"] .wallet-review-row,
 [data-theme="dark"] .wallet-review-dup {
   background: var(--surface-soft);
-  border-color: var(--line);
 }
 
 /* Mobile Responsive */

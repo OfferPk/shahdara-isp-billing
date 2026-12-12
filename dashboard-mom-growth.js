@@ -849,15 +849,15 @@ export function setupMomGrowthModal(state = {}, {
         return `
           <tr class="${isCurrent ? 'is-active-month' : ''}" style="${isCurrent ? 'font-weight: 700; background: rgba(14, 91, 77, 0.05);' : ''}">
             <td style="padding: 10px 12px;"><strong>${m.month}</strong> ${isCurrent ? '<span style="font-size: 11px; background: #0e5b4d; color: #fff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">ACTIVE</span>' : ''}</td>
-            <td style="padding: 10px 12px; text-align: right;">${m.activeSubscribers} <small style="color: ${subDeltaColor}; font-weight: 600;">(${m.mom?.subscriberDelta >= 0 ? '+' : ''}${m.mom?.subscriberDelta || 0})</small></td>
-            <td style="padding: 10px 12px; text-align: right;">+${m.newSubscribers}</td>
+            <td class="dash-cell-pad-lg text-right">${m.activeSubscribers} <small style="color: ${subDeltaColor}; font-weight: 600;">(${m.mom?.subscriberDelta >= 0 ? '+' : ''}${m.mom?.subscriberDelta || 0})</small></td>
+            <td class="dash-cell-pad-lg text-right">+${m.newSubscribers}</td>
             <td style="padding: 10px 12px; text-align: right; color: #ef4444;">-${m.churnedSubscribers}</td>
-            <td style="padding: 10px 12px; text-align: right;">PKR ${m.billedAmount.toLocaleString()}</td>
+            <td class="dash-cell-pad-lg text-right">PKR ${m.billedAmount.toLocaleString()}</td>
             <td style="padding: 10px 12px; text-align: right; color: #10b981; font-weight: 600;">PKR ${m.cashCollections.toLocaleString()}</td>
             <td style="padding: 10px 12px; text-align: right; color: ${collDeltaColor}; font-weight: 600;">${m.mom?.collectionGrowthPct >= 0 ? '+' : ''}${m.mom?.collectionGrowthPct || 0}%</td>
             <td style="padding: 10px 12px; text-align: right; color: #f59e0b;">PKR ${m.operatingExpenses.toLocaleString()}</td>
             <td style="padding: 10px 12px; text-align: right; color: ${profitColor}; font-weight: 700;">PKR ${m.netProfit.toLocaleString()}</td>
-            <td style="padding: 10px 12px; text-align: right;">${m.collectionEfficiency}%</td>
+            <td class="dash-cell-pad-lg text-right">${m.collectionEfficiency}%</td>
           </tr>
         `;
       }).join('');

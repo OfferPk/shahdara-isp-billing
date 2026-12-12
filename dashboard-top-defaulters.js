@@ -725,7 +725,7 @@ export function generateTopDefaultersPrintHtml({
         <td>${monthsBadges}<br><small style="color:#d9534f;">${acc.oldestOverdueDays} days overdue</small></td>
         <td><small>${acc.lastPaymentDate ? `${acc.lastPaymentDate}<br>PKR ${acc.lastPaymentAmount}` : 'Never'}</small></td>
         <td style="font-weight:bold; color:#dc2626; font-size:13px;">PKR ${acc.totalOutstanding.toLocaleString()}</td>
-        <td style="text-align:center;">${riskBadge}</td>
+        <td class="text-center">${riskBadge}</td>
       </tr>
     `;
   }).join('');

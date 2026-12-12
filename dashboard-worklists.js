@@ -642,7 +642,7 @@ export function generateWorklistsPrintHtml(worklistData) {
               <td style="width: 100px;"></td>
             </tr>
           `).join('')}
-          ${toDisconnect.length === 0 ? '<tr><td colspan="9" style="text-align:center;">No accounts scheduled for disconnection.</td></tr>' : ''}
+          ${toDisconnect.length === 0 ? '<tr><td class="text-center" colspan="9">No accounts scheduled for disconnection.</td></tr>' : ''}
         </tbody>
       </table>
 
@@ -675,7 +675,7 @@ export function generateWorklistsPrintHtml(worklistData) {
               <td style="width: 100px;"></td>
             </tr>
           `).join('')}
-          ${toReconnect.length === 0 ? '<tr><td colspan="9" style="text-align:center;">No accounts scheduled for reconnection.</td></tr>' : ''}
+          ${toReconnect.length === 0 ? '<tr><td class="text-center" colspan="9">No accounts scheduled for reconnection.</td></tr>' : ''}
         </tbody>
       </table>
     </body>

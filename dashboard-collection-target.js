@@ -716,12 +716,12 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   <table>
     <thead>
       <tr>
-        <th style="text-align: left;">Month</th>
-        <th style="text-align: right;">Target</th>
-        <th style="text-align: right;">Collected</th>
+        <th class="text-left">Month</th>
+        <th class="text-right">Target</th>
+        <th class="text-right">Collected</th>
         <th>Progress</th>
         <th>Verdict</th>
-        <th style="text-align: right;">Variance</th>
+        <th class="text-right">Variance</th>
       </tr>
     </thead>
     <tbody>

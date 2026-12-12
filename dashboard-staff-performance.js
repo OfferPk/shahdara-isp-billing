@@ -751,11 +751,11 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
         <td style="padding: 8px; font-weight: 600;">${idx + 1}. ${escapeHtml(c.collectorName)}</td>
         <td style="padding: 8px; color: #475569;">${escapeHtml(c.category)}</td>
         <td style="padding: 8px; text-align: right; font-weight: 700; color: #0e5b4d;">${formatPKR(c.totalCollected)}</td>
-        <td style="padding: 8px; text-align: center;">${c.receiptsCount}</td>
-        <td style="padding: 8px; text-align: center;">${c.uniqueCustomersCount}</td>
-        <td style="padding: 8px; text-align: right;">${formatPKR(c.averageTicket)}</td>
-        <td style="padding: 8px; text-align: right;">${formatPKR(c.cashAmount)} (${c.cashSharePct}%)</td>
-        <td style="padding: 8px; text-align: right;">${formatPKR(c.digitalAmount)} (${c.digitalSharePct}%)</td>
+        <td class="dash-cell-pad text-center">${c.receiptsCount}</td>
+        <td class="dash-cell-pad text-center">${c.uniqueCustomersCount}</td>
+        <td class="dash-cell-pad text-right">${formatPKR(c.averageTicket)}</td>
+        <td class="dash-cell-pad text-right">${formatPKR(c.cashAmount)} (${c.cashSharePct}%)</td>
+        <td class="dash-cell-pad text-right">${formatPKR(c.digitalAmount)} (${c.digitalSharePct}%)</td>
         <td style="padding: 8px; text-align: center; font-weight: 600;">${c.portfolioSharePct}%</td>
         <td style="padding: 8px;">${escapeHtml(c.topArea)}</td>
       </tr>
@@ -799,16 +799,16 @@ export function generateStaffPerformancePrintHtml(data = {}, options = {}) {
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
         <thead>
           <tr style="background: #0e5b4d; color: #ffffff; font-size: 11px; text-transform: uppercase;">
-            <th style="padding: 8px; text-align: left;">Collector</th>
-            <th style="padding: 8px; text-align: left;">Role</th>
-            <th style="padding: 8px; text-align: right;">Total Collected</th>
-            <th style="padding: 8px; text-align: center;">Bills</th>
-            <th style="padding: 8px; text-align: center;">Cust</th>
-            <th style="padding: 8px; text-align: right;">Avg Ticket</th>
-            <th style="padding: 8px; text-align: right;">Cash</th>
-            <th style="padding: 8px; text-align: right;">Digital</th>
-            <th style="padding: 8px; text-align: center;">Share %</th>
-            <th style="padding: 8px; text-align: left;">Top Area</th>
+            <th class="dash-cell-pad text-left">Collector</th>
+            <th class="dash-cell-pad text-left">Role</th>
+            <th class="dash-cell-pad text-right">Total Collected</th>
+            <th class="dash-cell-pad text-center">Bills</th>
+            <th class="dash-cell-pad text-center">Cust</th>
+            <th class="dash-cell-pad text-right">Avg Ticket</th>
+            <th class="dash-cell-pad text-right">Cash</th>
+            <th class="dash-cell-pad text-right">Digital</th>
+            <th class="dash-cell-pad text-center">Share %</th>
+            <th class="dash-cell-pad text-left">Top Area</th>
           </tr>
         </thead>
         <tbody>
@@ -950,11 +950,11 @@ export function setupStaffPerformanceModal(stateInput = {}, options = {}) {
             </td>
             <td><span class="collector-role-badge ${c.category.toLowerCase().replace(/\s+/g, '-')}">${escapeHtml(c.category)}</span></td>
             <td style="text-align: right; font-weight: 800; color: var(--accent, #0e5b4d);">${formatPKR(c.totalCollected)}</td>
-            <td style="text-align: center;">${c.receiptsCount}</td>
-            <td style="text-align: center;">${c.uniqueCustomersCount}</td>
+            <td class="text-center">${c.receiptsCount}</td>
+            <td class="text-center">${c.uniqueCustomersCount}</td>
             <td style="text-align: right; font-weight: 600;">${formatPKR(c.averageTicket)}</td>
-            <td style="text-align: right;"><span class="cash-stat">${formatPKR(c.cashAmount)}</span> <small class="text-muted">(${c.cashSharePct}%)</small></td>
-            <td style="text-align: right;"><span class="digital-stat">${formatPKR(c.digitalAmount)}</span> <small class="text-muted">(${c.digitalSharePct}%)</small></td>
+            <td class="text-right"><span class="cash-stat">${formatPKR(c.cashAmount)}</span> <small class="text-muted">(${c.cashSharePct}%)</small></td>
+            <td class="text-right"><span class="digital-stat">${formatPKR(c.digitalAmount)}</span> <small class="text-muted">(${c.digitalSharePct}%)</small></td>
             <td style="text-align: left; font-size: 11px;">${escapeHtml(c.topArea)}</td>
           </tr>
         `).join('');

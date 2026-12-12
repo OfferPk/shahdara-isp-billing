@@ -839,13 +839,13 @@ export function generatePackageRevenuePrintHtml({
         ${escapeHtml(r.label)}
         ${r.dataLimit ? `<br><small style="color:#64748b;">${escapeHtml(r.dataLimit)}</small>` : ''}
       </td>
-      <td style="text-align:center;">${r.totalCustomers} (${r.activeCustomers})</td>
-      <td style="text-align:right;">PKR ${r.billedAmount.toLocaleString()}</td>
+      <td class="text-center">${r.totalCustomers} (${r.activeCustomers})</td>
+      <td class="text-right">PKR ${r.billedAmount.toLocaleString()}</td>
       <td style="text-align:right; font-weight:bold; color:#059669;">PKR ${r.collectedAmount.toLocaleString()}</td>
       <td style="text-align:right; color:#dc2626;">PKR ${r.outstanding.toLocaleString()}</td>
       <td style="text-align:right; font-weight:600;">PKR ${(r.arpu || 0).toLocaleString()}</td>
       <td style="text-align:center; font-weight:bold;">${r.billedShare}%</td>
-      <td style="text-align:center;">
+      <td class="text-center">
         <span style="font-weight:bold; color:${r.tierColor};">
           ${r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A'}
         </span>
@@ -900,13 +900,13 @@ export function generatePackageRevenuePrintHtml({
         <thead>
           <tr>
             <th>Package / Tier</th>
-            <th style="text-align:center;">Subscribers (Active)</th>
-            <th style="text-align:right;">Billed Revenue</th>
-            <th style="text-align:right;">Cash Collected</th>
-            <th style="text-align:right;">Outstanding</th>
-            <th style="text-align:right;">ARPU</th>
-            <th style="text-align:center;">Share %</th>
-            <th style="text-align:center;">Recovery %</th>
+            <th class="text-center">Subscribers (Active)</th>
+            <th class="text-right">Billed Revenue</th>
+            <th class="text-right">Cash Collected</th>
+            <th class="text-right">Outstanding</th>
+            <th class="text-right">ARPU</th>
+            <th class="text-center">Share %</th>
+            <th class="text-center">Recovery %</th>
           </tr>
         </thead>
         <tbody>
@@ -1079,7 +1079,7 @@ export function setupPackageRevenueModal(getState, {
                   </div>
                 </div>
               </td>
-              <td style="text-align:center;">
+              <td class="text-center">
                 <span class="user-badge" style="font-weight:600;">${r.totalCustomers}</span>
                 <small style="color:var(--text-muted, #64748b); font-size: 11px;">(${r.activeCustomers} active)</small>
               </td>
@@ -1087,7 +1087,7 @@ export function setupPackageRevenueModal(getState, {
               <td style="text-align:right; font-weight:600; color:#10b981;">PKR ${r.collectedAmount.toLocaleString()}</td>
               <td style="text-align:right; color:#ef4444;">PKR ${r.outstanding.toLocaleString()}</td>
               <td style="text-align:right; font-weight:600; color:#8b5cf6;">PKR ${(r.arpu || 0).toLocaleString()}</td>
-              <td style="text-align:center;">
+              <td class="text-center">
                 <div style="display:flex; align-items:center; gap:6px; justify-content:center;">
                   <div style="flex:1; max-width:44px; height:6px; background:var(--border-color, #e2e8f0); border-radius:3px; overflow:hidden;">
                     <div style="width:${Math.min(100, r.billedShare)}%; height:100%; background:${r.color};"></div>
@@ -1095,12 +1095,12 @@ export function setupPackageRevenueModal(getState, {
                   <span style="font-size:11px; font-weight:700;">${r.billedShare}%</span>
                 </div>
               </td>
-              <td style="text-align:center;">
+              <td class="text-center">
                 <span class="status-badge ${badgeClass}" style="font-size: 11px; padding:2px 6px;">
                   ${r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A'}
                 </span>
               </td>
-              <td style="text-align:right;">
+              <td class="text-right">
                 <button type="button" class="btn-sm secondary-button filter-pkg-cust-btn" data-pkg-label="${escapeHtml(r.label)}" style="font-size: 11px; padding:2px 6px;" title="Filter customers in this package">
                   🔍 Filter
                 </button>

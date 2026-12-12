@@ -702,16 +702,16 @@ export function generateAreaCollectionsPrintHtml({
           ${escapeHtml(r.areaName)}
           ${r.parentArea ? `<br><small style="color:#64748b;">${escapeHtml(r.parentArea)}</small>` : ''}
         </td>
-        <td style="text-align:center;">${r.totalCustomers} (${r.activeCustomers})</td>
-        <td style="text-align:right;">PKR ${r.billedAmount.toLocaleString()}</td>
+        <td class="text-center">${r.totalCustomers} (${r.activeCustomers})</td>
+        <td class="text-right">PKR ${r.billedAmount.toLocaleString()}</td>
         <td style="text-align:right; font-weight:bold; color:#059669;">PKR ${r.collectedAmount.toLocaleString()}</td>
         <td style="text-align:right; color:#dc2626;">PKR ${r.outstanding.toLocaleString()}</td>
-        <td style="text-align:center;">
+        <td class="text-center">
           <span style="font-weight:bold; color:${badgeColor}; font-size:12px;">
             ${r.collectionRate !== null ? `${r.collectionRate}%` : 'N/A'}
           </span>
         </td>
-        <td style="text-align:right;">PKR ${r.collectionGap.toLocaleString()}</td>
+        <td class="text-right">PKR ${r.collectionGap.toLocaleString()}</td>
       </tr>
     `;
   }).join('');
@@ -761,12 +761,12 @@ export function generateAreaCollectionsPrintHtml({
         <thead>
           <tr>
             <th>Area / Mohalla</th>
-            <th style="text-align:center;">Subscribers</th>
-            <th style="text-align:right;">Billed Revenue</th>
-            <th style="text-align:right;">Cash Collected</th>
-            <th style="text-align:right;">Outstanding</th>
-            <th style="text-align:center;">Recovery %</th>
-            <th style="text-align:right;">Collection Gap</th>
+            <th class="text-center">Subscribers</th>
+            <th class="text-right">Billed Revenue</th>
+            <th class="text-right">Cash Collected</th>
+            <th class="text-right">Outstanding</th>
+            <th class="text-center">Recovery %</th>
+            <th class="text-right">Collection Gap</th>
           </tr>
         </thead>
         <tbody>
@@ -951,7 +951,7 @@ export function setupAreaCollectionsModal(getState, {
               </div>
               ${r.parentArea ? `<div style="font-size: 11px; color: var(--text-muted, #64748b);">${escapeHtml(r.parentArea)}</div>` : ''}
             </td>
-            <td style="text-align: center;">
+            <td class="text-center">
               ${r.totalCustomers}
               <div style="font-size: 11px; color: var(--text-muted, #64748b);">${r.activeCustomers} active</div>
             </td>
@@ -964,12 +964,12 @@ export function setupAreaCollectionsModal(getState, {
             <td style="text-align: right; font-weight: 600; color: #ef4444;">
               PKR ${r.outstanding.toLocaleString()}
             </td>
-            <td style="text-align: center;">
+            <td class="text-center">
               <span class="badge ${badgeClass}" style="padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold;">
                 ${rateStr}
               </span>
             </td>
-            <td style="text-align: right;">
+            <td class="text-right">
               <button class="secondary-button btn-sm filter-area-cust-btn" type="button" data-area-name="${escapeHtml(r.areaName)}" style="padding: 2px 8px; font-size: 11px;">
                 📍 Subscribers
               </button>

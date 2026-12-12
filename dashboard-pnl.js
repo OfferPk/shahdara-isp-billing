@@ -1360,10 +1360,10 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
               <td style="text-align: right; color: #10b981;">PKR ${d.income.toLocaleString()}</td>
               <td style="text-align: right; color: #ef4444;">PKR ${d.expenses.toLocaleString()}</td>
               <td style="text-align: right; font-weight: 700; color: ${d.netProfit >= 0 ? '#10b981' : '#ef4444'};">${d.netProfit >= 0 ? '+' : ''}PKR ${d.netProfit.toLocaleString()}</td>
-              <td style="text-align: center;">${d.profitMargin}%</td>
-              <td style="text-align: center;">${d.expenseRatio}%</td>
-              <td style="text-align: center;">${d.incomeCount} / ${d.expenseCount}</td>
-              <td style="text-align: center;">${statusBadge}</td>
+              <td class="text-center">${d.profitMargin}%</td>
+              <td class="text-center">${d.expenseRatio}%</td>
+              <td class="text-center">${d.incomeCount} / ${d.expenseCount}</td>
+              <td class="text-center">${statusBadge}</td>
             </tr>
           `;
         }).join('');

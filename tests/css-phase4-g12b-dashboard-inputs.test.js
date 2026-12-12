@@ -1,0 +1,64 @@
+// CSS Phase 4 G12b — dashboard sub-16 inputs + dashboard leftovers.
+// 4g-2 dashboard lane: the four worklist input/select rules G12 named
+// (13/13/13/12.5px) plus .otdr-select (600 12px shorthand on real
+// <select> elements — missed by the G12 count) raised to 16px, the
+// iOS focus-zoom guard, written as var(--text-md): 16px is a Plan A
+// scale step and dashboard.css is a Plan A touched screen, so the
+// literal fails plan-a-design-tokens (CI caught the first push).
+// Labels/descriptions/buttons stay small by
+// design; only form controls are swept.
+// Leftover audit: .dashboard-modal-table-wrap is styled (scroll cap,
+// border, radius, dark border) — verdict pinned, no change needed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dashboardCss = fs.readFileSync(path.join(ROOT, 'dashboard.css'), 'utf8');
+
+// Classes applied to select elements whose selector has no element name.
+const INPUT_CLASSES = ['otdr-select'];
+
+function sub16InputRules(css) {
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const bad = [];
+  for (const m of noComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim();
+    const isInput = /(^|[\s>+~,])(input|select|textarea)(?=[\s>+~:.\[#]|$)/.test(sel)
+      || INPUT_CLASSES.some((c) => new RegExp('\\.' + c + '(?![\\w-])').test(sel));
+    if (!isInput) continue;
+    for (const fm of m[2].matchAll(/font-size\s*:\s*([\d.]+)px/g)) {
+      if (parseFloat(fm[1]) < 16) bad.push(sel.slice(-80) + ' :: ' + fm[0]);
+    }
+    for (const fm of m[2].matchAll(/font\s*:[^;{}]*?\b([\d.]+)px/g)) {
+      if (parseFloat(fm[1]) < 16) bad.push(sel.slice(-80) + ' :: ' + fm[0]);
+    }
+  }
+  return bad;
+}
+
+test('4g-2: no sub-16px input font-size left in dashboard.css', () => {
+  assert.deepEqual(sub16InputRules(dashboardCss), []);
+});
+
+test('4g-2: raised sites keep 44px floor and geometry', () => {
+  assert.ok(dashboardCss.includes(
+    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+  assert.ok(dashboardCss.includes(
+    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+  assert.ok(dashboardCss.includes(
+    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line, #ccd9d3);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+  assert.ok(dashboardCss.includes(
+    "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) 6px;\n    font-size: var(--text-md);"));
+  assert.ok(dashboardCss.includes(
+    ".otdr-select {\n  font: 600 var(--text-md)/1.3 'DM Sans', system-ui, sans-serif;"));
+});
+
+test('leftover: dashboard-modal-table-wrap styled, dark border present', () => {
+  assert.ok(dashboardCss.includes(
+    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-y: auto;\n  border: 1px solid var(--line, #e2ece7);\n  border-radius: var(--radius-sm);\n}'));
+  assert.ok(dashboardCss.includes(
+    '[data-theme="dark"] .dashboard-modal-table-wrap {\n  border-color: #28443b;\n}'));
+});

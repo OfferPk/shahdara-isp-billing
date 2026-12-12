@@ -285,7 +285,8 @@ test('plan569 G4 no new hex: the new rules set no colour, and the hex pins hold 
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(hexCount(navCss), 162, `nav.css hex count moved (${hexCount(navCss)})`);
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount(navCss), 87, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 

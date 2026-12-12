@@ -375,7 +375,8 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(distinctHex('nav.css'), 162, 'nav.css stays 162 (this item dropped it from 163 — the close fallback is gone)');
+  // G42a: nav hex 162 -> 87.
+  assert.equal(distinctHex('nav.css'), 87, 'nav.css stays 87 (this item dropped it from 163 — the close fallback is gone)');
   assert.equal(distinctHex('payments-list.css'), 2, 'payments-list 9 -> 2: G42b hex-to-token');
   assert.equal(distinctHex('components.css'), 0, 'components.css stays hex-free');
 });

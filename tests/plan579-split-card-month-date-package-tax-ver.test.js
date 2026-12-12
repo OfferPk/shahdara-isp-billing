@@ -347,7 +347,8 @@ test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items 
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(hexCount(navCss), 162, `nav.css hex count moved (${hexCount(navCss)})`);
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(hexCount(navCss), 87, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
   // D4(a) placement, counted: 6 half-width (Customer, Area, Month,
   // Date, Package, Next due date) + 1 tax full-width + 2 leg rows.

@@ -291,7 +291,8 @@ test('B1: hex ratchets unchanged (styles 611 / nav 162 / dark 8 / comp 0 / token
   // Pending Actions modal layout 2026-12-06 re-pins nav 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
-    { styles: 611, nav: 162, dark: 8, comp: 0, tokens: 136, dashboard: 81 }, // G42b
+    // G42a: nav hex 162 -> 87; G42b: dark 8.
+    { styles: 611, nav: 87, dark: 8, comp: 0, tokens: 136, dashboard: 81 }, // G42b
     'a hex ratchet moved — the polish must be token-only');
 });
 

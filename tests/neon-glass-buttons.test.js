@@ -284,7 +284,7 @@ test('neon glassy: JS-template buttons are glassy (customer-plan 2, payments-inb
 
 test('neon glassy: the .pending-wa-btn scoped override is measured and beaten (0,3,0 > 0,2,0)', () => {
   // nav.css still carries the (0,2,0) scoped rule that beats plain .btn-neon-glass.
-  assert.match(navCss, /\.pending-card-receipt\s+\.pending-wa-btn\s*\{[^}]*background:\s*var\(--ds-brand, #0F5338\);/);
+  assert.match(navCss, /\.pending-card-receipt\s+\.pending-wa-btn\s*\{[^}]*background:\s*var\(--ds-brand\);/);
   // components.css re-asserts the gradient on that element only, at (0,3,0).
   const m = /\.pending-card-receipt\s+\.pending-wa-btn\.btn-neon-glass\s*\{([^}]*)\}/.exec(componentsCss);
   assert.ok(m, 'scoped .pending-card-receipt .pending-wa-btn.btn-neon-glass rule missing');
@@ -298,7 +298,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // plan493/497 pin: the shared .primary-button rule text, verbatim.
   assert.match(stylesCss, /\.primary-button\{border:1px solid var\(--green\);background:var\(--green\);color:white\}/);
   // 588: .btn-primary still rides the brand token; the danger variant untouched.
-  assert.match(navCss, /^\.btn-primary\s*\{[^}]*background:\s*var\(--color-brand-600, #0e5b4d\);/m);
+  assert.match(navCss, /^\.btn-primary\s*\{[^}]*background:\s*var\(--color-brand-600\);/m);
   assert.match(read('bulk-collect.css'), /\.primary-button\.qc-duplicate-proceed\s*\{[^}]*background:\s*var\(--color-danger\)/);
   // 587: .btn-sm standalone class-token count in index.html still 1314.
   // Photo se Hisaab ADVANCED (2026-12-01): the Expenses "Scan bill"
@@ -338,7 +338,8 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   const distinctHex = (s) => new Set(stripComments(s).match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss) },
-    { styles: 611, nav: 162, dark: 8, comp: 0, tokens: 136 },
+    // G42a: nav hex 162 -> 87; G42b: dark 8.
+    { styles: 611, nav: 87, dark: 8, comp: 0, tokens: 136 },
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

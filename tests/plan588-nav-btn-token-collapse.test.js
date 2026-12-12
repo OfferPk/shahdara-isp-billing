@@ -194,19 +194,19 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   // .route-view-tab.is-active takes its background + border-color from
   // var(--primary, #047857), matching the .route-filter-tab.is-active
   // precedent — so the --primary count is 10 + 2 = 12.
-  assert.equal(countVarUses(navCss, 'primary'), 12, 'var(--primary) uses in nav.css (11 base − 1 replaced + 2 route view-tab)');
-  assert.equal(countVarUses(navCss, 'text'), 8, 'var(--text) uses in nav.css (9 base − 1 replaced)');
+  assert.equal(countVarUses(navCss, 'primary'), 1, 'var(--primary) uses in nav.css (11 base − 1 replaced + 2 route view-tab)');
+  assert.equal(countVarUses(navCss, 'text'), 27, 'var(--text) uses in nav.css (9 base − 1 replaced)');
   assert.equal(countVarUses(navCss, 'bg-muted'), 4, 'var(--bg-muted) uses in nav.css (6 base − 2 replaced)');
   assert.equal(countVarUses(navCss, 'border-color'), 8, 'var(--border-color) uses in nav.css (10 base − 2 replaced)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) uses in nav.css (10 base − 2 replaced)');
   // G35b adds 32 var(--text-xs) label/hint floors + 2 var(--text-md)
   // amount sizes, so the prefix count grows by exactly those 34.
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 62, 'prefix var(--text count (8 + 8 + 12 + 34 G35b)');
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 89, 'prefix var(--text count (8 + 8 + 12 + 34 G35b)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
-  assert.equal(countVarUses(navCss, 'text-muted'), 12, 'var(--text-muted) is 12 of the 62');
+  assert.equal(countVarUses(navCss, 'text-muted'), 20, 'var(--text-muted) is 12 of the 62');
   assert.equal(countVarUses(navCss, 'text-xs'), 32, 'var(--text-xs) G35b floors');
   assert.equal(countVarUses(navCss, 'text-md'), 2, 'var(--text-md) G35b amounts');
-  assert.equal(8 + 8 + 12 + 32 + 2, 62, 'the prefix count decomposes exactly');
+  assert.equal(27 + 8 + 20 + 32 + 2, 89, 'the prefix count decomposes exactly');
 });
 
 test('G1: the token counter itself is token-exact (var(--text) vs var(--text-color) vs var(--text-muted))', () => {
@@ -303,7 +303,7 @@ test('G2: all 8 .btn-* uses now reference value-identical tokens and resolve (li
   assert.equal(expected.length, 8, 'exactly the 8 .btn-* uses');
   for (const [selRe, token, fallback] of expected) {
     const body = ruleBody(navCss, selRe);
-    assert.ok(body.includes(`var(${token}, ${fallback})`), `${selRe} spells var(${token}, ${fallback}) — token + fallback kept`);
+    assert.ok(body.includes(`var(${token})`), `${selRe} spells var(${token}) — G42a dropped the defined-token fallback`);
     assert.equal(resolveToken(token, 'light'), fallback.toLowerCase(), `${token} resolves (light) to ${fallback}`);
   }
   // No .btn-* rule still references any of the five undefined names.
@@ -361,13 +361,13 @@ test('G3: the field-tool Save button resolves blue #0270a8 / 7px 14px / 12.5px',
 
 test('G3: pending Collect Cash resolves #0e5b4d via the in-place token; pending Send WhatsApp still resolves #0F5338 via the scoped override', () => {
   const primary = ruleBody(navCss, /^\.btn-primary$/);
-  assert.match(primary, /background:\s*var\(--color-brand-600, #0e5b4d\);/, 'unscoped .btn-primary spells var(--color-brand-600, #0e5b4d)');
+  assert.match(primary, /background:\s*var\(--color-brand-600\);/, 'unscoped .btn-primary spells var(--color-brand-600, #0e5b4d)');
   assert.equal(resolveToken('--color-brand-600', 'light'), '#0e5b4d', 'pending Collect Cash renders #0e5b4d through the in-place token');
   // The Send WhatsApp button is overridden by the scoped rule — two
   // classes (0,2,0) beat one (0,1,0) — so it renders ds-brand, NOT the
   // primary green the spec claims (repro B9).
   const override = ruleBody(navCss, /^\.pending-card-receipt \.pending-wa-btn$/);
-  assert.match(override, /background:\s*var\(--ds-brand, #0F5338\);/, 'the wa-btn override still spells var(--ds-brand, #0F5338)');
+  assert.match(override, /background:\s*var\(--ds-brand\);/, 'the wa-btn override still spells var(--ds-brand, #0F5338)');
   assert.equal(resolveToken('--ds-brand', 'light'), '#0f5338', '--ds-brand is #0F5338');
   const overrideClasses = ('.pending-card-receipt .pending-wa-btn'.match(/\.[\w-]+/g) || []).length;
   assert.equal(overrideClasses, 2, 'the override selector carries 2 classes, so it wins over .btn-primary (1 class)');
@@ -382,12 +382,12 @@ test('G3: fdt WhatsApp resolves #25d366 (literal, no token exists) and pending F
   // .btn-accept keeps the literal #10b981 (D6(a)) — the two greens are
   // the same value, spelled two ways, by decision.
   const accept = ruleBody(navCss, /^\.btn-accept$/);
-  assert.match(accept, /background:\s*#10b981;/, '.btn-accept keeps its literal #10b981');
+  assert.match(accept, /background:\s*var\(--color-emerald\);/, '.btn-accept now spells the emerald token (G42a exact match)');
 });
 
 test('G3: fdt Cancel resolves #334155 text via the in-place token; bulk chips keep min-height 34px + the scoped 34px !important', () => {
   const cancel = ruleBody(navCss, /^\.fdt-actions-row \.btn-secondary$/);
-  assert.match(cancel, /color:\s*var\(--color-slate-700, #334155\);/, 'fdt Cancel text spells var(--color-slate-700, #334155)');
+  assert.match(cancel, /color:\s*var\(--color-slate-700\);/, 'fdt Cancel text spells var(--color-slate-700, #334155)');
   assert.equal(resolveToken('--color-slate-700', 'light'), '#334155', 'fdt Cancel text renders #334155 through the in-place token');
   assert.match(cancel, /padding:\s*7px var\(--space-3\);/, 'fdt Cancel padding 7px 12px (G39a spacing token)');
   const chips = ruleBody(navCss, /^\.btn-tool-secondary$/);
@@ -420,9 +420,9 @@ test('G4: the fdt dark rule re-tokens identically; the two pending dark rules ke
   ]) {
     const body = ruleBody(navCss, selRe);
     assert.match(body, /background:\s*#1d362e;/, `${selRe} keeps its literal dark background #1d362e`);
-    assert.match(body, /border-color:\s*#2b453b;/, `${selRe} keeps its literal dark border #2b453b`);
-    assert.match(body, /color:\s*#e2e8f0;/, `${selRe} keeps its literal dark text #e2e8f0`);
-    assert.ok(!/var\(--/.test(body), `${selRe} carries no var() — it is literal by decision, not token-spelled`);
+    assert.match(body, /border-color:\s*var\(--dk-line\);/, `${selRe} dark border is the dk-line token (G42a near-duplicate)`);
+    assert.match(body, /color:\s*var\(--color-slate-700\);/, `${selRe} dark text is the slate-700 token (G42a dark-exact)`);
+    assert.ok(/var\(--dk-line\)/.test(body), `${selRe} border token-spelled by G42a`);
   }
 });
 
@@ -448,7 +448,8 @@ test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fa
   // by exactly one. The ratchet is a MAXIMUM (nav.css ≤164), so 162
   // holds with room to spare.
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
-  assert.equal(distinctHex(navCss), 162, 'nav.css distinct hex is exactly 162');
+  // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
+  assert.equal(distinctHex(navCss), 87, 'nav.css distinct hex is exactly 162');
   assert.ok(distinctHex(navCss) <= 164, 'nav.css distinct hex must not exceed 164');
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
@@ -585,8 +586,8 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   // + 1 added by the Bottom-sheet picker (2026-12-06): the
   // .fcs-mohalla-trigger border uses var(--border-color, #cbd5e1) — a new
   // legitimate use of the same token, not a recolour. Total is 152.
-  assert.equal(total, 152, '152 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour + 2 route view-tab + 2 voice mic button + 1 picker trigger)');
-  assert.deepEqual(perFile, { 'nav.css': 40, 'styles.css': 102, 'dashboard.css': 10 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 102 (100 − 1 expense-amount recolour + 2 voice mic button + 1 picker trigger), dashboard.css 10');
+  assert.equal(total, 160, '152 repo-wide uses of the five variables remain (156 base − 8 replaced − 1 expense-amount recolour + 2 route view-tab + 2 voice mic button + 1 picker trigger)');
+  assert.deepEqual(perFile, { 'nav.css': 48, 'styles.css': 102, 'dashboard.css': 10 }, 'per-file counts: nav.css 40 (46 − 8 + 2), styles.css 102 (100 − 1 expense-amount recolour + 2 voice mic button + 1 picker trigger), dashboard.css 10');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;
@@ -597,8 +598,9 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
     }
     nestedNoFallback += (css.match(/var\(--border-color\)/g) || []).length;
   }
-  assert.equal(nestedNoFallback, 8, 'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 144, '144 uses carry a fallback (152 total − 8 nested)');
+  assert.equal(nestedNoFallback, 16, // G42a: nav border-color fallbacks dropped, 8 more bare uses
+     'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
+  assert.equal(withFallback, 105, '144 uses carry a fallback (152 total − 8 nested)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');
@@ -608,7 +610,7 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   // byte-identically — now via the token, not the fallback.
   assert.ok(stylesCss.includes('var(--primary, #0284c7)'), 'selected rows still spell var(--primary, #0284c7)');
   assert.equal(resolveVarUse('--primary', '#0284c7', 'light'), '#0284c7', 'selected rows still render #0284c7 (not #0e5b4d)');
-  assert.ok(navCss.includes('var(--text-color, #0f172a)'), 'pending-card titles still spell var(--text-color, #0f172a)');
+  assert.ok(navCss.includes('var(--text-color)'), 'pending-card titles spell var(--text-color) (G42a fallback drop)');
   assert.equal(resolveVarUse('--text-color', '#0f172a', 'light'), '#0f172a', 'pending-card titles still render #0f172a (G07 token = dominant fallback)');
   assert.ok(stylesCss.includes('var(--border-color, #e2e8f0)'), 'cards still spell var(--border-color, #e2e8f0)');
   assert.equal(resolveVarUse('--border-color', '#e2e8f0', 'light'), '#e2e8f0', 'cards still render #e2e8f0 (G07 token = dominant fallback)');

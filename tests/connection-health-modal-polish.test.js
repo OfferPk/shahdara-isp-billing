@@ -89,7 +89,7 @@ test('connection-health polish: white cards with 3px coloured left accents', () 
   assert.match(navCss, /\.health-stat-card--cache \{[^}]*box-shadow: inset 3px 0 0 var\(--qc-blue-text\);/s, 'Cache accent is blue');
   assert.match(navCss, /\.health-stat-card--storage \{[^}]*box-shadow: inset 3px 0 0 var\(--qc-purple-text\);/s, 'Storage accent is purple');
   // Dark override stays (dark cards stay dark).
-  assert.match(navCss, /\[data-theme="dark"\] \.health-stat-card \{[^}]*background: #192e27;/s, 'dark card override kept');
+  assert.match(navCss, /\[data-theme="dark"\] \.health-stat-card \{[^}]*background: var\(--ds-card\);/s, 'dark card override kept (G42a near-duplicate to ds-card dark value)');
 });
 
 test('connection-health polish: footer is a full-width row, Test Connection stretches', () => {

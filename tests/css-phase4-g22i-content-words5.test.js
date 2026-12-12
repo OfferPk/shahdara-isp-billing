@@ -67,7 +67,7 @@ test('G22i: every migrated aria-label occurs in index.html and maps to Urdu', ()
   // The G22k slice added six more unkeyed aria-labels on top of these,
   // the G22l slice six more after that, and the G22n slice six
   // more after that, and the G22o slice six more after that.
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 36);
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 42);
 });
 
 test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
@@ -76,7 +76,7 @@ test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
   // the G22l slice ten more button/label words after that, and
   // the G22n slice ten more answer/section words after that, and
   // the G22o slice ten more census label/header words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 185); // G22q slice 11 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 195); // G22r slice 12 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   const closeBtn = ariaEl('Close dialog');
   const prevBtn = ariaEl('Previous transactions page');
   const keyedBtn = ariaEl('Close', true);
-  const otherBtn = ariaEl('Install date');
+  const otherBtn = ariaEl('Close navigation menu');
   const ariaElements = [closeBtn, prevBtn, keyedBtn, otherBtn];
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? ariaElements : [])
@@ -106,11 +106,11 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   assert.equal(closeBtn.attrs['aria-label'], 'ڈائیلاگ بند کریں');
   assert.equal(prevBtn.attrs['aria-label'], 'پچھلا لین دین صفحہ');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close', 'keyed aria-label left to its translation key');
-  assert.equal(otherBtn.attrs['aria-label'], 'Install date', 'unmapped aria-label untouched');
+  assert.equal(otherBtn.attrs['aria-label'], 'Close navigation menu', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeBtn.attrs['aria-label'], 'Close dialog');
   assert.equal(prevBtn.attrs['aria-label'], 'Previous transactions page');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close');
-  assert.equal(otherBtn.attrs['aria-label'], 'Install date');
+  assert.equal(otherBtn.attrs['aria-label'], 'Close navigation menu');
 });

@@ -11736,7 +11736,22 @@ export const VISIBLE_TEXT_UR = {
   'Note id': 'نوٹ شناخت',
   'Checklist id': 'چیک لسٹ شناخت',
   'Note (optional)': 'نوٹ (اختیاری)',
-  'Filter mohalla': 'محلہ منتخب کریں'
+  'Filter mohalla': 'محلہ منتخب کریں',
+  // CSS Phase 4 G22r (content-words slice 12): the next census words —
+  // the highest-frequency label/header words still exact-match
+  // untranslated, like the entries above. The amount label above
+  // them in the census is skipped: the money-format rule bars its
+  // currency spelling anywhere in this file.
+  'Filter by mohalla': 'محلے سے منتخب کریں',
+  'Custom label (optional)': 'اپنی پسند کا نام (اختیاری)',
+  'Review date': 'جائزے کی تاریخ',
+  'All Verdicts': 'تمام فیصلے',
+  'Bill month': 'بل کا مہینہ',
+  'Start date': 'آغاز کی تاریخ',
+  'Recorded by': 'درج کرنے والا',
+  'Job reference': 'کام کا حوالہ',
+  'Show notes': 'نوٹس دکھائیں',
+  'Save note': 'نوٹ محفوظ کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11797,7 +11812,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Lineman name': 'لائن مین کا نام',
   'Movement type': 'منتقلی کی قسم',
   'Summary month': 'خلاصے کا مہینہ',
-  'Fiber meters used': 'استعمال شدہ فائبر میٹر'
+  'Fiber meters used': 'استعمال شدہ فائبر میٹر',
+  // CSS Phase 4 G22r (content-words slice 12): the next unkeyed
+  // aria-labels from the G22q census, exact-match like the entries above.
+  'Install date': 'تنصیب کی تاریخ',
+  'Delay reason preset': 'تاخیر کی وجہ منتخب کریں',
+  'Custom delay reason': 'اپنی پسند کی تاخیر کی وجہ',
+  'Dismiss install banner': 'تنصیب بینر بند کریں',
+  'Main Navigation Menu': 'مرکزی نیویگیشن مینو',
+  'Toggle sidebar rail': 'سائیڈ بار چھوٹا/بڑا کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

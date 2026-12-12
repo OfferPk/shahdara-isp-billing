@@ -57,7 +57,7 @@
 .tx-side { display: grid; justify-items: end; gap: 3px; }
 .tx-side .transaction-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
 .tx-status-chip { font-size: var(--text-xs) !important; padding: 1px var(--space-2) !important; }
-.tx-chevron { color: var(--color-muted-soft); font-size: var(--text-sm); transition: transform .15s ease; }
+.tx-chevron { color: var(--color-muted-soft); font-size: var(--text-sm); transition: transform var(--motion-med) ease; }
 .tx-compact.is-expanded .tx-chevron { transform: rotate(180deg); }
 .tx-details { padding: 0 var(--space-3) var(--space-3) 58px; display: grid; gap: var(--space-2); }
 .tx-details[hidden] { display: none !important; }
@@ -160,3 +160,12 @@
 summary.tx-day-header { cursor: pointer; list-style: none; }
 summary.tx-day-header::-webkit-details-marker { display: none; }
 summary.tx-day-header::marker { content: ''; }
+
+/* G31a contrast (small lane): method/status chips are tint-only;
+   forced-colors and prefers-contrast keep a visible edge. */
+@media (forced-colors: active) {
+  .tx-method-chip, .tx-status-chip { border: 1px solid CanvasText; }
+}
+@media (prefers-contrast: more) {
+  .tx-method-chip { border: 1px solid currentColor; }
+}

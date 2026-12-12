@@ -95,7 +95,7 @@ body.sr-screen-mode[data-screen="customers"] .sr-screen-header {
   border-radius: var(--radius-pill);
   background: var(--color-slate-100);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-med) ease;
 }
 .sr-loading-bar.is-loading {
   opacity: 1;
@@ -461,7 +461,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   margin-right: var(--space-2);
 }
 .home-collapsible-summary .summary-arrow {
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-slow) ease;
   font-size: 14px;
 }
 .home-collapsible-section[open] .home-collapsible-summary .summary-arrow {
@@ -552,7 +552,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font: 700 13px 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(14, 122, 61, 0.3);
-  transition: filter 0.15s ease, transform 0.15s ease;
+  transition: filter var(--motion-med) ease, transform var(--motion-med) ease;
 }
 @media (hover: hover) {
   .home-today-wa-btn:hover {
@@ -844,4 +844,10 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   [data-theme="dark"] .overdue-collect-link:hover {
     background: var(--ds-brand-hover);
   }
+}
+
+/* G31a contrast (small lane): the loading bar is a moving gradient
+   only; forced-colors gives it a solid outline while loading. */
+@media (forced-colors: active) {
+  .sr-loading-bar.is-loading { outline: 2px solid Highlight; }
 }

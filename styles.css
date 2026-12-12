@@ -18011,6 +18011,39 @@ dialog::backdrop {
   -webkit-backdrop-filter: blur(3px);
 }
 
+/* G16 modal programme A (31-5, 40-2): desktop dialog shell.
+   Bare dialog (0,0,1) loses to every class rule, so dialogs with
+   their own max-height or overflow keep them; this only replaces
+   the UA cap with an explicit dvh one (vh line first as fallback). */
+dialog {
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+/* Billing and modal-dialog shells had no desktop width, border,
+   radius or padding of their own, so the UA defaults showed: a
+   near-full-width box with a thick border and square corners.
+   :where() keeps specificity at (0,0,1) so a dialog with its own
+   shell rule (own width, padding 0, inner card) is never shrunk
+   or double-padded by this shared shell. The phone shell below
+   (max-width 640px, important) still wins on small screens. */
+dialog:where(.billing-modal, .modal-dialog) {
+  width: min(720px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 18px;
+  padding: 20px;
+}
+
+/* Large dialogs were inert: every modal-dialog-lg is also a
+   dashboard-modal, whose 680px cap made lg the same as normal.
+   This beats that cap on width only; padding and radius stay
+   with the dashboard shell and its inner card. */
+dialog.modal-dialog-lg {
+  width: min(920px, calc(100vw - 32px));
+  max-width: min(920px, calc(100vw - 32px));
+}
+
 .close-button,
 .modal-close-btn,
 .billing-modal-close {

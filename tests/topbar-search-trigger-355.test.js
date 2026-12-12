@@ -18,7 +18,9 @@ test('355: .mobile-search-trigger has a base rule with themed background/border'
 test('355: dark theme gives the trigger the same dark chrome as its neighbours', () => {
   const dark = nav.match(/\[data-theme="dark"\] \.mobile-search-trigger \{[^}]*\}/s);
   assert.ok(dark, 'dark rule exists');
-  // #14241f = rgb(20, 36, 31), the dark top-bar button background.
-  assert.match(dark[0], /background:\s*var\(--surface\)/); // G42a: dark-exact surface token
+  // G43b: the dark background declaration only repeated the base
+  // surface token (which carries its dark value) and was stripped;
+  // the base rule above pins it. Dark keeps the line border.
+  assert.ok(!/background:/.test(dark[0]), 'dark twin carries no repeated background');
   assert.match(dark[0], /border-color:\s*var\(--ds-line\)/); // G42a: dark-exact line token
 });

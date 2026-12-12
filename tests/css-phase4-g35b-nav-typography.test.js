@@ -54,5 +54,5 @@ test('G35b: summary amount reads 16px bold, route value 16px', () => {
 });
 
 test('G35b: nav.css CRLF endings preserved', () => {
-  assert.equal((raw.match(/\r\n/g) || []).length, 322);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

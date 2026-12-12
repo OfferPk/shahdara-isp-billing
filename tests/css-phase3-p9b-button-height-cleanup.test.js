@@ -14,7 +14,7 @@
 //   2. nav.css #mobileMoreMenu #mobileActionSheetToggle min-height
 //      44px !important — redundant with the 44px floor; the element
 //      is a <button> in index.html and never gets [hidden].
-// nav.css line endings: 322 CRLF lines, preserved exactly.
+// nav.css line endings: 309 CRLF lines, preserved exactly.
 // No real customer data; no parity totals in this file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,5 +60,5 @@ test('44px floor intact and toggle is a real button', () => {
 
 test('nav.css CRLF line endings preserved', () => {
   const crlf = (nav.match(/\r\n/g) || []).length;
-  assert.equal(crlf, 322, 'nav.css keeps its 322 CRLF lines');
+  assert.equal(crlf, 309, 'nav.css keeps its 309 CRLF lines');
 });

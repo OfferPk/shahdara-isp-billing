@@ -203,7 +203,7 @@ test('badges: all four pairs clear 4.5:1 in both themes, as-is', () => {
   const darkRatio = contrastRatio(resolveToHex('var(--dk-bg)', 'dark'), resolveToHex('var(--color-emerald)', 'dark'));
   assert.ok(darkRatio >= 4.5, `dark badge must clear 4.5:1 (got ${darkRatio.toFixed(2)}:1)`);
   const darkAlert = ruleBlock(navSrc, '[data-theme="dark"] .bottom-nav-badge.badge-alert {');
-  assert.equal(backgroundValue(darkAlert), 'var(--ds-danger-strong)', 'dark alert badge background must stay the DS-0 danger token');
+assert.equal(backgroundValue(darkAlert), 'var(--ds-danger-strong)', 'dark alert badge background must stay the DS-0 danger token'); // G43b: load-bearing vs generic dark badge
   assert.equal(colorValue(darkAlert), 'var(--dk-bg)', 'dark alert badge text must stay the dark page token');
   const darkAlertRatio = contrastRatio(resolveToHex('var(--dk-bg)', 'dark'), resolveToHex('var(--ds-danger-strong)', 'dark'));
   assert.ok(darkAlertRatio >= 4.5, `dark alert badge must clear 4.5:1 (got ${darkAlertRatio.toFixed(2)}:1)`);

@@ -74,5 +74,5 @@ test('G39a: migrated census is present and non-scale values stay literal', () =>
 });
 
 test('G39a: nav.css CRLF endings preserved', () => {
-  assert.equal((raw.match(/\r\n/g) || []).length, 322);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

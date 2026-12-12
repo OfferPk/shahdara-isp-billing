@@ -53,7 +53,9 @@ test('G21: palette input is the one-search-box shape', () => {
 test('G21: dark twins follow the repointed selectors', () => {
   for (const cls of [
     'command-palette-box', 'command-palette-search-row',
-    'command-palette-input', 'command-palette-footer',
+    // G43b: command-palette-input dark twin only repeated the base
+    // ink token and was deleted; the token carries its dark value.
+    'command-palette-footer',
   ]) {
     assert.ok(
       noComments.includes('[data-theme="dark"] .' + cls),
@@ -90,5 +92,5 @@ test('G21: native cancel x hidden only where an own clear button exists', () => 
 });
 
 test('G21: nav.css CRLF census unchanged', () => {
-  assert.equal((navCss.match(/\r\n/g) || []).length, 322);
+  assert.equal((navCss.match(/\r\n/g) || []).length, 309);
 });

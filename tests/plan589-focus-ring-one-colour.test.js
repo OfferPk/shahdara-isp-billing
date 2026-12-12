@@ -148,7 +148,7 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   }
 });
 
-test('G1b repo-wide 3px tally: 86 rules, 59 green, 11 distinct colours', () => {
+test('G1b repo-wide 3px tally: 85 rules, 58 green, 11 distinct colours', () => {
   // Mohalla Analytics 6 upgrades: the new .mohalla-card-btn:focus-visible
   // ring (3px var(--green), offset 2px) is the 81st rule and the 50th
   // green one; the 12 distinct colours and the 5 two-px exceptions are
@@ -160,11 +160,11 @@ test('G1b repo-wide 3px tally: 86 rules, 59 green, 11 distinct colours', () => {
   // var(--green, #0e5b4d) exception form, so the distinct-colour
   // count is unchanged.
   const got = tally(threePx(allFocus));
-  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 86);
+  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 85); // G43b: redundant dark focus group deleted
   // G42b: the 8 bulk/import color-mix + @supports-not rings drop their
   // defined-token hex fallback, joining var(--green): 51 -> 59 green,
   // and the fallback colour key leaves the tally: 12 -> 11 distinct.
-  assert.equal(got['var(--green)'], 59);
+  assert.equal(got['var(--green)'], 58); // G43b dark focus group deleted
   assert.equal(Object.keys(got).length, 11);
   // Every remaining 2px focus rule is a named D5(a)/D2(b) exception.
   const twoPx = allFocus.filter((r) => r.info && r.info.width === '2px');
@@ -224,7 +224,7 @@ test('G2b no in-scope focus rule carries a literal hex or a fallback hex', () =>
     // exceptions (no 2px offset by design), asserted in G03/G5d.
     && !((r.file === 'bulk-collect.css' && r.sel.includes('.bc-amount'))
       || (r.file === 'customer-import.css' && /\.ci-text|\.ci-f input|\.bog-f/.test(r.sel))));
-  assert.equal(inScope.length, 49);
+  assert.equal(inScope.length, 48); // G43b dark focus group deleted
   for (const r of inScope) {
     assert.ok(!r.info.outline.includes('#'),
       `${r.file} ${r.sel} carries a literal hex: ${r.info.outline}`);
@@ -307,8 +307,9 @@ test('G3d nav buttons unify; QC input + profile tab stay named exceptions', () =
   assert.equal(group[0].info.outline, '3px solid var(--green) !important');
   const darkGroup = allFocus.filter((r) => r.file === 'nav.css'
     && r.sel.includes('[data-theme="dark"] .view-nav-button:focus-visible'));
-  assert.equal(darkGroup.length, 1);
-  assert.equal(darkGroup[0].info.outline, '3px solid var(--green) !important');
+  // G43b: the dark group only repeated the base ring and was
+  // deleted; the base group above carries both themes.
+  assert.equal(darkGroup.length, 0);
   // QC modal input: RECORDED EXCEPTION (D2(b)/D5(a)) — pale mint stays.
   const qc = findContaining('#quickCollectModal .qc-input:focus-visible', 'styles.css');
   assert.equal(qc.info.outline, '3px solid #cce9dd !important');

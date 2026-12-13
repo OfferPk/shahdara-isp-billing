@@ -11812,7 +11812,22 @@ export const VISIBLE_TEXT_UR = {
   'Service': 'سروس',
   'Tick step': 'مرحلہ نشان لگائیں',
   'Untick step': 'مرحلہ نشان ہٹائیں',
-  'Apply action': 'عمل لاگو کریں'
+  'Apply action': 'عمل لاگو کریں',
+  // CSS Phase 4 G22w (content-words slice 17): the next census words,
+  // exact-match like the entries above. The amount label above them
+  // in the census stays skipped: the money-format rule bars its
+  // currency spelling anywhere in this file, and proper-name route
+  // labels stay untranslated.
+  'Remove record': 'ریکارڈ حذف کریں',
+  'Save thresholds': 'حدیں محفوظ کریں',
+  'Outcome': 'نتیجہ',
+  'Record': 'ریکارڈ',
+  'Correction note': 'درستگی نوٹ',
+  'Record approval': 'ریکارڈ منظوری',
+  'Period': 'مدت',
+  'Check': 'جانچ',
+  'End date': 'اختتامی تاریخ',
+  'Record outcome': 'نتیجہ درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11913,7 +11928,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Scan QR Card': 'کیو آر کارڈ اسکین کریں',
   'Open navigation menu': 'نیویگیشن مینو کھولیں',
   'Operator mode — owner or collector': 'آپریٹر موڈ — مالک یا وصول کنندہ',
-  'Fast Customer Search (/)': 'تیز گاہک تلاش (/)'
+  'Fast Customer Search (/)': 'تیز گاہک تلاش (/)',
+  // CSS Phase 4 G22w (content-words slice 17): the next unkeyed
+  // aria-labels from the G22v census, exact-match like the entries above.
+  'Pending Actions Center': 'زیر التوا کاموں کا مرکز',
+  'Field Mode — 1-thumb collection': 'فیلڈ موڈ — ایک انگوٹھے سے وصولی',
+  'Field collection mode': 'فیلڈ وصولی موڈ',
+  'Sunlight-readable field view': 'دھوپ میں پڑھنے کے قابل فیلڈ منظر',
+  'Close field mode': 'فیلڈ موڈ بند کریں',
+  'Search customers for field collection': 'فیلڈ وصولی کے لیے گاہک تلاش کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

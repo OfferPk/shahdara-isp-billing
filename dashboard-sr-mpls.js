@@ -381,7 +381,7 @@ export function calculateSrMplsMetrics(state, options = {}) {
  */
 export function renderSrMplsDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.tunnel) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No Segment Routing LSP metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No Segment Routing LSP metrics available.</div>`;
   }
 
   const { tunnel, dynamics, planeMode } = metrics;

@@ -443,7 +443,7 @@ export function calculatePolarizationMetrics(state = {}, options = {}) {
  */
 export function renderPolarizationDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.span || !metrics.dynamics) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No polarization telemetry available.</div>`;
+    return `<div class="otdr-empty-chart">No polarization telemetry available.</div>`;
   }
 
   const isCompact = Boolean(options.compact);

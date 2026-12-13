@@ -613,7 +613,7 @@ export function calculateRpkiMetrics(state = {}, options = {}) {
  */
 export function renderRpkiDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.gateway || !metrics.dynamics) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No RPKI metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No RPKI metrics available.</div>`;
   }
 
   const isCompact = Boolean(options.compact);

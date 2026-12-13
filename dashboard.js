@@ -3454,7 +3454,7 @@ export function setupFiberDistributionModal(state, options = {}) {
       }
 
       if (filteredHubs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--muted); padding: 16px;">No hubs match the selected capacity filter.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="dash-empty-cell">No hubs match the selected capacity filter.</td></tr>';
       } else {
         tbody.innerHTML = filteredHubs.map(h => `
           <tr>

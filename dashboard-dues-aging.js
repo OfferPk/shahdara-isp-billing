@@ -791,7 +791,7 @@ export function setupDuesAgingModal(state, options = {}) {
     });
 
     if (filtered.length === 0) {
-      tableBody.innerHTML = `<tr><td colspan="10" class="empty-cell" style="text-align: center; padding: 24px; color: var(--muted, #71817c);">
+      tableBody.innerHTML = `<tr><td colspan="10" class="empty-cell dash-empty-cell dash-empty-cell-pad-lg">
         No subscriber accounts match the selected aging filter.
       </td></tr>`;
       return;

@@ -934,7 +934,7 @@ export function setupStaffPerformanceModal(stateInput = {}, options = {}) {
       if (data.collectors.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="9" style="text-align: center; padding: 32px 16px; color: var(--text-muted, #64748b);">
+            <td colspan="9" class="dash-empty-cell dash-empty-cell-muted dash-empty-cell-pad-xl">
               <div style="font-size: 24px; margin-bottom: 8px;">🔍</div>
               <div style="font-weight: 600;">No collectors match the current filter or search criteria.</div>
               <div style="font-size: 12px; margin-top: 4px;">Try clearing the search query or selecting 'All Historical Periods'.</div>

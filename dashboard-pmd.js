@@ -350,7 +350,7 @@ export function calculatePmdMetrics(state, options = {}) {
  */
 export function renderPmdDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.span) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No Optical PMD metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No Optical PMD metrics available.</div>`;
   }
 
   const { span, dynamics, bitrateConfig } = metrics;

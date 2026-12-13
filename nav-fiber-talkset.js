@@ -589,20 +589,20 @@ export function setupMobileFiberTalksetModal(state, options = {}) {
     });
 
     if (filtered.length === 0) {
-      historyTbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted,#94a3b8);padding:12px;">No fiber talk set audits recorded.</td></tr>`;
+      historyTbody.innerHTML = `<tr><td colspan="7" class="nav-inline-empty-cell">No fiber talk set audits recorded.</td></tr>`;
       return;
     }
 
     historyTbody.innerHTML = filtered.map(a => `
-      <tr style="border-bottom:1px solid var(--border,#334155);font-size:11px;">
-        <td style="padding:6px 8px;">${a.timestamp ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now'}</td>
-        <td style="padding:6px 8px;">${a.technicianA || 'CO'} / ${a.technicianB || 'Field'}</td>
-        <td style="padding:6px 8px;">${a.area || 'Shahdara'}</td>
-        <td style="padding:6px 8px;">${a.fiberLengthKm || 0} km</td>
-        <td style="padding:6px 8px;font-weight:700;">${a.totalLinkLossDb || 0} dB</td>
-        <td style="padding:6px 8px;"><span style="color:${a.verdict === 'PASS' ? '#10b981' : a.verdict === 'CAUTION' ? '#f59e0b' : '#ef4444'};font-weight:700;">${a.verdict || 'PASS'}</span></td>
-        <td style="padding:6px 8px;">
-          <button class="talkset-inspect-btn secondary-button" data-audit-id="${a.id}" type="button" style="padding:2px 6px;font-size: 11px;">Inspect</button>
+      <tr class="nav-audit-row">
+        <td class="nav-audit-cell">${a.timestamp ? a.timestamp.slice(0, 16).replace('T', ' ') : 'Just now'}</td>
+        <td class="nav-audit-cell">${a.technicianA || 'CO'} / ${a.technicianB || 'Field'}</td>
+        <td class="nav-audit-cell">${a.area || 'Shahdara'}</td>
+        <td class="nav-audit-cell">${a.fiberLengthKm || 0} km</td>
+        <td class="nav-audit-cell nav-audit-strong">${a.totalLinkLossDb || 0} dB</td>
+        <td class="nav-audit-cell"><span class="nav-audit-verdict nav-audit-verdict-${a.verdict === 'PASS' ? 'pass' : a.verdict === 'CAUTION' ? 'caution' : 'fail'}">${a.verdict || 'PASS'}</span></td>
+        <td class="nav-audit-cell">
+          <button class="talkset-inspect-btn secondary-button nav-audit-inspect" data-audit-id="${a.id}" type="button">Inspect</button>
         </td>
       </tr>
     `).join('');

@@ -8852,3 +8852,33 @@ body {
 [data-theme="dark"] .role-badge[class*="route-outcome-"]:not(.route-outcome-paid) {
   color: var(--color-neutral-900);
 }
+
+/* G45l: audit-history table inline styles from nav modules, migrated
+   to classes. Verdict colours ride the flipping ds status tokens;
+   small text uses the 12px floor token. */
+.nav-audit-row {
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}
+.nav-audit-cell {
+  padding: 6px var(--space-2);
+}
+.nav-audit-strong {
+  font-weight: 700;
+}
+.nav-audit-verdict {
+  font-weight: 700;
+}
+.nav-audit-verdict-pass {
+  color: var(--ds-success);
+}
+.nav-audit-verdict-caution {
+  color: var(--ds-warning);
+}
+.nav-audit-verdict-fail {
+  color: var(--ds-danger-strong);
+}
+.nav-audit-inspect {
+  padding: 2px 6px;
+  font-size: var(--text-xs);
+}

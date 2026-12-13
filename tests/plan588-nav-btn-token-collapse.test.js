@@ -204,13 +204,14 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   // G45d adds 4 var(--text-xs) small-text classes (mono/small/meta/role).
   // G45i adds 4 var(--text-xs) (promise/note/badge/strong-meta) and
   // 2 var(--text-sm) (macro history empty/item) inline-migration classes.
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 88, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i inline classes)');
+  // G45l adds 2 var(--text-xs) (audit row/inspect) inline-migration classes.
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 90, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i/G45l inline classes)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
   assert.equal(countVarUses(navCss, 'text-muted'), 17, // G43b: 3 redundant dark twins deleted
      'var(--text-muted) is 12 of the 62');
-  assert.equal(countVarUses(navCss, 'text-xs'), 40, 'var(--text-xs) G35b floors + G45d/G45i inline classes');
+  assert.equal(countVarUses(navCss, 'text-xs'), 42, 'var(--text-xs) G35b floors + G45d/G45i/G45l inline classes');
   assert.equal(countVarUses(navCss, 'text-md'), 2, 'var(--text-md) G35b amounts');
-  assert.equal(19 + 8 + 17 + 40 + 2 + 2, 88, 'the prefix count decomposes exactly (last 2 = G45i text-sm)');
+  assert.equal(19 + 8 + 17 + 42 + 2 + 2, 90, 'the prefix count decomposes exactly (last 2 = G45i text-sm)');
 });
 
 test('G1: the token counter itself is token-exact (var(--text) vs var(--text-color) vs var(--text-muted))', () => {

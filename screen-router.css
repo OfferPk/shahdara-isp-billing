@@ -838,6 +838,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
    only; forced-colors gives it a solid outline while loading. */
 @media (forced-colors: active) {
   .sr-loading-bar.is-loading { outline: 2px solid Highlight; }
+  .overdue-collect-link { border: 1px solid CanvasText; }
 }
 
 /* G46a contrast tail (forced colours already present above). */

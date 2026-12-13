@@ -166,4 +166,5 @@ summary.tx-day-header::marker { content: ''; }
 }
 @media (prefers-contrast: more) {
   .tx-method-chip { border: 1px solid currentColor; }
+  .tx-status-chip { border: 1px solid currentColor; }
 }

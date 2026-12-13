@@ -539,3 +539,24 @@
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-wa-icon { color: var(--qc-emerald-text); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .text-button { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border-color: var(--dk-line); }
+
+/* G31c contrast tail: this sheet was the last small-lane file with
+   no forced-colors / prefers-contrast block. Its dark status
+   badges carry meaning by tint alone; forced colours keep an edge
+   and pending stays dashed so state is never colour alone.
+   Prefers-contrast firms badge borders to the muted token.
+   No new hex, no new important flags. */
+@media (forced-colors: active) {
+  [data-theme="dark"] :is(.local-only-badge, .count-badge, .archive-state-badge, .profile-service-status, .customer-health-badge,
+    .customer-manual-state, .customer-card-health-value, .business-health-status, .month-status, .report-status, .customer-billing-badge) {
+    border: 1px solid CanvasText;
+  }
+  [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending {
+    border-style: dashed;
+  }
+}
+@media (prefers-contrast: more) {
+  [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge) {
+    border: 1px solid var(--dk-muted);
+  }
+}

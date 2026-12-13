@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
@@ -149,7 +150,7 @@ test('chip rules keep their old sizes and colours', () => {
   assert.equal(decl(baseRule(styles, '.quick-amount-chip'), 'padding'), '4px var(--space-2-5)');
   assert.equal(decl(baseRule(styles, '.quick-amount-chip'), 'font-size'), '0.78rem');
   assert.equal(decl(baseRule(styles, '.qab-amount-chip'), 'padding'), '4px var(--space-2-5)');
-  assert.equal(decl(baseRule(styles, '.qc-date-chip'), 'padding'), '8px 6px');
+  assert.equal(decl(baseRule(styles, '.qc-date-chip'), 'padding'), 'var(--space-2) 6px');
   assert.equal(decl(baseRule(styles, '.qc-date-chip'), 'font-size'), '0.76rem');
   // QC Cash Modal Overhaul: the filter-chip padding moves 6px 12px →
   // 6px 10px (with the 12.5px font) so Pending / High ≥ 2k / All fit

@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -122,7 +123,7 @@ test('recorded cards: emerald strip + tinted chips; unrecorded cards: muted badg
   const chip = ruleBlock(css, '.new-customer-chip{');
   assert.ok(chip.includes('background:var(--ds-footer-good)'), 'chips must be emerald-tinted');
   assert.ok(chip.includes('border-radius:6px'), 'chips must be 6px radius');
-  assert.ok(chip.includes('padding:3px 8px'), 'chips must be 3px 8px');
+  assert.ok(chip.includes('padding:3px var(--space-2)'), 'chips must be 3px 8px');
   assert.ok(chip.includes('font-size:11px'), 'chips must be 11px');
   const amber = ruleBlock(css, '.new-customer-chip--amber{');
   assert.ok(amber.includes('background:var(--qc-amber-soft-bg)'), 'subsidy/break-even/unknown chips must be amber-tinted');
@@ -160,7 +161,7 @@ test('heading pill + panel top padding and scroll margin', () => {
   assert.ok(heading.includes('background:var(--qc-mint-bg)'), 'period heading must be the emerald-tinted pill');
   assert.ok(heading.includes('border:1px solid var(--qc-mint-border)'), 'pill must carry the mint border');
   assert.ok(heading.includes('border-radius:var(--radius-pill)'), 'pill must be fully rounded');
-  assert.ok(heading.includes('padding:2px 8px'), 'pill padding must be 2px 8px');
+  assert.ok(heading.includes('padding:2px var(--space-2)'), 'pill padding must be 2px 8px');
   assert.ok(heading.includes('font-weight:600'), 'pill text must be semibold');
 });
 

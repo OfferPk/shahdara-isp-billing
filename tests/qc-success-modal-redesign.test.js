@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -218,7 +219,7 @@ test('redesign: Change pills — all three Change controls + the split card’s 
   assert.ok(pill.includes('color: #059669'), 'Change pill text must be #059669');
   assert.ok(pill.includes('border: 1px solid #a7f3d0'), 'Change pill border must be #a7f3d0');
   assert.ok(pill.includes('border-radius: 6px'), 'Change pill radius must be 6px');
-  assert.ok(pill.includes('padding: 2px 8px'), 'Change pill padding must be 2px 8px');
+  assert.ok(pill.includes('padding: 2px var(--space-2)'), 'Change pill padding must be 2px 8px');
   assert.ok(pill.includes('font-size: 12px'), 'Change pill text must be 12px');
   assert.ok(pill.includes('font-weight: 600'), 'Change pill text must be weight 600');
   assert.ok(pill.includes('min-height: 22px'), 'Change pill visual height must be 22px');
@@ -441,7 +442,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   assert.ok(block.includes('background: #f8fafc'), 'TID block background must be #f8fafc');
   assert.ok(block.includes('border: 1px solid #e2e8f0'), 'TID block border must be #e2e8f0');
   assert.ok(block.includes('border-radius: var(--radius-xs)'), 'TID block radius must be 8px');
-  assert.ok(block.includes('padding: 8px var(--space-3)'), 'TID block padding must be 8px 12px');
+  assert.ok(block.includes('padding: var(--space-2) var(--space-3)'), 'TID block padding must be 8px 12px');
   const value = ruleBlock(stylesSrc, '.qc-tid-value {');
   assert.ok(value.includes('font-family: ui-monospace'), 'TID value must be monospace');
   assert.ok(value.includes('overflow-wrap: anywhere'), 'TID value must break a long token instead of overflowing');
@@ -651,7 +652,7 @@ test('redesign: blue pill — Next-due value #eff6ff / #1d4ed8 via tokens; payme
   assert.ok(pill.includes('color: var(--qc-blue-text)'), 'Next-due pill text must be the --qc-blue-text token');
   assert.ok(pill.includes('border-radius: 6px'), 'Next-due pill radius must be 6px');
   assert.ok(pill.includes('padding: 2px 6px'), 'Next-due pill padding must be 2px 6px (measured deviation from the spec 2px 8px)');
-  assert.ok(!pill.includes('padding: 2px 8px'), 'Next-due pill must not use the spec 2px 8px');
+  assert.ok(!pill.includes('padding: 2px var(--space-2)'), 'Next-due pill must not use the spec 2px 8px');
   assert.ok(tokensSrc.includes('--qc-blue-bg: #eff6ff'), 'token --qc-blue-bg must be #eff6ff');
   assert.ok(tokensSrc.includes('--qc-blue-text: #1d4ed8'), 'token --qc-blue-text must be #1d4ed8');
   const html = cardHtml();

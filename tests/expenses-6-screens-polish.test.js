@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 /**
@@ -69,7 +70,7 @@ test('D2 totals: per-category share bar + Total row as a bold tinted strip', () 
     'bar is 4px, slate-100 track');
   assert.ok(styles.includes('.expense-category-bar>span{display:block;height:100%;background:var(--qc-rose-text)}'),
     'bar fill is rose');
-  assert.ok(styles.includes('.partner-share-row--total{background:var(--color-slate-50);border-radius:var(--radius-sm);padding:8px var(--space-2-5);font-weight:800}'),
+  assert.ok(styles.includes('.partner-share-row--total{background:var(--color-slate-50);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-2-5);font-weight:800}'),
     'Total strip is slate-50, radius 10px, weight 800');
 });
 

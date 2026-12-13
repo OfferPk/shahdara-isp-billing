@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // Customers header + Pucho Center polish (2026-11-22, user spec):
 // short 'Pucho Center' title, no duplicate body heading, mic inside the
 // input, compact 'Works offline' pill, and a one-row Customers header
@@ -52,10 +53,10 @@ test('C3: no duplicate heading inside the expanded body', () => {
 // an edit of the shared rule.
 test('C4: Works-offline pill is compact inside the toggle', () => {
   assert.ok(
-    /\.owner-command-toggle\s+\.local-only-badge\s*\{[^}]*padding:\s*2px 8px/.test(styles),
+    /\.owner-command-toggle\s+\.local-only-badge\s*\{[^}]*padding:\s*2px var\(--space-2\)/.test(styles),
     'scoped toggle badge override carries 2px 8px padding'
   );
-  assert.ok(styles.includes('.local-only-badge{margin:3px 0 0;padding:8px 11px'), 'shared badge rule untouched');
+  assert.ok(styles.includes('.local-only-badge{margin:3px 0 0;padding:var(--space-2) 11px'), 'shared badge rule untouched');
 });
 
 // C5 — the mic button sits INSIDE the right edge of the text input

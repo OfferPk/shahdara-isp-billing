@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -239,7 +240,7 @@ test('C6 phone padding: tiles keep var(--space-2-5) 12px at 360px', () => {
   assert.ok(servicePhoneField, 'a --service-scoped phone field rule must exist');
   assert.ok(/padding:\s*var\(--space-2-5\) var\(--space-3\)/.test(servicePhoneField),
     `phone tile padding must be 10px 12px, got: ${servicePhoneField.trim()}`);
-  assert.ok(/padding:\s*7px 8px/.test(phoneField),
+  assert.ok(/padding:\s*7px var\(--space-2\)/.test(phoneField),
     'the generic phone field padding stays 7px 8px for the other groups');
 });
 

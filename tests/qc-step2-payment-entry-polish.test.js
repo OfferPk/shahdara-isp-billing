@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // QC Step 2 payment entry polish (2026-11-19) — the Step 2 form's two
 // green CTAs, duplicate quick-amount chips, and wrapping method buttons.
@@ -165,7 +166,7 @@ test('C5b: bwb-big is 12px with 2px side padding, 40px tall, one rule, order kep
   const rules = stylesSrc.match(/^\.quick-method-chip\.bwb-big\s*\{[^}]*\}/gm) || [];
   assert.equal(rules.length, 1, `expected one big-button base rule, found ${rules.length}`);
   assert.ok(rules[0].includes('font-size: 12px'), 'bwb-big text is 12px now');
-  assert.ok(rules[0].includes('padding: 8px 2px'), 'bwb-big side padding is 2px now');
+  assert.ok(rules[0].includes('padding: var(--space-2) 2px'), 'bwb-big side padding is 2px now');
   assert.ok(rules[0].includes('min-height: 40px'), 'bwb-big stays 40px tall');
   const methodOrder = [...pageSrc.matchAll(/data-method="(Cash|JazzCash|Easypaisa)"/g)].map((m) => m[1]);
   assert.deepEqual(methodOrder, ['Cash', 'JazzCash', 'Easypaisa'], 'method order unchanged');

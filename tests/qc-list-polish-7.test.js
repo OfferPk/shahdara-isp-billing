@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC list modal polish — 7 items (user spec 2026-12-05, parent D1–D9).
@@ -106,5 +107,5 @@ test('D3: the compensating tightening keeps cards at the 167px budget', () => {
   // visible in the 460px list). No tightening outside the cards.
   const card = ruleBlock(styles, '#quickCollectModal .qc-customer-card.qc3-card {');
   assert.ok(card.includes('gap: var(--space-1)'), 'the modal card gap must tighten to 4px');
-  assert.ok(card.includes('padding: 8px var(--space-3)'), 'the modal card padding must tighten to 8px 12px');
+  assert.ok(card.includes('padding: var(--space-2) var(--space-3)'), 'the modal card padding must tighten to 8px 12px');
 });

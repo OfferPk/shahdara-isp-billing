@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -66,7 +67,7 @@ test('dashboard polish 1: Clear shows only when the input has text (JS sync, no 
 
 test('dashboard polish 2: backup chip is a slim red alert strip with a Backup now pill', () => {
   const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 260 /* G38d: token spelling is longer */);
-  assert.ok(chip.includes('padding:8px var(--space-3)'), 'strip padding is 8px 12px');
+  assert.ok(chip.includes('padding:var(--space-2) var(--space-3)'), 'strip padding is 8px 12px');
   assert.ok(chip.includes('background:#fef2f2'), 'strip background is the spec red tint');
   assert.ok(chip.includes('border:1px solid #fecaca'), 'strip border is the spec red');
   assert.ok(chip.includes('color:#991b1b'), 'strip text is the spec dark red');

@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC Success Receipt polish (TOP section) — user-told CSS polish, 2026-11-19.
@@ -87,8 +88,10 @@ function ruleBody(needle) {
 const has = (body, re) => body !== null && re.test(body);
 const num = (body, prop) => {
   if (body === null) return null;
-  const m = body.match(new RegExp(`${prop}:\\s*([0-9.]+)px`));
-  return m ? Number(m[1]) : null;
+  const m = body.match(new RegExp(`${prop}:\\s*(?:([0-9.]+)px|var\\(--space-([0-9-]+)\\))`));
+  if (!m) return null;
+  // G38e: space-token form resolves to its px value.
+  return m[1] ? Number(m[1]) : ({ '1': 4, '2': 8, '2-5': 10, '3': 12, '4': 16, '5': 20 }[m[2]] ?? null);
 };
 
 // Generic fixture only — pattern-fake phone, no real customer data.

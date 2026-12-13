@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -224,7 +225,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   assert.ok(banner.includes('background: var(--ds-brand-soft)'), 'banner must use the brand-soft background');
   assert.ok(banner.includes('border: 1px solid var(--ds-success-border)'), 'banner must use the success border');
   assert.ok(banner.includes('padding: var(--space-2-5) var(--space-3)'), 'banner padding must be 10px 12px on success');
-  assert.ok(banner.includes('margin-top: 8px'), 'banner must have 8px margin-top on success');
+  assert.ok(banner.includes('margin-top: var(--space-2)'), 'banner must have 8px margin-top on success');
   assert.ok(banner.includes('border-radius: var(--ds-radius)'), 'banner must keep its 12px radius on success');
 
   // Heading — 14px (was 16px, QC receipt micro-polish 2026-11-20),
@@ -266,7 +267,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   // C1 — card padding 10 → 8 (top + bottom).
   // (QC success-receipt polish, TOP, 2026-11-19.)
   const card = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card {');
-  assert.ok(card.includes('padding: 8px'), 'C1: card padding must be 8px on success');
+  assert.ok(card.includes('padding: var(--space-2)'), 'C1: card padding must be 8px on success');
 
   // C2 — card gap 8 → 6.
   // (QC success-receipt polish, TOP, 2026-11-19.)
@@ -316,7 +317,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
 
   // D1 — dialog padding-top 16 → 8 on success.
   const dialog = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open {');
-  assert.ok(dialog.includes('padding-top: 8px'), 'D1: dialog padding-top must be 8px on success');
+  assert.ok(dialog.includes('padding-top: var(--space-2)'), 'D1: dialog padding-top must be 8px on success');
 
   // S2 — pills row: compact badges (12px, 2px 8px) + 6px section gap.
   const rowGap = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-pills-row {');
@@ -324,10 +325,10 @@ test('fit budget: the compact header, banner, callout, card and action values th
   const rowOwes = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes {');
   assert.ok(rowOwes.includes('margin: 0'), 'S2: still-owes margin must be 0 inside the row');
   assert.ok(rowOwes.includes('font-size: 12px'), 'S2: still-owes must demote to 12px (compact badges)');
-  assert.ok(rowOwes.includes('padding: 2px 8px'), 'S2: still-owes padding must tighten to 2px 8px inside the row');
+  assert.ok(rowOwes.includes('padding: 2px var(--space-2)'), 'S2: still-owes padding must tighten to 2px 8px inside the row');
   const rowBadge = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge {');
   assert.ok(rowBadge.includes('margin: 0'), 'S2: badge margin must be 0 inside the row');
-  assert.ok(rowBadge.includes('padding: 2px 8px'), 'S2: badge padding must tighten to 2px 8px inside the row');
+  assert.ok(rowBadge.includes('padding: 2px var(--space-2)'), 'S2: badge padding must tighten to 2px 8px inside the row');
 
   // NUM — support number nowrap: support line 2 → 1 line.
   assert.ok(stylesSrc.includes('.receipt-support-number { white-space: nowrap; }'), 'NUM: support number must be nowrap');

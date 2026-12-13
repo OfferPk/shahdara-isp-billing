@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Area Analytics screen polish (360px Android): the 4-tab bar below the
 // Network Diagnostics Lab no longer garbles, the header card is one row
@@ -218,10 +219,10 @@ test('I3b: the heading-actions row fits at 360px (measured from live CSS values)
   // assumed — if a padding or token moves, this test re-measures.
   const badgeRule = styles.match(/\.local-only-badge\{([^}]*)\}/);
   assert.ok(badgeRule, 'the .local-only-badge rule exists');
-  const badgePad = badgeRule[1].match(/padding:\s*(\d+)px\s+(\d+)px/);
+  const badgePad = badgeRule[1].match(/padding:\s*(?:\d+px|var\(--space-2\))\s+(\d+)px/); // G38e token form
   assert.ok(badgePad, 'the badge padding is readable');
   const badgeText = html.match(/local-only-badge">([^<]+)</)[1];
-  const badgeW = Math.ceil(badgeText.length * pxPerChar(11)) + Number(badgePad[2]) * 2 + 2;
+  const badgeW = Math.ceil(badgeText.length * pxPerChar(11)) + Number(badgePad[1]) * 2 + 2;
 
   const btnFontToken = tokensCss.match(/--text-table-head:\s*(\d+)px/);
   const btnPadToken = tokensCss.match(/--space-2-5:\s*(\d+)px/);

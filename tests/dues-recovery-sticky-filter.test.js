@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // Dues Recovery sticky-filter fix (2026-11-20, CRITICAL — daily collection
 // workflow): the filter card no longer sticks mid-viewport on phones, the
 // Collect / Waada / History buttons render in full, the Draft template
@@ -38,7 +39,7 @@ test('the three action labels are emoji-free and the 44px tap target is kept', (
   assert.equal(ur.recovery_waada, 'وعدہ');
   assert.equal(ur.recovery_history, 'تاریخ');
   assert.ok(
-    styles.includes('.recovery-customer-actions .secondary-button{min-height:44px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'),
+    styles.includes('.recovery-customer-actions .secondary-button{min-height:44px;padding:0 var(--space-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'),
     'the buttons keep 44px, 0 8px padding and the ellipsis safety net',
   );
   // Only the three grid buttons lose their emoji — Send WhatsApp and
@@ -62,7 +63,7 @@ test('the summary bar stays three columns at phone widths', () => {
   assert.ok(!styles.includes('.recovery-summary-bar{grid-template-columns:1fr}'), 'no single-column override remains');
   assert.ok(styles.includes('.recovery-summary-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'), 'the base three-column rule stands');
   assert.ok(styles.includes('.recovery-summary-bar{gap:6px}'), 'the phone gap tightens to 6px');
-  assert.ok(styles.includes('.recovery-summary-stat{padding:8px 9px}'), 'the phone stat padding tightens');
+  assert.ok(styles.includes('.recovery-summary-stat{padding:var(--space-2) 9px}'), 'the phone stat padding tightens');
 });
 
 test('the priority pills sit in one scrollable row', () => {

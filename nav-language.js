@@ -11887,7 +11887,22 @@ export const VISIBLE_TEXT_UR = {
   'Length': 'لمبائی',
   'Revenue Exposure': 'آمدنی کی زد',
   'Role': 'کردار',
-  'Severity': 'شدت'
+  'Severity': 'شدت',
+  // CSS Phase 4 G22ab (content-words slice 22): the next census words,
+  // exact-match like the entries above. The amount labels above them
+  // in the census stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name route
+  // and payment labels stay untranslated.
+  'Reset Simulation': 'سمولیشن ری سیٹ کریں',
+  'Balance Due': 'بقایا رقم',
+  'Splicing': 'اسپلائسنگ',
+  'Register': 'رجسٹر',
+  'Compare': 'موازنہ',
+  'Filter device': 'ڈیوائس منتخب کریں',
+  'Connection record id': 'کنکشن ریکارڈ شناخت',
+  'Filter reason': 'وجہ منتخب کریں',
+  'Window (days)': 'مدت (دن)',
+  'New mohalla': 'نیا محلہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12029,7 +12044,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Customer churn risk gauge and subscriber cohort breakdown': 'گاہک چھوڑنے کے خطرے کا پیمانہ اور صارف گروہ کی تفصیل',
   'Filter areas by collection recovery': 'وصولی کی بحالی کے حساب سے علاقے منتخب کریں',
   'Geographic collection heatmap and recovery rate chart': 'جغرافیائی وصولی ہیٹ میپ اور بحالی کی شرح کا چارٹ',
-  'Seasonal cashflow metric': 'موسمی نقد بہاؤ کا پیمانہ'
+  'Seasonal cashflow metric': 'موسمی نقد بہاؤ کا پیمانہ',
+  // CSS Phase 4 G22ab (content-words slice 22): the next unkeyed
+  // chart aria-labels from the G22aa census, exact-match like above.
+  'Seasonal cashflow multi-year comparison chart': 'موسمی نقد بہاؤ کا کئی سالہ موازنہ چارٹ',
+  'Package gross margin and wholesale transit cost chart': 'پیکیج مجموعی منافع اور ہول سیل ٹرانزٹ لاگت کا چارٹ',
+  'LTV cohort display metric': 'ایل ٹی وی گروہ نمائش کا پیمانہ',
+  'Customer lifetime value and tenure cohort chart': 'گاہک کی زندگی بھر کی قدر اور مدت گروہ کا چارٹ',
+  'Network incident and outage matrix chart': 'نیٹ ورک واقعات اور بندش میٹرکس کا چارٹ',
+  'Projection scenario': 'پیش گوئی کا منظرنامہ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

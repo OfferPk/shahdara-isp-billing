@@ -290,7 +290,7 @@ test('plan569 G4 no new hex: the new rules set no colour, and the hex pins hold 
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
-  assert.equal(hexCount(navCss), 87, `nav.css hex count moved (${hexCount(navCss)})`);
+  assert.equal(hexCount(navCss), 19 /* G42e nav hex 87 -> 19 */, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 

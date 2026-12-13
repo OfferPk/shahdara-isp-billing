@@ -429,7 +429,7 @@ test('G4: the fdt dark rule re-tokens identically; the two pending dark rules ke
     /^\[data-theme="dark"\] \.btn-secondary$/,
   ]) {
     const body = ruleBody(navCss, selRe);
-    assert.match(body, /background:\s*#1d362e;/, `${selRe} keeps its literal dark background #1d362e`);
+    assert.match(body, /background:\s*var\(--dk-surface-2\);/, `${selRe} dark background rides --dk-surface-2 (G42e, dark value off by 1)`);
     assert.match(body, /border-color:\s*var\(--dk-line\);/, `${selRe} dark border is the dk-line token (G42a near-duplicate)`);
     // G43b: dark text only repeated the base slate-700 token
     // (which carries its dark value) and was stripped.
@@ -461,7 +461,8 @@ test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fa
   // holds with room to spare.
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
-  assert.equal(distinctHex(navCss), 87, 'nav.css distinct hex is exactly 162');
+  // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
+  assert.equal(distinctHex(navCss), 19, 'nav.css distinct hex is exactly 162');
   assert.ok(distinctHex(navCss) <= 164, 'nav.css distinct hex must not exceed 164');
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845

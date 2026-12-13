@@ -4,7 +4,7 @@
 .nct-open-btn {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
-  border: 1px solid var(--ds-border); border-radius: 12px;
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint); color: var(--green-dark);
   font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer;
 }
@@ -16,7 +16,7 @@
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
-#nctTagModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#nctTagModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); }
 #nctTagModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
 .nct-tag-intro { margin: 0; font-size: 0.85rem; color: var(--muted); }
 
@@ -33,7 +33,7 @@
 .nct-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #nctTagSearchInput.nct-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
-  border: 2px solid var(--green); border-radius: 12px; background: var(--surface); color: var(--ink);
+  border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 .nct-search-input:focus { outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent); outline-offset: 1px; }
 /* G03 (32-1): browsers without color-mix drop the outline above;
@@ -53,9 +53,9 @@
 .nct-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; }
 .nct-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: var(--text-xs); font-weight: 700; color: var(--muted); }
 .nct-row {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
-  min-height: 60px; padding: var(--space-2) 10px; min-width: 0; flex: 0 0 auto;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5);
+  min-height: 60px; padding: var(--space-2) var(--space-2-5); min-width: 0; flex: 0 0 auto;
+  border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
   cursor: pointer;
   /* G47a: offscreen pick rows skip rendering, like .bc-row (G28). */
   content-visibility: auto; contain-intrinsic-size: auto 52px;
@@ -67,7 +67,7 @@
 .nct-row-name { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-row-num { font-weight: 800; color: var(--muted); }
 .nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; /* G48a prose clip */ }
-.nct-row-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .nct-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font-size: var(--text-xs); font-weight: 800; }
 .nct-badge-new { background: var(--color-pending-bg); color: var(--color-pending); }
 .nct-row-note { font-size: var(--text-xs); font-weight: 600; color: var(--color-danger); }
@@ -83,26 +83,26 @@
 .nct-review-head h3 { margin: 0; font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); }
 .nct-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; }
 .nct-review-item {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
-  padding: var(--space-2) 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2-5); align-items: center;
+  padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
   content-visibility: auto; contain-intrinsic-size: auto 44px;
 }
 .nct-review-main { display: grid; min-width: 0; font-size: 0.9rem; }
 .nct-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
-.nct-review-empty { padding: 10px; text-align: center; font-size: 0.82rem; color: var(--muted); }
-.nct-remove-btn { min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; }
+.nct-review-empty { padding: var(--space-2-5); text-align: center; font-size: 0.82rem; color: var(--muted); }
+.nct-remove-btn { min-height: 44px; padding: 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; }
 
 /* Footer */
 .nct-footer {
-  position: sticky; bottom: -16px; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: 10px var(--space-4) var(--space-4); display: grid; gap: 6px;
+  position: sticky; bottom: -16px; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface); border-top: 1px solid var(--line);
 }
 .nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; }
 .nct-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); }
-#nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: 12px; }
+#nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 
-.nct-status { margin: 0; padding: var(--space-2) 10px; border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
+.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
 .nct-status[data-kind="error"] { background: var(--color-danger-bg); color: var(--color-danger); }
 
 /* G43a missing dark: mint surfaces carry dark, green-dark text did not

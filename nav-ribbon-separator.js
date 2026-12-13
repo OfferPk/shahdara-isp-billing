@@ -238,7 +238,7 @@ export function renderRibbonSeparatorSvg(metrics, options = {}) {
   });
 
   return `
-  <svg class="ribbon-separator-svg" viewBox="0 0 ${width} ${height}" width="100%" style="height: auto; max-width: 100%; display: block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="12-Fiber Ribbon De-Ribbonizer and Breakout Diagram">
+  <svg class="ribbon-separator-svg nav-fluid-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="12-Fiber Ribbon De-Ribbonizer and Breakout Diagram">
     <!-- Background Canvas -->
     <rect width="${width}" height="${height}" rx="10" fill="${bgColor}" stroke="${borderColor}" stroke-width="1.5"/>
 
@@ -510,17 +510,17 @@ export function setupMobileRibbonSeparatorModal(state = {}, options = {}) {
     if (!historyList) return;
     const records = loadRibbonSeparatorAuditLog(storage);
     if (!records.length) {
-      historyList.innerHTML = '<li class="empty-log-item" style="padding: 10px; color: var(--text-muted, #94a3b8); font-size: 0.85rem; text-align: center;">No ribbon breakout audits recorded yet.</li>';
+      historyList.innerHTML = '<li class="empty-log-item ribbon-log-empty">No ribbon breakout audits recorded yet.</li>';
       return;
     }
 
     historyList.innerHTML = records.map(r => `
-      <li class="history-item" style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; font-size: 0.85rem;">
-        <div style="display: flex; justify-content: space-between; font-weight: 700;">
+      <li class="history-item ribbon-log-item">
+        <div class="ribbon-log-head">
           <span>${r.id} · ${r.area}</span>
-          <span style="color: ${r.metrics.isOverallPass ? '#10b981' : '#ef4444'};">${r.metrics.isOverallPass ? 'PASS' : 'RISK'}</span>
+          <span class="${r.metrics.isOverallPass ? 'nav-audit-verdict-pass' : 'nav-audit-verdict-fail'}">${r.metrics.isOverallPass ? 'PASS' : 'RISK'}</span>
         </div>
-        <div style="color: var(--text-muted, #94a3b8); font-size: 0.8rem; margin: 2px 0;">
+        <div class="ribbon-log-meta">
           ${r.date} · Tech: ${r.technician} · Ribbon #${r.metrics.ribbonNumber} · ${r.metrics.cableFiberCount}F
         </div>
         <div>

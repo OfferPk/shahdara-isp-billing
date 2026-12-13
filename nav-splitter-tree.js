@@ -566,19 +566,19 @@ export function setupMobileSplitterTreeModal({ storage = (typeof localStorage !=
     if (!historyList) return;
     const store = getSplitterTreeStore(storage);
     if (!store || store.length === 0) {
-      historyList.innerHTML = `<li style="padding: 12px; text-align: center; color: var(--text-muted, #64748b);">No splitter tree audits recorded.</li>`;
+      historyList.innerHTML = `<li class="nav-inline-empty-cell">No splitter tree audits recorded.</li>`;
       return;
     }
 
     historyList.innerHTML = store.slice(0, 10).map(item => `
       <li class="ont-history-card">
         <div>
-          <strong>${item.locationArea}</strong> <span style="font-size:11px;color:#64748b;">(${item.feederCableTag})</span>
-          <div style="font-size:11px;margin-top:2px;">${item.primarySplitter} → ${item.secondarySplitter} · ${item.totalFiberKm} km · ${item.totalLossDb} dB</div>
+          <strong>${item.locationArea}</strong> <span class="nav-inline-meta">(${item.feederCableTag})</span>
+          <div class="nav-history-sub">${item.primarySplitter} → ${item.secondarySplitter} · ${item.totalFiberKm} km · ${item.totalLossDb} dB</div>
         </div>
-        <div style="text-align:right;">
-          <strong style="color:${item.status === 'PASS' ? '#10b981' : '#ef4444'}">${item.receivedPowerDbm} dBm</strong>
-          <div style="font-size: 11px;color:#64748b;">${item.displayDate}</div>
+        <div class="nav-inline-end">
+          <strong class="${item.status === 'PASS' ? 'nav-audit-verdict-pass' : 'nav-audit-verdict-fail'}">${item.receivedPowerDbm} dBm</strong>
+          <div class="nav-inline-meta">${item.displayDate}</div>
         </div>
       </li>
     `).join('');

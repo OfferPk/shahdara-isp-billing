@@ -550,15 +550,15 @@ export function setupMobileWdmSpectrumModal(state, { storage = typeof localStora
       const nomWl = nom ? nom.wavelengthNm : 'Custom';
 
       tr.innerHTML = `
-        <td style="font-weight:600">${row.channelId} (${nomWl} nm)</td>
+        <td class="nav-cell-semibold">${row.channelId} (${nomWl} nm)</td>
         <td>
-          <input type="number" step="0.01" class="fdt-input" style="width:90px;padding:3px" value="${row.measuredWavelengthNm}" data-idx="${idx}" data-field="measuredWavelengthNm">
+          <input type="number" step="0.01" class="fdt-input wdm-input-wide" value="${row.measuredWavelengthNm}" data-idx="${idx}" data-field="measuredWavelengthNm">
         </td>
         <td>
-          <input type="number" step="0.1" class="fdt-input" style="width:75px;padding:3px" value="${row.powerDbm}" data-idx="${idx}" data-field="powerDbm">
+          <input type="number" step="0.1" class="fdt-input wdm-input-narrow" value="${row.powerDbm}" data-idx="${idx}" data-field="powerDbm">
         </td>
         <td>
-          <button type="button" class="wdm-remove-btn" style="font-size:14px;padding:2px 6px" data-remove-idx="${idx}" title="Remove Channel">×</button>
+          <button type="button" class="wdm-remove-btn" data-remove-idx="${idx}" title="Remove Channel">×</button>
         </td>
       `;
       channelsTbody.appendChild(tr);
@@ -598,16 +598,16 @@ export function setupMobileWdmSpectrumModal(state, { storage = typeof localStora
     const history = loadWdmSpectrumAuditLog(storage);
     historyTbody.innerHTML = '';
     if (!history.length) {
-      historyTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:12px">No spectrum audit records yet.</td></tr>';
+      historyTbody.innerHTML = '<tr><td colspan="6" class="nav-inline-empty-cell">No spectrum audit records yet.</td></tr>';
       return;
     }
     history.slice(-10).reverse().forEach(rec => {
       const m = rec.metrics || {};
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td style="font-family:monospace;font-size:11px">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
+        <td class="nav-inline-mono-cell">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
         <td>${rec.area || '-'}</td>
-        <td style="font-size:11px">${m.gridName || rec.gridType}</td>
+        <td class="nav-inline-small-cell">${m.gridName || rec.gridType}</td>
         <td><strong>${m.powerRippleDb || 0} dB</strong></td>
         <td>${m.avgOsnrDb || 0} dB</td>
         <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${m.status}</span></td>

@@ -1,3 +1,4 @@
+// G49b re-pin: dashboard spacing in space-token form (value-identical).
 // Hisaab home polish — the 4 card items from the 2026-11-20 user spec:
 // (1) 6-digit KPI amounts stay on one line (bare number, 'PKR' once in
 // the section subtitle); (2) Kul Munafa subtitle is the lifetime
@@ -82,7 +83,7 @@ test('hisaab polish (1): the KPI value fits on one line — px-2 padding, nowrap
   // binds to the value the operator actually sees.
   const metric = dashboardCss.match(/\.hisaab-metric\s*\{([^}]*)\}/);
   assert.ok(metric, '.hisaab-metric rule exists');
-  assert.match(metric[1], /padding:\s*12px 8px/, 'card horizontal padding is px-2 (8px)');
+  assert.match(metric[1], /padding:\s*var\(--space-3\) var\(--space-2\)/, 'card horizontal padding is px-2 (8px)');
   const val = dashboardCss.match(/\.hisaab-metric \.home-kpi-val\s*\{([^}]*)\}/);
   assert.ok(val, '.hisaab-metric .home-kpi-val rule exists');
   assert.match(val[1], /font-size:\s*var\(--text-sm\)/, 'value stays 14px via the --text-sm token (see the 320px measurement above)');
@@ -129,7 +130,7 @@ test('hisaab polish (3): the Nayatel footnote collapses into a 1-line expandable
   // with 4px to spare; the value stays.
   const summary = dashboardCss.match(/\.hisaab-provider-summary\s*\{([^}]*)\}/);
   assert.ok(summary, '.hisaab-provider-summary rule exists');
-  assert.match(summary[1], /padding:\s*4px 72px 4px 0/, 'summary clears the idle FAB on the right');
+  assert.match(summary[1], /padding:\s*var\(--space-1\) 72px var\(--space-1\) 0/, 'summary clears the idle FAB on the right');
   assert.match(summary[1], /white-space:\s*nowrap/, 'summary stays one line');
   assert.match(summary[1], /text-overflow:\s*ellipsis/, 'summary ellipses when long');
 });

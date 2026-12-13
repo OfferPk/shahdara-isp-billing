@@ -1,3 +1,4 @@
+// G49b re-pin: dashboard spacing in space-token form (value-identical).
 // CSS Phase 4 G45e — dashboard inline-style slice 2: the table-cell
 // padding/alignment family named as G45b's tail. Census at base: 465
 // inline style attributes across dashboard JS, 166 of them on td/th.
@@ -47,7 +48,7 @@ test('G45e: alignment classes carry the physical values', () => {
 
 test('G45e: padding classes carry the migrated cell padding', () => {
   assert.match(css, /table td\.dash-cell-pad,\s*table th\.dash-cell-pad \{ padding: var\(--space-2\); \}/);
-  assert.match(css, /table td\.dash-cell-pad-lg,\s*table th\.dash-cell-pad-lg \{ padding: 10px var\(--space-3\); \}/);
+  assert.match(css, /table td\.dash-cell-pad-lg,\s*table th\.dash-cell-pad-lg \{ padding: var\(--space-2-5\) var\(--space-3\); \}/);
 });
 
 test('G45e: migrated cells use the classes in the nine files', () => {

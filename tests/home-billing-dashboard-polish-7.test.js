@@ -1,3 +1,4 @@
+// G49b re-pin: dashboard spacing in space-token form (value-identical).
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
@@ -33,7 +34,7 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   // so it wins at phone widths).
   assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:var(--space-2-5) var(--space-3);'), 'base card padding is 10px 12px');
   assert.ok(styles.includes('.global-search-main{padding:var(--space-2-5) var(--space-3)}'), '@620px card padding is 10px 12px');
-  assert.ok(dashboardCss.includes('padding: 10px 12px;'), 'dashboard @620px card padding is 10px 12px');
+  assert.ok(dashboardCss.includes('padding: var(--space-2-5) var(--space-3);'), 'dashboard @620px card padding is 10px 12px');
   // The inline search icon lives inside the input (absolute SVG, not a
   // CSS background — the dark-mode input background carries !important
   // and would swallow a background icon).

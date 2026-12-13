@@ -1,3 +1,4 @@
+// G49b re-pin: dashboard spacing in space-token form (value-identical).
 // CSS Phase 4 G44c — dashboard important-flag tail. Census at base:
 // 43 flagged declarations in dashboard.css. 22 were redundant (author
 // CSS beats SVG presentation attributes; scoped [hidden] specificity
@@ -41,7 +42,7 @@ test('G44c: load-bearing flags kept (chart text, text utilities, worklist)', () 
 
 test('G44c: phone search compaction wins on load order, no flags', () => {
   assert.match(css, /\.global-search-region \{\s*margin-bottom: 2px;\s*\}/);
-  assert.match(css, /\.global-search-main \{\s*padding: 10px 12px;\s*\}/);
+  assert.match(css, /\.global-search-main \{\s*padding: var\(--space-2-5\) var\(--space-3\);\s*\}/);
   assert.match(css, /\.global-search-help \{\s*display: none;\s*\}/);
   assert.match(css, /\.dashboard-heading \{\s*margin-bottom: 2px;\s*\}/);
 });

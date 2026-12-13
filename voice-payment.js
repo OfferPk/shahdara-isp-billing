@@ -625,7 +625,7 @@ function renderListening(dlg) {
       <button type="button" class="close-button" data-voice-close aria-label="${escapeHtml(t('voice_close'))}">${dsIcon('X', 16)}</button></div>
     <div class="voice-rec"><span class="voice-rec-dot"></span>
       <span class="voice-timer" data-voice-timer>0:00</span>
-      <span class="voice-note" style="margin:0">${escapeHtml(t('voice_listening'))}</span></div>
+      <span class="voice-note ds-flush">${escapeHtml(t('voice_listening'))}</span></div>
     <div class="voice-actions">
       <button type="button" class="primary-button" data-voice-stop>${escapeHtml(t('voice_stop'))}</button>
     </div>`;

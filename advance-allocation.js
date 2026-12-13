@@ -256,7 +256,7 @@ export function advanceSummaryText(views) {
 /** HTML table of advances with their paid / consumed / remaining figures. */
 export function advanceHtml(views) {
   const rows = (Array.isArray(views) ? views : []).filter((view) => view && Number.isInteger(view.amountCents));
-  if (rows.length === 0) return '<p style="font-size: 13px;">No advances recorded yet.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text ds-note-text--md">No advances recorded yet.</p>';
   const body = rows.map((view) => {
     const months = (view.monthsCovered ?? []).join(', ');
     const covered = (view.allocations ?? []).map((row) => `${escapeHtml(row.month)} (${formatCents(row.amountCents)}${row.fullyCovered ? '' : ', partial'})`).join(', ') || 'Not yet allocated';

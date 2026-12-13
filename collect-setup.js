@@ -83,7 +83,7 @@ export function setupCollectSetup({ win = window, doc = document, getController 
       <div id="collectSetupList" class="cs-list" role="group" aria-label="Customers without a package or fee"></div>
       <p id="collectSetupStatus" class="bc-status" role="status" aria-live="polite" hidden></p>
       <button id="collectSetupApplyBtn" class="primary-button cs-apply" type="button" disabled>Apply: Set package &amp; generate bills</button>
-      <button id="collectSetupDoneBtn" class="primary-button cs-apply" type="button" style="background:#059669;margin-top:8px;" hidden>✓ Done · View Pending Customers</button>
+      <button id="collectSetupDoneBtn" class="primary-button cs-apply ds-done-btn" type="button" hidden>✓ Done · View Pending Customers</button>
     </section>
   </dialog>`;
   doc.body.appendChild(wrap.firstElementChild);

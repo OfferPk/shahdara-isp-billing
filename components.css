@@ -5172,3 +5172,17 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-stack-block { margin: var(--space-2-5) 0; }
 .ds-tight-list { margin: var(--space-1) 0; }
 .ds-total-row { font-weight: 700; }
+
+/* G45k components inline 4: the last static inline styles in the
+   neighbouring panels (voice listening note, saved-filter chip pair,
+   route-load id, operator-mode actions, collect-setup done button,
+   advance empty note on the G45h ds-note-text--md). Values match the
+   inline declarations they replace; the route id rides --muted and
+   the done button rides the exact --color-success token, so dark
+   mode flips the id colour instead of staying on the light grey.
+   Dynamic width/colour inline styles and print documents stay. */
+.ds-flush { margin: 0; }
+.ds-chip-pair { display: flex; align-items: center; gap: 2px; }
+.ds-muted-text { color: var(--muted); }
+.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }

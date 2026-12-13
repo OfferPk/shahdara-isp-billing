@@ -196,6 +196,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(18, 48, 38, 0.05);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
 }
 

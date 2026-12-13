@@ -987,7 +987,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-4);
-  max-height: 70vh;
+  max-height: 70dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -4177,7 +4177,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 #workListModal {
   max-width: 680px;
   width: 95vw;
-  max-height: 90vh;
+  max-height: 90dvh;
   padding: 0;
   border-radius: 16px;
   border: 1px solid var(--line);
@@ -4190,7 +4190,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .worklist-modal-inner {
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .worklist-modal-header {
@@ -4764,7 +4764,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 #staffPerformanceModal {
   max-width: 960px;
   width: 95vw;
-  max-height: 90vh;
+  max-height: 90dvh;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--line, var(--border-color));
   background: var(--modal-surface, var(--surface));
@@ -4776,7 +4776,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .staff-perf-modal-inner {
   display: flex;
   flex-direction: column;
-  max-height: 90vh;
+  max-height: 90dvh;
 }
 
 .staff-perf-modal-header {

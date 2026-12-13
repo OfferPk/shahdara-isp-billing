@@ -33,7 +33,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 0 var(--space-4) 32px;
+  padding: 0 var(--space-4) var(--space-8);
   box-sizing: border-box;
 }
 
@@ -58,7 +58,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    padding / font) instead of wrapping. */
 .easypaisa-top-actions {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: nowrap;
 }
 
@@ -67,7 +67,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: 0 var(--space-4);
   font-size: var(--text-sm);
   font-weight: 700;
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -77,7 +77,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 #easypaisaSettingsBtn {
-  padding: 0 10px;
+  padding: 0 var(--space-2-5);
 }
 
 @media (max-width: 480px) {
@@ -86,7 +86,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   }
 
   .easypaisa-top-actions button {
-    padding: 0 10px;
+    padding: 0 var(--space-2-5);
     font-size: var(--text-xs);
   }
 }
@@ -482,14 +482,14 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .form-textarea {
   width: 100%;
-  padding: 10px;
+  padding: var(--space-2-5);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   font: 500 13px 'DM Sans', system-ui, sans-serif;
   background: var(--surface);
   color: var(--ink);
   box-sizing: border-box;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2-5);
 }
 
 .modal-separator {
@@ -572,7 +572,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
 }
 
@@ -592,7 +592,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .wallet-review-group h4 {
@@ -607,11 +607,11 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2-5);
   flex-wrap: wrap;
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   background: var(--surface-soft);
 }
 
@@ -658,9 +658,9 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-dup {
-  padding: 10px 12px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--ds-radius);
   background: var(--color-warning-bg);
 }
 
@@ -689,7 +689,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 /* Mobile Responsive */
 @media (max-width: 640px) {
   .easypaisa-view {
-    padding: 0 10px var(--space-6);
+    padding: 0 var(--space-2-5) var(--space-6);
   }
 
   .easypaisa-kpi-grid {
@@ -706,7 +706,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   }
 
   .easypaisa-filter-toolbar {
-    padding: 10px;
+    padding: var(--space-2-5);
     gap: var(--space-2);
   }
 

@@ -209,7 +209,8 @@ test('F1 BY METHOD label is on its own line', () => {
 });
 
 test('F2 method chips are uniform (4px 10px, 12px)', () => {
-  assert.ok(/\.method-chip\s*\{[^}]*padding:\s*4px var\(--space-2-5\)/.test(styles), 'chips are not 4px 10px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(/\.method-chip\s*\{[^}]*padding:\s*var\(--space-1\) var\(--space-2-5\)/.test(styles), 'chips are not 4px 10px');
   assert.ok(/\.method-chip\s*\{[^}]*font-size:\s*(var\(--text-xs\)|12px)/.test(styles), 'chips are not 12px');
 });
 

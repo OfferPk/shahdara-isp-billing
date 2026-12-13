@@ -255,7 +255,8 @@ test('name: the modal-scoped tightening gives the name column ~6px more room, an
   assert.ok(main.includes('gap: 6px'), 'the card-main gap must tighten to 6px');
   // The base (unscoped) rules stay untouched — Field Mode shares them.
   const baseBadge = ruleBlock(stylesSrc, '.qc-cust-num {');
-  assert.ok(baseBadge.includes('padding: 4px 6px'), 'the base #ID badge must stay 4px 6px for Field Mode');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(baseBadge.includes('padding: var(--space-1) 6px'), 'the base #ID badge must stay 4px 6px for Field Mode');
   assert.ok(baseBadge.includes('font-weight: 700'), 'the base badge weight must stay');
   assert.ok(baseBadge.includes('background: #f1f5f9'), 'the base badge slate must stay');
   // The modal tint override (a second bare .qc-cust-num rule) stays:

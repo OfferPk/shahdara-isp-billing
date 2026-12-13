@@ -346,7 +346,8 @@ test('DS-0 nav: --bottom-nav-height followers use the 64px value', () => {
 test('DS-0 tabs: equal-flex segmented control, sticky under the topbar', () => {
   const tabs = ruleBlock(stylesSrc, '.profile-tabs{');
   assert.ok(tabs.includes('background:var(--ds-tabs-bg)'), 'tabs must use the --ds-tabs-bg token');
-  assert.ok(tabs.includes('padding:4px'), 'tabs must keep 4px padding');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(tabs.includes('padding:var(--space-1)'), 'tabs must keep 4px padding');
   assert.ok(tabs.includes('border-radius:var(--ds-radius)'), 'tabs must be a 12px segmented control');
   assert.ok(tabs.includes('position:sticky'), 'tabs must stick while the profile scrolls');
   assert.ok(tabs.includes('top:78px'), 'tabs must stick under the 78px desktop topbar');

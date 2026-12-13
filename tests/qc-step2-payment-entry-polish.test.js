@@ -174,7 +174,8 @@ test('C5b: bwb-big is 12px with 2px side padding, 40px tall, one rule, order kep
 
 test('S: chip sizing and helper purity are untouched', () => {
   const chipRule = (stylesSrc.match(/^\.quick-amount-chip\s*\{[^}]*\}/m) || [])[0] ?? '';
-  assert.ok(chipRule.includes('padding: 4px var(--space-2-5)'), 'quick-amount-chip padding pinned (Plan 550)');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(chipRule.includes('padding: var(--space-1) var(--space-2-5)'), 'quick-amount-chip padding pinned (Plan 550)');
   assert.ok(chipRule.includes('font-size: 0.78rem'), 'quick-amount-chip font-size pinned (Plan 550)');
   // The helper module stays pure: no page, storage, clock or network.
   for (const banned of ['document.', 'localStorage', 'new Date(', 'Date.now(', 'fetch(', 'window.']) {

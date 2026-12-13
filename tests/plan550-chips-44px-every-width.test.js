@@ -147,9 +147,10 @@ test('chip rules keep their old sizes and colours', () => {
   // the filter chips to 5px 12px / 0.78rem (still 44px tall). The
   // filter-chip comment below is updated: the fit at 360px comes from
   // the nowrap + scroll row (D4), not from the padding alone.
-  assert.equal(decl(baseRule(styles, '.quick-amount-chip'), 'padding'), '4px var(--space-2-5)');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.equal(decl(baseRule(styles, '.quick-amount-chip'), 'padding'), 'var(--space-1) var(--space-2-5)');
   assert.equal(decl(baseRule(styles, '.quick-amount-chip'), 'font-size'), '0.78rem');
-  assert.equal(decl(baseRule(styles, '.qab-amount-chip'), 'padding'), '4px var(--space-2-5)');
+  assert.equal(decl(baseRule(styles, '.qab-amount-chip'), 'padding'), 'var(--space-1) var(--space-2-5)');
   assert.equal(decl(baseRule(styles, '.qc-date-chip'), 'padding'), 'var(--space-2) 6px');
   assert.equal(decl(baseRule(styles, '.qc-date-chip'), 'font-size'), '0.76rem');
   // QC Cash Modal Overhaul: the filter-chip padding moves 6px 12px →

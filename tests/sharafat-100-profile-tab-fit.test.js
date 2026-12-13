@@ -127,7 +127,8 @@ test('R4 V4 EN: the ≤620px profile-tab fit rule exists and the EN count keys a
   // ellipsis + never-shrinking count stay as the safety net.
   assert.ok(fit.includes('.profile-tabs .profile-tab-button{display:flex;align-items:center;justify-content:center;min-width:0;font-size:12px;flex:1 1 auto}'), 'buttons become flex at ≤620px with min-width:0, 12px and content-based widths so Complaints fits with counts');
   assert.ok(fit.includes('.profile-tabs .profile-tab-button .profile-tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}'), 'the label span truncates with an ellipsis');
-  assert.ok(fit.includes('.profile-tabs .profile-tab-button .profile-tab-count{flex:none;margin-inline-start:4px}'), 'the count span never shrinks');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(fit.includes('.profile-tabs .profile-tab-button .profile-tab-count{flex:none;margin-inline-start:var(--space-1)}'), 'the count span never shrinks');
   assert.equal(TRANSLATIONS.en.prof_tab_complaints_count, '({count})', 'EN complaints count key is the short suffix form');
   assert.equal(TRANSLATIONS.en.prof_tab_baqaya_count, '({count})', 'EN baqaya count key is the short suffix form');
   assert.ok(html.includes('<span class="profile-tab-count" hidden></span>'), 'the count spans exist in the markup, hidden at zero');

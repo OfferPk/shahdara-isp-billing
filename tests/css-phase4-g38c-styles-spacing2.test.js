@@ -59,10 +59,9 @@ test('G38c: migrated census present in token form', () => {
   assert.ok(uses('--space-5') >= 20, `space-5 census ${uses('--space-5')}`);
 });
 
-test('G38c: 4/8/10 tail and non-scale values stay literal for now', () => {
-  // Documented tail: the next slice owns 4/8/10; non-scale stays.
+test('G38c: 4/8 tail and non-scale values stay literal for now', () => {
+  // G38d re-pin: 10px migrated to --space-2-5; 4/8 tail stays.
   assert.match(rest, /(?:padding|margin)[-\w]*\s*:[^;{}]*\b8px\b/);
-  assert.match(rest, /(?:padding|margin)[-\w]*\s*:[^;{}]*\b10px\b/);
   assert.match(rest, /(?:padding|margin)[-\w]*\s*:[^;{}]*\b6px\b/,
     'non-scale 6px stays literal');
 });

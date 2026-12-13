@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // LIVE FIX 1 (2026-11-12): four user-priority live fixes in one PR —
 //  (1) the profile Clear dues tap did NOTHING on the user's phone (no
@@ -104,7 +105,7 @@ test('LIVE FIX 1: a rejected Clear dues promise surfaces as an error toast, neve
 
 test('LIVE FIX 1: every profile Row 1 button stays one line at a 44px tap target', () => {
   assert.ok(styles.includes('.profile-action-group>button{min-height:44px;touch-action:manipulation;white-space:nowrap;min-width:0}'), 'all four group buttons are single-line, 44px, shrinkable');
-  assert.ok(styles.includes('.profile-action-group .text-button.danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 10px;border:1px solid #edd8d2;border-radius:9px;background:#fffafa;font-size:11px;line-height:1.2;text-align:center;text-decoration:none;white-space:nowrap}'), 'Delete no longer wraps to two lines ("Delete / customer") while the others are one line');
+  assert.ok(styles.includes('.profile-action-group .text-button.danger{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px var(--space-2-5);border:1px solid #edd8d2;border-radius:9px;background:#fffafa;font-size:11px;line-height:1.2;text-align:center;text-decoration:none;white-space:nowrap}'), 'Delete no longer wraps to two lines ("Delete / customer") while the others are one line');
 });
 
 test('LIVE FIX 1: the scroll-top FAB sits above the speed dial — the D-T6 padding no longer exceeds its top edge (disclosed trade-off)', () => {

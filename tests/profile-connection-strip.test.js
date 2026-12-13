@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Connection & Installation strip + sheet fixes (user spec 2026-12-07):
@@ -95,7 +96,7 @@ test('strip: the old connection row is gone — one entry point only', () => {
 test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
   const rule = styles.match(/\.profile-info-group--install \.profile-readonly-field\{[^}]*\}/);
   assert.ok(rule, 'the install card rule must exist');
-  for (const part of ['border-radius:var(--ds-radius)', 'padding:10px var(--space-3)', 'background:#f8fafc', 'border:1px solid #e2e8f0']) {
+  for (const part of ['border-radius:var(--ds-radius)', 'padding:var(--space-2-5) var(--space-3)', 'background:#f8fafc', 'border:1px solid #e2e8f0']) {
     assert.ok(rule[0].includes(part), `the install card must carry ${part}`);
   }
   assert.ok(!/\.profile-info-group--install \.profile-readonly-field\{[^}]*999px/.test(styles),

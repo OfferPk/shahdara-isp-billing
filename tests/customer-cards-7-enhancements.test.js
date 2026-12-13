@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -119,7 +120,7 @@ test('cards-7e item 4: hover deepens the border + shadow; the rows gain the 1px 
   assert.match(hover, /box-shadow:\s*0 8px 22px rgba\(15, 23, 42, 0?\.09\)/, 'hover shadow lifts');
   const rows = cssRule(styles, '.customer-card-rows');
   assert.match(rows, /border-top:\s*1px solid #f1f5f9/, 'the 1px divider between the badge section and the action area');
-  assert.match(rows, /padding:\s*6px 14px 10px/, 'divider padding-top 6px');
+  assert.match(rows, /padding:\s*6px 14px var\(--space-2-5\)/, 'divider padding-top 6px');
 });
 
 // ---------- item 5 — gradient action buttons + press feedback ----------

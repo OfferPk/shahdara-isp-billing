@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // tests/reports-status-polish.test.js — Reports -> Status tab polish
 // (8 sub-parts A–H, 360px Android). Converted from the prep repro
 // (0 pass / 21 fail on base c17863f3), plus the gauge-tighten pins
@@ -208,7 +209,7 @@ test('F1 BY METHOD label is on its own line', () => {
 });
 
 test('F2 method chips are uniform (4px 10px, 12px)', () => {
-  assert.ok(/\.method-chip\s*\{[^}]*padding:\s*4px 10px/.test(styles), 'chips are not 4px 10px');
+  assert.ok(/\.method-chip\s*\{[^}]*padding:\s*4px var\(--space-2-5\)/.test(styles), 'chips are not 4px 10px');
   assert.ok(/\.method-chip\s*\{[^}]*font-size:\s*(var\(--text-xs\)|12px)/.test(styles), 'chips are not 12px');
 });
 

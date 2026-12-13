@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -323,10 +324,10 @@ test('round total + today collected + Day Summary share one compact 3-cell grid 
   const banner = ruleBlock(stylesSrc, '.qc-round-banner {');
   assert.ok(banner.includes('display: grid'), 'the banner must be a grid');
   assert.ok(banner.includes('grid-template-columns: minmax(0, 1fr) auto'), 'the banner must be one flexible column + the button column');
-  assert.ok(banner.includes('padding: 2px 10px'), 'the banner must keep the 2px padding (D-A8: the spec\'s 6px padding made a 46px one-line box; the stacked two-line bar is 46px by design, probe-measured at 360px)');
+  assert.ok(banner.includes('padding: 2px var(--space-2-5)'), 'the banner must keep the 2px padding (D-A8: the spec\'s 6px padding made a 46px one-line box; the stacked two-line bar is 46px by design, probe-measured at 360px)');
   const cell = ruleBlock(stylesSrc, '.qc-round-banner .ds-stat-box {');
   assert.ok(cell.includes('min-height: 0'), 'the banner cells must be compact, not the 56px stat-box height');
-  // QC Modal Overhaul 2: the old "padding: 8px 10px" assertion read
+  // QC Modal Overhaul 2: the old "padding: 8px var(--space-2-5)" assertion read
   // the DEAD grid block's cell rule (deleted with it) — the live
   // grid cell rule is padding: 0, and the banner itself carries the
   // 2px 10px padding. The dead rule is gone, so the pin follows the

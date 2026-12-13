@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // Home Budget 5 enhancements (merges 28th).
 //
 // D1 36px 🏠 badge beside the router header title (Home Budget only).
@@ -193,7 +194,7 @@ test('D8 + D9: readable dates, compact green Edit + soft-red Delete with icons',
   // normalised to the del-emoji span — same waste basket, same label.
   assert.ok(appJs.includes('<span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>'), 'Delete carries a waste basket');
   assert.ok(stylesCss.includes('border-left:3px solid var(--qc-indigo-text)'), 'card left accent bar is indigo');
-  assert.ok(stylesCss.includes('.home-budget-item-actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:flex-end}'), 'actions sit at the right with a 6px gap');
+  assert.ok(stylesCss.includes('.home-budget-item-actions{display:flex;gap:6px;margin-top:var(--space-2-5);flex-wrap:wrap;justify-content:flex-end}'), 'actions sit at the right with a 6px gap');
   assert.ok(stylesCss.includes('.home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;'), 'Edit is compact 32px (scoped !important exception)');
   assert.ok(stylesCss.includes('background:#f0fdf4;border-color:#bbf7d0;color:#15803d'), 'Edit is soft green');
   assert.ok(stylesCss.includes('.home-budget-item-actions [data-delete-home-budget]{min-height:32px !important;height:32px;'), 'Delete is compact 32px (scoped !important exception)');

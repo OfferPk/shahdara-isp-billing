@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // Sharafat 100 — profile tabs fit at 360px with counts (re-scope B).
 //
 // The spec as written asked for wrap/ellipsis on the VIEW-NAV buttons at
@@ -241,7 +242,7 @@ test('F5: tab height stays ≥44px — the fit rule touches no height', () => {
 
 test('F6: tab font stays ≥11px and the sticky tops are unchanged', () => {
   assert.ok(ruleBlock(styles, '.profile-tabs .profile-tab-button{').includes('font-size:var(--text-tab)'), '13px via --text-tab is above the 11px floor');
-  assert.ok(styles.includes('.profile-tabs{margin:14px 0 10px;padding:3px;top:58px}'), 'tabs must stick at 58px on phones');
+  assert.ok(styles.includes('.profile-tabs{margin:14px 0 var(--space-2-5);padding:3px;top:58px}'), 'tabs must stick at 58px on phones');
   assert.ok(styles.includes('.profile-tabs.profile-tabs { top: 56px; }'), 'tabs must stick at 56px at 360px');
 });
 

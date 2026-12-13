@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // CSS Phase 4 G12 — inputs/keyboard (styles.css + ui-feedback.css +
 // index.html viewport meta).
 // Fixes: 4g-2 (no sub-16px input/select/textarea font-size left in
@@ -83,7 +84,7 @@ test('4b-10: viewport meta resizes content for the keyboard', () => {
   // Save bars audited: both already carry safe-area bottom padding.
   assert.ok(uiFeedbackCss.includes(
     'padding: var(--space-2-5) var(--space-1) calc(10px + env(safe-area-inset-bottom, 0px));' /* G38a: bare components on spacing tokens; calc() stays literal */));
-  assert.ok(stylesCss.includes('padding: 10px 0 max(14px, env(safe-area-inset-bottom));'));
+  assert.ok(stylesCss.includes('padding: var(--space-2-5) 0 max(14px, env(safe-area-inset-bottom));'));
 });
 
 test('4ad-2: safe-area side insets on body, top inset on topbar', () => {

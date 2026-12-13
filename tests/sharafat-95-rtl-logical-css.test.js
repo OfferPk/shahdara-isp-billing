@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Sharafat 95 — physical left/margin-left/border-left CSS does not mirror
 // in Urdu mode. styles.css + nav.css convert in place to logical
@@ -136,7 +137,7 @@ test('F13 all flex spacers mirror (margin-inline-start:auto)', () => {
 // same two files. All rewrite to logical longhands, LTR-identical.
 test('F14 customer-card-controls shorthand mirrors (padding-inline-start:50px)', () => {
   assert.ok(ruleHas(styles, '.customer-card-controls', 'padding-inline-start\\s*:\\s*50px'),
-    'the base shorthand padding:0 10px 2px 50px still pins 50px to the physical left');
+    'the base shorthand padding:0 var(--space-2-5) 2px 50px still pins 50px to the physical left');
 });
 
 test('F15 search-input paddings mirror (padding-inline-end:36px)', () => {
@@ -153,9 +154,9 @@ test('F16 dismiss/chevron paddings mirror (44px / 26px)', () => {
     'qc area-select still reserves 26px on the physical right');
 });
 
-test('F17 service-state-counts shorthand mirrors (padding-inline-start:10px)', () => {
-  assert.ok(ruleHas(styles, '.service-state-counts', 'padding-inline-start\\s*:\\s*10px'),
-    'service-state-counts shorthand padding:0 5px 0 10px still pins 10px to the physical left');
+test('F17 service-state-counts shorthand mirrors (padding-inline-start:var(--space-2-5))', () => {
+  assert.ok(ruleHas(styles, '.service-state-counts', 'padding-inline-start\\s*:\\s*var\\(--space-2-5\\)'),
+    'service-state-counts shorthand padding:0 5px 0 var(--space-2-5) still pins var(--space-2-5) to the physical left');
 });
 
 test('F18 remaining asymmetric shorthands mirror', () => {

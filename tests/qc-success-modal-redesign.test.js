@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -241,7 +242,7 @@ test('redesign: container — one clean card, compact rows, hairline dividers, n
   assert.ok(container.includes('border-radius: var(--radius-md)'), 'container radius must be 14px');
   assert.ok(container.includes('padding: 4px 14px'), 'container padding must be 4px 14px');
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
-  assert.ok(row.includes('padding: 10px 0'), 'container rows must be 10px 0');
+  assert.ok(row.includes('padding: var(--space-2-5) 0'), 'container rows must be 10px 0');
   assert.ok(row.includes('border-bottom: 1px solid #f1f5f9'), 'container rows must divide with 1px #f1f5f9');
   assert.ok(row.includes('gap: var(--space-2)'), 'container rows must gap 8px');
   const last = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row:last-child {');
@@ -275,7 +276,7 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   // The compact padding/radius live in the LATER rule for the same
   // selector (the redesign block overrides the 999px pill) — assert
   // the full rule text, since ruleBlock returns the first occurrence.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px var(--space-7) 6px 10px; border-radius: var(--radius-xs) !important; }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs) !important; }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
   const html = cardHtml();
   const areaRow = rowOf(html, 'Area / Location');
   assert.ok(areaRow.includes('<select id="quickCollectAreaSelect"'), 'Area row must keep the select');
@@ -313,7 +314,7 @@ test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title 
   assert.ok(pageSrc.includes('data-ds-icon="Zap"'), 'title chip must carry the lightning icon');
   // The .modal-heading selector occurs four times in the sheet — pin
   // the redesign rule by its full text, not the first occurrence.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header must be fixed (flex-shrink 0) with the 1px #f1f5f9 bottom border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: var(--space-2-5); }'), 'header must be fixed (flex-shrink 0) with the 1px #f1f5f9 bottom border');
 });
 
 test('redesign: colour hierarchy — labels #475569/500, values #0f172a/600, green only on the hero amount + success status', () => {
@@ -362,7 +363,7 @@ test('redesign: 3-part layout — fixed header, scrollable body, sticky footer w
   assert.ok(card.includes('flex-direction: column'), 'modal card must lay out header/body/footer vertically');
   // The .modal-heading selector occurs four times — the first is an
   // older align-items rule, so pin the redesign rule by full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header must not shrink (fixed) and must carry the bottom border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: var(--space-2-5); }'), 'header must not shrink (fixed) and must carry the bottom border');
   const body = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-step--scroll {');
   assert.ok(body.includes('flex: 1'), 'body must take the remaining space');
   assert.ok(body.includes('overflow-y: auto'), 'body must scroll');
@@ -534,14 +535,14 @@ test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), 
   assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'lightning chip radius must be 8px');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
   assert.ok(group.includes('gap: var(--space-2)'), 'header actions gap must be 8px');
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: 10px; }'), 'header bottom border must be 1px #f1f5f9');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .modal-heading { flex-shrink: 0; border-bottom: 1px solid #f1f5f9; margin-bottom: 0; padding-bottom: var(--space-2-5); }'), 'header bottom border must be 1px #f1f5f9');
   assert.ok(pageSrc.includes('<span class="qc-title-icon" data-ds-icon="Zap"'), 'title chip must carry the Zap icon');
 });
 
 test('redesign: footer shadow + safe-area padding + compact 380px padding', () => {
   const footer = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-footer {');
   assert.ok(footer.includes('box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06)'), 'footer top shadow must be 0 -4px 12px rgba(15,23,42,0.06)');
-  assert.ok(footer.includes('padding: 10px 0 max(14px, env(safe-area-inset-bottom))'), 'footer must pad max(14px, safe-area-inset-bottom) at the bottom');
+  assert.ok(footer.includes('padding: var(--space-2-5) 0 max(14px, env(safe-area-inset-bottom))'), 'footer must pad max(14px, safe-area-inset-bottom) at the bottom');
   assert.ok(footer.includes('background: #ffffff'), 'footer background must be #ffffff');
   const mediaAt = stylesSrc.lastIndexOf('@media (max-width: 380px) {');
   assert.ok(mediaAt >= 0, '380px breakpoint must exist');
@@ -601,7 +602,7 @@ test('redesign: select chevron — appearance none, custom ChevronDown SVG, padd
   assert.ok(select.includes('appearance: none'), 'Area select must hide the native arrow');
   assert.ok(select.includes('-webkit-appearance: none'), 'Area select must hide the native arrow on WebKit too');
   assert.ok(select.includes('padding-inline-end: 26px'), 'Area select must clear the chevron (26px inline-end in the base rule)');
-  assert.ok(stylesSrc.includes('padding: 6px var(--space-7) 6px 10px'), 'Area select padding must keep 28px on the inline-end (D-24)');
+  assert.ok(stylesSrc.includes('padding: 6px var(--space-7) 6px var(--space-2-5)'), 'Area select padding must keep 28px on the inline-end (D-24)');
   const html = cardHtml();
   assert.ok(html.includes('<span class="qc-area-chevron" aria-hidden="true">'), 'Area row must carry the chevron span');
   // dsIcon renders an inline SVG (not the string "ChevronDown").
@@ -619,7 +620,7 @@ test('redesign: tooltip — 260px popover, right-aligned, closes on outside tap 
   assert.ok(popover.includes('background: #0f172a'), 'popover must be the dark high-contrast card');
   assert.ok(popover.includes('color: #f8fafc'), 'popover text must be #f8fafc');
   assert.ok(popover.includes('border-radius: var(--radius-sm)'), 'popover radius must be 10px');
-  assert.ok(popover.includes('padding: 10px var(--space-3)'), 'popover padding must be 10px 12px');
+  assert.ok(popover.includes('padding: var(--space-2-5) var(--space-3)'), 'popover padding must be 10px 12px');
   assert.ok(popover.includes('font-size: 12px'), 'popover text must be 12px');
   assert.ok(popover.includes('box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2)'), 'popover shadow must be 0 10px 25px rgba(0,0,0,0.2)');
   const popoverAt = pageSrc.indexOf('id="qcSuccessHelpPopover"');

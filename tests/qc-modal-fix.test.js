@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC Modal Fix (2026-11-13) — Quick Collect Cash modal UI/UX fix,
@@ -79,7 +80,7 @@ test('(1) the banner stacks the two lines, Today first', () => {
   // (probe-measured at 360px), not the 38px one-line row the flex
   // layout was. Today stays 0.8rem, Round drops to the 0.7rem
   // subtext, the button stays 0.8rem.
-  assert.match(styles, /\.qc-round-banner\s*\{[^}]*padding:\s*2px 10px/, 'the banner must keep the 2px padding');
+  assert.match(styles, /\.qc-round-banner\s*\{[^}]*padding:\s*2px var\(--space-2-5\)/, 'the banner must keep the 2px padding');
   assert.match(styles, /\.qc-round-banner \.dtp-line\s*\{[^}]*font-size:\s*0\.8rem/, 'the Today line must stay 0.8rem');
   assert.match(styles, /\.qc-round-banner \.rtt-round-totals\s*\{[^}]*font-size:\s*0\.7rem/, 'the Round line must be the smaller 0.7rem subtext');
   assert.match(styles, /\.qc-round-banner \.eds-summary-button\s*\{[^}]*font-size:\s*0\.8rem/, 'the Day Summary button must be 0.8rem so the row fits');

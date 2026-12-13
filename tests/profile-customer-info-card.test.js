@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // Customer information card polish (user spec 2026-11-22): the profile
 // 'Customer information' card — 4-column quick-action tiles that wrap,
 // the Profile Details title/toggle row with a full-width bar beneath,
@@ -68,7 +69,7 @@ function labelWrapped() {
 test('C1: all 4 tiles are 11px, compact padding, and their text can wrap (no nowrap)', () => {
   assert.ok(/font-size:\s*(11px|var\(--text-table-head\))/.test(tileRule),
     `tile buttons are 11px — got: ${tileRule}`);
-  assert.ok(/padding:\s*10px 6px/.test(tileRule),
+  assert.ok(/padding:\s*var\(--space-2-5\) 6px/.test(tileRule),
     `tile padding stays 10px 6px (py-2.5 / px-1.5) — got: ${tileRule}`);
   assert.ok(!/\.profile-view-actions\s+\.secondary-button\s*\{\s*white-space:\s*nowrap;\s*\}/.test(uiFeedbackCss),
     'the nowrap rule on the tile buttons is gone');

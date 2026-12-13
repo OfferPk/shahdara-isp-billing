@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC Success Receipt polish (TOP section) — user-told CSS polish, 2026-11-19.
 //
@@ -209,10 +210,15 @@ test('C6 vertical padding reduced (banner/callout/card/step/actions), measured s
   const cardRule = ruleBody('#quickCollectModal.qc-success-open .qc-receipt-card');
   const stepRule = ruleBody('#quickCollectModal.qc-success-open #quickCollectStepSuccess');
   const actionsRule = ruleBody('.qc-success-actions');
-  const bannerPad = bannerRule?.match(/padding:\s*([0-9.]+)px\s+(?:[0-9.]+px|var\(--space-\d+\))/); // G38c: horizontal pad is a space token
-  const calloutPad = calloutRule?.match(/padding:\s*([0-9.]+)px\s+(?:[0-9.]+px|var\(--space-\d+\))/); // G38c: horizontal pad is a space token
-  const bannerV = bannerPad ? Number(bannerPad[1]) : 12;
-  const calloutV = calloutPad ? Number(calloutPad[1]) : 10;
+  // G38d: vertical pad may be a space token; resolve its px value.
+  const padV = (rule) => {
+    const m = rule?.match(/padding:\s*(?:([0-9.]+)px|var\(--space-([0-9-]+)\))\s+(?:[0-9.]+px|var\(--space-[0-9-]+\))/);
+    if (!m) return null;
+    if (m[1]) return Number(m[1]);
+    return { '1': 4, '2': 8, '2-5': 10, '3': 12, '4': 16, '5': 20 }[m[2]] ?? null;
+  };
+  const bannerV = padV(bannerRule) ?? 12;
+  const calloutV = padV(calloutRule) ?? 10;
   const cardP = num(cardRule, 'padding') ?? 10;
   const cardGap = num(cardRule, 'gap') ?? 8;
   const stepGap = num(stepRule, 'gap') ?? 8;

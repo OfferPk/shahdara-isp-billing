@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC receipt-modal overhaul — BUDGET REWRITE of the polish #17 fit
@@ -222,7 +223,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   const banner = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner {');
   assert.ok(banner.includes('background: var(--ds-brand-soft)'), 'banner must use the brand-soft background');
   assert.ok(banner.includes('border: 1px solid var(--ds-success-border)'), 'banner must use the success border');
-  assert.ok(banner.includes('padding: 10px var(--space-3)'), 'banner padding must be 10px 12px on success');
+  assert.ok(banner.includes('padding: var(--space-2-5) var(--space-3)'), 'banner padding must be 10px 12px on success');
   assert.ok(banner.includes('margin-top: 8px'), 'banner must have 8px margin-top on success');
   assert.ok(banner.includes('border-radius: var(--ds-radius)'), 'banner must keep its 12px radius on success');
 

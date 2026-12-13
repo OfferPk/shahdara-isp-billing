@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import test from 'node:test';
@@ -158,7 +159,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   // note is a minimal muted "(No note)" (same literal #1679 uses).
   assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(5\) \{\s*grid-area: notes;\s*font-size: 12px;\s*color: var\(--muted, #556b62\);\s*text-align: start;\s*\}/s, 'notes cell has no divider');
   assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td\.expense-actions \{[^}]*border-top:/s, 'actions cell has no divider');
-  assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: var\(--radius-xs\);\s*padding: 6px 10px;\s*font-size: 12\.5px;/s, 'note strip');
+  assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: var\(--radius-xs\);\s*padding: 6px var\(--space-2-5\);\s*font-size: 12\.5px;/s, 'note strip');
   assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(5\) \.expense-note-text \{\s*background: var\(--color-slate-100\);/s, 'note strip dark');
   assert.match(css, /\.expense-note-empty \{\s*color: var\(--muted, #667a72\);\s*font-style: italic;/s, 'empty-note style');
   assert.match(app, /<span class="expense-note-text">/, 'note text wrapped in strip span');

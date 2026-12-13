@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC True 1-Row Tightening (item A, user instruction 2026-11-14,
 // expanded spec Addendum A2) — the six new tests from prep v2 §5.
@@ -133,7 +134,7 @@ test('1-row: labelled action row — grid auto auto 1fr, 38px, gap 6 at 320px', 
   const call = ruleBlock(stylesSrc, '#quickCollectModal .qc3-action-btn--call,');
   assert.ok(call.includes('min-height: 38px !important'), 'Call / Map must be 38px');
   assert.ok(call.includes('height: 38px'), 'Call / Map must be exactly 38px tall');
-  assert.ok(call.includes('padding: 8px 10px'), 'Call / Map must be 8px 10px');
+  assert.ok(call.includes('padding: 8px var(--space-2-5)'), 'Call / Map must be 8px 10px');
   const collect = ruleBlock(stylesSrc, '#quickCollectModal .qc3-collect {');
   assert.ok(collect.includes('min-height: 38px !important'), 'Collect must be 38px');
   assert.ok(collect.includes('height: 38px'), 'Collect must be exactly 38px tall');

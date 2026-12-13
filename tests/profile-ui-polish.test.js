@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Profile UI polish: compact dark-mode profile sections, Urdu customer names
 // (display only), PKR note chips on Collect, and themed modal containers
@@ -146,8 +147,8 @@ test('dark-mode check (standing rule): new surfaces carry dark rules via tokens'
   const css = read('styles.css');
   const routerCss = read('screen-router.css');
   // Profile cards + CLV + package history use theme tokens, not hardcoded white.
-  assert.ok(css.includes('.profile-readonly-field{min-width:0;padding:9px 10px;border:1px solid #e3ebe7;border-radius:9px;background:var(--surface)}'), 'profile card tokenized');
-  assert.ok(css.includes('.customer-lifetime-grid>div{min-width:0;padding:10px;border:1px solid #e3ece7;border-radius:9px;background:var(--surface)}'), 'CLV inner cards tokenized');
+  assert.ok(css.includes('.profile-readonly-field{min-width:0;padding:9px var(--space-2-5);border:1px solid #e3ebe7;border-radius:9px;background:var(--surface)}'), 'profile card tokenized');
+  assert.ok(css.includes('.customer-lifetime-grid>div{min-width:0;padding:var(--space-2-5);border:1px solid #e3ece7;border-radius:9px;background:var(--surface)}'), 'CLV inner cards tokenized');
   assert.ok(css.includes('background:var(--surface-soft);border:1px solid #edf1ef;border-radius:var(--ds-radius)'), 'package history tokenized');
   assert.ok(css.includes('[data-theme="dark"] .profile-readonly-field dd'), 'profile dd dark rule exists');
   assert.ok(css.includes('[data-theme="dark"] .detail-name-sub'), 'subtitle dark rule exists');

@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 /**
  * receipt-customer-number.test.js — receipt customer number + official
@@ -203,8 +204,8 @@ test('print CSS: the receipt is tightened for print so the standard receipt fits
     'body.printing-receipt .receipt-field dt{margin-bottom:2px}',
     'body.printing-receipt .receipt-field dd{min-height:20px;padding:1px 0 2px}',
     'body.printing-receipt .receipt-head{padding-bottom:var(--space-3)}',
-    'body.printing-receipt .receipt-terms{margin-top:10px;padding-top:8px}',
-    'body.printing-receipt .receipt-signatures{margin-top:10px;padding-top:8px}'
+    'body.printing-receipt .receipt-terms{margin-top:var(--space-2-5);padding-top:8px}',
+    'body.printing-receipt .receipt-signatures{margin-top:var(--space-2-5);padding-top:8px}'
   ]) {
     assert.ok(css.includes(rule), `print compaction rule present: ${rule}`);
   }

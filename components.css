@@ -29,7 +29,7 @@
   .ds-btn--ghost:hover { background: var(--surface-soft); }
 }
 .ds-btn--danger { background: var(--surface); color: var(--color-overdue); border-color: var(--color-overdue); }
-.ds-btn--whatsapp { background: var(--color-whatsapp); color: var(--surface); border-color: var(--color-whatsapp); }
+.ds-btn--whatsapp { background: var(--color-whatsapp); color: var(--white); border-color: var(--color-whatsapp); }
 
 .ds-chip {
   font-family: var(--font-sans);
@@ -4633,7 +4633,7 @@ button:not([hidden]).help-info-btn {
 .ds-chip--danger { background: var(--color-danger-bg); color: var(--color-danger); }
 .ds-chip--success { background: var(--color-success-bg); color: var(--color-success); }
 .ds-chip--warning { background: var(--color-warning-bg); color: var(--color-warning); }
-.ds-btn--success { background: var(--color-success); color: var(--surface); border-color: var(--color-success); }
+.ds-btn--success { background: var(--color-success); color: var(--white); border-color: var(--color-success); }
 
 /* Plan D — Mobile responsiveness: the ≤480px operator phone.
    components.css loads last, so this block wins over the base rules
@@ -4889,7 +4889,7 @@ button:not([hidden]).help-info-btn {
 .shift-weekday-label { font-size: 12px; }
 .shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
 .shift-weekday-pill { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 6px var(--space-2-5); font-size: 12px; cursor: pointer; min-height: 0; }
-.shift-weekday-pill.is-on { background: var(--color-success); border-color: var(--color-success); color: var(--surface); font-weight: 700; }
+.shift-weekday-pill.is-on { background: var(--color-success); border-color: var(--color-success); color: var(--white); font-weight: 700; }
 
 /* Area & Mohalla Analytics compact module (Nov 2026): ONE module
    in the Collect tab replaces four stacked sections (thermometer,
@@ -5199,3 +5199,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .lineman-card { content-visibility: auto; contain-intrinsic-size: auto 139px; }
 .complaint-register-card { content-visibility: auto; contain-intrinsic-size: auto 109px; }
 .inventory-stock-card, .inventory-log-card { content-visibility: auto; contain-intrinsic-size: auto 109px; }
+
+/* G43e components dark tail 2: the rules below pair a flipping
+   surface/pending bg with the non-flipping overdue text token, so
+   dark red text sat on dark surfaces (the ds-chip--overdue pair was
+   fixed the same way in dark-contrast.css). Dark twins reuse the
+   flipping ds-danger text; light is untouched. The solid
+   success/whatsapp buttons above now take --white text instead of
+   --surface: identical in light (both resolve to neutral-0), but
+   the surface token flips dark, which put dark text on the solid
+   green in dark mode. Green pairings keep --surface on purpose —
+   --green itself flips lighter in dark, so dark text is the
+   readable pairing there. No new hex. */
+[data-theme="dark"] :is(.ds-btn--danger, .ticket-priority-urgent, .reassign-channel, .void-payment, .bci-chip-error, .manual-baqaya-status-pending, .manual-baqaya-badge, .additional-pending-warning) {
+  color: var(--ds-danger);
+}
+[data-theme="dark"] :is(.ds-btn--danger, .ticket-priority-urgent) {
+  border-color: var(--ds-danger);
+}

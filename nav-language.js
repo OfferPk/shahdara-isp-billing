@@ -11842,7 +11842,22 @@ export const VISIBLE_TEXT_UR = {
   'Holder': 'حامل',
   'Condition note': 'حالت نوٹ',
   'Target': 'ہدف',
-  'Date returned': 'واپسی کی تاریخ'
+  'Date returned': 'واپسی کی تاریخ',
+  // CSS Phase 4 G22y (content-words slice 19): the next census words,
+  // exact-match like the entries above. The amount labels above them
+  // in the census stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name route
+  // labels stay untranslated.
+  'Filter by category': 'زمرے سے منتخب کریں',
+  'Date checked': 'جانچ کی تاریخ',
+  'Add follow-up': 'فالو اپ شامل کریں',
+  'Annotation': 'تشریح',
+  'Referrer': 'حوالہ دینے والا',
+  'Vendor': 'فراہم کنندہ',
+  'Screen': 'اسکرین',
+  'Report name': 'رپورٹ کا نام',
+  'Plan id': 'پلان شناخت',
+  'Former customer': 'سابقہ گاہک'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11959,7 +11974,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Breadcrumb navigation': 'راستہ نیویگیشن',
   'Go back': 'واپس جائیں',
   'Dismiss backup warning': 'بیک اپ انتباہ بند کریں',
-  'First-run business setup': 'پہلی بار کاروبار ترتیب'
+  'First-run business setup': 'پہلی بار کاروبار ترتیب',
+  // CSS Phase 4 G22y (content-words slice 19): the next unkeyed
+  // aria-labels from the G22x census, exact-match like the entries above.
+  'Wada kept — open the Wada section': 'وعدہ برقرار — وعدہ سیکشن کھولیں',
+  'Latest payments': 'تازہ ترین ادائیگیاں',
+  'Expired vacation holds waiting to resume': 'ختم شدہ چھٹی روک، بحالی کے منتظر',
+  'Active power outages': 'جاری بجلی بندشیں',
+  'Chart groups': 'چارٹ گروپس',
+  'Select trend duration': 'رجحان کی مدت منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

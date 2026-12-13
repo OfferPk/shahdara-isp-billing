@@ -5217,3 +5217,19 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 [data-theme="dark"] :is(.ds-btn--danger, .ticket-priority-urgent) {
   border-color: var(--ds-danger);
 }
+
+/* G43f components dark tail 3: foreground overdue/paid text.
+   Census: every remaining color: var(--color-overdue) /
+   var(--color-paid) rule with no background of its own (35 + 8
+   sites) sits on a flipping surface, but neither token flips, so
+   dark red/green text sat on dark surfaces. Dark twins reuse the
+   flipping ds-danger / ds-success text (the G43e pattern); light
+   is untouched. Border/background overdue/paid sites and the
+   already-twinned chip/button/badge rules stay as they are.
+   No new hex. */
+[data-theme="dark"] :is(.shop-settlement-split-hint.is-invalid, .pon-cap-flag-red, .splitter-port-dead-label, .port-swap-error, .dfib-core-missing, .inventory-stock-card.inventory-low p strong, .inventory-low-note span, .wdm-matcher-warning span, .daisy-chip-cycle, .backup-checksum-note.checksum-unverified, .backup-checksum-note.checksum-mismatch, .custody-pending, .payment-reassign-error, .partner-settlement-receivable strong, .overheads-stale, .power-card .power-status-depleted, .tool-custody-badge, .uptime-current, .status-session-line.is-offline, .bci-status[data-kind="error"], .bci-attn, .prelock-row-due strong, .self-test-verdict--fail, .self-test-row--fail .self-test-mark, .self-test-detail, .vel-delta-down, .expense-budget-level--over, .credit-transfer-error, .system-health-card p strong.system-health-status-alert, .speed-entry-status-error, .bulk-tariff-error, .owner-pin-error, .manual-baqaya-total, .additional-pending-total, .manual-baqaya-stat strong) {
+  color: var(--ds-danger);
+}
+[data-theme="dark"] :is(.profile-polish-matched, .power-card .power-status-ok, .status-session-line.is-online, .self-test-verdict--ok, .self-test-row--ok .self-test-mark, .vel-delta-up, .expense-budget-level--ok, .speed-entry-status-ok) {
+  color: var(--ds-success);
+}

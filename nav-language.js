@@ -11917,7 +11917,22 @@ export const VISIBLE_TEXT_UR = {
   'Record follow-up': 'فالو اپ درج کریں',
   'As of date': 'تاریخ تک',
   'Filter by collector': 'وصول کنندہ سے منتخب کریں',
-  'Job type': 'کام کی قسم'
+  'Job type': 'کام کی قسم',
+  // CSS Phase 4 G22ad (content-words slice 24): the next census
+  // words, exact-match like the entries above. The amount labels
+  // above them in the census stay skipped: the money-format rule
+  // bars their currency spelling anywhere in this file, and
+  // proper-name route and payment labels stay untranslated.
+  'Record rule': 'اصول درج کریں',
+  'Remove rule id': 'اصول شناخت حذف کریں',
+  'Record template': 'سانچہ درج کریں',
+  'Record visit': 'دورہ درج کریں',
+  'Filter by holder': 'رکھنے والے سے منتخب کریں',
+  'Old unit': 'پرانی اکائی',
+  'New unit': 'نئی اکائی',
+  'Record feedback': 'رائے درج کریں',
+  'Draft id': 'مسودہ شناخت',
+  'Remove note': 'نوٹ حذف کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12075,7 +12090,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Acquisition channel ROI chart': 'حصول کے ذریعے کی سرمایہ کاری واپسی کا چارٹ',
   'Peak Traffic Bandwidth Utilization and Diurnal Traffic Curve': 'عروج ٹریفک بینڈوڈتھ استعمال اور روزانہ ٹریفک منحنی',
   'Fiber Distribution Hub and Optical Splitter Capacity Chart': 'فائبر تقسیم مرکز اور آپٹیکل اسپلٹر گنجائش چارٹ',
-  'Delinquency Recovery Pipeline and Aging Escalation Chart': 'تاخیر وصولی سلسلہ اور مدت بڑھنے کا چارٹ'
+  'Delinquency Recovery Pipeline and Aging Escalation Chart': 'تاخیر وصولی سلسلہ اور مدت بڑھنے کا چارٹ',
+  // CSS Phase 4 G22ad (content-words slice 24): the next unkeyed
+  // chart and preset aria-labels from the census, exact-match.
+  'Customer Premises Equipment CPE and ONU Asset Lifecycle Chart': 'گاہک کے احاطے کے آلات اور او این یو اثاثہ زندگی چارٹ',
+  'Power Outage Generator Backup and OLT Battery Health Chart': 'بجلی بندش جنریٹر بیک اپ اور او ایل ٹی بیٹری صحت چارٹ',
+  'Area Collection Route Density and Collector Pacing Chart': 'علاقہ وصولی راستہ کثافت اور وصول کنندہ رفتار چارٹ',
+  'Simulation quick presets': 'نقالی فوری پیش سیٹ',
+  'Scenario presets': 'منظرنامہ پیش سیٹ',
+  'CAC sensitivity presets': 'گاہک حصول لاگت حساسیت پیش سیٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

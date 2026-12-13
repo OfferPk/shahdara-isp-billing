@@ -6666,3 +6666,22 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .dash-svg-fluid { width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif; }
 .dash-svg-fluid-alt { width: 100%; height: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
 .dash-svg-card { width: 100%; height: auto; background: var(--bg-card); border-radius: var(--radius-xs); font-family: Manrope, system-ui, sans-serif; }
+
+/* G43g dashboard dark tail 2: foreground text on non-flipping status
+   tokens that dark-contrast.css section 8 does not cover sat at
+   1.64-2.94:1 on the dark card, and white on the flipped bright
+   green active tab at 2.52:1. Dark twins ride the flipping tokens
+   (ds-success/ds-danger/green, the info bg/strong pair, surface
+   text on bright green); light rules untouched. Deliberately left:
+   --color-success text (plan 590 near-miss decision) and
+   --color-emerald text (already passes in dark). Token colours
+   only, no new hex. */
+[data-theme="dark"] .dashboard-charts-tab-button.is-active { color: var(--surface); }
+[data-theme="dark"] .acquisition-roi-footer-rev { color: var(--ds-success); }
+[data-theme="dark"] .acquisition-roi-empty-icon { color: var(--green); }
+[data-theme="dark"] .fs-action-drop { color: var(--ds-danger); }
+[data-theme="dark"] .staff-perf-kpi-val.highlight { color: var(--green); }
+[data-theme="dark"] .collector-rank-tag { color: var(--green); }
+[data-theme="dark"] .collector-role-badge.counter-till { color: var(--green); }
+[data-theme="dark"] .dash-cell-emerald { color: var(--ds-success); }
+[data-theme="dark"] .dash-pill-info { background: var(--color-info-bg); color: var(--color-info-strong); }

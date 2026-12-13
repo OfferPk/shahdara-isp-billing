@@ -1117,6 +1117,21 @@
 .text-danger { color: var(--color-overdue) !important; }
 .text-muted { color: var(--muted) !important; }
 .text-right { text-align: right; }
+/* G45e: table-cell padding/alignment family migrated from inline
+   styles in dashboard JS. The table-scoped selectors keep the same
+   computed values the inline styles had against generic table rules
+   (table-scroll / modal-table alignment and padding). Physical
+   left/right are kept as-is: the inline styles were physical too. */
+table td.text-right,
+table th.text-right { text-align: right; }
+table td.text-center,
+table th.text-center { text-align: center; }
+table td.text-left,
+table th.text-left { text-align: left; }
+table td.dash-cell-pad,
+table th.dash-cell-pad { padding: var(--space-2); }
+table td.dash-cell-pad-lg,
+table th.dash-cell-pad-lg { padding: 10px var(--space-3); }
 
 /* Dark mode briefing styles */
 [data-theme="dark"] .health-btn-good {

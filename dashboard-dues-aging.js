@@ -832,7 +832,7 @@ export function setupDuesAgingModal(state, options = {}) {
           <td>
             <span class="status-pill ${statusPillClass}">${c.oldestOverdueDays}d overdue</span>
           </td>
-          <td style="text-align: right;">
+          <td class="text-right">
             <button class="small-action-btn dues-view-profile-btn" type="button" data-dues-customer-id="${escapeHtml(c.id)}">
               View Profile
             </button>

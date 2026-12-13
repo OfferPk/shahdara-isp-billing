@@ -57,7 +57,7 @@
 [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: var(--ds-warning) !important; background: var(--ds-warning-bg) !important; }
 [data-theme="dark"] .profile-service-status-online { color: var(--ds-success); }
 [data-theme="dark"] .profile-service-status-offline { color: var(--ds-danger); }
-[data-theme="dark"] .help-icon { background: var(--dk-surface-2) !important; color: var(--dk-accent) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .help-icon { background: var(--dk-surface-2); color: var(--dk-accent); border-color: var(--dk-line); }
 
 /* Secondary / toggle buttons that kept white backgrounds. */
 [data-theme="dark"] :is(.secondary-button, .pagination-btn, .backup-controls-toggle, .language-toggle-btn,
@@ -155,20 +155,20 @@
 [data-theme="dark"] :is(#exportAllButton, .app-footer, .backup-summary, .backup-summary > div) { background: transparent !important; }
 [data-theme="dark"] .app-footer { background: var(--dk-bg) !important; }
 [data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: var(--dk-bg) !important; }
-[data-theme="dark"] #customerViewCardsBtn { background: var(--color-info-dark) !important; color: var(--white) !important; }
+[data-theme="dark"] #customerViewCardsBtn { background: var(--color-info-dark); color: var(--white); }
 [data-theme="dark"] :is(.profile-summary-stat span, .receipt-month-heading strong, .receipt-month-heading span) { color: var(--dk-muted) !important; }
 [data-theme="dark"] .receipt-month-heading strong { color: var(--dk-ink) !important; }
 [data-theme="dark"] :is(.backup-manager-heading strong, #backupLastSize, #backupLastSuccess, #backupStatus, #backupStoragePersistence, #backupStorageQuota) { color: var(--dk-ink) !important; }
 [data-theme="dark"] :is(.phase3-metric span, .global-search-help, .smart-alert-insufficient li, .customer-card-stats span, .customer-card-stats small,
   .chart-card figcaption p, .chart-card p) { color: var(--dk-muted) !important; }
-[data-theme="dark"] .view-nav-button:is(.is-active, [aria-current="page"], [aria-pressed="true"]) { color: var(--dk-bg) !important; }
+[data-theme="dark"] .view-nav-button:is(.is-active, [aria-current="page"], [aria-pressed="true"]) { color: var(--dk-bg); }
 /* Field-engineering chart SVGs kept a white background with light dark-theme text (1.14:1). */
 [data-theme="dark"] svg[class*="svg"] { background: var(--dk-surface) !important; }
 /* Profile header: back link, avatar initial and inactive tabs. */
 [data-theme="dark"] .profile-tabs button:not([aria-selected="true"]),
-[data-theme="dark"] #backButton, [data-theme="dark"] #backButton * { color: var(--dk-accent) !important; }
-[data-theme="dark"] .profile-tabs button:not([aria-selected="true"]) { color: var(--dk-muted) !important; background: transparent !important; }
-[data-theme="dark"] #profileAvatar { background: var(--dk-surface-2) !important; color: var(--dk-accent) !important; }
+[data-theme="dark"] #backButton, [data-theme="dark"] #backButton * { color: var(--dk-accent); }
+[data-theme="dark"] .profile-tabs button:not([aria-selected="true"]) { color: var(--dk-muted); background: transparent; }
+[data-theme="dark"] #profileAvatar { background: var(--dk-surface-2); color: var(--dk-accent) !important; }
 
 /* 6. Customer profile cards: the card body is a <button> painted with a light gradient in
    styles.css (.customer-select.customer-profile-card-open). #288 darkened the <li> shell and
@@ -176,28 +176,42 @@
    Same leak class: .service-choice chips and the archived Unarchive button kept white
    backgrounds, and the billing badge had no dark variant for status-partial. */
 [data-theme="dark"] .customer-select.customer-profile-card-open {
-  background: linear-gradient(145deg, var(--dk-surface-2) 0%, var(--dk-surface) 100%) !important;
-  color: var(--dk-ink) !important;
+  background: linear-gradient(145deg, var(--dk-surface-2) 0%, var(--dk-surface) 100%);
+  color: var(--dk-ink);
 }
 @media (hover: hover) {
   [data-theme="dark"] .customer-select.customer-profile-card-open:hover {
-    background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%) !important;
+    background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%);
   }
 }
 [data-theme="dark"] .customer-select.customer-profile-card-open[aria-current="true"] {
-  background: linear-gradient(145deg, var(--dk-line) 0%, var(--ds-line) 100%) !important;
+  background: linear-gradient(145deg, var(--dk-line) 0%, var(--ds-line) 100%);
   box-shadow: inset 3px 0 0 var(--dk-accent);
 }
-[data-theme="dark"] .customer-card-open-hint { border-top-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-open-hint { border-top-color: var(--dk-line); }
 [data-theme="dark"] .customer-card-heading .avatar { box-shadow: inset 0 0 0 1px var(--dk-line); }
+/* G44g: the help-icon, profile-header, profile-card,
+   service-choice, QC speed-pill, transaction-meta and receipt-action
+   flags in this sheet are demoted to normal declarations. Their dark
+   selectors (0,2,0)-(1,3,0) already outrank every light rule for
+   these classes (normal tier in styles.css/nav.css), no later sheet
+   sets the same properties on them (later mentions are layout-only,
+   or the tx-details twins the receipt rule excludes / the
+   transaction rule matches in value), and the elements carry no
+   inline styles, so the flags were redundant. Two flags stay:
+   .service-choice-not-set color (the button group above sets
+   dk-ink at higher specificity), .customer-card-open-hint color
+   (the label sweep above sets dk-muted at higher specificity),
+   the status-badge pairs and #profileAvatar color (the badge
+   group above is itself flagged) — probe-verified. */
 [data-theme="dark"] .service-choice {
-  background: var(--dk-surface-2) !important;
-  color: var(--dk-ink) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  color: var(--dk-ink);
+  border-color: var(--dk-line);
 }
-[data-theme="dark"] .service-choice-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .service-choice-offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .service-choice-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .service-choice-active { background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--dk-line); }
+[data-theme="dark"] .service-choice-offline { background: var(--color-danger-bg); color: var(--ds-danger); border-color: #6e453c; }
+[data-theme="dark"] .service-choice-not-set { background: var(--dk-surface-2); color: var(--dk-muted) !important; border-color: var(--dk-line); }
 /* Compact customer cards: the service badge reuses the service-choice
    dark palette (same values as above, no new hex). */
 [data-theme="dark"] .customer-service-active { background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--dk-line); }
@@ -230,8 +244,8 @@
    dark-green pill background, so this override is mandatory. Values
    already in this sheet: 0 new hex. The package rule is scoped under
    the pill so the no-pill (unparseable / area-only) line stays grey. */
-[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card) !important; color: var(--color-info-strong) !important; }
-[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: var(--color-info-strong) !important; }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card); color: var(--color-info-strong); }
+[data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: var(--color-info-strong); }
 [data-theme="dark"] .customer-card-meta-chip--ref { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
 [data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line); color: var(--ds-success); border-color: var(--dk-line); }
 /* Compact customer cards: row labels + sub-line use the muted dark text;
@@ -352,7 +366,7 @@
    (.tx-details meta/context were already covered in
    payments-list.css.) */
 [data-theme="dark"] .transaction-card :is(.transaction-meta, .transaction-context) {
-  color: var(--dk-muted) !important;
+  color: var(--dk-muted);
 }
 
 /* Archived customers panel (customer screen): the summary kept the
@@ -374,13 +388,13 @@
    (P3-4g finding) — the exclusion restores those, and the guarded
    hover below covers the outside case the light hover rule lost to. */
 [data-theme="dark"] :is(.receipt-whatsapp-action, .receipt-phone-help):not(.tx-details *) {
-  background: var(--dk-surface-2) !important;
-  color: var(--dk-ink) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  color: var(--dk-ink);
+  border-color: var(--dk-line);
 }
 @media (hover: hover) {
   [data-theme="dark"] :is(.receipt-whatsapp-action, .receipt-phone-help):not(.tx-details *):hover {
-    background: var(--dk-line) !important;
+    background: var(--dk-line);
   }
 }
 

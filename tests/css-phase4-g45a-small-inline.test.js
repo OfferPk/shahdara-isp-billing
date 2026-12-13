@@ -55,6 +55,8 @@ test('G45a: toast accents ride tokens, fallback is a token not a hex', () => {
 
 test('G45a: dark offline pair rides danger tokens', () => {
   const css = strip(read('dark-contrast.css'));
-  assert.ok(css.includes('background: var(--color-danger-bg) !important; color: var(--ds-danger) !important;'));
+  // G44g demoted the service-choice-offline flags (dark selector
+  // outranks every light rule); the token pair is what this guards.
+  assert.ok(css.includes('background: var(--color-danger-bg); color: var(--ds-danger);'));
   assert.ok(css.includes('color: var(--color-info-strong) !important;'));
 });

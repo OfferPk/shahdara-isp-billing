@@ -6,7 +6,7 @@
   background: var(--mint); color: var(--green-dark);
   font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer;
 }
-.bc-open-btn small { font-weight: 500; font-size: 0.75rem; color: var(--muted); }
+.bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); }
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
 
 .qc-all-collected h4 { color: var(--green-dark); }
@@ -160,7 +160,7 @@
 #bulkCollectModal .bulk-collect-card > * { flex-shrink: 0; }
 #bulkCollectModal .bulk-collect-card > .bc-pick-list { flex: 1 1 auto; min-height: 136px; }
 .bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; }
-.bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: var(--text-xs); font-weight: 700; color: var(--muted); }
 /* Bulk Collect 6 upgrades (D1(a)): the amount rule MUST beat styles.css
    `.modal input { width: 100% }` (0,1,1). The bare .bc-amount rule (0,1,0)
    lost the cascade, so the input stretched to 276px at 360px, the name
@@ -182,7 +182,7 @@
 .bc-row-info { display: grid; gap: 2px; min-width: 0; }
 .bc-row-name { font-weight: 800; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-row-num { color: var(--muted); font-weight: 700; }
-.bc-row-meta { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-row-meta { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; }
 .bc-badge-added { background: var(--mint); color: var(--green-dark); }
@@ -220,7 +220,7 @@
 }
 .bc-review-main { display: grid; min-width: 0; font-size: 0.9rem; }
 .bc-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bc-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
+.bc-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; /* G48a prose clip */ }
 .bc-review-amt { font-size: 0.95rem; white-space: nowrap; }
 /* QC-10: each review line carries its own method select. */
 .bc-review-method {
@@ -272,7 +272,7 @@
 .bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
 .bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-week, .bc-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-.bc-cal-week span { padding: 6px 0; font-size: 0.75rem; font-weight: 800; color: var(--muted); }
+.bc-cal-week span { padding: 6px 0; font-size: var(--text-xs); font-weight: 800; color: var(--muted); }
 .bc-cal-day { min-height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
 .bc-cal-day:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-day.is-today { border: 2px solid var(--qc-mint-strong-text); }
@@ -287,7 +287,7 @@
 #bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); }
 .bc-dup-body p { margin: 0 0 var(--space-2-5); font-size: 0.88rem; }
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); }
-.bc-dup-grid dt { font-size: 0.75rem; font-weight: 700; color: var(--color-warning); }
+.bc-dup-grid dt { font-size: var(--text-xs); font-weight: 700; color: var(--color-warning); }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bc-dup-warn { color: var(--muted); font-size: 0.78rem; }
 .bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
@@ -364,7 +364,7 @@
 .cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
 .cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); }
 .cs-row span { display: grid; min-width: 0; }
-.cs-row small { color: var(--muted); font-size: 0.75rem; }
+.cs-row small { color: var(--muted); font-size: var(--text-xs); }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted); }
 .cs-apply { min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 .cs-apply:disabled { opacity: .5; cursor: not-allowed; }

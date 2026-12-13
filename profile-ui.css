@@ -72,7 +72,7 @@
   line-height: 1.25;
   padding: var(--space-2) var(--space-2-5);
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word; /* G48a prose clip */
 }
 .profile-more-actions-category-grid > .backdated-payment-link {
   grid-column: 1 / -1;

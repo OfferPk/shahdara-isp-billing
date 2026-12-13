@@ -145,7 +145,10 @@ test('G1b the 11 tile rules exist with a 1px border in the chip text colour', ()
     const rule = findDark(sel);
     const b = decl(rule.body, 'border');
     assert.equal(b.value, `1px solid ${colour}`, `${sel} border`);
-    assert.ok(b.important, `${sel} border must carry !important (T5)`);
+    // G44e: tile border flags demoted — no other sheet sets a border
+    // on these tile classes and the dark selectors outrank the light
+    // tile rules, so T5's flag is redundant for tiles (text keeps it).
+    assert.ok(!b.important, `${sel} border flag demoted in G44e`);
     // The tile background is NOT overridden — the saturated token stays.
     assert.ok(!/background/.test(rule.body), `${sel} must not override the tile background (D3(b))`);
   }
@@ -174,7 +177,7 @@ test('G1c the light rules stay byte-identical (no light edit anywhere)', () => {
 });
 
 // ================= G2 — Pairs, resolution, !important, no redefine =================
-test('G2a every 590 override declaration carries !important (T5)', () => {
+test('G2a every 590 text override carries !important; tile borders demoted (G44e)', () => {
   for (const sel of TEXT_OVERRIDES) {
     const rule = findDark(sel);
     const decls = rule.body.split(';').map((d) => d.trim()).filter(Boolean);
@@ -185,7 +188,7 @@ test('G2a every 590 override declaration carries !important (T5)', () => {
     const rule = findDark(sel);
     const decls = rule.body.split(';').map((d) => d.trim()).filter(Boolean);
     assert.equal(decls.length, 1, `${sel} must carry exactly one declaration (the border)`);
-    assert.ok(/!important\s*$/.test(decls[0]), `${sel} border must carry !important`);
+    assert.ok(!/!important\s*$/.test(decls[0]), `${sel} border flag demoted in G44e`);
   }
 });
 

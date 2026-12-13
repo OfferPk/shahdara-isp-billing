@@ -200,25 +200,30 @@
 [data-theme="dark"] .service-choice-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
 /* Compact customer cards: the service badge reuses the service-choice
    dark palette (same values as above, no new hex). */
-[data-theme="dark"] .customer-service-active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-service-offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-service-not-set { background: var(--dk-surface-2) !important; color: var(--dk-muted) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-service-active { background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-service-offline { background: var(--color-danger-bg); color: var(--ds-danger); border-color: #6e453c; }
+[data-theme="dark"] .customer-service-not-set { background: var(--dk-surface-2); color: var(--dk-muted); border-color: var(--dk-line); }
 /* Customers List Cards polish: the dark-theme values for the
    directory-card name colours (billing-driven, same classes as
    styles.css) and the meta chips. 0 new hex — every value is already
    in this sheet (the plan590 G5a pin): the paid name takes the sky
    token, pending the pink token, not-set the muted token; chips take
    dark surface/border tokens plus the existing sky/green/pink/amber
-   values. All !important, like the rest of this sheet. */
-[data-theme="dark"] .customer-card-name--paid { color: var(--color-info-strong) !important; }
-[data-theme="dark"] .customer-card-name--pending { color: var(--ds-danger) !important; }
-[data-theme="dark"] .customer-card-name--not-set { color: var(--dk-muted) !important; }
-[data-theme="dark"] .customer-card-meta-chip--active { background: var(--ds-success-bg) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--offline { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--not-set { background: var(--color-danger-bg) !important; color: var(--ds-danger) !important; border-color: #6e453c !important; }
-[data-theme="dark"] .customer-card-meta-chip--area { background: var(--bg-card) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: var(--bg-card) !important; color: var(--color-info-strong) !important; border-color: var(--dk-line) !important; }
+   values. G44e: these chip/name/service flags are demoted to normal
+   declarations — the dark selectors (0,2,0) already outrank every
+   light rule for these classes (0,1,0 in styles.css), no later sheet
+   (payments-list/profile-ui/payments-inbox/components/field-view)
+   mentions them, and the elements carry no inline styles, so the
+   flags were redundant. The rest of this sheet keeps its flags. */
+[data-theme="dark"] .customer-card-name--paid { color: var(--color-info-strong); }
+[data-theme="dark"] .customer-card-name--pending { color: var(--ds-danger); }
+[data-theme="dark"] .customer-card-name--not-set { color: var(--dk-muted); }
+[data-theme="dark"] .customer-card-meta-chip--active { background: var(--ds-success-bg); color: var(--ds-success); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-card-meta-chip--offline { background: var(--color-danger-bg); color: var(--ds-danger); border-color: #6e453c; }
+[data-theme="dark"] .customer-card-meta-chip--not-set { background: var(--color-danger-bg); color: var(--ds-danger); border-color: #6e453c; }
+[data-theme="dark"] .customer-card-meta-chip--area { background: var(--bg-card); color: var(--color-info-strong); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-card-meta-chip--package { background: var(--dk-surface-2); color: var(--color-info-strong); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-card-meta-chip--package-not-set { background: var(--bg-card); color: var(--color-info-strong); border-color: var(--dk-line); }
 /* QC speed pill two-tone (user, 2026-12-02): mirrors the directory
    card's dark area/package chips — both texts pale blue on the
    dark-blue pill. The light blue literal is unreadable on the flipped
@@ -227,8 +232,8 @@
    the pill so the no-pill (unparseable / area-only) line stays grey. */
 [data-theme="dark"] #quickCollectModal .qc-speed-pill { background: var(--bg-card) !important; color: var(--color-info-strong) !important; }
 [data-theme="dark"] #quickCollectModal .qc-speed-pill .qc-speed-package { color: var(--color-info-strong) !important; }
-[data-theme="dark"] .customer-card-meta-chip--ref { background: var(--ds-warning-bg) !important; color: var(--ds-warning) !important; border-color: var(--dk-line) !important; }
-[data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line) !important; color: var(--ds-success) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-meta-chip--ref { background: var(--ds-warning-bg); color: var(--ds-warning); border-color: var(--dk-line); }
+[data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line); color: var(--ds-success); border-color: var(--dk-line); }
 /* Compact customer cards: row labels + sub-line use the muted dark text;
    the outstanding value stays ink-bright like the stat values. */
 [data-theme="dark"] :is(.customer-card-subline, .customer-card-meta-line, .customer-card-row, .customer-card-row-sub) { color: var(--dk-muted) !important; }
@@ -394,9 +399,12 @@
    against the 4.5:1 bar) and --color-emerald text (6.36:1, already passes)
    — .text-success, .amount-val-zero and the .optimal stat values stay as
    they are. Whatsapp has no pair of its own — it reuses the green pair's
-   text (#8fe0b6). Every declaration carries !important: several light
+   text (#8fe0b6). Every TEXT declaration carries !important: several light
    rules are themselves !important (.text-danger, .text-success) and
-   components.css loads after this file. */
+   components.css loads after this file. G44e exception: the 11 tile
+   border declarations below are normal — no other sheet sets a border
+   on these tile classes at all, and the dark selectors (0,2,0)-(0,4,0)
+   outrank the light tile rules, so their flags were redundant. */
 
 /* Dashboard status text: light red/green/blue text (2.66–2.98:1 on the
    dark card #14241f) becomes the chip-pair text (9.48–12.41:1). */
@@ -471,37 +479,37 @@
    not recolour it. Brand/pending tiles need no border: their tokens
    already resolve to dark values (#29b88f / #fbbf24). */
 [data-theme="dark"] .ds-stat--paid .ds-stat__icon {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 [data-theme="dark"] .ds-stat--info .ds-stat__icon {
-  border: 1px solid var(--color-info-strong) !important;
+  border: 1px solid var(--color-info-strong);
 }
 [data-theme="dark"] .ds-stat--overdue .ds-stat__icon {
-  border: 1px solid var(--ds-danger) !important;
+  border: 1px solid var(--ds-danger);
 }
 [data-theme="dark"] .ds-stat--whatsapp .ds-stat__icon {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--paid .ds-icon-tile {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--info .ds-icon-tile {
-  border: 1px solid var(--color-info-strong) !important;
+  border: 1px solid var(--color-info-strong);
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--overdue .ds-icon-tile {
-  border: 1px solid var(--ds-danger) !important;
+  border: 1px solid var(--ds-danger);
 }
 [data-theme="dark"] .home-kpi-card.ds-stat--whatsapp .ds-icon-tile {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 [data-theme="dark"] .dc-action-icon--paid {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 [data-theme="dark"] .dc-action-icon--info {
-  border: 1px solid var(--color-info-strong) !important;
+  border: 1px solid var(--color-info-strong);
 }
 [data-theme="dark"] .dc-action-icon--whatsapp {
-  border: 1px solid var(--ds-success) !important;
+  border: 1px solid var(--ds-success);
 }
 
 /* QC success modal redesign (2026-12-03): dark variants for the new

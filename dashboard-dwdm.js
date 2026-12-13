@@ -388,7 +388,7 @@ export function renderDwdmBudgetSvg(metrics, options = {}) {
     return `
       <div class="chart-top-bar">
         <span class="chart-top-bar-title">Ch ${ch.channelNumber} (${ch.bitrateGbps}G)</span>
-        <span class="chart-top-bar-pill" style="color:${b.healthTier === 'OPTIMAL' ? '#10b981' : '#ef4444'};background:${b.healthTier === 'OPTIMAL' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)'};">${b.healthTier} (${ch.primaryArea})</span>
+        <span class="chart-top-bar-pill ${b.healthTier === 'OPTIMAL' ? 'dash-pill-good' : 'dash-pill-critical'}">${b.healthTier} (${ch.primaryArea})</span>
       </div>
       <svg class="dwdm-compact-svg" viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DWDM Optical Channel Transponder OSNR Budget Gauge">
         <defs>

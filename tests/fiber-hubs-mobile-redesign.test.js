@@ -166,7 +166,9 @@ test('numbers, labels and colour thresholds are unchanged (layout only)', () => 
 });
 
 test('tokens are used and no new hex appears in the populated render', () => {
-  for (const token of ['var(--color-brand-600)', 'var(--color-emerald-dark)', 'var(--color-emerald)', 'var(--color-slate-400)']) {
+  // G45n: the emerald-dark metric rides .dash-cell-emerald now.
+  assert.ok(rendered.includes('dash-cell-emerald'), 'populated render must use the emerald-dark class');
+  for (const token of ['var(--color-brand-600)', 'var(--color-emerald)', 'var(--color-slate-400)']) {
     assert.ok(rendered.includes(token), `populated render must use ${token}`);
   }
   // Kept hex only (parent decision — no exact token): offline amber,

@@ -127,7 +127,8 @@ test('action link is tokenized; 6px radius kept with a why-comment', () => {
 
 test('render colors are tokenized; kept hex carries why-comments', () => {
   assert.ok(!delinquencyFn.includes('style="color:#047857"'), 'Net Exp must not carry the #047857 literal');
-  assert.ok(delinquencyFn.includes('style="color:var(--color-emerald-dark)"'), 'Net Exp must use --color-emerald-dark');
+  // G45n: Net Exp rides .dash-cell-emerald (the emerald-dark token).
+  assert.ok(delinquencyFn.includes('chart-metric-value dash-cell-emerald'), 'Net Exp must use --color-emerald-dark');
   assert.ok(delinquencyFn.includes("let statusColor = 'var(--color-emerald-dark)'"), 'healthy status must use --color-emerald-dark');
   assert.ok(delinquencyFn.includes("statusColor = 'var(--td-risk-moderate-deep)'"), 'moderate status must use --td-risk-moderate-deep');
   assert.ok(!delinquencyFn.includes('var(--bg-soft'), 'render must not use the undefined --bg-soft');
@@ -138,9 +139,10 @@ test('render colors are tokenized; kept hex carries why-comments', () => {
   assert.ok(delinquencyFn.includes('color-mix(in srgb, var(--color-brand-600) 8%, transparent)'), 'empty state must use the brand color-mix');
   assert.ok(delinquencyFn.includes('font-size="var(--text-tab)"'), 'empty-state title must use --text-tab');
   assert.ok(delinquencyFn.includes('font-size="var(--text-table-head)"'), 'empty-state subtitle must use --text-table-head');
-  // #dc2626 kept in both places (statusColor + top-bar Overdue figure).
+  // #dc2626 kept in statusColor; the Overdue figure rides
+  // .dash-cell-alert since G45n (same value via the danger token).
   assert.ok(delinquencyFn.includes("statusColor = '#dc2626'"), 'critical status keeps #dc2626');
-  assert.ok(delinquencyFn.includes('style="color:#dc2626"'), 'Overdue figure keeps #dc2626');
+  assert.ok(delinquencyFn.includes('chart-metric-value dash-cell-alert'), 'Overdue figure keeps the alert colour');
   assert.ok(delinquencyFn.includes('no exact token'), 'kept #dc2626 must carry a why-comment');
 });
 

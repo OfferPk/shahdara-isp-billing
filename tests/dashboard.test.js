@@ -17275,7 +17275,7 @@ test('renderL3VpnDiagramSvg generates pure-vector SVG markup for both light and 
   const dyn = calculateL3VpnDynamics();
   const svgLight = renderL3VpnDiagramSvg(dyn, { isDark: false, compact: false });
   assert.ok(svgLight.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
-  assert.ok(svgLight.includes('class="l3vpn-svg-diagram"'));
+  assert.ok(svgLight.includes('class="l3vpn-svg-diagram dash-svg-fluid"'));
   assert.ok(svgLight.includes('CE-Site A (Branch)'));
   assert.ok(svgLight.includes('PE-1 (Baradari Hub)'));
   assert.ok(svgLight.includes('MPLS Core (P Routers)'));
@@ -17436,7 +17436,7 @@ test('renderEdfaCascadeSvg produces pure-vector SVG with optical amplifiers and 
   const dyn = calculateEdfaCascadeDynamics();
   const svgLight = renderEdfaCascadeSvg(dyn, { isDark: false, compact: false });
   assert.ok(svgLight.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
-  assert.ok(svgLight.includes('class="edfa-cascade-svg"'));
+  assert.ok(svgLight.includes('class="edfa-cascade-svg dash-svg-fluid"'));
   assert.ok(svgLight.includes('DWDM Tx'));
   assert.ok(svgLight.includes('BA')); // Booster
   assert.ok(svgLight.includes('ILA-1')); // In-line amp
@@ -17586,7 +17586,7 @@ test('renderPtpTbcDiagramSvg produces pure-vector SVG with sync chain and eye di
   const dyn = calculatePtpTbcDynamics();
   const svgLight = renderPtpTbcDiagramSvg(dyn, { isDark: false, compact: false });
   assert.ok(svgLight.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
-  assert.ok(svgLight.includes('class="ptp-tbc-svg"'));
+  assert.ok(svgLight.includes('class="ptp-tbc-svg dash-svg-fluid"'));
   assert.ok(svgLight.includes('GNSS Constellation'));
   assert.ok(svgLight.includes('PRTC Grandmaster'));
   assert.ok(svgLight.includes('5G Radio Units'));

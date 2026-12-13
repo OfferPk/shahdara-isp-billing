@@ -308,7 +308,7 @@ export function renderPtpTbcDiagramSvg(dynamics, options = {}) {
   const asym = d.asymmetry;
 
   return `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="ptp-tbc-svg" style="width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif;">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="ptp-tbc-svg dash-svg-fluid">
     <defs>
       <linearGradient id="ptpPhaseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
         <stop offset="0%" stop-color="#3b82f6" />

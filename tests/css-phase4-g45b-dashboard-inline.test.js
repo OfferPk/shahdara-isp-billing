@@ -29,7 +29,10 @@ test('G45b: repeated SVG sizing inline style gone except MEF pair', () => {
       assert.equal(count, 0, name);
     }
   }
-  assert.equal(total, 2);
+  // G45n: the MEF pair migrated to .dash-svg-block (later in the
+  // sheet, so its max-width still wins over the class cap, exactly
+  // as the inline percentage did); none of the string remains.
+  assert.equal(total, 0);
 });
 
 test('G45b: chart-svg class owns the sizing declarations', () => {
@@ -53,7 +56,9 @@ test('G45b: diagram classes already size their SVGs in the sheet', () => {
 
 test('G45b: MEF pair kept because its class caps max-width', () => {
   assert.match(css, /\.mef-ethernet-svg \{[^}]*max-width: 840px;/);
-  assert.equal(read('dashboard-mef-ethernet.js').split(INLINE).length - 1, 2);
+  // G45n: MEF pair now rides .dash-svg-block instead of inline.
+  assert.equal(read('dashboard-mef-ethernet.js').split(INLINE).length - 1, 0);
+  assert.equal((read('dashboard-mef-ethernet.js').match(/dash-svg-block/g) || []).length, 2);
   // Census guard: the dashboard inline total only moves down from here.
   let inlineTotal = 0;
   for (const name of dashboardJs) {

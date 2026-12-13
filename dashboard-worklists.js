@@ -639,7 +639,7 @@ export function generateWorklistsPrintHtml(worklistData) {
               <td>${escapeHtml(c.package)}</td>
               <td><strong>${formatPKR(c.totalOutstanding)}</strong></td>
               <td>${c.maxOverdueDays}d</td>
-              <td style="width: 100px;"></td>
+              <td class="dash-col-100"></td>
             </tr>
           `).join('')}
           ${toDisconnect.length === 0 ? '<tr><td class="text-center" colspan="9">No accounts scheduled for disconnection.</td></tr>' : ''}
@@ -672,7 +672,7 @@ export function generateWorklistsPrintHtml(worklistData) {
               <td>${escapeHtml(c.package)}</td>
               <td>${escapeHtml(c.latestPaymentDate)}</td>
               <td><strong>${formatPKR(c.latestPaymentAmount)}</strong></td>
-              <td style="width: 100px;"></td>
+              <td class="dash-col-100"></td>
             </tr>
           `).join('')}
           ${toReconnect.length === 0 ? '<tr><td class="text-center" colspan="9">No accounts scheduled for reconnection.</td></tr>' : ''}

@@ -409,7 +409,7 @@ export function renderEdfaCascadeSvg(dynamics, options = {}) {
   const surge = d.surge;
 
   return `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="edfa-cascade-svg" style="width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif;">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="edfa-cascade-svg dash-svg-fluid">
     <defs>
       <linearGradient id="edfaGainGrad" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stop-color="#10b981" stop-opacity="0.3" />

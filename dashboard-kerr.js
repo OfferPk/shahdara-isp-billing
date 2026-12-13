@@ -568,7 +568,7 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
   const footerY = height - 12;
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="kerr-diagram-svg" style="width: 100%; height: auto; background: var(--bg-card, #ffffff); border-radius: 8px; font-family: Manrope, system-ui, sans-serif;">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="kerr-diagram-svg dash-svg-card">
       <!-- Title Header -->
       <text x="${graphX}" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700">
         Optical Kerr Nonlinear Spectrum &amp; Intermodulation Matrix: ${link.name}

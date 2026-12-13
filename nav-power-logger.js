@@ -529,14 +529,14 @@ export function setupMobilePowerLoggerModal(state, { storage = typeof localStora
     const history = loadPowerLoggerAuditLog(storage);
     historyTbody.innerHTML = '';
     if (!history.length) {
-      historyTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:12px">No power telemetry audit records yet.</td></tr>';
+      historyTbody.innerHTML = '<tr><td colspan="6" class="nav-inline-empty-cell">No power telemetry audit records yet.</td></tr>';
       return;
     }
     history.slice(-10).reverse().forEach(rec => {
       const m = rec.metrics || {};
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td style="font-family:monospace;font-size:11px">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
+        <td class="nav-inline-mono-cell">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
         <td>${rec.area || '-'}</td>
         <td>${rec.wavelengthNm || 1490} nm</td>
         <td><strong>${m.powerRippleDb || 0} dB</strong> (σ ${m.stdDevDb || 0})</td>

@@ -3489,7 +3489,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         ${receipt.screenshot ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Attached Screenshot</span>
-          <img src="${escapeHtml(receipt.screenshot)}" alt="Payment proof" style="max-height:80px; border-radius:6px; margin-top:4px; display:block;">
+          <img src="${escapeHtml(receipt.screenshot)}" alt="Payment proof" class="qc-proof-img">
         </div>` : ''}
         ${receipt.paidBy ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">

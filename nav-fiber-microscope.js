@@ -248,7 +248,7 @@ export function renderFiberMicroscopeSvg(metrics, {
   const statusColor = m.isOverallPassed ? '#10b981' : '#ef4444';
 
   return `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 400" class="microscope-svg" style="width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif;">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 400" class="microscope-svg">
     <defs>
       <radialGradient id="glassReflectionGrad" cx="35%" cy="35%" r="65%">
         <stop offset="0%" stop-color="#ffffff" stop-opacity="0.3" />

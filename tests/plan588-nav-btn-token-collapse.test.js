@@ -201,13 +201,14 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) uses in nav.css (10 base − 2 replaced)');
   // G35b adds 32 var(--text-xs) label/hint floors + 2 var(--text-md)
   // amount sizes, so the prefix count grows by exactly those 34.
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 78, 'prefix var(--text count (G43b dark twins deleted)');
+  // G45d adds 4 var(--text-xs) small-text classes (mono/small/meta/role).
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 82, 'prefix var(--text count (G43b dark twins deleted, G45d inline classes)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
   assert.equal(countVarUses(navCss, 'text-muted'), 17, // G43b: 3 redundant dark twins deleted
      'var(--text-muted) is 12 of the 62');
-  assert.equal(countVarUses(navCss, 'text-xs'), 32, 'var(--text-xs) G35b floors');
+  assert.equal(countVarUses(navCss, 'text-xs'), 36, 'var(--text-xs) G35b floors + G45d inline classes');
   assert.equal(countVarUses(navCss, 'text-md'), 2, 'var(--text-md) G35b amounts');
-  assert.equal(19 + 8 + 17 + 32 + 2, 78, 'the prefix count decomposes exactly');
+  assert.equal(19 + 8 + 17 + 36 + 2, 82, 'the prefix count decomposes exactly');
 });
 
 test('G1: the token counter itself is token-exact (var(--text) vs var(--text-color) vs var(--text-muted))', () => {

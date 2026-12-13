@@ -68,5 +68,6 @@ test('G43b: load-bearing dark twins kept, dark census fenced', () => {
   assert.ok(nav.includes('[data-theme="dark"] .nav-drawer {'));
   assert.ok(nav.includes('[data-theme="dark"] .queue-modal {'));
   const darkCount = (nav.match(/\[data-theme="dark"\]/g) || []).length;
-  assert.ok(darkCount <= 258, `dark selectors ${darkCount} over fence`);
+  // G45d: +1 load-bearing dark twin (resolved tag vs dashboard dark rule).
+  assert.ok(darkCount <= 259, `dark selectors ${darkCount} over fence`);
 });

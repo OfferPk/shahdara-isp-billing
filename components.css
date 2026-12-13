@@ -5,7 +5,13 @@
  * these classes; the app's existing component styles predate the system
  * and migrate incrementally under the hex ratchet.
  * G35d: label floor 12px, amounts at the 16px step bold, exact-scale
- * gap/padding/margin/radius values resolve to tokens (value-identical). */
+ * gap/padding/margin/radius values resolve to tokens (value-identical).
+ * G44i flag census: sixteen flagged declarations remain and every one
+ * is load-bearing — button-floor defeaters, the focus-baseline and
+ * dark-input twins, and inline-style overrides (analytics grid and
+ * widths, collapsed ops bodies). Re-audited with a before/after probe;
+ * demoting any of them changes rendering. Do not add new flags here
+ * without naming the flagged or inline rival they beat. */
 
 .ds-btn {
   font-family: var(--font-sans);

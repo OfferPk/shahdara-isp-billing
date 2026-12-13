@@ -1947,7 +1947,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-note { margin: var(--space-3) 0; }
 .qr-khata-link { word-break: break-all; font-size: 0.85em; margin: var(--space-2-5) 0 0; }
 .qr-khata-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
-.welcome-slip-preview { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; }
+.welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; }
 .welcome-slip-section h4 { margin: 0 0 var(--space-1); }
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; }
 .welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); }
@@ -3216,7 +3216,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-primary { width: 100%; }
 .bci-counts { color: var(--muted); font-size: 13px; margin: 0; }
 .bci-attn { color: var(--color-overdue); font-weight: 700; }
-.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50vh; overflow: auto; overscroll-behavior: contain; }
+.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
 .bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .bci-row.is-warn { border-color: var(--amber); }
 .bci-row.is-error { border-color: var(--color-overdue); }
@@ -3496,7 +3496,7 @@ button:not([hidden]).qc-shop-chip {
   font-size: var(--text-md);
 }
 .prelock-summary { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
-.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; }
 .prelock-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
@@ -4273,7 +4273,7 @@ button.expense-roznamcha-badge {
 .speed-entry-legend { font-size: var(--text-sm); color: var(--muted); }
 .speed-entry-head, .speed-entry-row { display: grid; grid-template-columns: 2rem minmax(9rem, 1.4fr) minmax(5.5rem, .6fr) 3.2rem minmax(6.5rem, .8fr) minmax(8rem, 1fr); gap: var(--space-2); align-items: center; }
 .speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); }
-.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46vh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; }
+.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; }
 .speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 40px; }
 .speed-entry-row-recorded { border-color: var(--green); background: var(--color-paid-bg); }
 .speed-entry-rownum { color: var(--muted); font-size: var(--text-sm); text-align: right; font-variant-numeric: var(--numeric); }

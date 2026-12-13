@@ -1584,10 +1584,6 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-size: 13px;
   color: var(--muted);
 }
-@media (max-width: 360px) {
-  .field-mode-view { padding-left: var(--space-3); padding-right: var(--space-3); }
-
-}
 /* SISP-17: Monthly Complaint Report (token-only; dialog uses shared .billing-modal). */
 .monthly-complaint-report-summary p span { color: var(--ink); font-weight: 600; }
 .monthly-complaint-report-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -2495,7 +2491,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); }
 .lineman-card .lineman-sub { font-size: 12px; padding-inline-start: 12px; }
 .lineman-empty { color: var(--muted); font-size: 13px; }
-@media (min-width: 720px) {
+@media (min-width: 700px) {
   .lineman-scorecard-list { grid-template-columns: 1fr 1fr; }
 }
 
@@ -5186,3 +5182,18 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-muted-text { color: var(--muted); }
 .ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
 .ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }
+
+/* G47b components breakpoint + container tail: the lone off-set
+   breakpoints are gone — the narrow field-mode padding block was
+   dead (the later phone block already gives the same padding at
+   every width it covered) and the lineman two-column step joins
+   the de-facto set, so it now also holds just below its old step.
+   The remaining long-list cards below carry content-visibility
+   auto with probe-measured intrinsic sizes (the G28c pattern), so
+   offscreen cards skip rendering and the browser remembers each
+   card's real height after first paint. Every scroll container in
+   this file already contained its overscroll (G28c census). */
+.register-row { content-visibility: auto; contain-intrinsic-size: auto 48px; }
+.lineman-card { content-visibility: auto; contain-intrinsic-size: auto 139px; }
+.complaint-register-card { content-visibility: auto; contain-intrinsic-size: auto 109px; }
+.inventory-stock-card, .inventory-log-card { content-visibility: auto; contain-intrinsic-size: auto 109px; }

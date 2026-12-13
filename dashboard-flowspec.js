@@ -474,7 +474,7 @@ export function calculateFlowspecMetrics(state, options = {}) {
  */
 export function renderFlowspecDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.gateway) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No BGP Flowspec metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No BGP Flowspec metrics available.</div>`;
   }
 
   const { gateway, rule, vector, dynamics, attackVolumeGbps } = metrics;

@@ -354,7 +354,7 @@ export function calculateRamanMetrics(state, options = {}) {
  */
 export function renderRamanDiagramSvg(metrics, options = {}) {
   if (!metrics || !metrics.span) {
-    return `<div class="otdr-empty-chart" style="padding: 24px; text-align: center; color: var(--text-muted, #64748b);">No Optical Raman metrics available.</div>`;
+    return `<div class="otdr-empty-chart">No Optical Raman metrics available.</div>`;
   }
 
   const { span, dynamics, pumpPowerMw, pumpScheme, pumpWavelengthNm } = metrics;

@@ -1595,7 +1595,7 @@ export function setupDailyClosingModal(getState, {
           </tr>
         `).join('');
       } else {
-        shopsTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 16px; color: #64748b;">No collections recorded on ${escapeHtml(activeDateStr)}.</td></tr>`;
+        shopsTableBody.innerHTML = `<tr><td colspan="5" class="dash-empty-cell dash-empty-cell-muted">No collections recorded on ${escapeHtml(activeDateStr)}.</td></tr>`;
       }
     }
 

@@ -1311,7 +1311,7 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
                 <span>${escapeHtml(cat.category)}</span>
                 <span style="font-size: 11px; color: var(--text-muted, #64748b);">(${cat.count} ${cat.count === 1 ? 'entry' : 'entries'})</span>
               </div>
-              <div style="text-align: right;">
+              <div class="text-right">
                 <strong>PKR ${cat.amount.toLocaleString()}</strong>
                 <span style="font-size: 11px; color: var(--text-muted, #64748b); margin-left: 6px;">${cat.share}%</span>
               </div>

@@ -313,7 +313,7 @@ function disputeRowHtml(entry) {
 
 export function disputeHtml(list) {
   const rows = normalizeDisputeCaseList(list);
-  if (rows.length === 0) return '<p style="font-size: 12px;">No dispute cases recorded.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text">No dispute cases recorded.</p>';
   return `<table class="data-table"><thead><tr><th>Case</th><th>Customer</th><th>Bill</th><th>Disputed</th><th>Reason</th><th>Status</th><th>Mohalla</th><th>Opened</th><th>Evidence</th><th>Outcome</th></tr></thead><tbody>${rows.map(disputeRowHtml).join('')}</tbody></table>`;
 }
 

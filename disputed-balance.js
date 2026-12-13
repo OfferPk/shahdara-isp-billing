@@ -364,7 +364,7 @@ function splitRowHtml(row) {
 
 export function disputedBalanceHtml(result) {
   const rows = result?.rows ?? [];
-  if (rows.length === 0) return '<p style="font-size: 12px;">No bill currently has an open dispute — every bill shows its ordinary full balance.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text">No bill currently has an open dispute — every bill shows its ordinary full balance.</p>';
   return `<table class="data-table"><thead><tr><th>Customer</th><th>Bill</th><th>Total</th><th>Disputed</th><th>Undisputed still due</th><th>Open cases</th></tr></thead><tbody>${rows.map(splitRowHtml).join('')}</tbody></table>`;
 }
 

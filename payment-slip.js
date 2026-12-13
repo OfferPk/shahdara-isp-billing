@@ -292,7 +292,7 @@ export function paymentSlipHtml(slip, { draftText = '', sends = [], labels = DEF
   ];
   if (slip.voidedCount > 0) fields.push(slipFill(slipLabel(labels, 'voidedExcluded'), { count: slip.voidedCount }));
   if (slip.skippedUnusable > 0) fields.push(slipFill(slipLabel(labels, 'skippedRows'), { count: slip.skippedUnusable }));
-  return `<p>${escapeHtml(paymentSlipSummaryText(slip, labels))}</p><ul style="font-size: 12px;">${rows}</ul><ul style="font-size: 12px;">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
-    + (draftText ? `<p style="font-size: 12px; white-space: pre-wrap;">${escapeHtml(draftText)}</p>` : '')
-    + `<p style="font-size: 12px;">${escapeHtml(paymentSlipSentText(sends, labels))}</p>`;
+  return `<p>${escapeHtml(paymentSlipSummaryText(slip, labels))}</p><ul class="ds-note-text">${rows}</ul><ul class="ds-note-text">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
+    + (draftText ? `<p class="ds-note-text ds-note-text--prewrap">${escapeHtml(draftText)}</p>` : '')
+    + `<p class="ds-note-text">${escapeHtml(paymentSlipSentText(sends, labels))}</p>`;
 }

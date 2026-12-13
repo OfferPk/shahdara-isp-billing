@@ -337,16 +337,16 @@ export function atRiskHtml(view) {
         .map((s) => `<li><strong>${escapeAtRiskHtml(s.label)}</strong> — ${escapeAtRiskHtml(s.detail)}</li>`)
         .join('');
       return (
-        `<div style="margin-bottom: 10px;"><strong>${escapeAtRiskHtml(row.customerName)}</strong>` +
+        `<div class="ds-stack-item"><strong>${escapeAtRiskHtml(row.customerName)}</strong>` +
         `${row.mohalla ? ` · ${escapeAtRiskHtml(row.mohalla)}` : ''} ` +
         `(${row.signalCount} signal${row.signalCount === 1 ? '' : 's'}) ` +
         `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(row.customerId)}">Open profile</button>` +
-        `<ul style="margin: 4px 0;">${signalsHtml}</ul></div>`
+        `<ul class="ds-tight-list">${signalsHtml}</ul></div>`
       );
     })
     .join('');
   return (
-    `<p style="font-size: 12px;">Read-only: flagging never changes a payment, Waada, ticket, or customer status. ` +
+    `<p class="ds-note-text">Read-only: flagging never changes a payment, Waada, ticket, or customer status. ` +
     `Visit the right doors before a quiet drift becomes a disconnection.</p>${rowsHtml}`
   );
 }

@@ -308,7 +308,7 @@ export function changeRequestsHtml(list, options = {}) {
   const rows = sortChangeRequests(list);
   const names = options?.names ?? {};
   const customers = Array.isArray(options?.customers) ? options.customers : [];
-  if (rows.length === 0) return '<p style="font-size: 12px;">No change requests recorded yet.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text">No change requests recorded yet.</p>';
   const body = rows.map((row) => {
     const name = names[row.customerId] || row.customerName || row.customerId;
     const mohalla = changeRequestMohallaOf(row, customers);
@@ -325,7 +325,7 @@ export function changeRequestsHtml(list, options = {}) {
       + `<td>${escapeHtml(row.handler || 'Not recorded')}</td>`
       + `<td>${extra}</td></tr>`;
   }).join('');
-  return '<table style="font-size: 12px;"><thead><tr>'
+  return '<table class="ds-compact-table"><thead><tr>'
     + '<th>Date requested</th><th>Customer</th><th>Mohalla</th><th>Type</th>'
     + '<th>Status</th><th>Handler</th><th>Detail</th></tr></thead>'
     + `<tbody>${body}</tbody></table>`;

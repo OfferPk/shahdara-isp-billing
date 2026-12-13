@@ -340,6 +340,6 @@ export function balanceReplyHtml(reply, { draftText = '', sends = [], labels = D
     fields.push(balFill(balLabel(labels, 'disputeEntries'), { count: reply.unusableDisputes }));
   }
   return `<p>${escapeHtml(balanceReplySummaryText(reply, labels))}</p><ul class="ds-note-text">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
-    + (draftText ? `<p style="font-size: 12px; white-space: pre-wrap;">${escapeHtml(draftText)}</p>` : '')
+    + (draftText ? `<p class="ds-note-text ds-note-text--prewrap">${escapeHtml(draftText)}</p>` : '')
     + `<p class="ds-note-text">${escapeHtml(balanceReplySentText(sends, labels))}</p>`;
 }

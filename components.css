@@ -5154,3 +5154,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); }
 .ds-status-good { color: var(--ds-success); font-weight: 700; }
 .ds-status-bad { color: var(--ds-danger); font-weight: 700; }
+
+/* G45h components inline 3: the annual-summary KPI grid/table and
+   balance-reply pre-wrap paragraph (the G45f tail), plus the same
+   12px note, 13px part-payment note, stack spacing and total-row
+   inline styles across the neighbouring panels. Values match the
+   inline declarations they replace; the churn meta rides the stat-box
+   meta size (the 12px label floor) instead of its old 11px inline. */
+.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
+.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); }
+/* .table-scroll table in styles.css sets 13px; the extra class
+   keeps the compact 12px the inline style used to win with. */
+.table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }
+.ds-compact-table--collapse { border-collapse: collapse; }
+.ds-note-text--md { font-size: 13px; }
+.ds-stack-item { margin-bottom: var(--space-2-5); }
+.ds-stack-block { margin: var(--space-2-5) 0; }
+.ds-tight-list { margin: var(--space-1) 0; }
+.ds-total-row { font-weight: 700; }

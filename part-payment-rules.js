@@ -426,7 +426,7 @@ export function partPaymentSummaryText(allocations) {
 
 export function partPaymentHtml(allocations) {
   const list = normalizePartPaymentAllocationList(allocations);
-  if (list.length === 0) return '<p style="font-size: 13px;">No part-payments recorded yet.</p>';
+  if (list.length === 0) return '<p class="ds-note-text ds-note-text--md">No part-payments recorded yet.</p>';
   return list.map((entry) => {
     const rows = entry.lines.map((line) => {
       const label = line.kind === 'bill' ? `Bill ${line.month ?? ''}` : `Arrears instalment ${line.dueDate ?? 'undated'}`;
@@ -434,7 +434,7 @@ export function partPaymentHtml(allocations) {
       return `<tr><td>${escapeHtml(label)}</td><td>${formatPartPaymentCents(line.amountCents)}</td><td>${formatPartPaymentCents(line.allocatedCents)}</td><td>${formatPartPaymentCents(line.remainingCents)}</td><td>${state}</td></tr>`;
     }).join('');
     const orderNote = entry.orderReason ? ` Order changed: ${escapeHtml(entry.orderReason)}.` : ' Default order: oldest bill first, then current bill, then arrears instalments.';
-    return `<div style="margin: 10px 0;"><p style="font-size: 13px;"><strong>${escapeHtml(entry.customerName || entry.customer)}</strong> — ${escapeHtml(entry.date)} — paid ${formatPartPaymentCents(entry.amountCents)}, allocated ${formatPartPaymentCents(entry.allocatedTotalCents)}, unallocated ${formatPartPaymentCents(entry.unallocatedCents)}.${orderNote}</p><table class="data-table"><thead><tr><th>Bill / instalment</th><th>Amount</th><th>Settled by this payment</th><th>Still open</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="ds-stack-block"><p class="ds-note-text ds-note-text--md"><strong>${escapeHtml(entry.customerName || entry.customer)}</strong> — ${escapeHtml(entry.date)} — paid ${formatPartPaymentCents(entry.amountCents)}, allocated ${formatPartPaymentCents(entry.allocatedTotalCents)}, unallocated ${formatPartPaymentCents(entry.unallocatedCents)}.${orderNote}</p><table class="data-table"><thead><tr><th>Bill / instalment</th><th>Amount</th><th>Settled by this payment</th><th>Still open</th><th>State</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }).join('');
 }
 

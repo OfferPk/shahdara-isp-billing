@@ -242,7 +242,7 @@ export function saveSummaryText(summary) {
 
 export function saveHtml(list) {
   const rows = sortedSaveConversations(list);
-  if (rows.length === 0) return '<p style="font-size: 12px;">No save conversations recorded.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text">No save conversations recorded.</p>';
   const body = rows.map((record) => `<tr><td>${escapeHtml(record.customerName || record.customerId)}</td><td>${escapeHtml(record.conversationDate || 'Not recorded')}</td><td>${escapeHtml(record.exitReason ? (SAVE_EXIT_REASON_LABELS[record.exitReason] || record.exitReason) : 'Not recorded')}</td><td>${escapeHtml(SAVE_OFFER_LABELS[record.offer] || record.offer)}</td><td>${escapeHtml(SAVE_OUTCOME_LABELS[record.outcome] || record.outcome)}</td><td>${escapeHtml(record.fulfilledChangeLink || '—')}</td><td>${escapeHtml(record.note || '—')}</td></tr>`).join('');
   return `<table><thead><tr><th>Customer</th><th>Date</th><th>Reason for leaving</th><th>Offer</th><th>Outcome</th><th>Fulfilling change</th><th>Note</th></tr></thead><tbody>${body}</tbody></table>`;
 }

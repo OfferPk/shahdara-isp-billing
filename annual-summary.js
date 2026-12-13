@@ -322,11 +322,11 @@ export function annualSummaryHtml(view) {
   // semantically — Collections + Net emerald, Expenses rose, Growth
   // indigo. The modifiers sit on the VALUE div (not the box) so the
   // existing `class="ds-stat-box"` count pin keeps passing.
-  const kpi = '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0;">' +
+  const kpi = '<div class="ds-kpi-grid">' +
     `<div class="ds-stat-box"><div class="ds-stat-box__label">Collections</div><div class="ds-stat-box__value ds-stat-box__value--emerald">${money(view.collectionsTotal)}</div></div>` +
     `<div class="ds-stat-box"><div class="ds-stat-box__label">Expenses</div><div class="ds-stat-box__value ds-stat-box__value--rose">${money(view.expensesTotal)}</div></div>` +
     `<div class="ds-stat-box"><div class="ds-stat-box__label">Net</div><div class="ds-stat-box__value ds-stat-box__value--emerald">${money(view.netTotal)}</div></div>` +
-    `<div class="ds-stat-box"><div class="ds-stat-box__label">Growth</div><div class="ds-stat-box__value ds-stat-box__value--indigo">${growthValue}</div><div style="font-size: 11px; color: var(--muted);">${churnLine}</div></div>` +
+    `<div class="ds-stat-box"><div class="ds-stat-box__label">Growth</div><div class="ds-stat-box__value ds-stat-box__value--indigo">${growthValue}</div><div class="ds-stat-box__meta">${churnLine}</div></div>` +
     '</div>';
   // The badge is derived from the view, never hardcoded: the count
   // of live months, and whether December has no frozen snapshot. No
@@ -358,7 +358,7 @@ export function annualSummaryHtml(view) {
   const emptyToggle = emptyCount === 0 ? '' :
     `<button type="button" class="secondary-button annual-empty-months-toggle" data-annual-empty-toggle data-empty-count="${emptyCount}" aria-expanded="false">Show ${emptyCount} empty month${emptyCount === 1 ? '' : 's'} ▾</button>`;
   return kpi + liveBadge + details + emptyToggle +
-    '<div class="table-scroll"><table style="font-size: 12px; border-collapse: collapse;"><thead><tr>' +
+    '<div class="table-scroll"><table class="ds-compact-table ds-compact-table--collapse"><thead><tr>' +
     '<th>Month</th><th>Collections</th><th>Expenses</th><th>Net</th><th>New</th><th>Departed</th>' +
     '<th>Customers start → end</th><th>Churn</th><th>Snapshot</th><th>Reconciles</th></tr></thead>' +
     `<tbody>${body}</tbody><tfoot><tr><td><strong>Year ${escapeHtml(view.year)}</strong></td>` +

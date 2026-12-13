@@ -310,10 +310,10 @@ export function monthCloseHtml(record) {
     return `<tr><td>${escapeHtml(step.label)}</td><td>${escapeHtml(stateText)}</td><td>${escapeHtml(state.date)}</td><td>${escapeHtml(state.by)}</td></tr>`;
   }).join('');
   const reopenNote = normalised.reopenReason
-    ? `<p style="font-size: 12px;">Reopened ${escapeHtml(normalised.reopenedDate)} by ${escapeHtml(normalised.reopenedBy)}: ${escapeHtml(normalised.reopenReason)}</p>`
+    ? `<p class="ds-note-text">Reopened ${escapeHtml(normalised.reopenedDate)} by ${escapeHtml(normalised.reopenedBy)}: ${escapeHtml(normalised.reopenReason)}</p>`
     : '';
   const closedNote = normalised.status === 'closed'
-    ? `<p style="font-size: 12px;">Closed ${escapeHtml(normalised.closedDate)} by ${escapeHtml(normalised.closedBy)}.</p>`
+    ? `<p class="ds-note-text">Closed ${escapeHtml(normalised.closedDate)} by ${escapeHtml(normalised.closedBy)}.</p>`
     : '';
   return `<table><thead><tr><th>Step</th><th>State</th><th>Date</th><th>By</th></tr></thead><tbody>${rows}</tbody></table>${closedNote}${reopenNote}`;
 }

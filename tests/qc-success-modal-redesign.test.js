@@ -241,7 +241,8 @@ test('redesign: container — one clean card, compact rows, hairline dividers, n
   assert.ok(container.includes('background: #ffffff'), 'container background must be #ffffff');
   assert.ok(container.includes('border: 1px solid #d1fae5'), 'container border must be #d1fae5');
   assert.ok(container.includes('border-radius: var(--radius-md)'), 'container radius must be 14px');
-  assert.ok(container.includes('padding: 4px 14px'), 'container padding must be 4px 14px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(container.includes('padding: var(--space-1) 14px'), 'container padding must be 4px 14px');
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
   assert.ok(row.includes('padding: var(--space-2-5) 0'), 'container rows must be 10px 0');
   assert.ok(row.includes('border-bottom: 1px solid #f1f5f9'), 'container rows must divide with 1px #f1f5f9');
@@ -271,7 +272,8 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   const row = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row {');
   assert.ok(row.includes('gap: var(--space-2)'), 'row gap must be 8px');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-area-pill {');
-  assert.ok(pill.includes('margin-inline-start: 4px'), 'Area pill margin must add the remaining 4px (8 + 4 = 12px)');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(pill.includes('margin-inline-start: var(--space-1)'), 'Area pill margin must add the remaining 4px (8 + 4 = 12px)');
   const select = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select {');
   assert.ok(select.includes('appearance: none'), 'Area select must normalise its native arrow away (appearance: none)');
   // The compact padding/radius live in the LATER rule for the same

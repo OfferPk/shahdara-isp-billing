@@ -161,7 +161,8 @@ test('ops headers: the five title-repeat buttons are gone; each header is a tapp
 });
 
 test('PON badge is an ID rule and the tab sync is wired with no new import edge', () => {
-  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:4px var(--space-2);max-width:62%}'), 'the PON stat is a pill badge by ID rule');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2);max-width:62%}'), 'the PON stat is a pill badge by ID rule');
   assert.ok(html.includes('<strong id="dashboardPonCapacityValue" class="summary-value ds-card-metric">'), 'the PON metric markup is untouched');
   assert.ok(ownerUi.includes('export function syncAreaNetworkTabs()'), 'the sync is exported at module top level');
   assert.ok(ownerUi.includes("let areaNetworkTab = 'areas'"), 'the default tab is 1 · Areas');

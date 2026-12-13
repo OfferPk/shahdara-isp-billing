@@ -249,7 +249,8 @@ test('C8: output tiles — 11.5px label + 8px 4px padding, 52px min-height kept,
   // label is ~31px of content + 16px padding = ~47px < 52px).
   const block = ruleBlock(styles, `${SCOPE}.qc-output-btn {`);
   assert.ok(block.includes('font-size: 11.5px'), 'tile labels must be 11.5px');
-  assert.ok(block.includes('padding: var(--space-2) 4px'), 'tiles must pad 8px 4px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(block.includes('padding: var(--space-2) var(--space-1)'), 'tiles must pad 8px 4px');
   assert.ok(block.includes('min-height: 52px'), 'tiles must keep the 52px min-height');
   assert.ok(block.includes('display: flex'), 'tiles must stay a flex column (icon above label)');
   const label = ruleBlock(styles, `${SCOPE}.qc-output-btn .qc-action-label {`);

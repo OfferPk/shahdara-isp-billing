@@ -220,7 +220,8 @@ test('layout untouched: 11px bold labels, 44px tap targets, 64px bar, 5 columns'
   const button = ruleBlock(stylesSrc, '.mobile-bottom-nav button{');
   assert.ok(button.includes("font:700 11px 'DM Sans'"), 'button font must stay 700 11px DM Sans');
   assert.ok(button.includes('min-height:44px'), 'button tap target must stay 44px');
-  assert.ok(button.includes('padding:4px 2px'), 'button padding must stay 4px 2px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(button.includes('padding:var(--space-1) 2px'), 'button padding must stay 4px 2px');
   assert.ok(button.includes('border-radius:9px'), 'button radius must stay 9px');
   assert.ok(button.includes('background:transparent'), 'button background must stay transparent');
   // DS-0: icon above the label — flex column, icon centred over the text.

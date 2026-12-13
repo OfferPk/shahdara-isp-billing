@@ -142,7 +142,8 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   assert.ok(!rule[0].includes('font-size'), 'the tile rule sets no font-size');
   assert.ok(dtRule && dtRule[0].includes('font-size:11px'), 'label is 11px');
   assert.ok(ddRule && ddRule[0].includes('font-size:14px'), 'value is 14px');
-  assert.ok(styles.includes('.profile-readonly-field dt{margin:0 0 4px;color:#5b7067;font-size:10px;font-weight:700}'), 'base label size still 10px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(styles.includes('.profile-readonly-field dt{margin:0 0 var(--space-1);color:#5b7067;font-size:10px;font-weight:700}'), 'base label size still 10px');
   assert.ok(styles.includes('.profile-readonly-field dd{margin:0;color:#1d382d;font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}'), 'base value still 12px with wrapping (full words, nothing clipped)');
 });
 

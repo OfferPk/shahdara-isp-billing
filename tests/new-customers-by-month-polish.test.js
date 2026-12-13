@@ -167,7 +167,8 @@ test('heading pill + panel top padding and scroll margin', () => {
 
 test('segmented track: recessed 4px track with elevated active shadow', () => {
   const track = ruleBlock(css, '.new-customers-controls.ds-segmented {');
-  assert.ok(track.includes('padding: 4px'), 'track padding must be 4px');
+  // G38f: 4px spacing component rides --space-1, value-identical.
+  assert.ok(track.includes('padding: var(--space-1)'), 'track padding must be 4px');
   assert.ok(track.includes('background: var(--ds-divider)'), 'track must be the recessed #f1f5f9');
   assert.ok(track.includes('border-radius: var(--ds-radius)'), 'track radius must be 12px');
   const active = ruleBlock(css, '.new-customers-controls.ds-segmented .ds-segmented__button[aria-selected="true"] {');

@@ -55,9 +55,10 @@ test('G38e: migrated census present in token form', () => {
   assert.ok(uses >= 500, `space-2 census ${uses}`);
 });
 
-test('G38e: 4px tail and non-scale values stay literal for now', () => {
-  // Documented tail: the next slice owns 4px; non-scale stays.
-  assert.match(rest, /(?:padding|margin)[-\w]*\s*:[^;{}]*\b4px\b/);
+test('G38e: 4px tail migrated by G38f, non-scale values stay literal', () => {
+  // G38f migrated the 4px tail to its token; only the safe-area
+  // calc literal remains, and non-scale values stay literal.
+  assert.match(rest, /calc\(4px \+ env\(safe-area-inset-bottom/);
   assert.match(rest, /(?:padding|margin)[-\w]*\s*:[^;{}]*\b6px\b/,
     'non-scale 6px stays literal');
 });

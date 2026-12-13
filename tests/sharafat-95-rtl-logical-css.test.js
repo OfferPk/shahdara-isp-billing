@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Sharafat 95 — physical left/margin-left/border-left CSS does not mirror
@@ -164,7 +165,7 @@ test('F18 remaining asymmetric shorthands mirror', () => {
     [styles, '.archived-unarchive-button', 'margin-inline-start\\s*:\\s*49px'],
     [styles, '.table-filter-count', 'margin-inline-start\\s*:\\s*auto'],
     [styles, '.owner-command-toggle .local-only-badge', 'margin-inline-start\\s*:\\s*auto'],
-    [styles, '.scc-record-button', 'margin-inline-end\\s*:\\s*8px'],
+    [styles, '.scc-record-button', 'margin-inline-end\\s*:\\s*var\\(--space-2\\)'],
     [styles, '.customer-technical-grid .secondary-button', 'padding-inline-end\\s*:\\s*30px'],
     [styles, '.global-result-actions', 'padding-inline-start\\s*:\\s*var\\(--space-3\\)'],
     [nav, '.nav-drawer-group-title', 'margin-inline-start\\s*:\\s*var\\(--space-2-5\\)'], // G39a: 10px spacing token

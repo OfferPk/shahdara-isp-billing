@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Quick Collect Cash polish (user spec 2026-11-17, parent decisions
 // D1–D14): the list, the filter pills, the settled CTA, the × button,
@@ -268,7 +269,7 @@ test('G4 dismiss: the floor itself is untouched (the defeater is the exception, 
 test('G5 dates: the base rule is 38px with the user padding and font', () => {
   const rule = baseRule(styles, '.qc-date-chip');
   assert.equal(decl(rule, 'min-height'), '38px');
-  assert.equal(decl(rule, 'padding'), '8px 6px');
+  assert.equal(decl(rule, 'padding'), 'var(--space-2) 6px');
   assert.equal(decl(rule, 'font-size'), '0.76rem');
 });
 

@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // QC receipt buttons tint — the bottom buttons of the Quick Collect Cash
 // success receipt each carry their own semantic tint instead of sharing
 // one pale mint-green (user spec, 2026-11-21 ~23:13 PKT, written spec +
@@ -248,7 +249,7 @@ test('C8: output tiles — 11.5px label + 8px 4px padding, 52px min-height kept,
   // label is ~31px of content + 16px padding = ~47px < 52px).
   const block = ruleBlock(styles, `${SCOPE}.qc-output-btn {`);
   assert.ok(block.includes('font-size: 11.5px'), 'tile labels must be 11.5px');
-  assert.ok(block.includes('padding: 8px 4px'), 'tiles must pad 8px 4px');
+  assert.ok(block.includes('padding: var(--space-2) 4px'), 'tiles must pad 8px 4px');
   assert.ok(block.includes('min-height: 52px'), 'tiles must keep the 52px min-height');
   assert.ok(block.includes('display: flex'), 'tiles must stay a flex column (icon above label)');
   const label = ruleBlock(styles, `${SCOPE}.qc-output-btn .qc-action-label {`);

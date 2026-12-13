@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Area Analytics & Network 6-tab refactor — the analytics tail (Area
@@ -112,7 +113,7 @@ test('breakdown cards: one header row with a count · rate badge, then Billed | 
 
 test('breakdown CSS: 3-column metrics, 11px labels, 12.5px values — the compact shape', () => {
   assert.ok(styles.includes('.area-breakdown-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2) var(--space-2-5)}'), 'metrics are one 3-column row');
-  assert.ok(styles.includes('.area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 0 8px}'), 'the header is one row');
+  assert.ok(styles.includes('.area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 0 var(--space-2)}'), 'the header is one row');
   assert.ok(styles.includes('.area-breakdown-badge{flex:0 0 auto;font-size:11px;font-weight:700;'), 'the badge sits at the 11px floor');
   assert.ok(styles.includes('.area-breakdown-metrics span{font-size:11px;'), 'labels stay 11px');
   assert.ok(styles.includes('.area-breakdown-metrics strong{color:var(--ink,#263f34);font-size:12.5px;'), 'values stay 12.5px');
@@ -160,7 +161,7 @@ test('ops headers: the five title-repeat buttons are gone; each header is a tapp
 });
 
 test('PON badge is an ID rule and the tab sync is wired with no new import edge', () => {
-  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:4px 8px;max-width:62%}'), 'the PON stat is a pill badge by ID rule');
+  assert.ok(styles.includes('#dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:4px var(--space-2);max-width:62%}'), 'the PON stat is a pill badge by ID rule');
   assert.ok(html.includes('<strong id="dashboardPonCapacityValue" class="summary-value ds-card-metric">'), 'the PON metric markup is untouched');
   assert.ok(ownerUi.includes('export function syncAreaNetworkTabs()'), 'the sync is exported at module top level');
   assert.ok(ownerUi.includes("let areaNetworkTab = 'areas'"), 'the default tab is 1 · Areas');

@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Polish 21 — Quick Collect success screen: tick inline beside the
 // heading (28 px, animation re-triggered on EVERY showing), Urdu message
@@ -361,10 +362,10 @@ test('status merge: compact badge sizing (12px, 2px 8px) + 6px section gap', () 
   assert.ok(rowGap.includes('gap: 6px'), 'merged section gap must be 6px');
   const owes = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes {');
   assert.ok(owes.includes('font-size: 12px'), 'still-owes pill must demote to 12px (unified with the other pills)');
-  assert.ok(owes.includes('padding: 2px 8px'), 'still-owes pill must take the card-badge padding');
+  assert.ok(owes.includes('padding: 2px var(--space-2)'), 'still-owes pill must take the card-badge padding');
   assert.ok(owes.includes('margin: 0'), 'still-owes margin must stay 0 inside the row');
   const badge = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge {');
-  assert.ok(badge.includes('padding: 2px 8px'), 'saved badge must take the card-badge padding');
+  assert.ok(badge.includes('padding: 2px var(--space-2)'), 'saved badge must take the card-badge padding');
   assert.ok(badge.includes('margin: 0'), 'saved badge margin must stay 0 inside the row');
   // The settle host is gone (QC receipt-modal overhaul §4.3.2) — the
   // still-owes pill carries the settled state now (QC Success Card

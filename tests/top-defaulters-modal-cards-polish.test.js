@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // Top Defaulters modal cards polish (2026-11-22, user spec): the modal
 // title's stray left border, the truncated 'Final ...' action button,
 // the stacked badge rows, the double '#' prefix, and the last card
@@ -95,7 +96,7 @@ test('cards polish: badges use the compact metrics (11px / 2px 8px / radius-pill
   assert.ok(child, 'no .defaulter-card-badges child rule for .badge / .wada-badge / .escalation-badge');
   const body = child[1];
   assert.ok(/font-size:\s*(11px|var\(--text-table-head\))/.test(body), `badges must be 11px — got: ${body}`);
-  assert.ok(/padding:\s*2px 8px/.test(body), 'badges must use padding 2px 8px');
+  assert.ok(/padding:\s*2px var\(--space-2\)/.test(body), 'badges must use padding 2px 8px');
   assert.ok(/border-radius:\s*(999px|var\(--radius-pill\))/.test(body), 'badges must use the pill radius');
 });
 
@@ -130,7 +131,7 @@ test('cards polish: rank circle and ID pill rules use tokens', () => {
   assert.ok(/font-size:\s*var\(--text-table-head\)/.test(rank), 'rank must be 11px');
   const pill = ruleBody('.defaulter-card-id-pill');
   assert.ok(pill, 'no .defaulter-card-id-pill rule');
-  assert.ok(/padding:\s*2px 8px/.test(pill), 'ID pill must use padding 2px 8px');
+  assert.ok(/padding:\s*2px var\(--space-2\)/.test(pill), 'ID pill must use padding 2px 8px');
   assert.ok(/border-radius:\s*var\(--radius-pill\)/.test(pill), 'ID pill must use the pill radius');
   assert.ok(/background:\s*var\(--badge-bg,\s*#f1f5f9\)/.test(pill),
     'ID pill background must be var(--badge-bg, #f1f5f9), as in .unpaid-month-tag');

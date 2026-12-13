@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC True 1-Row Tightening (item A, user instruction 2026-11-14,
@@ -61,7 +62,7 @@ test('1-row: tiles are single-line 11.5px at 36px, no fixed height, icon + title
   assert.ok(tiles.includes('min-height: 36px !important'), 'the tiles must be 36px (the modal-local density exception)');
   assert.ok(tiles.includes('font-size: 11.5px'), 'the tiles must be 11.5px single-line');
   assert.ok(tiles.includes('gap: 5px'), 'the icon-label gap must be 5px');
-  assert.ok(tiles.includes('padding: 7px 8px'), 'the button padding must be 7px 8px');
+  assert.ok(tiles.includes('padding: 7px var(--space-2)'), 'the button padding must be 7px 8px');
   assert.ok(tiles.includes('display: inline-flex'), 'the tiles must be inline-flex — gap is inert without a flex container');
   assert.ok(tiles.includes('align-items: center'), 'the icon and label must centre vertically');
   assert.ok(tiles.includes('white-space: nowrap'), 'the tiles must not wrap');
@@ -134,7 +135,7 @@ test('1-row: labelled action row — grid auto auto 1fr, 38px, gap 6 at 320px', 
   const call = ruleBlock(stylesSrc, '#quickCollectModal .qc3-action-btn--call,');
   assert.ok(call.includes('min-height: 38px !important'), 'Call / Map must be 38px');
   assert.ok(call.includes('height: 38px'), 'Call / Map must be exactly 38px tall');
-  assert.ok(call.includes('padding: 8px var(--space-2-5)'), 'Call / Map must be 8px 10px');
+  assert.ok(call.includes('padding: var(--space-2) var(--space-2-5)'), 'Call / Map must be 8px 10px');
   const collect = ruleBlock(stylesSrc, '#quickCollectModal .qc3-collect {');
   assert.ok(collect.includes('min-height: 38px !important'), 'Collect must be 38px');
   assert.ok(collect.includes('height: 38px'), 'Collect must be exactly 38px tall');

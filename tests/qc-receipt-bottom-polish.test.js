@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // QC Receipt Bottom polish — user-told CSS polish, 2026-11-19.
 //
 // Four spec items (items 1, 2, 4 real; item 3's premise wrong — "Empty
@@ -223,7 +224,7 @@ test('actions block: 8px margin-bottom above the sticky footer', () => {
   // element of the block), inside the scrolling step, so the footer
   // stays sticky and the space appears at the bottom of the scroll
   // content.
-  assert.ok(/\.qc-success-actions\s*\{[^}]*margin-bottom:\s*8px/.test(styles),
+  assert.ok(/\.qc-success-actions\s*\{[^}]*margin-bottom:\s*var\(--space-2\)/.test(styles),
     'actions block must leave 8px breathing space above the sticky footer');
   assert.ok(/\.qc-success-actions\s*\{[^}]*margin-top:\s*6px/.test(styles),
     'actions block must keep its 6px top margin');

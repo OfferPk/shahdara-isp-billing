@@ -1,3 +1,4 @@
+// G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // QC picker overflow — user-told CSS bugfix, 2026-11-19.
 //
@@ -94,7 +95,7 @@ test('C1 top buttons are sleek single-line 11.5px at 36px; no fixed height, nowr
   assert.ok(tiles.includes('white-space: nowrap'), 'the label must stay on one line');
   assert.ok(tiles.includes('font-size: 11.5px'), 'the labels must be 11.5px');
   assert.ok(tiles.includes('gap: 5px'), 'the icon-label gap must be 5px');
-  assert.ok(tiles.includes('padding: 7px 8px'), 'the button padding must be 7px 8px');
+  assert.ok(tiles.includes('padding: 7px var(--space-2)'), 'the button padding must be 7px 8px');
   assert.ok(tiles.includes('display: inline-flex'), 'the buttons must be inline-flex — gap is inert without a flex container');
   assert.ok(tiles.includes('align-items: center'), 'the icon and label must centre vertically');
   const icon = ruleBlock(styles, '#quickCollectModal .qc-top-actions .bc-open-btn > span,');
@@ -223,7 +224,7 @@ test('C5 the banner is a grid: Today over Round on the left, Day Summary spannin
   const button = ruleBlock(styles, '.qc-round-banner .eds-summary-button {');
   assert.ok(button.includes('grid-row: 1 / span 2'), 'the button must span both rows');
   assert.ok(button.includes('align-self: center'), 'the button must centre vertically against the two lines');
-  assert.ok(button.includes('padding: 0 8px'), 'the button padding must be tightened to 0 8px');
+  assert.ok(button.includes('padding: 0 var(--space-2)'), 'the button padding must be tightened to 0 8px');
   assert.ok(button.includes('min-height: 32px !important'), 'the button must stay 32px');
   assert.ok(html.includes('Day Summary'), 'the Day Summary label must stay');
 });

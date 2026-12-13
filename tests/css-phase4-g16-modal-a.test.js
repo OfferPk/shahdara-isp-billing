@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // CSS Phase 4 G16 — modal programme A (31-5 desktop height, 40-2 shell).
 // 36-1 (vh before dvh) was already done in G12; pinned below so the
@@ -42,7 +43,7 @@ test('G16 40-2: billing/modal-dialog shell via :where, 720 cap, no UA border', (
   assert.match(body, /width: min\(720px, calc\(100vw - 32px\)\);/);
   assert.match(body, /border: 0;/);
   assert.match(body, /border-radius: var\(--radius-lg\);/);
-  assert.match(body, /padding: 20px;/);
+  assert.match(body, /padding: var\(--space-5\);/);
   // A plain dialog.billing-modal shell would outrank own-width rules.
   assert.equal(styles.includes('\ndialog.billing-modal {\n  width:'), false);
 });

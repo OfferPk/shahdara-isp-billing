@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // CSS Phase 4 G06 — styles broken group (styles.css only).
 //
 // Seven broken-first fixes, each pinned so the breakage cannot
@@ -37,10 +38,10 @@ test('G06 fix 2: mqp-avatar gradient typo fixed, no linear-space anywhere', () =
 
 test('G06 fix 3: new-customer sticky actions bar uses the surface token', () => {
   assert.ok(
-    styles.includes('.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:var(--surface);padding-top:9px}'),
+    styles.includes('.new-customer-fields .modal-actions{margin-top:var(--space-3);position:sticky;bottom:0;background:var(--surface);padding-top:9px}'),
     'sticky bar background follows the theme surface',
   );
-  assert.ok(!styles.includes('.new-customer-fields .modal-actions{margin-top:12px;position:sticky;bottom:0;background:#fff'),
+  assert.ok(!styles.includes('.new-customer-fields .modal-actions{margin-top:var(--space-3);position:sticky;bottom:0;background:#fff'),
     'white literal must not return');
   // Token values: light white, dark matches the dark modal background.
   assert.ok(tokens.includes('--surface: var(--color-neutral-0);'), 'light surface is white');

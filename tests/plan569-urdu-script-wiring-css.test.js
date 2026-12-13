@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 /**
@@ -296,8 +297,8 @@ test('plan569 G4 shared rules untouched: the Roman receipt rules are byte-identi
   assert.ok(styles.includes('.receipt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 22px;margin:var(--space-6) 0 18px}'), '.receipt-fields rule must be unchanged');
   assert.ok(styles.includes('.receipt-field dt{margin-bottom:5px;color:#64776d;font-size:10px;font-weight:700;letter-spacing:.2px}'), '.receipt-field dt rule must be unchanged');
   assert.ok(styles.includes('.receipt-field dd{min-height:27px;margin:0;padding:3px 0 5px;border-bottom:1px solid #aebdb4;color:#182c24;font-size:13px;font-weight:600;overflow-wrap:anywhere}'), '.receipt-field dd rule must be unchanged');
-  assert.ok(styles.includes('.receipt-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-bottom:20px;border-bottom:2px solid #155b49}'), '.receipt-head rule must be unchanged');
-  assert.ok(styles.includes('.receipt-urdu-notice {\n  margin: 16px 0;\n  padding: 10px 14px;'), '.receipt-urdu-notice base rule must be unchanged');
+  assert.ok(styles.includes('.receipt-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-bottom:var(--space-5);border-bottom:2px solid #155b49}'), '.receipt-head rule must be unchanged');
+  assert.ok(styles.includes('.receipt-urdu-notice {\n  margin: var(--space-4) 0;\n  padding: 10px 14px;'), '.receipt-urdu-notice base rule must be unchanged');
 });
 
 test('plan569 G4 RTL-natural: no direction:ltr pin in the new rules (D6(a) — the flip is accepted)', () => {

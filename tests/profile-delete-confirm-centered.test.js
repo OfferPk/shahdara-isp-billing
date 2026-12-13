@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Delete-confirm popup — CENTRED dialog, not a bottom sheet (user
 // decision 2026-12-03). As a bottom sheet the confirm's Delete/Cancel
@@ -233,7 +234,7 @@ test('delete confirm polish: breathing room — width, max-width, margin, paddin
   assert.ok(sheet.includes('width: calc(100% - 32px)'), 'the sheet must leave 16px gutters each side');
   assert.ok(sheet.includes('max-width: 380px'), 'the sheet caps at 380px');
   assert.ok(sheet.includes('margin: 0 auto'), 'auto margins centre the definite width (the base sheet has margin: 0 — centring is NOT free)');
-  assert.ok(sheet.includes('padding: 20px'), 'the sheet pads 20px');
+  assert.ok(sheet.includes('padding: var(--space-5)'), 'the sheet pads 20px');
   assert.ok(sheet.includes('box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25)'), 'the sheet carries the soft elevation shadow');
   assert.ok(sheet.includes('border-radius: 20px'), 'the 20px radius stays');
 });
@@ -295,7 +296,7 @@ test('delete confirm polish: duplicate paragraph gone — warning box + undo lin
   assert.ok(warning.includes('background:#fef2f2'), 'the warning box background is #fef2f2');
   assert.ok(warning.includes('border:1px solid #fecaca'), 'the warning box border is 1px #fecaca');
   assert.ok(warning.includes('border-radius:var(--ds-radius)'), 'the warning box radius is 12px');
-  assert.ok(warning.includes('padding:12px'), 'the warning box padding is 12px');
+  assert.ok(warning.includes('padding:var(--space-3)'), 'the warning box padding is 12px');
   assert.ok(warning.includes('font-size:0.85rem'), 'the warning box font is 0.85rem');
   assert.ok(warning.includes('color:#7f1d1d'), 'the warning box colour is #7f1d1d');
   const undo = centredBlock('.profile-delete-undo{');

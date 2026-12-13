@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Customers Cards Compact (user request 2026-11-14, item B — PILL
@@ -454,7 +455,7 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   assert.match(styles, /\.customer-card-row \{[^}]*background: #fffbeb/, 'the bar is soft amber');
   assert.match(styles, /\.customer-card-row \{[^}]*border: 1px solid #fde68a/, 'the bar carries the amber border');
   assert.match(styles, /\.customer-card-row \{[^}]*border-radius: var\(--radius-sm\)/, 'the bar radius is 10px');
-  assert.match(styles, /\.customer-card-row \{[^}]*padding: 6px 12px/, 'the bar padding is 6px 12px');
+  assert.match(styles, /\.customer-card-row \{[^}]*padding: 6px var\(--space-3\)/, 'the bar padding is 6px 12px');
   assert.match(styles, /\.customer-card-pill-row \{[^}]*justify-content: flex-start/, 'pill rows are flex-start, not space-between');
   assert.ok(styles.includes('.customer-card-pill-row--spread'), 'health-row spread modifier exists');
   assert.match(styles, /\.customer-card-pill-row--spread \{[^}]*justify-content: space-between/, 'only the spread modifier space-betweens');

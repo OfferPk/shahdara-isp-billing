@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC receipt-modal overhaul — BUDGET REWRITE of the polish #17 fit
 // test: the Quick Collect success view is measured by the Chromium
@@ -221,7 +222,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   const banner = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-banner {');
   assert.ok(banner.includes('background: var(--ds-brand-soft)'), 'banner must use the brand-soft background');
   assert.ok(banner.includes('border: 1px solid var(--ds-success-border)'), 'banner must use the success border');
-  assert.ok(banner.includes('padding: 10px 12px'), 'banner padding must be 10px 12px on success');
+  assert.ok(banner.includes('padding: 10px var(--space-3)'), 'banner padding must be 10px 12px on success');
   assert.ok(banner.includes('margin-top: 8px'), 'banner must have 8px margin-top on success');
   assert.ok(banner.includes('border-radius: var(--ds-radius)'), 'banner must keep its 12px radius on success');
 
@@ -248,7 +249,7 @@ test('fit budget: the compact header, banner, callout, card and action values th
   // (border-inline-start) so it stays on the card's start edge (right)
   // in Urdu mode.
   assert.ok(callout.includes('border-inline-start: 3px solid var(--ds-brand)'), 'callout must carry the brand start border');
-  assert.ok(callout.includes('padding: 12px 16px'), 'callout padding must be 12px 16px');
+  assert.ok(callout.includes('padding: var(--space-3) var(--space-4)'), 'callout padding must be 12px 16px');
   assert.ok(callout.includes('direction: rtl'), 'callout must be RTL');
 
   // Message — GONE (receipt-instructions move, 2026-12-05): the

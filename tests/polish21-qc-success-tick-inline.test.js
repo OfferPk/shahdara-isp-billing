@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Polish 21 — Quick Collect success screen: tick inline beside the
 // heading (28 px, animation re-triggered on EVERY showing), Urdu message
 // separated from the heading, status pills merged into one compact
@@ -166,7 +167,7 @@ test('tick re-trigger: showStep removes the trigger class, forces a reflow, re-a
 // without the message, so a regression in either still fails.
 test('separation: the callout box + 6px step gap survive the message removal', () => {
   const callout = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-callout {');
-  assert.ok(callout.includes('padding: 12px 16px'), 'callout must carry its own padding');
+  assert.ok(callout.includes('padding: var(--space-3) var(--space-4)'), 'callout must carry its own padding');
   const step = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open #quickCollectStepSuccess {');
   assert.ok(step.includes('gap: 6px'), 'success step gap must stay 6px');
 });

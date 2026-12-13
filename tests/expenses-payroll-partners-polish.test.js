@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 /**
@@ -215,7 +216,7 @@ test('payroll tab polish: strip wiring, badge logic, date pre-fill, Log buttons 
   assert.ok(!app.includes('payrollPanel') || !/is-suppressed[^]*payroll/i.test(app),
     'no JS payroll suppression here either');
   // Strip CSS: 2-col grid, slate token bg, explicit [hidden] guard.
-  assert.ok(styles.includes('.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2-5);background:var(--color-slate-50);border-radius:var(--radius-sm);padding:10px 12px}'),
+  assert.ok(styles.includes('.payroll-paid-strip{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2-5);background:var(--color-slate-50);border-radius:var(--radius-sm);padding:10px var(--space-3)}'),
     'strip grid rule (token bg, no new hex)');
   assert.ok(styles.includes('.payroll-paid-strip[hidden]{display:none}'),
     'explicit [hidden] guard — author display:grid would beat the UA rule');

@@ -1,3 +1,4 @@
+// G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Sharafat 95 — physical left/margin-left/border-left CSS does not mirror
 // in Urdu mode. styles.css + nav.css convert in place to logical
 // properties (margin-inline-start/end, padding-inline-start/end,
@@ -164,7 +165,7 @@ test('F18 remaining asymmetric shorthands mirror', () => {
     [styles, '.owner-command-toggle .local-only-badge', 'margin-inline-start\\s*:\\s*auto'],
     [styles, '.scc-record-button', 'margin-inline-end\\s*:\\s*8px'],
     [styles, '.customer-technical-grid .secondary-button', 'padding-inline-end\\s*:\\s*30px'],
-    [styles, '.global-result-actions', 'padding-inline-start\\s*:\\s*12px'],
+    [styles, '.global-result-actions', 'padding-inline-start\\s*:\\s*var\\(--space-3\\)'],
     [nav, '.nav-drawer-group-title', 'margin-inline-start\\s*:\\s*var\\(--space-2-5\\)'], // G39a: 10px spacing token
     [nav, '.speed-dial-action', 'padding-inline-end\\s*:\\s*var\\(--space-4\\)'], // G39a: 16px spacing token
   ];

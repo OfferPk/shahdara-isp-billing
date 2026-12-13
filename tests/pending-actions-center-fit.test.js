@@ -309,7 +309,8 @@ test('meta line: the phone is on its own block line below the meta line (the tra
     'the meta line is its own div (no phone, no Add Phone button inside it)');
   const nowrap = rule(navSrc, '.pending-actions-modal .pending-phone-nowrap {');
   assert.ok(nowrap.includes('white-space: nowrap'), 'the phone span never wraps');
-  assert.ok(compSrc.includes('.pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); }'),
+  // G13e: phone line also wraps between words like the meta line.
+  assert.ok(compSrc.includes('.pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); overflow-wrap: break-word; }'),
     'the phone line matches the meta line type + colour');
 });
 

@@ -1,0 +1,67 @@
+// CSS Phase 4 G13e — components clip + text tail (components.css only).
+// Remaining prose/meta lines that had no overflow-wrap at all now wrap
+// between words (break-word, the G13c sentence-line treatment); the
+// search-chip query gets min-width: 0 so its ellipsis can actually
+// truncate inside the flex chip; the additional-pending breakdown
+// sentence drops nowrap so large amounts wrap instead of clipping at
+// 360px; the two exact 0.75rem font sizes ride the --text-xs token
+// (12px, value-identical). Amount/value/table/receipt anywhere sites
+// from G13c are untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.pending-card-phone-line',
+  '.manual-baqaya-hint',
+  '.manual-baqaya-empty',
+  '.manual-baqaya-locked',
+  '.additional-pending-warning',
+  '.uptime-note',
+  '.dfib-cable-meta',
+  '.dfib-core-color',
+  '.dfib-core-status',
+];
+
+test('G13e-1: prose/meta lines without wrap now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13e-2: search-chip query can truncate inside the flex chip', () => {
+  const body = ruleBody('.global-search-chip-query');
+  assert.match(body, /min-width:\s*0;/);
+  assert.match(body, /text-overflow:\s*ellipsis;/);
+  assert.match(body, /white-space:\s*nowrap;/);
+});
+
+test('G13e-3: additional-pending breakdown wraps instead of clipping', () => {
+  const body = ruleBody('.additional-pending-breakdown');
+  assert.doesNotMatch(body, /white-space:\s*nowrap;/);
+  assert.match(body, /overflow-wrap:\s*break-word;/);
+  assert.match(body, /min-width:\s*0;/);
+});
+
+test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
+  assert.match(ruleBody('.additional-pending-btn'), /font-size:\s*var\(--text-xs\);/);
+  assert.match(ruleBody('.pending-add-phone-btn'), /font-size:\s*var\(--text-xs\);/);
+  assert.equal((bare.match(/font-size:\s*0\.75rem;/g) || []).length, 0);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 102);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 37);
+});
+
+test('G13e-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

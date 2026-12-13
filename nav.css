@@ -8779,3 +8779,76 @@ body {
   margin-top: var(--space-1);
   display: block;
 }
+
+/* G45i: collection-rounds in-app, midspan, macro-bend and fiber-probe
+   static inline styles migrated to classes. The printable slip keeps
+   its inline styles: it is written into a blank print window with no
+   stylesheet, so classes would leave it unstyled. Dynamic per-record
+   colours stay inline. Muted text rides the flipping muted token and
+   small text uses the 12px floor token. */
+.role-badge.route-outcome-paid {
+  background: var(--color-emerald-dark);
+  color: var(--color-neutral-0);
+}
+.role-badge.route-outcome-partial {
+  background: var(--qc-low-text);
+  color: var(--color-neutral-0);
+}
+.role-badge.route-outcome-warn {
+  background: var(--ds-warning);
+  color: var(--color-neutral-0);
+}
+.role-badge.route-outcome-muted {
+  background: var(--color-slate-500);
+  color: var(--color-neutral-0);
+}
+.role-badge.route-outcome-refused {
+  background: var(--ds-danger-strong);
+  color: var(--color-neutral-0);
+}
+.route-stop-promise-info {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--ds-warning);
+  font-weight: 600;
+}
+.route-stop-note-info {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-style: italic;
+}
+.macro-history-empty {
+  padding: var(--space-2-5);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.macro-history-item {
+  padding: var(--space-2) var(--space-2-5);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--text-sm);
+}
+.macro-history-title {
+  font-weight: 700;
+  color: var(--ink);
+}
+.macro-history-badge {
+  font-size: var(--text-xs);
+}
+.nav-inline-mono {
+  font-family: monospace;
+}
+.nav-inline-end {
+  text-align: right;
+}
+.nav-inline-strong-meta {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+[data-theme="dark"] .role-badge[class*="route-outcome-"]:not(.route-outcome-paid) {
+  color: var(--color-neutral-900);
+}

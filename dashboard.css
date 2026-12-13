@@ -6620,3 +6620,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     border: 1px solid var(--muted);
   }
 }
+
+/* G45j dashboard inline slice 4: on-screen meta/badge text that was
+   inline at a sub-floor size now rides classes at the label floor
+   step. Print documents and dynamic colours stay inline. Token
+   colours only, no new hex. */
+.dash-meta { font-size: var(--text-xs); }
+.dash-meta-block { display: block; }
+.dash-meta-note { margin: var(--space-1) 0; }
+.dash-meta-muted { color: var(--muted); }
+.sim-delta-badge.dash-badge-sm { padding: 2px 6px; }
+.dash-btn-sm { padding: 2px 8px; font-size: var(--text-xs); }
+.dash-fault-badge { display: inline-block; padding: 1px 4px; border-radius: 3px; }

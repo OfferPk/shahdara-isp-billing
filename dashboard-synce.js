@@ -811,7 +811,7 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
             <td><span class="sim-delta-badge ${node.badgeClass}">${node.syncStateLabel}</span></td>
             <td>${formatPKR(node.atRiskRevenue)}</td>
             <td>
-              <button class="secondary-button synce-select-row-btn" data-node-id="${node.id}" style="padding: 2px 8px; font-size: 11px;">
+              <button class="secondary-button dash-btn-sm synce-select-row-btn" data-node-id="${node.id}">
                 ${isSel ? 'Active' : 'Select'}
               </button>
             </td>

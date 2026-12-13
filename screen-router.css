@@ -627,6 +627,8 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   gap: var(--space-2);
 }
 .home-overdue-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;

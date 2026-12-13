@@ -34,8 +34,10 @@ test('tx-row dead 60px min-height is gone', () => {
 });
 
 test('tx-row governing 54px and 48px rules intact', () => {
+  // G47c: the row gained content-visibility before the same
+  // governing min-height; the 54px height itself is unchanged.
   assert.ok(payments.includes(
-    '.tx-compact > button.tx-row:not([hidden]) { min-height: 54px !important;'),
+    'contain-intrinsic-size: auto 54px; min-height: 54px !important;'),
     '54px governing rule intact');
   assert.ok(payments.includes(
     '.tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important;'),

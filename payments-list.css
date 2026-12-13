@@ -84,7 +84,7 @@
 [data-theme="dark"] .app-confirm-input input { background: var(--dk-surface); color: var(--dk-ink); border-color: var(--dk-line); }
 
 /* Tighter rows + header so 8+ payments fit on a phone screen. */
-.tx-compact > button.tx-row:not([hidden]) { min-height: 54px !important; padding: 6px var(--space-2) 6px var(--space-2-5); gap: var(--space-2); grid-template-columns: 30px minmax(0, 1fr) auto 14px; }
+.tx-compact > button.tx-row:not([hidden]) { content-visibility: auto; contain-intrinsic-size: auto 54px; min-height: 54px !important; padding: 6px var(--space-2) 6px var(--space-2-5); gap: var(--space-2); grid-template-columns: 30px minmax(0, 1fr) auto 14px; }
 .tx-avatar { width: 30px; height: 30px; font-size: var(--text-xs); }
 .tx-main { gap: 2px; }
 #transactionsList { gap: var(--space-1); }

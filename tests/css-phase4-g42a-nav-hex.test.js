@@ -18,7 +18,7 @@ const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])
 
 test('G42a: nav distinct hex fence shrank to the migrated census', () => {
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.ok(distinct.size <= 87, `nav.css has ${distinct.size} distinct hex, fence is 87`);
+  assert.ok(distinct.size <= 19, `nav.css has ${distinct.size} distinct hex, fence is 19` /* G42e: 87 -> 19 dark/base token migration */);
 });
 
 test('G42a: no hex fallback remains for a defined token', () => {

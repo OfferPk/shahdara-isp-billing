@@ -420,7 +420,8 @@ test('G no new hex: styles.css 611 / nav.css 162 / components.css 0 (test-method
   assert.equal(distinctHex('styles.css'), 611);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
-  assert.equal(distinctHex('nav.css'), 87);  assert.equal(distinctHex('components.css'), 0);
+  // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
+  assert.equal(distinctHex('nav.css'), 19 /* G42e */);  assert.equal(distinctHex('components.css'), 0);
 });
 
 test('G braces balanced in app.js + ui-feedback.js', () => {

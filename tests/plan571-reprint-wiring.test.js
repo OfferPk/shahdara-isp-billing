@@ -357,7 +357,7 @@ test('plan571 G4 parity + hex + nbsp: no new i18n keys, no new hex, and the stam
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
-  assert.equal(hexCount(navCss), 87, `nav.css hex count moved (${hexCount(navCss)})`);
+  assert.equal(hexCount(navCss), 19 /* G42e nav hex 87 -> 19 */, `nav.css hex count moved (${hexCount(navCss)})`);
   assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
   const nbsp = (s) => (s.match(/&nbsp;/g) || []).length;
   assert.equal(nbsp(html(paid, 'a4', { reprintCount: 1 })), nbsp(html(paid, 'a4')), 'the reprint stamp must add no &nbsp; to the A4 sheet');

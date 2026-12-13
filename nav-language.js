@@ -11827,7 +11827,22 @@ export const VISIBLE_TEXT_UR = {
   'Period': 'مدت',
   'Check': 'جانچ',
   'End date': 'اختتامی تاریخ',
-  'Record outcome': 'نتیجہ درج کریں'
+  'Record outcome': 'نتیجہ درج کریں',
+  // CSS Phase 4 G22x (content-words slice 18): the next census words,
+  // exact-match like the entries above. The amount label above them
+  // in the census stays skipped: the money-format rule bars its
+  // currency spelling anywhere in this file, and proper-name route
+  // labels stay untranslated.
+  'Visit id': 'دورے کی شناخت',
+  'Customer id': 'گاہک کی شناخت',
+  'Record draft': 'ریکارڈ مسودہ',
+  'Remove draft id': 'مسودہ شناخت حذف کریں',
+  'Topic': 'موضوع',
+  'Done by': 'کرنے والا',
+  'Holder': 'حامل',
+  'Condition note': 'حالت نوٹ',
+  'Target': 'ہدف',
+  'Date returned': 'واپسی کی تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -11936,7 +11951,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Field collection mode': 'فیلڈ وصولی موڈ',
   'Sunlight-readable field view': 'دھوپ میں پڑھنے کے قابل فیلڈ منظر',
   'Close field mode': 'فیلڈ موڈ بند کریں',
-  'Search customers for field collection': 'فیلڈ وصولی کے لیے گاہک تلاش کریں'
+  'Search customers for field collection': 'فیلڈ وصولی کے لیے گاہک تلاش کریں',
+  // CSS Phase 4 G22x (content-words slice 18): the next unkeyed
+  // aria-labels from the G22w census, exact-match like the entries above.
+  'Filter by area or zone': 'علاقے یا زون سے منتخب کریں',
+  'Filter by preferred visit time': 'پسندیدہ دورے کے وقت سے منتخب کریں',
+  'Breadcrumb navigation': 'راستہ نیویگیشن',
+  'Go back': 'واپس جائیں',
+  'Dismiss backup warning': 'بیک اپ انتباہ بند کریں',
+  'First-run business setup': 'پہلی بار کاروبار ترتیب'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

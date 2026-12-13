@@ -45,7 +45,7 @@ import{a as I}from"./chunk-YLDGKUNO.js";import{Rk as K,Sk as j,Vk as D,Xa as s}f
       <button type="button" class="close-button" data-voice-close aria-label="${r(s("voice_close"))}">${I("X",16)}</button></div>
     <div class="voice-rec"><span class="voice-rec-dot"></span>
       <span class="voice-timer" data-voice-timer>0:00</span>
-      <span class="voice-note" style="margin:0">${r(s("voice_listening"))}</span></div>
+      <span class="voice-note ds-flush">${r(s("voice_listening"))}</span></div>
     <div class="voice-actions">
       <button type="button" class="primary-button" data-voice-stop>${r(s("voice_stop"))}</button>
     </div>`,L(e),e.querySelector("[data-voice-stop]").addEventListener("click",()=>{x&&x.state==="recording"&&x.stop()})}function ht(e){e.innerHTML=`

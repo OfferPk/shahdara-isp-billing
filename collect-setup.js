@@ -25,7 +25,7 @@ import{Bc as N}from"./chunk-FY4RC223.js";import{a as q}from"./chunk-YLDGKUNO.js"
       <div id="collectSetupList" class="cs-list" role="group" aria-label="Customers without a package or fee"></div>
       <p id="collectSetupStatus" class="bc-status" role="status" aria-live="polite" hidden></p>
       <button id="collectSetupApplyBtn" class="primary-button cs-apply" type="button" disabled>Apply: Set package &amp; generate bills</button>
-      <button id="collectSetupDoneBtn" class="primary-button cs-apply" type="button" style="background:#059669;margin-top:8px;" hidden>\u2713 Done \xB7 View Pending Customers</button>
+      <button id="collectSetupDoneBtn" class="primary-button cs-apply ds-done-btn" type="button" hidden>\u2713 Done \xB7 View Pending Customers</button>
     </section>
   </dialog>`,o.body.appendChild(v.firstElementChild);let n=e=>o.getElementById(e),a=n("collectSetupModal"),u=n("collectSetupPackage"),S=n("collectSetupFee"),g=n("collectSetupList"),h=n("collectSetupSearch"),y=n("collectSetupSelectAll"),m=n("collectSetupApplyBtn"),d=n("collectSetupDoneBtn"),b=n("collectSetupStatus"),i=new Set,C=()=>c()?.getState?.(),w=(e,t="info")=>{b.textContent=e,b.dataset.kind=t,b.hidden=!e},$=()=>{let e=h.value.trim().toLowerCase();return T(C()).filter(t=>!e||[t.name,t.phone,t.area,t.mohalla,String(t.customerNumber)].some(s=>String(s??"").toLowerCase().includes(e)))};function k(){let e=$();g.innerHTML=e.length?e.map(t=>`
       <label class="cs-row"><input type="checkbox" data-cs-customer="${f(t.id)}" ${i.has(t.id)?"checked":""}>

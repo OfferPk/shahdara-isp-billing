@@ -49,10 +49,12 @@ test('G42b: migrated tokens are defined in tokens.css', () => {
 
 test('G42b: dark status colours ride the ds tokens in dark-contrast.css', () => {
   const css = strip(read('dark-contrast.css'));
-  assert.ok(css.includes('color: var(--ds-success) !important'));
-  assert.ok(css.includes('background: var(--ds-success-bg) !important'));
-  assert.ok(css.includes('color: var(--ds-danger) !important'));
-  assert.ok(css.includes('color: var(--ds-warning) !important'));
+  // G44h demoted the status-pair flags (badge group demoted
+  // with them); the ds token values are unchanged.
+  assert.ok(css.includes('color: var(--ds-success);'));
+  assert.ok(css.includes('background: var(--ds-success-bg);'));
+  assert.ok(css.includes('color: var(--ds-danger);'));
+  assert.ok(css.includes('color: var(--ds-warning);'));
 });
 
 test('G42b: toast accent fallback stays (token is per-type, not global)', () => {

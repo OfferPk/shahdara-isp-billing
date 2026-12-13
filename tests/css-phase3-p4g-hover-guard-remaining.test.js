@@ -173,7 +173,10 @@ test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved 
       ['.ci-open-btn:hover', 'background: var(--mint);'], // G42b fallback dropped
     ],
     'dark-contrast.css': [
-      ['[data-theme="dark"] .btn-glass-secondary:hover', 'border-color: rgba(16, 185, 129, 0.7) !important; box-shadow: 0 0 12px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;'],
+      // G44h demoted the glass-secondary hover flags (the flagged
+      // button group governs the resting surface; the shadow win
+      // never needed the flag).
+      ['[data-theme="dark"] .btn-glass-secondary:hover', 'border-color: rgba(16, 185, 129, 0.7); box-shadow: 0 0 12px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8);'],
       // G44g demoted this hover flag (dark selector outranks the
       // light hover rule); the guarded body is what this pin guards.
       ['[data-theme="dark"] .customer-select.customer-profile-card-open:hover', 'background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%);'],

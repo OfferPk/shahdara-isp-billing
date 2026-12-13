@@ -808,7 +808,7 @@ export function setupDuesAgingModal(state, options = {}) {
         <tr data-customer-row-id="${escapeHtml(c.id)}">
           <td>
             <strong>${escapeHtml(c.name)}</strong>
-            ${c.customerNumber ? `<span class="text-muted" style="display: block; font-size: 11px;">#${escapeHtml(c.customerNumber)}</span>` : ''}
+            ${c.customerNumber ? `<span class="text-muted dash-meta dash-meta-block">#${escapeHtml(c.customerNumber)}</span>` : ''}
           </td>
           <td>${escapeHtml(c.area)}</td>
           <td>

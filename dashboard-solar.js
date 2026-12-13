@@ -560,7 +560,7 @@ export function setupSolarModal(state, { referenceDate = new Date(), onFilterAre
           <td>${h.currentLoadKw} kW</td>
           <td><strong>${h.batterySoC}%</strong> (${h.batteryState})</td>
           <td>
-            <span class="sim-delta-badge ${h.gridBadgeClass}" style="font-size: 11px;">
+            <span class="sim-delta-badge dash-meta ${h.gridBadgeClass}">
               ${escapeXml(h.gridStatusLabel)}
             </span>
           </td>

@@ -813,7 +813,7 @@ export function generateDashboardBriefingHtml(state, referenceDate = new Date())
             `).join('')}
           </tbody>
         </table>
-        ` : '<p class="text-muted" style="margin: 4px 0; font-size: 11px;">No payments recorded in current billing month.</p>'}
+        ` : '<p class="text-muted dash-meta dash-meta-note">No payments recorded in current billing month.</p>'}
       </div>
 
       <div class="briefing-divider"></div>
@@ -4759,31 +4759,31 @@ export function setupPowerBackupModal(state, { referenceDate = new Date(), onFil
             <tr>
               <td>
                 <strong>${escapeXml(h.name)}</strong>
-                <div class="text-muted" style="font-size: 11px;">${escapeXml(h.role)}</div>
+                <div class="text-muted dash-meta">${escapeXml(h.role)}</div>
               </td>
               <td>
                 <div>${h.activeSubscribers} <span class="text-muted">active</span> (${h.totalSubscribers} total)</div>
-                <div class="text-muted" style="font-size: 11px;">${escapeXml(h.primaryAreas.join(', '))}</div>
+                <div class="text-muted dash-meta">${escapeXml(h.primaryAreas.join(', '))}</div>
               </td>
               <td>
-                <span class="sim-delta-badge ${powerBadgeClass}" style="font-size: 11px;">
+                <span class="sim-delta-badge dash-meta ${powerBadgeClass}">
                   ${escapeXml(h.powerSource)}
                 </span>
               </td>
               <td>
                 <div><strong>${h.batteryLevelPercent}%</strong> (${h.batteryVoltage}V)</div>
-                <div class="text-muted" style="font-size: 11px;">~${h.batteryRunwayHours}h (${h.batteryCapacityAh}Ah · ${h.inverterLoadWatts}W)</div>
+                <div class="text-muted dash-meta">~${h.batteryRunwayHours}h (${h.batteryCapacityAh}Ah · ${h.inverterLoadWatts}W)</div>
               </td>
               <td>
                 <div><strong>${h.generatorFuelLiters} L</strong> (${h.fuelReservePercent}%)</div>
-                <div class="text-muted" style="font-size: 11px;">~${h.generatorRunwayHours}h (${escapeXml(h.generatorModel)})</div>
+                <div class="text-muted dash-meta">~${h.generatorRunwayHours}h (${escapeXml(h.generatorModel)})</div>
               </td>
               <td>
                 <div>${formatPKR(h.hourlyFuelCostPkr)}/hr</div>
-                <div class="text-muted" style="font-size: 11px;">@ ${h.generatorFuelBurnRate} L/h</div>
+                <div class="text-muted dash-meta">@ ${h.generatorFuelBurnRate} L/h</div>
               </td>
               <td>
-                <span class="sim-delta-badge ${h.statusBadgeClass}" style="font-size: 11px;">
+                <span class="sim-delta-badge dash-meta ${h.statusBadgeClass}">
                   ${escapeXml(h.statusTier)}
                 </span>
               </td>
@@ -5097,7 +5097,7 @@ export function setupRouteDensityModal(state, { referenceDate = new Date(), onFi
           <tr>
             <td>
               <strong>${escapeXml(a.areaName)}</strong>
-              <div class="text-muted" style="font-size: 11px;">Yield Score: ${a.routeEfficiencyScore}</div>
+              <div class="text-muted dash-meta">Yield Score: ${a.routeEfficiencyScore}</div>
             </td>
             <td><strong>${a.overdueCount}</strong> stops</td>
             <td><strong>${formatPKR(a.totalOverdueAmount)}</strong></td>
@@ -5106,7 +5106,7 @@ export function setupRouteDensityModal(state, { referenceDate = new Date(), onFi
               <span class="signal-tag">${escapeXml(a.densityRating)}</span>
             </td>
             <td>
-              <span class="sim-delta-badge ${a.priorityBadgeClass}" style="font-size: 11px;">
+              <span class="sim-delta-badge dash-meta ${a.priorityBadgeClass}">
                 ${escapeXml(a.priorityTier)}
               </span>
             </td>

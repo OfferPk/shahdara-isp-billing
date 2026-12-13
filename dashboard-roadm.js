@@ -769,7 +769,7 @@ export function setupRoadmModal(state, { referenceDate = new Date(), onFilterAre
             <td>${ch.effectiveOsnrDb} dB</td>
             <td><span class="sim-delta-badge ${ch.badgeClass}">${ch.statusLabel}</span></td>
             <td>
-              <button class="secondary-button roadm-select-row-btn" data-ch-id="${ch.id}" style="padding: 2px 8px; font-size: 11px;">
+              <button class="secondary-button dash-btn-sm roadm-select-row-btn" data-ch-id="${ch.id}">
                 ${isSel ? 'Active' : 'Select'}
               </button>
             </td>

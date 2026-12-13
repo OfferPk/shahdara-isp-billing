@@ -23,7 +23,9 @@ test('G43d: redundant muted dark twins deleted, base token carries dark', () => 
 
 test('G43d: staff-performance dark block deleted (flipping tokens in base)', () => {
   assert.doesNotMatch(css, /\[data-theme="dark"\] #staffPerformanceModal/);
-  assert.doesNotMatch(css, /\[data-theme="dark"\] \.staff-perf-/);
+  // G43g: the one staff-perf dark twin allowed is the highlight value,
+  // whose base brand-600 foreground does not flip (see G43g test).
+  assert.doesNotMatch(css, /\[data-theme="dark"\] \.staff-perf-(?!kpi-val\.highlight)/);
   assert.match(css, /\.staff-perf-toolbar \{[^}]*background: var\(--surface-soft\);/);
   assert.match(css, /\.staff-perf-table tr:hover \{\s*background: var\(--surface-soft\);/);
 });
@@ -32,7 +34,9 @@ test('G43d: load-bearing dark twins kept', () => {
   assert.match(css, /\[data-theme="dark"\] \.dashboard-modal-table th \{\s*background: var\(--dk-bg\);/);
   assert.match(css, /\[data-theme="dark"\] \.home-kpi-card \{/);
   assert.match(css, /\[data-theme="dark"\] \.chart-svg text \{/);
-  assert.equal((css.match(/\[data-theme="dark"\]/g) || []).length, 181);
+  // G43g added nine load-bearing dark twins for non-flipping
+  // foregrounds dark-contrast section 8 does not cover.
+  assert.equal((css.match(/\[data-theme="dark"\]/g) || []).length, 190);
 });
 
 test('G43d: exact-scale transition durations on motion tokens, no will-change', () => {

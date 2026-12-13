@@ -1229,7 +1229,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-color: var(--dk-line);
   background: var(--surface-soft);
   box-shadow: 0 1.5px 0 var(--dk-bg);
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 [data-theme="dark"] .shortcuts-modal-footer {
@@ -1991,7 +1991,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .offline-sync-banner.is-syncing {
   background: rgba(224, 242, 254, 0.94);
-  border: 1px solid #38bdf8;
+  border: 1px solid var(--ds-strip-blue);
   color: var(--color-info-dark);
 }
 
@@ -2415,13 +2415,13 @@ body:has(dialog[open]) #mobileSpeedDial,
 [data-theme="dark"] .field-tools-btn:focus-visible {
   background: var(--line);
   border-color: var(--color-emerald-light);
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 @media (hover: hover) {
   [data-theme="dark"] .field-tools-btn:hover {
     background: var(--line);
     border-color: var(--color-emerald-light);
-    color: #a7f3d0;
+    color: var(--phs-dues-zero-border);
   }
 }
 
@@ -2436,13 +2436,13 @@ body:has(dialog[open]) #mobileSpeedDial,
 /* Dark Theme Adjustments */
 [data-theme="dark"] .offline-sync-banner.is-offline {
   background: rgba(69, 26, 3, 0.95);
-  border-color: #d97706;
+  border-color: var(--td-risk-moderate-deep);
   color: var(--ds-warning);
 }
 
 [data-theme="dark"] .offline-sync-banner.is-syncing {
   background: rgba(12, 74, 110, 0.95);
-  border-color: #0284c7;
+  border-color: var(--color-info);
   color: var(--color-info-strong);
 }
 
@@ -2450,7 +2450,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 [data-theme="dark"] .offline-sync-banner.is-synced {
   background: rgba(6, 78, 59, 0.95);
   border-color: var(--color-success);
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 [data-theme="dark"] .speed-dial-action {
@@ -2894,7 +2894,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 @media (hover: hover) {
   [data-theme="dark"] .breadcrumb-link:hover {
-    color: #5eead4;
+    color: var(--ds-success);
     background: rgba(94, 234, 212, 0.12);
   }
 }
@@ -3305,12 +3305,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .wizard-step-pill.is-active {
   color: var(--white);
   background: var(--color-brand-600);
-  border-color: #5eead4;
+  border-color: var(--ds-success);
 }
 
 [data-theme="dark"] .wizard-step-pill.is-completed {
   background: rgba(94, 234, 212, 0.15);
-  color: #5eead4;
+  color: var(--ds-success);
   border-color: rgba(94, 234, 212, 0.3);
 }
 
@@ -3328,7 +3328,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 [data-theme="dark"] .wizard-trigger-btn {
   background: rgba(94, 234, 212, 0.15);
-  color: #5eead4;
+  color: var(--ds-success);
   border-color: rgba(94, 234, 212, 0.3);
 }
 
@@ -5226,7 +5226,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 3px var(--space-2);
   border-radius: var(--radius-pill);
   background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  color: var(--ds-danger-strong);
   font-weight: 700;
   font-size: 13px;
 }
@@ -5477,7 +5477,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   overflow-x: auto;
   border-radius: var(--radius-xs);
-  background: #0d161d;
+  background: var(--color-neutral-900);
 }
 
 .optical-budget-svg {
@@ -5964,7 +5964,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #030712;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6171,7 +6171,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 [data-theme="dark"] .probe-remediation-box {
   background: var(--color-brand-700);
   border-color: var(--color-emerald-dark);
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 [data-theme="dark"] .probe-meta-group input {
@@ -6217,7 +6217,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6253,7 +6253,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #0b1329;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6288,7 +6288,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #0b1329;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6323,7 +6323,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #0b1329;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6358,7 +6358,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6394,7 +6394,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6405,7 +6405,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-sm);
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  background: #090d16;
+  background: var(--color-neutral-900);
 }
 
 .olts-metrics-grid {
@@ -6492,7 +6492,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6582,7 +6582,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6659,7 +6659,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6689,7 +6689,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6722,7 +6722,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6767,7 +6767,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -6812,7 +6812,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  background: #090d16;
+  background: var(--color-neutral-900);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -7910,7 +7910,7 @@ body {
 [data-theme="dark"] .pending-promise-note {
   background: var(--color-slate-100);
   color: #7dd3fc;
-  border-inline-start-color: #38bdf8;
+  border-inline-start-color: var(--ds-strip-blue);
 }
 
 [data-theme="dark"] .pending-promise-form input,
@@ -8034,7 +8034,7 @@ body {
 }
 
 [data-theme="dark"] .pwa-banner-title {
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 .pwa-banner-desc {
@@ -8191,7 +8191,7 @@ body {
   margin: 0;
   font-size: 20px;
   font-weight: 800;
-  color: #111827;
+  color: var(--text);
 }
 
 [data-theme="dark"] .pwa-status-title {
@@ -8269,7 +8269,7 @@ body {
 }
 
 [data-theme="dark"] .pwa-badge.badge-warning {
-  background: #78350f;
+  background: var(--ds-warning-bg);
   color: var(--ds-warning);
 }
 
@@ -8447,12 +8447,12 @@ body {
   border-radius: var(--ds-radius);
   background: var(--ds-footer-bad);
   border: 1px solid var(--qc-rose-border);
-  color: #9b2c2c;
+  color: var(--color-danger);
 }
 
 [data-theme="dark"] .qc-duplicate-card {
   background: var(--ds-danger-bg);
-  border-color: #5c2020;
+  border-color: var(--ds-danger-bg);
   color: var(--ds-danger);
 }
 
@@ -8479,14 +8479,14 @@ body {
 
 /* Fast Customer Search keyboard navigation highlight (#312) */
 .fcs-card.is-highlighted {
-  border-color: var(--primary, #0d9488);
+  border-color: var(--primary, var(--color-success));
   box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.28), 0 2px 8px rgba(13, 148, 136, 0.12);
   background: var(--surface-2);
   outline: none;
 }
 
 [data-theme="dark"] .fcs-card.is-highlighted {
-  border-color: #2dd4bf;
+  border-color: var(--color-emerald-light);
   box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.35), 0 2px 8px rgba(0, 0, 0, 0.3);
   background: var(--dk-surface);
 }

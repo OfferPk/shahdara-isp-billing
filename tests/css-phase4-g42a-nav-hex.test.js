@@ -18,7 +18,7 @@ const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])
 
 test('G42a: nav distinct hex fence shrank to the migrated census', () => {
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.ok(distinct.size <= 19, `nav.css has ${distinct.size} distinct hex, fence is 19` /* G42e: 87 -> 19 dark/base token migration */);
+  assert.ok(distinct.size <= 3, `nav.css has ${distinct.size} distinct hex, fence is 3` /* G42e: 87 -> 19, G42g: 19 -> 3 tail migration */);
 });
 
 test('G42a: no hex fallback remains for a defined token', () => {
@@ -30,7 +30,7 @@ test('G42a: no hex fallback remains for a defined token', () => {
 
 test('G42a: undefined primary fallbacks migrated to exact tokens', () => {
   const prim = [...css.matchAll(/var\(--primary,\s*#[0-9a-fA-F]{6}\)/g)];
-  assert.equal(prim.length, 1, 'only the teal primary fallback with no token remains');
+  assert.equal(prim.length, 0, 'G42g: teal primary fallback now rides a token');
   assert.ok(css.includes('var(--color-brand-600)'));
   assert.ok(css.includes('var(--color-emerald-dark)'));
 });

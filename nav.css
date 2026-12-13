@@ -9093,3 +9093,41 @@ body {
   font-size: var(--text-tab);
   margin: 2px 0;
 }
+
+/* G45r: reference-jumpers / ont-diagnostics / mechanical-splice
+   history + diagram inline styles migrated to classes. Pass/fail
+   state is a class on the ds status tokens; small text uses the
+   floor; the ONT score badge rides slate/blue tokens. */
+.nav-log-empty {
+  padding: var(--space-2-5);
+  color: var(--muted);
+  font-size: var(--text-tab);
+  text-align: center;
+}
+.nav-log-item {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-tab);
+}
+.nav-log-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+}
+.nav-log-meta {
+  color: var(--muted);
+  font-size: var(--text-tab);
+  margin: 2px 0;
+}
+.ont-log-row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  align-items: center;
+}
+.ont-score-badge {
+  background: var(--roster-slate-800);
+  color: var(--ds-strip-blue);
+}

@@ -346,7 +346,8 @@ test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + t
   // The bar fill: indigo → emerald token pair, 700ms to match the
   // count-up.
   assert.ok(dashboardCss.includes('background: linear-gradient(90deg, var(--qc-indigo-text), var(--color-emerald));'), 'the bar fill is indigo → emerald');
-  assert.ok(dashboardCss.includes('transition: width .7s ease;'), 'the bar fills over 700ms');
+  // G31e: the exact 700ms duration rides the motion token.
+  assert.ok(dashboardCss.includes('transition: width var(--motion-spin) ease;'), 'the bar fills over 700ms');
 });
 
 test('total-install G2b: the scoped strip override is in a reduced-motion block (R1)', () => {

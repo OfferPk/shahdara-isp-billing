@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Profile View Polish (user spec 2026-11-13, 2 screenshots + "Active
 // badge 2 jaggah hai yeah 1 jaggah hona chahyee bass"): the top
@@ -148,7 +149,7 @@ test('profile view polish: utility labels concise, no duplicate speaker emoji, 1
   assert.equal(TRANSLATIONS.ur.speak_due_btn, 'بقایا سنیں');
   assert.ok(!TRANSLATIONS.en.speak_due_btn.includes('🔊'), 'no speaker emoji in the English Speak Due label');
   assert.ok(!TRANSLATIONS.ur.speak_due_btn.includes('🔊'), 'no speaker emoji in the Urdu Speak Due label');
-  assert.match(styles, /\.profile-view-actions>button\{[^}]*padding:10px 6px;[^}]*font-size:var\(--text-table-head\)/, 'utility buttons are 11px (var\(--text-table-head)) with 10px 6px padding');
+  assert.match(styles, /\.profile-view-actions>button\{[^}]*padding:var\(--space-2-5\) 6px;[^}]*font-size:var\(--text-table-head\)/, 'utility buttons are 11px (var\(--text-table-head)) with 10px 6px padding');
 });
 
 // (7) Strip zero case: a zero balance reads soft emerald (modifier

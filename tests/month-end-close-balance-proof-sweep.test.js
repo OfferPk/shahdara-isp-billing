@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 /**
@@ -143,7 +144,7 @@ test('D4: record summaries are inline-flex, centred, with the spec padding', () 
   assert.match(summaryRule, /display:\s*inline-flex/);
   assert.match(summaryRule, /align-items:\s*center/);
   assert.match(summaryRule, /justify-content:\s*center/);
-  assert.match(summaryRule, /padding:\s*10px var\(--space-4\)/);
+  assert.match(summaryRule, /padding:\s*var\(--space-2-5\) var\(--space-4\)/);
 });
 
 test('D4: the three + Record summaries exist in markup', () => {

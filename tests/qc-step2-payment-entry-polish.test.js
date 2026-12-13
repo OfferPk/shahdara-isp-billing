@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // QC Step 2 payment entry polish (2026-11-19) — the Step 2 form's two
 // green CTAs, duplicate quick-amount chips, and wrapping method buttons.
 //
@@ -172,7 +173,7 @@ test('C5b: bwb-big is 12px with 2px side padding, 40px tall, one rule, order kep
 
 test('S: chip sizing and helper purity are untouched', () => {
   const chipRule = (stylesSrc.match(/^\.quick-amount-chip\s*\{[^}]*\}/m) || [])[0] ?? '';
-  assert.ok(chipRule.includes('padding: 4px 10px'), 'quick-amount-chip padding pinned (Plan 550)');
+  assert.ok(chipRule.includes('padding: 4px var(--space-2-5)'), 'quick-amount-chip padding pinned (Plan 550)');
   assert.ok(chipRule.includes('font-size: 0.78rem'), 'quick-amount-chip font-size pinned (Plan 550)');
   // The helper module stays pure: no page, storage, clock or network.
   for (const banned of ['document.', 'localStorage', 'new Date(', 'Date.now(', 'fetch(', 'window.']) {

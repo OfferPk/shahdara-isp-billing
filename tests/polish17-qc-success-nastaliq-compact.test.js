@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Polish 17 (Req 1) — Quick Collect success screen: the Urdu package
 // message and the receipt-card terms USED TO render in Noto Nastaliq
@@ -324,7 +325,7 @@ test('global rule untouched: the shared .receipt-urdu-notice rule keeps its 12px
   assert.ok(start >= 0, 'global .receipt-urdu-notice rule missing');
   const block = stylesSrc.slice(start, stylesSrc.indexOf('}', start));
   assert.ok(block.includes('margin: var(--space-4) 0'), 'global notice margin must stay 16px 0');
-  assert.ok(block.includes('padding: 10px 14px'), 'global notice padding must stay 10px 14px');
+  assert.ok(block.includes('padding: var(--space-2-5) 14px'), 'global notice padding must stay 10px 14px');
   assert.ok(block.includes('font-size: 12px'), 'global notice font-size must stay 12px');
   assert.ok(block.includes('line-height: 1.6'), 'global notice line-height must stay 1.6');
   assert.ok(!block.includes('Noto Nastaliq Urdu'), 'global notice must not be re-fonted to Nastaliq');

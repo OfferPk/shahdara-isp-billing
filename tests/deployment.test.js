@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -143,7 +144,7 @@ test('narrow mobile header and global search can flex and wrap instead of clippi
   // narrow-mobile search text does not shrink below the input itself.
   assert.match(styles, /\.global-search-control input::placeholder\s*\{[^}]*font-size:\s*16px/);
   assert.doesNotMatch(styles, /@media\s*\(max-width:\s*340px\)[^{]*\{[^}]*font-size:\s*13px/);
-  assert.ok(styles.includes('@media(max-width:620px){.global-result-option{gap:7px;padding:10px}'), 'mobile search results keep compact spacing');
+  assert.ok(styles.includes('@media(max-width:620px){.global-result-option{gap:7px;padding:var(--space-2-5)}'), 'mobile search results keep compact spacing');
   assert.ok(styles.includes('.payment-row{align-items:flex-start;flex-wrap:wrap}.payment-main{flex:1 1 100%}.payment-actions,.transaction-actions{width:100%;justify-content:flex-start}'), 'mobile receipt and transaction actions wrap beneath their details');
 });
 

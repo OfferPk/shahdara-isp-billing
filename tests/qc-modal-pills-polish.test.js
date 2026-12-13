@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // QC Modal Pills Polish (2026-11-22) — the Quick Collect Cash modal:
@@ -173,7 +174,7 @@ test('unified pill: the scoped rule carries the spec geometry in rose (D3)', () 
   const rule = ruleBlock(stylesSrc, '#quickCollectModal .qc-card-chips .qc-unified-priority {');
   assert.ok(rule.includes('display: inline-flex'), 'the unified pill must be inline-flex');
   assert.ok(rule.includes('gap: var(--space-1)'), 'the unified pill must gap the fire marker from the label');
-  assert.ok(rule.includes('padding: 2px 10px'), 'the unified pill must be 2px 10px');
+  assert.ok(rule.includes('padding: 2px var(--space-2-5)'), 'the unified pill must be 2px 10px');
   assert.ok(rule.includes('font-size: 11px'), 'the unified pill must be 11px');
   assert.ok(rule.includes('font-weight: 600'), 'the unified pill must be weight 600');
   assert.ok(rule.includes('border-radius: var(--radius-pill)'), 'the unified pill must be a full pill');
@@ -196,7 +197,7 @@ test('unified pill: the ≥2k-only tag gets its own scoped override, and the sha
   const at = stylesSrc.lastIndexOf(sel);
   assert.ok(at >= 0, 'missing the scoped ≥2k-only override rule');
   const tag = stylesSrc.slice(at, stylesSrc.indexOf('}', at));
-  assert.ok(tag.includes('padding: 2px 10px'), 'the ≥2k-only tag must be 2px 10px');
+  assert.ok(tag.includes('padding: 2px var(--space-2-5)'), 'the ≥2k-only tag must be 2px 10px');
   assert.ok(tag.includes('font-size: 11px'), 'the ≥2k-only tag must be 11px');
   assert.ok(tag.includes('font-weight: 600'), 'the ≥2k-only tag must be weight 600');
   assert.ok(tag.includes('background: var(--qc-rose-bg)'), 'the ≥2k-only tag must use the rose tint');

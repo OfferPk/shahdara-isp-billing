@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // Plan 520 — Lifetime-value heading joins the section order.
 //
 // The lifetime-value block is appended last inside the profile Info view
@@ -93,7 +94,7 @@ test('Plan 520: the block is still appended last (leave-it-last decision)', () =
 
 test('Plan 520: the heading keeps its exact look, retargeted at h4', () => {
   assert.ok(
-    stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 10px;color:#244a3e;font:700 15px Manrope,system-ui,sans-serif}'),
+    stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 var(--space-2-5);color:#244a3e;font:700 15px Manrope,system-ui,sans-serif}'),
     'the CLV heading rule must keep its exact declarations on h4',
   );
   assert.ok(

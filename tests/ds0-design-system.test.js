@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // DS-0 — design-system global layer (spec §§1–4, §15).
@@ -357,7 +358,7 @@ test('DS-0 tabs: equal-flex segmented control, sticky under the topbar', () => {
   assert.ok(selected.includes('background:var(--ds-brand)'), 'the selected tab must be solid brand');
   assert.ok(selected.includes('border-color:var(--ds-brand)'), 'the selected tab border must be solid brand');
   // Narrow widths follow the measured topbar: 58px at <=620px, 56px at <=380px.
-  assert.ok(stylesSrc.includes('.profile-tabs{margin:14px 0 10px;padding:3px;top:58px}'), 'tabs must stick at 58px on phones');
+  assert.ok(stylesSrc.includes('.profile-tabs{margin:14px 0 var(--space-2-5);padding:3px;top:58px}'), 'tabs must stick at 58px on phones');
   assert.ok(stylesSrc.includes('.profile-tabs.profile-tabs { top: 56px; }'), 'tabs must stick at 56px at 360px (the topbar is 56px there)');
   // Tabs keep their ids, counts, keyboard arrow-nav and aria-selected
   // behaviour — DS-0 changes only their presentation.

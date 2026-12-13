@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
@@ -113,7 +114,7 @@ test('pagination: per-page options read "15 / page", values unchanged', () => {
 test('pagination: one 48px row — 36px controls + 6px padding top/bottom', () => {
   const row = ruleBlock(css, '#customerPagination {');
   assert.ok(row.includes('flex-wrap: nowrap'), 'pagination must not wrap');
-  assert.ok(row.includes('padding: 6px 10px'), 'pagination padding must be 6px vertical');
+  assert.ok(row.includes('padding: 6px var(--space-2-5)'), 'pagination padding must be 6px vertical');
   const btn = ruleBlock(css, '#customerPagination .pagination-btn {');
   assert.ok(btn.includes('min-height: 36px'), 'prev/next buttons must be 36px');
   const sel = ruleBlock(css, '#customerPagination #customerPageSize {');
@@ -259,7 +260,7 @@ test('new customers: KPI label sits above its value at 360px (no label/value col
   assert.ok(box.includes('flex-direction: column'), 'strip boxes must stack label over value');
   assert.ok(box.includes('gap: 2px'), 'stack gap must be 2px');
   assert.ok(box.includes('min-height: 0'), 'strip boxes must keep min-height 0');
-  assert.ok(box.includes('padding: var(--space-3) 10px'), 'strip boxes must keep the mini-card padding');
+  assert.ok(box.includes('padding: var(--space-3) var(--space-2-5)'), 'strip boxes must keep the mini-card padding');
   assert.ok(box.includes('border-radius: var(--ds-radius)'), 'strip boxes must be 12px mini-cards');
   assert.ok(box.includes('box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04)'), 'strip boxes must carry the mini-card shadow');
   // Labels are 10px uppercase and values are bold 1.25rem tabular-nums

@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // Plan 593 — Service tenure heading is an h4 like every other section.
 //
 // Decided (parent, all (a)/(b)/(c) as named):
@@ -184,7 +185,7 @@ test('Plan 593: the tenure heading carries the 15px Manrope section-heading rule
   assert.ok(!stylesSrc.includes('.stv-section h3'), 'no .stv-section h3 rule remains');
   // D5(b): CLV / freshness is the reference sibling — both rules exist
   // with the same 15px Manrope treatment.
-  assert.ok(stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 10px;color:#244a3e;font:700 15px Manrope,system-ui,sans-serif}'), 'the CLV reference rule exists');
+  assert.ok(stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 var(--space-2-5);color:#244a3e;font:700 15px Manrope,system-ui,sans-serif}'), 'the CLV reference rule exists');
   assert.ok(stylesSrc.includes('.profile-freshness-group h4{margin:0 0 6px;font:700 15px Manrope,sans-serif}'), 'the freshness reference rule exists');
 });
 

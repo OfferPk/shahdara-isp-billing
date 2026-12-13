@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // Phase 1 — Customer Cards True 3-Per-Screen Compaction (user request
 // 2026-11-17, screenshot-driven follow-up to Round 2): the standalone
@@ -388,7 +389,7 @@ test('p1 G1g: the height budget rules are tight (margins 5px, rows pad 10px, act
   assert.match(cssRule(styles, '.customer-card-meta-line'), /margin-top:\s*5px/, 'meta line 8px -> 5px');
   assert.match(cssRule(styles, '.customer-card-pill-row'), /margin-top:\s*5px/, 'pill row 8px -> 5px');
   assert.match(cssRule(styles, '.customer-card-badge-strip'), /margin-top:\s*5px/, 'badge strip 8px -> 5px');
-  assert.match(cssRule(styles, '.customer-card-rows'), /padding:\s*6px 14px 10px/, 'rows top pad 2px -> 6px (7 enhancements item 4: the divider needs the air)');
+  assert.match(cssRule(styles, '.customer-card-rows'), /padding:\s*6px 14px var\(--space-2-5\)/, 'rows top pad 2px -> 6px (7 enhancements item 4: the divider needs the air)');
   assert.match(cssRule(styles, '.customer-card-row'), /margin-top:\s*5px/, 'outstanding row 8px -> 5px');
   const actions = cssRule(styles, '.customer-card-actions');
   assert.match(actions, /margin-top:\s*2px/, 'actions row 8px -> 2px');
@@ -397,7 +398,7 @@ test('p1 G1g: the height budget rules are tight (margins 5px, rows pad 10px, act
   const list620 = styles.match(/@media \(max-width: 620px\) \{\s*\/\* Phase 1[\s\S]*?\.customer-list, \.archived-customer-list \{([^}]*)\}/);
   assert.ok(list620, 'the <=620px list rule exists');
   assert.match(list620[1], /gap:\s*var\(--space-2\)/, 'list gap 9px -> 8px');
-  assert.match(list620[1], /padding:\s*6px 10px 76px 10px/, 'list bottom pad 14px -> 76px (clears the bottom nav + FAB zone)');
+  assert.match(list620[1], /padding:\s*6px var\(--space-2-5\) 76px var\(--space-2-5\)/, 'list bottom pad 14px -> 76px (clears the bottom nav + FAB zone)');
 });
 
 test('p1 G1h: the Outstanding row stays visible on owed and baqaya cards (D8 — money info is never hidden)', () => {

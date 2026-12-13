@@ -1,3 +1,4 @@
+// G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
@@ -29,8 +30,8 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   // @620px (G38c: 12px rides --space-3), and the dashboard.css @620px
   // override (G44c: flag dropped, dashboard.css loads after styles.css
   // so it wins at phone widths).
-  assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px var(--space-3);'), 'base card padding is 10px 12px');
-  assert.ok(styles.includes('.global-search-main{padding:10px var(--space-3)}'), '@620px card padding is 10px 12px');
+  assert.ok(styles.includes('.global-search-main{background:#fff;border:1px solid var(--line);border-radius:13px;padding:var(--space-2-5) var(--space-3);'), 'base card padding is 10px 12px');
+  assert.ok(styles.includes('.global-search-main{padding:var(--space-2-5) var(--space-3)}'), '@620px card padding is 10px 12px');
   assert.ok(dashboardCss.includes('padding: 10px 12px;'), 'dashboard @620px card padding is 10px 12px');
   // The inline search icon lives inside the input (absolute SVG, not a
   // CSS background — the dark-mode input background carries !important
@@ -64,12 +65,12 @@ test('dashboard polish 1: Clear shows only when the input has text (JS sync, no 
 // --- Item 2: slim red backup strip -----------------------------------------
 
 test('dashboard polish 2: backup chip is a slim red alert strip with a Backup now pill', () => {
-  const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 200);
+  const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 260 /* G38d: token spelling is longer */);
   assert.ok(chip.includes('padding:8px var(--space-3)'), 'strip padding is 8px 12px');
   assert.ok(chip.includes('background:#fef2f2'), 'strip background is the spec red tint');
   assert.ok(chip.includes('border:1px solid #fecaca'), 'strip border is the spec red');
   assert.ok(chip.includes('color:#991b1b'), 'strip text is the spec dark red');
-  assert.ok(chip.includes('margin:0 0 10px'), 'strip margin is the 10px gap');
+  assert.ok(chip.includes('margin:0 0 var(--space-2-5)'), 'strip margin is the 10px gap');
   // The 44px button floor forced the old chip to 62px — the chip's own
   // buttons opt out of it.
   assert.ok(styles.includes('.home-backup-chip-action{flex:1 1 auto;min-width:0;min-height:0 !important;'), 'action opts out of the 44px floor');
@@ -156,7 +157,7 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
 // --- Item 5: gaps ------------------------------------------------------------
 
 test('dashboard polish 5: inter-block gaps are 10px (chip + banner)', () => {
-  assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 10px;'), 'chip gap is 10px');
+  assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);'), 'chip gap is 10px');
   assert.ok(componentsCss.includes('margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden;'), 'banner margin is the 10px gap');
   assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top-row gap is 10px');
 });

@@ -391,8 +391,10 @@
     outline: 2px solid Highlight; outline-offset: -2px;
   }
   .bc-status[data-kind="error"], .bc-remove-btn { border: 1px solid CanvasText; }
+  .bc-row.is-in-batch { border-color: CanvasText; }
 }
 @media (prefers-contrast: more) {
   .bc-optional { opacity: 1; }
+  .bc-row.is-in-batch { opacity: 1; }
   .bc-status[data-kind="error"] { border: 1px solid var(--ds-danger); }
 }

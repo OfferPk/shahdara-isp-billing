@@ -747,4 +747,5 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 @media (prefers-contrast: more) {
   .badge, .matched-cust-badge { border: 1px solid var(--muted); }
+  .col-txnid .txnid-badge { border: 1px solid var(--muted); }
 }

@@ -353,8 +353,11 @@ body {
 @media (forced-colors: active) {
   .tsx-stack > .tsx, .tsx-stack > #toast { border: 1px solid CanvasText; }
   .tsx-icon { border: 1px solid CanvasText; }
+  .btn-spinner { border-color: CanvasText; border-right-color: transparent; }
 }
 @media (prefers-contrast: more) {
   .tsx-message { color: var(--white); }
   .tsx-close { color: var(--white); }
+  .tsx-stack > .tsx-old { opacity: 1; }
+  .payment-form .primary-button[aria-busy="true"] { opacity: 1; }
 }

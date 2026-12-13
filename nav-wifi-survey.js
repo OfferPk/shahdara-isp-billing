@@ -578,13 +578,13 @@ export function setupMobileWifiSurveyModal(options = {}) {
     if (warningsContainer) {
       if (evaluation.warnings.length === 0) {
         warningsContainer.innerHTML = `
-          <div class="alert alert-success" style="font-size: 12px; padding: 6px 10px; margin: 0;">
+          <div class="alert alert-success nav-log-alert">
             ✓ High Wi-Fi link quality. Full streaming and gaming capacity available.
           </div>
         `;
       } else {
         warningsContainer.innerHTML = evaluation.warnings.map(w => `
-          <div class="alert alert-warning" style="font-size: 12px; padding: 6px 10px; margin-bottom: 4px;">
+          <div class="alert alert-warning nav-log-alert nav-log-alert-gap">
             ⚠ ${w}
           </div>
         `).join('');
@@ -596,16 +596,16 @@ export function setupMobileWifiSurveyModal(options = {}) {
       const records = getWifiSurveyStore(storage);
       if (records.length === 0) {
         historyTableBody.innerHTML = `
-          <tr><td colspan="5" style="text-align: center; color: var(--muted, #94a3b8); padding: 12px;">No Wi-Fi surveys logged yet.</td></tr>
+          <tr><td colspan="5" class="nav-inline-empty-cell">No Wi-Fi surveys logged yet.</td></tr>
         `;
       } else {
         historyTableBody.innerHTML = records.slice(0, 8).map(r => `
-          <tr style="border-bottom: 1px solid var(--border, #334155); font-size: 12px;">
-            <td style="padding: 6px 8px;">${r.timestamp ? r.timestamp.slice(11, 16) : '--:--'}</td>
-            <td style="padding: 6px 8px;">${r.roomName || r.roomId}</td>
-            <td style="padding: 6px 8px;">${r.bandId === 'BAND_5GHZ' ? '5 GHz' : '2.4 GHz'} (Ch ${r.channelNumber})</td>
-            <td style="padding: 6px 8px; font-weight: bold; font-family: monospace;">${r.rssiDbm} dBm</td>
-            <td style="padding: 6px 8px;"><span class="badge ${r.pass ? 'badge-success' : 'badge-danger'}">${r.pass ? 'PASS' : 'WEAK'}</span></td>
+          <tr class="nav-audit-row">
+            <td class="nav-audit-cell">${r.timestamp ? r.timestamp.slice(11, 16) : '--:--'}</td>
+            <td class="nav-audit-cell">${r.roomName || r.roomId}</td>
+            <td class="nav-audit-cell">${r.bandId === 'BAND_5GHZ' ? '5 GHz' : '2.4 GHz'} (Ch ${r.channelNumber})</td>
+            <td class="nav-audit-cell nav-audit-strong nav-inline-mono">${r.rssiDbm} dBm</td>
+            <td class="nav-audit-cell"><span class="badge ${r.pass ? 'badge-success' : 'badge-danger'}">${r.pass ? 'PASS' : 'WEAK'}</span></td>
           </tr>
         `).join('');
       }

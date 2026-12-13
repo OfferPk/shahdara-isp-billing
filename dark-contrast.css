@@ -342,6 +342,17 @@
    .ds-btn--success); redefining them would break those pairings.
    The chips below are fixed with scoped dark overrides instead. */
 
+/* G44j final slice: the three ds-chip border-colours demoted.
+   No sheet sets a rival ds-chip border outside the
+   forced-colors / prefers-contrast edges in components.css,
+   which now take their intended colour (the chip carries no
+   border width/style in normal themes). Remaining flags are
+   load-bearing: heading/label/card/button sweeps and hover
+   restorations, service-choice-not-set, customer-card-open-hint,
+   btn-neon-glass (the primary-button dark rule's :is() carries
+   an ID, so it outranks the neon rule at normal tier —
+   probe-verified), WhatsApp, ds-chip background/colour,
+   tx-method, text-danger, business-health-next-step, QC pills. */
 /* Shared status chips (components.css .ds-chip--*): paid and success
    had only light bg/text pairs; overdue paired a light red text with
    the dark pending bg; info paired a light blue text with the dark
@@ -350,12 +361,12 @@
 [data-theme="dark"] :is(.ds-chip--paid, .ds-chip--success) {
   background: var(--ds-success-bg) !important;
   color: var(--ds-success) !important;
-  border-color: var(--dk-line) !important;
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] .ds-chip--overdue {
   background: var(--color-danger-bg) !important;
   color: var(--ds-danger) !important;
-  border-color: #6e453c !important;
+  border-color: #6e453c;
 }
 [data-theme="dark"] .ds-chip--info {
   /* Token values, not new hex: --color-info-bg / --color-info-strong
@@ -363,7 +374,7 @@
      ratchet (dark-contrast.css <= 20 distinct hex) intact. */
   background: var(--color-info-bg) !important;
   color: var(--color-info-strong) !important;
-  border-color: var(--dk-line) !important;
+  border-color: var(--dk-line);
 }
 /* Customer-card tenure (2026-12-02 user decision): the health-row
    tenure is a bold blue in light mode — unreadable on a dark card —

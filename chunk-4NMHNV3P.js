@@ -72,19 +72,19 @@ import{a as Ft}from"./chunk-YLDGKUNO.js";import{$ as Zl,$i as Qm,$k as ei,Ab as 
           <td>
             ${$.phone?`<a href="tel:${nr($.phone)}" class="table-link">${nr($.phone)}</a>`:'<span class="text-muted">\u2014</span>'}
           </td>
-          <td class="num-cell" style="${$.b0_30>0?"color: #10b981; font-weight: 600;":"color: var(--muted);"}">
+          <td class="num-cell ${$.b0_30>0?"dash-cell-good dash-semibold":"dash-cell-muted"}">
             ${$.b0_30>0?ie($.b0_30):"\u2014"}
           </td>
-          <td class="num-cell" style="${$.b31_60>0?"color: #f59e0b; font-weight: 600;":"color: var(--muted);"}">
+          <td class="num-cell ${$.b31_60>0?"dash-cell-warn dash-semibold":"dash-cell-muted"}">
             ${$.b31_60>0?ie($.b31_60):"\u2014"}
           </td>
-          <td class="num-cell" style="${$.b61_90>0?"color: #f97316; font-weight: 600;":"color: var(--muted);"}">
+          <td class="num-cell ${$.b61_90>0?"dash-cell-pending dash-semibold":"dash-cell-muted"}">
             ${$.b61_90>0?ie($.b61_90):"\u2014"}
           </td>
-          <td class="num-cell" style="${$.b90_plus>0?"color: #ef4444; font-weight: 700;":"color: var(--muted);"}">
+          <td class="num-cell ${$.b90_plus>0?"dash-cell-alert dash-strong":"dash-cell-muted"}">
             ${$.b90_plus>0?ie($.b90_plus):"\u2014"}
           </td>
-          <td class="num-cell" style="font-weight: 700; color: #b91c1c;">
+          <td class="num-cell dash-cell-danger dash-strong">
             ${ie($.totalDue)}
           </td>
           <td>

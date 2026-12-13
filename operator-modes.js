@@ -152,7 +152,7 @@ export function operatorModeHtml(mode) {
     + `<p>${escapeOperatorModeHtml(operatorModeSummaryText(current))}</p>`
     + `<p>Owner-only actions in collector mode: ${ownerOnlyList}.</p>`
     + `<p>Collector mode still shows customers, transactions, field mode, profiles and Quick Collect, and the same customer's figures are identical in both modes.</p>`
-    + `<div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">`
+    + `<div class="ds-action-row">`
     + `<button data-operator-mode-target="owner" class="secondary-button btn-sm" type="button"${current === 'owner' ? ' disabled' : ''}>Switch to owner mode</button>`
     + `<button data-operator-mode-target="collector" class="secondary-button btn-sm" type="button"${current === 'collector' ? ' disabled' : ''}>Switch to collector mode</button>`
     + `</div>`

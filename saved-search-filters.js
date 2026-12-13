@@ -150,6 +150,6 @@ export function savedSearchFilterHtml(rows) {
   return list.map((row, index) => {
     const name = escapeSavedFilterHtml(savedSearchFilterRowText(row));
     const title = escapeSavedFilterHtml(savedSearchFilterTitle(row));
-    return `<span style="display:flex;align-items:center;gap:2px;"><button type="button" class="fcs-status-chip" data-saved-filter-index="${index}" title="${title}">${name}</button><button type="button" class="fcs-clear-recent-btn" data-saved-filter-remove-index="${index}" title="Remove this saved filter" aria-label="Remove saved filter ${name}">×</button></span>`;
+    return `<span class="ds-chip-pair"><button type="button" class="fcs-status-chip" data-saved-filter-index="${index}" title="${title}">${name}</button><button type="button" class="fcs-clear-recent-btn" data-saved-filter-remove-index="${index}" title="Remove this saved filter" aria-label="Remove saved filter ${name}">×</button></span>`;
   }).join('');
 }

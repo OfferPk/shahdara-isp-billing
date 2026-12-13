@@ -222,7 +222,7 @@ function escapeHtml(value) {
 export function routeLoadRecordHtml(record) {
   const normalized = normalizeRouteLoadRecord(record);
   if (!normalized) return '';
-  return `<p>${escapeHtml(routeLoadRecordText(normalized))} <span style="color: #666;">(${escapeHtml(normalized.id)})</span></p>`;
+  return `<p>${escapeHtml(routeLoadRecordText(normalized))} <span class="ds-muted-text">(${escapeHtml(normalized.id)})</span></p>`;
 }
 
 export function routeLoadAllHtml(list) {

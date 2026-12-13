@@ -75,6 +75,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* KPI Card Specific Themes and Badges */
@@ -307,6 +308,7 @@
   line-height: 1.4;
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .dashboard-charts-grid {
@@ -745,6 +747,7 @@
   line-height: 1.4;
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .dashboard-modal-table-wrap {
@@ -3590,6 +3593,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .home-kpi-val {
@@ -3601,6 +3605,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .home-kpi-sub {
@@ -3609,6 +3614,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* Home Dashboard polish (A1): the KPI cards are columnar — a 28px
@@ -5523,7 +5529,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    the receipt ref left the row (reachable from the receipt actions);
    the class is renamed so it stops lying about what it holds. */
 .recent-payment-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -5594,13 +5600,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .power-outage-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   color: var(--ink);
   overflow-wrap: break-word;
 }
 .power-outage-sub {
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 .power-outage-remaining {
   font: 700 13px 'DM Sans', system-ui, sans-serif;
@@ -5650,6 +5657,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 6px;
+  overflow-wrap: break-word;
 }
 .expired-holds-list {
   list-style: none;
@@ -5682,7 +5690,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .expired-hold-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -5745,6 +5753,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 .upsell-list {
   list-style: none;
@@ -5787,7 +5796,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    "Ch sikandar · SODAA" into 1-word-per-line vertical strips at 360px.
    overflow-wrap:normal lets long names wrap between words instead. */
 .upsell-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: normal;
@@ -5877,6 +5886,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 /* SISP-69: Dashboard Hardware / Optical Bottleneck Audit panel —
@@ -5916,6 +5926,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 .hwaudit-list {
   list-style: none;
@@ -5954,7 +5965,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .hwaudit-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -6013,6 +6024,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 .revleak-list {
   list-style: none;
@@ -6045,7 +6057,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .revleak-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -6116,6 +6128,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 .winback-analytics p {
   display: flex;
@@ -6167,7 +6180,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .winback-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -6259,7 +6272,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
 }
 .advance-holder-name {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -6350,6 +6363,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0 0 var(--space-2);
+  overflow-wrap: break-word;
 }
 .fuel-efficiency-month {
   display: inline-flex;
@@ -6492,6 +6506,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .qc6-insights-tile-sub {

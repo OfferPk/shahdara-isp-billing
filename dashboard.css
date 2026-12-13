@@ -5197,7 +5197,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 #totalInstallationSection .total-install-progress-fill {
   background: linear-gradient(90deg, var(--qc-indigo-text), var(--color-emerald));
-  transition: width .7s ease;
+  transition: width var(--motion-spin) ease;
 }
 #totalInstallationSection .total-install-progress-text {
   display: block;
@@ -6685,3 +6685,30 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 [data-theme="dark"] .collector-role-badge.counter-till { color: var(--green); }
 [data-theme="dark"] .dash-cell-emerald { color: var(--ds-success); }
 [data-theme="dark"] .dash-pill-info { background: var(--color-info-bg); color: var(--color-info-strong); }
+
+/* G31e dashboard motion + contrast tail: the total-install fill
+   duration sat exactly on the motion scale as a literal (700ms);
+   the dash pills and selected/active rows added by the inline
+   slices had no forced-colors or prefers-contrast edge, so state
+   was colour alone when the OS strips backgrounds; and the glass
+   sheen sweep kept its translucent band under reduced
+   transparency. Token/system colours only, no new hex. */
+@media (forced-colors: active) {
+  .dash-pill-critical, .dash-pill-warning, .dash-pill-info, .dash-pill-good {
+    border: 1px solid CanvasText;
+  }
+  .selected-row, .active-row {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+@media (prefers-contrast: more) {
+  .dash-pill-critical, .dash-pill-warning, .dash-pill-info, .dash-pill-good {
+    border: 1px solid var(--muted);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #totalInstallationSection .total-install-collected::after {
+    display: none;
+  }
+}

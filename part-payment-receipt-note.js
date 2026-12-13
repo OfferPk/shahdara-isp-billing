@@ -272,12 +272,12 @@ export function receiptNoteHtml(note) {
     const state = bill.remainingCents === 0 ? 'settled in full' : 'settled in part';
     return `<tr><td>${escapeHtml(bill.billRef)}</td><td>${escapeHtml(bill.month === '' ? '—' : bill.month)}</td><td>${formatReceiptNoteCents(bill.dueCents)}</td><td>${formatReceiptNoteCents(bill.paidCents)}</td><td>${formatReceiptNoteCents(bill.remainingCents)}</td><td>${state}</td></tr>`;
   }).join('');
-  return `<div style="margin: 10px 0;"><p style="font-size: 13px;"><strong>Receipt ${escapeHtml(clean.receiptNo)}</strong> — ${escapeHtml(clean.customer)} — ${escapeHtml(clean.date)} — paid ${formatReceiptNoteCents(receiptNoteTotalPaidCents(clean))}, total remaining ${formatReceiptNoteCents(receiptNoteTotalRemainingCents(clean))}.</p><table class="data-table"><thead><tr><th>Bill</th><th>Month</th><th>Due</th><th>Paid</th><th>Remaining</th><th>State</th></tr></thead><tbody>${rows}</tbody></table><p style="font-size: 13px;">${escapeHtml(receiptNoteText(clean))}</p></div>`;
+  return `<div class="ds-stack-block"><p class="ds-note-text ds-note-text--md"><strong>Receipt ${escapeHtml(clean.receiptNo)}</strong> — ${escapeHtml(clean.customer)} — ${escapeHtml(clean.date)} — paid ${formatReceiptNoteCents(receiptNoteTotalPaidCents(clean))}, total remaining ${formatReceiptNoteCents(receiptNoteTotalRemainingCents(clean))}.</p><table class="data-table"><thead><tr><th>Bill</th><th>Month</th><th>Due</th><th>Paid</th><th>Remaining</th><th>State</th></tr></thead><tbody>${rows}</tbody></table><p class="ds-note-text ds-note-text--md">${escapeHtml(receiptNoteText(clean))}</p></div>`;
 }
 
 export function receiptNoteAllHtml(notes) {
   const list = receiptNotesSorted(notes);
-  if (list.length === 0) return '<p style="font-size: 13px;">No part-payment receipt notes recorded yet.</p>';
+  if (list.length === 0) return '<p class="ds-note-text ds-note-text--md">No part-payment receipt notes recorded yet.</p>';
   return list.map((note) => receiptNoteHtml(note)).join('');
 }
 

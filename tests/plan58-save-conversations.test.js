@@ -171,5 +171,6 @@ test('summary text, HTML escaping, CSV quoting, and filename', () => {
   assert.ok(csv.startsWith('id,customer,date,exit_reason,offer,outcome,fulfilling_change,note'));
   assert.ok(csv.includes('"Said ""too costly"", left"'));
   assert.equal(saveFilename(), 'save-conversations.csv');
-  assert.equal(saveHtml([]), '<p style="font-size: 12px;">No save conversations recorded.</p>');
+  // G45h: the 12px inline note now rides ds-note-text (same size).
+  assert.equal(saveHtml([]), '<p class="ds-note-text">No save conversations recorded.</p>');
 });

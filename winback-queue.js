@@ -324,7 +324,7 @@ export function winbackSummaryText(summary) {
 
 export function winbackHtml(queue, sendsByCustomer = {}) {
   const entries = Array.isArray(queue) ? queue : [];
-  if (entries.length === 0) return '<p style="font-size: 12px;">No former customers in the winback queue.</p>';
+  if (entries.length === 0) return '<p class="ds-note-text">No former customers in the winback queue.</p>';
   const rows = entries.map((entry) => {
     const sends = Array.isArray(sendsByCustomer[entry.customerId]) ? sendsByCustomer[entry.customerId].length : 0;
     return `<tr><td>${escapeHtml(entry.customerName || entry.customerId)}</td><td>${escapeHtml(entry.mohalla || 'Not recorded')}</td><td>${escapeHtml(entry.leftDate || 'Not recorded')}</td><td>${entry.daysSinceLeaving === null ? 'Not recorded' : `${entry.daysSinceLeaving} days ago`}</td><td>${escapeHtml(entry.exitReasonLabel)}</td><td>${escapeHtml(entry.saveOutcomeLabel)}</td><td>${sends === 0 ? 'Not sent' : `Sent ${sends}x`}</td></tr>`;

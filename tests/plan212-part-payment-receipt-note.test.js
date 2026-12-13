@@ -147,7 +147,8 @@ test('html escapes customer and receipt text', () => {
   assert.match(html, /&lt;b&gt;Ahmed&lt;\/b&gt;/);
   assert.match(html, /R-&lt;1&gt;/);
   assert.doesNotMatch(html, /<b>Ahmed<\/b>/);
-  assert.equal(receiptNoteAllHtml([]), '<p style="font-size: 13px;">No part-payment receipt notes recorded yet.</p>');
+  // G45h: the 13px inline note now rides ds-note-text--md (same size).
+  assert.equal(receiptNoteAllHtml([]), '<p class="ds-note-text ds-note-text--md">No part-payment receipt notes recorded yet.</p>');
 });
 
 test('csv rows and filename', () => {

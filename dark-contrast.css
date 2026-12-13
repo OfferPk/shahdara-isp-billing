@@ -55,8 +55,8 @@
 }
 [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-received { color: var(--ds-success) !important; background: var(--ds-success-bg) !important; }
 [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: var(--ds-warning) !important; background: var(--ds-warning-bg) !important; }
-[data-theme="dark"] .profile-service-status-online { color: var(--ds-success) !important; }
-[data-theme="dark"] .profile-service-status-offline { color: var(--ds-danger) !important; }
+[data-theme="dark"] .profile-service-status-online { color: var(--ds-success); }
+[data-theme="dark"] .profile-service-status-offline { color: var(--ds-danger); }
 [data-theme="dark"] .help-icon { background: var(--dk-surface-2) !important; color: var(--dk-accent) !important; border-color: var(--dk-line) !important; }
 
 /* Secondary / toggle buttons that kept white backgrounds. */
@@ -138,8 +138,8 @@
    precedent); both hexes already occur in this file, dark count
    stays 19. */
 [data-theme="dark"] .td-prelock-btn {
-  background: var(--roster-kist-active) !important;
-  border-color: var(--color-brand-dark) !important;
+  background: var(--roster-kist-active);
+  border-color: var(--color-brand-dark);
 }
 
 /* 5. Remaining muted text found by the dark audit (customer list/profile, reports, transactions, analytics). */
@@ -236,16 +236,16 @@
 [data-theme="dark"] .customer-card-meta-chip--lifetime { background: var(--ds-line); color: var(--ds-success); border-color: var(--dk-line); }
 /* Compact customer cards: row labels + sub-line use the muted dark text;
    the outstanding value stays ink-bright like the stat values. */
-[data-theme="dark"] :is(.customer-card-subline, .customer-card-meta-line, .customer-card-row, .customer-card-row-sub) { color: var(--dk-muted) !important; }
-[data-theme="dark"] .customer-card-row-value strong { color: var(--dk-ink) !important; }
+[data-theme="dark"] :is(.customer-card-subline, .customer-card-meta-line, .customer-card-row, .customer-card-row-sub) { color: var(--dk-muted); }
+[data-theme="dark"] .customer-card-row-value strong { color: var(--dk-ink); }
 /* Customer Cards 7 enhancements (item 3): the soft-amber Outstanding
    bar goes dark — tokens only, no new dark hex (dark stays 19). The
    label keeps the dk-muted rule above; the amount keeps dk-ink. */
-[data-theme="dark"] .customer-card-row { background: var(--dk-surface-2) !important; border-color: var(--dk-line) !important; }
+[data-theme="dark"] .customer-card-row { background: var(--dk-surface-2); border-color: var(--dk-line); }
 [data-theme="dark"] .archived-unarchive-button {
-  background: var(--dk-surface-2) !important;
-  color: var(--dk-accent) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  color: var(--dk-accent);
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: var(--color-info-strong) !important; background: var(--bg-card) !important; }
 
@@ -255,18 +255,18 @@
    Give the panel and its score box the dark surfaces, and lift the
    paragraph text styles.css hard-codes for the light theme. */
 [data-theme="dark"] .business-health-panel {
-  background: var(--dk-surface) !important;
-  background-image: none !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface);
+  background-image: none;
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] .business-health-score {
-  background: var(--dk-surface-2) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  border-color: var(--dk-line);
 }
-[data-theme="dark"] .business-health-score > span { color: var(--dk-muted) !important; }
+[data-theme="dark"] .business-health-score > span { color: var(--dk-muted); }
 [data-theme="dark"] .business-health-heading p,
 [data-theme="dark"] .business-health-factor p,
-[data-theme="dark"] .business-health-empty { color: var(--dk-muted) !important; }
+[data-theme="dark"] .business-health-empty { color: var(--dk-muted); }
 [data-theme="dark"] .business-health-next-step { color: var(--dk-accent) !important; }
 
 /* Customer 360 stats section: the section container kept its light gradient
@@ -275,21 +275,21 @@
    receipt-month rows had the same leak (rgba white background, dark text).
    Give the container and rows the dark surfaces. */
 [data-theme="dark"] .customer-receipt-summary {
-  background: var(--dk-surface) !important;
-  background-image: none !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface);
+  background-image: none;
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] .receipt-month-row {
-  background: var(--dk-surface-2) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] .receipt-month-row > span,
 [data-theme="dark"] .receipt-month-row small,
 [data-theme="dark"] .receipt-month-empty {
-  color: var(--dk-muted) !important;
+  color: var(--dk-muted);
 }
 [data-theme="dark"] .receipt-month-row strong {
-  color: var(--dk-ink) !important;
+  color: var(--dk-ink);
 }
 
 /* 7. Plan E — Dark-mode completion (customer, payment, Transactions,
@@ -336,7 +336,7 @@
    so it takes the existing dark blue text token, the same blue the
    dashboard status text uses. Token, not a literal: no new hex. */
 [data-theme="dark"] .customer-card-pill-row--spread .customer-card-tenure-pill {
-  color: var(--color-info-strong) !important;
+  color: var(--color-info-strong);
 }
 /* Transactions method chips: cash/easypaisa had no explicit dark
    rule (the generic .tx-method-chip rule covered them only by
@@ -358,13 +358,13 @@
 /* Archived customers panel (customer screen): the summary kept the
    light #536a61 grey and the item separators the light #eef2f0. */
 [data-theme="dark"] .archived-customers-panel {
-  border-color: var(--dk-line) !important;
+  border-color: var(--dk-line);
 }
 [data-theme="dark"] .archived-customers-panel > summary {
-  color: var(--dk-muted) !important;
+  color: var(--dk-muted);
 }
 [data-theme="dark"] .archived-customer-item {
-  border-color: var(--dk-line) !important;
+  border-color: var(--dk-line);
 }
 
 /* Receipt actions outside .tx-details (profile/payment detail):
@@ -399,9 +399,11 @@
    against the 4.5:1 bar) and --color-emerald text (6.36:1, already passes)
    — .text-success, .amount-val-zero and the .optimal stat values stay as
    they are. Whatsapp has no pair of its own — it reuses the green pair's
-   text (#8fe0b6). Every TEXT declaration carries !important: several light
-   rules are themselves !important (.text-danger, .text-success) and
-   components.css loads after this file. G44e exception: the 11 tile
+   text (#8fe0b6). G44f: the status-text declarations below are normal
+   tier except .text-danger (its light rule is itself important):
+   the dark selectors outrank every light rule for these classes,
+   no later sheet mentions them, and the elements carry no inline
+   styles, so their flags were redundant. G44e exception: the 11 tile
    border declarations below are normal — no other sheet sets a border
    on these tile classes at all, and the dark selectors (0,2,0)-(0,4,0)
    outrank the light tile rules, so their flags were redundant. */
@@ -414,56 +416,56 @@
 /* .badge-below-target keeps its translucent red bg/border (a faint tint on
    a dark card, not a light leak); only the text was unreadable. */
 [data-theme="dark"] .badge-below-target {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .revleak-total {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .revleak-flag {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .revleak-amount {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .hwaudit-count {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .hwaudit-rx {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .power-outage-item-depleted .power-outage-remaining {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .cash-stat {
-  color: var(--ds-success) !important;
+  color: var(--ds-success);
 }
 [data-theme="dark"] .digital-stat {
-  color: var(--color-info-strong) !important;
+  color: var(--color-info-strong);
 }
 [data-theme="dark"] .collector-role-badge.digital-gateway {
-  color: var(--color-info-strong) !important;
+  color: var(--color-info-strong);
 }
 /* .collector-role-badge.field-collector carries the light paid bg
    (#e8f5ed) as well as the light paid text, so it gets the full chip
    pair, not just the text colour. */
 [data-theme="dark"] .collector-role-badge.field-collector {
-  background: var(--ds-success-bg) !important;
-  color: var(--ds-success) !important;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 /* Search surface: the Quick Collect undo button is the surface's only
    status-token use (bulk-collect.css:31) — light red text + border. */
 [data-theme="dark"] #quickCollectUndoBtn {
-  color: var(--ds-danger) !important;
-  border-color: var(--ds-danger) !important;
+  color: var(--ds-danger);
+  border-color: var(--ds-danger);
 }
 
 /* Ledger surface: recovery list text (styles.css). */
 [data-theme="dark"] .recovery-age-badge {
-  color: var(--ds-danger) !important;
+  color: var(--ds-danger);
 }
 [data-theme="dark"] .recovery-phone-line {
-  color: var(--ds-success) !important;
+  color: var(--ds-success);
 }
 
 /* Status icon tiles (D3(b)): the saturated token background is KEPT — a

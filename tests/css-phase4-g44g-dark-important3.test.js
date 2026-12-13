@@ -59,7 +59,7 @@ const DEMOTED = [
 test('G44g: dark-contrast important census drops by the demoted slice', () => {
   assert.equal(DEMOTED.length, 13);
   // G44h demoted the next 27-flag slice on top of this one.
-  assert.equal(declCount('dark-contrast.css'), 33);
+  assert.equal(declCount('dark-contrast.css'), 30 /* G44j: ds-chip borders demoted */);
 });
 
 test('G44g: demoted families carry no flag but keep their values', () => {

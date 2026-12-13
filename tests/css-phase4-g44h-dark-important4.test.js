@@ -51,7 +51,7 @@ const DEMOTED = [
 ];
 
 test('G44h: dark-contrast important census drops by the demoted slice', () => {
-  assert.equal(declCount('dark-contrast.css'), 33);
+  assert.equal(declCount('dark-contrast.css'), 30 /* G44j: ds-chip borders demoted */);
 });
 
 test('G44h: demoted families carry no flag but keep their values', () => {
@@ -119,7 +119,7 @@ test('G44h: light rivals stay normal tier below the dark selectors', () => {
 test('G44h: load-bearing flags stay (sweep rivals and important-tier light rules)', () => {
   assert.ok(dark.includes('.service-choice-not-set { background: var(--dk-surface-2); color: var(--dk-muted) !important; border-color: var(--dk-line); }'));
   assert.ok(dark.includes('[data-theme="dark"] .customer-card-open-hint { color: var(--dk-accent) !important; }'));
-  assert.ok(dark.includes('[data-theme="dark"] .btn-neon-glass { color: var(--dk-ink) !important; }'));
+  assert.ok(dark.includes('[data-theme="dark"] .btn-neon-glass { color: var(--dk-ink) !important; }')); // G44j probe: primary :is() ID rival, flag load-bearing
   assert.ok(dark.includes('.sow-still-owes { background: var(--ds-nested) !important;'));
   assert.ok(dark.includes('.osb-saved-badge { background: var(--ds-nested) !important;'));
   assert.ok(ruleBody(dark, '[data-theme="dark"] .text-danger').includes('!important'));

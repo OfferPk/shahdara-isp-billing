@@ -484,20 +484,20 @@ export function setupMobileVflModal(options = {}) {
     if (!logsList) return;
     const logs = getVflTestLogsStore(storage);
     if (logs.length === 0) {
-      logsList.innerHTML = '<li style="padding: 10px; color: var(--muted, #94a3b8); font-size: 12px; text-align: center;">No VFL field inspection logs recorded yet.</li>';
+      logsList.innerHTML = '<li class="nav-history-empty nav-history-empty--pad nav-history-empty--center">No VFL field inspection logs recorded yet.</li>';
       return;
     }
 
     logsList.innerHTML = logs.map(l => {
       const time = new Date(l.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       return `
-        <li style="padding: 8px 10px; background: rgba(15, 23, 42, 0.4); border-radius: 6px; border: 1px solid var(--border, #334155); font-size: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <li class="vfl-log-item">
           <div>
-            <span style="font-weight: 700; color: #38bdf8;">Core #${l.coreNumber}</span>
-            <span style="color: var(--muted, #94a3b8);"> (Tube: ${l.tubeColorName} · Fiber: ${l.fiberColorName})</span>
-            <div style="font-size: 11px; color: var(--muted, #64748b);">${l.cabinetName} · ${time}</div>
+            <span class="vfl-log-core">Core #${l.coreNumber}</span>
+            <span class="nav-muted-text"> (Tube: ${l.tubeColorName} · Fiber: ${l.fiberColorName})</span>
+            <div class="nav-inline-meta">${l.cabinetName} · ${time}</div>
           </div>
-          <span class="badge ${l.faultCondition === 'CONTINUITY_OK' ? 'badge-success' : 'badge-danger'}" style="font-size: 11px;">${l.faultCondition.replace('_', ' ')}</span>
+          <span class="badge ${l.faultCondition === 'CONTINUITY_OK' ? 'badge-success' : 'badge-danger'} nav-inline-small-cell">${l.faultCondition.replace('_', ' ')}</span>
         </li>
       `;
     }).join('');

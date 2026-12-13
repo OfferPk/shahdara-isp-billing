@@ -9030,3 +9030,66 @@ body {
   border-bottom: 1px solid var(--line);
   font-size: var(--text-xs);
 }
+
+/* G45q: wdm-spectrum / vfl-tracer / splitter-tree / ribbon-separator
+   history + table inline styles migrated to classes. Pass/fail state
+   is a class on the ds status tokens; small text uses the floor. */
+.nav-cell-semibold {
+  font-weight: 600;
+}
+.wdm-input-wide {
+  width: 90px;
+  padding: 3px;
+}
+.wdm-input-narrow {
+  width: 75px;
+  padding: 3px;
+}
+.wdm-remove-btn {
+  font-size: var(--text-sm);
+  padding: 2px 6px;
+}
+.nav-history-empty--center {
+  text-align: center;
+}
+.vfl-log-item {
+  padding: var(--space-2) var(--space-2-5);
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-size: var(--text-xs);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vfl-log-core {
+  font-weight: 700;
+  color: var(--qc-low-text);
+}
+.nav-history-sub {
+  font-size: var(--text-xs);
+  margin-top: 2px;
+}
+.ribbon-log-empty {
+  padding: var(--space-2-5);
+  color: var(--muted);
+  font-size: var(--text-tab);
+  text-align: center;
+}
+.ribbon-log-item {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-tab);
+}
+.ribbon-log-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+}
+.ribbon-log-meta {
+  color: var(--muted);
+  font-size: var(--text-tab);
+  margin: 2px 0;
+}

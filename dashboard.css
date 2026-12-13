@@ -6652,3 +6652,17 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .dash-semibold { font-weight: 600; }
 .dash-cursor { cursor: pointer; }
 .table-link-btn { border: none; background: none; color: var(--green); cursor: pointer; text-decoration: underline; font-weight: 600; text-align: left; padding: 0; }
+
+/* G45n dashboard inline slice 6: remaining on-screen static and
+   conditional inline styles (metric/cell colours, stage and health
+   pills, fluid diagram sizing, worklist spacer column) now ride
+   classes on flipping tokens. Print documents and dynamic colours
+   stay inline. Token colours only, no new hex. */
+.dash-cell-emerald { color: var(--color-emerald-dark); }
+.dash-pill-info { background: var(--color-info-soft); color: var(--color-info-dark); }
+.dash-pill-good { background: var(--ds-success-bg); color: var(--ds-success); }
+.dash-col-100 { width: 100px; }
+.dash-svg-block { height: auto; max-width: 100%; display: block; }
+.dash-svg-fluid { width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif; }
+.dash-svg-fluid-alt { width: 100%; height: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+.dash-svg-card { width: 100%; height: auto; background: var(--bg-card); border-radius: var(--radius-xs); font-family: Manrope, system-ui, sans-serif; }

@@ -2839,7 +2839,7 @@ export function setupAcquisitionRoiModal(state, { referenceDate = new Date(), on
             <td>${formatPKR(ch.avgArpu)}/mo</td>
             <td><strong>${ch.paybackMonths} mo</strong></td>
             <td>${formatPKR(ch.totalRealizedRevenue)}</td>
-            <td><strong style="color:${ch.netRoiPercent >= 0 ? 'var(--color-emerald-dark)' : '#dc2626'}">${ch.netRoiPercent > 0 ? '+' : ''}${ch.netRoiPercent}%</strong></td>
+            <td><strong class="${ch.netRoiPercent >= 0 ? 'dash-cell-emerald' : 'dash-cell-alert'}">${ch.netRoiPercent > 0 ? '+' : ''}${ch.netRoiPercent}%</strong></td>
             <td>
               <span class="badge ${ch.velocityStatus === 'Rapid Payback' ? 'badge-good' : (ch.velocityStatus === 'Standard Payback' ? 'badge-normal' : 'badge-warn')}">
                 ${escapeXml(ch.velocityStatus)}
@@ -3461,7 +3461,7 @@ export function setupFiberDistributionModal(state, options = {}) {
             <td><strong>${escapeXml(h.areaName)}</strong></td>
             <td>${h.splitters}x (1:8)</td>
             <td>${h.assignedPorts} / ${h.totalPorts}</td>
-            <td><strong style="color: ${h.sparePorts > 2 ? '#047857' : '#d97706'};">${h.sparePorts}</strong></td>
+            <td><strong class="${h.sparePorts > 2 ? 'dash-cell-emerald' : 'dash-cell-pending'}">${h.sparePorts}</strong></td>
             <td>${h.saturationPercent}%</td>
             <td><span class="signal-tag">${h.estRxPowerDbm} dBm</span></td>
             <td><span class="badge ${escapeXml(h.badgeClass)}">${escapeXml(h.saturationTier)}</span></td>
@@ -3846,7 +3846,7 @@ export function setupDelinquencyPipelineModal(state, { referenceDate = new Date(
           <td>${s.subscriberCount}</td>
           <td><strong>${formatPKR(s.totalOverdueAmount)}</strong></td>
           <td>${Math.round(s.recoveryProbability * 100)}%</td>
-          <td style="color: #047857; font-weight: 700;">${formatPKR(s.expectedRecoverableAmount)}</td>
+          <td class="dash-cell-emerald dash-strong">${formatPKR(s.expectedRecoverableAmount)}</td>
           <td class="text-muted">${escapeXml(s.protocol)}</td>
         </tr>
       `).join('');
@@ -3863,8 +3863,8 @@ export function setupDelinquencyPipelineModal(state, { referenceDate = new Date(
             <td>${escapeXml(acc.phone || '—')}</td>
             <td>${escapeXml(acc.package)}</td>
             <td><span class="status-pill ${acc.daysOverdue >= 46 ? 'status-delinquent' : (acc.daysOverdue >= 22 ? 'status-watchlist' : 'status-good')}">${acc.daysOverdue} days</span></td>
-            <td><strong style="color: #b91c1c;">${formatPKR(acc.balanceDue)}</strong></td>
-            <td><span class="role-badge" style="background: ${acc.stageKey === 'severe' ? '#fee2e2' : (acc.stageKey === 'suspension_risk' ? '#fef3c7' : '#e0f2fe')}; color: ${acc.stageKey === 'severe' ? '#991b1b' : (acc.stageKey === 'suspension_risk' ? '#92400e' : '#075985')}">${escapeXml(acc.stageName)}</span></td>
+            <td><strong class="dash-cell-danger">${formatPKR(acc.balanceDue)}</strong></td>
+            <td><span class="role-badge ${acc.stageKey === 'severe' ? 'dash-pill-critical' : (acc.stageKey === 'suspension_risk' ? 'dash-pill-warning' : 'dash-pill-info')}">${escapeXml(acc.stageName)}</span></td>
             <td>
               <button class="small-action-btn" type="button" data-delinquency-filter-id="${acc.id}">View Roster</button>
             </td>
@@ -4313,7 +4313,7 @@ export function setupCpeAssetModal(state, { referenceDate = new Date(), onFilter
           <td><span class="status-pill status-good">${escapeXml(m.category)}</span></td>
           <td>${m.deployedCount}</td>
           <td>${m.activeCount}</td>
-          <td style="color: ${m.dormantCount > 0 ? '#b91c1c' : 'inherit'}; font-weight: 700;">${m.dormantCount}</td>
+          <td class="dash-strong ${m.dormantCount > 0 ? 'dash-cell-danger' : ''}">${m.dormantCount}</td>
           <td>${formatPKR(m.unitCost)}</td>
           <td><strong>${formatPKR(m.totalValue)}</strong></td>
         </tr>

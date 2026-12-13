@@ -378,7 +378,7 @@ export function renderMplsTeDiagramSvg(metrics, options = {}) {
   const fillW = (d.utilizationPct / 100) * gaugeW;
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="mpls-te-diagram-svg" style="width: 100%; height: auto; background: var(--bg-card, #ffffff); border-radius: 8px; font-family: Manrope, system-ui, sans-serif;">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="mpls-te-diagram-svg dash-svg-card">
       <!-- Title Header -->
       <text x="60" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700">
         MPLS Traffic Engineering (RSVP-TE &amp; FRR Protection): ${t.name}

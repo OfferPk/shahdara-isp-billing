@@ -380,7 +380,7 @@ export function renderRocev2DiagramSvg(metrics, { isDark = false, compact = fals
   const statusColor = congestion.badgeColor;
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="width: 100%; height: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="dash-svg-fluid-alt">
       <!-- Background Container -->
       <rect x="0" y="0" width="${width}" height="${height}" rx="8" fill="${bg}" stroke="${borderColor}" stroke-width="1" />
 

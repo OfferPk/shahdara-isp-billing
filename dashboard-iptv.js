@@ -326,7 +326,7 @@ export function renderIptvMulticastSvg(metrics, options = {}) {
         <div class="chart-metric-cell"><div class="chart-metric-label">Avg Zapping Time</div><div class="chart-metric-value" style="color:${statusColor};">${zap.totalZapMs} ms</div><div class="chart-metric-sub">${zap.fccAssist ? 'FCC Boosted' : 'Standard IGMP'}</div></div>
         <div class="chart-metric-cell"><div class="chart-metric-label">Concurrent Viewers</div><div class="chart-metric-value">${ch.baseViewers} STBs</div><div class="chart-metric-sub">Network: ${metrics.totalActiveViewers} live</div></div>
         <div class="chart-metric-cell"><div class="chart-metric-label">Stream Bitrate</div><div class="chart-metric-value">${ch.bitrateMbps} Mbps</div><div class="chart-metric-sub">${ch.codec}</div></div>
-        <div class="chart-metric-cell"><div class="chart-metric-label">Multicast Agg</div><div class="chart-metric-value" style="color:#3b82f6;">${metrics.totalMulticastBandwidthMbps} Mbps</div><div class="chart-metric-sub">${metrics.totalChannels} IGMP Groups</div></div>
+        <div class="chart-metric-cell"><div class="chart-metric-label">Multicast Agg</div><div class="chart-metric-value dash-cell-info">${metrics.totalMulticastBandwidthMbps} Mbps</div><div class="chart-metric-sub">${metrics.totalChannels} IGMP Groups</div></div>
       </div>
       <svg viewBox="0 0 ${width} ${height}" class="splicer-svg iptv-svg" role="img" aria-label="IPTV Multicast and Zapping Overview" xmlns="http://www.w3.org/2000/svg">
         <style>

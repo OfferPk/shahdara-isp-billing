@@ -432,7 +432,7 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
   const labels = d.labelStack;
 
   return `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="l3vpn-svg-diagram" style="width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif;">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgWidth} ${svgHeight}" class="l3vpn-svg-diagram dash-svg-fluid">
     <defs>
       <linearGradient id="l3vpnCoreGrad" x1="0%" y1="0%" x2="100%" y2="0%">
         <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.85" />

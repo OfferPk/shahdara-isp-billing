@@ -174,12 +174,12 @@ test('C2 tiles: rounded-2xl cards (on-scale radius), px-3 py-2.5, flex column', 
     'tiles justify content between (label top, value bottom)');
 });
 
-// C3: label 11px semibold emerald, value 14px semibold slate — scoped
+// C3: label at 12px step (G35f) semibold emerald, value 14px semibold slate — scoped
 // to the --service tiles (the base 10px/12px rules and the other groups
 // keep their sizes).
-test('C3 type: label 11px semibold emerald, value 14px semibold slate', () => {
+test('C3 type: label label-step semibold emerald, value 14px semibold slate', () => {
   assert.ok(serviceDt, 'a --service-scoped label (dt) rule must exist');
-  assert.ok(/font-size:\s*11px/.test(serviceDt), `label must be 11px, got: ${serviceDt.trim()}`);
+  assert.ok(/font-size:\s*var\(--text-xs\)/.test(serviceDt), `label must be label step, got: ${serviceDt.trim()}`); // G35f floor
   assert.ok(/font-weight:\s*600/.test(serviceDt), `label must be semibold (600), got: ${serviceDt.trim()}`);
   assert.ok(/#0e5b4d|#065f46|#047857|var\(--qc-mint-strong-text\)|var\(--qc-emerald-text\)/.test(serviceDt),
     `label must stay emerald, got: ${serviceDt.trim()}`);

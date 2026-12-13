@@ -591,7 +591,7 @@ export function setupMobileOntDiagnosticsModal({ storage = (typeof localStorage 
     const logs = getOntDiagnosticsStore(storage);
     historyList.innerHTML = '';
     if (logs.length === 0) {
-      historyList.innerHTML = '<li class="ont-history-empty" style="padding:10px;color:var(--text-muted,#64748b);font-size:12px">No recent ONT diagnostics logs saved.</li>';
+      historyList.innerHTML = '<li class="ont-history-empty nav-history-empty nav-history-empty--pad">No recent ONT diagnostics logs saved.</li>';
       return;
     }
     logs.slice(0, 10).forEach(log => {
@@ -599,14 +599,14 @@ export function setupMobileOntDiagnosticsModal({ storage = (typeof localStorage 
       li.className = 'ont-history-card';
       const timeStr = new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       li.innerHTML = `
-        <div style="display:flex;justify-content:space-between;width:100%;align-items:center">
+        <div class="ont-log-row">
           <div>
             <strong>${log.customerName}</strong> (${log.ontModel})
-            <div style="font-size:11px;color:var(--text-muted,#64748b)">${log.serialNumber} • ${timeStr}</div>
+            <div class="nav-inline-meta">${log.serialNumber} • ${timeStr}</div>
           </div>
-          <div style="text-align:right">
-            <span class="count-badge" style="background:#1e293b;color:#38bdf8">${log.compositeScore}%</span>
-            <div style="font-size:11px;font-weight:600">${log.rxPowerDbm} dBm / ${log.laserBiasMa} mA</div>
+          <div class="nav-inline-end">
+            <span class="count-badge ont-score-badge">${log.compositeScore}%</span>
+            <div class="nav-inline-strong-meta">${log.rxPowerDbm} dBm / ${log.laserBiasMa} mA</div>
           </div>
         </div>
       `;

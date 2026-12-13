@@ -247,7 +247,7 @@ export function renderReferenceJumpersSvg(metrics, options = {}) {
   const yCenter = 100;
 
   return `
-  <svg class="ref-jumpers-svg" viewBox="0 0 ${width} ${height}" width="100%" style="height: auto; max-width: 100%; display: block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Reference Test Cords and Referencing Method Diagram">
+  <svg class="ref-jumpers-svg nav-fluid-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Reference Test Cords and Referencing Method Diagram">
     <!-- Background Canvas -->
     <rect width="${width}" height="${height}" rx="10" fill="${bgColor}" stroke="${borderColor}" stroke-width="1.5"/>
 
@@ -544,17 +544,17 @@ export function setupMobileRefJumpersModal(state = {}, options = {}) {
     if (!historyList) return;
     const records = loadReferenceJumpersAuditLog(storage);
     if (!records.length) {
-      historyList.innerHTML = '<li class="empty-log-item" style="padding: 10px; color: var(--text-muted, #94a3b8); font-size: 0.85rem; text-align: center;">No reference jumper calibrations recorded yet.</li>';
+      historyList.innerHTML = '<li class="empty-log-item nav-log-empty">No reference jumper calibrations recorded yet.</li>';
       return;
     }
 
     historyList.innerHTML = records.map(r => `
-      <li class="history-item" style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 6px; padding: 8px 12px; margin-bottom: 8px; font-size: 0.85rem;">
-        <div style="display: flex; justify-content: space-between; font-weight: 700;">
+      <li class="history-item nav-log-item">
+        <div class="nav-log-head">
           <span>${r.id} · ${r.area}</span>
-          <span style="color: ${r.metrics.trcVerificationPass ? '#10b981' : '#ef4444'};">${r.metrics.trcVerificationPass ? 'TRC PASS' : 'TRC FAIL'}</span>
+          <span class="${r.metrics.trcVerificationPass ? 'nav-audit-verdict-pass' : 'nav-audit-verdict-fail'}">${r.metrics.trcVerificationPass ? 'TRC PASS' : 'TRC FAIL'}</span>
         </div>
-        <div style="color: var(--text-muted, #94a3b8); font-size: 0.8rem; margin: 2px 0;">
+        <div class="nav-log-meta">
           ${r.date} · Tech: ${r.technician} · ${r.metrics.method.name.split(':')[0]} · ${r.metrics.wavelengthNm}nm
         </div>
         <div>

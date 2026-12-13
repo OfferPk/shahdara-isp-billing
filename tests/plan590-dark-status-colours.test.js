@@ -351,10 +351,15 @@ test('G4c the white-text button pairings are unchanged in both themes', () => {
   // they leave this list (ds tokens carry dark values; see G22d test).
   // G22e: sla-vip-badge migrated onto .ds-status--waada the same way
   // and leaves this list too (see G22e test).
+  // G43e: the three components pairings took var(--surface) text, which
+  // flips dark — dark text on solid green in dark mode, not the white
+  // pairing this test names. They now take var(--white) like the
+  // dashboard/nav pairings below; light is identical (both tokens
+  // resolve to neutral-0), so the white-text intent holds both themes.
   const pairings = [
-    ['components.css', '.ds-btn--success', '--color-success', 'var(--surface)'],
-    ['components.css', '.ds-btn--whatsapp', '--color-whatsapp', 'var(--surface)'],
-    ['components.css', '.shift-weekday-pill.is-on', '--color-success', 'var(--surface)'],
+    ['components.css', '.ds-btn--success', '--color-success', 'var(--white)'],
+    ['components.css', '.ds-btn--whatsapp', '--color-whatsapp', 'var(--white)'],
+    ['components.css', '.shift-weekday-pill.is-on', '--color-success', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--paid .ds-icon-tile', '--color-paid', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--info .ds-icon-tile', '--color-info', 'var(--white)'],
     ['dashboard.css', '.home-kpi-card.ds-stat--overdue .ds-icon-tile', '--color-overdue', 'var(--white)'],

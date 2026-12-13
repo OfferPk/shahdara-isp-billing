@@ -44,7 +44,7 @@
 .ci-counts { margin: 0; font-size: 0.9rem; color: var(--ink); }
 .ci-attn { color: var(--amber); font-weight: 700; }
 .ci-preview-head .text-button { min-height: 44px; }
-.ci-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.ci-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .ci-row { display: grid; gap: 6px; padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); }
 .ci-row.is-ok { border-left-color: var(--ds-success); }
 .ci-row.is-warn { border-left-color: var(--ds-warning); }
@@ -113,7 +113,7 @@
 .bog-hint { margin: 0 0 var(--space-2-5); font-size: 0.85rem; color: var(--muted); }
 .bog-mohalla-select { width: 100%; min-height: 44px; margin: 2px 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .bog-count { margin: 0 0 var(--space-2); font-size: 0.9rem; font-weight: 700; color: var(--ink); }
-.bog-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52vh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.bog-rows { list-style: none; margin: 0; padding: 2px; display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .bog-row { display: grid; gap: 6px; padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 92px; min-width: 0; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); }
 .bog-row-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .bog-mohalla { font-size: 0.78rem; font-weight: 700; color: var(--muted); }

@@ -90,7 +90,7 @@ import{a as Ft}from"./chunk-YLDGKUNO.js";import{$ as Zl,$i as Qm,$k as ei,Ab as 
           <td>
             <span class="status-pill ${w}">${$.oldestOverdueDays}d overdue</span>
           </td>
-          <td style="text-align: right;">
+          <td class="text-right">
             <button class="small-action-btn dues-view-profile-btn" type="button" data-dues-customer-id="${nr($.id)}">
               View Profile
             </button>

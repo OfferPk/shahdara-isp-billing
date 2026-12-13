@@ -5136,3 +5136,21 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-note-text--title { margin: var(--space-2) 0 2px; }
 .ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); }
 .ds-subhead--roomy { margin-top: var(--space-2-5); }
+
+/* G45f components inline 2: the wada + installation dashboards carried
+   the same pie/legend/plain-list inline styles in JS, and the annual
+   summary, month snapshots, dispute resolutions, status reply and
+   balance reply panels carried the same 12px note inline style (now the
+   G45c ds-note-text class). Values match the inline declarations they
+   replace; the row border rides --line and the good/bad status colours
+   ride the ds-success/ds-danger pair, so dark mode flips with the theme
+   instead of staying on the light hex. Dynamic slice colours stay
+   inline in JS. */
+.ds-pie-wrap { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+.ds-pie { width: 140px; height: 140px; border-radius: 50%; flex: none; }
+.ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; }
+.ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.ds-status-good { color: var(--ds-success); font-weight: 700; }
+.ds-status-bad { color: var(--ds-danger); font-weight: 700; }

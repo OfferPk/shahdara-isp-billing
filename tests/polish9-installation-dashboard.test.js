@@ -244,7 +244,7 @@ test('html: a customer with no fee recorded shows the red no-fee line', () => {
   const html = installationFeeHtml(installationFeeTotals(rows), rows);
   assert.ok(html.includes('Customer Two'), 'no-fee customer row present');
   assert.ok(html.includes('no fee recorded'), 'no-fee line present');
-  assert.ok(html.includes('#b91c1c'), 'red no-fee colour present');
+  assert.ok(html.includes('class="ds-status-bad"'), 'red no-fee class present (G45f: colour rides ds-danger token in components.css)');
   assert.ok(html.includes('Rs 20,000 — 1 (50%)'), 'pie covers only fee-recorded customers');
 });
 

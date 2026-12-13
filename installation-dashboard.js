@@ -244,8 +244,8 @@ function installationFeePieHtml(slices, withFee) {
     at += slice.share;
     return `${slice.color} ${from}% ${at}%`;
   }).join(', ');
-  const legend = slices.map((slice) => `<li><span style="display:inline-block;width:12px;height:12px;background:${slice.color};border-radius:2px;"></span> ${escapeHtml(slice.label)} — ${slice.count} (${slice.share}%)</li>`).join('');
-  return `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;"><div role="img" aria-label="Installation fee pie chart: ${escapeHtml(slices.map((slice) => `${slice.label} ${slice.share}%`).join(', '))}" style="width:140px;height:140px;border-radius:50%;background:conic-gradient(${stops});flex:none;"></div><ul style="list-style:none;margin:0;padding:0;font-size:13px;line-height:1.9;">${legend}</ul></div>`;
+  const legend = slices.map((slice) => `<li><span class="ds-legend-swatch" style="background:${slice.color};"></span> ${escapeHtml(slice.label)} — ${slice.count} (${slice.share}%)</li>`).join('');
+  return `<div class="ds-pie-wrap"><div role="img" aria-label="Installation fee pie chart: ${escapeHtml(slices.map((slice) => `${slice.label} ${slice.share}%`).join(', '))}" class="ds-pie" style="background:conic-gradient(${stops});"></div><ul class="ds-pie-legend">${legend}</ul></div>`;
 }
 
 /**
@@ -261,11 +261,11 @@ export function installationFeeHtml(totals, rows, monthly) {
   const list = Array.isArray(rows) ? rows : [];
   const slices = installationFeePie(list);
   const rowsHtml = list.length
-    ? `<ul style="list-style:none;margin:8px 0 0;padding:0;">${list.map((row) => {
+    ? `<ul class="ds-plain-list">${list.map((row) => {
       const fee = row.fee === null || row.fee === undefined
-        ? '<span style="color:#b91c1c;font-weight:700;">no fee recorded</span>'
+        ? '<span class="ds-status-bad">no fee recorded</span>'
         : `<strong>${escapeHtml(formatRupees(row.fee))}</strong>`;
-      return `<li style="padding:6px 0;border-top:1px solid #e2e8f0;"><strong>${escapeHtml(row.name)}</strong> — ${fee}</li>`;
+      return `<li class="ds-list-row"><strong>${escapeHtml(row.name)}</strong> — ${fee}</li>`;
     }).join('')}</ul>`
     : '<p>No customers match this list.</p>';
   return `<p>${escapeHtml(installationFeeSummaryText(base))}</p>`
@@ -293,11 +293,11 @@ export function installationFeeMonthlyHtml(monthly) {
     const label = cleanText(entry?.label) || cleanText(entry?.month) || '';
     const count = Number(entry?.count) || 0;
     const fees = roundMoney(Number(entry?.totalFees) || 0);
-    return `<li style="padding:6px 0;border-top:1px solid #e2e8f0;"><strong>${escapeHtml(label)}</strong> — ${count} customers · <strong>${escapeHtml(formatRupees(fees))}</strong></li>`;
+    return `<li class="ds-list-row"><strong>${escapeHtml(label)}</strong> — ${count} customers · <strong>${escapeHtml(formatRupees(fees))}</strong></li>`;
   }).join('');
   const undated = monthly.undatedCount
     ? `<p>${escapeHtml(monthly.undatedNote || '')}</p>` : '';
-  return `<h4>${escapeHtml(heading)}</h4><ul style="list-style:none;margin:8px 0 0;padding:0;">${rowsHtml}</ul>${undated}`;
+  return `<h4>${escapeHtml(heading)}</h4><ul class="ds-plain-list">${rowsHtml}</ul>${undated}`;
 }
 
 export function installationFeeCsv(rows) {

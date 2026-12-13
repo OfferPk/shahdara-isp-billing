@@ -322,8 +322,8 @@ function wadaDashboardPieHtml(slices, total) {
     at += slice.share;
     return `${slice.color} ${from}% ${at}%`;
   }).join(', ');
-  const legend = slices.map((slice) => `<li><span style="display:inline-block;width:12px;height:12px;background:${slice.color};border-radius:2px;"></span> ${escapeHtml(slice.label)} — ${slice.count} (${slice.share}%)</li>`).join('');
-  return `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;"><div role="img" aria-label="Wada pie chart: ${escapeHtml(slices.map((slice) => `${slice.label} ${slice.share}%`).join(', '))}" style="width:140px;height:140px;border-radius:50%;background:conic-gradient(${stops});flex:none;"></div><ul style="list-style:none;margin:0;padding:0;font-size:13px;line-height:1.9;">${legend}</ul></div>`;
+  const legend = slices.map((slice) => `<li><span class="ds-legend-swatch" style="background:${slice.color};"></span> ${escapeHtml(slice.label)} — ${slice.count} (${slice.share}%)</li>`).join('');
+  return `<div class="ds-pie-wrap"><div role="img" aria-label="Wada pie chart: ${escapeHtml(slices.map((slice) => `${slice.label} ${slice.share}%`).join(', '))}" class="ds-pie" style="background:conic-gradient(${stops});"></div><ul class="ds-pie-legend">${legend}</ul></div>`;
 }
 
 /**
@@ -345,14 +345,14 @@ export function wadaDashboardHtml(totals, rows) {
   ];
   const list = Array.isArray(rows) ? rows : [];
   const rowsHtml = list.length
-    ? `<ul style="list-style:none;margin:8px 0 0;padding:0;">${list.map((row) => {
+    ? `<ul class="ds-plain-list">${list.map((row) => {
       const counts = `${row.kept} kept on time · ${row.keptLate} kept late · ${row.broken} broken · ${row.pending} still open. Points: ${row.points}.`;
       const status = row.trusted
-        ? '<span style="color:#15803d;font-weight:700;">Trusted</span>'
+        ? '<span class="ds-status-good">Trusted</span>'
         : row.chancePercent === null || row.chancePercent === undefined
-          ? '<span style="color:#b91c1c;font-weight:700;">No history yet</span>'
-          : `<span style="color:#b91c1c;font-weight:700;">${row.chancePercent}% chance to keep a wada</span>`;
-      return `<li style="padding:6px 0;border-top:1px solid #e2e8f0;"><strong>${escapeHtml(row.name || row.customer)}</strong> — ${escapeHtml(counts)} ${status}</li>`;
+          ? '<span class="ds-status-bad">No history yet</span>'
+          : `<span class="ds-status-bad">${row.chancePercent}% chance to keep a wada</span>`;
+      return `<li class="ds-list-row"><strong>${escapeHtml(row.name || row.customer)}</strong> — ${escapeHtml(counts)} ${status}</li>`;
     }).join('')}</ul>`
     : '<p>No customers match this search.</p>';
   return `<p>${escapeHtml(wadaDashboardSummaryText(base))}</p>`

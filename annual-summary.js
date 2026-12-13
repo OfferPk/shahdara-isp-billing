@@ -346,11 +346,11 @@ export function annualSummaryHtml(view) {
   const decUnfrozen = december && !december.snapshotClosed;
   const liveCount = view.liveMonths ? view.liveMonths.length : 0;
   const liveBadge = liveCount
-    ? `<p style="font-size: 12px;"><span class="local-only-badge">${liveCount} Live Month${liveCount === 1 ? '' : 's'}${decUnfrozen ? ` · Dec ${view.year} Unfrozen` : ''}</span></p>` : '';
+    ? `<p class="ds-note-text"><span class="local-only-badge">${liveCount} Live Month${liveCount === 1 ? '' : 's'}${decUnfrozen ? ` · Dec ${view.year} Unfrozen` : ''}</span></p>` : '';
   const yearViewRules = `Read-only year view, composed from the twelve monthly figures only: collections and expenses from each month's frozen snapshot, new activations, departures, and churn from each month's churn summary. No new metric, no recalculation, and no change to any monthly pack or live record. A month with no frozen snapshot is flagged incomplete rather than estimated, and its money figures stay unrecorded for that month. Once a year this answers one honest question — did the business grow, did it keep its customers, and can it fund the next stage of growth.`;
   const details = '<details><summary>ⓘ How this year view works ▾</summary>' +
-    `<p style="font-size: 12px;">${escapeHtml(yearViewRules)}</p>` +
-    `<p style="font-size: 12px;">${escapeHtml(annualSummaryText(view))}</p></details>`;
+    `<p class="ds-note-text">${escapeHtml(yearViewRules)}</p>` +
+    `<p class="ds-note-text">${escapeHtml(annualSummaryText(view))}</p></details>`;
   // Reports → Compare polish: the empty-months toggle sits above the
   // table (empty rows are hidden by default). The label is data-driven —
   // `Show ${n} empty months ▾` / `Hide ${n} empty months ▴` — and the

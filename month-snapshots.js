@@ -211,9 +211,9 @@ export function snapshotHtml(snapshot) {
   const normalised = normalizeSnapshot(snapshot);
   if (!normalised) return '';
   const rows = normalised.customers.map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${escapeHtml(row.mohalla || 'Not recorded')}</td><td>${moneyCell(row.closingCents)}</td></tr>`).join('');
-  return `<p style="font-size: 12px;">${escapeHtml(snapshotSummaryText(normalised))}</p>`
+  return `<p class="ds-note-text">${escapeHtml(snapshotSummaryText(normalised))}</p>`
     + `<table class="data-table"><thead><tr><th>Customer</th><th>Mohalla</th><th>Closing balance at close</th></tr></thead><tbody>${rows}</tbody></table>`
-    + `<p style="font-size: 12px;">Total outstanding ${moneyCell(normalised.totalOutstandingCents)} · Collections ${moneyCell(normalised.collectionsCents)} · Expenses ${moneyCell(normalised.expensesCents)} · Closed by ${escapeHtml(normalised.closedBy || 'Not recorded')}.</p>`;
+    + `<p class="ds-note-text">Total outstanding ${moneyCell(normalised.totalOutstandingCents)} · Collections ${moneyCell(normalised.collectionsCents)} · Expenses ${moneyCell(normalised.expensesCents)} · Closed by ${escapeHtml(normalised.closedBy || 'Not recorded')}.</p>`;
 }
 
 /** CSV of one snapshot: one row per customer plus a totals row. */
@@ -318,7 +318,7 @@ export function compareSnapshotsSummaryText(comparison) {
 export function compareSnapshotsHtml(comparison) {
   if (!comparison || typeof comparison !== 'object' || !Array.isArray(comparison.perCustomer)) return '';
   const rows = comparison.perCustomer.map((row) => `<tr><td>${escapeHtml(row.customerName)}</td><td>${moneyCell(row.earlierClosingCents)}</td><td>${moneyCell(row.laterClosingCents)}</td><td>${row.changeCents === null ? '—' : moneyCell(row.changeCents)}</td><td>${escapeHtml(row.status)}</td></tr>`).join('');
-  return `<p style="font-size: 12px;">${escapeHtml(compareSnapshotsSummaryText(comparison))}</p>`
+  return `<p class="ds-note-text">${escapeHtml(compareSnapshotsSummaryText(comparison))}</p>`
     + `<table class="data-table"><thead><tr><th>Customer</th><th>${escapeHtml(comparison.earlierMonth)}</th><th>${escapeHtml(comparison.laterMonth)}</th><th>Change</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 

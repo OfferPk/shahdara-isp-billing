@@ -339,7 +339,7 @@ export function balanceReplyHtml(reply, { draftText = '', sends = [], labels = D
   if (reply.unusableDisputes > 0) {
     fields.push(balFill(balLabel(labels, 'disputeEntries'), { count: reply.unusableDisputes }));
   }
-  return `<p>${escapeHtml(balanceReplySummaryText(reply, labels))}</p><ul style="font-size: 12px;">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
+  return `<p>${escapeHtml(balanceReplySummaryText(reply, labels))}</p><ul class="ds-note-text">${fields.map((field) => `<li>${field}</li>`).join('')}</ul>`
     + (draftText ? `<p style="font-size: 12px; white-space: pre-wrap;">${escapeHtml(draftText)}</p>` : '')
-    + `<p style="font-size: 12px;">${escapeHtml(balanceReplySentText(sends, labels))}</p>`;
+    + `<p class="ds-note-text">${escapeHtml(balanceReplySentText(sends, labels))}</p>`;
 }

@@ -318,7 +318,7 @@ function resolutionRowHtml(entry) {
 
 export function resolutionHtml(list) {
   const rows = normalizeDisputeResolutionList(list);
-  if (rows.length === 0) return '<p style="font-size: 12px;">No dispute resolutions recorded.</p>';
+  if (rows.length === 0) return '<p class="ds-note-text">No dispute resolutions recorded.</p>';
   return `<table class="data-table"><thead><tr><th>Case</th><th>Finding</th><th>Outcome</th><th>Path used</th><th>Adjustment</th><th>Link</th><th>Owner sign-off</th><th>Signed by</th><th>Date resolved</th></tr></thead><tbody>${rows.map(resolutionRowHtml).join('')}</tbody></table>`;
 }
 
@@ -336,5 +336,5 @@ export function resolutionFilename() {
 export function checklistHtml(checklist) {
   if (!checklist) return '';
   const rows = checklist.rows.map((row) => `<li>${row.applies ? (row.done ? '✅ ' : '⬜ ') : '— '}${escapeHtml(row.label)}${row.applies ? '' : ' (not applicable)'}</li>`).join('');
-  return `<ul style="font-size: 12px;">${rows}</ul><p style="font-size: 12px;">${checklist.complete ? 'Checklist complete — the case may be marked resolved.' : 'Checklist incomplete — the case cannot be marked resolved yet.'}${checklist.thresholdSet ? '' : ' No owner sign-off threshold is set.'}</p>`;
+  return `<ul class="ds-note-text">${rows}</ul><p class="ds-note-text">${checklist.complete ? 'Checklist complete — the case may be marked resolved.' : 'Checklist incomplete — the case cannot be marked resolved yet.'}${checklist.thresholdSet ? '' : ' No owner sign-off threshold is set.'}</p>`;
 }

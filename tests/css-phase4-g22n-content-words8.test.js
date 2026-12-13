@@ -75,8 +75,8 @@ test('G22n: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred forty-five visible entries before this slice, ten
   // added here; eighteen aria entries before, six added here. The
   // G22o slice added ten more visible words and six more aria-labels.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 295); // G22ab slice 22 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 108); // G22ab slice 22 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 305); // G22ac2 slice 23 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 114); // G22ac2 slice 23 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22n: the switch-time pass translates the new aria-labels and restores Eng
   };
   const auditEl = ariaEl('Audit Notes');
   const searchEl = ariaEl('Search customers');
-  const otherEl = ariaEl('Forward cashflow projection and churn scenario chart');
+  const otherEl = ariaEl('Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [auditEl, searchEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22n: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(auditEl.attrs['aria-label'], 'آڈٹ نوٹس');
   assert.equal(searchEl.attrs['aria-label'], 'گاہک تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Forward cashflow projection and churn scenario chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer Premises Equipment CPE and ONU Asset Lifecycle Chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(auditEl.attrs['aria-label'], 'Audit Notes');
   assert.equal(searchEl.attrs['aria-label'], 'Search customers');
-  assert.equal(otherEl.attrs['aria-label'], 'Forward cashflow projection and churn scenario chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
 });

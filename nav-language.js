@@ -11902,7 +11902,22 @@ export const VISIBLE_TEXT_UR = {
   'Connection record id': 'کنکشن ریکارڈ شناخت',
   'Filter reason': 'وجہ منتخب کریں',
   'Window (days)': 'مدت (دن)',
-  'New mohalla': 'نیا محلہ'
+  'New mohalla': 'نیا محلہ',
+  // CSS Phase 4 G22ac2 (content-words slice 23): the next census
+  // words, exact-match like the entries above. The amount labels
+  // above them in the census stay skipped: the money-format rule
+  // bars their currency spelling anywhere in this file, and
+  // proper-name route and payment labels stay untranslated.
+  'Save window': 'ونڈو محفوظ کریں',
+  'Affected mohallas (comma-separated)': 'متاثرہ محلے (کوما سے الگ)',
+  'Start': 'آغاز',
+  'End': 'اختتام',
+  'Mohallas (comma-separated)': 'محلے (کوما سے الگ)',
+  'Advance': 'پیشگی',
+  'Record follow-up': 'فالو اپ درج کریں',
+  'As of date': 'تاریخ تک',
+  'Filter by collector': 'وصول کنندہ سے منتخب کریں',
+  'Job type': 'کام کی قسم'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12052,7 +12067,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'LTV cohort display metric': 'ایل ٹی وی گروہ نمائش کا پیمانہ',
   'Customer lifetime value and tenure cohort chart': 'گاہک کی زندگی بھر کی قدر اور مدت گروہ کا چارٹ',
   'Network incident and outage matrix chart': 'نیٹ ورک واقعات اور بندش میٹرکس کا چارٹ',
-  'Projection scenario': 'پیش گوئی کا منظرنامہ'
+  'Projection scenario': 'پیش گوئی کا منظرنامہ',
+  // CSS Phase 4 G22ac2 (content-words slice 23): the next unkeyed
+  // chart aria-labels from the G22ab census, exact-match like above.
+  'Forward cashflow projection and churn scenario chart': 'آگے کے نقد بہاؤ کی پیش گوئی اور گاہک چھوڑنے کے منظرنامے کا چارٹ',
+  'Upstream gateway and failover chart': 'اپ اسٹریم گیٹ وے اور فیل اوور چارٹ',
+  'Acquisition channel ROI chart': 'حصول کے ذریعے کی سرمایہ کاری واپسی کا چارٹ',
+  'Peak Traffic Bandwidth Utilization and Diurnal Traffic Curve': 'عروج ٹریفک بینڈوڈتھ استعمال اور روزانہ ٹریفک منحنی',
+  'Fiber Distribution Hub and Optical Splitter Capacity Chart': 'فائبر تقسیم مرکز اور آپٹیکل اسپلٹر گنجائش چارٹ',
+  'Delinquency Recovery Pipeline and Aging Escalation Chart': 'تاخیر وصولی سلسلہ اور مدت بڑھنے کا چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

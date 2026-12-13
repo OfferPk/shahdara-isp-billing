@@ -122,7 +122,7 @@ test('Polish D (16): the Service and lifecycle groups share one service pill cla
   assert.ok(lifecycle.includes('customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH'), 'cancellation stays in the lifecycle fragment');
 });
 
-test('Profile Info pills (2026-11-22): the service tiles are teal cards, not capsules — label 11px, value 14px slate, full words wrap', () => {
+test('Profile Info pills (2026-11-22): the service tiles are teal cards, not capsules — label at label step, value 14px slate, full words wrap', () => {
   const rule = styles.match(/\.profile-info-group--service \.profile-readonly-field\{[^}]*\}/);
   assert.ok(rule, 'the service tile rule must exist');
   // Profile Info pills (2026-11-22, user decision): the capsule radius is
@@ -137,13 +137,13 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   assert.ok(dtRule && dtRule[0].includes('color:#0e5b4d'), 'label in the service teal');
   assert.ok(ddRule && ddRule[0].includes('color:var(--color-slate-700)'), 'value in slate, not the service teal');
   // Profile Info pills (2026-11-22, user decision): the scoped dt/dd
-  // rules now set the sizes (label 11px, value 14px) — the tile rule
+  // rules now set the sizes (label at the 12px step since G35f, value 14px) — the tile rule
   // itself still sets no font-size.
   assert.ok(!rule[0].includes('font-size'), 'the tile rule sets no font-size');
-  assert.ok(dtRule && dtRule[0].includes('font-size:11px'), 'label is 11px');
+  assert.ok(dtRule && dtRule[0].includes('font-size:var(--text-xs)'), 'label is label step'); // G35f floor
   assert.ok(ddRule && ddRule[0].includes('font-size:14px'), 'value is 14px');
   // G38f: 4px spacing component rides --space-1, value-identical.
-  assert.ok(styles.includes('.profile-readonly-field dt{margin:0 0 var(--space-1);color:#5b7067;font-size:10px;font-weight:700}'), 'base label size still 10px');
+  assert.ok(styles.includes('.profile-readonly-field dt{margin:0 0 var(--space-1);color:#5b7067;font-size:var(--text-xs);font-weight:700}'), 'base label at label step'); // G35f floor
   assert.ok(styles.includes('.profile-readonly-field dd{margin:0;color:#1d382d;font-size:12px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}'), 'base value still 12px with wrapping (full words, nothing clipped)');
 });
 

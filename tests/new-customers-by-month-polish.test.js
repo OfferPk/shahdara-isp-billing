@@ -83,11 +83,11 @@ test('mini-cards: 3 elevated white cards with 3px top accent bars, 10px labels, 
   assert.ok(value.includes('font-size: 1.25rem'), 'strip values must be bold 1.25rem');
 });
 
-test('routers card: count-only big value, unit+amount and fiber as 11px sub-lines', () => {
+test('routers card: count-only big value, unit+amount and fiber as label-step sub-lines', () => {
   // Customers screens micro-fixes (2026-12-05): the routers value broke
   // into 3 big lines and made all three cards tall empty boxes. Only
   // the count stays in the 1.25rem value; the unit + amount and the
-  // fiber length drop to compact 11px muted sub-lines. Probe-measured:
+  // fiber length drop to compact muted sub-lines (G35f: 12px label step). Probe-measured:
   // strip 129px at 360px for the zero-amount shape (was 167px).
   const totalsAt = fn.indexOf('<div class="new-customers-totals"');
   const totals = fn.slice(totalsAt, fn.indexOf('</div>`', totalsAt));
@@ -99,7 +99,7 @@ test('routers card: count-only big value, unit+amount and fiber as 11px sub-line
   assert.ok(routers.includes('formatAmount(totals.routerTotal)'), 'first sub-line must carry the router amount');
   assert.ok(routers.includes("t('cust_newcust_fiber_meters'"), 'second sub-line must carry the fiber length');
   const sub = ruleBlock(css, '.new-customers-stat-sub {');
-  assert.ok(sub.includes('font-size: 11px'), 'sub-lines must be compact 11px');
+  assert.ok(sub.includes('font-size: var(--text-xs)'), 'sub-lines must be compact label step'); // G35f floor
   assert.ok(sub.includes('font-weight: 600'), 'sub-lines must be semibold');
   assert.ok(sub.includes('color: var(--muted)'), 'sub-lines must be muted');
 });

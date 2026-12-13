@@ -74,8 +74,8 @@ test('G22k: maps grew by exactly the migrated groups, parity unmoved', () => {
   // slice added ten more visible words and six more aria-labels,
   // and the G22n slice ten and six more after that, and the G22o
   // slice ten and six more after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 275); // G22z slice 20 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 96); // G22z slice 20 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 285); // G22aa slice 21 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 102); // G22aa slice 21 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -93,7 +93,7 @@ test('G22k: the switch-time pass translates the new aria-labels and restores Eng
   };
   const zoneEl = ariaEl('Select Installation Zone');
   const qtyEl = ariaEl('Quantity');
-  const otherEl = ariaEl('Select payment methods filter');
+  const otherEl = ariaEl('Seasonal cashflow multi-year comparison chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [zoneEl, qtyEl, otherEl] : [])
   };
@@ -101,10 +101,10 @@ test('G22k: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(zoneEl.attrs['aria-label'], 'تنصیب کا زون منتخب کریں');
   assert.equal(qtyEl.attrs['aria-label'], 'مقدار');
-  assert.equal(otherEl.attrs['aria-label'], 'Select payment methods filter', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Seasonal cashflow multi-year comparison chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(zoneEl.attrs['aria-label'], 'Select Installation Zone');
   assert.equal(qtyEl.attrs['aria-label'], 'Quantity');
-  assert.equal(otherEl.attrs['aria-label'], 'Select payment methods filter');
+  assert.equal(otherEl.attrs['aria-label'], 'Seasonal cashflow multi-year comparison chart');
 });

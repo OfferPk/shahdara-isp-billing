@@ -3312,7 +3312,9 @@ button:not([hidden]).qc-shop-chip {
   height: 100%;
   background: var(--green);
   border-radius: var(--radius-pill);
-  transition: width 0.4s ease;
+  /* G31d: the lone literal duration rides the motion scale
+     (slow step doubled, value-identical). */
+  transition: width calc(var(--motion-slow) * 2) ease;
 }
 .collection-forecast-collected { margin: var(--space-2) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 /* Reports Closing polish: the New Customers count is a compact
@@ -5232,4 +5234,44 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 }
 [data-theme="dark"] :is(.profile-polish-matched, .power-card .power-status-ok, .status-session-line.is-online, .self-test-verdict--ok, .self-test-row--ok .self-test-mark, .vel-delta-up, .expense-budget-level--ok, .speed-entry-status-ok) {
   color: var(--ds-success);
+}
+
+/* G31d motion + contrast tail (components lane): the G31b
+   forced-colors edge covered .ds-status alone, but the shared
+   status base above carries twenty-two sibling badge classes and
+   .ds-chip beside it — in forced colors their tinted backgrounds
+   are overridden away, so the whole family takes a CanvasText
+   edge, pending/overdue go dashed so the state is never colour
+   alone, and a pressed chip takes the Highlight outline the
+   roster pill already had. Prefers-contrast gives the same family
+   a muted edge and unfades the calendar/clock indicator (the
+   faded rows were unfaded in G31b). Normal themes untouched. */
+@media (forced-colors: active) {
+  .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,
+  .wallet-ledger-badge, .void-badge, .channel-lock-note, .advance-badge,
+  .archived-badge, .split-badge, .free-connection-badge, .prepaid-until-badge,
+  .suspension-shield-badge, .star-timely-payer-badge, .mac-oui-badge,
+  .loyalty-badge, .same-name-badge, .shop-aging-badge,
+  .shop-aging-remind-pill, .month-end-wizard-status, .sla-vip-badge,
+  .register-advance-badge, .commission-badge, .ds-chip {
+    border: 1px solid CanvasText;
+  }
+  .ds-status--baqaya, .ds-status--overdue,
+  .ds-chip--pending, .ds-chip--overdue { border-style: dashed; }
+  .ds-chip[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
+}
+@media (prefers-contrast: more) {
+  .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,
+  .wallet-ledger-badge, .void-badge, .channel-lock-note, .advance-badge,
+  .archived-badge, .split-badge, .free-connection-badge, .prepaid-until-badge,
+  .suspension-shield-badge, .star-timely-payer-badge, .mac-oui-badge,
+  .loyalty-badge, .same-name-badge, .shop-aging-badge,
+  .shop-aging-remind-pill, .month-end-wizard-status, .sla-vip-badge,
+  .register-advance-badge, .commission-badge, .ds-chip {
+    border: 1px solid var(--muted);
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="month"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; }
 }

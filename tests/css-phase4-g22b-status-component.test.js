@@ -62,15 +62,17 @@ test('G22b first migration: legacy classes grouped onto variants', () => {
   assert.ok(bare.includes('.ds-status--waada, .ticket-status-progress, .mac-oui-badge'));
   assert.ok(bare.includes('.ds-status, .ticket-status-badge, .ticket-warning-badge, .fix-collect-badge, .sla-badge,'));
   // Legacy rules are gone: each migrated class now appears ONLY in the
-  // grouped ds-status selectors at the top of the file (sla-badge also
+  // grouped ds-status selectors at the top of the file, plus the
+  // G31d forced-colors/prefers-contrast family edges at EOF
+  // (sla-badge also
   // keeps its geometry + border rules at the SISP-84 site).
   const count = (s) => bare.split(s).length - 1;
   assert.equal(count('.ticket-status-resolved'), 1);
   assert.equal(count('.ticket-status-open'), 1);
   assert.equal(count('.ticket-status-progress'), 1);
-  assert.equal(count('.ticket-warning-badge'), 2);
-  assert.equal(count('.fix-collect-badge'), 2);
-  assert.equal(count('.sla-badge'), 4);
+  assert.equal(count('.ticket-warning-badge'), 4);
+  assert.equal(count('.fix-collect-badge'), 4);
+  assert.equal(count('.sla-badge'), 6);
   // sla-badge keeps only its border locally so geometry is unchanged.
   assert.ok(bare.includes('.sla-badge { border: 1px solid var(--ds-warning-border); }'));
   // Priority badges are not status variants — untouched.

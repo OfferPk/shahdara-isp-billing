@@ -72,12 +72,13 @@ test('G22d legacy colour rules deleted, borders kept locally', () => {
     '.same-name-badge { border: 1px solid var(--ds-warning-border); }',
   ]) assert.ok(bare.includes(kept), `border rule missing: ${kept}`);
   // Each migrated class appears only in grouped selectors + its border
-  // rule (borderless ones only in the two groups).
-  assert.equal(count('.void-badge'), 2);
-  assert.equal(count('.advance-badge'), 2);
-  assert.equal(count('.free-connection-badge'), 2);
-  assert.equal(count('.archived-badge'), 2);
-  assert.equal(count('.loyalty-badge'), 3);
+  // rule (borderless ones only in the two groups), plus the G31d
+  // forced-colors/prefers-contrast family edges at EOF (+2 each).
+  assert.equal(count('.void-badge'), 4);
+  assert.equal(count('.advance-badge'), 4);
+  assert.equal(count('.free-connection-badge'), 4);
+  assert.equal(count('.archived-badge'), 4);
+  assert.equal(count('.loyalty-badge'), 5);
 });
 
 test('G22d no new hex in the migrated rules', () => {

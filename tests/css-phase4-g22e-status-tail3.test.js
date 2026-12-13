@@ -65,9 +65,10 @@ test('G22e legacy colour rules deleted, borders kept locally', () => {
     '.month-end-wizard-status--warn { border-color: var(--ds-warning-border); }',
     '.register-advance-badge { margin-left: 6px; vertical-align: middle; }',
   ]) assert.ok(bare.includes(kept), `local rule missing: ${kept}`);
-  // Borderless sla-vip appears only in the two grouped selectors.
-  assert.equal(count('.sla-vip-badge'), 2);
-  assert.equal(count('.register-advance-badge'), 3);
+  // Borderless sla-vip appears only in the two grouped selectors,
+  // plus the G31d forced-colors/prefers-contrast edges (+2 each).
+  assert.equal(count('.sla-vip-badge'), 4);
+  assert.equal(count('.register-advance-badge'), 5);
 });
 
 test('G22e morning-pill colours re-pointed, geometry untouched', () => {

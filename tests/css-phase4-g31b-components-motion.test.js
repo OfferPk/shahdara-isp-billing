@@ -24,8 +24,9 @@ test('G31b: exact-scale durations on motion tokens (4v-2)', () => {
   assert.doesNotMatch(css, /transition:[^;]*\.12s\b/);
   assert.equal((css.match(/var\(--motion-slow\) ease/g) || []).length, 8);
   assert.match(css, /transition: transform var\(--motion-fast\) ease;/);
-  // Off-scale thermo fill stays literal by design.
-  assert.match(css, /\.fcst-thermo-fill \{[^}]*transition: width 0\.4s ease;/);
+  // G31d: the off-scale thermo fill now rides the motion scale
+  // (slow step doubled, value-identical) — no literal remains.
+  assert.match(css, /\.fcst-thermo-fill \{[^}]*transition: width calc\(var\(--motion-slow\) \* 2\) ease;/);
 });
 
 test('G31b: faded rows at the .85 floor (4l-1)', () => {

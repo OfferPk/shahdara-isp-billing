@@ -428,7 +428,8 @@ test('p1 G2b: Additional stays a 24px micro-pill (min-height 24px + defeater)', 
   const rule = cssRule(comp, '.additional-pending-btn');
   assert.match(rule, /min-height:\s*24px/, 'the 24px class rule stays');
   assert.match(comp, /button:not\(\[hidden\]\)\.additional-pending-btn \{[^}]*min-height: 24px !important;/s, 'the 24px defeater stays (Round 2 D1, recorded not blessed)');
-  assert.match(rule, /font-size:\s*0\.75rem/, 'the label stays 12px (0.75rem)');
+  // G13e: the exact 12px size rides the --text-xs token now.
+  assert.match(rule, /font-size:\s*var\(--text-xs\)/, 'the label stays 12px (text-xs token)');
 });
 
 test('p1 G2c: the no-score fixture renders "Health: New" (Customers-tab polish — the short label replaces "Health: insufficient history"; the D10 widest-text note is stale)', () => {

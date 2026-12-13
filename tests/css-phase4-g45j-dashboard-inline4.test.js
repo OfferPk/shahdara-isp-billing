@@ -1,3 +1,4 @@
+// G49b re-pin: dashboard spacing in space-token form (value-identical).
 // CSS Phase 4 G45j — dashboard inline-style slice 4: on-screen
 // meta/badge text family. Census at base: 392 inline style
 // attributes across dashboard JS. Print documents (which do not
@@ -24,8 +25,8 @@ test('G45j: meta class sits at the label floor step', () => {
 
 test('G45j: small badge and button classes carry the inline padding', () => {
   assert.match(css, /\.sim-delta-badge\.dash-badge-sm \{ padding: 2px 6px; \}/);
-  assert.match(css, /\.dash-btn-sm \{ padding: 2px 8px; font-size: var\(--text-xs\); \}/);
-  assert.match(css, /\.dash-fault-badge \{ display: inline-block; padding: 1px 4px; border-radius: 3px; \}/);
+  assert.match(css, /\.dash-btn-sm \{ padding: 2px var\(--space-2\); font-size: var\(--text-xs\); \}/);
+  assert.match(css, /\.dash-fault-badge \{ display: inline-block; padding: 1px var\(--space-1\); border-radius: 3px; \}/);
 });
 
 test('G45j: migrated meta sites use the classes, inline size gone', () => {

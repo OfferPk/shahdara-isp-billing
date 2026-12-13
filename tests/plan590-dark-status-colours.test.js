@@ -177,12 +177,23 @@ test('G1c the light rules stay byte-identical (no light edit anywhere)', () => {
 });
 
 // ================= G2 — Pairs, resolution, !important, no redefine =================
-test('G2a every 590 text override carries !important; tile borders demoted (G44e)', () => {
+test('G2a 590 text flags demoted except text-danger (G44f); tiles demoted (G44e)', () => {
+  // G44f proof: every light rule for these classes is normal tier at
+  // lower specificity than the dark selector, no later sheet mentions
+  // them, and the elements carry no inline styles — the flags were
+  // redundant. Only .text-danger keeps its flag: its light rule in
+  // dashboard.css is itself important tier.
   for (const sel of TEXT_OVERRIDES) {
     const rule = findDark(sel);
     const decls = rule.body.split(';').map((d) => d.trim()).filter(Boolean);
     assert.ok(decls.length >= 1, `${sel} has no declarations`);
-    for (const d of decls) assert.ok(/!important\s*$/.test(d), `${sel}: ${d} must carry !important`);
+    for (const d of decls) {
+      if (sel === '.text-danger') {
+        assert.ok(/!important\s*$/.test(d), `${sel}: ${d} must carry !important`);
+      } else {
+        assert.ok(!/!important\s*$/.test(d), `${sel}: ${d} flag demoted in G44f`);
+      }
+    }
   }
   for (const [sel] of TILE_BORDER_RULES) {
     const rule = findDark(sel);

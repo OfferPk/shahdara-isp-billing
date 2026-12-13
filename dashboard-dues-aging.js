@@ -814,19 +814,19 @@ export function setupDuesAgingModal(state, options = {}) {
           <td>
             ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="table-link">${escapeHtml(c.phone)}</a>` : '<span class="text-muted">—</span>'}
           </td>
-          <td class="num-cell" style="${c.b0_30 > 0 ? 'color: #10b981; font-weight: 600;' : 'color: var(--muted);'}">
+          <td class="num-cell ${c.b0_30 > 0 ? 'dash-cell-good dash-semibold' : 'dash-cell-muted'}">
             ${c.b0_30 > 0 ? formatPKR(c.b0_30) : '—'}
           </td>
-          <td class="num-cell" style="${c.b31_60 > 0 ? 'color: #f59e0b; font-weight: 600;' : 'color: var(--muted);'}">
+          <td class="num-cell ${c.b31_60 > 0 ? 'dash-cell-warn dash-semibold' : 'dash-cell-muted'}">
             ${c.b31_60 > 0 ? formatPKR(c.b31_60) : '—'}
           </td>
-          <td class="num-cell" style="${c.b61_90 > 0 ? 'color: #f97316; font-weight: 600;' : 'color: var(--muted);'}">
+          <td class="num-cell ${c.b61_90 > 0 ? 'dash-cell-pending dash-semibold' : 'dash-cell-muted'}">
             ${c.b61_90 > 0 ? formatPKR(c.b61_90) : '—'}
           </td>
-          <td class="num-cell" style="${c.b90_plus > 0 ? 'color: #ef4444; font-weight: 700;' : 'color: var(--muted);'}">
+          <td class="num-cell ${c.b90_plus > 0 ? 'dash-cell-alert dash-strong' : 'dash-cell-muted'}">
             ${c.b90_plus > 0 ? formatPKR(c.b90_plus) : '—'}
           </td>
-          <td class="num-cell" style="font-weight: 700; color: #b91c1c;">
+          <td class="num-cell dash-cell-danger dash-strong">
             ${formatPKR(c.totalDue)}
           </td>
           <td>

@@ -6632,3 +6632,23 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .sim-delta-badge.dash-badge-sm { padding: 2px 6px; }
 .dash-btn-sm { padding: 2px 8px; font-size: var(--text-xs); }
 .dash-fault-badge { display: inline-block; padding: 1px 4px; border-radius: 3px; }
+
+/* G45m dashboard inline slice 5: conditional state/emphasis that was
+   inline (selected rows, critical/warning pills, alert/good/warn/info
+   cells, table link buttons, clickable chart groups) now rides
+   classes on flipping tokens. Print documents and dynamic colours
+   stay inline. Token colours only, no new hex. */
+.selected-row, .active-row { background: var(--ds-brand-soft); font-weight: 600; }
+.dash-pill-critical { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.dash-pill-warning { background: var(--ds-warning-bg); color: var(--ds-warning); }
+.dash-cell-alert { color: var(--ds-danger-strong); }
+.dash-cell-danger { color: var(--ds-danger); }
+.dash-cell-good { color: var(--ds-success); }
+.dash-cell-warn { color: var(--ds-warning); }
+.dash-cell-pending { color: var(--amber); }
+.dash-cell-info { color: var(--color-info-strong); }
+.dash-cell-muted { color: var(--muted); }
+.dash-strong { font-weight: 700; }
+.dash-semibold { font-weight: 600; }
+.dash-cursor { cursor: pointer; }
+.table-link-btn { border: none; background: none; color: var(--green); cursor: pointer; text-decoration: underline; font-weight: 600; text-align: left; padding: 0; }

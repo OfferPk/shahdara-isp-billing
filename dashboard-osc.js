@@ -768,11 +768,11 @@ export function setupOscModal(state, options = {}) {
     if (tableBody) {
       tableBody.innerHTML = metrics.allLinks.map(l => `
         <tr class="${l.id === link.id ? 'active-row' : ''}">
-          <td style="font-weight: 600;">${l.name}</td>
+          <td class="dash-semibold">${l.name}</td>
           <td>${l.spanLengthKm} km</td>
           <td>${l.wavelengthNm} nm</td>
           <td>${l.rxPowerDbm} dBm</td>
-          <td style="font-weight: 700; color: ${l.linkMarginDb >= 6 ? '#10b981' : l.linkMarginDb >= 3 ? '#0284c7' : '#ef4444'};">+${l.linkMarginDb} dB</td>
+          <td class="dash-strong ${l.linkMarginDb >= 6 ? 'dash-cell-good' : l.linkMarginDb >= 3 ? 'dash-cell-info' : 'dash-cell-alert'}">+${l.linkMarginDb} dB</td>
           <td>10^${l.berExponent}</td>
           <td><span class="sim-delta-badge ${l.badgeClass}">${l.status}</span></td>
           <td><span class="sim-delta-badge ${l.loopbackActive ? 'badge-warning' : 'badge-info'}">${l.loopbackMode}</span></td>

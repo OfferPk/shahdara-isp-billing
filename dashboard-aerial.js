@@ -747,20 +747,20 @@ export function setupAerialTensionModal(state, { referenceDate = new Date(), onF
     if (tableBody) {
       tableBody.innerHTML = data.fleetSummary.map(s => {
         let badgeHtml = '<span class="status-pill status-pill-active">SAFE</span>';
-        if (s.statusTier === 'critical') badgeHtml = '<span class="status-pill status-pill-offline" style="background:#dc2626;color:#fff;">CRITICAL</span>';
-        else if (s.statusTier === 'warning') badgeHtml = '<span class="status-pill status-pill-pending" style="background:#ea580c;color:#fff;">VIOLATION</span>';
+        if (s.statusTier === 'critical') badgeHtml = '<span class="status-pill status-pill-offline dash-pill-critical">CRITICAL</span>';
+        else if (s.statusTier === 'warning') badgeHtml = '<span class="status-pill status-pill-pending dash-pill-warning">VIOLATION</span>';
         else if (s.statusTier === 'elevated') badgeHtml = '<span class="status-pill status-pill-pending">ELEVATED</span>';
 
         const isCurrent = s.sectorId === selectedSectorId;
         return `
-          <tr class="${isCurrent ? 'selected-row' : ''}" style="${isCurrent ? 'font-weight:700;' : ''}">
+          <tr class="${isCurrent ? 'selected-row' : ''}">
             <td>${escapeXml(s.name)}</td>
             <td>${escapeXml(s.primaryArea)}</td>
             <td>${s.spanLengthM}m</td>
             <td>${s.verticalSagM}m</td>
-            <td style="${s.clearanceViolation ? 'color:#ef4444;font-weight:700;' : ''}">${s.groundClearanceM}m <small>(${s.minClearanceM}m req)</small></td>
+            <td class="${s.clearanceViolation ? 'dash-cell-alert dash-strong' : ''}">${s.groundClearanceM}m <small>(${s.minClearanceM}m req)</small></td>
             <td>${s.tensionN} N</td>
-            <td style="${s.utsRatioPercent >= 75 ? 'color:#ef4444;font-weight:700;' : ''}">${s.utsRatioPercent}%</td>
+            <td class="${s.utsRatioPercent >= 75 ? 'dash-cell-alert dash-strong' : ''}">${s.utsRatioPercent}%</td>
             <td>${badgeHtml}</td>
           </tr>
         `;

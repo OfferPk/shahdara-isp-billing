@@ -763,9 +763,9 @@ export function setupSpliceClosureModal(state, options = {}) {
         const c = item.closure;
         const isCurrent = c.id === selectedClosure.id;
         return `
-          <tr class="${isCurrent ? 'selected-row' : ''}" style="${isCurrent ? 'background: var(--bg-subtle, #f0fdf4); font-weight: 600;' : ''}">
+          <tr class="${isCurrent ? 'selected-row' : ''}">
             <td>
-              <button type="button" class="table-link-btn" data-closure-id="${c.id}" style="border:none; background:none; color:var(--primary, #059669); cursor:pointer; text-decoration:underline; font-weight:600; text-align:left; padding:0;">
+              <button type="button" class="table-link-btn" data-closure-id="${c.id}">
                 ${escapeXml(c.name)}
               </button>
             </td>

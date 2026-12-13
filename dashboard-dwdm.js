@@ -703,7 +703,7 @@ export function setupDwdmModal(state, options = {}) {
           <td>${c.bitrateGbps}G ${c.modulation}</td>
           <td>${c.totalDistanceKm} km (${c.spansCount}sp)</td>
           <td><strong>${c.budget.accumulatedOsnrDb} dB</strong></td>
-          <td><span style="color: ${c.budget.fecMarginDb < 1 ? '#ef4444' : c.budget.fecMarginDb < 3 ? '#f59e0b' : '#10b981'}; font-weight: 700;">+${c.budget.fecMarginDb} dB</span></td>
+          <td><span class="dash-strong ${c.budget.fecMarginDb < 1 ? 'dash-cell-alert' : c.budget.fecMarginDb < 3 ? 'dash-cell-warn' : 'dash-cell-good'}">+${c.budget.fecMarginDb} dB</span></td>
           <td><span class="sim-delta-badge ${c.budget.healthClass}">${c.budget.healthTier.split(' ')[0]}</span></td>
         </tr>
       `).join('');

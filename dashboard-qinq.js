@@ -682,12 +682,12 @@ export function setupQinqModal(state, options = {}) {
     if (tableBody) {
       tableBody.innerHTML = metrics.allTrunks.map(t => `
         <tr class="${t.id === trunk.id ? 'active-row' : ''}">
-          <td style="font-weight: 600;">${t.name}</td>
+          <td class="dash-semibold">${t.name}</td>
           <td>${t.stagVlan}</td>
           <td>${t.activeMembers}/${t.totalMembers} links</td>
           <td>${t.operationalCapacityGbps} Gbps</td>
           <td>${t.effectiveTrafficGbps} Gbps</td>
-          <td style="font-weight: 700; color: ${t.saturationPct >= 90 ? '#ef4444' : t.saturationPct >= 75 ? '#f59e0b' : '#10b981'};">${t.saturationPct}%</td>
+          <td class="dash-strong ${t.saturationPct >= 90 ? 'dash-cell-alert' : t.saturationPct >= 75 ? 'dash-cell-warn' : 'dash-cell-good'}">${t.saturationPct}%</td>
           <td><span class="sim-delta-badge ${t.badgeClass}">${t.healthStatus}</span></td>
           <td>${t.customerVlans.length} C-VLANs</td>
           <td>${formatPKR(t.revenueAtRisk)}</td>

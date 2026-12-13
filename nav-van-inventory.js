@@ -374,7 +374,7 @@ export function renderVehicleInventorySvg(summary) {
   });
 
   return `
-    <svg class="chart-svg van-inventory-svg" viewBox="0 0 ${width} ${height}" width="100%" style="height: auto; max-width: 100%; display: block;" role="img"
+    <svg class="chart-svg van-inventory-svg nav-fluid-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img"
       aria-label="Technician Vehicle Cargo Bay Inventory Rack Visualizer">
       <defs>
         <linearGradient id="vanRoofGrad" x1="0" y1="0" x2="1" y2="0">
@@ -523,13 +523,13 @@ export function setupVehicleTransferModal(options = {}) {
           <tr>
             <td>
               <strong>${escapeXml(h.name)}</strong>
-              <div style="font-size: 11px; color:var(--muted, #64748b);">${escapeXml(h.category)} [${h.sku}]</div>
+              <div class="nav-inline-meta">${escapeXml(h.category)} [${h.sku}]</div>
             </td>
             <td><strong>${row.onHand}</strong> ${h.unit}</td>
             <td>${row.minSafe} ${h.unit}</td>
             <td>${formatPKR(row.itemValue)}</td>
             <td>
-              <span class="sim-delta-badge" style="background:${color}22; color:${color}; font-size: 11px; padding:2px 6px;">
+              <span class="sim-delta-badge van-stock-badge" style="background:${color}22; color:${color};">
                 ${row.itemStatus.toUpperCase()}
               </span>
             </td>
@@ -541,7 +541,7 @@ export function setupVehicleTransferModal(options = {}) {
     // Populate recent transfers
     if (transfersLogList) {
       if (summary.recentTransfers.length === 0) {
-        transfersLogList.innerHTML = `<li class="transfer-log-empty" style="color:var(--muted, #64748b); font-size:12px; padding:8px 0;">No stock transfers recorded yet.</li>`;
+        transfersLogList.innerHTML = `<li class="transfer-log-empty van-transfer-empty">No stock transfers recorded yet.</li>`;
       } else {
         transfersLogList.innerHTML = summary.recentTransfers.map(t => {
           const s = SHAHDARA_VEHICLE_FLEET.find(v => v.id === t.sourceVehicleId)?.code || t.sourceVehicleId;
@@ -549,12 +549,12 @@ export function setupVehicleTransferModal(options = {}) {
           const h = SHAHDARA_STANDARD_HARDWARE.find(i => i.id === t.itemId)?.name || t.itemId;
           const time = t.timestamp ? t.timestamp.slice(11, 16) : '';
           return `
-            <li class="transfer-log-item" style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line, #e2e8f0); font-size:11px;">
+            <li class="transfer-log-item van-transfer-item">
               <div>
                 <strong>${t.quantity}x ${escapeXml(h)}</strong>
-                <span style="color:var(--muted, #64748b);"> (${escapeXml(s)} &rarr; ${escapeXml(d)})</span>
+                <span class="nav-muted-text"> (${escapeXml(s)} &rarr; ${escapeXml(d)})</span>
               </div>
-              <span style="font-family:monospace; color:var(--muted, #64748b);">${time}</span>
+              <span class="nav-inline-mono nav-muted-text">${time}</span>
             </li>
           `;
         }).join('');

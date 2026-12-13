@@ -353,7 +353,7 @@ export function renderCleaverDialSvg(metrics, options = {}) {
   const angleNeedleX = angleBarX + Math.min(angleBarWidth, (metrics.measuredCleaveAngle / maxDisplayAngle) * angleBarWidth);
 
   return `
-<svg class="cleaver-dial-svg" viewBox="0 0 ${width} ${height}" width="100%" style="height: auto; max-width: 100%; display: block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fiber Cleaver Rotary Blade Wear and Quality Gauge">
+<svg class="cleaver-dial-svg nav-fluid-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fiber Cleaver Rotary Blade Wear and Quality Gauge">
   <defs>
     <linearGradient id="cleaverBgGrad" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#090d16" />
@@ -735,18 +735,18 @@ export function setupMobileCleaverModal(state = {}, options = {}) {
     if (!historyList) return;
     const records = loadCleaverAuditLog();
     if (records.length === 0) {
-      historyList.innerHTML = '<li class="probe-history-empty" style="padding:10px;color:#94a3b8;font-size:12px">No fiber cleaver audits recorded yet.</li>';
+      historyList.innerHTML = '<li class="probe-history-empty nav-history-empty nav-history-empty--pad">No fiber cleaver audits recorded yet.</li>';
       return;
     }
     historyList.innerHTML = records.slice(0, 10).map(rec => `
-      <li class="probe-history-item" style="display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:12px">
+      <li class="probe-history-item nav-history-item">
         <div>
           <strong>${rec.modelName} (Pos #${rec.currentPosition})</strong> - ${rec.technicianName}
-          <div style="color:#94a3b8;font-size: 11px">${rec.targetArea} · ${rec.observedDefectName} · ${rec.measuredCleaveAngle}°</div>
+          <div class="nav-inline-meta">${rec.targetArea} · ${rec.observedDefectName} · ${rec.measuredCleaveAngle}°</div>
         </div>
-        <div style="text-align:right">
-          <span style="color:${rec.badgeColor || '#10b981'};font-weight:700">${rec.cleaveQuality}</span>
-          <div style="font-size: 11px;color:#cbd5e1">+${rec.estimatedSpliceLossDb} dB</div>
+        <div class="nav-inline-end">
+          <span class="nav-history-quality" style="color:${rec.badgeColor || 'var(--color-emerald)'}">${rec.cleaveQuality}</span>
+          <div class="nav-inline-meta">+${rec.estimatedSpliceLossDb} dB</div>
         </div>
       </li>
     `).join('');

@@ -355,7 +355,7 @@ export function renderMobileOrlSvg(calcResult, options = {}) {
   const optThresholdX = meterX + ((std.optimalOrlDb - minScale) / (maxScale - minScale)) * meterW;
 
   return `
-    <svg class="orl-svg" viewBox="0 0 ${width} ${height}" width="100%" style="height: auto; max-width: 100%; display: block;" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Return Loss Wave Schematic">
+    <svg class="orl-svg nav-fluid-svg" viewBox="0 0 ${width} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Return Loss Wave Schematic">
       <defs>
         <linearGradient id="orlFiberGrad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#38bdf8"/>
@@ -644,17 +644,17 @@ export function setupMobileOrlModal(options = {}) {
     if (!historyList) return;
     const items = getOrlStore(storage);
     if (items.length === 0) {
-      historyList.innerHTML = '<li class="probe-history-item empty" style="color:var(--muted);font-size:12px;padding:8px">No optical return loss audits recorded yet.</li>';
+      historyList.innerHTML = '<li class="probe-history-item empty nav-history-empty">No optical return loss audits recorded yet.</li>';
       return;
     }
     historyList.innerHTML = items.map(item => `
-      <li class="probe-history-item" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;">
+      <li class="probe-history-item nav-history-item nav-history-item--center">
         <div>
-          <div style="font-weight:700;color:var(--ink)">${item.location || 'Shahdara Drop'} &bull; <span style="color:#0284c7">ORL: ${item.totalOrlDb} dB</span></div>
-          <div style="color:var(--muted);font-size:11px">${item.technician || 'Lineman'} &bull; Dist: ${item.fiberLengthKm} km &bull; Margin: ${item.orlMarginDb >= 0 ? '+' : ''}${item.orlMarginDb} dB</div>
+          <div class="nav-history-title">${item.location || 'Shahdara Drop'} &bull; <span class="nav-history-value">ORL: ${item.totalOrlDb} dB</span></div>
+          <div class="nav-inline-meta">${item.technician || 'Lineman'} &bull; Dist: ${item.fiberLengthKm} km &bull; Margin: ${item.orlMarginDb >= 0 ? '+' : ''}${item.orlMarginDb} dB</div>
         </div>
-        <div style="text-align:right">
-          <span class="badge ${item.status === 'OPTIMAL' ? 'badge-pass' : 'badge-fail'}" style="font-weight:700;font-size: 11px;padding:2px 6px;border-radius:4px;background:${item.status === 'OPTIMAL' ? '#10b98122' : '#ef444422'};color:${item.status === 'OPTIMAL' ? '#10b981' : '#ef4444'}">${item.status}</span>
+        <div class="nav-inline-end">
+          <span class="nav-history-badge ${item.status === 'OPTIMAL' ? 'nav-history-badge-pass' : 'nav-history-badge-fail'}">${item.status}</span>
         </div>
       </li>
     `).join('');

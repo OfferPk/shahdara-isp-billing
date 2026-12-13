@@ -8952,3 +8952,81 @@ body {
 .clean-audit-risk-critical {
   color: var(--ds-danger-strong);
 }
+
+/* G45p: optical-return-loss / optical-attenuator / van-inventory /
+   fiber-cleaver history + diagram inline styles migrated to classes.
+   Dynamic per-record colours (van stock badge, cleaver quality) stay
+   inline. Colours ride flipping tokens; small text uses the floor. */
+.nav-fluid-svg {
+  height: auto;
+  max-width: 100%;
+  display: block;
+}
+.attenuator-svg {
+  width: 100%;
+  height: auto;
+  background: var(--bg-card);
+  border-radius: var(--radius-sm);
+  font-family: Manrope, system-ui, sans-serif;
+}
+.nav-history-empty {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  padding: var(--space-2);
+}
+.nav-history-empty--pad {
+  padding: var(--space-2-5);
+}
+.nav-history-item {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-2-5);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}
+.nav-history-item--center {
+  align-items: center;
+}
+.nav-history-title {
+  font-weight: 700;
+  color: var(--ink);
+}
+.nav-history-value {
+  color: var(--qc-low-text);
+}
+.nav-history-badge {
+  font-weight: 700;
+  font-size: var(--text-xs);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.nav-history-badge-pass {
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+}
+.nav-history-badge-fail {
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger-strong);
+}
+.nav-history-quality {
+  font-weight: 700;
+}
+.nav-muted-text {
+  color: var(--muted);
+}
+.van-stock-badge {
+  font-size: var(--text-xs);
+  padding: 2px 6px;
+}
+.van-transfer-empty {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  padding: var(--space-2) 0;
+}
+.van-transfer-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+}

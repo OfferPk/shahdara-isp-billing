@@ -4142,7 +4142,8 @@ test('renderVehicleInventorySvg renders SVG cargo rack visualization', async () 
   const summary = calculateVehicleStock({}, 'van-01');
   const svg = renderVehicleInventorySvg(summary);
 
-  assert.match(svg, /<svg class="chart-svg van-inventory-svg"/);
+  // G45p: inline svg sizing migrated to .nav-fluid-svg in nav.css.
+  assert.match(svg, /<svg class="chart-svg van-inventory-svg nav-fluid-svg"/);
   assert.match(svg, /Technician Vehicle Cargo Bay Inventory Rack Visualizer/);
   assert.match(svg, /Van 1 - Tariq Fiber Splicing Unit/);
   assert.match(svg, /van-shelf-bin/);
@@ -9090,7 +9091,8 @@ test('renderCleaverDialSvg outputs complete vector rotary dial with slots and an
   });
 
   const fullSvg = renderCleaverDialSvg(metrics, { compact: false });
-  assert.ok(fullSvg.includes('<svg class="cleaver-dial-svg"'));
+  // G45p: inline svg sizing migrated to .nav-fluid-svg in nav.css.
+  assert.ok(fullSvg.includes('<svg class="cleaver-dial-svg nav-fluid-svg"'));
   assert.ok(fullSvg.includes('FIBER CLEAVER ROTARY BLADE WEAR'));
   assert.ok(fullSvg.includes('#3')); // Current position #3
   assert.ok(fullSvg.includes('40% Wear'));
@@ -9098,7 +9100,7 @@ test('renderCleaverDialSvg outputs complete vector rotary dial with slots and an
   assert.ok(fullSvg.includes('VERDICT: PRISTINE_OPTIMAL'));
 
   const compactSvg = renderCleaverDialSvg(metrics, { compact: true });
-  assert.ok(compactSvg.includes('<svg class="cleaver-dial-svg"'));
+  assert.ok(compactSvg.includes('<svg class="cleaver-dial-svg nav-fluid-svg"'));
   assert.ok(compactSvg.includes('viewBox="0 0 500 260"'));
 });
 

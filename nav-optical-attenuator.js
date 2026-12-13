@@ -349,7 +349,7 @@ export function renderMobileAttenuatorSvg(calcResult, options = {}) {
   const ontY = 55;
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="attenuator-svg" style="width:100%;height:auto;background:var(--bg-card,#ffffff);border-radius:10px;font-family:Manrope,system-ui,sans-serif;">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="attenuator-svg">
       <!-- Title & Status Header -->
       <text x="30" y="28" fill="var(--ink,#182e2a)" font-size="13" font-weight="700">
         Optical Attenuation &amp; Receiver Protection: ${onu.name}
@@ -635,17 +635,17 @@ export function setupMobileAttenuatorModal(options = {}) {
     if (!historyList) return;
     const items = getAttenuatorStore(storage);
     if (items.length === 0) {
-      historyList.innerHTML = '<li class="probe-history-item empty" style="color:var(--muted);font-size:12px;padding:8px">No optical attenuation audits recorded yet.</li>';
+      historyList.innerHTML = '<li class="probe-history-item empty nav-history-empty">No optical attenuation audits recorded yet.</li>';
       return;
     }
     historyList.innerHTML = items.map(item => `
-      <li class="probe-history-item" style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;">
+      <li class="probe-history-item nav-history-item nav-history-item--center">
         <div>
-          <div style="font-weight:700;color:var(--ink)">${item.location || 'Shahdara Drop'} &bull; <span style="color:#0284c7">${item.appliedAttenuationDb} dB Pad</span></div>
-          <div style="color:var(--muted);font-size:11px">${item.technician || 'Lineman'} &bull; In: ${item.inputPowerDbm} dBm &rarr; Rx: ${item.rxPowerDbm} dBm</div>
+          <div class="nav-history-title">${item.location || 'Shahdara Drop'} &bull; <span class="nav-history-value">${item.appliedAttenuationDb} dB Pad</span></div>
+          <div class="nav-inline-meta">${item.technician || 'Lineman'} &bull; In: ${item.inputPowerDbm} dBm &rarr; Rx: ${item.rxPowerDbm} dBm</div>
         </div>
-        <div style="text-align:right">
-          <span class="badge ${item.status === 'OPTIMAL' ? 'badge-pass' : 'badge-fail'}" style="font-weight:700;font-size: 11px;padding:2px 6px;border-radius:4px;background:${item.status === 'OPTIMAL' ? '#10b98122' : '#ef444422'};color:${item.status === 'OPTIMAL' ? '#10b981' : '#ef4444'}">${item.status}</span>
+        <div class="nav-inline-end">
+          <span class="nav-history-badge ${item.status === 'OPTIMAL' ? 'nav-history-badge-pass' : 'nav-history-badge-fail'}">${item.status}</span>
         </div>
       </li>
     `).join('');

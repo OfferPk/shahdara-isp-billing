@@ -31,7 +31,9 @@ test('G44a: small-lane important census after the tail removal', () => {
   assert.equal(declCount('ui-feedback.css'), 20);
   assert.equal(declCount('payments-list.css'), 2);
   assert.equal(declCount('payments-inbox.css'), 1);
-  assert.equal(declCount('dark-contrast.css'), 186);
+  // G44e demoted 47 redundant dark-contrast flags (meta chips, card
+  // name, customer-service, icon-tile borders): 186 -> 139.
+  assert.equal(declCount('dark-contrast.css'), 139);
   assert.equal(declCount('customer-import.css'), 0);
   assert.equal(declCount('profile-ui.css'), 0);
 });

@@ -574,7 +574,7 @@ export function renderSyncEClockSvg(syncData, { compact = false, width = 560, he
     const fillColor = isNodeSelected ? 'rgba(14, 91, 77, 0.12)' : 'var(--surface-sunken, #f0f5f2)';
 
     nodesSvg += `
-      <g class="synce-node-box" transform="translate(${nx}, ${ny})" style="cursor: pointer;">
+      <g class="synce-node-box dash-cursor" transform="translate(${nx}, ${ny})">
         <rect width="${nw}" height="${nh}" rx="6" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}"/>
         <text x="${nw / 2}" y="16" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="var(--ink, #182e2a)">${node.name.split(' ')[0]}</text>
         <text x="${nw / 2}" y="30" text-anchor="middle" font-family="Manrope, system-ui, sans-serif" font-size="10" font-weight="800" fill="${node.absPhaseErrorNs > 100 ? '#ef4444' : '#10b981'}">
@@ -797,14 +797,14 @@ export function setupSyncEModal(state, { referenceDate = new Date(), onFilterAre
     if (tableBody) {
       tableBody.innerHTML = syncData.nodes.map(node => {
         const isSel = node.id === currentSelectedSyncNodeId;
-        const rowBg = isSel ? 'style="background-color: rgba(14, 91, 77, 0.08); font-weight: 600;"' : '';
+        const rowBg = isSel ? 'class="selected-row"' : '';
         return `
           <tr ${rowBg} data-node-id="${node.id}">
             <td><strong>${node.name}</strong></td>
             <td><span class="badge-pill">${node.role}</span></td>
             <td>${node.effectiveSsm}</td>
             <td>${node.oscillatorType}</td>
-            <td style="color: ${node.absPhaseErrorNs > 100 ? '#ef4444' : '#10b981'}; font-weight: 700;">
+            <td class="dash-strong ${node.absPhaseErrorNs > 100 ? 'dash-cell-alert' : 'dash-cell-good'}">
               ${node.effectivePhaseErrorNs > 0 ? '+' : ''}${node.effectivePhaseErrorNs} ns
             </td>
             <td>${node.effectiveJitterUs} µs</td>

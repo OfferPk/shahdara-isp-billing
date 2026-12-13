@@ -640,20 +640,20 @@ export function setupMicrowaveModal(state, { referenceDate = new Date(), onFilte
     if (tableBody) {
       tableBody.innerHTML = data.fleetSummary.map(f => {
         let badgeHtml = '<span class="status-pill status-pill-active">OPTIMAL</span>';
-        if (f.statusTier === 'critical') badgeHtml = '<span class="status-pill status-pill-offline" style="background:#dc2626;color:#fff;">CRITICAL</span>';
-        else if (f.statusTier === 'warning') badgeHtml = '<span class="status-pill status-pill-pending" style="background:#ea580c;color:#fff;">THROTTLED</span>';
+        if (f.statusTier === 'critical') badgeHtml = '<span class="status-pill status-pill-offline dash-pill-critical">CRITICAL</span>';
+        else if (f.statusTier === 'warning') badgeHtml = '<span class="status-pill status-pill-pending dash-pill-warning">THROTTLED</span>';
         else if (f.statusTier === 'elevated') badgeHtml = '<span class="status-pill status-pill-pending">ELEVATED</span>';
 
         const isCurrent = f.linkId === selectedLinkId;
         return `
-          <tr class="${isCurrent ? 'selected-row' : ''}" style="${isCurrent ? 'font-weight:700;' : ''}">
+          <tr class="${isCurrent ? 'selected-row' : ''}">
             <td>${escapeXml(f.name)}</td>
             <td>${f.distanceKm} km</td>
             <td>${f.frequencyGhz} GHz</td>
             <td>${f.clearSkyRslDbm} dBm</td>
-            <td style="${f.actualRslDbm < -75 ? 'color:#ef4444;font-weight:700;' : ''}">${f.actualRslDbm} dBm</td>
+            <td class="${f.actualRslDbm < -75 ? 'dash-cell-alert dash-strong' : ''}">${f.actualRslDbm} dBm</td>
             <td>-${f.rainAttenuationDb} dB</td>
-            <td style="${f.fadeMarginDb < 10 ? 'color:#ef4444;font-weight:700;' : ''}">+${f.fadeMarginDb} dB</td>
+            <td class="${f.fadeMarginDb < 10 ? 'dash-cell-alert dash-strong' : ''}">+${f.fadeMarginDb} dB</td>
             <td>${badgeHtml}</td>
           </tr>
         `;

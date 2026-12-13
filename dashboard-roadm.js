@@ -579,7 +579,7 @@ export function renderRoadmOpticalSvg(roadmData, { compact = false, width = 560,
     const barOpacity = isSelected ? 0.95 : 0.65;
 
     channelsSvg += `
-      <g class="roadm-ch-bar" style="cursor: pointer;">
+      <g class="roadm-ch-bar dash-cursor">
         <!-- Filter Passband Shape -->
         <rect x="${cx}" y="${cy}" width="${channelWidth}" height="${barHeight}" rx="4" fill="${barColor}" opacity="${barOpacity}">
           <title>${ch.name}: ${ch.serviceName} | Loss: ${ch.opticalLossDb}dB | OSNR: ${ch.effectiveOsnrDb}dB</title>
@@ -755,14 +755,14 @@ export function setupRoadmModal(state, { referenceDate = new Date(), onFilterAre
     if (tableBody) {
       tableBody.innerHTML = roadmData.channels.map(ch => {
         const isSel = ch.id === currentSelectedChannelId;
-        const rowBg = isSel ? 'style="background-color: rgba(14, 91, 77, 0.08); font-weight: 600;"' : '';
+        const rowBg = isSel ? 'class="selected-row"' : '';
         return `
           <tr ${rowBg} data-ch-id="${ch.id}">
             <td><strong>${ch.name.split(' - ')[0]}</strong></td>
             <td>${ch.frequencyTHz} THz (${ch.wavelengthNm}nm)</td>
             <td>${ch.serviceName}</td>
             <td><span class="badge-pill">${ch.bandwidthGhz} GHz</span></td>
-            <td style="color: ${ch.effectiveOutputPowerDbm < -10 ? '#ef4444' : '#10b981'}; font-weight: 700;">
+            <td class="dash-strong ${ch.effectiveOutputPowerDbm < -10 ? 'dash-cell-alert' : 'dash-cell-good'}">
               ${ch.effectiveOutputPowerDbm > 0 ? '+' : ''}${ch.effectiveOutputPowerDbm} dBm
             </td>
             <td>${ch.opticalLossDb} dB</td>

@@ -283,7 +283,7 @@ export function renderCleaningSvg(evalResult) {
   const staticKv = evalResult.staticChargeKv;
 
   return `
-<svg viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Connector Cleaning Diagram" style="width:100%;max-width:560px;height:auto;display:block;margin:0 auto;background:#0f172a;border-radius:8px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.3);font-family:system-ui,-apple-system,sans-serif;">
+<svg viewBox="0 0 560 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Optical Connector Cleaning Diagram" class="cleaning-diagram-svg">
   <defs>
     <linearGradient id="ferruleGrad" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#cbd5e1" />
@@ -683,21 +683,21 @@ export function setupMobileConnectorCleaningModal(options = {}) {
     if (!auditHistoryList) return;
     const records = loadCleaningRecords();
     if (!records.length) {
-      auditHistoryList.innerHTML = '<li class="text-muted" style="padding:8px;font-size:12px;">No connector sanitation audits recorded yet.</li>';
+      auditHistoryList.innerHTML = '<li class="text-muted clean-audit-empty">No connector sanitation audits recorded yet.</li>';
       return;
     }
     auditHistoryList.innerHTML = records.slice(0, 15).map(r => `
-      <li class="audit-item" style="border-bottom:1px solid rgba(255,255,255,0.08);padding:8px 4px;font-size:12px;display:flex;justify-content:space-between;align-items:center;">
+      <li class="audit-item clean-audit-item">
         <div>
-          <div style="font-weight:600;color:#f8fafc;">${r.location} (${r.connectorType})</div>
-          <div style="color:#94a3b8;font-size:11px;">${r.toolName || r.toolId} &bull; ${r.protocolName}</div>
-          <div style="color:#64748b;font-size: 11px;">${new Date(r.timestamp).toLocaleTimeString()} &bull; Tech: ${r.technicianName}</div>
+          <div class="clean-audit-title">${r.location} (${r.connectorType})</div>
+          <div class="clean-audit-meta">${r.toolName || r.toolId} &bull; ${r.protocolName}</div>
+          <div class="clean-audit-time">${new Date(r.timestamp).toLocaleTimeString()} &bull; Tech: ${r.technicianName}</div>
         </div>
-        <div style="text-align:right;">
-          <span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size: 11px;font-weight:700;background:${r.estimatedSuccessRatePercent >= 85 ? '#065f46' : '#7f1d1d'};color:#ffffff;">
+        <div class="nav-inline-end">
+          <span class="clean-audit-badge ${r.estimatedSuccessRatePercent >= 85 ? 'clean-audit-badge-ok' : 'clean-audit-badge-low'}">
             ${r.estimatedSuccessRatePercent}%
           </span>
-          <div style="font-size: 11px;color:${r.staticRiskLevel === 'CRITICAL' ? '#ef4444' : '#94a3b8'};margin-top:2px;">
+          <div class="clean-audit-risk${r.staticRiskLevel === 'CRITICAL' ? ' clean-audit-risk-critical' : ''}">
             ${r.staticChargeKv} kV
           </div>
         </div>

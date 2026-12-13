@@ -11872,7 +11872,22 @@ export const VISIBLE_TEXT_UR = {
   'Transactions': 'لین دین',
   'Home Budget': 'گھریلو بجٹ',
   'Smart Alerts': 'اسمارٹ الرٹس',
-  'Hide contacted today': 'آج رابطہ کیے گئے چھپائیں'
+  'Hide contacted today': 'آج رابطہ کیے گئے چھپائیں',
+  // CSS Phase 4 G22aa (content-words slice 21): the next census words,
+  // exact-match like the entries above. The amount labels above them
+  // in the census stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name route
+  // and payment labels stay untranslated.
+  'Health Status': 'صحت کی حالت',
+  'Capacity': 'گنجائش',
+  'Area / Sector': 'علاقہ / سیکٹر',
+  'Event Classification': 'واقعے کی درجہ بندی',
+  'Step Loss': 'مرحلے کا نقصان',
+  'Clearance': 'کلیئرنس',
+  'Length': 'لمبائی',
+  'Revenue Exposure': 'آمدنی کی زد',
+  'Role': 'کردار',
+  'Severity': 'شدت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12005,7 +12020,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Outstanding dues by area chart': 'علاقے کے حساب سے بقایا جات کا چارٹ',
   'Package tier distribution donut chart': 'پیکیج درجے کی تقسیم کا ڈونٹ چارٹ',
   'Quick filter customers by health': 'صحت کے حساب سے گاہک فوری منتخب کریں',
-  'Customer account health and delinquency chart': 'گاہک کھاتے کی صحت اور تاخیر کا چارٹ'
+  'Customer account health and delinquency chart': 'گاہک کھاتے کی صحت اور تاخیر کا چارٹ',
+  // CSS Phase 4 G22aa (content-words slice 21): the next unkeyed
+  // filter and chart aria-labels from the G22z census, exact-match
+  // like above.
+  'Select payment methods filter': 'ادائیگی کے طریقوں کا فلٹر منتخب کریں',
+  'Payment method breakdown and settlement distribution chart': 'ادائیگی کے طریقے کی تفصیل اور تصفیے کی تقسیم کا چارٹ',
+  'Customer churn risk gauge and subscriber cohort breakdown': 'گاہک چھوڑنے کے خطرے کا پیمانہ اور صارف گروہ کی تفصیل',
+  'Filter areas by collection recovery': 'وصولی کی بحالی کے حساب سے علاقے منتخب کریں',
+  'Geographic collection heatmap and recovery rate chart': 'جغرافیائی وصولی ہیٹ میپ اور بحالی کی شرح کا چارٹ',
+  'Seasonal cashflow metric': 'موسمی نقد بہاؤ کا پیمانہ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

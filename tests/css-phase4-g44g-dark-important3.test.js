@@ -58,7 +58,8 @@ const DEMOTED = [
 
 test('G44g: dark-contrast important census drops by the demoted slice', () => {
   assert.equal(DEMOTED.length, 13);
-  assert.equal(declCount('dark-contrast.css'), 60);
+  // G44h demoted the next 27-flag slice on top of this one.
+  assert.equal(declCount('dark-contrast.css'), 33);
 });
 
 test('G44g: demoted families carry no flag but keep their values', () => {
@@ -120,10 +121,13 @@ test('G44g: load-bearing flags stay (sweep rivals and important-tier light rules
   // the label sweep.
   assert.ok(dark.includes('.service-choice-not-set { background: var(--dk-surface-2); color: var(--dk-muted) !important; border-color: var(--dk-line); }'));
   assert.ok(dark.includes('[data-theme="dark"] .customer-card-open-hint { color: var(--dk-accent) !important; }'));
-  assert.ok(dark.includes('.status-received { color: var(--ds-success) !important; background: var(--ds-success-bg) !important; }'));
-  assert.ok(dark.includes('.status-pending { color: var(--ds-warning) !important; background: var(--ds-warning-bg) !important; }'));
-  assert.ok(dark.includes('.status-partial { color: var(--color-info-strong) !important; background: var(--bg-card) !important; }'));
-  assert.ok(dark.includes('#profileAvatar { background: var(--dk-surface-2); color: var(--dk-accent) !important; }'));
+  // G44h demoted the badge group together with the status pairs
+  // and the profile-avatar colour, so none of them needs a flag
+  // against the group any more.
+  assert.ok(dark.includes('.status-received { color: var(--ds-success); background: var(--ds-success-bg); }'));
+  assert.ok(dark.includes('.status-pending { color: var(--ds-warning); background: var(--ds-warning-bg); }'));
+  assert.ok(dark.includes('.status-partial { color: var(--color-info-strong); background: var(--bg-card); }'));
+  assert.ok(dark.includes('#profileAvatar { background: var(--dk-surface-2); color: var(--dk-accent); }'));
   // QC success pills: light background is itself important tier.
   assert.ok(dark.includes('.sow-still-owes { background: var(--ds-nested) !important;'));
   assert.ok(dark.includes('.osb-saved-badge { background: var(--ds-nested) !important;'));

@@ -37,7 +37,8 @@ test('G23a: secondary/toggle group and danger button regain dark hover', () => {
   assert.ok(dark.includes(':not([aria-current="page"]):hover {'),
     'group hover rule present');
   assert.ok(dark.includes(
-    '[data-theme="dark"] .text-button.danger:hover { background: var(--ds-danger-bg) !important; }',
+    // G44h demoted the danger hover flag (no rival hover rule).
+    '[data-theme="dark"] .text-button.danger:hover { background: var(--ds-danger-bg); }',
   ), 'danger hover rule present');
 });
 

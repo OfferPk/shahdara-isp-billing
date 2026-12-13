@@ -142,7 +142,10 @@ test('neon glassy: dark override sets dk-ink text AFTER the :is(.primary-button)
   assert.ok(neonDarkIdx > isRuleIdx, 'dark .btn-neon-glass override must sit AFTER the :is(.primary-button) rule');
   assert.match(darkCss, /\[data-theme="dark"\]\s*\.btn-neon-glass\s*\{[^}]*color:\s*var\(--dk-ink\)\s*!important[^}]*\}/,
     'dark .btn-neon-glass must set color: var(--dk-ink) !important');
-  assert.match(darkCss, /\[data-theme="dark"\]\s*\.btn-glass-secondary\s*\{[^}]*background:\s*var\(--btn-glass-secondary-bg\)\s*!important[^}]*color:\s*var\(--dk-ink\)\s*!important[^}]*\}/,
+  // G44h demoted the glass-secondary flags: the element also
+  // rides .secondary-button, so the flagged button group governs
+  // its resting surface exactly as before; values unchanged.
+  assert.match(darkCss, /\[data-theme="dark"\]\s*\.btn-glass-secondary\s*\{[^}]*background:\s*var\(--btn-glass-secondary-bg\);[^}]*color:\s*var\(--dk-ink\);[^}]*\}/,
     'dark .btn-glass-secondary must keep the tinted glass + dk-ink text');
   // The white slab (spec draft) must NOT be the dark secondary background.
   const darkSecondary = darkCss.slice(darkCss.indexOf('.btn-glass-secondary'), darkCss.indexOf('.btn-glass-secondary') + 600);

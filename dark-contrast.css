@@ -30,13 +30,13 @@
 [data-theme="dark"] .closing-metrics span,
 [data-theme="dark"] .customer-health-summary summary,
 [data-theme="dark"] .business-health-formula,
-[data-theme="dark"] summary:not(.help-icon) { color: var(--dk-muted) !important; }
+[data-theme="dark"] summary:not(.help-icon) { color: var(--dk-muted); }
 [data-theme="dark"] .text-button:not(.danger),
 [data-theme="dark"] .footer-export,
 [data-theme="dark"] #exportAllButton,
 [data-theme="dark"] .closing-metrics strong + small,
-[data-theme="dark"] #welcomeCount { color: var(--dk-accent) !important; }
-[data-theme="dark"] .danger, [data-theme="dark"] .text-button.danger { color: var(--ds-danger) !important; }
+[data-theme="dark"] #welcomeCount { color: var(--dk-accent); }
+[data-theme="dark"] .danger, [data-theme="dark"] .text-button.danger { color: var(--ds-danger); }
 
 /* 3. Cards and chips that stayed white in dark mode. */
 [data-theme="dark"] :is(.profile-summary-stat, .current-bill-stat, .customer-card-stat, .customer-health-summary, .smart-alert-insufficient,
@@ -49,12 +49,32 @@
 }
 [data-theme="dark"] :is(.local-only-badge, .count-badge, .archive-state-badge, .profile-service-status, .customer-health-badge,
   .customer-manual-state, .customer-card-health-value, .business-health-status, .avatar, .month-status, .report-status, .customer-billing-badge) {
-  background: var(--dk-surface-2) !important;
-  color: var(--dk-muted) !important;
-  border-color: var(--dk-line) !important;
+  background: var(--dk-surface-2);
+  color: var(--dk-muted);
+  border-color: var(--dk-line);
 }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-received { color: var(--ds-success) !important; background: var(--ds-success-bg) !important; }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: var(--ds-warning) !important; background: var(--ds-warning-bg) !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-received { color: var(--ds-success); background: var(--ds-success-bg); }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-pending { color: var(--ds-warning); background: var(--ds-warning-bg); }
+/* G44h: the summary/accent/danger text, badge group + status
+   pairs, danger-button, primary-button, glass-secondary,
+   add/icon-button, profile/receipt/backup/chart text, chart-svg
+   and profile-avatar flags in this sheet are demoted to normal
+   declarations. Their dark selectors (0,2,0)-(1,1,0) already
+   outrank every light rule for these classes (normal tier in
+   styles.css/dashboard.css/nav.css; the glass-secondary element
+   also rides .secondary-button, so the flagged button group
+   above still governs its resting surface exactly as before),
+   later sheets mention these classes only for layout, and the
+   elements carry no inline styles, so the flags were redundant.
+   Demoting the badge group also lets the forced-colors /
+   prefers-contrast badge borders at the end of this sheet take
+   their intended colour, and revives the profile-service
+   online/offline text colours below (probe-measured: muted
+   before, success/danger after — the intended pairing). Flags stay where a flagged sweep or an
+   important-tier light rule is the rival: heading/label/card/
+   button sweeps, service-choice-not-set, customer-card-open-hint,
+   btn-neon-glass, WhatsApp, ds-chip, tx-method, text-danger,
+   business-health-next-step and the QC success pills. */
 [data-theme="dark"] .profile-service-status-online { color: var(--ds-success); }
 [data-theme="dark"] .profile-service-status-offline { color: var(--ds-danger); }
 [data-theme="dark"] .help-icon { background: var(--dk-surface-2); color: var(--dk-accent); border-color: var(--dk-line); }
@@ -67,7 +87,7 @@
   color: var(--dk-ink) !important;
   border-color: var(--dk-line) !important;
 }
-[data-theme="dark"] .text-button.danger { background: transparent !important; }
+[data-theme="dark"] .text-button.danger { background: transparent; }
 /* G23a audit: the group rule above carries background !important with no
    hover exclusion, so it beat every component dark hover rule (styles,
    nav and dashboard) and dark hover feedback was dead on all 14 members.
@@ -82,11 +102,11 @@
   }
 }
 @media (hover: hover) {
-  [data-theme="dark"] .text-button.danger:hover { background: var(--ds-danger-bg) !important; }
+  [data-theme="dark"] .text-button.danger:hover { background: var(--ds-danger-bg); }
 }
 
 /* 4. White text on the bright green buttons was 2.5:1; dark text reads at 8:1 (same pattern as .quick-method-chip.is-active). */
-[data-theme="dark"] :is(.primary-button, #srPrimaryAction, .skip-link) { color: var(--dk-bg) !important; }
+[data-theme="dark"] :is(.primary-button, #srPrimaryAction, .skip-link) { color: var(--dk-bg); }
 /* Neon Glassy buttons (dark). The :is(.primary-button) rule above forces
    dark text (#04231a) on green buttons — on the darker glassy gradient
    that reads 2.09:1, so the glassy primary re-asserts light text here
@@ -96,14 +116,14 @@
    No new hex: rgba + tokens only, dark-contrast.css stays at 19. */
 [data-theme="dark"] .btn-neon-glass { color: var(--dk-ink) !important; }
 [data-theme="dark"] .btn-glass-secondary {
-  background: var(--btn-glass-secondary-bg) !important;
-  border-color: var(--btn-glass-secondary-border) !important;
-  color: var(--dk-ink) !important;
+  background: var(--btn-glass-secondary-bg);
+  border-color: var(--btn-glass-secondary-border);
+  color: var(--dk-ink);
 }
 @media (hover: hover) {
   [data-theme="dark"] .btn-glass-secondary:hover {
-    border-color: rgba(16, 185, 129, 0.7) !important;
-    box-shadow: 0 0 12px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+    border-color: rgba(16, 185, 129, 0.7);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8);
   }
 }
 /* QC receipt buttons tint (2026-11-21): the light-mode WhatsApp gradient
@@ -154,21 +174,21 @@
 [data-theme="dark"] .customer-card-open-hint { color: var(--dk-accent) !important; }
 [data-theme="dark"] :is(#exportAllButton, .app-footer, .backup-summary, .backup-summary > div) { background: transparent !important; }
 [data-theme="dark"] .app-footer { background: var(--dk-bg) !important; }
-[data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: var(--dk-bg) !important; }
+[data-theme="dark"] :is(#addCustomerButton, .icon-button) { color: var(--dk-bg); }
 [data-theme="dark"] #customerViewCardsBtn { background: var(--color-info-dark); color: var(--white); }
-[data-theme="dark"] :is(.profile-summary-stat span, .receipt-month-heading strong, .receipt-month-heading span) { color: var(--dk-muted) !important; }
-[data-theme="dark"] .receipt-month-heading strong { color: var(--dk-ink) !important; }
-[data-theme="dark"] :is(.backup-manager-heading strong, #backupLastSize, #backupLastSuccess, #backupStatus, #backupStoragePersistence, #backupStorageQuota) { color: var(--dk-ink) !important; }
+[data-theme="dark"] :is(.profile-summary-stat span, .receipt-month-heading strong, .receipt-month-heading span) { color: var(--dk-muted); }
+[data-theme="dark"] .receipt-month-heading strong { color: var(--dk-ink); }
+[data-theme="dark"] :is(.backup-manager-heading strong, #backupLastSize, #backupLastSuccess, #backupStatus, #backupStoragePersistence, #backupStorageQuota) { color: var(--dk-ink); }
 [data-theme="dark"] :is(.phase3-metric span, .global-search-help, .smart-alert-insufficient li, .customer-card-stats span, .customer-card-stats small,
-  .chart-card figcaption p, .chart-card p) { color: var(--dk-muted) !important; }
+  .chart-card figcaption p, .chart-card p) { color: var(--dk-muted); }
 [data-theme="dark"] .view-nav-button:is(.is-active, [aria-current="page"], [aria-pressed="true"]) { color: var(--dk-bg); }
 /* Field-engineering chart SVGs kept a white background with light dark-theme text (1.14:1). */
-[data-theme="dark"] svg[class*="svg"] { background: var(--dk-surface) !important; }
+[data-theme="dark"] svg[class*="svg"] { background: var(--dk-surface); }
 /* Profile header: back link, avatar initial and inactive tabs. */
 [data-theme="dark"] .profile-tabs button:not([aria-selected="true"]),
 [data-theme="dark"] #backButton, [data-theme="dark"] #backButton * { color: var(--dk-accent); }
 [data-theme="dark"] .profile-tabs button:not([aria-selected="true"]) { color: var(--dk-muted); background: transparent; }
-[data-theme="dark"] #profileAvatar { background: var(--dk-surface-2); color: var(--dk-accent) !important; }
+[data-theme="dark"] #profileAvatar { background: var(--dk-surface-2); color: var(--dk-accent); }
 
 /* 6. Customer profile cards: the card body is a <button> painted with a light gradient in
    styles.css (.customer-select.customer-profile-card-open). #288 darkened the <li> shell and
@@ -261,7 +281,7 @@
   color: var(--dk-accent);
   border-color: var(--dk-line);
 }
-[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: var(--color-info-strong) !important; background: var(--bg-card) !important; }
+[data-theme="dark"] :is(.month-status, .report-status, .customer-billing-badge).status-partial { color: var(--color-info-strong); background: var(--bg-card); }
 
 /* Business Health panel (issue 367): the panel itself kept its light gradient
    background in dark mode while its text had already switched to the

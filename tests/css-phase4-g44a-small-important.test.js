@@ -37,7 +37,8 @@ test('G44a: small-lane important census after the tail removal', () => {
   // archived, customer-card row, tenure, prelock, profile-service).
   // G44g demoted 34 more (help icon, profile header/
   // card, service-choice, QC pill, transaction meta, receipt actions).
-  assert.equal(declCount('dark-contrast.css'), 60);
+  // G44h demoted 27 more (badge/status, primary/glass, chart text).
+  assert.equal(declCount('dark-contrast.css'), 33);
   assert.equal(declCount('customer-import.css'), 0);
   assert.equal(declCount('profile-ui.css'), 0);
 });

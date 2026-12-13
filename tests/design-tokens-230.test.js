@@ -109,7 +109,7 @@ test('#230 legacy hex ratchet: counts may only shrink', () => {
     // hex, and these two values did not occur in nav.css before.
     // G42a lowered nav.css to 87 (exact/near token migration + defined-token fallback drop); G42b small files.
     'bulk-collect.css': 0, 'customer-import.css': 0, 'dark-contrast.css': 1, // G45a hex tail
-    'dashboard.css': 33, // G42c hex-to-token + backdrop tail 'nav.css': 87, 'payments-inbox.css': 0, // G45a
+    'dashboard.css': 2, // G42d hex tail, print slip only 'nav.css': 87, 'payments-inbox.css': 0, // G45a
     'payments-list.css': 0, 'profile-ui.css': 1, 'screen-router.css': 0, // G45a
     'styles.css': 616, 'ui-feedback.css': 0, 'urdu-font.css': 1 // G45a
   };

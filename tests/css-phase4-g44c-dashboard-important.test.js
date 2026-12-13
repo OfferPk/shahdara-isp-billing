@@ -30,7 +30,7 @@ test('G44c: chart strokes and hidden guards stand without flags', () => {
 
 test('G44c: load-bearing flags kept (chart text, text utilities, worklist)', () => {
   // Chart text flag also overrides the fill-inherit exceptions.
-  assert.match(css, /\[data-theme="dark"\] \.chart-svg text \{\s*fill: #[0-9a-f]+ !important;/);
+  assert.match(css, /\[data-theme="dark"\] \.chart-svg text \{\s*fill: var\(--dk-muted\) !important;/);
   for (const cls of ['text-success', 'text-warning', 'text-danger', 'text-muted']) {
     assert.match(css, new RegExp('\\.' + cls + ' \\{ color: var\\(--[a-z-]+\\) !important; \\}'), cls);
   }

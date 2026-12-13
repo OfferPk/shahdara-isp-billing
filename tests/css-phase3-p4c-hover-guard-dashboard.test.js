@@ -155,9 +155,9 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   // same selectors, same bodies as at base, now guarded.
   const expected = [
     ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green); box-shadow: 0 6px 16px rgba(14, 91, 77, 0.09);'],
-    ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: #4da686; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'],
+    ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: var(--color-brand-500); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'], // G42d: hex-to-token bodies
     ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: 0 6px 18px rgba(14, 91, 77, 0.12);'],
-    ['.worklist-item:hover', 'border-color: #a4c2b7;'],
+    ['.worklist-item:hover', 'border-color: var(--line-strong);'],
   ];
   for (const [sel, body] of expected) {
     const rule = hoverRules.find((r) => r.selector === sel);

@@ -351,7 +351,7 @@ test('blast radius: the four dialog flows are still exempt via dialog[open]', ()
 });
 
 // ---- G4 — fences ----
-test('fences: dashboard.css distinct hex stays 33 (G42c) (no colour smuggled into the fix)', () => {
+test('fences: dashboard.css distinct hex stays 2 (G42d) (no colour smuggled into the fix)', () => {
   const stripped = dashboardCss.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 85 → 84 with the Delinquency Recovery Pipeline mobile fit: the
@@ -359,7 +359,7 @@ test('fences: dashboard.css distinct hex stays 33 (G42c) (no colour smuggled int
   // var(--surface-soft) — one distinct hex leaves, none added. The
   // fence's intent (no colour smuggled in) is preserved; the count
   // only decreases.
-  assert.equal(distinct.size, 33, `dashboard.css must stay at 33 distinct hex colours (G42c), got ${distinct.size}`); // G42c
+  assert.equal(distinct.size, 2, `dashboard.css must stay at 2 distinct hex colours (G42d), got ${distinct.size}`); // G42d
 });
 
 test('fences: styles.css distinct hex stays 610 (the reminder display line adds no colour; 608 → 610 is the Customers List Cards polish)', () => {

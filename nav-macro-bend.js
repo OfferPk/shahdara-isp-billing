@@ -574,17 +574,17 @@ export function setupMobileMacroBendModal({ storage = (typeof localStorage !== '
     const store = getMacroBendStore(storage);
 
     if (store.length === 0) {
-      historyList.innerHTML = `<li class="empty-history-item" style="padding: 10px; text-align: center; color: #94a3b8; font-size: 0.85rem;">No macro-bend audits recorded yet.</li>`;
+      historyList.innerHTML = `<li class="empty-history-item macro-history-empty">No macro-bend audits recorded yet.</li>`;
       return;
     }
 
     historyList.innerHTML = store.slice(0, 10).map(audit => `
-      <li class="history-item" style="padding: 8px 10px; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem;">
+      <li class="history-item macro-history-item">
         <div>
-          <div style="font-weight: bold; color: #f8fafc;">${audit.location || 'Shahdara Area'}</div>
-          <div style="color: #64748b; font-size: 0.75rem;">R: ${audit.bendRadiusMm}mm • ${audit.fiberStandard} • Loss: -${audit.totalMacroBendLossDb}dB • Δ: +${audit.differential1550vs1310Db}dB</div>
+          <div class="macro-history-title">${audit.location || 'Shahdara Area'}</div>
+          <div class="nav-inline-meta">R: ${audit.bendRadiusMm}mm • ${audit.fiberStandard} • Loss: -${audit.totalMacroBendLossDb}dB • Δ: +${audit.differential1550vs1310Db}dB</div>
         </div>
-        <span class="badge ${audit.status.includes('CRITICAL') ? 'badge-danger' : (audit.status.includes('WARNING') ? 'badge-warning' : 'badge-success')}" style="font-size: 0.72rem;">
+        <span class="badge ${audit.status.includes('CRITICAL') ? 'badge-danger' : (audit.status.includes('WARNING') ? 'badge-warning' : 'badge-success')} macro-history-badge">
           ${audit.status.replace(/_/g, ' ')}
         </span>
       </li>

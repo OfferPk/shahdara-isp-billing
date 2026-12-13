@@ -558,16 +558,16 @@ export function setupMobileMidspanAccessModal(state, { storage = typeof localSto
     const history = loadMidspanAccessAuditLog(storage);
     historyTbody.innerHTML = '';
     if (!history.length) {
-      historyTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:12px">No mid-span access audit records yet.</td></tr>';
+      historyTbody.innerHTML = '<tr><td colspan="6" class="nav-inline-empty-cell">No mid-span access audit records yet.</td></tr>';
       return;
     }
     history.slice(-10).reverse().forEach(rec => {
       const m = rec.metrics || {};
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td style="font-family:monospace;font-size:11px">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
+        <td class="nav-inline-mono-cell">${(rec.timestamp || '').slice(0, 16).replace('T', ' ')}</td>
         <td>${rec.area || '-'}</td>
-        <td style="font-size:11px">${m.cableName || rec.cableType}</td>
+        <td class="nav-inline-small-cell">${m.cableName || rec.cableType}</td>
         <td><strong>${m.tappedCoreCount || 0} Tapped / ${m.expressCoreCount || 0} Exp</strong></td>
         <td>${m.clearanceMicrons || 0} µm</td>
         <td><span class="audit-status-badge ${m.status === 'PASS' ? 'audit-pill-clean' : m.status === 'WARNING' ? 'audit-pill-review' : 'audit-pill-error'}">${m.status}</span></td>

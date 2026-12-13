@@ -1355,21 +1355,21 @@ export function setupFieldRouteSheet({
 
           const outcome = stop.outcome || (isStopCollected ? 'paid' : 'pending');
           const outcomeBadge = outcome === 'paid'
-            ? '<span class="role-badge role-primary" style="background: #047857; color: white;">✓ Paid</span>'
+            ? '<span class="role-badge route-outcome-paid">✓ Paid</span>'
             : outcome === 'partial'
-            ? '<span class="role-badge" style="background: #0284c7; color: white;">½ Partial</span>'
+            ? '<span class="role-badge route-outcome-partial">½ Partial</span>'
             : outcome === 'promised'
-            ? '<span class="role-badge" style="background: #b45309; color: white;">🤝 Promised</span>'
+            ? '<span class="role-badge route-outcome-warn">🤝 Promised</span>'
             : outcome === 'not_home'
-            ? '<span class="role-badge" style="background: #64748b; color: white;">🚪 Not Home</span>'
+            ? '<span class="role-badge route-outcome-muted">🚪 Not Home</span>'
             : outcome === 'refused'
-            ? '<span class="role-badge" style="background: #dc2626; color: white;">✕ Refused</span>'
+            ? '<span class="role-badge route-outcome-refused">✕ Refused</span>'
             : outcome === 'dispute'
-            ? '<span class="role-badge" style="background: #b45309; color: white;">⚠️ Dispute</span>'
+            ? '<span class="role-badge route-outcome-warn">⚠️ Dispute</span>'
             : outcome === 'no_answer'
-            ? '<span class="role-badge" style="background: #64748b; color: white;">🔕 No answer</span>'
+            ? '<span class="role-badge route-outcome-muted">🔕 No answer</span>'
             : outcome === 'call_later'
-            ? '<span class="role-badge" style="background: #64748b; color: white;">📞 Call later</span>'
+            ? '<span class="role-badge route-outcome-muted">📞 Call later</span>'
             : '';
 
           // Plan 373: a customer flagged away gets no visit reminder
@@ -1385,13 +1385,13 @@ export function setupFieldRouteSheet({
             : `<button type="button" class="action-btn-sm" data-copy-reminder="${escapeHtml(stop.id)}" aria-label="Copy reminder text for ${escapeHtml(stop.name)}">📋 Reminder</button>`;
 
           const promiseDetails = (outcome === 'promised' && stop.promiseDate)
-            ? `<div class="route-stop-promise-info" style="margin-top: 4px; font-size: 11px; color: #b45309; font-weight: 600;">
+            ? `<div class="route-stop-promise-info">
                  📅 Promised Date: ${escapeHtml(stop.promiseDate)}${stop.promiseAmount ? ` · ${formatPKR(Number(stop.promiseAmount))}` : ''}
                </div>`
             : '';
 
           const visitNoteInfo = (stop.visitNote)
-            ? `<div class="route-stop-note-info" style="margin-top: 2px; font-size: 11px; color: #475569; font-style: italic;">
+            ? `<div class="route-stop-note-info">
                  📝 Note: ${escapeHtml(stop.visitNote)}
                </div>`
             : '';
@@ -1431,7 +1431,7 @@ export function setupFieldRouteSheet({
             <div class="route-action-buttons-row">
               <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="up" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveUp ? 'disabled' : ''} title="Move Stop Up">▲</button>
               <button type="button" class="action-btn-xs route-reorder-btn" data-move-stop="down" data-customer-id="${escapeHtml(stop.id)}" ${!stop.canMoveDown ? 'disabled' : ''} title="Move Stop Down">▼</button>
-              <label class="route-stop-toggle-label" style="display: inline-flex; align-items: center; gap: 3px; font-size: 11px;">
+              <label class="route-stop-toggle-label">
                 <input type="checkbox" class="route-stop-checkbox" data-stop-toggle="${escapeHtml(stop.id)}" ${isStopCollected ? 'checked' : ''}>
                 <span>Done</span>
               </label>

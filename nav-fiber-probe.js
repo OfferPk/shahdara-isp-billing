@@ -696,19 +696,19 @@ export function setupMobileFiberProbeModal({ storage = (typeof localStorage !== 
     if (!historyList) return;
     const store = getFiberProbeStore(storage);
     if (!store || store.length === 0) {
-      historyList.innerHTML = `<li style="padding: 12px; text-align: center; color: var(--text-muted, #64748b);">No fiber probe audits recorded.</li>`;
+      historyList.innerHTML = `<li class="nav-inline-empty-cell">No fiber probe audits recorded.</li>`;
       return;
     }
 
     historyList.innerHTML = store.slice(0, 10).map(item => `
       <li class="ont-history-card">
         <div>
-          <strong>${item.locationArea}</strong> &bull; <span style="font-family: monospace;">${item.nodeTag}</span> [${item.connectorType}]
-          <div style="font-size: 11px; color: var(--text-muted, #64748b);">${item.displayDate} ${item.displayTime} &bull; ${item.technician}</div>
+          <strong>${item.locationArea}</strong> &bull; <span class="nav-inline-mono">${item.nodeTag}</span> [${item.connectorType}]
+          <div class="nav-inline-meta">${item.displayDate} ${item.displayTime} &bull; ${item.technician}</div>
         </div>
-        <div style="text-align: right;">
+        <div class="nav-inline-end">
           <span class="status-pill ${item.grade === 'PASS' ? 'status-active' : 'status-danger'}">${item.grade}</span>
-          <div style="font-size: 11px; font-weight: 600;">IL ${item.insertionLossDb}dB</div>
+          <div class="nav-inline-strong-meta">IL ${item.insertionLossDb}dB</div>
         </div>
       </li>
     `).join('');

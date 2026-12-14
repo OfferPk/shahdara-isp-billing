@@ -42,7 +42,9 @@ test('G13u: work-order, conflict, optical and pending titles wrap', () => {
 
 test('G13u: census stays put', () => {
   // G13y added twelve label/meta break-word lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 46);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 2);
+  // G13ac added ten label/meta break-word lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 56);
+  // G13ac flex log heads take anywhere; census moved on.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 4);
   assert.ok(!nav.includes('word-break: break-all'));
 });

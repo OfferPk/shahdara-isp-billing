@@ -44,8 +44,9 @@ test('G43d: exact-scale transition durations on motion tokens, no will-change', 
   assert.doesNotMatch(css, /transition:[^;]*\.12s\b/);
   assert.doesNotMatch(css, /will-change/);
   assert.match(css, /transition: transform var\(--motion-fast\) ease;/);
-  // Off-scale width fills stay literal by design (no token at that step).
-  assert.match(css, /transition: width 0\.3s ease;/);
+  // G31f: off-scale width fills ride calc on the motion scale at
+  // the exact same value (components.css precedent).
+  assert.match(css, /transition: width calc\(var\(--motion-slow\) \* 1\.5\) ease;/);
 });
 
 test('G43d: forced-colors and prefers-contrast tail present', () => {

@@ -14,8 +14,9 @@ const css = fs.readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8'
 test('G31e: exact-scale fill duration on the motion token', () => {
   assert.doesNotMatch(css, /transition: width \.7s ease;/);
   assert.match(css, /#totalInstallationSection \.total-install-progress-fill \{[^}]*transition: width var\(--motion-spin\) ease;/);
-  // Off-scale width fills stay literal by design (no token step).
-  assert.equal((css.match(/transition: width 0\.3s ease;/g) || []).length, 2);
+  // G31f: off-scale width fills now ride calc on the motion scale
+  // at the exact same value (components.css precedent).
+  assert.equal((css.match(/transition: width calc\(var\(--motion-slow\) \* 1\.5\) ease;/g) || []).length, 2);
 });
 
 test('G31e: no will-change, decorative animations stay gated', () => {

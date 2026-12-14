@@ -118,7 +118,8 @@ test('sticky bar sits above the bottom nav and never hides behind [hidden]', () 
   const bar = css.match(/\.profile-sticky-save \{([^}]*)\}/);
   assert.ok(bar, 'profile-sticky-save rule must exist');
   assert.match(bar[1], /position: fixed/);
-  assert.match(bar[1], /bottom: calc\(var\(--bottom-nav-height, 60px\) \+ 8px\)/);
+  // G49f: exact offset rides the spacing token, same value.
+  assert.match(bar[1], /bottom: calc\(var\(--bottom-nav-height, 60px\) \+ var\(--space-2\)\)/);
   assert.match(css, /#profileStickySaveBar\[hidden\] \{ display: none; \}/);
   assert.match(css, /#profileStickySaveButton \{ min-height: 48px/);
   assert.match(css, /\.customer-profile-form\.has-sticky-save \{ padding-bottom: 96px; \}/);

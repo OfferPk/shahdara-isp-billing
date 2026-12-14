@@ -361,3 +361,8 @@ body {
   .tsx-stack > .tsx-old { opacity: 1; }
   .payment-form .primary-button[aria-busy="true"] { opacity: 1; }
 }
+
+/* G43h small dark: the backdated-payment link rides the non-flipping
+   brand-600 token (under 2:1 on the dark card); the dk-accent twin
+   reads clearly in dark. Light rule untouched. */
+[data-theme="dark"] .backdated-payment-link { color: var(--dk-accent); }

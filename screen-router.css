@@ -845,3 +845,15 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 @media (prefers-contrast: more) {
   .sr-screen-header { border-color: var(--muted); }
 }
+
+/* G43h small dark: the analytics header action is a white secondary
+   pill on phones; in dark it stayed a glaring white pill. It rides
+   the flipping surface-soft/ink pair instead. The ID in the
+   selector outranks the dark-contrast primary-button text rule,
+   which would otherwise paint dark text on the dark pill. */
+@media (max-width: 620px) {
+  [data-theme="dark"] body.sr-screen-mode[data-screen="analytics"] #srPrimaryAction.sr-primary-action {
+    background: var(--surface-soft);
+    color: var(--ink);
+  }
+}

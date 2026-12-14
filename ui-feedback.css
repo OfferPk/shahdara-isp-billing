@@ -361,6 +361,8 @@ body {
   .tsx-stack > .tsx, .tsx-stack > #toast { border: 1px solid CanvasText; }
   .tsx-icon { border: 1px solid CanvasText; }
   .btn-spinner { border-color: CanvasText; border-right-color: transparent; }
+  /* G31g: the toast countdown bar is a coloured fill alone. */
+  .tsx-progress { border-top: 2px solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .tsx-message { color: var(--white); }

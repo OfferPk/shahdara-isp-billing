@@ -117,7 +117,7 @@ body.sr-screen-mode[data-screen="customers"] .sr-screen-header {
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
-.shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); }
+.shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); overflow-wrap: break-word; }
 .shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .shell-empty-state .shell-empty-action { margin-top: var(--space-3); }
 

@@ -359,7 +359,7 @@
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); }
 #collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; }
-.cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; }
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
@@ -378,7 +378,7 @@
 .cp-plan-group select, .cp-plan-group input { width: 100%; min-width: 0; min-height: 48px; font-size: var(--text-md); box-sizing: border-box; }
 .cp-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); }
 .cp-plan-cell { display: grid; gap: var(--space-1); min-width: 0; align-content: end; }
-.cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
+.cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; }
 .cp-plan-hint[data-state="billed"] { color: var(--green-dark); font-weight: 700; }
 .cp-profile-picker select { width: 100%; min-height: 44px; }
 /* G47a: rare 360 breakpoint consolidated to the de-facto 380 step. */

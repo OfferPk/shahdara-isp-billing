@@ -1,0 +1,53 @@
+// CSS Phase 4 G13s — small sheets clip tail 3. The remaining
+// note/hint/detail prose lines across the small lane gain
+// break-word so a long unbroken word wraps inside its card instead
+// of pushing it wide. Ellipsis name/chip lines stay one-line by
+// design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel) => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: break-word');
+};
+
+test('G13s: bulk and import note lines wrap', () => {
+  const bulk = strip(read('bulk-collect.css'));
+  for (const sel of ['.cs-note', '.cp-plan-hint']) assert.ok(wraps(bulk, sel), sel);
+  const ci = strip(read('customer-import.css'));
+  for (const sel of ['.ci-detail', '.ci-footer-note', '.ci-done-detail', '.bog-note']) {
+    assert.ok(wraps(ci, sel), sel);
+  }
+});
+
+test('G13s: tag hint and row note wrap', () => {
+  const nct = strip(read('new-customer-tag.css'));
+  for (const sel of ['.nct-hint', '.nct-row-note']) assert.ok(wraps(nct, sel), sel);
+});
+
+test('G13s: inbox empty and review prose wrap', () => {
+  const inbox = strip(read('payments-inbox.css'));
+  for (const sel of ['.easypaisa-empty-state p', '.wallet-review-heading p']) {
+    assert.ok(wraps(inbox, sel), sel);
+  }
+});
+
+test('G13s: profile save note and shell empty title wrap', () => {
+  assert.ok(strip(read('profile-ui.css')).includes('line-height:1.5;overflow-wrap: break-word}'));
+  assert.ok(wraps(strip(read('screen-router.css')), '.shell-empty-title'));
+});
+
+test('G13s: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 40);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 5);
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

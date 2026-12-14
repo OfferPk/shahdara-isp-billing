@@ -11932,7 +11932,22 @@ export const VISIBLE_TEXT_UR = {
   'New unit': 'نئی اکائی',
   'Record feedback': 'رائے درج کریں',
   'Draft id': 'مسودہ شناخت',
-  'Remove note': 'نوٹ حذف کریں'
+  'Remove note': 'نوٹ حذف کریں',
+  // CSS Phase 4 G22ae (content-words slice 25): the next census
+  // words, exact-match like the entries above. The amount labels
+  // above them in the census stay skipped: the money-format rule
+  // bars their currency spelling anywhere in this file, and
+  // proper-name route and payment labels stay untranslated.
+  'Filter by kind': 'قسم سے منتخب کریں',
+  'Checked by': 'جانچ کرنے والا',
+  'Remove checklist id': 'چیک فہرست شناخت حذف کریں',
+  'Record version': 'نسخہ درج کریں',
+  'Filter by item': 'شے سے منتخب کریں',
+  'Due date': 'مقررہ تاریخ',
+  'Record target': 'ہدف درج کریں',
+  'Finding': 'دریافت',
+  'Remove entry': 'اندراج حذف کریں',
+  'Annotation date': 'تشریح تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12098,7 +12113,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Area Collection Route Density and Collector Pacing Chart': 'علاقہ وصولی راستہ کثافت اور وصول کنندہ رفتار چارٹ',
   'Simulation quick presets': 'نقالی فوری پیش سیٹ',
   'Scenario presets': 'منظرنامہ پیش سیٹ',
-  'CAC sensitivity presets': 'گاہک حصول لاگت حساسیت پیش سیٹ'
+  'CAC sensitivity presets': 'گاہک حصول لاگت حساسیت پیش سیٹ',
+  // CSS Phase 4 G22ae (content-words slice 25): the next unkeyed
+  // preset, filter and diagram aria-labels from the census,
+  // exact-match.
+  'Oversubscription ratio presets': 'ضرورت سے زیادہ اشتراک تناسب پیش سیٹ',
+  'Fiber hub capacity filter': 'فائبر مرکز گنجائش منتخب کنندہ',
+  'OTDR Modal Trace Display': 'او ٹی ڈی آر خاکہ نمائش',
+  'Solar Inverter Modal Chart Display': 'شمسی انورٹر چارٹ نمائش',
+  'Aerial Fiber Tension and Sag Diagram Display': 'ہوائی فائبر تناؤ اور جھکاؤ خاکہ نمائش',
+  'Microwave Link Diagram Display': 'مائیکرو ویو رابطہ خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

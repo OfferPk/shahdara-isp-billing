@@ -174,7 +174,8 @@ test('G13c-2: amount/value/table/code sites keep anywhere', () => {
 test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13e added ten break-word prose/meta lines; census moves with it.
   // G13g: +10 prose lines break-word (112 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 112);
+  // G13i: +12 prose lines break-word (124 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 124);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);

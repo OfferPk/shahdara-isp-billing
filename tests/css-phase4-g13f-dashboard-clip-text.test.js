@@ -72,7 +72,7 @@ test('G13f-3: name lines ride the exact text-tab token', () => {
 test('G13f-4: exact dashboard overflow-wrap census after tail', () => {
   // G13a left break-word at eighteen; ten sub lines join it. The one
   // anywhere amount value and three normal rules are unchanged.
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 28);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 39); // G13h: eleven empty-state lines joined
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });

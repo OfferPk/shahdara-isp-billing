@@ -1446,7 +1446,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .sim-label {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 600;
   color: var(--ink);
 }
@@ -1912,12 +1912,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .acquisition-roi-empty-subtitle {
   margin: 0;
   font-size: var(--text-table-head);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .channel-name-cell {
@@ -4003,7 +4005,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     font-size: var(--text-xs);
   }
   .home-kpi-val {
-    font-size: 13px;
+    font-size: var(--text-tab);
   }
   .home-kpi-sub {
     font-size: var(--text-xs);
@@ -4024,7 +4026,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     border-radius: var(--radius-xs);
   }
   .home-primary-title {
-    font-size: 13px;
+    font-size: var(--text-tab);
   }
   .home-primary-subtitle {
     font-size: var(--text-xs);
@@ -4240,7 +4242,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: none;
   border-radius: var(--radius-xs);
   padding: var(--space-2) 14px;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
@@ -4532,11 +4534,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-sm);
   color: var(--ink);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 
 .worklist-empty-state p {
   font-size: var(--text-xs);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 /* Rules Form Pane */
@@ -5550,6 +5554,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 
 /* SISP-62: Dashboard active-outage strip — visible only while at
@@ -5843,6 +5848,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 
 /* SISP-75: Dashboard Daily Partner Digest card — one tap copies the
@@ -5976,7 +5982,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: break-word;
 }
 .hwaudit-rx {
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--color-overdue);
   white-space: nowrap;
@@ -5986,6 +5992,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 
 /* SISP-85: Dashboard Revenue Leak Audit card — zero-rate, expired
@@ -6091,6 +6098,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 
 /* SISP-108: Dashboard Disconnect Reasons & Win-Back card — per-reason
@@ -6141,7 +6149,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .winback-analytics p strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--text-tab);
 }
 .winback-list {
   list-style: none;
@@ -6209,6 +6217,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 
 /* Reports Register & audit polish: an empty audit card collapses to its
@@ -6293,6 +6302,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   padding: var(--space-2) 0 2px;
+  overflow-wrap: break-word;
 }
 .advance-holders-total {
   display: flex;
@@ -6393,7 +6403,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   gap: var(--space-3);
   margin: 0;
   padding: 7px 0;
-  font-size: 13px;
+  font-size: var(--text-tab);
   color: var(--ink);
 }
 .fuel-efficiency-stats p + p {
@@ -6435,6 +6445,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: 12.5px;
   color: var(--muted);
   margin: var(--space-1) 0 0;
+  overflow-wrap: break-word;
 }
 
 /* QC-11: most-used shortcuts at the top of home, below the search.

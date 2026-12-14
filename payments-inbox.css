@@ -749,3 +749,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   .badge, .matched-cust-badge { border: 1px solid var(--muted); }
   .col-txnid .txnid-badge { border: 1px solid var(--muted); }
 }
+
+/* G43h small dark: the success label rides the non-flipping success
+   token (under 4:1 on the dark card); the flipping ds-success twin
+   reads clearly in dark. Light rule untouched. */
+[data-theme="dark"] .text-success-label { color: var(--ds-success); }

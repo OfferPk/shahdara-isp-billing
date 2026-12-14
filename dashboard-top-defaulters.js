@@ -19,7 +19,8 @@ import {
   calculatePaymentAllocations,
   formatPKR,
   monthsForHistory,
-  whatsappPhoneFor
+  whatsappPhoneFor,
+  manualBaqayaOutstandingCents
 } from './core.js';
 import {
   formatWhatsAppUrl,
@@ -31,7 +32,7 @@ import {
   setupWaadaChipDialog
 } from './waada-queue.js';
 import { setLiveWaada } from './waada-write.js';
-import { t } from './nav-language.js';
+import { t, getAppLanguage } from './nav-language.js';
 import {
   buildDefaulterLockScript,
   buildDefaulterRestoreScript,
@@ -199,8 +200,14 @@ export function calculateTopDefaulters(state, {
       }
     }
 
-    const totalOutstanding = Math.round(customerDuesCents / 100);
-    if (totalOutstanding > 0) {
+    // Due Add-amount: the card figure is the collectable total — bill
+    // dues PLUS unpaid manual baqaya (the Additional Pending write
+    // path), matching the dues-recovery list. Listing still needs an
+    // open bill balance, so a baqaya-only customer never appears here.
+    const billOutstanding = Math.round(customerDuesCents / 100);
+    const manualBaqaya = Math.round(manualBaqayaOutstandingCents(c) / 100);
+    const totalOutstanding = billOutstanding + manualBaqaya;
+    if (billOutstanding > 0) {
       totalReceivablesDues += totalOutstanding;
 
       // Determine risk category based on unpaid months and age
@@ -228,6 +235,8 @@ export function calculateTopDefaulters(state, {
         serviceStatus: c.serviceStatus || 'active',
         package: c.packageSpeed || c.package || 'Standard',
         totalOutstanding,
+        billOutstanding,
+        manualBaqaya,
         unpaidMonths: unpaidMonthsList.sort((a, b) => a.month.localeCompare(b.month)),
         unpaidMonthsCount: unpaidMonthsList.length,
         oldestDueDate: oldestDueDateYmd || 'N/A',
@@ -347,6 +356,9 @@ export function calculateTopDefaulters(state, {
 
   // Metrics for the active set
   const topDefaultersDues = accounts.reduce((sum, item) => sum + item.totalOutstanding, 0);
+  // Header total: every defaulter in the (filtered) list before the
+  // Top-N slice, so the header never understates the list it heads.
+  const listTotalDues = ranked.reduce((sum, item) => sum + item.totalOutstanding, 0);
   const topConcentrationPercent = totalReceivablesDues > 0
     ? Math.round((topDefaultersDues / totalReceivablesDues) * 100)
     : 0;
@@ -381,6 +393,8 @@ export function calculateTopDefaulters(state, {
       totalDefaultersCount,
       topDefaultersCount: accounts.length,
       topDefaultersDues,
+      listTotalDues,
+      headerTotalDues: totalReceivablesDues,
       topConcentrationPercent,
       criticalDefaultersCount,
       highDefaultersCount,
@@ -397,6 +411,14 @@ export function calculateTopDefaulters(state, {
       referenceDateYmd: refYmd
     }
   };
+}
+
+/** Overdue WhatsApp reminder (owner template, verbatim): one short
+ *  Urdu message with the customer name and the card's collectable
+ *  total filled in automatically. Draft-only via wa.me, never sent. */
+export function buildOverdueWhatsAppReminderMessage({ name = '', amount = 0 } = {}) {
+  const shown = `PKR ${Math.round(Number(amount) || 0).toLocaleString()}`;
+  return `اسلام علیکم ${String(name).trim()} برائے مہربانی اپنا بقایا بل ${shown} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
 }
 
 /**
@@ -855,6 +877,7 @@ export function setupTopDefaultersModal(state, {
   onToast = null,
   onWaadaChange = null,
   onContactStamp = null,
+  onAddAmount = null,
   // Sharafat 64: the Waada dialog mirrors through the single writer —
   // the host reads the record store and saves the mirrored list.
   getWadaRecords = null,
@@ -881,6 +904,7 @@ export function setupTopDefaultersModal(state, {
   const riskSelect = document.getElementById('topDefaultersRiskSelect');
   const waadaSelect = document.getElementById('topDefaultersWaadaSelect');
 
+  const headerTotal = document.getElementById('topDefaultersHeaderTotal');
   const kpiTopDues = document.getElementById('topDefaultersKpiTopDues');
   const kpiConcentration = document.getElementById('topDefaultersKpiConcentration');
   const kpiTotalDebt = document.getElementById('topDefaultersKpiTotalDebt');
@@ -953,6 +977,11 @@ export function setupTopDefaultersModal(state, {
     const visibleAccounts = hideContactedOnly
       ? accounts.filter(acc => !contactedToday(custById.get(acc.id), new Date()))
       : accounts;
+
+    // Header total (all defaulters in the list, baqaya-inclusive) —
+    // re-rendered on every renderContent, so an Add Amount save that
+    // refreshes the modal moves it immediately.
+    if (headerTotal) headerTotal.textContent = `${t('qp_total_outstanding')}: PKR ${metrics.headerTotalDues.toLocaleString()}`;
 
     // Update KPI summary cards
     if (kpiTopDues) kpiTopDues.textContent = `PKR ${metrics.topDefaultersDues.toLocaleString()}`;
@@ -1079,6 +1108,7 @@ export function setupTopDefaultersModal(state, {
                 <div class="defaulter-card-due">
                   <strong>PKR ${acc.totalOutstanding.toLocaleString()}</strong>
                   <small>${acc.oldestOverdueDays}d overdue</small>
+                  ${acc.manualBaqaya > 0 ? `<small>${escapeHtml(t('addpend_breakdown', null, { bill: formatPKR(acc.billOutstanding), additional: formatPKR(acc.manualBaqaya) }))}</small>` : ''}
                 </div>
               </div>
               <div class="defaulter-card-meta">
@@ -1103,6 +1133,16 @@ export function setupTopDefaultersModal(state, {
                 </button>
                 <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" title="Open Quick Collect for this customer">
                   💵 Collect
+                </button>
+              </div>
+              <div class="defaulter-card-actions">
+                <button type="button" class="defaulter-reminder-btn defaulter-add-amount-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('addpend_edit'))}">
+                  ${escapeHtml(t('recovery_add_amount'))}
+                </button>
+              </div>
+              <div class="defaulter-card-actions">
+                <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-btn" data-cust-id="${escapeHtml(acc.id)}" title="Send WhatsApp Reminder">
+                  ${getAppLanguage() === 'ur' ? '💬 واٹس ایپ یاد دہانی بھیجیں' : '💬 Send WhatsApp Reminder'}
                 </button>
               </div>
               <div class="defaulter-card-actions-secondary">
@@ -1179,8 +1219,35 @@ export function setupTopDefaultersModal(state, {
     }
   };
 
+  const openOverdueReminder = (custId) => {
+    const customer = (getState().customers || []).find(c => c.id === custId);
+    const row = currentData?.accounts.find(a => a.id === custId);
+    if (!customer || !row) return;
+    const msg = buildOverdueWhatsAppReminderMessage({ name: customer.name || row.name, amount: row.totalOutstanding });
+    const phoneRes = formatWhatsAppUrl(whatsappPhoneFor(customer), msg);
+    if (phoneRes.validPhone && phoneRes.url) {
+      window.open(phoneRes.url, '_blank', 'noopener,noreferrer');
+      applyContactStamp(custId, 'whatsapp', { silent: true });
+    } else {
+      onToast?.(`Invalid or missing phone number for #${customer.customerNumber}.`);
+    }
+  };
+
   if (listEl) {
     listEl.addEventListener('click', e => {
+      const addAmountBtn = e.target.closest('.defaulter-add-amount-btn');
+      if (addAmountBtn) {
+        if (typeof onAddAmount === 'function') onAddAmount(addAmountBtn.dataset.custId);
+        else onToast?.('Add amount is not available.');
+        return;
+      }
+
+      const whatsappReminderBtn = e.target.closest('.defaulter-whatsapp-reminder-btn');
+      if (whatsappReminderBtn) {
+        openOverdueReminder(whatsappReminderBtn.dataset.custId);
+        return;
+      }
+
       const waadaBtn = e.target.closest('.defaulter-waada-btn');
       if (waadaBtn) {
         openWaadaDialog(waadaBtn.dataset.custId);

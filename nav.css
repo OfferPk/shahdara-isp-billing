@@ -1879,6 +1879,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: flex;
   align-items: center;
   gap: 7px;
+  overflow-wrap: anywhere;
 }
 
 /* Live dot beside the Network value — still while online, pulses
@@ -1905,6 +1906,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   flex-direction: column;
   gap: 2px;
   flex: 1;
+  overflow-wrap: break-word;
 }
 
 .health-stat-label {
@@ -3176,6 +3178,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   padding: var(--space-3);
   margin: 14px 0 6px;
+  overflow-wrap: break-word;
 }
 
 .agreement-label {
@@ -4731,6 +4734,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 500 12px/1.3 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
   margin: 3px 0 0;
+  overflow-wrap: break-word;
 }
 
 .optical-inspector-stats {
@@ -4755,12 +4759,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   color: var(--muted);
   letter-spacing: 0.3px;
+  overflow-wrap: break-word;
 }
 
 .optical-stat-val {
   font: 800 16px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 
 .optical-inspector-sim-box {
@@ -4773,6 +4779,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-sim-label {
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .optical-sim-input-row {
@@ -5473,6 +5480,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 5px var(--space-3);
   font-weight: 800;
   letter-spacing: 0.5px;
+  overflow-wrap: break-word;
 }
 
 .optical-budget-grid {
@@ -5546,6 +5554,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 6px var(--space-2-5);
   text-align: start;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
 }
 
 .optical-breakdown-table th {
@@ -5553,6 +5562,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   text-transform: uppercase;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .budget-summary-text {
@@ -5581,6 +5591,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
+  overflow-wrap: break-word;
 }
 
 .budget-buttons-row {
@@ -5613,6 +5624,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 /* Dark mode styling */

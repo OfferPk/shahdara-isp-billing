@@ -42,7 +42,7 @@ test('G13ac: log meta and empty lines wrap', () => {
 });
 
 test('G13ac: census stays put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 56);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 4);
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 66);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 6);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -1,0 +1,49 @@
+// CSS Phase 4 G13ag — nav clip tail 6. The budget notes,
+// agreement/health meta and optical sub lines named as the
+// G13ac tail gain break-word so a long unbroken word wraps
+// inside its card instead of pushing it wide. Flex rows
+// take anywhere. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13ag: budget notes and agreement lines wrap', () => {
+  for (const sel of ['.budget-notes-wrap label', '.wizard-agreement-box', '.budget-kpi-badge-wrap .badge']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ag: optical sub lines wrap', () => {
+  for (const sel of ['.optical-inspector-specs', '.optical-stat-label', '.optical-stat-val', '.optical-sim-label']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ag: optical breakdown cells wrap', () => {
+  for (const sel of ['.optical-breakdown-table td', '.optical-breakdown-table th']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ag: flex rows wrap anywhere', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.optical-budget-history-card', '.health-stat-value-row']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+  assert.ok(rule('.health-stat-info').includes('overflow-wrap: break-word'));
+});
+
+test('G13ag: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 66);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 6);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

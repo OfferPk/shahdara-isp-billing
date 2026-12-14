@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G35e: exact gap pins follow the space-token form (same values).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
@@ -106,7 +107,7 @@ test('archive button visibility: wiring and hidden toggles are untouched — the
   assert.ok(app.includes("$('#clearDuesButton').hidden = customer.archived;"), 'Clear dues still hides on an archived profile');
 });
 
-test('archive button visibility: styles.css still 594 distinct hex (no new hard-coded colour)', () => {
+test('archive button visibility: styles.css still 592 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -121,7 +122,7 @@ test('archive button visibility: styles.css still 594 distinct hex (no new hard-
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 594, 'styles.css must stay at 594 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 592, 'styles.css must stay at 592 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('archive button visibility: no real customer names or phone numbers in this test', () => {

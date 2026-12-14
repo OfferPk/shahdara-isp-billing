@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
@@ -306,13 +307,13 @@ test('S4 grid pin: the phone override still forces 2 columns', () => {
 // Customers List Cards polish (#1613), which added the two spec literals
 // navy #1E3A5F + rose-800 #9f1239. This PR adds no new hex itself —
 // the merged styles.css hex set is identical to the new base's.
-test('B1 hex: styles.css stays at 594 distinct hex', () => {
+test('B1 hex: styles.css stays at 592 distinct hex', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesSrc), 594, 'no new hex may appear');
+  assert.equal(distinctHex(stylesSrc), 592, 'no new hex may appear');
 });
 
 // B2: the Service tenure section is a separate component and is untouched.

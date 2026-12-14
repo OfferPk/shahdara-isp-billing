@@ -202,7 +202,7 @@
   height: 100%;
   background: linear-gradient(90deg, var(--color-emerald), var(--color-brand-600));
   border-radius: var(--radius-pill);
-  transition: width 0.3s ease;
+  transition: width calc(var(--motion-slow) * 1.5) ease;
 }
 
 /* Dark Theme Support */
@@ -3740,7 +3740,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   width: 0%;
   border-radius: var(--radius-pill);
   background: var(--ds-brand);
-  transition: width 0.3s ease;
+  transition: width calc(var(--motion-slow) * 1.5) ease;
 }
 
 /* Home Dashboard overhaul: the unified Share / Digest menu at the
@@ -6736,5 +6736,28 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 @media (prefers-reduced-transparency: reduce) {
   #totalInstallationSection .total-install-collected::after {
     display: none;
+  }
+}
+
+/* G31f dashboard motion + contrast tail 2: the two off-scale width
+   fills sat on a bare duration literal; the calc rides the motion
+   scale at the exact same value (components.css precedent). The
+   active tab/toggle/range/heatmap buttons carried state by colour
+   and shadow alone, so forced-colors gets a Highlight outline and
+   prefers-contrast a visible edge. Token/system colours, no
+   new hex. */
+@media (forced-colors: active) {
+  .dashboard-charts-tab-button.is-active,
+  .hisaab-view-toggle-btn.is-active,
+  .chart-range-btn.is-active,
+  .heatmap-filter-btn.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+@media (prefers-contrast: more) {
+  .chart-range-btn.is-active,
+  .heatmap-filter-btn.is-active {
+    border: 1px solid var(--muted);
   }
 }

@@ -57,8 +57,10 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   assert.match(ruleBody('.additional-pending-btn'), /font-size:\s*var\(--text-xs\);/);
   assert.match(ruleBody('.pending-add-phone-btn'), /font-size:\s*var\(--text-xs\);/);
   assert.equal((bare.match(/font-size:\s*0\.75rem;/g) || []).length, 0);
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 102);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 37);
+  // G13g: +10 prose lines break-word (112 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 112);
+  // G13g: qr-khata-link break-all -> anywhere (38 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

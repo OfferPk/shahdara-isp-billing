@@ -24,11 +24,11 @@ test('G42j: slate muted hex is gone from the body', () => {
 });
 
 test('G42j: base sites ride the flipping slate token', () => {
-  assert.equal(raw.split('var(--color-slate-500)').length - 1, 71);
+  assert.equal(raw.split('var(--color-slate-500)').length - 1, 87); // G42m: +16 dark text sites
 });
 
 test('G42j: dark-scoped sites ride the exact-dark slate token', () => {
-  assert.equal(raw.split('var(--color-slate-400)').length - 1, 3);
+  assert.equal(raw.split('var(--color-slate-400)').length - 1, 16); // G42m: +13 base sites
   assert.ok(body.includes('[data-theme="dark"] .mqp-btn-disabled'));
   assert.ok(body.includes('[data-theme="dark"] .expense-roznamcha-hint'));
 });
@@ -42,5 +42,5 @@ test('G42j: token values match the literal in each theme', () => {
 test('G42j: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 598, String(distinct.size));
+  assert.equal(distinct.size, 597, String(distinct.size));
 });

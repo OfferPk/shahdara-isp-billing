@@ -44,8 +44,8 @@ test('G13l-1: roznamcha/inventory/field-bag/fiber-drum prose lines now break-wor
 test('G13l-2: wrap census pinned after the twelve new lines', () => {
   // G13q: +12 more prose lines break-word (172 total).
   // G13t: +12 more prose lines break-word (184 total).
-  // G13ab: +12 more prose lines break-word (208 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 208);
+  // G13ae: +12 more prose lines break-word (220 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 220);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

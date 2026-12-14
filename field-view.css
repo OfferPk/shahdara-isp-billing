@@ -14,6 +14,7 @@
   padding: 0 14px;
   font-size: 15px;
   font-weight: 700;
+  overflow-wrap: break-word;
 }
 
 /* --- Field Mode overlay, sunlight view ON (.field-view-big) --- */
@@ -25,6 +26,7 @@
 }
 .field-mode-view.field-view-big .field-mode-customer-main strong {
   font-size: 19px;
+  overflow-wrap: break-word;
 }
 .field-mode-view.field-view-big .field-mode-customer-due {
   font-size: 26px;
@@ -38,9 +40,11 @@
    in direct sunlight either way, never colour alone. */
 .field-mode-view.field-view-big .field-mode-actions h3 {
   font-size: 24px;
+  overflow-wrap: break-word;
 }
 .field-mode-view.field-view-big .field-mode-due-line {
   font-size: 18px;
+  overflow-wrap: break-word;
 }
 .field-mode-view.field-view-big .field-mode-due-line strong {
   font-size: 30px;
@@ -55,6 +59,7 @@
   font-size: 24px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 /* Primary actions (record payment, advance, speak due, next customer,
@@ -89,6 +94,7 @@
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+  overflow-wrap: break-word;
 }
 .field-view-outcome-btn.is-active {
   background: var(--green);

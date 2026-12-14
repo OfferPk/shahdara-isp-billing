@@ -1,0 +1,52 @@
+// CSS Phase 4 G13ak — small sheets clip tail 7. The remaining
+// caption/count/warn/error prose lines across the small lane gain
+// wrapping so a long unbroken word wraps inside its card instead
+// of pushing it wide. Ellipsis name/chip lines stay one-line by
+// design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13ak: bulk charges, sheet group, dup warn and result wrap', () => {
+  const bc = strip(read('bulk-collect.css'));
+  for (const sel of ['.qc-head-charges', '.bc-sheet-group',
+    '.bc-dup-warn', '.qc-generate-result']) {
+    assert.ok(wraps(bc, sel), sel);
+  }
+});
+
+test('G13ak: flex list captions wrap anywhere so min-content shrinks', () => {
+  assert.ok(wraps(strip(read('bulk-collect.css')), '.bc-list-caption', 'anywhere'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-list-caption', 'anywhere'));
+});
+
+test('G13ak: import form link, counts and bog lines wrap', () => {
+  const ci = strip(read('customer-import.css'));
+  for (const sel of ['.ci-form-link', '.ci-counts', '.bog-count', '.bog-mohalla']) {
+    assert.ok(wraps(ci, sel), sel);
+  }
+});
+
+test('G13ak: wallet duplicate prose and payment error wrap', () => {
+  assert.ok(wraps(strip(read('payments-inbox.css')), '.wallet-review-dup p'));
+  assert.ok(wraps(strip(read('ui-feedback.css')), '.pf-error'));
+});
+
+test('G13ak: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 80);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 13);
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

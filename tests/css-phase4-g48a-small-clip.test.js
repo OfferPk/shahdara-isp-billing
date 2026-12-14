@@ -44,8 +44,8 @@ test('G48a: prose meta clips with break-word, not anywhere', () => {
   const nct = strip(read('new-customer-tag.css'));
   assert.ok(nct.includes('.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word;'));
   assert.ok(nct.includes('overflow-wrap: break-word; }'));
-  // G13af: the flex review head alone takes anywhere so its min-content shrinks; prose meta stays break-word.
-  assert.equal(nct.split('overflow-wrap: anywhere').length - 1, 1);
+  // G13af/G13ak: flex review head + flex list caption take anywhere so min-content shrinks; prose meta stays break-word.
+  assert.equal(nct.split('overflow-wrap: anywhere').length - 1, 2);
   assert.ok(nct.includes('.nct-review-head h3 { margin: 0; overflow-wrap: anywhere;'));
   assert.ok(strip(read('payments-inbox.css')).includes('overflow-wrap: break-word;'));
   assert.ok(strip(read('profile-ui.css')).includes('overflow-wrap: break-word;'));

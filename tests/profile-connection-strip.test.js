@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Connection & Installation strip + sheet fixes (user spec 2026-12-07):
@@ -102,7 +103,7 @@ test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
   assert.ok(!/\.profile-info-group--install \.profile-readonly-field\{[^}]*999px/.test(styles),
     'no install card may keep the 999px oval');
   const dt = styles.match(/\.profile-info-group--install \.profile-readonly-field dt\{[^}]*\}/);
-  assert.ok(dt && dt[0].includes('color:#64748b'), 'install labels are neutral slate');
+  assert.ok(dt && dt[0].includes('color:var(--color-slate-500)'), 'install labels are neutral slate');
   const dd = styles.match(/\.profile-info-group--install \.profile-readonly-field dd\{[^}]*\}/);
   assert.ok(dd && dd[0].includes('color:#0f172a') && dd[0].includes('font-weight:700') && dd[0].includes('font-variant-numeric:tabular-nums'),
     'install values are bold dark tabular numbers');

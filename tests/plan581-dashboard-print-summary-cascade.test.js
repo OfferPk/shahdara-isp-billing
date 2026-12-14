@@ -1,4 +1,5 @@
 // Plan 581 — Dashboard "Print summary" prints the summary, not a blank
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // page: the EFFECTIVE print cascade, not rule strings.
 //
 // Plan 486's print-rules test pins styles.css STRINGS and passed on a
@@ -375,7 +376,7 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 601, `styles.css must stay at 601 distinct hex colours, got ${distinct.size}`);
+  assert.equal(distinct.size, 600, `styles.css must stay at 600 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

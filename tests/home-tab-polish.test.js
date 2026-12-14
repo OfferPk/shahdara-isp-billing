@@ -1,4 +1,5 @@
 // tests/home-tab-polish.test.js — Home Tab M3 polish (user decision 2026-11-22).
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // Analytics cards, Pending Works + System Health, Backup card, footer spacing.
 // C checks assert the FIXED state; S checks are holds (PASS on base, must
 // keep passing); B checks are budgets. No figure from the user's screenshots
@@ -287,7 +288,7 @@ test('S6: chart data functions still exported (layout only, no data change)', ()
 // four new distinct hexes; their dark values reuse existing amber /
 // mint dark hexes, so the pin moves by four, not eight.
 // Field Mode lower half + card middle 7 fixes (2026-12-09): tokens
-test('B1: hex ratchets unchanged (styles 601 / nav 3 / dark 1 / comp 0 / tokens 136 / dashboard 2)', () => { // G28b: badge hexes migrated to ds tokens
+test('B1: hex ratchets unchanged (styles 600 / nav 3 / dark 1 / comp 0 / tokens 136 / dashboard 2)', () => { // G28b: badge hexes migrated to ds tokens
   // Pending Actions modal layout 2026-12-06 re-pins nav 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.deepEqual(
     { styles: distinctHex(stylesCss), nav: distinctHex(navCss), dark: distinctHex(darkCss), comp: distinctHex(componentsCss), tokens: distinctHex(tokensCss), dashboard: distinctHex(dashboardCss) },
@@ -296,7 +297,7 @@ test('B1: hex ratchets unchanged (styles 601 / nav 3 / dark 1 / comp 0 / tokens 
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 601, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136, dashboard: 2 }, // G42d hex tail, print slip only
+    { styles: 600, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136, dashboard: 2 }, // G42d hex tail, print slip only
     'a hex ratchet moved — the polish must be token-only');
 });
 

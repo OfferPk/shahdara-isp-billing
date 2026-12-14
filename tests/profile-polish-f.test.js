@@ -47,7 +47,7 @@ function fBlock() {
 
 // ------------------------------------------------------------ ratchets
 
-test('Polish F: styles.css stays at exactly 601 distinct hex colours — no new hex anywhere', () => {
+test('Polish F: styles.css stays at exactly 600 distinct hex colours — no new hex anywhere', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
@@ -61,7 +61,7 @@ test('Polish F: styles.css stays at exactly 601 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 601, `styles.css has ${distinct.size} distinct hex colours, expected exactly 601`);
+  assert.equal(distinct.size, 600, `styles.css has ${distinct.size} distinct hex colours, expected exactly 600`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -72,7 +72,7 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
     '#fff0e8', '#8a2b12', '#dc9478', // location orange slot 7
     '#e7f2ec', 'var(--color-brand-600)', '#9acbad', // money teal slot 6
     '#dcfce7', '#145b38', '#5fa876', // install green slot 2
-    '#f8fafc', '#e2e8f0', '#64748b', '#0f172a', // install neutral card (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
+    '#f8fafc', '#e2e8f0', '#0f172a', // install neutral card (G42j: slate label rides the token) (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
     '#e5efff', '#174b87', '#adc9f1', // network info-blue slot 3
     '#334155', // hardware slate slot 4 (G42i: white label rides the neutral token)
     '#fdeceb', '#a3433a', '#f0dbd8', // wada overdue red (root-cause banner)

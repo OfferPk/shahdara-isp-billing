@@ -165,11 +165,10 @@ test('cards polish: the new rules add no new hex (fallbacks only)', () => {
   ].filter(Boolean).join(' ');
   const hexes = [...new Set((bodies.match(/#[0-9a-fA-F]{3,6}\b/g) || []).map((h) => h.toLowerCase()))];
   for (const h of hexes) {
-    assert.ok(['#f1f5f3', '#f1f5f9', '#64748b'].includes(h),
-      `new rules must not introduce hex ${h} — only pre-existing fallbacks (#f1f5f3 / #f1f5f9 / #64748b)`);
+    assert.ok(['#f1f5f3', '#f1f5f9'].includes(h),
+      `new rules must not introduce hex ${h} — only pre-existing fallbacks (#f1f5f3 / #f1f5f9; G42j slate fallback is a token)`);
   }
-  // All three fallbacks already occur in styles.css outside the new rules.
+  // Both fallbacks already occur in styles.css outside the new rules.
   assert.ok((stylesCss.match(/#f1f5f3/g) || []).length >= 2, '#f1f5f3 must pre-exist in styles.css');
   assert.ok((stylesCss.match(/#f1f5f9/g) || []).length >= 2, '#f1f5f9 must pre-exist in styles.css');
-  assert.ok((stylesCss.match(/#64748b/g) || []).length >= 2, '#64748b must pre-exist in styles.css');
 });

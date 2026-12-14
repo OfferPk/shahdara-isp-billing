@@ -4579,7 +4579,7 @@ html, body {
 
 .batch-field-label {
   font-size: var(--text-xs);
-  color: #64748b;
+  color: var(--color-slate-500);
   text-transform: uppercase;
 }
 
@@ -4598,7 +4598,7 @@ html, body {
 }
 
 .batch-slip-note {
-  color: #64748b;
+  color: var(--color-slate-500);
   margin-bottom: 6px;
 }
 
@@ -4620,7 +4620,7 @@ html, body {
 .batch-empty-state {
   text-align: center;
   padding: 30px;
-  color: #64748b;
+  color: var(--color-slate-500);
   font-style: italic;
 }
 
@@ -5030,7 +5030,7 @@ html, body {
 
 .statement-detail-list dt {
   flex: 0 0 130px;
-  color: #64748b;
+  color: var(--color-slate-500);
   font-weight: 600;
 }
 
@@ -5085,7 +5085,7 @@ html, body {
 .statement-brand-sub {
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--color-slate-500);
   letter-spacing: 0.05em;
   margin-top: 2px;
 }
@@ -5122,7 +5122,7 @@ html, body {
 }
 
 .info-label {
-  color: #64748b;
+  color: var(--color-slate-500);
   font-weight: 500;
   display: inline-block;
   min-width: 130px;
@@ -5139,7 +5139,7 @@ html, body {
   padding: var(--space-3) var(--space-4);
   background: #f1f5f9;
   border-radius: var(--radius-xs);
-  border-inline-start: 4px solid #64748b;
+  border-inline-start: 4px solid var(--color-slate-500);
   display: flex;
   flex-direction: column;
 }
@@ -5162,7 +5162,7 @@ html, body {
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .summary-card-val {
@@ -5234,7 +5234,7 @@ html, body {
   padding-top: var(--space-4);
   border-top: 1px solid #e2e8f0;
   font-size: 11px;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .statement-sign-block {
@@ -7485,7 +7485,7 @@ html, body {
 .preview-lbl {
   font-size: var(--text-xs);
   text-transform: uppercase;
-  color: #64748b;
+  color: var(--color-slate-500);
   font-weight: 600;
 }
 
@@ -9635,7 +9635,7 @@ html, body {
   background: none;
   border: none;
   font-size: 1.2rem;
-  color: #64748b;
+  color: var(--color-slate-500);
   cursor: pointer;
   padding: var(--space-1);
 }
@@ -9911,7 +9911,7 @@ html, body {
 
 .qc-cust-meta {
   font-size: 0.78rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10034,7 +10034,7 @@ html, body {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 0.78rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10195,7 +10195,7 @@ html, body {
 .qc-empty-state {
   text-align: center;
   padding: 30px var(--space-2-5);
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .qc-empty-icon {
@@ -10209,7 +10209,7 @@ html, body {
 .qc-paid-note {
   text-align: center;
   font-size: 0.85rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   margin: 0 0 var(--space-2);
 }
 
@@ -10268,7 +10268,7 @@ html, body {
 
 .qc-head-area {
   font-size: 0.8rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .qc-head-due-box {
@@ -10279,7 +10279,7 @@ html, body {
 
 .qc-box-label {
   font-size: var(--text-xs);
-  color: #64748b;
+  color: var(--color-slate-500);
   font-weight: 600;
 }
 
@@ -10905,7 +10905,7 @@ button:not([hidden]).qc-date-chip {
 .qc-receipt-id {
   font-size: 0.75rem;
   font-family: monospace;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 /* Receipt-number presentation: the label + id travel as one group, so
@@ -10929,7 +10929,7 @@ button:not([hidden]).qc-date-chip {
 
 .qc-receipt-label {
   font-size: 0.85rem;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .qc-receipt-amount {
@@ -11063,7 +11063,7 @@ button:not([hidden]).qc-date-chip {
 
 .qc-meta-label {
   font-size: var(--text-xs);
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .qc-meta-val {
@@ -12306,7 +12306,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-badge--nomark { padding-left: var(--space-2); }
 /* Copy buttons (I5 + I18) — modal-scoped so the 28px min-height beats the
    global 44px button floor (the unscoped rule lost on specificity). */
-#quickCollectModal.qc-success-open .qc-copy-btn { width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: var(--color-neutral-0); color: #64748b; font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-copy-btn { width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: var(--color-neutral-0); color: var(--color-slate-500); font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-copy-btn:active { transform: scale(0.96); transition: transform 0.1s ease; }
 .qc-urdu-copy { position: absolute; top: 8px; inset-inline-end: 0; }
 /* TID block (16:18 item 6). */
@@ -13213,7 +13213,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 }
 .qos-option-mohalla {
   font-size: 0.78rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 .qos-due-badge {
   flex: none;
@@ -13505,7 +13505,7 @@ dialog.help-guide-modal.billing-modal {
 
 .qc-override-details {
   font-size: 0.82rem;
-  color: #64748b;
+  color: var(--color-slate-500);
   margin-top: 2px;
 }
 
@@ -13625,7 +13625,7 @@ dialog.help-guide-modal.billing-modal {
 
 .digital-settings-desc {
   font-size: var(--text-sm);
-  color: #64748b;
+  color: var(--color-slate-500);
   margin-top: var(--space-1);
 }
 
@@ -13677,7 +13677,7 @@ dialog.help-guide-modal.billing-modal {
 
 .method-breakdown-title {
   font-weight: 700;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .method-chip {
@@ -13787,7 +13787,7 @@ dialog.help-guide-modal.billing-modal {
   background: none;
   border: none;
   font-size: 1.2rem;
-  color: #64748b;
+  color: var(--color-slate-500);
   cursor: pointer;
   padding: var(--space-1);
 }
@@ -13893,7 +13893,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: 0.85rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   letter-spacing: 0.05em;
   margin: 0;
 }
@@ -13974,7 +13974,7 @@ dialog.help-guide-modal.billing-modal {
 
 .fcs-meta-row {
   font-size: 0.78rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -14012,7 +14012,7 @@ dialog.help-guide-modal.billing-modal {
 
 .fcs-dues-label {
   font-size: var(--text-xs);
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .fcs-dues-val {
@@ -14088,7 +14088,7 @@ dialog.help-guide-modal.billing-modal {
 .fcs-empty-state {
   text-align: center;
   padding: 30px var(--space-2-5);
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .fcs-empty-icon {
@@ -14186,7 +14186,7 @@ dialog.help-guide-modal.billing-modal {
 .billing-correctness-modal .urdu-subtitle,
 .data-integrity-modal .urdu-subtitle {
   font-size: 0.9rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   direction: rtl;
 }
 
@@ -14235,7 +14235,7 @@ dialog.help-guide-modal.billing-modal {
 .audit-kpi-card .kpi-label {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   text-transform: uppercase;
 }
 
@@ -14275,7 +14275,7 @@ dialog.help-guide-modal.billing-modal {
 
 .audit-card-sub {
   font-size: 0.8rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .audit-svg-container {
@@ -14463,7 +14463,7 @@ dialog.help-guide-modal.billing-modal {
 .target-presets-label {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   text-transform: uppercase;
 }
 
@@ -14504,7 +14504,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .target-kpi-val {
@@ -14715,7 +14715,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-area {
   margin: 2px 0 0;
   font-size: 0.85rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 /* Balance Hero */
@@ -14802,7 +14802,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-detail-label {
   font-size: var(--text-xs);
   font-weight: 700;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -14829,7 +14829,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   letter-spacing: 0.04em;
 }
 
@@ -14859,7 +14859,7 @@ dialog.help-guide-modal.billing-modal {
 
 .mqp-last-payment-date {
   font-size: 0.8rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .mqp-last-payment-method {
@@ -14883,7 +14883,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-no-payment {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   font-style: italic;
   padding: var(--space-2) 0;
 }
@@ -14911,7 +14911,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: 0.75rem;
   font-weight: 600;
   background: #f1f5f9;
-  color: #64748b;
+  color: var(--color-slate-500);
   border: 1px solid #e2e8f0;
 }
 
@@ -15051,7 +15051,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .mqp-btn-disabled {
   background: #1e293b;
-  color: #64748b;
+  color: var(--color-slate-400);
   border-color: #334155;
 }
 
@@ -15109,7 +15109,7 @@ dialog.help-guide-modal.billing-modal {
 
 .prorata-lbl {
   font-size: var(--text-xs);
-  color: #64748b;
+  color: var(--color-slate-500);
   text-transform: uppercase;
   font-weight: 700;
 }
@@ -15213,7 +15213,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--color-slate-500));
 }
 
 .aging-kpi-value {
@@ -15225,7 +15225,7 @@ dialog.help-guide-modal.billing-modal {
 
 .aging-kpi-sub {
   font-size: var(--text-xs);
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--color-slate-500));
 }
 
 .aging-chart-wrapper {
@@ -15282,7 +15282,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 600;
   border: none;
   background: transparent;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--color-slate-500));
   border-radius: 6px;
   cursor: pointer;
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
@@ -15604,7 +15604,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulter-kpi-value {
@@ -15615,7 +15615,7 @@ dialog.help-guide-modal.billing-modal {
 
 .defaulter-kpi-sub {
   font-size: var(--text-xs);
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulters-chart-wrapper {
@@ -15857,7 +15857,7 @@ dialog.help-guide-modal.billing-modal {
   padding: 0 5px;
   border-radius: var(--radius-pill);
   background: var(--bg-soft, #f1f5f3);
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   font-size: var(--text-table-head);
   font-weight: 700;
 }
@@ -15868,14 +15868,14 @@ dialog.help-guide-modal.billing-modal {
   padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--badge-bg, #f1f5f9);
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   font-size: var(--text-table-head);
   font-weight: 700;
 }
 
 .defaulter-card-mohalla {
   font-size: 0.8rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulter-card-due {
@@ -15892,7 +15892,7 @@ dialog.help-guide-modal.billing-modal {
 .defaulter-card-due small {
   display: block;
   font-size: 0.72rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulter-card-meta {
@@ -15925,7 +15925,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .defaulter-card-lastpay {
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulter-card-actions {
@@ -16021,7 +16021,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .defaulters-action-group-buttons {
@@ -16518,7 +16518,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   letter-spacing: 0.04em;
 }
 
@@ -16531,7 +16531,7 @@ dialog.help-guide-modal.billing-modal {
 
 .pnl-kpi-sub {
   font-size: var(--text-xs);
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .pnl-dual-panel {
@@ -16615,7 +16615,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   letter-spacing: 0.04em;
 }
 
@@ -16634,7 +16634,7 @@ dialog.help-guide-modal.billing-modal {
 
 .mom-kpi-sub {
   font-size: var(--text-xs);
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .mom-momentum-pill {
@@ -16770,7 +16770,7 @@ dialog.help-guide-modal.billing-modal {
   gap: 6px;
   font-size: 0.825rem;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .customer-filter-area select,
@@ -16804,7 +16804,7 @@ dialog.help-guide-modal.billing-modal {
   padding: 6px 14px;
   border: none;
   background: transparent;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   cursor: pointer;
   font-size: 0.85rem;
   font-weight: 600;
@@ -16911,7 +16911,7 @@ dialog.help-guide-modal.billing-modal {
 
 .customer-name-text .cust-phone {
   font-size: 0.775rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
 }
 
 .table-plan-badge {
@@ -16945,7 +16945,7 @@ dialog.help-guide-modal.billing-modal {
 
 .table-service-pill.service-not-set {
   background: #f1f5f9;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .table-billing-badge {
@@ -16974,7 +16974,7 @@ dialog.help-guide-modal.billing-modal {
 
 .table-billing-badge.status-empty {
   background: #f1f5f9;
-  color: #64748b;
+  color: var(--color-slate-500);
 }
 
 .table-select-btn {
@@ -17259,7 +17259,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .customer-table-empty .empty-msg {
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--color-slate-500));
   font-size: 0.9rem;
   margin: 0;
 }
@@ -17799,7 +17799,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .expense-roznamcha-hint {
-  color: #64748b;
+  color: var(--color-slate-400);
 }
 
 /* Recorded-expenses card polish (2026-12-08, fix 4): Unallocated is a
@@ -19548,7 +19548,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .reminder-empty-desc {
   margin: 0;
   font-size: 14px;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--color-slate-500));
   max-width: 400px;
   line-height: 1.45;
 }
@@ -19565,7 +19565,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .reminder-stat-label {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--muted, #64748b);
+  color: var(--muted, var(--color-slate-500));
 }
 .reminder-stat-value {
   font-size: 16px;
@@ -20051,7 +20051,7 @@ vertical padding, neutral slate labels, bold dark tabular values. The
 two summary rows keep a tint: soft emerald for the install-cost line,
 soft amber when the total is partial (a component cost is missing). */
 .profile-info-group--install .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2-5) var(--space-3);border:1px solid #e2e8f0;border-radius:var(--ds-radius);background:#f8fafc}
-.profile-info-group--install .profile-readonly-field dt{color:#64748b}
+.profile-info-group--install .profile-readonly-field dt{color:var(--color-slate-500)}
 .profile-info-group--install .profile-readonly-field dd{color:#0f172a;font-weight:700;font-variant-numeric:tabular-nums}
 .profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}
 .profile-info-group--install .profile-readonly-field--summary-emerald dt,.profile-info-group--install .profile-readonly-field--summary-emerald dd{color:#145b38}
@@ -20900,7 +20900,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 .chart-top-bar-pill{font:700 var(--text-table-head)/1 'DM Sans',system-ui,sans-serif;padding:var(--space-1) var(--space-2);border-radius:4px;/* 4px kept: no radius token — --radius-xs (8px) would visibly double the pill radius. */}
 .chart-metric-strip{display:flex;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);padding:6px var(--space-1);}
 .chart-metric-cell{min-width:0;}
-.chart-metric-label{font:600 11px/1.4 system-ui,sans-serif;color:var(--muted,#64748b);text-transform:uppercase;}
+.chart-metric-label{font:600 11px/1.4 system-ui,sans-serif;color:var(--muted,var(--color-slate-500));text-transform:uppercase;}
 .chart-metric-value{font:700 14px/1.4 system-ui,sans-serif;color:var(--ink,#182e2a);}
 .chart-metric-sub{font:400 var(--text-table-head)/1.4 system-ui,sans-serif;color:var(--muted);}
 
@@ -20909,7 +20909,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
    the chart — wrapping flex row at the 11px floor, same three items in
    the same order and colours as the SVG legend it replaces. */
 .chart-legend{display:flex;flex-wrap:wrap;gap:6px var(--space-4);justify-content:center;padding-top:var(--space-1);}
-.chart-legend-chip{display:inline-flex;align-items:center;gap:var(--space-1);font:600 var(--text-table-head)/1.4 'DM Sans',system-ui,sans-serif;color:var(--muted,#64748b);}
+.chart-legend-chip{display:inline-flex;align-items:center;gap:var(--space-1);font:600 var(--text-table-head)/1.4 'DM Sans',system-ui,sans-serif;color:var(--muted,var(--color-slate-500));}
 .chart-legend-swatch{width:10px;height:10px;border-radius:2px;flex:none;}
 .chart-legend-swatch--active{background:var(--color-brand-600);}
 /* #f59e0b has NO exact token — kept as hex by parent decision; do NOT

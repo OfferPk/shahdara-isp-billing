@@ -1,0 +1,48 @@
+// CSS Phase 4 G13y — nav clip tail 4. The label/meta prose
+// lines named as the G13u tail gain break-word so a long
+// unbroken word wraps inside its card instead of pushing it
+// wide. Anywhere stays for unbroken values. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13y: route card and visit lines wrap', () => {
+  for (const sel of ['.route-card-username', '.route-visit-name']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13y: work-order panel and card lines wrap', () => {
+  for (const sel of ['.work-order-panel-title', '.wo-card-res-notes']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13y: flex meta rows wrap anywhere', () => {
+  // Probe-caught: break-word cannot shrink a flex row's
+  // min-content, so the two meta rows take anywhere.
+  for (const sel of ['.route-card-meta', '.wo-card-meta']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+});
+
+test('G13y: optical, history and audit lines wrap', () => {
+  for (const sel of ['.optical-customers-title', '.optical-customer-sub', '.macro-history-title', '.clean-audit-title', '.clean-audit-meta', '.nav-history-title']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13y: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 46);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 2);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

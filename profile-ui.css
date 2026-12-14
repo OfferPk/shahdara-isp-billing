@@ -119,7 +119,7 @@
   flex-wrap: wrap;
   min-width: 0;
 }
-.profile-name-row h2 { min-width: 0; }
+.profile-name-row h2 { min-width: 0; overflow-wrap: break-word; }
 .profile-name-edit-btn {
   color: var(--green);
   font-size: var(--text-xs);

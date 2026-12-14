@@ -28,7 +28,7 @@
 
 /* Search */
 .nct-search { display: grid; gap: var(--space-1); }
-.nct-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); }
+.nct-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; }
 .nct-search-box { position: relative; }
 .nct-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #nctTagSearchInput.nct-search-input {

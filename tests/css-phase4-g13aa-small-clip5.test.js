@@ -1,0 +1,52 @@
+// CSS Phase 4 G13aa — small sheets clip tail 5. The remaining
+// label/title/sub prose lines across the small lane gain
+// break-word so a long unbroken word wraps inside its card instead
+// of pushing it wide. Ellipsis name/chip lines stay one-line by
+// design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel) => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: break-word');
+};
+
+test('G13aa: search and calendar labels wrap', () => {
+  const bc = strip(read('bulk-collect.css'));
+  assert.ok(wraps(bc, '.bc-cal-title')); assert.ok(bc.includes('.cp-plan-heading') && bc.slice(bc.indexOf('.cp-plan-heading {'), bc.indexOf('}', bc.indexOf('.cp-plan-heading {'))).includes('overflow-wrap: anywhere'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-search-label'));
+});
+
+test('G13aa: import done title wraps', () => {
+  assert.ok(wraps(strip(read('customer-import.css')), '.ci-done-title'));
+});
+
+test('G13aa: inbox kpi and empty prose wrap', () => {
+  const pi = strip(read('payments-inbox.css'));
+  for (const sel of ['.easypaisa-kpi-card .kpi-label', '.easypaisa-kpi-card .kpi-sub',
+    '.easypaisa-empty-state h3', '.wallet-review-heading h3']) {
+    assert.ok(wraps(pi, sel), sel);
+  }
+});
+
+test('G13aa: transaction sub, profile name and home sub prose wrap', () => {
+  assert.ok(strip(read('payments-list.css')).includes('.tx-sub { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }'));
+  assert.ok(wraps(strip(read('profile-ui.css')), '.profile-name-row h2'));
+  const sr = strip(read('screen-router.css'));
+  assert.ok(wraps(sr, '.today-cell-sub')); assert.ok(sr.slice(sr.indexOf('.overdue-item-sub {'), sr.indexOf('}', sr.indexOf('.overdue-item-sub {'))).includes('overflow-wrap: anywhere'));
+});
+
+test('G13aa: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 61);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 8);
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

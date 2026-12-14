@@ -39,7 +39,7 @@
 /* Sharafat 62: archived rows keep full readability (no opacity cut) —
    the tint is the only difference; the badge does the talking. */
 #transactionsList .transaction-card.archived-transaction { background: var(--surface-2); }
-.tx-sub { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; }
+.tx-sub { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }
 /* Transactions Screen Overhaul: the recorded time (or mohalla) never
    clips — it keeps its width while the method chip shrinks. */
 .tx-when { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

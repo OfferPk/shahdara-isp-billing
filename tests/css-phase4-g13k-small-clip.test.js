@@ -49,13 +49,16 @@ test('G13k: break-word census across the small lane', () => {
   // G13m: field-view/payments-list prose tail adds nine break-word sites.
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
   // G13w: status/home prose tail adds twelve break-word sites.
-  assert.equal(total, 52);
+  // G13aa: label/title/sub prose tail adds twelve break-word sites.
+  assert.equal(total, 61);
   // G13s: import detail/footer/done/bog notes join the census.
   // G13w: import status lines join the census.
-  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 10);
+  // G13aa: import done title joins the census.
+  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 11);
   // G13s: shell empty title joins the census.
   // G13w: home today/overdue prose lines join the census.
-  assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 7);
+  // G13aa: home/overdue sub lines join the census.
+  assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 8);
   // G13w: toast/confirm titles and save hint join the census.
   assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 4);
 });
@@ -64,6 +67,7 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
-  assert.equal(anywhere, 5);
+  // G13aa: flex prose lines take anywhere so min-content shrinks.
+  assert.equal(anywhere, 8);
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

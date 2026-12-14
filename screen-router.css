@@ -589,6 +589,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-variant-numeric: tabular-nums;
 }
 .today-cell-sub {
+  overflow-wrap: break-word;
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -675,6 +676,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
    (the exact defect A4 fixes). The amount keeps its 800 weight and
    red, scoped to 11px; the chips flip to left-aligned, uncapped. */
 .overdue-item-sub {
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

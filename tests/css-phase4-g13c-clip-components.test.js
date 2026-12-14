@@ -175,7 +175,8 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13e added ten break-word prose/meta lines; census moves with it.
   // G13g: +10 prose lines break-word (112 total).
   // G13o: +12 more prose lines break-word (160 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 160);
+  // G13q: +12 more prose lines break-word (172 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 172);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);

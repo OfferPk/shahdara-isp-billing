@@ -1870,7 +1870,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .backup-health-badge { padding: 0 6px; }
 }
 /* SISP-10: checksum note in the restore preview + sync-code paste block. */
-.backup-checksum-note { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); }
+.backup-checksum-note { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .branch-guard-delta { margin: var(--space-2-5) 0 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--modal-surface); }
 .branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
 .branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); }
@@ -1885,24 +1885,24 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .backup-preaction-banner { display: flex; align-items: center; gap: var(--space-2-5); flex-wrap: wrap; background: var(--amber-bg); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-3); }
 .backup-preaction-banner[hidden] { display: none; }
 .backup-preaction-banner.is-critical { border-left-color: var(--color-overdue); }
-.backup-preaction-text { margin: 0; flex: 1 1 230px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.backup-preaction-text { margin: 0; flex: 1 1 230px; font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: break-word; }
 .backup-preaction-btn { flex: 0 0 auto; }
 .sync-code-paste { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .sync-code-paste textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 /* Installation tracker: dashboard card + modal lists. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
-.install-tracker-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
+.install-tracker-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .install-tracker-month-summary { margin: var(--space-2) 0 var(--space-4); }
 .install-tracker-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .install-tracker-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
 .install-tracker-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
-.install-tracker-note { color: var(--muted); font-size: 12px; margin: 0 0 var(--space-4); }
+.install-tracker-note { color: var(--muted); font-size: 12px; margin: 0 0 var(--space-4); overflow-wrap: break-word; }
 .install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .install-tracker-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .install-tracker-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .install-tracker-form .form-input { width: 100%; }
-.install-tracker-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.install-tracker-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .install-tracker-list { grid-template-columns: 1fr; }
   .install-tracker-card p strong { text-align: left; }
@@ -2373,15 +2373,15 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    tokens only, so it renders correctly in dark mode. Status colours
    reuse the semantic tokens: pending = on battery, overdue = battery
    depleted, paid = power OK. */
-.power-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
+.power-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .power-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
 .power-form h3 { margin: 0 0 var(--space-1); color: var(--ink); }
 .power-zones-label { font-size: 13px; color: var(--ink); }
 .power-zones { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .power-zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
-.power-zones-empty { font-size: 13px; color: var(--muted); }
+.power-zones-empty { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-list { display: grid; gap: var(--space-3); }
-.power-empty { color: var(--muted); font-size: 13px; }
+.power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-card p strong { color: var(--ink); text-align: right; }
@@ -2423,7 +2423,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-82: Field tool custody register — theme tokens only, so the
    dialog (var(--modal-surface) via the shared billing-modal rule) and
    cards render correctly in dark mode. */
-.tool-custody-intro, .tool-custody-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
+.tool-custody-intro, .tool-custody-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .tool-custody-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
 .tool-custody-list { display: grid; gap: var(--space-3); }
 .tool-custody-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
@@ -2435,7 +2435,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-history { margin-top: var(--space-2-5); }
 .tool-custody-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
 .tool-custody-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); display: grid; gap: var(--space-1); }
-.tool-custody-empty { color: var(--muted); font-size: 13px; }
+.tool-custody-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .tool-custody-actions .primary-button, .tool-custody-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
 }
@@ -2914,8 +2914,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin: var(--space-2) 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
-}
+  color: var(--muted); overflow-wrap: break-word; }
 /* G22j (G24 tail): #quickCollectUptimeLine is aria-live; empty
    region stays in the accessibility tree (sr-only clip, not
    display:none) so the first inserted text is announced. */
@@ -2992,8 +2991,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin: var(--space-2) 0 0;
   font-size: var(--text-xs);
   line-height: 1.5;
-  color: var(--muted);
-}
+  color: var(--muted); overflow-wrap: break-word; }
 
 /* SISP-126: Remainder Waada row inside the Quick Collect payment step
    and the Field Mode custom-amount sheet. Theme tokens only (the waada

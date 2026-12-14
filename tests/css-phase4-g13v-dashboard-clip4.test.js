@@ -39,7 +39,7 @@ test('G13v-1: title/label lines wrap between words', () => {
 });
 
 test('G13v-2: exact dashboard overflow-wrap census after tail 4', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 63);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 75); // G13z: twelve title/label lines joined
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });

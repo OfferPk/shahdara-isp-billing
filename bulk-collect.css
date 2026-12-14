@@ -234,7 +234,7 @@
   min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
   border: 1px solid var(--ds-danger-border); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 700; font-size: 0.78rem;
 }
-.bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
+.bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
 .bc-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
 .bc-footer {
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;

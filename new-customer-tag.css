@@ -102,7 +102,7 @@
 .nct-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); }
 #nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 
-.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
+.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
 .nct-status[data-kind="error"] { background: var(--color-danger-bg); color: var(--color-danger); }
 
 /* G43a missing dark: mint surfaces carry dark, green-dark text did not

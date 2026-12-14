@@ -95,5 +95,6 @@ test('4ad-2: safe-area side insets on body, top inset on topbar', () => {
   assert.ok(uiFeedbackCss.includes(
     'height: calc(58px + env(safe-area-inset-top, 0px));'));
   // Toast stack keeps its own insets (fixed positioning, no double inset).
-  assert.ok(uiFeedbackCss.includes('top: calc(8px + env(safe-area-inset-top, 0px));'));
+  // G49f: exact offset rides the spacing token, same value.
+  assert.ok(uiFeedbackCss.includes('top: calc(var(--space-2) + env(safe-area-inset-top, 0px));'));
 });

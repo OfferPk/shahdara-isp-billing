@@ -109,7 +109,8 @@ test('Polish #16: the payment submit is a direct child of the form and sticks', 
   assert.equal((app.match(/prof_hist_pay_submit/g) || []).length, 1, 'exactly one payment submit');
   assert.match(profileUiCss, /\.payment-form > \.primary-button\[type="submit"\] \{/);
   assert.match(profileUiCss, /position: sticky;/);
-  assert.match(profileUiCss, /bottom: calc\(var\(--bottom-nav-height, 60px\) \+ 8px\);/);
+  // G49f: exact offset rides the spacing token, same value.
+  assert.match(profileUiCss, /bottom: calc\(var\(--bottom-nav-height, 60px\) \+ var\(--space-2\)\);/);
   assert.match(profileUiCss, /\.detail-pane \{ overflow: clip; \}/);
   assert.match(profileUiCss, /\.month-card \{ overflow: clip; \}/);
 });

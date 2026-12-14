@@ -100,7 +100,7 @@
 .bc-search { display: grid; gap: var(--space-1); }
 .bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); }
 .bc-search-box { position: relative; }
-.bc-search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
+.bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #bulkCollectSearch.bc-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
   border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
@@ -237,7 +237,7 @@
 .bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); }
 .bc-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
 .bc-footer {
-  position: sticky; bottom: -16px; margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
+  position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface); border-top: 1px solid var(--line);
 }
 .bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; }

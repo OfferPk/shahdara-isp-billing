@@ -12,7 +12,7 @@
   height: auto;
   color: inherit;
   left: 50%;
-  bottom: calc(var(--bottom-nav-height, 64px) + 12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--bottom-nav-height, 64px) + var(--space-3) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 1090;
   width: min(520px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
@@ -21,24 +21,24 @@
   gap: var(--space-2);
   pointer-events: none;
 }
-@media (min-width: 900px) { .tsx-stack, .tsx-stack[popover] { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); } }
+@media (min-width: 900px) { .tsx-stack, .tsx-stack[popover] { bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px)); } }
 /* #296: in an open dialog the toast sits at the top, clear of the dialog's bottom action bar
    (Confirm / Undo / Save). Desktop: top-right corner of the screen. */
 .tsx-stack.tsx-in-dialog, .tsx-stack.tsx-in-dialog[popover] {
-  top: calc(8px + env(safe-area-inset-top, 0px));
+  top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
   bottom: auto;
 }
 @media (min-width: 900px) {
   .tsx-stack.tsx-in-dialog, .tsx-stack.tsx-in-dialog[popover] {
-    top: calc(16px + env(safe-area-inset-top, 0px));
+    top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
     left: auto;
-    right: calc(16px + env(safe-area-inset-right, 0px));
+    right: calc(var(--space-4) + env(safe-area-inset-right, 0px));
     transform: none;
     width: min(400px, calc(100vw - 32px));
   }
 }
 .tsx-stack.tsx-in-dialog > .tsx, .tsx-stack.tsx-in-dialog > #toast { animation-name: tsx-in-top; }
-@keyframes tsx-in-top { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
+@keyframes tsx-in-top { from { opacity: 0; translate: 0 calc(-1 * var(--space-2)); } to { opacity: 1; translate: 0 0; } }
 .tsx-stack > .tsx, .tsx-stack > #toast {
   /* G44a: only display keeps its flag (the stack hidden guard below
      must beat it); the stack selectors already outrank the legacy
@@ -198,7 +198,7 @@ button[aria-busy="true"] { pointer-events: none; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
-.pf-error { grid-column: 1 / -1; margin: -4px 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; }
+.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; }
 .pf-error::before { content: '⚠ '; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline-color: var(--color-danger-bg); }
 
@@ -319,7 +319,7 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 #addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; }
 #addCustomerDialog .add-customer-actions {
   position: sticky; bottom: 0; z-index: 2;
-  margin: var(--space-3) -4px 0; padding: var(--space-2-5) var(--space-1) calc(var(--space-2-5) + env(safe-area-inset-bottom, 0px));
+  margin: var(--space-3) calc(-1 * var(--space-1)) 0; padding: var(--space-2-5) var(--space-1) calc(var(--space-2-5) + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to bottom, rgba(255,255,255,.85), var(--white) 30%);
   border-top: 1px solid var(--line);
 }

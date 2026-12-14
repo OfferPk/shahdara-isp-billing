@@ -406,7 +406,8 @@ test('DS-0 padding: body padding clears the nav + speed dial on every window-scr
   // form already reserves room for its sticky save bar.
   assert.ok(read('profile-ui.css').includes('padding-bottom: 96px'), 'the profile form must keep its 96px sticky-save reserve');
   const saveBar = ruleBlock(read('profile-ui.css'), '.profile-sticky-save {');
-  assert.ok(saveBar.includes('bottom: calc(var(--bottom-nav-height, 60px) + 8px)'), 'the sticky save bar must sit on the nav var');
+  // G49f: exact offset rides the spacing token, same value.
+  assert.ok(saveBar.includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2))'), 'the sticky save bar must sit on the nav var');
 });
 
 // --- §1.5: shared component classes ---------------------------------------------

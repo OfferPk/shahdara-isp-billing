@@ -4325,10 +4325,10 @@ button.expense-roznamcha-badge {
 .bulk-tariff-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .bulk-tariff-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .bulk-tariff-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.bulk-tariff-meta { color: var(--muted); font-size: var(--text-sm); }
+.bulk-tariff-meta { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); }
 .bulk-tariff-rates { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
-.bulk-tariff-free-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.bulk-tariff-free-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-result { margin-top: var(--space-4); }
 .bulk-tariff-notice-heading { margin: var(--space-3) 0 0; color: var(--ink); }
 .bulk-tariff-notice-btn { color: var(--green); font-weight: 700; text-decoration: none; white-space: nowrap; }
@@ -4361,9 +4361,9 @@ button.expense-roznamcha-badge {
 .field-dispatch-title { margin: 0; font-size: var(--text-lg); color: var(--ink); min-width: 0; flex: 1; }
 .field-dispatch-total { font-weight: 700; color: var(--ds-success); font-size: var(--text-md); font-variant-numeric: var(--numeric); white-space: nowrap; background: var(--ds-success-bg); border: 1px solid var(--ds-success-border); border-radius: var(--radius-pill); padding: 2px var(--space-2); }
 .field-dispatch-total:empty { display: none; }
-.field-dispatch-sub { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.field-dispatch-sub { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .field-dispatch-list { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
-.field-dispatch-empty { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.field-dispatch-empty { margin: 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .field-dispatch-zone {
   background: var(--surface-soft);
   border: 1px solid var(--line);
@@ -4554,6 +4554,7 @@ button:not([hidden]).help-info-btn {
   font-size: var(--text-sm);
   color: var(--muted);
   margin: 0 0 var(--space-2-5);
+  overflow-wrap: break-word;
 }
 .archive-customer-form {
   display: flex;
@@ -4592,23 +4593,23 @@ button:not([hidden]).help-info-btn {
 /* SISP-155: lineman monthly payout settlement dialog (tokens only). */
 .lineman-payout-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .lineman-payout-form .form-input { width: 100%; }
-.lineman-payout-intro { color: var(--muted); font-size: var(--text-md); }
-.lineman-payout-hint { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; }
+.lineman-payout-intro { color: var(--muted); font-size: var(--text-md); overflow-wrap: break-word; }
+.lineman-payout-hint { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 .lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); }
 .lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; }
 .lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .lineman-payout-list { display: grid; gap: var(--space-2); }
 .lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); }
 .lineman-payout-row span { flex: 1 1 160px; min-width: 0; overflow-wrap: break-word; }
-.lineman-payout-empty { color: var(--muted); }
+.lineman-payout-empty { color: var(--muted); overflow-wrap: break-word; }
 
 /* SISP-160: Emergency Runbook dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)).
    Mobile-first: fields wrap and never overflow at 390px. */
-.runbook-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.runbook-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-section-heading { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: var(--text-md); }
 .runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
-.runbook-contact-name { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); }
+.runbook-contact-name { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 140px; flex: 1 1 140px; }
 .runbook-input {
   min-height: 42px;
@@ -4621,8 +4622,8 @@ button:not([hidden]).help-info-btn {
   max-width: 100%;
   box-sizing: border-box;
 }
-.runbook-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
-.runbook-top-list { margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
+.runbook-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
+.runbook-top-list { margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 
 /* SISP-164: 4-Stream Monthly Collection Breakdown card inside the P&L
    modal (token-only; follows the active theme in light and dark). */

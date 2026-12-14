@@ -1,4 +1,5 @@
 // CSS Phase 4 G42i — styles hex tail 3, short white slice.
+// G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -38,5 +39,5 @@ test('G42i: token value matches the literal it replaced', () => {
 test('G42i: distinct hex count stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 598, String(distinct.size));
+  assert.equal(distinct.size, 597, String(distinct.size));
 });

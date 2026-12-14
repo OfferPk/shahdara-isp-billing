@@ -1,4 +1,5 @@
 // Plan 585 — global search is a working keyboard combobox, in both
+// G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -635,7 +636,7 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 598, 'styles.css stays at 598 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 597, 'styles.css stays at 597 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

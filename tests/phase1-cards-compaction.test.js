@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -500,7 +501,7 @@ test('p1 G3c: a Critical pill carries health-critical + the rose palette', () =>
   // what the browser computes, now immune to source order.
 });
 
-test('p1 G3d: the category rules use only hexes already in the 598-token set (no new hex beyond the two spec literals)', () => {
+test('p1 G3d: the category rules use only hexes already in the 597-token set (no new hex beyond the two spec literals)', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
@@ -510,7 +511,7 @@ test('p1 G3d: the category rules use only hexes already in the 598-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 598, 'styles.css stays at 598 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 597, 'styles.css stays at 597 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

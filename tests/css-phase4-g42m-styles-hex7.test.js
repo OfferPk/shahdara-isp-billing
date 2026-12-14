@@ -1,0 +1,49 @@
+// CSS Phase 4 G42m — styles hex tail 7, flipping slate slice.
+// Census at base: the mid slate literal rode the body at
+// twenty-nine sites. The base sites are muted text and
+// borders and move to the slate token whose light value is
+// that literal and whose dark value is the darker slate
+// step, so they stay visible on dark surfaces. The
+// dark-scoped sites are all text and move to the slate
+// token whose dark value is the literal exactly, so their
+// dark rendering is unchanged. The minified head is
+// untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw.split('\n').slice(11).join('\n'));
+const tokens = strip(read('tokens.css'));
+
+test('G42m: mid slate hex is gone from the whole sheet', () => {
+  assert.ok(!/#94a3b8/i.test(raw), 'mid slate literal remains');
+});
+
+test('G42m: base sites ride the flipping slate token', () => {
+  // 13 migrated base sites plus the 3 sites earlier slices
+  // already put on this token.
+  assert.equal(raw.split('var(--color-slate-400)').length - 1, 16);
+});
+
+test('G42m: dark-scoped sites ride the exact-dark slate token', () => {
+  // 16 migrated dark text sites plus the 71 sites earlier
+  // slices already put on this token.
+  assert.equal(raw.split('var(--color-slate-500)').length - 1, 87);
+  assert.ok(body.includes('[data-theme="dark"] .adj-history-badge'));
+  assert.ok(body.includes('[data-theme="dark"] .preview-lbl'));
+});
+
+test('G42m: token values match the literal in each theme', () => {
+  assert.ok(tokens.includes('--color-slate-400: #94a3b8;'), 'light value');
+  assert.ok(tokens.includes('--color-slate-500: #94a3b8;'), 'dark value');
+  assert.ok(tokens.includes('--color-slate-400: #64748b;'), 'dark flip');
+});
+
+test('G42m: distinct hex count drops by one', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 597, String(distinct.size));
+});

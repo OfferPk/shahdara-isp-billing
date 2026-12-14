@@ -173,7 +173,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   assert.ok(badgeBlock, 'area badge rule exists');
   assert.match(badgeBlock[0], /border-radius: var\(--radius-pill\);/, 'area badge is a pill');
   assert.match(css, /\.expense-area-unallocated \{\s*display: inline-block;\s*background: var\(--color-slate-100\);[^}]*border-radius: var\(--radius-pill\);/s, 'Unallocated is a muted slate pill');
-  assert.match(css, /\[data-theme="dark"\] \.expense-area-unallocated \{\s*background: var\(--color-slate-100\);[^}]*color: #94a3b8;/s, 'Unallocated pill dark');
+  assert.match(css, /\[data-theme="dark"\] \.expense-area-unallocated \{\s*background: var\(--color-slate-100\);[^}]*color: var\(--color-slate-500\);/s, 'Unallocated pill dark rides slate token (G42m, same dark value)');
 
   // Fix 5 — active sort highlight (desktop + mobile), scoped so the
   // shared .sortable-th class on other tables is untouched.

@@ -43,7 +43,8 @@ test('G13j-1: optical/dfib/signal/area/monthly/post-repair prose lines now break
 
 test('G13j-2: wrap census pinned after the twelve new lines', () => {
   // G13o: +12 more prose lines break-word (160 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 160);
+  // G13q: +12 more prose lines break-word (172 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 172);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

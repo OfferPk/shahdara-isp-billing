@@ -43,7 +43,8 @@ test('G13o-1: fiber-drum/outage/storm/daisy/visit prose lines now break-word', (
 });
 
 test('G13o-2: wrap census pinned after the twelve new lines', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 160);
+  // G13q: +12 more prose lines break-word (172 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 172);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

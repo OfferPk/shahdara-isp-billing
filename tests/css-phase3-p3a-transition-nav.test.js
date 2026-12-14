@@ -7,8 +7,8 @@
 // :active press via the global rule / .is-active / .active / .is-* class /
 // :focus-visible outline), with the same duration/easing as the old `all`
 // — 0.15s is the --motion-med token (150ms), 0.2s the --motion-slow token
-// (200ms); 0.18s and the 0.25s cubic-bezier have no matching token and stay
-// literal. `ease` stays literal everywhere (it is not --motion-ease).
+// (200ms); G31h: the off-scale durations now ride exact calc multiples
+// of the scale (same computed timing, token spelling). `ease` stays literal everywhere (it is not --motion-ease).
 // No real customer data; no parity totals in this file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,11 +35,11 @@ const EXPECTED = {
   '.nav-drawer-shortcuts-btn': `background-color ${MED}, border-color ${MED}, transform ${MED}, filter ${MED}`,
   '.shortcuts-help-button': `background-color ${MED}, border-color ${MED}, color ${MED}, transform ${MED}, filter ${MED}, outline-color ${MED}, outline-offset ${MED}`,
   // Div banner: no press transform; the is-* classes change only colours.
-  // 0.25s + this easing match no motion token, so they stay literal.
-  '.offline-sync-banner': 'background-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+  // G31h: 250ms = slow token x 1.25, same timing.
+  '.offline-sync-banner': 'background-color calc(var(--motion-slow) * 1.25) cubic-bezier(0.16, 1, 0.3, 1), border-color calc(var(--motion-slow) * 1.25) cubic-bezier(0.16, 1, 0.3, 1), color calc(var(--motion-slow) * 1.25) cubic-bezier(0.16, 1, 0.3, 1)',
   '.queue-filter-btn': `background-color ${MED}, border-color ${MED}, color ${MED}, transform ${MED}, filter ${MED}`,
-  // 0.18s matches no motion token, so it stays literal.
-  '.wizard-step-pill': 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, filter 0.18s ease',
+  // G31h: 180ms = med token x 1.2, same timing.
+  '.wizard-step-pill': 'background-color calc(var(--motion-med) * 1.2) ease, border-color calc(var(--motion-med) * 1.2) ease, color calc(var(--motion-med) * 1.2) ease, box-shadow calc(var(--motion-med) * 1.2) ease, transform calc(var(--motion-med) * 1.2) ease, filter calc(var(--motion-med) * 1.2) ease',
   '.wizard-trigger-btn': `background-color ${MED}, color ${MED}, transform ${MED}, filter ${MED}`,
   '.route-filter-tab': `background-color ${SLOW}, border-color ${SLOW}, color ${SLOW}, box-shadow ${SLOW}, transform ${SLOW}, filter ${SLOW}`,
   // The is-* states change only the inline-start border (a logical longhand

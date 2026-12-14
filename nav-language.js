@@ -11947,7 +11947,22 @@ export const VISIBLE_TEXT_UR = {
   'Record target': 'ہدف درج کریں',
   'Finding': 'دریافت',
   'Remove entry': 'اندراج حذف کریں',
-  'Annotation date': 'تشریح تاریخ'
+  'Annotation date': 'تشریح تاریخ',
+  // CSS Phase 4 G22af (content-words slice 26): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Checker': 'جانچ کنندہ',
+  'Filter': 'منتخب کنندہ',
+  'Update date': 'تازہ کاری تاریخ',
+  'Add a dated follow-up / remove': 'تاریخ والا فالو اپ شامل کریں / حذف کریں',
+  'Splitter': 'اسپلٹر',
+  'Export performance notes CSV': 'کارکردگی نوٹس سی ایس وی برآمد کریں',
+  'Record a performance note': 'کارکردگی نوٹ درج کریں',
+  'Claim date': 'دعویٰ تاریخ',
+  'Partner': 'شراکت دار',
+  'Date set': 'تاریخ مقرر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12122,7 +12137,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'OTDR Modal Trace Display': 'او ٹی ڈی آر خاکہ نمائش',
   'Solar Inverter Modal Chart Display': 'شمسی انورٹر چارٹ نمائش',
   'Aerial Fiber Tension and Sag Diagram Display': 'ہوائی فائبر تناؤ اور جھکاؤ خاکہ نمائش',
-  'Microwave Link Diagram Display': 'مائیکرو ویو رابطہ خاکہ نمائش'
+  'Microwave Link Diagram Display': 'مائیکرو ویو رابطہ خاکہ نمائش',
+  // CSS Phase 4 G22af (content-words slice 26): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'OLT PON DBA Burst Schedule and Latency Distribution Diagram': 'او ایل ٹی پی او این خاکہ نمائش',
+  'Fusion Splicer Core Alignment and Electrode Degradation Diagram': 'فیوژن اسپلائسر خاکہ نمائش',
+  'BGP Peering Topology and Flap Damping Simulation Diagram': 'بی جی پی رابطہ خاکہ نمائش',
+  'IPTV Multicast Timing and OLT Distribution Diagram': 'آئی پی ٹی وی خاکہ نمائش',
+  'Edge DNS Latency Distribution and DNSSEC Trust Chain Diagram': 'ایڈج ڈی این ایس خاکہ نمائش',
+  'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram': 'ڈی ڈبلیو ڈی ایم خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

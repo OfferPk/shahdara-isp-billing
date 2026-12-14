@@ -75,8 +75,8 @@ test('G22ad: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ad: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred ninety-five visible entries before this slice, ten
   // added here; one hundred eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 325); // G22ae slice 25 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 126); // G22ae slice 25 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 335); // G22af slice 26 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 132); // G22af slice 26 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ad: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
   const meterEl = ariaEl('CAC sensitivity presets');
-  const otherEl = ariaEl('OLT PON DBA Burst Schedule and Latency Distribution Diagram');
+  const otherEl = ariaEl('OSC Telemetry and Remote Loopback Schematic Diagram');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ad: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک کے احاطے کے آلات اور او این یو اثاثہ زندگی چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'گاہک حصول لاگت حساسیت پیش سیٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'OLT PON DBA Burst Schedule and Latency Distribution Diagram', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'OSC Telemetry and Remote Loopback Schematic Diagram', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
   assert.equal(meterEl.attrs['aria-label'], 'CAC sensitivity presets');
-  assert.equal(otherEl.attrs['aria-label'], 'OLT PON DBA Burst Schedule and Latency Distribution Diagram');
+  assert.equal(otherEl.attrs['aria-label'], 'OSC Telemetry and Remote Loopback Schematic Diagram');
 });

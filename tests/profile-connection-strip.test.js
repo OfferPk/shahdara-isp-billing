@@ -138,7 +138,7 @@ test('sheet: install-cost + total span full width; the lineman fee appears exact
 test('sheet: z-index 1055 sits above the nav and below the toast; bottom padding honours the safe area', () => {
   assert.ok(navCss.includes('#profileSectionSheet {\n  z-index: 1055;'), 'the sheet overrides to 1055, above the 1050 nav');
   assert.ok(navCss.includes('#profileSectionSheetBackdrop {\n  z-index: 1054;'), 'the backdrop sits one below the sheet');
-  assert.ok(navCss.includes('padding-bottom: max(24px, env(safe-area-inset-bottom))'), 'the sheet bottom padding honours the safe area');
+  assert.ok(navCss.includes('padding-bottom: max(var(--space-6), env(safe-area-inset-bottom))'), 'the sheet bottom padding honours the safe area');
   // G10a (40-5): the shared sheet/backdrop rose above the nav too
   // (calc(var(--z-modal) + 10) = 1070 over var(--z-modal) = 1060);
   // the profile pair stays id-scoped at 1055/1054, still above the nav.

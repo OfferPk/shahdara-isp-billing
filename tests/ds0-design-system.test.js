@@ -337,7 +337,7 @@ test('DS-0 nav: --bottom-nav-height followers use the 64px value', () => {
   // Home Dashboard overhaul: the speed dial still sits on the nav
   // var (64px, 60px fallback) — plus the device safe-area inset,
   // so it never overlaps content or the nav on notched phones.
-  assert.ok(navSrc.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + env(safe-area-inset-bottom, 0px))'), 'the speed dial must sit on the nav var');
+  assert.ok(navSrc.includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + env(safe-area-inset-bottom, 0px))'), 'the speed dial must sit on the nav var');
   assert.ok(stylesSrc.includes('bottom:calc(var(--bottom-nav-height, 64px) + 11px'), 'the More menu must sit on the nav var');
 });
 
@@ -388,7 +388,7 @@ test('DS-0 floating buttons: scroll-top is 40x40 on the inline-end, shown only p
   // (Sharafat 95: logical, so it mirrors to the left in Urdu mode).
   // Home Billing dashboard polish (2026-12-05, item 7): the FAB shrank
   // 50px -> 46px, so the slot math follows (134px).
-  assert.ok(button.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)') && button.includes('inset-inline-end: 18px'), 'scroll-top must stay on the inline-end (right in LTR), above the dial');
+  assert.ok(button.includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3))') && button.includes('inset-inline-end: 18px'), 'scroll-top must stay on the inline-end (right in LTR), above the dial');
   assert.ok(button.includes('background: var(--ds-brand)'), 'scroll-top must use the brand token');
   assert.ok(navJsSrc.includes('scrollY > 400'), 'scroll-top must appear only when scrolled past 400px (was 300)');
   assert.ok(!navJsSrc.includes('scrollY > 300'), 'the old 300px threshold must be gone');

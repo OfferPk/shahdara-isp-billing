@@ -94,8 +94,8 @@ test('floating scroll-top button keeps clearance above the mobile bottom nav', (
   const mobile = css.slice(css.indexOf('.scroll-top-button {\n    bottom:'));
   assert.match(mobile, /bottom: 60px/);
   // Sharafat 95: the phone scroll-top offset is logical now
-  // (inset-inline-end: 12px) so it mirrors in Urdu mode.
-  assert.match(mobile, /inset-inline-end: 12px/);
+  // (inset-inline-end: var(--space-3), G49d spacing token) so it mirrors in Urdu mode.
+  assert.match(mobile, /inset-inline-end: var\(--space-3\)/);
 });
 
 // Behaviour is untouched: same button, same id, same edit flow, and the

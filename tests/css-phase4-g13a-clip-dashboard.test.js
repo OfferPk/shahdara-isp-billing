@@ -73,7 +73,7 @@ test('G13a-4: exact dashboard overflow-wrap census after audit', () => {
   // 3 pre-existing normal rules (hisaab KPI value, upsell name/sub).
   // G13f: ten section sub lines join break-word, census moves up.
   // G13r: twelve prose/meta lines joined break-word.
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 75); // G13z: twelve title/label lines joined
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 87); // G13ad: twelve more title/label lines joined
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });

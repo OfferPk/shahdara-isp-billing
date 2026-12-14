@@ -530,11 +530,13 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: 18px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .home-today-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 .home-today-wa-btn {
   display: inline-flex;
@@ -576,6 +578,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-weight: 700;
   color: var(--muted);
   margin-bottom: var(--space-1);
+  overflow-wrap: break-word;
 }
 .today-cell-val {
   font-size: 17px;
@@ -604,6 +607,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .overdue-view-all-link {
   font-size: 12px;
@@ -732,6 +736,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   color: var(--ds-success);
   background: var(--ds-footer-good);
   border-radius: var(--radius-sm);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .home-today-card {

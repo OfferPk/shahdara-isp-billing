@@ -48,12 +48,16 @@ test('G13k: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   // G13m: field-view/payments-list prose tail adds nine break-word sites.
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
-  assert.equal(total, 40);
+  // G13w: status/home prose tail adds twelve break-word sites.
+  assert.equal(total, 52);
   // G13s: import detail/footer/done/bog notes join the census.
-  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 8);
+  // G13w: import status lines join the census.
+  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 10);
   // G13s: shell empty title joins the census.
-  assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 2);
-  assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 1);
+  // G13w: home today/overdue prose lines join the census.
+  assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 7);
+  // G13w: toast/confirm titles and save hint join the census.
+  assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 4);
 });
 
 test('G13k: anywhere and ellipsis treatments stay put', () => {

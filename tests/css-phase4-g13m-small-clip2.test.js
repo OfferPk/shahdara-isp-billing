@@ -45,7 +45,8 @@ test('G13m: payments-list prose lines wrap', () => {
 test('G13m: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
-  assert.equal(total, 40);
+  // G13w: status/home prose tail adds twelve break-word sites.
+  assert.equal(total, 52);
   assert.equal(count('field-view.css', 'overflow-wrap: break-word'), 6);
   assert.equal(count('payments-list.css', 'overflow-wrap: break-word'), 3);
 });

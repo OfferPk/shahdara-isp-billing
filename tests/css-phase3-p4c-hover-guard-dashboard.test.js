@@ -102,22 +102,22 @@ function occurrences(text, token) {
 }
 
 test('P3-4c: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
-  assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
+  assert.equal(occurrences(dashboardCss, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(dashboardCss, ':active'), 4);
   assert.equal(occurrences(dashboardCss, ':focus'), 9);
 });
 
 test('P3-4c: comment-stripped counts — 32 :hover, 3 :active, 9 :focus', () => {
-  assert.equal(occurrences(dashboard.clean, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
+  assert.equal(occurrences(dashboard.clean, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(dashboard.clean, ':active'), 3);
   assert.equal(occurrences(dashboard.clean, ':focus'), 9);
 });
 
 test('P3-4c: all 31 :hover rules sit inside @media (hover: hover), none unguarded', () => {
-  assert.equal(hoverRules.length, 31); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
+  assert.equal(hoverRules.length, 35); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(hoverRules.filter((r) => !isGuarded(r)).length, 0);
   // 32 wrapped + 0 split = 32 guard blocks, one per moved rule.
-  assert.equal(occurrences(dashboardCss, '@media (hover: hover)'), 31); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
+  assert.equal(occurrences(dashboardCss, '@media (hover: hover)'), 32); // G43k: one shared guard block for the 4 dark hover twins.
   // No guard nests inside another @media in dashboard.css (none of the
   // hover rules lived inside one at base).
   assert.equal(hoverRules.filter((r) => r.media.length > 1).length, 0);

@@ -210,7 +210,7 @@ test('P3-4g: earlier slices intact and zero-hover files still zero — sweep com
   const earlier = [
     ['styles.css', 131, 110], // G20: +5 guarded selectors in 4 rules
     ['nav.css', 69, 67],
-    ['dashboard.css', 32, 31], // G43d: redundant dark staff-perf hover twin deleted
+    ['dashboard.css', 36, 35], // G43k: +4 guarded dark hover twin rules
     ['components.css', 22, 14],
     ['screen-router.css', 8, 8],
     ['ui-feedback.css', 5, 5], // G43i: +1 guarded dark edit-button hover

@@ -164,10 +164,9 @@ test('P3-4d: representative hover rules are guarded with bodies intact', () => {
 
 test('P3-4d: other files untouched — styles 131, nav 69, dashboard 33 raw :hover, guards intact', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
-  // G43j: +1 guarded dark hover twin (sheet-context-clear) in nav.css.
   assert.equal(occurrences(navCss, ':hover'), 69);
-  assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
-  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 67], ['dashboard.css', dashboardCss, 31]]) {
+  assert.equal(occurrences(dashboardCss, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
+  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 67], ['dashboard.css', dashboardCss, 35]]) {
     const parsed = parseRules(css);
     assert.equal(
       parsed.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,

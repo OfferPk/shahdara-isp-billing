@@ -6761,3 +6761,25 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     border: 1px solid var(--muted);
   }
 }
+
+/* G43k dashboard dark tail 3: the remaining non-flipping accents
+   that dark-contrast.css does not cover. The active worklist badge
+   paired dark surface text with the non-flipping accent fill
+   (2.01:1); the OTDR slider accent, chart-action hover wash and
+   collect hover border rode brand-600 (1.82:1 on the dark card);
+   the customer hover border rode info (2.69:1) and the closing
+   hover border the roster purple (2.05:1). Dark twins ride the
+   flipping green / info-strong / strip-purple tokens; light rules
+   untouched. Deliberately left: --color-success text (plan 590
+   near-miss), --color-emerald and the amber/blue fs-action pills
+   (already pass in dark), white on solid status tiles, gradient
+   accents, and the dues hover border (4.57:1 in dark). Token
+   colours only, no new hex. */
+[data-theme="dark"] .worklist-tab-btn.active .worklist-tab-badge { background: var(--green); }
+[data-theme="dark"] .otdr-range-slider { accent-color: var(--green); }
+@media (hover: hover) {
+  [data-theme="dark"] .chart-action-link:hover { background: color-mix(in srgb, var(--green) 14%, transparent); }
+  [data-theme="dark"] .primary-action-collect:hover { border-color: var(--green); }
+  [data-theme="dark"] .primary-action-customer:hover { border-color: var(--color-info-strong); }
+  [data-theme="dark"] .primary-action-closing:hover { border-color: var(--ds-strip-purple); }
+}

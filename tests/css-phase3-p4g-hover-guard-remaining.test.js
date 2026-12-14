@@ -213,7 +213,7 @@ test('P3-4g: earlier slices intact and zero-hover files still zero — sweep com
     ['dashboard.css', 32, 31], // G43d: redundant dark staff-perf hover twin deleted
     ['components.css', 22, 14],
     ['screen-router.css', 8, 8],
-    ['ui-feedback.css', 4, 4],
+    ['ui-feedback.css', 5, 5], // G43i: +1 guarded dark edit-button hover
   ];
   for (const [name, raw, guarded] of earlier) {
     const css = read(name);

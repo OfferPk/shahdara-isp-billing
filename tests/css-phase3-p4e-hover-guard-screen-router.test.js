@@ -142,7 +142,7 @@ test('P3-4e: representative hover rules are guarded with bodies intact', () => {
     ['.overdue-view-all-link:hover', 'text-decoration: underline;'],
     ['.overdue-wa-link:hover', 'background: var(--color-success-bg);'],
     ['.overdue-collect-link:hover', 'background: var(--ds-brand-hover);'],
-    ['[data-theme="dark"] .overdue-collect-link:hover', 'background: var(--ds-brand-hover);'],
+    ['[data-theme="dark"] .overdue-collect-link:hover', 'background: var(--dk-accent);'], // G43i: dark hover fill lifts to accent so dark ink stays readable
   ];
   for (const [sel, body] of expected) {
     const rule = hoverRules.find((r) => r.selector === sel);

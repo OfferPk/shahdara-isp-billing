@@ -1,4 +1,5 @@
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
+// G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // Customers Cards Compact (user request 2026-11-14, item B — PILL
@@ -469,9 +470,9 @@ test('cards: compact styles — pill rows flex-start, action row, no deleted rul
   // bottom via color-mix — zero new hex, theme-stable); the first stop
   // is still the token, so the colour identity is unchanged.
   assert.match(styles, /\.customer-card-action-call \{[^}]*background: linear-gradient\(180deg, var\(--color-info\), color-mix\(in srgb, var\(--color-info\) 88%, black\)/, 'Call is info blue with the subtle gradient');
-  assert.match(styles, /\.customer-card-action-call \{[^}]*color: #fff/, 'Call text is white on the fill');
+  assert.match(styles, /\.customer-card-action-call \{[^}]*color: var\(--color-neutral-0\)/, 'Call text is white on the fill');
   assert.match(styles, /\.customer-card-action-profile \{[^}]*background: linear-gradient\(180deg, var\(--roster-waada-active\), color-mix\(in srgb, var\(--roster-waada-active\) 88%, black\)/, 'Profile is waada purple with the subtle gradient');
-  assert.match(styles, /\.customer-card-action-profile \{[^}]*color: #fff/, 'Profile text is white on the fill');
+  assert.match(styles, /\.customer-card-action-profile \{[^}]*color: var\(--color-neutral-0\)/, 'Profile text is white on the fill');
   // Deleted rules are gone.
   for (const gone of ['.customer-card-stat ', '.customer-card-stats ', '.customer-card-subline', '.customer-card-open-hint', '.customer-name-pill', '.customer-health-reasons', '.customer-health-reason-pill', '.customer-card-health-value', '.customer-card-meta-pill']) {
     assert.ok(!styles.includes(gone), `deleted rule is gone from styles.css: ${gone}`);

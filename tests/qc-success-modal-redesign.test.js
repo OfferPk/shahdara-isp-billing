@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -151,7 +152,7 @@ test('redesign: logo marks — Easypaisa "E" #047857, JazzCash "J" #dc2626, Cash
   assert.ok(jazzMark.includes('background: #dc2626'), 'JazzCash mark must be the literal #dc2626');
   const mark = ruleBlock(stylesSrc, '.qc-method-mark {');
   assert.ok(mark.includes('width: 18px') && mark.includes('height: 18px'), 'mark must be 18x18');
-  assert.ok(mark.includes('color: #fff'), 'mark letter must be white');
+  assert.ok(mark.includes('color: var(--color-neutral-0)'), 'mark letter must be white');
   assert.ok(!darkSrc.includes('qc-method-mark'), 'no dark override for the marks — they hold in dark mode');
 });
 

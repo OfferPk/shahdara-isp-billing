@@ -127,8 +127,8 @@ test('C2: the payment button is the row\'s ONLY primary-button', () => {
 
 test('C3: the payment button is VISUALLY primary — the cascade winner is the primary green, not the pale pqa green', () => {
   // The scoped override rule exists (route A) and carries the tokens.
-  assert.ok(styles.includes('.pqa-btn-payment.primary-button{background:var(--green);color:#fff;border-color:var(--green)}'), 'the scoped override rule exists with the primary tokens');
-  assert.ok(styles.includes('.pqa-btn-payment.primary-button:hover{background:var(--green-dark);color:#fff;border-color:var(--green-dark)}'), 'the :hover variant darkens instead of staying green');
+  assert.ok(styles.includes('.pqa-btn-payment.primary-button{background:var(--green);color:var(--color-neutral-0);border-color:var(--green)}'), 'the scoped override rule exists with the primary tokens');
+  assert.ok(styles.includes('.pqa-btn-payment.primary-button:hover{background:var(--green-dark);color:var(--color-neutral-0);border-color:var(--green-dark)}'), 'the :hover variant darkens instead of staying green');
   // The cascade simulation: the WINNING background for the payment
   // button's class set must be the primary green. A bare class swap
   // (no override rule) leaves .pqa-btn-payment winning with the pale
@@ -137,7 +137,7 @@ test('C3: the payment button is VISUALLY primary — the cascade winner is the p
   assert.ok(bg, 'some rule sets the payment button background');
   assert.equal(bg, 'var(--green)', `winning background is ${bg}, expected var(--green)`);
   const color = winningDeclaration(paymentClasses, 'color');
-  assert.equal(color, '#fff', `winning color is ${color}, expected #fff`);
+  assert.equal(color, 'var(--color-neutral-0)', `winning color is ${color}, expected the neutral white token`); // G42i: short white rides the token
 });
 
 test('S1: the other three buttons stay secondary, keep their colour classes, and the order is unchanged', () => {

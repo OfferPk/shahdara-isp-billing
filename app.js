@@ -16499,6 +16499,9 @@ $('#additionalPendingForm').addEventListener('submit', event => {
     // edited from the recovery list would keep its old figure until
     // the next view render.
     refreshOwnerCenter();
+    // Due Add-amount: the Top Defaulters cards + header total show
+    // the same baqaya-inclusive figure, so refresh that list too.
+    topDefaultersModalController?.refresh();
   } catch (error) {
     toast(error.message, { type: 'error' });
   }
@@ -49835,7 +49838,8 @@ if (typeof document !== 'undefined') {
     // the single writer — the host reads/saves the record store.
     getWadaRecords: () => loadWadaRecords(),
     onWadaRecords: (next) => saveWadaRecords(next),
-    onContactStamp: () => { try { persistState(state, localStorage); } catch {} }
+    onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
+    onAddAmount: (customerId) => openAdditionalPendingDialog(customerId)
   });
   zoneSheetDialogController = setupZoneSheetDialog(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
@@ -51616,7 +51620,8 @@ if (typeof document !== 'undefined') {
       // the single writer — the host reads/saves the record store.
       getWadaRecords: () => loadWadaRecords(),
       onWadaRecords: (next) => saveWadaRecords(next),
-      onContactStamp: () => { try { persistState(state, localStorage); } catch {} }
+      onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
+      onAddAmount: (customerId) => openAdditionalPendingDialog(customerId)
     });
   }
 

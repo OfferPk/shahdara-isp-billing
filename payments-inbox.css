@@ -464,6 +464,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-xs);
   color: var(--muted);
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .easypaisa-import-content {
@@ -682,6 +683,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-note {
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .wallet-review-dup {

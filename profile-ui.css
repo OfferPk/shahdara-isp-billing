@@ -425,7 +425,7 @@
   background: var(--surface);
   font-size: var(--text-xs);
 }
-.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); }
+.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }
 
 /* G46a contrast tail: paid pill edge in forced colours. */
 @media (forced-colors: active) {

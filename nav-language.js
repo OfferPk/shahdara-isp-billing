@@ -11977,7 +11977,22 @@ export const VISIBLE_TEXT_UR = {
   'Connector': 'کنیکٹر',
   'Movement': 'حرکت',
   'All zones': 'تمام زون',
-  'All Sectors': 'تمام سیکٹر'
+  'All Sectors': 'تمام سیکٹر',
+  // CSS Phase 4 G22ah (content-words slice 28): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'In Progress': 'جاری ہے',
+  'Resolved': 'حل شدہ',
+  'Urgent': 'فوری',
+  'Normal': 'معمول',
+  'Lineman Technician': 'لائن مین ٹیکنیشن',
+  'Time (PKT)': 'وقت (پی کے ٹی)',
+  'Pass Only': 'صرف پاس',
+  'Caution Only': 'صرف احتیاط',
+  'Fail Only': 'صرف فیل',
+  'Date/Time': 'تاریخ/وقت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12168,7 +12183,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier SyncE Topology and Phase Error Waveform Diagram': 'کیریئر سنک خاکہ نمائش',
   'ROADM Flex-Grid WSS Switching and Optical Spectrum Analyzer Diagram': 'آر او اے ڈی ایم خاکہ نمائش',
   'Micro-OTDR Reflectometry Power vs Distance Trace Diagram': 'مائیکرو او ٹی ڈی آر خاکہ نمائش',
-  'MC-LAG Dual-Chassis Forwarding Topology Diagram': 'ایم سی لیگ خاکہ نمائش'
+  'MC-LAG Dual-Chassis Forwarding Topology Diagram': 'ایم سی لیگ خاکہ نمائش',
+  // CSS Phase 4 G22ah (content-words slice 28): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'BGP Flowspec Architecture Diagram': 'بی جی پی فلوسپیک خاکہ نمائش',
+  'Optical Fiber Raman Distributed Gain Profile Diagram': 'آپٹیکل فائبر رامن خاکہ نمائش',
+  'Carrier Segment Routing SR-MPLS TE Topology and Label Stack': 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش',
+  'DWDM Optical PMD Maxwellian Distribution Diagram': 'ڈی ڈبلیو ڈی ایم پی ایم ڈی خاکہ نمائش',
+  'MP-BGP EVPN VXLAN Overlay Fabric Architecture Diagram': 'ایم پی بی جی پی خاکہ نمائش',
+  'Optical Kerr Spectrum and Intermodulation Diagram': 'آپٹیکل کیر خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

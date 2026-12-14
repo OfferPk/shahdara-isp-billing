@@ -47,16 +47,16 @@ test('G13m: break-word census across the small lane', () => {
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
   // G13w: status/home prose tail adds twelve break-word sites.
   // G13aa: label/title/sub prose tail adds twelve break-word sites.
-  assert.equal(total, 61);
+  assert.equal(total, 70); // G13af clip tail 6: +9 break-word prose lines
   assert.equal(count('field-view.css', 'overflow-wrap: break-word'), 6);
   // G13aa: transaction sub line joins the census.
-  assert.equal(count('payments-list.css', 'overflow-wrap: break-word'), 3);
+  assert.equal(count('payments-list.css', 'overflow-wrap: break-word'), 4) // G13af summary label;
 });
 
 test('G13m: anywhere, break-all and ellipsis treatments stay put', () => {
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 8);
+  assert.equal(anywhere, 11); // G13af: +3 anywhere (import code, flex review heads)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
   const css = strip(read('payments-list.css'));
   assert.ok(css.includes('white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'));

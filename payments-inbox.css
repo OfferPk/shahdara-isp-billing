@@ -367,18 +367,21 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .text-success-label {
+  overflow-wrap: break-word;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-success);
 }
 
 .text-muted {
+  overflow-wrap: break-word;
   font-size: 13px;
   color: var(--muted);
 }
 
 /* Empty State */
 .easypaisa-empty-state {
+  overflow-wrap: break-word;
   padding: 48px var(--space-4);
   text-align: center;
   background: var(--surface);
@@ -449,6 +452,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-form label {
+  overflow-wrap: break-word;
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
@@ -603,6 +607,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-group h4 {
+  overflow-wrap: break-word;
   margin: 0;
   font-size: 13px;
   font-weight: 800;

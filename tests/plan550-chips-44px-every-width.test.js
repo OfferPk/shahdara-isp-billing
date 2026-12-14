@@ -178,9 +178,9 @@ test('chip rules keep their old sizes and colours', () => {
     assert.doesNotMatch(baseRule(css, selector), /#[0-9a-fA-F]{3,8}\b/, `${selector} adds no hex`);
   }
   for (const [selector, expected] of [
-    ['.quick-amount-chip', ['#334155', '#cbd5e1', '#f1f5f9']],
-    ['.qab-amount-chip', ['#334155', '#cbd5e1', '#f1f5f9']],
-    ['.quick-collect-filter-chip', ['#cbd5e1', '#f8fafc']] // G42k: chip text rides the slate token,
+    ['.quick-amount-chip', ['#334155', '#f1f5f9']], // G42l: dark chip text rides slate token
+    ['.qab-amount-chip', ['#334155', '#f1f5f9']],
+    ['.quick-collect-filter-chip', ['#f8fafc']] // G42k/G42l: chip text rides slate tokens,
   ]) {
     const rule = baseRule(styles, selector);
     const hexes = new Set(rule.match(/#[0-9a-fA-F]{3,8}\b/g) || []);

@@ -40,7 +40,8 @@ test('G13p: health, agreement, promise and sheet meta lines wrap', () => {
 });
 
 test('G13p: census stays put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 24);
+  // G13u added twelve title/name break-word lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 36);
   assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 0);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -1,0 +1,66 @@
+// CSS Phase 4 G13l — components clip + text tail 5 (components.css only).
+// The roznamcha / inventory-book / field-bag / fiber-drum prose
+// families named as the G13j tail had no overflow-wrap; their intro,
+// summary-line, empty and help lines now wrap between words
+// (break-word, the G13c/G13e/G13g/G13i/G13j sentence-line treatment)
+// so a long unbroken word cannot push the card sideways at 360px.
+// Pill/badge/amount nowrap and design-pinned one-line ellipsis stay.
+// No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.roznamcha-summary-line',
+  '.roznamcha-intro',
+  '.roznamcha-empty',
+  '.roznamcha-note-help',
+  '.inventory-book-intro',
+  '.inventory-book-summary-line',
+  '.inventory-book-empty',
+  '.field-bag-intro',
+  '.field-bag-summary-line',
+  '.field-bag-empty',
+  '.fiber-drum-intro',
+  '.fiber-drum-summary-line',
+];
+
+test('G13l-1: roznamcha/inventory/field-bag/fiber-drum prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13l-2: wrap census pinned after the twelve new lines', () => {
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 148);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13l-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13l-4: prose lines keep their muted colour, only wrap added', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /color:\s*var\(--muted\);/, sel);
+  }
+});
+
+test('G13l-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

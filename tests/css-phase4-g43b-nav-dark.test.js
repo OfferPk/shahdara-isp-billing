@@ -71,5 +71,7 @@ test('G43b: load-bearing dark twins kept, dark census fenced', () => {
   // G45d: +1 load-bearing dark twin (resolved tag vs dashboard dark rule).
   // G45i: +1 load-bearing dark twin (outcome badges: token bg flips to a
   // light tint in dark, so badge text must flip to stable dark neutral to stay readable).
-  assert.ok(darkCount <= 260, `dark selectors ${darkCount} over fence`);
+  // G43j: +18 load-bearing dark twins (info/success chips, emerald
+  // text, advisory panels, tools, hairlines) whose base tokens never flip.
+  assert.ok(darkCount <= 278, `dark selectors ${darkCount} over fence`);
 });

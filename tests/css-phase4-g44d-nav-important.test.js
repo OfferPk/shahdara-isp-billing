@@ -13,7 +13,9 @@ const styles = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8'
 
 test('G44d: nav important census fenced at the load-bearing set', () => {
   const count = (nav.match(/!important/g) || []).length;
-  assert.equal(count, 21, `nav.css important declarations ${count}`);
+  // G43j: +2 flags on the speed-dial tools dark twin (base rule is
+  // flagged, so the twin must be too).
+  assert.equal(count, 23, `nav.css important declarations ${count}`);
 });
 
 test('G44d: reduced-motion and focus flags ride the global kills', () => {

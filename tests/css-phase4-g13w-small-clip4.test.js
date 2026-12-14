@@ -48,8 +48,10 @@ test('G13w: toast, confirm and save-hint prose wrap', () => {
 
 test('G13w: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 52);
+  // G13aa: label/title/sub prose tail adds twelve break-word sites.
+  assert.equal(total, 61);
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 5);
+  // G13aa: flex prose lines take anywhere so min-content shrinks.
+  assert.equal(anywhere, 8);
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

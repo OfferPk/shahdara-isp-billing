@@ -181,7 +181,7 @@ test('C3 type: label label-step semibold emerald, value 14px semibold slate', ()
   assert.ok(serviceDt, 'a --service-scoped label (dt) rule must exist');
   assert.ok(/font-size:\s*var\(--text-xs\)/.test(serviceDt), `label must be label step, got: ${serviceDt.trim()}`); // G35f floor
   assert.ok(/font-weight:\s*600/.test(serviceDt), `label must be semibold (600), got: ${serviceDt.trim()}`);
-  assert.ok(/#0e5b4d|#065f46|#047857|var\(--qc-mint-strong-text\)|var\(--qc-emerald-text\)/.test(serviceDt),
+  assert.ok(/#0e5b4d|#065f46|#047857|var\(--color-brand-600\)|var\(--qc-mint-strong-text\)|var\(--qc-emerald-text\)/.test(serviceDt),
     `label must stay emerald, got: ${serviceDt.trim()}`);
   assert.ok(serviceDd, 'a --service-scoped value (dd) rule must exist');
   assert.ok(/font-size:\s*14px/.test(serviceDd), `value must be 14px, got: ${serviceDd.trim()}`);
@@ -300,9 +300,11 @@ test('S4 grid pin: the phone override still forces 2 columns', () => {
 // Customers List Cards polish (#1613), which added the two spec literals
 // navy #1E3A5F + rose-800 #9f1239. This PR adds no new hex itself —
 // the merged styles.css hex set is identical to the new base's.
-test('B1 hex: styles.css stays at 611 distinct hex', () => {
+test('B1 hex: styles.css stays at 603 distinct hex', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinctHex(stylesSrc), 611, 'no new hex may appear');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinctHex(stylesSrc), 603, 'no new hex may appear');
 });
 
 // B2: the Service tenure section is a separate component and is untouched.

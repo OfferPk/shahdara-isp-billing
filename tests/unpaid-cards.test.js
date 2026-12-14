@@ -75,11 +75,11 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-3', '#e5efff', '#174b87'],
     ['.customer-id-pill-4', '#e2e8f0', '#1e293b'],
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],
-    ['.customer-id-pill-6', '#e7f2ec', '#0e5b4d'],
+    ['.customer-id-pill-6', '#e7f2ec', 'var(--color-brand-600)'],
     ['.customer-id-pill-7', '#fff0e8', '#8a2b12']
   ];
   for (const [cls, bg, color] of expected) {
-    const rule = new RegExp(`${cls.replace(/\./g, '\\.')} \\{[^}]*background: ${bg.replace('#', '\\#')};[^}]*color: ${color.replace('#', '\\#')};`, 's');
+    const rule = new RegExp(`${cls.replace(/\./g, '\\.')} \\{[^}]*background: ${bg.replace('#', '\\#')};[^}]*color: ${color.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};`, 's');
     assert.match(styles, rule, `${cls} is ${bg} / ${color}`);
   }
   assert.ok(app.includes('customerIdPillClass(customer.customerNumber)'), 'card uses the pill helper');
@@ -98,7 +98,7 @@ test('unpaid cards: health value is coloured by score band (70+ green, 40–70 y
   assert.equal(healthScoreBandClass(undefined), '');
   assert.equal(healthScoreBandClass('abc'), '');
   assert.ok(app.includes('healthScoreBandClass(health?.score)'), 'card uses the band helper');
-  assert.match(styles, /\.health-score-high \{[^}]*background: #e8f5ed;[^}]*color: #19704e;/s, 'high band reuses the health-good palette');
+  assert.match(styles, /\.health-score-high \{[^}]*background: #e8f5ed;[^}]*color: var\(--color-paid\);/s, 'high band reuses the health-good palette');
   assert.match(styles, /\.health-score-mid \{[^}]*background: #fff5df;[^}]*color: #9a5e06;/s, 'mid band reuses the health-risk palette');
   assert.match(styles, /\.health-score-low \{[^}]*background: #ffebea;[^}]*color: #a3342d;/s, 'low band reuses the health-critical palette');
 });
@@ -113,7 +113,7 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   // border-color — the regexes below match the shorthand.
   assert.ok(app.includes('customer-card-lifetime-pill'), 'lifetime pill carries its class');
   assert.ok(app.includes('customer-card-tenure-pill'), 'tenure pill carries its class');
-  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: #e8f5ed;[^}]*color: #19704e;/s, 'lifetime pill is the health-good green');
+  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: #e8f5ed;[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green');
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid #adc9f1;[^}]*background: #e5efff;[^}]*color: #174b87;/s, 'tenure pill is the status-partial blue');
 });
 

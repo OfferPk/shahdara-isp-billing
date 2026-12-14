@@ -116,6 +116,10 @@ function resolveToHex(value, theme) {
     assert.ok(tokensSrc.includes('--color-emerald: #10b981'), 'token --color-emerald must stay #10b981');
     return '#10b981';
   }
+  if (value === 'var(--color-emerald-light)') {
+    assert.ok(tokensSrc.includes('--color-emerald-light: #34d399'), 'token --color-emerald-light must stay #34d399');
+    return '#34d399';
+  }
   if (value === 'var(--dk-bg)') {
     assert.ok(tokensSrc.includes('--dk-bg: #14241f'), 'token --dk-bg must stay #14241f');
     return '#14241f';
@@ -176,8 +180,8 @@ test('active dark: #34d399 on #19382e stays >= 6.5:1 and the pill is unchanged',
   const active = ruleBlock(stylesSrc, '[data-theme="dark"] .mobile-bottom-nav button[aria-current=page] {');
   assert.ok(active.includes('background: #19382e'), 'dark active pill background must stay #19382e');
   const value = colorValue(active);
-  assert.equal(value, '#34d399', 'dark active text must stay #34d399');
-  const ratio = contrastRatio(value, '#19382e');
+  assert.equal(value, 'var(--color-emerald-light)', 'dark active text rides the emerald-light token (G42f, same value)');
+  const ratio = contrastRatio(resolveToHex(value, 'dark'), '#19382e');
   assert.ok(ratio >= 6.5, `dark active label must stay >= 6.5:1 (got ${ratio.toFixed(2)}:1)`);
 });
 

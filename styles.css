@@ -36,7 +36,7 @@ body{font-family:var(--font-sans)}
 .delete-payment:hover{background:#fff2f0;border-color:#e8c0ba}
 }.transactions-empty{padding:26px var(--space-4);text-align:center;background:#f7faf8;border-radius:var(--radius-sm);color:#5c6e66;font-size:12px;line-height:1.5;margin:0}.payment-row .payment-actions{flex:0 0 auto}.payment-row .edit-payment,.payment-row .delete-payment{white-space:nowrap}.report-heading{align-items:center}.report-month-label{min-width:185px}.report-filters{display:flex;flex-wrap:wrap;gap:7px;margin:var(--space-2-5) 0}.report-filter-button{border:1px solid #dce6e1;background:#fff;color:#426459;border-radius:var(--radius-pill);min-height:36px;padding:0 14px;font:600 11px 'DM Sans',sans-serif;cursor:pointer}@media (hover: hover) {
 .report-filter-button:hover{background:#f2f8f5}
-}.report-filter-button[aria-pressed=true]{border-color:var(--green);background:var(--green);color:white}.report-row{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(4,minmax(100px,.8fr)) minmax(82px,.6fr);gap:var(--space-3);align-items:center;border:1px solid var(--line);border-radius:11px;padding:var(--space-3) 14px}.report-customer{min-width:0}.report-customer-name{font-size:12px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}.report-cell{min-width:0}.report-cell-label{display:block;font-size: var(--text-xs);line-height:1.35;color:var(--muted);margin-bottom:3px}.report-cell-value{font-size:11px;font-weight:700;color:#36574b;overflow-wrap:anywhere}.report-status{display:inline-block;border-radius:var(--radius-pill);padding:5px var(--space-2);font-size:9px;font-weight:700;white-space:nowrap}.report-status-paid{background:#e8f5ed;color:#19704e}.report-status-unpaid{background:var(--amber-bg);color:var(--amber)}.report-status-partial{background:#fff0dc;color:#8a570e}.report-status-not-set{background:#f1f4f2;color:#5c6e66}.report-not-set-note{font-size: var(--text-xs);line-height:1.5;color:#5c6e66;margin:var(--space-3) 0 0}
+}.report-filter-button[aria-pressed=true]{border-color:var(--green);background:var(--green);color:white}.report-row{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(4,minmax(100px,.8fr)) minmax(82px,.6fr);gap:var(--space-3);align-items:center;border:1px solid var(--line);border-radius:11px;padding:var(--space-3) 14px}.report-customer{min-width:0}.report-customer-name{font-size:12px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}.report-cell{min-width:0}.report-cell-label{display:block;font-size: var(--text-xs);line-height:1.35;color:var(--muted);margin-bottom:3px}.report-cell-value{font-size:11px;font-weight:700;color:#36574b;overflow-wrap:anywhere}.report-status{display:inline-block;border-radius:var(--radius-pill);padding:5px var(--space-2);font-size:9px;font-weight:700;white-space:nowrap}.report-status-paid{background:#e8f5ed;color:var(--color-paid)}.report-status-unpaid{background:var(--amber-bg);color:var(--amber)}.report-status-partial{background:#fff0dc;color:#8a570e}.report-status-not-set{background:#f1f4f2;color:#5c6e66}.report-not-set-note{font-size: var(--text-xs);line-height:1.5;color:#5c6e66;margin:var(--space-3) 0 0}
 @media(max-width:1100px){.report-row{grid-template-columns:repeat(3,minmax(0,1fr))}.report-customer{grid-column:1/-1}.report-cell:first-of-type{grid-column:1}.transactions-pane,.report-pane{padding:18px}}
 @media(max-width:800px){.global-search-region,.view-nav,.transactions-view,.billing-reports-view{padding-left:14px;padding-right:14px}.global-customer-results{left:14px;right:14px}.view-nav{gap:2px}.view-nav-button{padding:9px 11px}.transaction-filters{grid-template-columns:minmax(0,1fr) 180px;gap:9px}.transaction-filter-help{grid-column:1/-1}.transactions-view,.billing-reports-view{margin-top:var(--space-3)}.transaction-card{padding:11px}.report-row{gap:9px}}
 @media(max-width:620px){.global-search-region{margin-top:var(--space-2);padding:0 var(--space-3)}.global-search-main{padding:var(--space-2-5) var(--space-3)}.global-search-control input{height:38px;font-size:16px}.global-search-help{font-size: var(--text-xs)}.global-customer-results{left:12px;right:12px;max-height:260px}.global-result-contact{display:none}.view-nav{padding:0 var(--space-3);margin-top:var(--space-2-5);gap:2px}.view-nav-button{flex:1;padding:9px 5px;font-size:10px}.transactions-view,.billing-reports-view{padding:0 var(--space-3);margin:var(--space-2-5) auto 18px}.transactions-pane,.report-pane{padding:14px 11px;border-radius:var(--ds-radius)}.transactions-heading,.report-heading{align-items:flex-start;flex-direction:column;gap:var(--space-2);margin-bottom:var(--space-3)}.transactions-heading h2,.report-heading h2{font-size:19px}.report-month-label{width:100%}.transaction-filters{grid-template-columns:1fr;gap:var(--space-2);padding:9px}.transaction-filter-help{grid-column:auto}.transaction-card{grid-template-columns:1fr;gap:9px;padding:var(--space-2-5)}.transaction-actions{justify-content:flex-end}.transaction-amount{font-size:15px}.report-filters{gap:5px}.report-filter-button{min-height:34px;padding:0 var(--space-2-5);font-size:10px}.report-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);padding:var(--space-2-5)}.report-customer{grid-column:1/-1}.report-cell:first-of-type{grid-column:auto}.report-status{font-size:8px}.payment-row{align-items:flex-start;flex-wrap:wrap}.payment-row .payment-main{flex-basis:calc(100% - 20px)}.payment-row .payment-actions{width:100%;justify-content:flex-end}}
@@ -1326,7 +1326,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   width: 4px;
 }
 .customer-card--due::before { background: #f97316; }
-.customer-card--paid::before { background: #10b981; }
+.customer-card--paid::before { background: var(--color-emerald); }
 .customer-select.customer-profile-card-open {
   display: block;
   min-height: 0;
@@ -1380,7 +1380,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-id-pill-3 { background: #e5efff; color: #174b87; border-color: #adc9f1; }
 .customer-id-pill-4 { background: #e2e8f0; color: #1e293b; border-color: #94a3b8; }
 .customer-id-pill-5 { background: #fee2e2; color: #b91c1c; border-color: #dc9478; }
-.customer-id-pill-6 { background: #e7f2ec; color: #0e5b4d; border-color: #9acbad; }
+.customer-id-pill-6 { background: #e7f2ec; color: var(--color-brand-600); border-color: #9acbad; }
 .customer-id-pill-7 { background: #fff0e8; color: #8a2b12; border-color: #dc9478; }
 /* Compact customer cards: the service badge is the bare status word only
    (the full "Service status: …" text lives in its aria-label), coloured
@@ -1541,7 +1541,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   font-weight: 500;
   line-height: 1.25;
 }
-.customer-card-meta-chip--active { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.customer-card-meta-chip--active { background: #ecfdf5; color: var(--color-emerald-dark); border-color: #a7f3d0; }
 .customer-card-meta-chip--offline { background: #fff1f0; color: #783631; border-color: #dfb4b1; }
 .customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: #fecaca; }
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: #0369a1; border-color: #bae6fd; }
@@ -1567,7 +1567,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   border: 1px solid #a8d6ba;
   border-radius: var(--radius-pill);
   background: #e8f5ed;
-  color: #19704e;
+  color: var(--color-paid);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.25;
@@ -1602,7 +1602,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   font-weight: 700;
   line-height: 1.25;
 }
-.customer-card-health-pill.health-score-high { background: #e8f5ed; color: #19704e; }
+.customer-card-health-pill.health-score-high { background: #e8f5ed; color: var(--color-paid); }
 .customer-card-health-pill.health-score-mid { background: #fff5df; color: #9a5e06; }
 .customer-card-health-pill.health-score-low { background: #ffebea; color: #a3342d; }
 /* Round 2 (D3a/D4): the pill ALSO carries a CATEGORY class so the
@@ -1792,7 +1792,7 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
    palettes; the class comes from healthScoreBandClass in
    customer-card-style.js. The category class (health-good etc.)
    stays alongside for compatibility. */
-.health-score-high { background: #e8f5ed; color: #19704e; }
+.health-score-high { background: #e8f5ed; color: var(--color-paid); }
 .health-score-mid { background: #fff5df; color: #9a5e06; }
 .health-score-low { background: #ffebea; color: #a3342d; }
 /* Unpaid Cards: the green Clear dues control on the card — it sits in
@@ -1950,7 +1950,7 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
 }
 .profile-summary-stat strong {
   margin: 7px 0 var(--space-1);
-  color: #0e5b4d;
+  color: var(--color-brand-600);
   font-size: clamp(18px, 2vw, 23px);
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -2217,13 +2217,13 @@ is only ~300px wide. */
 .data-safety-action-btn{min-height:36px;padding:0 var(--space-2-5);font-size:11px;font-weight:700;border-radius:6px;cursor:pointer}
 
 .safety-badge{font:700 11px/1 'DM Sans',system-ui,sans-serif;padding:3px 7px;border-radius:var(--radius-pill);letter-spacing:0.02em;display:inline-flex;align-items:center;gap:var(--space-1)}
-.safety-badge.badge-healthy{background:rgba(16,185,129,0.15);color:#047857;border:1px solid rgba(16,185,129,0.35)}
+.safety-badge.badge-healthy{background:rgba(16,185,129,0.15);color:var(--color-emerald-dark);border:1px solid rgba(16,185,129,0.35)}
 .safety-badge.badge-warning{background:rgba(245,158,11,0.18);color:#b45309;border:1px solid rgba(245,158,11,0.4)}
 .safety-badge.badge-danger{background:rgba(239,68,68,0.15);color:#b91c1c;border:1px solid rgba(239,68,68,0.4)}
 .safety-badge.badge-neutral{background:rgba(100,116,139,0.12);color:#475569;border:1px solid rgba(100,116,139,0.25)}
 
 
-[data-theme="dark"] .safety-badge.badge-healthy{background:rgba(16,185,129,0.25);color:#34d399;border-color:rgba(16,185,129,0.5)}
+[data-theme="dark"] .safety-badge.badge-healthy{background:rgba(16,185,129,0.25);color:var(--color-emerald-light);border-color:rgba(16,185,129,0.5)}
 [data-theme="dark"] .safety-badge.badge-warning{background:rgba(245,158,11,0.25);color:#fbbf24;border-color:rgba(245,158,11,0.5)}
 [data-theme="dark"] .safety-badge.badge-danger{background:rgba(239,68,68,0.25);color:#f87171;border-color:rgba(239,68,68,0.5)}
 [data-theme="dark"] .safety-badge.badge-neutral{background:rgba(148,163,184,0.18);color:#cbd5e1;border-color:rgba(148,163,184,0.3)}
@@ -2233,7 +2233,7 @@ is only ~300px wide. */
 
 /* Identity-first customer profile card: manual service state remains distinct from the derived bill status. */
 .customer-profile-card{position:relative;min-width:0;overflow:hidden;padding:clamp(16px,2.4vw,24px);border:1px solid #cfe2d8;border-radius:20px;background:radial-gradient(circle at 96% 0%,rgba(213,239,224,.68),transparent 32%),linear-gradient(145deg,#fbfefc 0%,#f5faf7 66%,#fff 100%);box-shadow:0 15px 36px rgba(22,52,43,.08)}
-.customer-profile-card::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#0e5b4d,#75b895 62%,#d9eee1)}
+.customer-profile-card::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--color-brand-600),#75b895 62%,#d9eee1)}
 .detail-title-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:18px;min-width:0}
 .profile-identity-block{display:flex;align-items:center;gap:15px;min-width:0}
 /* Customer Card Polish: the profile-avatar rule stays even though the
@@ -2495,7 +2495,7 @@ colours already exist in this sheet. */
 already; each now takes its own colour from the customer-id pill
 palette, so the operator can tell them apart at a glance. All colours
 already exist in this sheet. */
-.profile-view-actions .profile-info-btn-qr{background:#e7f2ec;color:#0e5b4d;border-color:#9acbad}
+.profile-view-actions .profile-info-btn-qr{background:#e7f2ec;color:var(--color-brand-600);border-color:#9acbad}
 .profile-view-actions .profile-info-btn-print{background:#e5efff;color:#174b87;border-color:#adc9f1}
 .profile-view-actions .profile-info-btn-speak{background:#fef3c7;color:#704600;border-color:#e7c77e}
 .profile-view-actions .profile-info-btn-welcome{background:#fee2e2;color:#b91c1c;border-color:#dc9478}@media (hover: hover) {
@@ -2793,7 +2793,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 .comparison-bar-pair small{font-size:11px;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .comparison-bar-pair strong{font-size:11px;color:#34564a;text-align:right;white-space:nowrap}
 .comparison-bar{display:block;height:10px;min-width:2px;border-radius:99px;background:#76b69a}
-.comparison-bar-b{background:#0e5b4d}
+.comparison-bar-b{background:var(--color-brand-600)}
 .comparison-package-wrap h4{font:700 13px Manrope,sans-serif;margin:13px 0 6px}
 .comparison-package-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .comparison-package-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px var(--space-2);border:1px solid #e6ede9;border-radius:var(--radius-xs);padding:var(--space-2);font-size:11px}
@@ -2857,7 +2857,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 .recovery-priority-pills button{min-height:36px;flex-shrink:0;white-space:nowrap;padding:0 var(--space-3);border:1px solid #dce6e1;border-radius:var(--radius-pill);background:#fff;color:#36574b;font:700 12px 'DM Sans',sans-serif;cursor:pointer}
 .recovery-priority-pills button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
 .customer-health-badge{display:inline-flex;align-self:flex-start;margin-top:5px;padding:5px var(--space-2);border-radius:var(--radius-pill);background:#eef4f1;color:#52685f;font-size:11px;font-weight:700}
-.health-good{background:#e8f5ed;color:#19704e}.health-risk{background:#fff5df;color:#9a5e06}.health-critical{background:#ffebea;color:#a3342d}
+.health-good{background:#e8f5ed;color:var(--color-paid)}.health-risk{background:#fff5df;color:#9a5e06}.health-critical{background:#ffebea;color:#a3342d}
 .customer-health-summary summary{cursor:pointer;font-weight:700}
 .customer-health-summary ul{padding-inline-start:18px}
 .customer-health-summary{margin:var(--space-2-5) 0;padding:11px 13px;background:#f7faf8;border:1px solid #e7eeea;border-radius:var(--radius-sm);font-size:12px;line-height:1.5}
@@ -3310,7 +3310,7 @@ button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;
 
   .theme-toggle:hover {
     background: var(--mint, #e6f3ee);
-    color: var(--green, #0e5b4d);
+    color: var(--green, var(--color-brand-600));
     border-color: #a8d6ba;
     transform: scale(1.05);
   }
@@ -3360,7 +3360,7 @@ button.theme-toggle:not(:disabled):active {
   background: #d97706;
 }
 .summary-cash-profit::before {
-  background: #0e5b4d;
+  background: var(--color-brand-600);
 }
 
 /* Polished Scrollbars */
@@ -3603,7 +3603,7 @@ button.theme-toggle:not(:disabled):active {
 
 [data-theme="dark"] .mobile-bottom-nav button[aria-current=page] {
   background: #19382e;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .mobile-more-menu {
@@ -3638,7 +3638,7 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] .mobile-more-menu button[aria-current="page"],
 [data-theme="dark"] .mobile-more-menu button.is-active {
   background: #19382e;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .data-loss-warning {
@@ -3895,8 +3895,8 @@ html, body {
 
   .pagination-btn:hover:not(:disabled) {
     background: var(--mint, #e6f3ee);
-    border-color: var(--green, #0e5b4d);
-    color: var(--green, #0e5b4d);
+    border-color: var(--green, var(--color-brand-600));
+    color: var(--green, var(--color-brand-600));
   }
 }
 
@@ -4123,8 +4123,8 @@ html, body {
 
   [data-theme="dark"] .pagination-btn:hover:not(:disabled) {
     background: #203932;
-    border-color: #34d399;
-    color: #34d399;
+    border-color: var(--color-emerald-light);
+    color: var(--color-emerald-light);
   }
 }
 
@@ -4151,7 +4151,7 @@ html, body {
 [data-theme="dark"] .print-receipt-button {
   background: #182d27;
   border-color: #28443b;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }@media (hover: hover) {
 
 
@@ -4535,7 +4535,7 @@ html, body {
 .batch-slip-brand strong {
   font-size: 14px;
   letter-spacing: 0.5px;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
 }
 
 .batch-slip-brand span {
@@ -4584,7 +4584,7 @@ html, body {
 }
 
 .batch-amount {
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
 }
 
 .batch-balance {
@@ -4663,7 +4663,7 @@ html, body {
   min-height: 38px;
   padding: 6px 14px;
   border-radius: var(--radius-xs);
-  background: #10b981;
+  background: var(--color-emerald);
   color: #ffffff;
   font-weight: 600;
   font-size: 12px;
@@ -4674,7 +4674,7 @@ html, body {
 
 
   .batch-slip-actions .batch-slip-wa-btn:hover {
-    background: #059669;
+    background: var(--color-success);
   }
 }
 
@@ -4940,7 +4940,7 @@ html, body {
 .statement-block-title {
   font-size: 13px;
   font-weight: 800;
-  color: var(--primary, #0e5b4d);
+  color: var(--primary, var(--color-brand-600));
   margin: 0 0 var(--space-2);
 }
 
@@ -5071,7 +5071,7 @@ html, body {
   justify-content: space-between;
   align-items: flex-start;
   padding-bottom: var(--space-4);
-  border-bottom: 2px solid var(--primary, #0e5b4d);
+  border-bottom: 2px solid var(--primary, var(--color-brand-600));
   margin-bottom: var(--space-4);
 }
 
@@ -5079,7 +5079,7 @@ html, body {
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  color: var(--primary, #0e5b4d);
+  color: var(--primary, var(--color-brand-600));
 }
 
 .statement-brand-sub {
@@ -5145,7 +5145,7 @@ html, body {
 }
 
 .statement-summary-card.summary-card-balance {
-  border-inline-start-color: #0e5b4d;
+  border-inline-start-color: var(--color-brand-600);
 }
 
 .statement-summary-card.balance-overdue {
@@ -5154,7 +5154,7 @@ html, body {
 }
 
 .statement-summary-card.balance-cleared {
-  border-inline-start-color: #10b981;
+  border-inline-start-color: var(--color-emerald);
   background: #ecfdf5;
 }
 
@@ -5209,7 +5209,7 @@ html, body {
 }
 
 .statement-table .credit-num {
-  color: #047857;
+  color: var(--color-emerald-dark);
   font-weight: 600;
 }
 
@@ -5219,7 +5219,7 @@ html, body {
 }
 
 .statement-table .balance-num.is-settled {
-  color: #047857;
+  color: var(--color-emerald-dark);
   font-weight: 700;
 }
 
@@ -5901,7 +5901,7 @@ html, body {
 }
 
 .reminder-textarea:focus {
-  outline: 2px solid var(--green, #0e5b4d);
+  outline: 2px solid var(--green, var(--color-brand-600));
   outline-offset: 1px;
 }
 
@@ -5921,9 +5921,9 @@ html, body {
 }
 
 .whatsapp-button {
-  background: #0e7a3d !important;
+  background: var(--color-whatsapp) !important;
   color: #ffffff !important;
-  border-color: #0e7a3d !important;
+  border-color: var(--color-whatsapp) !important;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -6114,7 +6114,7 @@ html, body {
   width: 46px;
   height: 46px;
   border-radius: var(--radius-sm);
-  background: #0e5b4d;
+  background: var(--color-brand-600);
   color: #ffffff;
   font: 800 24px/46px Manrope, sans-serif;
   text-align: center;
@@ -6123,7 +6123,7 @@ html, body {
 .invoice-title {
   font-size: 20px;
   font-weight: 800;
-  color: #0e5b4d;
+  color: var(--color-brand-600);
   margin: 0;
   line-height: 1.2;
 }
@@ -6309,7 +6309,7 @@ html, body {
 .totals-row.grand-total {
   font-size: var(--text-md);
   font-weight: 800;
-  color: #0e5b4d;
+  color: var(--color-brand-600);
 }
 
 .totals-row.due-date-highlight {
@@ -6504,7 +6504,7 @@ html, body {
 }
 
 .audit-kpi-val.highlight-green {
-  color: #0e5b4d;
+  color: var(--color-brand-600);
 }
 
 .audit-status-badge {
@@ -6798,7 +6798,7 @@ html, body {
 }
 
 .reg-kpi-card.highlight-green .reg-kpi-val {
-  color: #047857;
+  color: var(--color-emerald-dark);
 }
 
 .reg-kpi-card.highlight-red .reg-kpi-val {
@@ -7134,7 +7134,7 @@ html, body {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
 }
 
 .adj-cust-name {
@@ -7193,7 +7193,7 @@ html, body {
 .adj-toggle-btn {
   border: none;
   background: transparent;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
   font: 700 13px/1.3 Manrope, system-ui, sans-serif;
   cursor: pointer;
   display: inline-flex;
@@ -7254,7 +7254,7 @@ html, body {
 
 .adj-calc-val {
   font-size: 14px;
-  color: #047857;
+  color: var(--color-emerald-dark);
 }
 
 .adj-btn-apply-calc {
@@ -7271,7 +7271,7 @@ html, body {
 
 .adj-preview-card {
   background: #ffffff;
-  border: 1px dashed var(--green, #0e5b4d);
+  border: 1px dashed var(--green, var(--color-brand-600));
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   margin-top: var(--space-2-5);
@@ -7287,7 +7287,7 @@ html, body {
 
 .adj-voucher-tag {
   font-weight: 700;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
   text-transform: uppercase;
 }
 
@@ -7372,7 +7372,7 @@ html, body {
 
 [data-theme="dark"] .adj-bal-item.highlight-projected {
   background: #14352b;
-  border-color: #059669;
+  border-color: var(--color-success);
 }
 
 [data-theme="dark"] .adj-bal-val {
@@ -7386,12 +7386,12 @@ html, body {
 
 [data-theme="dark"] .adj-calc-result {
   background: #133a2e;
-  border-color: #10b981;
+  border-color: var(--color-emerald);
 }
 
 [data-theme="dark"] .adj-preview-card {
   background: #14241f;
-  border-color: #10b981;
+  border-color: var(--color-emerald);
 }
 
 [data-theme="dark"] .adj-history-section {
@@ -7459,7 +7459,7 @@ html, body {
   margin: 0 0 var(--space-3);
   font-size: 13px;
   font-weight: 700;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
   border-bottom: 1px solid var(--line, #e2ece7);
   padding-bottom: 6px;
 }
@@ -7538,7 +7538,7 @@ html, body {
 
 [data-theme="dark"] .contract-col-title {
   border-color: #253d35;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .contract-preview-box {
@@ -7615,7 +7615,7 @@ html, body {
   margin: 0 0 var(--space-3);
   font-size: 13px;
   font-weight: 700;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
   border-bottom: 1px solid var(--line, #e2ece7);
   padding-bottom: 6px;
 }
@@ -7691,7 +7691,7 @@ html, body {
 
 [data-theme="dark"] .dispute-col-title {
   border-color: #253d35;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .dispute-preview-box {
@@ -7845,7 +7845,7 @@ html, body {
 .kyc-empty-title {
   font-weight: 800;
   font-size: 15px;
-  color: #047857;
+  color: var(--color-emerald-dark);
   margin: 0 0 6px 0;
 }
 
@@ -7960,7 +7960,7 @@ html, body {
 .retrieval-panel-title {
   margin: 0 0 var(--space-2-5) 0;
   font: 700 14px/1.3 Manrope, system-ui, sans-serif;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
 }
 
 .retrieval-form-grid {
@@ -9356,8 +9356,8 @@ html, body {
 
 .otdr-dz-recommendation-box.optimal {
   background: rgba(16, 185, 129, 0.1);
-  border-color: #10b981;
-  color: #047857;
+  border-color: var(--color-emerald);
+  color: var(--color-emerald-dark);
 }
 
 .otdr-dz-recommendation-box.critical {
@@ -9368,7 +9368,7 @@ html, body {
 
 [data-theme="dark"] .otdr-dz-recommendation-box.optimal {
   background: rgba(16, 185, 129, 0.18);
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .otdr-dz-recommendation-box.critical {
@@ -9667,7 +9667,7 @@ html, body {
   padding: 0;
 }@media (hover: hover) {
 
-  .voice-mic-btn:hover { border-color: var(--green, #0e5b4d); color: var(--green, #0e5b4d); }
+  .voice-mic-btn:hover { border-color: var(--green, var(--color-brand-600)); color: var(--green, var(--color-brand-600)); }
 }
 
 .voice-mic-btn--large { width: 48px; height: 48px; font-size: 22px; border-radius: var(--radius-md, 10px); }
@@ -9684,7 +9684,7 @@ html, body {
      not 10px (the 14px circle still fits it). */
   font-size: 11px;
   font-weight: 700;
-  color: var(--green, #0e5b4d);
+  color: var(--green, var(--color-brand-600));
   background: #fff;
   border: 1px solid var(--border-color, #cbd5e1);
   border-radius: 50%;
@@ -11342,7 +11342,7 @@ button:not([hidden]).qc-date-chip {
 /* QC receipt-modal overhaul (§4.2.1): the bordered heading-row box is gone
    — the banner IS the box now — so the row is a plain flex row inside it. */
 #quickCollectModal.qc-success-open .qc-success-heading-row { border: none; padding: 0; }
-.qc-success-heading-row { display: block; text-align: center; border: 2px solid var(--green, #0e5b4d); border-radius: var(--ds-radius); padding: var(--space-1) var(--space-3); }
+.qc-success-heading-row { display: block; text-align: center; border: 2px solid var(--green, var(--color-brand-600)); border-radius: var(--ds-radius); padding: var(--space-1) var(--space-3); }
 .qc-success-heading-row .qc-success-check { margin-bottom: 0; flex-shrink: 0; vertical-align: middle; }
 [data-theme="dark"] .qc-success-heading-row { border-color: #2dd4bf; }
 
@@ -11758,7 +11758,7 @@ button:not([hidden]).eds-panel-dismiss {
 .rqp-collected-amount {
   font-size: var(--text-md);
   font-weight: 700;
-  color: #059669;
+  color: var(--color-success);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -12240,7 +12240,7 @@ button:not([hidden]).eds-panel-dismiss {
    The .qc-header-actions rule is UNSCOPED (all steps): moving the (i)
    into the right group changes the pick/form header too, by design. */
 #quickCollectModal .qc-header-actions { display: flex; gap: var(--space-2); align-items: center; flex-shrink: 0; }
-#quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: #059669; border-radius: var(--radius-xs); }
+#quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: var(--color-success); border-radius: var(--radius-xs); }
 /* P3-9: duplicated 34px close rule removed — the identical later
    rule (with background/color) is the governing copy. */
 /* The (i) button is 40px in the base (two rules: §4.1.3 + (9)); this
@@ -12254,7 +12254,7 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }
 /* Hero (16:18 item 2, option b): replaces the Amount + Receipt rows. */
 .qc-hero { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: #059669; font-variant-numeric: tabular-nums; }
+.qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: var(--color-success); font-variant-numeric: tabular-nums; }
 .qc-receipt-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e8f0; border-radius: var(--radius-xs); padding: 2px var(--space-2); font-size: 12px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Container (16:15 item 1) + hierarchy (16:18 item 1) + row flex (item 17). */
 .qc-summary-container { background: #ffffff; border: 1px solid #d1fae5; border-radius: var(--radius-md); padding: var(--space-1) 14px; }
@@ -12282,7 +12282,7 @@ button:not([hidden]).eds-panel-dismiss {
    overflow: visible is REQUIRED: a native <button> clips an absolutely
    positioned ::before to its border box, so without it the 36px hit area
    never exists (probe: below/right hit-tests missed until this was added). */
-#quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: #ecfdf5; color: var(--color-success); border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -8px -5px; }
 #quickCollectModal.qc-success-open .qc-change-pill:active { transform: scale(0.96); transition: transform 0.1s ease; }
 /* QC success modal 6 fixes (2026-12-05, item 6): the customer-name
@@ -12294,7 +12294,7 @@ button:not([hidden]).eds-panel-dismiss {
 #quickCollectModal.qc-success-open .qc-change-pill.qc-name-edit-btn svg { display: block; }
 /* Method badge (item 16): logo mark + name in one badge, existing chip colours, 6px radius. */
 .qc-method-mark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1; color: #fff; vertical-align: middle; }
-.qc-method-mark--easypaisa { background: #047857; }
+.qc-method-mark--easypaisa { background: var(--color-emerald-dark); }
 .qc-method-mark--jazzcash { background: #dc2626; }
 .qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--space-2) 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 .qc-method-badge--easypaisa { background: #d1fae5; color: #065f46; }
@@ -12355,9 +12355,9 @@ button:not([hidden]).eds-panel-dismiss {
    .modal input:focus outline (3px #cce9dd) is replaced by the ring.
    The focus-ring selector is widened to .qc-receipt-card (not just the
    detail rows) so the SPLIT card's editor inputs get it too. */
-#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); outline: none; border-radius: var(--radius-xs); }
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus { border-color: var(--color-emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); outline: none; border-radius: var(--radius-xs); }
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
-#quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: #ecfdf5; color: var(--color-success); border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button::before,
 #quickCollectModal.qc-success-open .qc-phone-actions .text-button::before { content: ''; position: absolute; inset: -8px -5px; }
 /* I23: gold VIP badge (replaces the raw crown emoji; crown SVG only, no "VIP"
@@ -12402,7 +12402,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 /* I29: tel: link keeps the value look (no blue/underline); the WhatsApp
    icon beside it opens wa.me (the number itself dials). */
 .qc-phone-link { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
-.qc-wa-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; color: #059669; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+.qc-wa-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; color: var(--color-success); flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
 .qc-wa-icon svg { width: 15px; height: 15px; }
 /* I31: user-select — chrome none, data values text. (The copy buttons copy
    via clipboard, not selection — no conflict.) */
@@ -13732,12 +13732,12 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .qc-owner-payment-info {
   background: #064e3b;
-  border-color: #047857;
+  border-color: var(--color-emerald-dark);
   color: #ecfdf5;
 }
 
 [data-theme="dark"] .qc-copyable-code {
-  background: #047857;
+  background: var(--color-emerald-dark);
   color: #f8fafc;
 }
 
@@ -14317,8 +14317,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .integrity-fix-btn {
-  background: #10b981 !important;
-  border-color: #059669 !important;
+  background: var(--color-emerald) !important;
+  border-color: var(--color-success) !important;
   color: #ffffff !important;
 }
 
@@ -14854,7 +14854,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-last-payment-amt {
   font-weight: 700;
   font-size: 0.95rem;
-  color: #10b981;
+  color: var(--color-emerald);
 }
 
 .mqp-last-payment-date {
@@ -14951,9 +14951,9 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mqp-btn-collect {
-  background: #10b981;
+  background: var(--color-emerald);
   color: #ffffff;
-  border-color: #059669;
+  border-color: var(--color-success);
 }
 
 .mqp-btn-whatsapp {
@@ -15077,7 +15077,7 @@ dialog.help-guide-modal.billing-modal {
 .prorata-preview-title {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #0e5b4d;
+  color: var(--color-brand-600);
   letter-spacing: -0.01em;
 }
 
@@ -15137,7 +15137,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .prorata-preview-title {
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .prorata-days-breakdown {
@@ -15297,7 +15297,7 @@ dialog.help-guide-modal.billing-modal {
 
 .aging-tab-btn.active {
   background: var(--surface, #ffffff);
-  color: var(--accent, #0e5b4d);
+  color: var(--accent, var(--color-brand-600));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
@@ -15312,7 +15312,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .aging-tab-btn.active .bucket-count-badge {
-  background: var(--accent, #0e5b4d);
+  background: var(--accent, var(--color-brand-600));
   color: #ffffff;
 }
 
@@ -15347,7 +15347,7 @@ dialog.help-guide-modal.billing-modal {
 
 .aging-pill-mild {
   background: #ecfdf5;
-  color: #047857;
+  color: var(--color-emerald-dark);
   border: 1px solid #a7f3d0;
 }
 
@@ -15387,7 +15387,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .aging-tab-btn.active {
   background: #1e293b;
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .aging-search-input,
@@ -15399,7 +15399,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .aging-pill-mild {
   background: rgba(16, 185, 129, 0.2);
-  color: #34d399;
+  color: var(--color-emerald-light);
   border-color: rgba(16, 185, 129, 0.4);
 }
 
@@ -16119,7 +16119,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .defaulter-reminder-polite {
   background: rgba(16, 185, 129, 0.25);
-  color: #34d399;
+  color: var(--color-emerald-light);
   border-color: rgba(16, 185, 129, 0.5);
 }
 
@@ -16369,7 +16369,7 @@ dialog.help-guide-modal.billing-modal {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  accent-color: var(--primary, #0e5b4d);
+  accent-color: var(--primary, var(--color-brand-600));
 }
 .csv-preview-table-wrap {
   -webkit-overflow-scrolling: touch;
@@ -16406,7 +16406,7 @@ dialog.help-guide-modal.billing-modal {
   gap: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--primary, #0E5B4D);
+  color: var(--primary, var(--color-brand-600));
   background: rgba(14, 91, 77, 0.12);
   padding: 3px var(--space-2);
   border-radius: var(--radius-pill);
@@ -16428,7 +16428,7 @@ dialog.help-guide-modal.billing-modal {
 }
 .threat-model-notice {
   background: rgba(14, 91, 77, 0.08);
-  border-inline-start: 3px solid var(--primary, #0E5B4D);
+  border-inline-start: 3px solid var(--primary, var(--color-brand-600));
   padding: var(--space-2-5) 14px;
   border-radius: 6px;
   margin-bottom: var(--space-4);
@@ -16555,7 +16555,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .pnl-window-toggle button.active {
-  background: var(--accent, #0e5b4d) !important;
+  background: var(--accent, var(--color-brand-600)) !important;
   color: #fff !important;
 }
 
@@ -16650,7 +16650,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mom-window-toggle button.active {
-  background: var(--accent, #0e5b4d) !important;
+  background: var(--accent, var(--color-brand-600)) !important;
   color: #fff !important;
 }
 
@@ -16699,7 +16699,7 @@ dialog.help-guide-modal.billing-modal {
 .mom-growth-table th[aria-sort="ascending"] .sort-indicator,
 .mom-growth-table th[aria-sort="descending"] .sort-indicator {
   opacity: 1;
-  color: var(--accent, #0e5b4d);
+  color: var(--accent, var(--color-brand-600));
 }
 
 [data-theme="dark"] .mom-growth-table th[aria-sort="ascending"] .sort-indicator,
@@ -17542,7 +17542,7 @@ dialog.help-guide-modal.billing-modal {
 
 .daily-closing-receipts-toolbar input[type="search"]:focus {
   outline: none;
-  border-color: #0e5b4d;
+  border-color: var(--color-brand-600);
   box-shadow: 0 0 0 2px rgba(14, 91, 77, 0.2);
 }
 
@@ -17574,7 +17574,7 @@ dialog.help-guide-modal.billing-modal {
 .daily-closing-receipts-wrap th[data-sort-dcr][aria-sort="ascending"] .sort-indicator,
 .daily-closing-receipts-wrap th[data-sort-dcr][aria-sort="descending"] .sort-indicator {
   opacity: 1;
-  color: #0e5b4d;
+  color: var(--color-brand-600);
 }
 
 [data-theme="dark"] .daily-closing-receipts-toolbar input[type="search"] {
@@ -17584,7 +17584,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-receipts-toolbar input[type="search"]:focus {
-  border-color: #10b981;
+  border-color: var(--color-emerald);
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
 }@media (hover: hover) {
 
@@ -17600,7 +17600,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .daily-closing-receipts-wrap th[data-sort-dcr][aria-sort="ascending"] .sort-indicator,
 [data-theme="dark"] .daily-closing-receipts-wrap th[data-sort-dcr][aria-sort="descending"] .sort-indicator {
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] #dailyClosingReceiptsCount {
@@ -17609,7 +17609,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #dailyClosingReceiptsClearInlineBtn {
-  color: #34d399 !important;
+  color: var(--color-emerald-light) !important;
 }
 
 @media (max-width: 640px) {
@@ -17651,8 +17651,8 @@ dialog.help-guide-modal.billing-modal {
   font-size: 12px;
   font-weight: 700;
   border-radius: var(--radius-xs);
-  border: 1px solid #0e5b4d;
-  background: #0e5b4d;
+  border: 1px solid var(--color-brand-600);
+  background: var(--color-brand-600);
   color: #ffffff;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -17660,8 +17660,8 @@ dialog.help-guide-modal.billing-modal {
 
 
   .payroll-to-expense-btn:hover {
-    background: #094338;
-    border-color: #094338;
+    background: var(--color-brand-700);
+    border-color: var(--color-brand-700);
   }
 }
 
@@ -17671,15 +17671,15 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .payroll-to-expense-btn {
-  background: #10b981;
-  border-color: #10b981;
+  background: var(--color-emerald);
+  border-color: var(--color-emerald);
   color: #0f172a;
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .payroll-to-expense-btn:hover {
-    background: #059669;
-    border-color: #059669;
+    background: var(--color-success);
+    border-color: var(--color-success);
   }
 }
 
@@ -17697,7 +17697,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] #expensePayrollPrefillNotice {
   background: #064e3b;
-  border-color: #047857;
+  border-color: var(--color-emerald-dark);
   color: #a7f3d0;
 }
 
@@ -17842,12 +17842,12 @@ th[data-sort-expense] {
 }
 
 th[data-sort-expense]:focus-visible {
-  outline: 2px solid #0e5b4d;
+  outline: 2px solid var(--color-brand-600);
   outline-offset: -2px;
 }
 
 [data-theme="dark"] th[data-sort-expense]:focus-visible {
-  outline-color: #34d399;
+  outline-color: var(--color-emerald-light);
 }
 
 /* Recorded-expenses card polish (2026-12-08, fix 5): the active sort
@@ -17940,7 +17940,7 @@ th[data-sort-expense][aria-sort="descending"] {
 #resetExpenseFiltersInlineBtn {
   background: none;
   border: none;
-  color: #0e5b4d;
+  color: var(--color-brand-600);
   font-weight: 600;
   font-size: 13px;
   padding: var(--space-1) var(--space-2);
@@ -17956,7 +17956,7 @@ th[data-sort-expense][aria-sort="descending"] {
 }
 
 [data-theme="dark"] #resetExpenseFiltersInlineBtn {
-  color: #34d399;
+  color: var(--color-emerald-light);
 }@media (hover: hover) {
 
 
@@ -18520,9 +18520,9 @@ button:not([hidden]).quick-method-chip {
 /* Plan 544: the payment-date chips share the method chips' active
    styling — one active-chip rule, so no new colour enters the file. */
 .quick-method-chip.is-active, .qc-date-chip.is-active {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
-  border-color: var(--primary, #0e5b4d);
+  border-color: var(--primary, var(--color-brand-600));
   box-shadow: 0 2px 8px rgba(14, 91, 77, 0.25);
 }
 
@@ -18603,9 +18603,9 @@ button:not([hidden]).quick-method-chip.bwb-big {
   }
 }
 .bwb-other.is-active {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
-  border-color: var(--primary, #0e5b4d);
+  border-color: var(--primary, var(--color-brand-600));
   box-shadow: 0 2px 8px rgba(14, 91, 77, 0.25);
 }
 
@@ -18655,7 +18655,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   flex: 1;
 }
 .toast-action-btn {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: var(--radius-xs);
@@ -18705,7 +18705,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   flex-wrap: wrap;
 }
 .reminder-queue-badge {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
   padding: 3px var(--space-2);
   border-radius: 6px;
@@ -18737,7 +18737,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 /* Inline Promise-to-Pay Fieldset in Reminder Modal */
 .reminder-promise-fieldset {
   margin-top: var(--space-2-5);
-  border: 1px dashed var(--primary, #0e5b4d);
+  border: 1px dashed var(--primary, var(--color-brand-600));
   border-radius: var(--radius-sm);
   padding: var(--space-3);
   background: var(--surface-2, #fbfdfc);
@@ -18745,7 +18745,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .reminder-promise-fieldset legend {
   font-size: 12px;
   font-weight: 700;
-  color: var(--primary, #0e5b4d);
+  color: var(--primary, var(--color-brand-600));
   padding: 0 6px;
 }
 .promise-form-grid {
@@ -18885,9 +18885,9 @@ button:not([hidden]).quick-method-chip.bwb-big {
   }
 }
 .wada-tab-btn.is-active {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
-  border-color: var(--primary, #0e5b4d);
+  border-color: var(--primary, var(--color-brand-600));
 }
 .wada-list-container {
   max-height: 360px;
@@ -19110,7 +19110,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 [data-theme="dark"] .escalation-grace {
   background: rgba(16, 185, 129, 0.25);
-  color: #34d399;
+  color: var(--color-emerald-light);
   border-color: rgba(16, 185, 129, 0.5);
 }
 [data-theme="dark"] .escalation-final {
@@ -19487,7 +19487,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   color: #e6edea;
 }
 [data-theme="dark"] .wada-tab-btn.is-active {
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
 }
 [data-theme="dark"] .wada-card {
@@ -19518,7 +19518,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   padding: 0 6px;
   margin-inline-start: 6px;
   border-radius: var(--radius-pill);
-  background: var(--primary, #0e5b4d);
+  background: var(--primary, var(--color-brand-600));
   color: #ffffff;
   font-size: 11px;
   font-weight: 700;
@@ -19570,7 +19570,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .reminder-stat-value {
   font-size: 16px;
   font-weight: 700;
-  color: var(--primary, #0e5b4d);
+  color: var(--primary, var(--color-brand-600));
 }
 .reminder-empty-actions {
   display: flex;
@@ -19581,7 +19581,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 
 [data-theme="dark"] .reminder-nav-badge {
-  background: #10b981;
+  background: var(--color-emerald);
   color: #064e3b;
 }
 [data-theme="dark"] .reminder-queue-empty-state .reminder-empty-title {
@@ -19595,7 +19595,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border-color: #234037;
 }
 [data-theme="dark"] .reminder-stat-value {
-  color: #34d399;
+  color: var(--color-emerald-light);
 }
 
 
@@ -19981,8 +19981,8 @@ real pills. No new hex anywhere. */
 .profile-readonly-field--tap{cursor:pointer}
 .profile-readonly-field--tap:focus-visible{outline:3px solid #9acbad;outline-offset:2px}
 .profile-boost-section .profile-boost-list li{padding:var(--space-2) var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec}
-.profile-boost-section .profile-boost-list li span{color:#0e5b4d}
-.profile-boost-section .profile-boost-list li span:first-child{color:#0e5b4d}
+.profile-boost-section .profile-boost-list li span{color:var(--color-brand-600)}
+.profile-boost-section .profile-boost-list li span:first-child{color:var(--color-brand-600)}
 .boost-add-form #profileBoostAddBtn{justify-self:start}
 .pcp-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid #adc9f1;border-radius:var(--ds-radius);background:#e5efff;color:#174b87;font-size:12px;line-height:1.5}
 .pcp-kept-pill{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;white-space:normal;overflow-wrap:anywhere}
@@ -20043,8 +20043,8 @@ real pills. No new hex anywhere. */
 .profile-info-group--money .profile-readonly-field:last-child{border-bottom:0}
 .profile-info-group--money .profile-readonly-field dt{flex:1;min-width:0}
 .profile-info-group--money .profile-readonly-field dd{flex:none;font-variant-numeric:tabular-nums;text-align:right}
-.profile-info-group--money .profile-readonly-field dt{color:#0e5b4d}
-.profile-info-group--money .profile-readonly-field dd{color:#0e5b4d}
+.profile-info-group--money .profile-readonly-field dt{color:var(--color-brand-600)}
+.profile-info-group--money .profile-readonly-field dd{color:var(--color-brand-600)}
 /* Connection & Installation sheet (user spec 2026-12-07): the install
 cards were 999px oval pills that cut long values — 12px radius, 10px
 vertical padding, neutral slate labels, bold dark tabular values. The
@@ -20068,16 +20068,16 @@ soft amber when the total is partial (a component cost is missing). */
  * note (.pcp-explainer values), never a data pill. */
 .profile-cross-payments > p:first-of-type,.profile-handling-note .profile-accordion-body > p:first-of-type,.profile-standing-instruction .profile-accordion-body > p:first-of-type,.profile-spoken-language-note .profile-accordion-body > p:first-of-type,.profile-gate-access-instruction .profile-accordion-body > p:first-of-type,.profile-customer-emergency-contact .profile-accordion-body > p:first-of-type,.profile-verification-tick > p:first-of-type,.profile-household-link > p:first-of-type,.profile-move-house-history > p:first-of-type,.profile-number-change-log > p:first-of-type,.profile-mohalla-change-record > p:first-of-type,.temporarily-away-flag > p:first-of-type,.profile-field-change-history > p:first-of-type,section[aria-label="First-bill preview"] > p:first-of-type,section[aria-label="Welcome pack"] > p:first-of-type,section[aria-label="Billing cycle"] > p:first-of-type,section[aria-label="Preferred payment channel"] > p:first-of-type,section[aria-label="Monthly statement"] > p:first-of-type,section[aria-label="Balance enquiry reply"] > p:first-of-type,section[aria-label="Payment history mini-slip"] > p:first-of-type,section[aria-label="Open fault and request status reply"] > p:first-of-type,section[aria-label="Service terms acknowledgement"] > p:first-of-type,section[aria-label="Customer credit balance"] > p:first-of-type{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid #adc9f1;border-radius:var(--ds-radius);background:#e5efff;color:#174b87;font-size:12px;line-height:1.5}
 /* F3 — Financial + History data rows: teal pills. */
-.profile-deposit-settlement > p,.profile-deposit-offset > p,.profile-credit-transfer-section > p,.profile-hardware-custody > p,.profile-hardware-custody .profile-custody-checklist > p,section[aria-label="Welcome pack"] > p,section[aria-label="Billing cycle"] > p,section[aria-label="Preferred payment channel"] > p,section[aria-label="Monthly statement"] > p,section[aria-label="Balance enquiry reply"] > p,section[aria-label="Payment history mini-slip"] > p,section[aria-label="Open fault and request status reply"] > p,section[aria-label="Service terms acknowledgement"] > p,section[aria-label="Customer credit balance"] > p,section[aria-label="First-bill preview"] > p,#statementDraftResult p,#balanceReplyResult p,#paymentSlipResult p,#statusReplyResult p,.profile-tickets-section .profile-tickets-charges,.profile-tickets-section .profile-tickets-empty,.profile-downtime-section > p,.profile-lifecycle-section .lifecycle-status-banner,.profile-lifecycle-section .lifecycle-empty,.profile-field-change-history .fch-summary,.profile-field-change-history .fch-none,.profile-relocation-section .relocation-timeline-empty,.profile-move-house-history .mvh-current,.profile-move-house-history .mvh-none,.profile-number-change-log .ncl-current,.profile-number-change-log .ncl-none,.profile-mohalla-change-record .mcr-current,.profile-mohalla-change-record .mcr-summary,.profile-mohalla-change-record .mcr-none,.profile-kist-section .profile-kist-empty,.onboarding-checklist > p:first-of-type{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.profile-cross-payments li,.profile-credit-transfer-section .credit-transfer-list li,.profile-deposit-offset .deposit-offset-entries li,.profile-hardware-custody .profile-custody-checklist li,#statementDraftResult .statement-draft-fields li,#balanceReplyResult ul li,#paymentSlipResult ul li,.profile-tickets-section .profile-tickets-list li,.profile-lifecycle-section .lifecycle-timeline li,.profile-field-change-history .fch-list li,.profile-relocation-section .relocation-timeline-row,.profile-move-house-history .mvh-list li,.profile-number-change-log .ncl-list li,.profile-mohalla-change-record .mcr-list li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.profile-move-house-history .mvh-annotations li,.profile-number-change-log .ncl-annotations li,.profile-mohalla-change-record .mcr-annotations li{display:inline-flex;align-items:center;padding:2px var(--space-2);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:11px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.profile-kist-section .kist-plan-head,.profile-kist-section .kist-plan-meta,.profile-kist-section .kist-plan-detail,.profile-next-bill-section .profile-next-bill-month,.profile-next-bill-section .next-bill-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.profile-deposit-settlement > p,.profile-deposit-offset > p,.profile-credit-transfer-section > p,.profile-hardware-custody > p,.profile-hardware-custody .profile-custody-checklist > p,section[aria-label="Welcome pack"] > p,section[aria-label="Billing cycle"] > p,section[aria-label="Preferred payment channel"] > p,section[aria-label="Monthly statement"] > p,section[aria-label="Balance enquiry reply"] > p,section[aria-label="Payment history mini-slip"] > p,section[aria-label="Open fault and request status reply"] > p,section[aria-label="Service terms acknowledgement"] > p,section[aria-label="Customer credit balance"] > p,section[aria-label="First-bill preview"] > p,#statementDraftResult p,#balanceReplyResult p,#paymentSlipResult p,#statusReplyResult p,.profile-tickets-section .profile-tickets-charges,.profile-tickets-section .profile-tickets-empty,.profile-downtime-section > p,.profile-lifecycle-section .lifecycle-status-banner,.profile-lifecycle-section .lifecycle-empty,.profile-field-change-history .fch-summary,.profile-field-change-history .fch-none,.profile-relocation-section .relocation-timeline-empty,.profile-move-house-history .mvh-current,.profile-move-house-history .mvh-none,.profile-number-change-log .ncl-current,.profile-number-change-log .ncl-none,.profile-mohalla-change-record .mcr-current,.profile-mohalla-change-record .mcr-summary,.profile-mohalla-change-record .mcr-none,.profile-kist-section .profile-kist-empty,.onboarding-checklist > p:first-of-type{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.profile-cross-payments li,.profile-credit-transfer-section .credit-transfer-list li,.profile-deposit-offset .deposit-offset-entries li,.profile-hardware-custody .profile-custody-checklist li,#statementDraftResult .statement-draft-fields li,#balanceReplyResult ul li,#paymentSlipResult ul li,.profile-tickets-section .profile-tickets-list li,.profile-lifecycle-section .lifecycle-timeline li,.profile-field-change-history .fch-list li,.profile-relocation-section .relocation-timeline-row,.profile-move-house-history .mvh-list li,.profile-number-change-log .ncl-list li,.profile-mohalla-change-record .mcr-list li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.profile-move-house-history .mvh-annotations li,.profile-number-change-log .ncl-annotations li,.profile-mohalla-change-record .mcr-annotations li{display:inline-flex;align-items:center;padding:2px var(--space-2);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:11px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.profile-kist-section .kist-plan-head,.profile-kist-section .kist-plan-meta,.profile-kist-section .kist-plan-detail,.profile-next-bill-section .profile-next-bill-month,.profile-next-bill-section .next-bill-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .profile-next-bill-section .profile-next-bill-month{font-weight:700}
-.profile-next-bill-section .next-bill-total{border:1px solid #0e5b4d;font-weight:700}
+.profile-next-bill-section .next-bill-total{border:1px solid var(--color-brand-600);font-weight:700}
 section[aria-label="Customer credit balance"] > p:not(:first-of-type){font-weight:700}
 .customer-lifetime-value .customer-lifetime-grid>div{padding:var(--space-2-5) var(--space-3);border:1px solid #9acbad;border-radius:var(--ds-radius);background:#e7f2ec}
-.customer-lifetime-value .customer-lifetime-grid>div dt{color:#0e5b4d}
-.customer-lifetime-value .customer-lifetime-grid>div dd{color:#0e5b4d}
+.customer-lifetime-value .customer-lifetime-grid>div dt{color:var(--color-brand-600)}
+.customer-lifetime-value .customer-lifetime-grid>div dd{color:var(--color-brand-600)}
 /* F4 — Customer-info notes + Network data rows: info-blue pills. */
 .profile-handling-note .chn-current,.profile-handling-note .chn-none,.profile-standing-instruction .sin-current,.profile-standing-instruction .sin-none,.profile-spoken-language-note .sln-current,.profile-spoken-language-note .sln-none,.profile-gate-access-instruction .gai-current,.profile-gate-access-instruction .gai-none,.profile-customer-emergency-contact .emc-current,.profile-customer-emergency-contact .emc-none,.profile-verification-tick .pvt-current,.profile-verification-tick .pvt-none,.profile-household-link .hhl-none,.profile-last-interaction .lil-line,.profile-last-interaction .lil-none,.profile-freshness-stamp .dfs-stamp,.profile-freshness-stamp .dfs-none,.profile-splitter-section > p,.profile-splitter-section .signal-history-empty,.profile-outage-section > p,.profile-referral-section > p,.profile-router-cred-section .router-cred-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .profile-household-link .hhl-list li,.profile-splitter-section .signal-history-list li,.profile-referral-section .profile-referral-list li,.profile-contributors-section .profile-referral-list li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
@@ -20091,7 +20091,7 @@ section[aria-label="Customer credit balance"] > p:not(:first-of-type){font-weigh
 .profile-bad-debt-section > p:first-of-type{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid var(--qc-rose-border);border-radius:var(--radius-pill);background:var(--qc-rose-bg);color:var(--qc-rose-text);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .profile-bad-debt-section > p.custody-recovered,.profile-clearance-noc > p.custody-recovered,.profile-deposit-settlement > p.custody-recovered{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid var(--qc-mint-border);border-radius:var(--radius-pill);background:var(--qc-mint-bg);color:var(--qc-emerald-text);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .profile-clearance-noc > p.custody-pending,.profile-deposit-settlement > p.custody-pending{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid var(--qc-amber-strong-border);border-radius:var(--radius-pill);background:var(--qc-amber-soft-bg);color:var(--qc-amber-strong-text);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.profile-bad-debt-section > p.profile-custody-reason{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.profile-bad-debt-section > p.profile-custody-reason{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .profile-hardware-custody .profile-custody-checklist li .custody-recovered{display:inline-flex;align-items:center;padding:1px var(--space-2);border:1px solid var(--qc-mint-border);border-radius:var(--radius-pill);background:var(--qc-mint-bg);color:var(--qc-emerald-text);font-size:11px;font-weight:700}
 .profile-hardware-custody .profile-custody-checklist li .custody-pending{display:inline-flex;align-items:center;padding:1px var(--space-2);border:1px solid var(--qc-amber-strong-border);border-radius:var(--radius-pill);background:var(--qc-amber-soft-bg);color:var(--qc-amber-strong-text);font-size:11px;font-weight:700}
 .onboarding-checklist ol li.onb-done{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid var(--qc-mint-border);border-radius:var(--radius-pill);background:var(--qc-mint-bg);color:var(--qc-emerald-text);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
@@ -20104,7 +20104,7 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
  * card; the total row stays bold. */
 #firstBillPreviewResult .first-bill-preview{margin:6px 0;border:1px solid #9acbad;border-radius:var(--ds-radius);background:#e7f2ec;overflow-x:auto;overflow-y:hidden}
 #firstBillPreviewResult .first-bill-preview table{width:100%;border-collapse:collapse}
-#firstBillPreviewResult .first-bill-preview tfoot td{font-weight:700;color:#0e5b4d}
+#firstBillPreviewResult .first-bill-preview tfoot td{font-weight:700;color:var(--color-brand-600)}
 /* F8 — banners and whole-section states that are pills/cards, not rows. */
 .root-cause-banner{margin:6px 0;padding:var(--space-2-5) var(--space-3);border:1px solid #f0dbd8;border-radius:var(--ds-radius);background:#fdeceb;color:#a3433a;font-size:12px;line-height:1.5}
 .root-cause-banner .root-cause-title{font-weight:700}
@@ -20113,8 +20113,8 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 /* F9 — Billing tab month cards: stat pills teal, wide rows info-blue
  * (the partial badge keeps its amber .status-pending treatment, so it is
  * excluded here), payment rows pill their amount+meta span. */
-.month-card .month-summary-stat{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.month-card .month-summary-stat strong{color:#0e5b4d}
+.month-card .month-summary-stat{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.month-card .month-summary-stat strong{color:var(--color-brand-600)}
 .month-card .month-summary-wide:not(.month-status){display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 /* Profile bill card (Material Design 3, 2026-11-22): the amber hero strip
    + key-value ledger replace the six oval stat bubbles. Token-only. */
@@ -20133,15 +20133,15 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 .month-summary > .apply-late-fee-btn{width:100%;min-height:48px;border-radius:var(--ds-radius);font-size:14px}
 .month-summary > .apply-late-fee-btn:active{transform:scale(0.99)}
 .month-card li.payment-row > .payment-main{padding:var(--space-2) var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec}
-.month-card li.payment-row > .payment-main .payment-amount{color:#0e5b4d}
-.month-card li.payment-row > .payment-main .payment-meta{color:#0e5b4d}
+.month-card li.payment-row > .payment-main .payment-amount{color:var(--color-brand-600)}
+.month-card li.payment-row > .payment-main .payment-meta{color:var(--color-brand-600)}
 .month-card li.payment-row-voided > .payment-main{padding:var(--space-2) var(--space-3);border:1px solid var(--qc-rose-border);border-radius:var(--radius-pill);background:var(--qc-rose-bg)}
 .month-card li.payment-row-voided > .payment-main .payment-amount{color:var(--qc-rose-text)}
 .month-card li.payment-row-voided > .payment-main .payment-meta{color:var(--qc-rose-text)}
-.month-card .carry-credit-source{display:block;flex-basis:100%;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.month-card .empty-month{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.month-card .bill-audit summary{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;cursor:pointer}
-.month-card .bill-audit ol li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.month-card .carry-credit-source{display:block;flex-basis:100%;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.month-card .empty-month{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.month-card .bill-audit summary{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;cursor:pointer}
+.month-card .bill-audit ol li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);margin:6px 0;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
 .mvh-none{color:#5c6e66;font-size:12px}
 [data-theme="dark"] .mvh-annotations li,[data-theme="dark"] .mvh-annotation-date,[data-theme="dark"] .mvh-none{color:var(--dk-muted)}
 [data-theme="dark"] .hhl-open{color:var(--dk-ink)}
@@ -20156,7 +20156,7 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
  * block above on purpose — the phone dt 9px / dd 11px rules have equal
  * specificity and come later than the :17476 tile rule, so a --service
  * size rule placed up there would lose at phone widths. */
-.profile-info-group--service .profile-readonly-field dt{font-size:var(--text-xs);font-weight:600;color:#0e5b4d}
+.profile-info-group--service .profile-readonly-field dt{font-size:var(--text-xs);font-weight:600;color:var(--color-brand-600)}
 .profile-info-group--service .profile-readonly-field dd{font-size:14px;font-weight:600;color:var(--color-slate-700);overflow-wrap:anywhere}
 /* Profile Info pills (2026-11-22) — the small state dot on the Service
  * status tile: emerald Active, orange Offline, grey Not chosen. The dot
@@ -20269,9 +20269,9 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 /* Profile polish #5 — top-of-profile Wada banner + search result actions. */
 .profile-wada-banner{margin:0 0 14px;border:1px solid #e7efeb;border-radius:13px;background:#f7faf8;padding:13px 14px}
 .profile-wada-banner h4{margin:0 0 9px;font:700 14px Manrope,sans-serif;color:var(--ink)}
-.wada-banner-none{display:inline-flex;align-items:center;margin:0 0 var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:var(--text-xs)}
+.wada-banner-none{display:inline-flex;align-items:center;margin:0 0 var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:var(--text-xs)}
 .wada-banner-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2-5);border-radius:var(--radius-pill);padding:9px 11px;margin:0 0 7px;font-size:12px;font-weight:600}
-.wada-banner-on-track{background:#e8f5ed;color:#19704e;border:1px solid #b7e1cd}
+.wada-banner-on-track{background:#e8f5ed;color:var(--color-paid);border:1px solid #b7e1cd}
 .wada-banner-overdue{background:#fdeceb;color:#a3433a;border:1px solid #f0dbd8}
 .wada-banner-actions{display:flex;gap:6px;flex:0 0 auto}
 .wada-banner-actions button{border:1px solid rgba(0,0,0,.14);background:#fff;border-radius:7px;padding:6px 9px;font:600 11px 'DM Sans',sans-serif;cursor:pointer;color:var(--ink)}
@@ -20287,9 +20287,9 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 .wada-quick-form label .pcp-field-pill{align-self:flex-start}
 .wada-quick-form input{height:38px;border:1px solid #dce6e1;border-radius:9px;background:#fff;padding:0 var(--space-2-5);color:var(--ink);font:500 16px 'DM Sans',sans-serif;min-width:0}
 .wada-quick-form input:focus{outline:3px solid #cce9dd;border-color:#60a68d}
-.wada-health{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:11px;margin:var(--space-2-5) 0 0}
+.wada-health{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:11px;margin:var(--space-2-5) 0 0}
 .wada-history{list-style:none;margin:var(--space-2) 0 0;padding:0;display:grid;gap:6px;font-size:11px;line-height:1.5;color:#526a61}
-.wada-history li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d}
+.wada-history li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600)}
 .wada-history-remove{border:1px solid #f0dbd8;background:#fff;color:#a3433a;border-radius:7px;padding:5px var(--space-2);font:600 11px 'DM Sans',sans-serif;cursor:pointer;flex:0 0 auto}
 .global-result-item{border-radius:var(--radius-xs)}
 .global-result-actions{display:flex;gap:6px;padding-block: 2px var(--space-2); padding-inline-start: var(--space-3); padding-inline-end: var(--space-2-5)}
@@ -20409,17 +20409,17 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 .pcd-route-line{margin-top:2px;font-size:11px;color:#5c6e66;font-style:italic}
 .dmb-list{list-style:none;margin:var(--space-2) 0;padding:0;display:grid;gap:var(--space-2)}
 .dmb-list>li{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border:1px solid #9acbad;border-radius:var(--ds-radius);background:#e7f2ec}
-.dmb-month{font-weight:600;color:#0e5b4d}
+.dmb-month{font-weight:600;color:var(--color-brand-600)}
 .dmb-billed{color:#5c6e66;font-size:12px}
 .dmb-paid{color:#5c6e66;font-size:12px}
 .dmb-owed{color:#5c6e66;font-size:12px}
-.dmb-settled{font-weight:600;color:#0e5b4d;background:#dcfce7;border:1px solid #9acbad;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font-size:12px;white-space:nowrap}
+.dmb-settled{font-weight:600;color:var(--color-brand-600);background:#dcfce7;border:1px solid #9acbad;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font-size:12px;white-space:nowrap}
 .dmb-due{font-weight:600;color:#92400e;background:#fef3c7;border:1px solid #e7c77e;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font-size:12px;white-space:nowrap}
 .dmb-projection{margin:var(--space-2) 0 0;font-size:12px;color:#5c6e66}
 .dmb-not-priced{color:#5c6e66;font-size:12px}
 .dmb-additional{color:#5c6e66;font-size:12px}
-.dmb-total{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-weight:600}
-.dmb-none{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:#0e5b4d;font-size:12px}
+.dmb-total{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-weight:600}
+.dmb-none{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #9acbad;border-radius:var(--radius-pill);background:#e7f2ec;color:var(--color-brand-600);font-size:12px}
 .profile-dues-breakdown{margin:0 0 var(--space-2-5)}
 .rns-search{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:end}
 .rns-search label{flex:1;min-width:200px}
@@ -20660,7 +20660,7 @@ the same row; the dd becomes a flex row so the button never stretches. */
 .tx-quick-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; padding-inline-end: var(--space-4); scrollbar-width: none; }
 .tx-quick-pills::-webkit-scrollbar { display: none; }
 .tx-pill { flex: 0 0 auto; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--line, #dfe8e3); background: #fff; color: var(--ink); font: 600 12px 'DM Sans', system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
-.tx-pill[aria-pressed="true"] { background: var(--ds-brand, #0e5b4d); border-color: var(--ds-brand, #0e5b4d); color: #fff; }
+.tx-pill[aria-pressed="true"] { background: var(--ds-brand, var(--color-brand-600)); border-color: var(--ds-brand, var(--color-brand-600)); color: #fff; }
 
 /* (5d) Summary totals + one Export menu beside them. The footer
  * ".txt" button is hidden on this view (last rule below) so the
@@ -21139,7 +21139,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
  * visible Send button dispatches to the active one. */
 .billing-segment-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .billing-segment-btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-pill);padding:var(--space-2) 14px;min-height:40px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer}
-.billing-segment-btn[aria-pressed="true"]{background:#e7f2ec;border-color:#9acbad;color:#0e5b4d}
+.billing-segment-btn[aria-pressed="true"]{background:#e7f2ec;border-color:#9acbad;color:var(--color-brand-600)}
 .billing-slips-controls{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--space-2-5);flex-wrap:wrap}
 .billing-slips-controls label{font-size:12px;font-weight:600;color:var(--muted)}
 

@@ -223,7 +223,7 @@ test('the expanded rows group inside a soft-mint accordion body', () => {
 
 test('the collected amount is bold emerald with tabular numbers', () => {
   const amount = cssRule(stylesSrc, '.rqp-collected-amount');
-  assert.match(amount, /color: #059669/);
+  assert.match(amount, /color: var\(--color-success\)/);
   assert.match(amount, /font-weight: 700/);
   assert.match(amount, /font-variant-numeric: tabular-nums/);
 });

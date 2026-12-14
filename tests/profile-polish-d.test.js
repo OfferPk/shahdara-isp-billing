@@ -134,7 +134,7 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   assert.ok(rule[0].includes('padding:var(--space-2-5) var(--space-3)'), 'one padding for every field');
   const dtRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dt\{[^}]*\}/);
   const ddRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dd\{[^}]*\}/);
-  assert.ok(dtRule && dtRule[0].includes('color:#0e5b4d'), 'label in the service teal');
+  assert.ok(dtRule && dtRule[0].includes('color:var(--color-brand-600)'), 'label in the service teal');
   assert.ok(ddRule && ddRule[0].includes('color:var(--color-slate-700)'), 'value in slate, not the service teal');
   // Profile Info pills (2026-11-22, user decision): the scoped dt/dd
   // rules now set the sizes (label at the 12px step since G35f, value 14px) — the tile rule
@@ -240,7 +240,7 @@ test('Polish D (16): speed-boost log rows are service pills in the same teal, af
   assert.ok(rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill');
   assert.ok(rule[0].includes('background:#e7f2ec') && rule[0].includes('border:1px solid #9acbad'), 'the same service teal');
   const spanRule = styles.match(/\.profile-boost-section \.profile-boost-list li span\{[^}]*\}/);
-  assert.ok(spanRule && spanRule[0].includes('color:#0e5b4d'), 'boost text in the service teal');
+  assert.ok(spanRule && spanRule[0].includes('color:var(--color-brand-600)'), 'boost text in the service teal');
 });
 
 test('Polish D (16): Add boost is NORMAL size — it no longer stretches the full form width', () => {
@@ -291,7 +291,7 @@ test('Polish D (17): "Proposed package" is a compact pill chip on the preview fo
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish D ratchet: styles.css still 611 distinct hex (no new hard-coded colour)', () => {
+test('Polish D ratchet: styles.css still 603 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -302,7 +302,9 @@ test('Polish D ratchet: styles.css still 611 distinct hex (no new hard-coded col
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinct.size, 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinct.size, 603, 'styles.css must stay at 603 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish D: no real customer names or phone numbers in this test', () => {

@@ -305,7 +305,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-size:\s*11px/, 'the chip is 11px');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-weight:\s*500/, 'the chip is 500 per the spec (status + Lifetime keep 700 via their own rules)');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /border-radius:\s*var\(--radius-pill\)/, 'the chip uses the pill radius token');
-  assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*#ecfdf5;\s*color:\s*#047857;\s*border-color:\s*#a7f3d0/, 'Active is the emerald triple');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*#ecfdf5;\s*color:\s*var\(--color-emerald-dark\);\s*border-color:\s*#a7f3d0/, 'Active is the emerald triple');
   assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*#fff1f0;\s*color:\s*#783631;\s*border-color:\s*#dfb4b1/, 'Offline reuses the existing offline palette (D6)');
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
   // the true red #a3342d on #ffebea, distinct from the Offline dusty rose next to it).
@@ -388,7 +388,9 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Monthly staff salary cards (2026-12-08): 610 -> 611 — exactly the one
   // user-specified indigo accent (#4f46e5) for the card top border; the
   // other spec colours enter through their tokens, never as literals.
-  assert.equal(hexCount(styles), 611, 'styles.css distinct hex is 611 (+1, the user-specified indigo accent)');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(hexCount(styles), 603, 'styles.css distinct hex is 603 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

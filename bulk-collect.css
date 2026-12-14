@@ -279,6 +279,9 @@
 .bc-cal-day.is-selected { background: var(--qc-mint-strong-text); color: var(--white); font-weight: 800; }
 .bc-cal-blank { min-height: 44px; }
 [data-theme="dark"] .bc-cal-day.is-today { border-color: var(--color-emerald); }
+/* G43i dark tail: the selected-day fill flips to a pale mint in dark,
+   so its white numeral drops to about 1.6:1; dark ink restores it. */
+[data-theme="dark"] .bc-cal-day.is-selected { color: var(--dk-bg); }
 
 /* G45a: duplicate-dialog heading layout moved from inline styles in bulk-collect.js. */
 .bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }

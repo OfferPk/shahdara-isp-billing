@@ -178,6 +178,13 @@ button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !impor
 button[aria-busy="true"] { pointer-events: none; }
 .profile-save-hint { font-size: 12px; color: var(--color-muted-soft); }
 .profile-save-hint[data-state="dirty"] { color: var(--amber); font-weight: 700; }
+/* G43i dark tail: the edit button fill flips to bright green in dark,
+   where white text is 2.52:1; dark ink (the primary-button pairing)
+   reads 6.41:1, and the hover fill lifts to the accent to match. */
+[data-theme="dark"] #editProfileButton.profile-edit-button:not([hidden]) { color: var(--dk-bg); }
+@media (hover: hover) {
+  [data-theme="dark"] #editProfileButton.profile-edit-button:hover { background: var(--dk-accent); border-color: var(--dk-accent); }
+}
 [data-theme="dark"] .profile-delete-btn { background: var(--ds-danger-bg) !important; border-color: var(--color-danger-bg) !important; color: var(--ds-danger) !important; }
 [data-theme="dark"] #saveMohallaButton:not(:disabled) { background: var(--dk-accent); border-color: var(--dk-accent); color: var(--dk-bg); }
 [data-theme="dark"] #saveMohallaButton:disabled { background: var(--ds-nested); border-color: var(--dk-line); color: var(--muted); }

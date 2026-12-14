@@ -100,22 +100,22 @@ function occurrences(text, token) {
 
 
 test('P3-4f: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
-  assert.equal(occurrences(uiFeedbackCss, ':hover'), 4);
+  assert.equal(occurrences(uiFeedbackCss, ':hover'), 5); // G43i: +1 guarded dark edit-button hover
   assert.equal(occurrences(uiFeedbackCss, ':active'), 1);
   assert.equal(occurrences(uiFeedbackCss, ':focus'), 2);
 });
 
 test('P3-4f: comment-stripped counts — 4 :hover, 1 :active, 2 :focus', () => {
-  assert.equal(occurrences(uiFeedback.clean, ':hover'), 4);
+  assert.equal(occurrences(uiFeedback.clean, ':hover'), 5); // G43i
   assert.equal(occurrences(uiFeedback.clean, ':active'), 1);
   assert.equal(occurrences(uiFeedback.clean, ':focus'), 2);
 });
 
 test('P3-4f: all 4 :hover rules sit inside @media (hover: hover), none unguarded', () => {
-  assert.equal(hoverRules.length, 4);
+  assert.equal(hoverRules.length, 5); // G43i
   assert.equal(hoverRules.filter((r) => !isGuarded(r)).length, 0);
   // 4 wrapped + 0 split = 4 guard blocks, one per moved rule.
-  assert.equal(occurrences(uiFeedbackCss, '@media (hover: hover)'), 4);
+  assert.equal(occurrences(uiFeedbackCss, '@media (hover: hover)'), 5); // G43i
   assert.equal(hoverRules.filter((r) => r.media.length > 1).length, 0);
 });
 

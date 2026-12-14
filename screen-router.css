@@ -823,14 +823,17 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
     background: var(--ds-brand-hover);
   }
 }
+/* G43i dark tail: the brand fill flips bright in dark, where the white
+   label was 2.52:1; dark ink reads 6.41:1 (primary-button pairing),
+   and the hover fill lifts to the accent so the ink stays readable. */
 [data-theme="dark"] .overdue-collect-link {
   background: var(--ds-brand);
-  color: var(--white);
+  color: var(--dk-bg);
   border-color: transparent;
 }
 @media (hover: hover) {
   [data-theme="dark"] .overdue-collect-link:hover {
-    background: var(--ds-brand-hover);
+    background: var(--dk-accent);
   }
 }
 

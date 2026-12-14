@@ -1,0 +1,46 @@
+// CSS Phase 4 G13p — nav clip tail 2. The remaining prose
+// empty/note/sub lines named as the G13n tail gain break-word so
+// a long unbroken word wraps inside its card instead of pushing
+// it wide. Anywhere stays for unbroken values. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13p: pending-actions and history empty lines wrap', () => {
+  for (const sel of ['.pending-actions-empty p', '.macro-history-empty', '.nav-history-empty']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13p: audit, transfer and ribbon empty lines wrap', () => {
+  for (const sel of ['.clean-audit-empty', '.van-transfer-empty', '.ribbon-log-empty']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13p: history sub and budget summary lines wrap', () => {
+  for (const sel of ['.nav-history-sub', '.budget-summary-text']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13p: health, agreement, promise and sheet meta lines wrap', () => {
+  for (const sel of ['.health-stat-detail', '.agreement-label', '.route-stop-promise-info', '.sheet-context-meta']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13p: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 24);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 0);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

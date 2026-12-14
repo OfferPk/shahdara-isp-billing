@@ -41,7 +41,8 @@ test('G13n: promise and route-stop notes wrap', () => {
 });
 
 test('G13n: census and ellipsis treatment stay put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 12);
+  // G13p added twelve more prose lines to the same tail.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 24);
   assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 0);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');

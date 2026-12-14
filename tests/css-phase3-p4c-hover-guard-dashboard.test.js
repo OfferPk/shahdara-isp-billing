@@ -171,9 +171,10 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   assert.deepEqual(idx, [...idx].sort((a, b) => a - b), 'hover rule order preserved');
 });
 
-test('P3-4c: other files untouched — styles 131, nav 68, components 22 raw :hover', () => {
+test('P3-4c: other files untouched — styles 131, nav 69, components 22 raw :hover', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
-  assert.equal(occurrences(navCss, ':hover'), 68);
+  // G43j: +1 guarded dark hover twin (sheet-context-clear) in nav.css.
+  assert.equal(occurrences(navCss, ':hover'), 69);
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   // styles.css keeps its 110 guarded hover rules from P3-4a + G20, nav.css its
   // 66 from P3-4b, and components.css its 14 from P3-4d (2026-12-11) —
@@ -188,7 +189,7 @@ test('P3-4c: other files untouched — styles 131, nav 68, components 22 raw :ho
   const nav = parseRules(navCss);
   assert.equal(
     nav.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,
-    66,
+    67,
     'nav.css: P3-4b guards intact',
   );
   const components = parseRules(componentsCss);

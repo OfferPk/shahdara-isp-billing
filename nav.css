@@ -9131,3 +9131,49 @@ body {
   background: var(--roster-slate-800);
   color: var(--ds-strip-blue);
 }
+
+/* G43j nav dark tail: light chip/text pairs whose tokens never flip
+   gain dark twins riding the flipping ds/info pairs their sibling
+   variants already use; light rules above are untouched. The three
+   simulator advisory panels keep their always-dark surface in dark
+   (their inline advisory text is light in both themes), and the
+   black-alpha hairlines/track/hover flip to white-alpha. */
+[data-theme="dark"] .queue-status-tag.status-pending,
+[data-theme="dark"] .conflict-type-tag.info,
+[data-theme="dark"] .pending-card-badge.badge-receipt {
+  background: var(--color-info-bg);
+  color: var(--color-info-strong);
+}
+[data-theme="dark"] .queue-status-tag.status-synced,
+[data-theme="dark"] .pending-actions-empty .empty-icon {
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+}
+[data-theme="dark"] .route-empty-title,
+[data-theme="dark"] .work-order-empty-title,
+[data-theme="dark"] .wo-card-res-notes,
+[data-theme="dark"] .gps-badge-in,
+[data-theme="dark"] .fdt-metric-pill.pill-active strong {
+  color: var(--ds-success);
+}
+[data-theme="dark"] .olts-advisory-panel,
+[data-theme="dark"] .identifier-advisory-panel,
+[data-theme="dark"] .mpo-advisory-panel {
+  background: var(--color-neutral-900);
+}
+[data-theme="dark"] .speed-dial-action-tools {
+  border-color: var(--green) !important;
+  color: var(--green) !important;
+}
+[data-theme="dark"] .wizard-progress-track,
+[data-theme="dark"] .tab-count-pill {
+  background: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .wizard-summary-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+@media (hover: hover) {
+  [data-theme="dark"] .sheet-context-clear:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}

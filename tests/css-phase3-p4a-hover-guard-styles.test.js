@@ -171,8 +171,9 @@ test('P3-4a: no hover body reveals anything (touch-reachability)', () => {
   assert.equal(revealing.length, 0, 'no hover body uses display/visibility');
 });
 
-test('P3-4a: other files untouched — nav 68, dashboard 33, components 22 raw :hover, components now guarded', () => {
-  assert.equal(occurrences(navCss, ':hover'), 68);
+test('P3-4a: other files untouched — nav 69, dashboard 33, components 22 raw :hover, components now guarded', () => {
+  // G43j: +1 guarded dark hover twin (sheet-context-clear) in nav.css.
+  assert.equal(occurrences(navCss, ':hover'), 69);
   assert.equal(occurrences(dashboardCss, ':hover'), 32); // G43d: redundant dark staff-perf hover twin deleted (base rule carries it), dashboard hover count drops by one.
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   // P3-4b (2026-12-11): nav.css now HAS its hover guard (66 guarded rules),

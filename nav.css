@@ -141,6 +141,7 @@ body.drawer-open {
   line-height: 1.3;
   color: var(--muted);
   margin: 2px 0 0;
+  overflow-wrap: break-word;
 }
 
 .nav-drawer-close {
@@ -1433,6 +1434,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   padding: var(--space-8) var(--space-5);
   text-align: center;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .palette-empty-state p {
@@ -2270,6 +2272,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font: 500 12px/1.3 Manrope, sans-serif;
   color: var(--muted);
   margin: 3px 0 0;
+  overflow-wrap: break-word;
 }
 
 .field-tools-close-btn {
@@ -2371,6 +2374,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 @media (max-width: 620px) {
@@ -2529,6 +2533,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 .queue-note {
   color: var(--muted);
   font-size: 12px;
+  overflow-wrap: break-word;
 }
 
 .offline-queue-list {
@@ -3075,6 +3080,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   color: var(--muted);
   margin: 0 0 var(--space-4);
+  overflow-wrap: break-word;
 }
 
 /* Form inputs inside wizard */
@@ -3138,6 +3144,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: var(--text-xs);
   color: var(--muted);
   margin-top: 3px;
+  overflow-wrap: break-word;
 }
 
 .wizard-checkbox-row {
@@ -3799,6 +3806,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 13px;
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .route-modal-actions {
@@ -4019,6 +4027,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-visit-note {
   color: var(--muted);
   font-style: italic;
+  overflow-wrap: break-word;
 }
 
 /* ==========================================================================
@@ -4259,6 +4268,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 
 .wo-card-res-notes {
@@ -4302,6 +4312,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 13px;
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .work-order-modal-actions {
@@ -7693,6 +7704,7 @@ body {
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
   border-inline-start: 3px solid var(--qc-low-text);
+  overflow-wrap: break-word;
 }
 
 .pending-card-actions {
@@ -8829,6 +8841,7 @@ body {
   font-size: var(--text-xs);
   color: var(--muted);
   font-style: italic;
+  overflow-wrap: break-word;
 }
 .macro-history-empty {
   padding: var(--space-2-5);

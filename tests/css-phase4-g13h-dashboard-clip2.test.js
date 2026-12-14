@@ -39,7 +39,8 @@ test('G13h-1: empty-state lines wrap between words', () => {
 });
 
 test('G13h-2: exact dashboard overflow-wrap census after tail 2', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 39);
+  // G13r: twelve prose/meta lines joined break-word.
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 51);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });

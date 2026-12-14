@@ -373,7 +373,9 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
-  assert.equal(distinct.size, 603, `styles.css must stay at 603 distinct hex colours, got ${distinct.size}`);
+  // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
+  // long-form white/neutral literals ride non-flipping tokens.
+  assert.equal(distinct.size, 601, `styles.css must stay at 601 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

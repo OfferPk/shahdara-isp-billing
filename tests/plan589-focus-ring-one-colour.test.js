@@ -378,7 +378,9 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — this lowercase-counting ratchet moves 607 → 608; the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): this lowercase ratchet moves 608 -> 601
   // as the brand/emerald/status literals ride non-flipping tokens.
-  assert.equal(distinctHex('styles.css'), 601,
+  // Re-pin (G42h styles hex2): this lowercase ratchet moves 601 -> 599
+  // as the long-form white/neutral literals ride non-flipping tokens.
+  assert.equal(distinctHex('styles.css'), 599,
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

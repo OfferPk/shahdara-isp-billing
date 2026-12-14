@@ -238,7 +238,7 @@ test('redesign: Change pills — all three Change controls + the split card’s 
 
 test('redesign: container — one clean card, compact rows, hairline dividers, no border on the last row', () => {
   const container = ruleBlock(stylesSrc, '.qc-summary-container {');
-  assert.ok(container.includes('background: #ffffff'), 'container background must be #ffffff');
+  assert.ok(container.includes('background: var(--color-neutral-0)'), 'container background rides the neutral-0 token (G42h, same white)');
   assert.ok(container.includes('border: 1px solid #d1fae5'), 'container border must be #d1fae5');
   assert.ok(container.includes('border-radius: var(--radius-md)'), 'container radius must be 14px');
   // G38f: 4px spacing component rides --space-1, value-identical.
@@ -395,8 +395,8 @@ test('redesign: banner badge — circular check left of the title; two white chi
   assert.ok(checkOpen.includes('width: 24px') && checkOpen.includes('height: 24px'), 'check badge must be 24px on success');
   // The pills-row selectors occur twice (the S2 compact rule first)
   // — pin the redesign white-chip rules by their full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: #ffffff !important; border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: #ffffff !important; border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--color-neutral-0) !important; border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--color-neutral-0) !important; border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
 });
 
 test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; hidden in the no-number state', () => {
@@ -546,7 +546,7 @@ test('redesign: footer shadow + safe-area padding + compact 380px padding', () =
   const footer = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-success-footer {');
   assert.ok(footer.includes('box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06)'), 'footer top shadow must be 0 -4px 12px rgba(15,23,42,0.06)');
   assert.ok(footer.includes('padding: var(--space-2-5) 0 max(14px, env(safe-area-inset-bottom))'), 'footer must pad max(14px, safe-area-inset-bottom) at the bottom');
-  assert.ok(footer.includes('background: #ffffff'), 'footer background must be #ffffff');
+  assert.ok(footer.includes('background: var(--color-neutral-0)'), 'footer background rides the neutral-0 token (G42h, same white)');
   const mediaAt = stylesSrc.lastIndexOf('@media (max-width: 380px) {');
   assert.ok(mediaAt >= 0, '380px breakpoint must exist');
   const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt));

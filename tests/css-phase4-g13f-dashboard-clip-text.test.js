@@ -73,7 +73,7 @@ test('G13f-4: exact dashboard overflow-wrap census after tail', () => {
   // G13a left break-word at eighteen; ten sub lines join it. The one
   // anywhere amount value and three normal rules are unchanged.
   // G13r: twelve prose/meta lines joined break-word.
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 51); // G13h: eleven empty-state lines joined
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 63); // G13v: twelve title/label lines joined
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });

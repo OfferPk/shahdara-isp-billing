@@ -1,0 +1,61 @@
+// CSS Phase 4 G13v — dashboard clip tail 4 (dashboard.css only).
+// Twelve title/label lines still had no overflow-wrap, so a long
+// unbroken word could push its card. They now wrap between words
+// (break-word, the G13a/G13f/G13h/G13r sentence-line treatment).
+// Ellipsis lines stay one-line by design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const TITLE_SELECTORS = [
+  '.quick-action-label',
+  '.chart-title',
+  '.briefing-slip-title',
+  '.briefing-sec-title',
+  '.sim-label',
+  '.presets-label',
+  '.sim-kpi-label',
+  '.impact-label',
+  '.ltv-kpi-label',
+  '.modal-section-title',
+  '.srv6-stat-label',
+  '.home-primary-title',
+];
+
+test('G13v-1: title/label lines wrap between words', () => {
+  for (const sel of TITLE_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13v-2: exact dashboard overflow-wrap census after tail 4', () => {
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 63);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 1);
+  assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
+});
+
+test('G13v-3: no word-break anywhere in dashboard.css', () => {
+  assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
+});
+
+test('G13v-4: ellipsis lines keep nowrap, hidden overflow and truncation', () => {
+  for (const m of bare.matchAll(/([^{}]+)\{([^{}]*text-overflow:\s*ellipsis;[^{}]*)\}/g)) {
+    assert.match(m[2], /white-space:\s*nowrap;/, m[1].trim());
+    assert.match(m[2], /overflow:\s*hidden;/, m[1].trim());
+  }
+});
+
+test('G13v-5: no new hex in dashboard.css (distinct fence 2)', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 2);
+});

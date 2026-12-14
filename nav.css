@@ -3731,6 +3731,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-card-username {
   font-size: 12px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .route-card-meta {
@@ -3738,6 +3739,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-3);
   font-size: 12px;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .route-card-addr {
@@ -4028,6 +4030,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-visit-name {
   font-weight: 700;
+  overflow-wrap: break-word;
 }
 
 .route-visit-outcome {
@@ -4141,6 +4144,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   margin: 0;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .work-order-form-grid {
@@ -4270,6 +4274,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   color: var(--muted);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-notes {
@@ -4290,6 +4295,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 6px;
   margin-top: 2px;
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 .wo-card-contact-row {
@@ -4786,6 +4792,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 12.5px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 6px 0 0;
+  overflow-wrap: break-word;
 }
 
 .optical-customers-roster {
@@ -4828,6 +4835,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 500 11px/1.2 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 
 .optical-customer-actions {
@@ -8881,6 +8889,7 @@ body {
 .macro-history-title {
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .macro-history-badge {
   font-size: var(--text-xs);
@@ -8968,10 +8977,12 @@ body {
 .clean-audit-title {
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .clean-audit-meta {
   color: var(--muted);
   font-size: var(--text-xs);
+  overflow-wrap: break-word;
 }
 .clean-audit-time {
   color: var(--color-slate-500);
@@ -9038,6 +9049,7 @@ body {
 .nav-history-title {
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .nav-history-value {
   color: var(--qc-low-text);

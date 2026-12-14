@@ -41,7 +41,8 @@ test('G13u: work-order, conflict, optical and pending titles wrap', () => {
 });
 
 test('G13u: census stays put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 36);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 0);
+  // G13y added twelve label/meta break-word lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 46);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 2);
   assert.ok(!nav.includes('word-break: break-all'));
 });

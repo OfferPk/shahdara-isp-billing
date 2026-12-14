@@ -1135,10 +1135,12 @@ export function setupTopDefaultersModal(state, {
                   💵 Collect
                 </button>
               </div>
-              <div class="defaulter-card-actions" style="flex-direction:column">
+              <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-add-amount-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('addpend_edit'))}">
                   ${escapeHtml(t('recovery_add_amount'))}
                 </button>
+              </div>
+              <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-btn" data-cust-id="${escapeHtml(acc.id)}" title="Send WhatsApp Reminder">
                   ${getAppLanguage() === 'ur' ? '💬 واٹس ایپ یاد دہانی بھیجیں' : '💬 Send WhatsApp Reminder'}
                 </button>

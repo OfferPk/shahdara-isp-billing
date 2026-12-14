@@ -11962,7 +11962,22 @@ export const VISIBLE_TEXT_UR = {
   'Record a performance note': 'کارکردگی نوٹ درج کریں',
   'Claim date': 'دعویٰ تاریخ',
   'Partner': 'شراکت دار',
-  'Date set': 'تاریخ مقرر'
+  'Date set': 'تاریخ مقرر',
+  // CSS Phase 4 G22ag (content-words slice 27): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Recipients': 'وصول کنندگان',
+  'Notes for one customer': 'ایک گاہک کے نوٹس',
+  'Part reference': 'پرزہ حوالہ',
+  'Claim reference': 'دعویٰ حوالہ',
+  'Filter by bill': 'بل سے منتخب کریں',
+  'Case': 'کیس',
+  'Connector': 'کنیکٹر',
+  'Movement': 'حرکت',
+  'All zones': 'تمام زون',
+  'All Sectors': 'تمام سیکٹر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12145,7 +12160,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'BGP Peering Topology and Flap Damping Simulation Diagram': 'بی جی پی رابطہ خاکہ نمائش',
   'IPTV Multicast Timing and OLT Distribution Diagram': 'آئی پی ٹی وی خاکہ نمائش',
   'Edge DNS Latency Distribution and DNSSEC Trust Chain Diagram': 'ایڈج ڈی این ایس خاکہ نمائش',
-  'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram': 'ڈی ڈبلیو ڈی ایم خاکہ نمائش'
+  'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram': 'ڈی ڈبلیو ڈی ایم خاکہ نمائش',
+  // CSS Phase 4 G22ag (content-words slice 27): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'OSC Telemetry and Remote Loopback Schematic Diagram': 'او ایس سی خاکہ نمائش',
+  'Metro Ethernet QinQ Frame and LACP Trunk Member Status Diagram': 'میٹرو ایتھرنیٹ خاکہ نمائش',
+  'Carrier SyncE Topology and Phase Error Waveform Diagram': 'کیریئر سنک خاکہ نمائش',
+  'ROADM Flex-Grid WSS Switching and Optical Spectrum Analyzer Diagram': 'آر او اے ڈی ایم خاکہ نمائش',
+  'Micro-OTDR Reflectometry Power vs Distance Trace Diagram': 'مائیکرو او ٹی ڈی آر خاکہ نمائش',
+  'MC-LAG Dual-Chassis Forwarding Topology Diagram': 'ایم سی لیگ خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

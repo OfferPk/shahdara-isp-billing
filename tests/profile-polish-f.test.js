@@ -74,7 +74,7 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
     '#dcfce7', '#145b38', '#5fa876', // install green slot 2
     '#f8fafc', '#e2e8f0', '#64748b', '#0f172a', // install neutral card (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
     '#e5efff', '#174b87', '#adc9f1', // network info-blue slot 3
-    '#334155', '#fff', // hardware slate slot 4
+    '#334155', // hardware slate slot 4 (G42i: white label rides the neutral token)
     '#fdeceb', '#a3433a', '#f0dbd8', // wada overdue red (root-cause banner)
     '#f1f4f2', '#5c6e66', '#dce6e1', // neutral grey (pending onboarding steps)
   ]);
@@ -141,7 +141,7 @@ test('Polish F: each group pill is a real pill in its rotation colour', () => {
     ['contact', '#fef3c7', '#e7c77e', '#704600'],
     ['location', '#fff0e8', '#dc9478', '#8a2b12'],
     ['network', '#e5efff', '#adc9f1', '#174b87'],
-    ['hardware', '#334155', '#334155', '#fff'],
+    ['hardware', '#334155', '#334155', 'var(--color-neutral-0)'], // G42i token spelling
   ];
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
   // 'money' is out of this loop — its rows are a key-value list now,
@@ -332,7 +332,7 @@ test('Polish F: disconnect rows are slate pills (archived state, not an error)',
   const rule = block.match(/\.profile-disconnect-section > p,\.profile-disconnect-section li\{[^}]*\}/);
   assert.ok(rule, 'the disconnect pill rule must exist');
   assert.ok(rule[0].includes('background:#334155'), 'slate background');
-  assert.ok(rule[0].includes('color:#fff'), 'white text on slate');
+  assert.ok(rule[0].includes('color:var(--color-neutral-0)'), 'white text on slate');
 });
 
 // ------------------------------------------------------------ Billing tab

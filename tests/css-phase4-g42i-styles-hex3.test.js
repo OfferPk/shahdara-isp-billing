@@ -1,0 +1,39 @@
+// CSS Phase 4 G42i — styles hex tail 3, short white slice.
+// Census at base: the short white literal still rode the body
+// at many sites while its long form had already moved to the
+// neutral token in the previous slice. That token is defined
+// once in the light root and never redefined for dark, so
+// every replacement is value-identical in both themes. The
+// minified head and comments are untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw.split('\n').slice(11).join('\n'));
+const tokens = strip(read('tokens.css'));
+
+test('G42i: short white hex is gone from the body', () => {
+  assert.ok(!/#fff\b/i.test(body), 'short white remains in body');
+});
+
+test('G42i: white rides the non-flipping neutral token', () => {
+  assert.equal(raw.split('var(--color-neutral-0)').length - 1, 307);
+});
+
+test('G42i: the token is defined exactly once, in the light root', () => {
+  const defs = tokens.match(/--color-neutral-0\s*:/g) || [];
+  assert.equal(defs.length, 1, 'token must not flip in dark');
+});
+
+test('G42i: token value matches the literal it replaced', () => {
+  assert.ok(tokens.includes('--color-neutral-0: #ffffff;'));
+});
+
+test('G42i: distinct hex count stays bounded', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 601, String(distinct.size));
+});

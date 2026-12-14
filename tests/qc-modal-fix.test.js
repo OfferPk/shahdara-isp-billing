@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // QC Modal Fix (2026-11-13) — Quick Collect Cash modal UI/UX fix,
@@ -194,7 +195,7 @@ test('(6) the action buttons are solid fills', () => {
   // solid --color-info (PR #1632), Map is its own text colour #c2410c
   // inverted to a fill. Collect stays the emerald gradient.
   assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*background:\s*var\(--color-info\)/, 'Call must be solid --color-info');
-  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*color:\s*#fff/, 'Call text must be white');
+  assert.match(styles, /\.qc3-action-btn--call\s*\{[^}]*color:\s*var\(--color-neutral-0\)/, 'Call text must be white');
   assert.match(styles, /\.qc3-action-btn--location\s*\{[^}]*background:\s*#c2410c/, 'Location must be solid #c2410c');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*background:\s*linear-gradient\(180deg, var\(--qc-collect-from\), var\(--ds-success\)\)/, 'Collect must be the emerald gradient');
   assert.match(styles, /\.qc3-collect\s*\{[^}]*box-shadow:\s*0 4px 12px rgba\(22, 163, 74, 0.25\)/, 'Collect must carry its shadow');

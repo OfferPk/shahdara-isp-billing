@@ -1,4 +1,5 @@
 import test from 'node:test';
+// G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -136,7 +137,7 @@ test('dark gives the print-receipt button a dark surface (styles.css rule, uncha
 });
 
 test('the receipt sheet stays paper-white with dark text in the light theme', () => {
-  assert.match(styles, /\.receipt-sheet\{[^}]*background:#fff;color:#172b24/);
+  assert.match(styles, /\.receipt-sheet\{[^}]*background:var\(--color-neutral-0\);color:#172b24/);
 });
 
 test('no dark rule repaints the receipt sheet background', () => {

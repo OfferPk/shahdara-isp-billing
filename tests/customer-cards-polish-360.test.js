@@ -1,4 +1,5 @@
 // Customers Tab — Customer Profile Cards polish (user request
+// G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // 2026-11-21, screenshot-driven): 4 refinements for 360px screens.
 // (1) 'Clear dues' KEEPS its header seat (the user's correction:
 // check if it is necessary — it is: one-tap full settlement via the
@@ -241,20 +242,20 @@ test('cards-polish-360 C6: Call is info blue and Profile waada purple (gradient 
   const call = cssRule(styles, '.customer-card-action-call');
   assert.ok(call, 'Call rule exists');
   assert.ok(/background:\s*linear-gradient\(180deg,\s*var\(--color-info\)/.test(call), 'Call is info blue (gradient first stop)');
-  assert.ok(/color:\s*#fff/.test(call), 'Call text is white on the fill');
+  assert.ok(/color:\s*var\(--color-neutral-0\)/.test(call), 'Call text is white on the fill');
   assert.ok(!/background:\s*var\(--green\)/.test(call), 'Call is not a second green primary');
   const callIcon = cssRule(styles, '.customer-card-action-call svg');
   assert.ok(callIcon, 'Call icon rule exists');
-  assert.ok(/color:\s*#fff/.test(callIcon), 'Call icon is white on the blue fill');
+  assert.ok(/color:\s*var\(--color-neutral-0\)/.test(callIcon), 'Call icon is white on the blue fill');
   assert.ok(!/var\(--green-dark\)/.test(callIcon), 'no dark-green icon on the blue button');
   const profile = cssRule(styles, '.customer-card-action-profile');
   assert.ok(profile, 'Profile rule exists');
   assert.ok(/background:\s*linear-gradient\(180deg,\s*var\(--roster-waada-active\)/.test(profile), 'Profile is waada purple (gradient first stop)');
-  assert.ok(/color:\s*#fff/.test(profile), 'Profile text is white on the fill');
+  assert.ok(/color:\s*var\(--color-neutral-0\)/.test(profile), 'Profile text is white on the fill');
   assert.ok(!/background:\s*var\(--green\)/.test(profile), 'Profile is not a second green primary');
   const profileIcon = cssRule(styles, '.customer-card-action-profile svg');
   assert.ok(profileIcon, 'Profile icon rule exists');
-  assert.ok(/color:\s*#fff/.test(profileIcon), 'Profile icon is white on the purple fill');
+  assert.ok(/color:\s*var\(--color-neutral-0\)/.test(profileIcon), 'Profile icon is white on the purple fill');
   const collect = cssRule(styles, '.customer-card-action-collect');
   assert.ok(collect, 'Collect rule exists');
   assert.ok(/background:\s*linear-gradient\(180deg,\s*var\(--green\)/.test(collect), 'Collect stays green (gradient first stop)');

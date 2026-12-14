@@ -139,12 +139,12 @@
    background and left-border colour alone; forced-colors keeps a
    border, prefers-contrast firms excluded-row text and chip edges. */
 @media (forced-colors: active) {
-  .ci-chip, .ci-status[data-kind="error"], .bog-status[data-kind="error"] {
+  .ci-chip, .bog-chip, .ci-status[data-kind="error"], .bog-status[data-kind="error"] {
     border: 1px solid CanvasText;
   }
   .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-left: 4px solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .ci-row:not(.is-included) .ci-fields { opacity: 1; }
-  .ci-chip { border: 1px solid currentColor; }
+  .ci-chip, .bog-chip { border: 1px solid currentColor; }
 }

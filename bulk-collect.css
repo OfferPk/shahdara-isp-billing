@@ -395,11 +395,14 @@
   }
   .bc-status[data-kind="error"], .bc-remove-btn { border: 1px solid CanvasText; }
   .bc-row.is-in-batch { border-color: CanvasText; }
+  /* G31g: the added badge is fill-and-text colour alone. */
+  .bc-badge { border: 1px solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .bc-optional { opacity: 1; }
   .bc-row.is-in-batch { opacity: 1; }
   .bc-status[data-kind="error"] { border: 1px solid var(--ds-danger); }
+  .bc-badge { border: 1px solid var(--muted); }
 }
 
 /* G43h small dark: the selected-option check rides the non-flipping

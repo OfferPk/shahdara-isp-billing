@@ -842,11 +842,20 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 @media (forced-colors: active) {
   .sr-loading-bar.is-loading { outline: 2px solid Highlight; }
   .overdue-collect-link { border: 1px solid CanvasText; }
+  /* G31g: count/today/overdue/note badges are fill-and-text alone. */
+  .home-collapsible-summary .collapsible-badge, .home-today-badge,
+  .overdue-item-badge, .pkr-note-chip, .pkr-note-remainder {
+    border: 1px solid CanvasText;
+  }
 }
 
 /* G46a contrast tail (forced colours already present above). */
 @media (prefers-contrast: more) {
   .sr-screen-header { border-color: var(--muted); }
+  .home-collapsible-summary .collapsible-badge, .home-today-badge,
+  .overdue-item-badge, .pkr-note-chip, .pkr-note-remainder {
+    border: 1px solid var(--muted);
+  }
 }
 
 /* G43h small dark: the analytics header action is a white secondary

@@ -48,5 +48,7 @@ test('G49b: off-scale values and var fallbacks stay literal', () => {
   assert.ok(css.includes('padding: var(--space-2-5) 14px;'));
   assert.ok(css.includes('border-radius: 16px;'));
   assert.ok(css.includes('border-radius: 4px;'));
-  assert.ok(css.includes('padding: var(--space-4, 16px) var(--space-5, 20px);'));
+  // G49e removed the stale px fallbacks; tokens.css defines
+  // every token, so the bare form computes identically.
+  assert.ok(css.includes('padding: var(--space-4) var(--space-5);'));
 });

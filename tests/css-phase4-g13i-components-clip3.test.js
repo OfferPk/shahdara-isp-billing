@@ -44,7 +44,8 @@ test('G13i-2: wrap census pinned after the twelve new lines', () => {
   // G13o: +12 more prose lines break-word (160 total).
   // G13q: +12 more prose lines break-word (172 total).
   // G13t: +12 more prose lines break-word (184 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 184);
+  // G13x: +12 more prose lines break-word (196 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 196);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

@@ -1,4 +1,5 @@
 // Plan 591 — Header strip uses tokens and speaks the operator's language
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // (D1(a) labels param passed by app.js, D2(a) section/label/value only,
 // D3(a) frozen --phs-label, D4(d) new --text-phs-value 15px, D5(a) 13
 // fresh keys, D6(a) the text function translated too, D7(a) phs_per_month,
@@ -251,7 +252,7 @@ test('G2b: the two new tokens are defined where D3(a)/D4(d) put them', () => {
 });
 
 test('G2c: no new hex anywhere the ratchets watch', () => {
-  // styles.css keeps exactly 601 distinct hex (comment-stripped,
+  // styles.css keeps exactly 600 distinct hex (comment-stripped,
   // 608 → 610 is the Customers List Cards polish (D2: #1E3A5F + #9f1239),
   // and 610 → 611 is the Monthly staff salary cards (2026-12-08: the
   // user-specified #4f46e5 indigo top-border accent).
@@ -261,7 +262,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount('styles.css'), 601);
+  assert.equal(hexCount('styles.css'), 600);
   assert.equal(hexCount('dark-contrast.css'), 1); // G45a hex tail
   assert.equal(hexCount('components.css'), 0);
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):

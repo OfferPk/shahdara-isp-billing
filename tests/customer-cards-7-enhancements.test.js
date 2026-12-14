@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -186,7 +187,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 601, 'styles.css hex count 601 after G42h');
+  assert.equal(hexCount(styles), 600, 'styles.css hex count 600 after G42h');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

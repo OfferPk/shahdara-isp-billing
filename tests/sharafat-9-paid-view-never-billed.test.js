@@ -185,8 +185,7 @@ test('paid filter excludes by bill count and free connection, and the note uses 
   assert.ok(start >= 0, 'missing .qc-paid-note rule');
   const block = stylesSrc.slice(start, stylesSrc.indexOf('}', start));
   assert.ok(block.includes('var(--text-muted'), 'note must use the muted text token');
-  // The only hex allowed is the token's existing fallback — the same
-  // #64748b the empty state next to it already uses. No new colour.
+  // No hex at all: the fallback rides the slate token (G42j).
   const hexes = [...block.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase());
-  assert.deepEqual(hexes, ['#64748b'], 'the added rule must introduce no new hex colour');
+  assert.deepEqual(hexes, [], 'the added rule must introduce no new hex colour (G42j: fallback rides the slate token)');
 });

@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // Polish 21 — Quick Collect success screen: tick inline beside the
 // heading (28 px, animation re-triggered on EVERY showing), Urdu message
@@ -388,7 +389,7 @@ test('amber pending pill: success-scoped rule is gone (badge removed); global ru
   // the selector tail mid-line and would match first.
   const global = ruleBlock(stylesSrc, '\n.badge-receipt-unshared {');
   assert.ok(global.includes('background: #f1f5f9'), 'global unshared rule must stay grey (other surfaces keep it)');
-  assert.ok(global.includes('color: #64748b'), 'global unshared text must stay grey');
+  assert.ok(global.includes('color: var(--color-slate-500)'), 'global unshared text must stay grey');
   const shared = ruleBlock(stylesSrc, '\n.badge-receipt-shared {');
   assert.ok(shared.includes('background: #dcfce7'), 'sent state (green shared badge) must be untouched');
   const badge = renderReceiptSharedBadgeHtml(false);

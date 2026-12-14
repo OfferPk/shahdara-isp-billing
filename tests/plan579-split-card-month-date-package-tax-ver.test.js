@@ -1,4 +1,5 @@
 // Plan 579 — Split success card shows month, date, package, tax and VER.
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 //
 // The split card (renderSplitReceiptCardHtml) showed the total received,
 // the customer, the area, the remaining balance and the leg rows — but
@@ -347,7 +348,7 @@ test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 601, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 600, `styles.css hex count moved (${hexCount(styles)})`);
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

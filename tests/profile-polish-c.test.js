@@ -1,4 +1,5 @@
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
+// G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -183,7 +184,7 @@ test('Polish C (15): the info texts share one info-blue pill palette, all pre-ex
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish C ratchet: styles.css still 601 distinct hex (no new hard-coded colour)', () => {
+test('Polish C ratchet: styles.css still 600 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -198,7 +199,7 @@ test('Polish C ratchet: styles.css still 601 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 601, 'styles.css must stay at 601 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 600, 'styles.css must stay at 600 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish C: no real customer names or phone numbers in this test', () => {

@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -201,7 +202,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 596, `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
+  assert.equal(distinctHex(styles).size, 594, `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,

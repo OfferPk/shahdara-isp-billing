@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; pins assert token spelling.
 import test from 'node:test';
 // G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 import assert from 'node:assert/strict';
@@ -89,7 +90,7 @@ test('light transaction rows are transparent, so no light card leaks into dark m
 });
 
 test('dark gives filter inputs/selects a dark surface via the generic form rule', () => {
-  assert.match(styles, /\[data-theme="dark"\] input,\n\[data-theme="dark"\] select,\n\[data-theme="dark"\] textarea \{[^}]*background: #0f1c18[^}]*color: #e8f3ee/);
+  assert.match(styles, /\[data-theme="dark"\] input,\n\[data-theme="dark"\] select,\n\[data-theme="dark"\] textarea \{[^}]*background: #0f1c18[^}]*color: var\(--dk-ink\)/);
 });
 
 // --- Customer screen: archived panel ---
@@ -162,7 +163,7 @@ test('dark gives batch receipt slips a dark surface (styles.css rule, unchanged)
 });
 
 test('dark gives batch receipt controls a dark surface (styles.css rule, unchanged)', () => {
-  assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-controls \{[^}]*background: #14241f/);
+  assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-controls \{[^}]*background: var\(--dk-bg\)/);
 });
 
 // --- Theme persistence (already stored; pinned, not changed) ---

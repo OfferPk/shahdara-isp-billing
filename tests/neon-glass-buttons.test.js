@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // tests/neon-glass-buttons.test.js
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -352,7 +353,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 596, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
+    { styles: 594, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

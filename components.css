@@ -1757,20 +1757,20 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .fiber-drum-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .fiber-drum-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .fiber-drum-form .form-input { width: 100%; }
-.fiber-drum-empty { color: var(--muted); font-size: 13px; }
+.fiber-drum-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .fiber-drum-list { grid-template-columns: 1fr; }
   .fiber-drum-card p strong { text-align: left; }
 }
 /* SISP-7: feeder outage impact — mirrors the downtime analytics cards. */
-.outage-impact-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.outage-impact-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.outage-impact-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.outage-impact-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .outage-impact-result-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .outage-impact-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .outage-impact-card .outage-impact-message { display: block; color: var(--ink); }
-.outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; }
+.outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); }
 .profile-outage-section { margin-top: var(--space-4); }
@@ -1782,9 +1782,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .outage-impact-card p strong { text-align: left; }
 }
 /* SISP-109: post-storm inspection checklist — theme tokens only. */
-.storm-inspection-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
+.storm-inspection-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .storm-inspection-run-meta { color: var(--ink); font-size: 13px; font-weight: 600; margin: var(--space-2-5) 0 var(--space-1); }
-.storm-inspection-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 var(--space-3); }
+.storm-inspection-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
 .storm-inspection-list { display: grid; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
 .storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
 .storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
@@ -1792,7 +1792,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .storm-inspection-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .storm-inspection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2-5); }
-.storm-inspection-empty { color: var(--muted); font-size: 13px; }
+.storm-inspection-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .storm-inspection-cards { grid-template-columns: 1fr; }
   .storm-inspection-card p strong { text-align: left; }
@@ -1800,9 +1800,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 
 /* SISP-157: daisy-chain topology tree — token-only; indent is capped in
    the renderer (--hop never exceeds 6) so a 390px phone stays readable. */
-.daisy-tree-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.daisy-tree-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
-.daisy-tree-empty { color: var(--muted); font-size: 13px; }
+.daisy-tree-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.daisy-tree-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
+.daisy-tree-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .daisy-zone { margin: 0 0 var(--space-4); }
 .daisy-zone h3 { color: var(--ink); font-size: 15px; margin: var(--space-3) 0 6px; }
 .daisy-box h4 { color: var(--ink); font-size: 13px; margin: var(--space-2-5) 0 var(--space-1); }
@@ -1816,7 +1816,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .daisy-node-archived { opacity: 0.85; }
 
 /* Saad visit log: per-visit job record + month-end summary. Token-only. */
-.saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
+.saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .saad-visits-month-summary { margin: var(--space-2) 0 var(--space-4); }
 .saad-visits-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
@@ -1830,7 +1830,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-payment-list p strong { color: var(--ink); }
 .saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .saad-visits-form .form-input { width: 100%; }
-.saad-visits-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.saad-visits-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .saad-visits-day-list, .saad-visits-list { grid-template-columns: 1fr; }
   .saad-visits-day-card p strong, .saad-visits-card p strong { text-align: left; }

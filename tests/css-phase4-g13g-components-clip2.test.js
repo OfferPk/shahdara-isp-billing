@@ -54,8 +54,8 @@ test('G13g-3: QR khata link uses anywhere, no break-all remains', () => {
 });
 
 test('G13g-4: wrap census pinned, design ellipsis kept', () => {
-  // G13l: +12 more prose lines break-word (148 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 148);
+  // G13o: +12 more prose lines break-word (160 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 160);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);

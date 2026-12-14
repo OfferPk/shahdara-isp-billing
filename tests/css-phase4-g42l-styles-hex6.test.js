@@ -1,0 +1,50 @@
+// CSS Phase 4 G42l — styles hex tail 6, flipping slate slice.
+// Census at base: the light slate border literal rode the
+// body at sixty-seven sites. The base sites are mostly
+// borders (plus a separator and grabber backgrounds) and
+// move to the slate token whose light value is that literal
+// and whose dark value is the darker slate step, so borders
+// stay visible on dark surfaces. The dark-scoped sites are
+// all text and move to the slate token whose dark value is
+// the literal exactly, so their dark rendering is unchanged.
+// One comment spelled the literal; it now names the token.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw.split('\n').slice(11).join('\n'));
+const tokens = strip(read('tokens.css'));
+
+test('G42l: light slate hex is gone from the whole sheet', () => {
+  assert.ok(!/#cbd5e1/i.test(raw), 'light slate literal remains');
+});
+
+test('G42l: base sites ride the flipping slate token', () => {
+  // 54 migrated base sites plus the 13 dark-border sites G42k
+  // already put on this token.
+  assert.equal(raw.split('var(--color-slate-300)').length - 1, 67);
+});
+
+test('G42l: dark-scoped sites ride the exact-dark slate token', () => {
+  // 13 migrated dark text sites plus the 26 base muted-text
+  // sites G42k already put on this token.
+  assert.equal(raw.split('var(--color-slate-600)').length - 1, 39);
+  assert.ok(body.includes('[data-theme="dark"] .safety-badge.badge-neutral'));
+  assert.ok(body.includes('[data-theme="dark"] .customer-technical-summary'));
+});
+
+test('G42l: token values match the literal in each theme', () => {
+  assert.ok(tokens.includes('--color-slate-300: #cbd5e1;'), 'light value');
+  assert.ok(tokens.includes('--color-slate-600: #cbd5e1;'), 'dark value');
+  assert.ok(tokens.includes('--color-slate-300: #475569;'), 'dark flip');
+});
+
+test('G42l: distinct hex count drops by one', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 598, String(distinct.size));
+});

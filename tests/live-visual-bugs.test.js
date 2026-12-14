@@ -108,7 +108,7 @@ test('live bugs: QA filter chips carry a light border on white, not the UA defau
   // case-sensitively and both lowercase forms already occur in this
   // file, so the distinct count is unchanged (same colours as #CBD5E1
   // / #FFFFFF, written as the file already writes them).
-  assert.match(chips, /border:\s*1px solid var\(--ds-border, #cbd5e1\)/, 'chip border is the token with the #cbd5e1 fallback');
+  assert.match(chips, /border:\s*1px solid var\(--ds-border, var\(--color-slate-300\)\)/, 'chip border is the token with the slate fallback (G42l)');
   assert.match(chips, /background:\s*var\(--color-neutral-0\)/, 'chip background is white');
 });
 

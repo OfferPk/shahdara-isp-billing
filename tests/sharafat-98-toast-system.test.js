@@ -1,4 +1,5 @@
 // Sharafat 98 — one toast system: error toasts default to 8000 ms and stay
+// G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // until dismissed when they carry an action; info/success keep 4000 ms,
@@ -407,7 +408,7 @@ test('G EN/UR parity holds at 4,722/4,722 (Round 2 D9 net −1; Quick Collect po
 // Global close-button sweep (2026-12-06) re-pins nav.css 163 -> 162:
 // the #f0f4f2 var() fallback on the Pending Actions close is gone.
 // Title + assert move together (Plan 586 rule).
-test('G no new hex: styles.css 599 / nav.css 162 / components.css 0 (test-method count)', () => {  const distinctHex = (name) => {
+test('G no new hex: styles.css 598 / nav.css 162 / components.css 0 (test-method count)', () => {  const distinctHex = (name) => {
     const stripped = read(name).replace(/\/\*[\s\S]*?\*\//g, '');
     return new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).size;
   };
@@ -423,7 +424,7 @@ test('G no new hex: styles.css 599 / nav.css 162 / components.css 0 (test-method
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex('styles.css'), 599); // G42k re-pin
+  assert.equal(distinctHex('styles.css'), 598); // G42l re-pin
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).

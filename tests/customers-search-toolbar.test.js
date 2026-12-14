@@ -1,4 +1,5 @@
 // Customers search toolbar (user, 2026-11-21): the search row squeezed
+// G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // the field select + input + Clear onto one 360px row, while Compact list
@@ -238,13 +239,13 @@ test('S4: density toggle still toggles and persists', () => {
 // ---- B1: no new hex in the touched rules ------------------------------
 // 608 → 610 with the Customers List Cards polish (D2): exactly the two
 // spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-test('B1: styles.css hex count is 599 (608 + the two Customers List Cards spec literals + the salary-cards indigo)', () => {
+test('B1: styles.css hex count is 598 (608 + the two Customers List Cards spec literals + the salary-cards indigo)', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 599, 'styles.css stays at 599 distinct hex');
+  assert.equal(hexCount(styles), 598, 'styles.css stays at 598 distinct hex');
 });
 
 // ---- B2: filter panel keeps its controls ------------------------------

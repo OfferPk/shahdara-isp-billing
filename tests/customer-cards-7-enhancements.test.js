@@ -118,7 +118,7 @@ test('cards-7e item 4: card elevation is 16px radius, #e2e8f0 border, soft shado
 
 test('cards-7e item 4: hover deepens the border + shadow; the rows gain the 1px divider', () => {
   const hover = cssRule(styles, '.customer-item:hover');
-  assert.match(hover, /border-color:\s*#cbd5e1/, 'hover border #b8d7c8 → #cbd5e1');
+  assert.match(hover, /border-color:\s*var\(--color-slate-300\)/, 'hover border rides slate token (G42l, same light value)');
   assert.match(hover, /box-shadow:\s*0 8px 22px rgba\(15, 23, 42, 0?\.09\)/, 'hover shadow lifts');
   const rows = cssRule(styles, '.customer-card-rows');
   assert.match(rows, /border-top:\s*1px solid #f1f5f9/, 'the 1px divider between the badge section and the action area');
@@ -188,7 +188,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 599, 'styles.css hex count 599 after G42h');
+  assert.equal(hexCount(styles), 598, 'styles.css hex count 598 after G42h');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

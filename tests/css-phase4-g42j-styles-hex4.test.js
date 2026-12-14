@@ -1,4 +1,5 @@
 // CSS Phase 4 G42j — styles hex tail 4, flipping slate slice.
+// G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // Census at base: the slate muted literal rode the body at
 // seventy sites, almost all muted text. Base sites move to
@@ -41,5 +42,5 @@ test('G42j: token values match the literal in each theme', () => {
 test('G42j: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 599, String(distinct.size));
+  assert.equal(distinct.size, 598, String(distinct.size));
 });

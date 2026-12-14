@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42i: short white literal rides the neutral token; pins assert token spelling, same value.
@@ -15,9 +16,9 @@
 // Ratchet disclosure (in the PR body too): the user's palette is
 // implemented as --qc-* tokens in tokens.css — the user's exact hex
 // values live there, and styles.css uses only var(), so styles.css
-// stays at 599 distinct hex (603 before G42h; 608 + the two spec literals from the
+// stays at 598 distinct hex (603 before G42h; 608 + the two spec literals from the
 // Customers List Cards polish; 613 before Plan 589 removed five hex)
-// and the ==599 pins stay green. No new hex enters any legacy
+// and the ==598 pins stay green. No new hex enters any legacy
 // stylesheet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -422,7 +423,7 @@ test('(14) the help dialog is a nested overlay with an SVG X close and a Got-it 
 
 // --- Ratchet: the user's palette lives in tokens.css, not styles.css ---
 
-test('ratchet: styles.css stays at 599 distinct hex — the palette is tokens, not new hex', () => {
+test('ratchet: styles.css stays at 598 distinct hex — the palette is tokens, not new hex', () => {
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
@@ -437,7 +438,7 @@ test('ratchet: styles.css stays at 599 distinct hex — the palette is tokens, n
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 599); // G42k re-pin
+  assert.equal(distinctHex(styles).size, 598); // G42l re-pin
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

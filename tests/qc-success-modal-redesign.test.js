@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
@@ -469,7 +470,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   const empty = cardHtml(baseReceipt({ transactionId: '' }));
   const emptyBlock = ruleBlock(stylesSrc, '.qc-tid-block--empty {');
   assert.ok(emptyBlock.includes('border-style: dashed'), 'empty TID block must be dashed');
-  assert.ok(emptyBlock.includes('border-color: #cbd5e1'), 'empty TID border must be the spec’d #cbd5e1');
+  assert.ok(emptyBlock.includes('border-color: var(--color-slate-300)'), 'empty TID border must be the spec’d #cbd5e1');
   const emptyText = ruleBlock(stylesSrc, '.qc-tid-empty {');
   assert.ok(emptyText.includes('font-style: italic'), 'empty TID placeholder must be italic');
   assert.ok(emptyText.includes('color: var(--color-slate-600)'), 'empty TID placeholder must be muted #475569');
@@ -784,7 +785,7 @@ test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=500px), visual 
   const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt) + 1);
   assert.ok(media.includes('width: 36px'), 'grabber must be 36px wide');
   assert.ok(media.includes('height: 4px'), 'grabber must be 4px tall');
-  assert.ok(media.includes('background: #cbd5e1'), 'grabber must be #cbd5e1');
+  assert.ok(media.includes('background: var(--color-slate-300)'), 'grabber must be #cbd5e1');
   assert.ok(media.includes('border-radius: var(--radius-pill)'), 'grabber must be fully rounded');
   assert.ok(media.includes('display: block'), 'grabber must show at <=500px');
   assert.ok(!quickCollectSrc.includes('qc-modal-grabber'), 'no drag handler may exist (visual only)');

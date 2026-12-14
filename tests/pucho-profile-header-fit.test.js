@@ -127,8 +127,8 @@ test('pucho fit: scroll-top button sits above the speed-dial trigger and hides w
   // 50px dial trigger (bottom nav + 16px gap). After: 12px clearance above it.
   // Dashboard polish D7: the dial trigger is 46px now, so the slot math
   // follows (50→46) — clearance 134>126 desktop, 138>130 mobile, still clears.
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)'), 'desktop scroll-top sits above the dial');
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px)'), 'mobile scroll-top sits above the dial');
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3))'), 'desktop scroll-top sits above the dial');
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + var(--space-4) + 46px + var(--space-3))'), 'mobile scroll-top sits above the dial');
   // Slot math: dial trigger top edge = bottom nav + 16 gap + 46 trigger;
   // scroll-top bottom must clear it: 60+16+46+12 = 134 > 126 (desktop),
   // 64+16+46+12 = 138 > 130 (mobile).

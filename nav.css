@@ -562,7 +562,7 @@ body.drawer-open {
      on desktop) and the dial paints above at z-index 1040, so the '^'
      button sat on top of the '+' trigger. Slot math: bottom nav 64px +
      16px gap + 46px dial trigger + 12px clearance. */
-  bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px);
+  bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3));
   inset-inline-end: 18px;
   width: 40px;
   height: 40px;
@@ -1008,7 +1008,7 @@ toast (1060) — 9999 would have hidden toasts. Scoped to the profile
 sheet's ids: the shared sheet classes serve every bottom sheet. */
 #profileSectionSheet {
   z-index: 1055;
-  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
 #profileSectionSheetBackdrop {
   z-index: 1054;
@@ -1026,7 +1026,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   z-index: calc(var(--z-modal) + 10);
   transform: translateY(100%);
   transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
-  padding: var(--space-3) 18px max(24px, env(safe-area-inset-bottom));
+  padding: var(--space-3) 18px max(var(--space-6), env(safe-area-inset-bottom));
   max-width: 560px;
   max-height: 82vh;
   overflow-y: auto;
@@ -1721,7 +1721,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
     width: 36px;
     height: 36px;
     min-height: 36px;
-    margin-top: -12px;
+    margin-top: calc(-1 * var(--space-3));
   }
 
   .mobile-action-plus {
@@ -1770,8 +1770,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .scroll-top-button {
-    bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px);
-    inset-inline-end: 12px;
+    bottom: calc(var(--bottom-nav-height, 64px) + var(--space-4) + 46px + var(--space-3));
+    inset-inline-end: var(--space-3);
     width: 34px;
     height: 34px;
   }
@@ -1963,9 +1963,9 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 /* Offline Sync & Connectivity Resilience Banner */
 .offline-sync-banner {
   position: fixed;
-  top: calc(var(--topbar-height, 66px) + 8px);
-  left: 16px;
-  right: 16px;
+  top: calc(var(--topbar-height, 66px) + var(--space-2));
+  left: var(--space-4);
+  right: var(--space-4);
   max-width: 520px;
   margin: 0 auto;
   z-index: 1050;
@@ -2113,8 +2113,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   /* Home Dashboard overhaul: the FAB sits above the bottom nav plus
      the device safe-area inset, so it never overlaps content or the
      home indicator on notched phones. */
-  bottom: calc(var(--bottom-nav-height, 60px) + 16px + env(safe-area-inset-bottom, 0px));
-  inset-inline-end: 16px;
+  bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+  inset-inline-end: var(--space-4);
   z-index: 1040;
   pointer-events: none;
 }
@@ -3838,7 +3838,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    so it takes no space in the footer row. */
 .route-footer-menu {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + var(--space-2));
   right: 0;
   display: flex;
   flex-direction: column;
@@ -7046,7 +7046,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .skip-link {
   position: absolute;
   top: -100px;
-  left: 16px;
+  left: var(--space-4);
   background: var(--green);
   color: var(--white);
   padding: var(--space-2) var(--space-4);
@@ -7057,13 +7057,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .skip-link:focus {
-  top: 16px;
+  top: var(--space-4);
 }
 
 [dir="rtl"] .skip-link,
 .lang-ur .skip-link {
   left: auto;
-  right: 16px;
+  right: var(--space-4);
 }
 
 /* Issue #228: logical properties so spacing/icons mirror with direction,
@@ -7198,8 +7198,8 @@ body {
 
 .topbar-pending-badge {
   position: absolute;
-  top: 4px;
-  inset-inline-end: 4px;
+  top: var(--space-1);
+  inset-inline-end: var(--space-1);
   background: var(--qc-high-border);
   color: var(--white);
   font-size: 0.7rem;

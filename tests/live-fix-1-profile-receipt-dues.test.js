@@ -130,10 +130,10 @@ test('LIVE FIX 1: the scroll-top FAB sits above the speed dial — the D-T6 padd
   // so a later change cannot silently move it again.
   const fab = navCss.match(/\.scroll-top-button \{[^}]*\}/);
   assert.ok(fab, 'scroll-top button rule present');
-  assert.ok(fab[0].includes('bottom: calc(var(--bottom-nav-height, 60px) + 16px + 46px + 12px)'), 'FAB bottom is the above-dial calc');
+  assert.ok(fab[0].includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3))'), 'FAB bottom is the above-dial calc');
   const fabHeight = Number(fab[0].match(/height: (\d+)px/)?.[1]);
   assert.equal(fabHeight, 40, 'FAB height is 40px');
-  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + 16px + 46px + 12px)'), 'mobile FAB bottom is the above-dial calc');
+  assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + var(--space-4) + 46px + var(--space-3))'), 'mobile FAB bottom is the above-dial calc');
   const pane = styles.match(/\.detail-pane \{ padding: 18px 14px max\(96px, (\d+)px\); \}/);
   assert.ok(pane, 'D-T6 detail-pane bottom padding present');
   assert.equal(Number(pane[1]), 126, 'D-T6 padding is still 126px');

@@ -1,0 +1,65 @@
+// CSS Phase 4 G13i — components clip + text tail 3 (components.css only).
+// The downtime / upstream / splitter / jc prose families named as the
+// G13g tail had no overflow-wrap; their intro, summary-line, empty and
+// hint lines now wrap between words (break-word, the G13c/G13e/G13g
+// sentence-line treatment) so a long unbroken word cannot push the
+// card sideways at 360px. Pill/badge/amount nowrap and design-pinned
+// one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.downtime-analytics-intro',
+  '.downtime-analytics-summary-line',
+  '.downtime-analytics-empty',
+  '.upstream-sla-intro',
+  '.upstream-sla-summary-line',
+  '.upstream-sla-empty',
+  '.splitter-map-intro',
+  '.splitter-map-summary-line',
+  '.splitter-map-empty',
+  '.splitter-map-polish-hint',
+  '.jc-intro',
+  '.jc-summary-line',
+];
+
+test('G13i-1: downtime/upstream/splitter/jc prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13i-2: wrap census pinned after the twelve new lines', () => {
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 124);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13i-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13i-4: prose lines keep their muted size, only wrap added', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /color:\s*var\(--muted\);/, sel);
+  }
+});
+
+test('G13i-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

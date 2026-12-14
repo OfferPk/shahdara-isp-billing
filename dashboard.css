@@ -3969,6 +3969,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   text-transform: uppercase;
   letter-spacing: 0.6px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 /* Responsive adjustments.
@@ -4146,12 +4147,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-weight: 700;
   color: var(--ink);
   margin: 0 0 var(--space-1);
+  overflow-wrap: break-word;
 }
 
 .worklists-card-header p {
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 .worklists-card-kpis {
@@ -4177,12 +4180,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  overflow-wrap: break-word;
 }
 
 .worklists-card-kpi-value {
   font-size: 18px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .worklists-card-kpi-value.disc {
@@ -4878,6 +4883,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   text-transform: uppercase;
   font-weight: 600;
   letter-spacing: 0.03em;
+  overflow-wrap: break-word;
 }
 
 .staff-perf-kpi-val {
@@ -4885,6 +4891,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-weight: 800;
   color: var(--ink);
   font-variant-numeric: var(--numeric);
+  overflow-wrap: break-word;
 }
 
 .staff-perf-kpi-val.highlight {
@@ -5401,6 +5408,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
+  overflow-wrap: break-word;
 }
 .recent-payments-all {
   background: none;
@@ -5463,6 +5471,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   margin: 2px 0 0;
   font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 .recent-payments-showing[hidden] {
   display: none;
@@ -5600,6 +5609,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
+  overflow-wrap: break-word;
 }
 .power-outage-list {
   list-style: none;
@@ -5671,6 +5681,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
+  overflow-wrap: break-word;
 }
 .expired-holds-count {
   font: 600 12px 'DM Sans', system-ui, sans-serif;
@@ -5766,6 +5777,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
+  overflow-wrap: break-word;
 }
 .upsell-total {
   font: 700 var(--text-md) 'DM Sans', system-ui, sans-serif;

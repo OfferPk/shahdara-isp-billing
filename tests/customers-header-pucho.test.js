@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -150,7 +151,7 @@ test('S4: dash_owner_heading key reused in both languages', () => {
 });
 
 // B1 — hex ratchets unchanged (pin method: exactly 3- or 6-digit hex,
-// comment-stripped): styles 597 / screen-router.css 43. Token-only fix —
+// comment-stripped): styles 596 / screen-router.css 43. Token-only fix —
 // no new hex anywhere.
 // Re-pin (header-pucho rebase 2026-11-23): styles 608 → 610 — the two added
 // literals (#1E3A5F + #9f1239) are #1613 Customers List Cards' billing-driven
@@ -162,7 +163,7 @@ test('B1: hex ratchets unchanged', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles), 597, 'styles.css hex ratchet');
+  assert.equal(distinctHex(styles), 596, 'styles.css hex ratchet');
   assert.equal(distinctHex(routerCss), 0, 'screen-router.css hex ratchet (G45a hex tail)');
 });
 

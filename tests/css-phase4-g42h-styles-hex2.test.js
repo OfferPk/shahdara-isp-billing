@@ -1,4 +1,5 @@
 // CSS Phase 4 G42h — styles hex tail 2, white/neutral slice.
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -55,5 +56,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 597, String(distinct.size));
+  assert.equal(distinct.size, 596, String(distinct.size));
 });

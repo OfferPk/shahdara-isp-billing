@@ -1,4 +1,5 @@
 // tests/neon-glass-buttons.test.js
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -318,7 +319,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
   assert.equal(btnSmCount, 1316, `.btn-sm count: ${btnSmCount}, expected 1316`);
-  // Hex ratchets: styles 597 / nav 162 / dark 8 / components 0 / tokens 128 (608 → 610 is the Customers List Cards polish, D2).
+  // Hex ratchets: styles 596 / nav 162 / dark 8 / components 0 / tokens 128 (608 → 610 is the Customers List Cards polish, D2).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).  // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
@@ -351,7 +352,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 597, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
+    { styles: 596, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

@@ -1,4 +1,5 @@
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // Customers stat cards — billing summary cards + status filter pills
 // get soft semantic tints, separated count badges, and a single
 // scrollable count row on the Customers tab (user spec 2026-11-21).
@@ -143,7 +144,7 @@ const TINTS = {
   credit: { bg: ['#f0f9ff'], border: ['#bae6fd', '#bfdbfe'], text: ['#0c4a6e'], ring: ['#0ea5e9'] },
   all: { bg: ['#ecfdf5'], border: ['#a7f3d0'], text: ['#047857', '#065f46'], activeBg: ['#065f46'] },
   waada: { bg: ['#faf5ff', '#f5f3ff'], border: ['#e9d5ff', '#e2e8f0'], text: ['#6b21a8', '#6d28d9'], activeBg: ['#6b21a8', '#6d28d9'] },
-  paused: { bg: ['#f1f5f9'], border: ['#e2e8f0'], text: ['#334155'], activeBg: ['#1e293b'] },
+  paused: { bg: ['#f1f5f9'], border: ['#e2e8f0'], text: ['#334155'], activeBg: ['var(--roster-slate-800)'] },
   kist: { bg: ['#f0fdfa'], border: ['#99f6e4', '#e2e8f0'], text: ['#115e59', '#047857', '#0c463a'], activeBg: ['#115e59', '#0c463a'] }
 };
 

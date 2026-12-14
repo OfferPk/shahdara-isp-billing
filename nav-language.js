@@ -11992,7 +11992,22 @@ export const VISIBLE_TEXT_UR = {
   'Pass Only': 'صرف پاس',
   'Caution Only': 'صرف احتیاط',
   'Fail Only': 'صرف فیل',
-  'Date/Time': 'تاریخ/وقت'
+  'Date/Time': 'تاریخ/وقت',
+  // CSS Phase 4 G22ai (content-words slice 29): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Loss (dB)': 'نقصان (ڈی بی)',
+  'Filter Verdict': 'فلٹر فیصلہ',
+  'Billing Month': 'بلنگ مہینہ',
+  'All statuses': 'تمام حالتیں',
+  'Open': 'کھلا',
+  'Show': 'دکھائیں',
+  'WhatsApp Templates': 'واٹس ایپ ٹیمپلیٹس',
+  'Owner Assistant': 'مالک معاون',
+  'ONT Diagnostics': 'او این ٹی جانچ',
+  'Fiber Probe Scope': 'فائبر پروب اسکوپ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12191,7 +12206,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier Segment Routing SR-MPLS TE Topology and Label Stack': 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش',
   'DWDM Optical PMD Maxwellian Distribution Diagram': 'ڈی ڈبلیو ڈی ایم پی ایم ڈی خاکہ نمائش',
   'MP-BGP EVPN VXLAN Overlay Fabric Architecture Diagram': 'ایم پی بی جی پی خاکہ نمائش',
-  'Optical Kerr Spectrum and Intermodulation Diagram': 'آپٹیکل کیر خاکہ نمائش'
+  'Optical Kerr Spectrum and Intermodulation Diagram': 'آپٹیکل کیر خاکہ نمائش',
+  // CSS Phase 4 G22ai (content-words slice 29): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'MPLS Traffic Engineering and Fast Reroute Protection Diagram': 'ایم پی ایل ایس ٹریفک خاکہ نمائش',
+  'Carrier Ethernet Bandwidth Profile and Token Bucket Diagram': 'کیریئر ایتھرنیٹ بینڈوتھ خاکہ نمائش',
+  'ITU-T G.8032 ERPS Metro Ring Protection Topology and Switching Diagram': 'آئی ٹی یو رنگ حفاظت خاکہ نمائش',
+  'ITU-T Y.1731 Carrier Ethernet OAM and Performance Monitoring Diagram': 'آئی ٹی یو کارکردگی خاکہ نمائش',
+  'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Diagram': 'کیریئر سیوڈووائر خاکہ نمائش',
+  'Carrier BFD Peer Architecture and Timing Diagram': 'کیریئر بی ایف ڈی خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

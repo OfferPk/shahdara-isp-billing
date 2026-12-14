@@ -75,8 +75,8 @@ test('G22z: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22z: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred sixty-five visible entries before this slice, ten
   // added here; ninety aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 355); // G22ah slice 28 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 144); // G22ah slice 28 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 365); // G22ai slice 29 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 150); // G22ai slice 29 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Monthly revenue and collections bar chart');
   const meterEl = ariaEl('Quick filter customers by health');
-  const otherEl = ariaEl('MPLS Traffic Engineering and Fast Reroute Protection Diagram');
+  const otherEl = ariaEl('Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ماہانہ آمدنی اور وصولیوں کا بار چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'صحت کے حساب سے گاہک فوری منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'MPLS Traffic Engineering and Fast Reroute Protection Diagram', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Monthly revenue and collections bar chart');
   assert.equal(meterEl.attrs['aria-label'], 'Quick filter customers by health');
-  assert.equal(otherEl.attrs['aria-label'], 'MPLS Traffic Engineering and Fast Reroute Protection Diagram');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
 });

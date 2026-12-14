@@ -1640,13 +1640,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-summary p span { color: var(--ink); font-weight: 600; }
 .roznamcha-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .roznamcha-summary p small { color: var(--muted); }
-.roznamcha-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
-.roznamcha-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); }
+.roznamcha-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
+.roznamcha-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-inflows, .roznamcha-outflows { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-3); }
 .roznamcha-inflows p, .roznamcha-outflows p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); }
 .roznamcha-inflows p span, .roznamcha-outflows p span { color: var(--ink); }
 .roznamcha-inflows p strong, .roznamcha-outflows p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.roznamcha-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.roznamcha-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .roznamcha-outflow-form { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
 .roznamcha-close-block { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
 @media (max-width: 700px) {
@@ -1659,7 +1659,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-note-toggle { align-self: flex-start; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; font-size: 13px; padding: 6px var(--space-2-5); }
 .roznamcha-note-body { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); }
 .roznamcha-note-body[hidden] { display: none; }
-.roznamcha-note-help { color: var(--muted); font-size: 12px; margin: 0; }
+.roznamcha-note-help { color: var(--muted); font-size: 12px; margin: 0; overflow-wrap: break-word; }
 .roznamcha-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .roznamcha-note-row label { color: var(--ink); font-size: 13px; }
 .roznamcha-note-input { max-width: 110px; text-align: right; font-variant-numeric: var(--numeric); }
@@ -1707,8 +1707,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 
 }
 /* SISP-18: Stock Book — token-only, mirrors the downtime-analytics cards. */
-.inventory-book-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.inventory-book-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.inventory-book-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.inventory-book-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .inventory-stock-card, .inventory-log-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
@@ -1718,7 +1718,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-low-note span { color: var(--color-overdue); font-weight: 700; }
 .inventory-book-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .inventory-book-form .form-input { width: 100%; }
-.inventory-book-empty { color: var(--muted); font-size: 13px; }
+.inventory-book-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-162: WDM converter A/B matcher — token-only, inside the Stock Book modal. */
 .wdm-matcher-panel { margin: var(--space-2) 0 var(--space-4); }
 .wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; }
@@ -1733,22 +1733,22 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .inventory-log-card p strong { text-align: left; }
 }
 /* SISP-127: Field Bag — token-only, mirrors the stock book cards. */
-.field-bag-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.field-bag-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.field-bag-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.field-bag-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .field-bag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .field-bag-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .field-bag-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .field-bag-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .field-bag-form .form-input { width: 100%; }
-.field-bag-empty { color: var(--muted); font-size: 13px; }
+.field-bag-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .field-bag-list { grid-template-columns: 1fr; }
   .field-bag-card p strong { text-align: left; }
 }
 /* SISP-119: Fiber Drum Tracker — token-only, mirrors the stock book cards. */
-.fiber-drum-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.fiber-drum-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.fiber-drum-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.fiber-drum-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .fiber-drum-summary p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .fiber-drum-summary p strong { color: var(--ink); overflow-wrap: anywhere; }
 .fiber-drum-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }

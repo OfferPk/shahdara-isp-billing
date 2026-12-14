@@ -41,7 +41,8 @@ test('G13t-1: prelock/expense/self-test prose lines now break-word', () => {
 });
 
 test('G13t-2: wrap census pinned after the twelve new lines', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 184);
+  // G13x: +12 more prose lines break-word (196 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 196);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

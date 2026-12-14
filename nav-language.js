@@ -12037,7 +12037,22 @@ export const VISIBLE_TEXT_UR = {
   'Fiber Specification': 'فائبر تفصیل',
   'Reports': 'رپورٹس',
   'Collection': 'وصولی',
-  'Billing month': 'بلنگ مہینہ'
+  'Billing month': 'بلنگ مہینہ',
+  // CSS Phase 4 G22al (content-words slice 32): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Area / Mohalla': 'علاقہ / محلہ',
+  'Archive': 'آرکائیو',
+  'Adjustment': 'ایڈجسٹمنٹ',
+  'Remove sheet': 'شیٹ حذف کریں',
+  'Save profile': 'پروفائل محفوظ کریں',
+  'Export': 'برآمد کریں',
+  'Pending Dues': 'زیر التوا واجبات',
+  'Show all mohallas': 'تمام محلے دکھائیں',
+  'High': 'زیادہ',
+  'Low': 'کم'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12260,7 +12275,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier MPLS-TP 1:1 Dual-Rail Path Architecture and OAM Pulse Diagram': 'کیریئر ایم پی ایل ایس خاکہ نمائش',
   'Carrier L3VPN Multi-VRF Architecture and Label Stack Diagram': 'کیریئر ایل تھری وی پی این خاکہ نمائش',
   'Carrier DWDM Cascaded EDFA Chain and Power Profile Diagram': 'کیریئر ڈی ڈبلیو ڈی ایم خاکہ نمائش',
-  'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram': 'کیریئر پی ٹی پی خاکہ نمائش'
+  'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram': 'کیریئر پی ٹی پی خاکہ نمائش',
+  // CSS Phase 4 G22al (content-words slice 32): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'Splice Closure Tray Stack & Curvature Diagram': 'اسپلائس کلوزر خاکہ نمائش',
+  'Underground Duct Jetting Trajectory & Bore Fill Diagram': 'زیر زمین ڈکٹ خاکہ نمائش',
+  'Carrier BGP Route Origin Validation and Flap Damping Diagram': 'کیریئر بی جی پی خاکہ نمائش',
+  'Carrier Coherent Optical Polarization and DSP Equalizer Diagram': 'کیریئر کوہیرنٹ خاکہ نمائش',
+  'Carrier RoCEv2 Lossless Fabric and PFC Diagram': 'کیریئر آر او سی ای خاکہ نمائش',
+  'Carrier Optical Line Protection and Fast Optical Switch Diagram': 'کیریئر آپٹیکل لائن پروٹیکشن خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

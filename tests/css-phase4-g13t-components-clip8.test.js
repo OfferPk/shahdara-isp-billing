@@ -1,0 +1,72 @@
+// CSS Phase 4 G13t — components clip + text tail 8 (components.css only).
+// The prelock / expense prose families and the following self-test
+// prose lines had no overflow-wrap; their help, summary, note and
+// empty lines now wrap between words (break-word, the earlier G13
+// sentence-line treatment) so a long unbroken word cannot push the
+// card sideways at 360px. Pill/badge/amount nowrap and
+// design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.prelock-help',
+  '.prelock-summary',
+  '.prelock-row-name',
+  '.prelock-row-sub',
+  '.prelock-row-note',
+  '.prelock-progress',
+  '.expense-voucher-help',
+  '.expense-voucher-preview',
+  '.expense-budget-hint',
+  '.expense-budget-empty',
+  '.self-test-summary',
+  '.self-test-note',
+];
+
+test('G13t-1: prelock/expense/self-test prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13t-2: wrap census pinned after the twelve new lines', () => {
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 184);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13t-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13t-4: prose lines keep their colour, only wrap added', () => {
+  const ink = ['.prelock-summary', '.prelock-row-name', '.expense-voucher-preview'];
+  for (const sel of WRAP_SELECTORS) {
+    if (ink.includes(sel)) {
+      assert.match(ruleBody(sel), /color:\s*var\(--ink\);/, sel);
+    } else if (sel === '.prelock-row-note') {
+      assert.match(ruleBody(sel), /color:\s*var\(--color-pending\);/, sel);
+    } else {
+      assert.match(ruleBody(sel), /color:\s*var\(--muted\);/, sel);
+    }
+  }
+});
+
+test('G13t-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

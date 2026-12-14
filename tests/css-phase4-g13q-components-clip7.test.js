@@ -44,7 +44,8 @@ test('G13q-1: backup/install/power/tool-custody/uptime prose lines now break-wor
 });
 
 test('G13q-2: wrap census pinned after the twelve new lines', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 172);
+  // G13t: +12 more prose lines break-word (184 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 184);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

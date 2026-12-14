@@ -749,8 +749,8 @@ input[readonly], textarea[readonly] {
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .optical-budget-rows p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .optical-budget-verdict { margin: var(--space-2-5) 0 2px; }
-.optical-budget-note { color: var(--muted); font-size: 12px; margin: var(--space-2) 0 0; }
-.optical-budget-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.optical-budget-note { color: var(--muted); font-size: 12px; margin: var(--space-2) 0 0; overflow-wrap: break-word; }
+.optical-budget-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .optical-budget-form { grid-template-columns: 1fr; }
   .optical-budget-rows p strong { text-align: left; }
@@ -765,7 +765,7 @@ input[readonly], textarea[readonly] {
    (billing-modal → var(--modal-surface)) and the core grid render
    correctly in light and dark mode. Status is carried by emoji + text,
    never by colour alone. */
-.dfib-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
+.dfib-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .dfib-add-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); }
 .dfib-add-row .form-input { flex: 1 1 200px; min-width: 0; }
 .dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); }
@@ -787,7 +787,7 @@ input[readonly], textarea[readonly] {
 .dfib-history { margin-top: var(--space-2-5); }
 .dfib-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
 .dfib-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); }
-.dfib-empty { color: var(--muted); font-size: 13px; }
+.dfib-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .dfib-assign-row { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
 .dfib-assign-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); }
 @media (max-width: 480px) {
@@ -796,14 +796,14 @@ input[readonly], textarea[readonly] {
 /* OWNER-SIGNAL: profile signal history + record row, area signal modal.
    Theme tokens only (dark-mode safe); single column on small phones. */
 .signal-history-heading { margin: 14px 0 6px; color: var(--ink); font-size: 13px; }
-.signal-history-empty { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.signal-history-empty { color: var(--muted); font-size: 13px; margin: 6px 0; overflow-wrap: break-word; }
 .signal-history-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .signal-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; }
 .signal-history-row strong { color: var(--ink); margin-left: auto; }
 .signal-record-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-2-5); }
 .signal-record-row .form-input { max-width: 160px; }
-.area-signal-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.area-signal-empty { color: var(--muted); font-size: 13px; }
+.area-signal-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.area-signal-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .area-signal-list { display: grid; gap: var(--space-2-5); }
 .area-signal-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); }
 .area-signal-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); cursor: pointer; min-width: 0; }
@@ -1592,8 +1592,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-17: Monthly Complaint Report (token-only; dialog uses shared .billing-modal). */
 .monthly-complaint-report-summary p span { color: var(--ink); font-weight: 600; }
 .monthly-complaint-report-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.monthly-report-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
-.monthly-report-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.monthly-report-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
+.monthly-report-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .monthly-report-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .monthly-report-stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .monthly-report-stat-card strong { display: block; color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
@@ -1602,13 +1602,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .monthly-report-table th, .monthly-report-table td { border: 1px solid var(--line); padding: var(--space-2) var(--space-2-5); text-align: left; color: var(--ink); overflow-wrap: anywhere; }
 .monthly-report-table th { background: var(--surface); color: var(--muted); font-size: 12px; }
-.monthly-report-empty { color: var(--muted); font-size: 13px; }
+.monthly-report-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .monthly-report-share-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
 .monthly-report-share-row label { color: var(--muted); font-size: 13px; }
 .monthly-report-summary-text { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 16px; margin: 0 0 var(--space-3); }
 .monthly-report-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 /* SISP-104: Post-Repair Check-In queue (theme tokens only). */
-.post-repair-checkin-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); }
+.post-repair-checkin-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .post-repair-checkin-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
 .post-repair-checkin-list { display: grid; gap: var(--space-3); }
 .post-repair-checkin-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
@@ -1620,7 +1620,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-card p strong { color: var(--ink); overflow-wrap: anywhere; }
 .post-repair-checkin-actions { margin-top: var(--space-2); }
 .post-repair-checkin-nomobile { color: var(--muted); font-size: 12px; }
-.post-repair-checkin-empty { color: var(--muted); font-size: 13px; }
+.post-repair-checkin-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   /* G15b (38-4): thead stays reachable for screen readers at card width
      (sr-only clip, same pattern as .sr-only) instead of display:none;

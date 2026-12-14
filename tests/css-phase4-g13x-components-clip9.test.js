@@ -42,8 +42,8 @@ test('G13x-1: letterhead/pole/system-health/bulk-tariff prose lines now break-wo
 });
 
 test('G13x-2: wrap census pinned after the twelve new lines', () => {
-  // G13ab: +12 more prose lines break-word (208 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 208);
+  // G13ae: +12 more prose lines break-word (220 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 220);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

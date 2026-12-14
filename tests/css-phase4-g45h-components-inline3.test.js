@@ -53,14 +53,16 @@ test('G45h: class values match inline declarations, tokens defined, hex-free', (
   const css = strip(read('components.css'));
   for (const rule of [
     '.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }',
-    '.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); }',
+    // G13ae: ds-stat-box__meta also break-word now; values unchanged.
+    '.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }',
     '.table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }',
     '.ds-compact-table--collapse { border-collapse: collapse; }',
     '.ds-note-text--md { font-size: 13px; }',
     '.ds-stack-item { margin-bottom: var(--space-2-5); }',
     '.ds-stack-block { margin: var(--space-2-5) 0; }',
     '.ds-tight-list { margin: var(--space-1) 0; }',
-    '.ds-total-row { font-weight: 700; }',
+    // G13ae: ds-total-row also break-word now; weight unchanged.
+    '.ds-total-row { font-weight: 700; overflow-wrap: break-word; }',
   ]) assert.ok(css.includes(rule), rule);
   const tokens = strip(read('tokens.css'));
   for (const t of ['--space-1', '--space-2', '--space-2-5', '--text-xs', '--muted']) {

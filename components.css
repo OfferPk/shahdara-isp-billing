@@ -4628,12 +4628,12 @@ button:not([hidden]).help-info-btn {
 /* SISP-164: 4-Stream Monthly Collection Breakdown card inside the P&L
    modal (token-only; follows the active theme in light and dark). */
 .revstream-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow); }
-.revstream-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); }
+.revstream-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .revstream-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink); }
 .revstream-row:last-child { border-bottom: none; }
-.revstream-label { min-width: 0; }
+.revstream-label { min-width: 0; overflow-wrap: break-word; }
 .revstream-figures { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; font-variant-numeric: var(--numeric); }
-.revstream-share { color: var(--muted); font-size: var(--text-xs); }
+.revstream-share { color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }
 .revstream-total { font-weight: 700; background: var(--surface-soft); border-radius: var(--radius-md); padding-left: var(--space-2); padding-right: var(--space-2); }
 
 /* Plan A: complete the shared status-chip set so the same component
@@ -4772,7 +4772,7 @@ button:not([hidden]).help-info-btn {
 .mohalla-card-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: var(--ds-nested); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); }
 .mohalla-card-metrics > span { display: flex; flex-direction: column; min-width: 0; }
 .mohalla-card-metrics > span:last-child { text-align: end; }
-.mohalla-metric-label { font-size: var(--text-xs); color: var(--muted); }
+.mohalla-metric-label { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 .mohalla-card-metrics strong { font-size: 12px; overflow-wrap: anywhere; font-variant-numeric: var(--numeric); }
 .mohalla-card-rate { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
 .mohalla-rate-bar { flex: 1; height: 8px; border-radius: var(--radius-pill); background: var(--surface-soft); overflow: hidden; min-width: 0; }
@@ -4879,7 +4879,7 @@ button:not([hidden]).help-info-btn {
    "ℹ️ Info" toggle inside the heading. */
 .ops-accordion { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; background: var(--surface-soft); }
 .ops-accordion[data-collapsed="true"] > :not(.table-heading) { display: none !important; }
-.ops-accordion-summary { font-weight: 700; }
+.ops-accordion-summary { font-weight: 700; overflow-wrap: break-word; }
 .ops-accordion-toggle { white-space: nowrap; }
 .ops-info { margin: 6px 0 0; }
 .ops-info summary { cursor: pointer; font-size: 12px; color: var(--muted); }
@@ -4895,7 +4895,7 @@ button:not([hidden]).help-info-btn {
 .analytics-panel select,
 .analytics-panel textarea { border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
 .shift-weekday-field { display: inline-flex; flex-direction: column; gap: var(--space-1); font-size: 12px; }
-.shift-weekday-label { font-size: 12px; }
+.shift-weekday-label { font-size: 12px; overflow-wrap: break-word; }
 .shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
 .shift-weekday-pill { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 6px var(--space-2-5); font-size: 12px; cursor: pointer; min-height: 0; }
 .shift-weekday-pill.is-on { background: var(--color-success); border-color: var(--color-success); color: var(--white); font-weight: 700; }
@@ -5138,10 +5138,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    satisfaction, churn, dispute letters, pre-close sweep, balance
    roll-forward) carried the same note/subhead inline styles in JS.
    Values are identical to the inline declarations they replace. */
-.ds-note-text { font-size: var(--text-xs); }
+.ds-note-text { font-size: var(--text-xs); overflow-wrap: break-word; }
 .ds-note-text--prewrap { white-space: pre-wrap; }
 .ds-note-text--title { margin: var(--space-2) 0 2px; }
-.ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); }
+.ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); overflow-wrap: break-word; }
 .ds-subhead--roomy { margin-top: var(--space-2-5); }
 
 /* G45f components inline 2: the wada + installation dashboards carried
@@ -5155,10 +5155,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    inline in JS. */
 .ds-pie-wrap { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
 .ds-pie { width: 140px; height: 140px; border-radius: 50%; flex: none; }
-.ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; }
+.ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; overflow-wrap: break-word; }
 .ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
-.ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); }
+.ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: break-word; }
 .ds-status-good { color: var(--ds-success); font-weight: 700; }
 .ds-status-bad { color: var(--ds-danger); font-weight: 700; }
 
@@ -5169,7 +5169,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    inline declarations they replace; the churn meta rides the stat-box
    meta size (the 12px label floor) instead of its old 11px inline. */
 .ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
-.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); }
+.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 /* .table-scroll table in styles.css sets 13px; the extra class
    keeps the compact 12px the inline style used to win with. */
 .table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }
@@ -5178,7 +5178,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-stack-item { margin-bottom: var(--space-2-5); }
 .ds-stack-block { margin: var(--space-2-5) 0; }
 .ds-tight-list { margin: var(--space-1) 0; }
-.ds-total-row { font-weight: 700; }
+.ds-total-row { font-weight: 700; overflow-wrap: break-word; }
 
 /* G45k components inline 4: the last static inline styles in the
    neighbouring panels (voice listening note, saved-filter chip pair,

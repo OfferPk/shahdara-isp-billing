@@ -133,7 +133,7 @@
   #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: 6px; }
   /* G22a (4x-3): short labels are real HTML spans (data-i18n), not CSS content. */
   #transactionSummaryBar .tx-summary-label-full { display: none; }
-  #transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); }
+  #transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; }
   /* #303: the two totals wrap onto a second line instead of running past the card (360-390 px). */
   #transactionSummaryBar { flex-wrap: wrap; column-gap: var(--space-2-5); row-gap: 2px; white-space: normal; min-width: 0; overflow: hidden; }
   #transactionSummaryBar .tx-summary-item { white-space: nowrap; min-width: 0; }

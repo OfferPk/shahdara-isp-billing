@@ -193,7 +193,7 @@ button[aria-busy="true"] { pointer-events: none; }
 
 /* ---------- Payment form ---------- */
 .payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); }
-.payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; }
+.payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; overflow-wrap: break-word; }
 .payment-form input, .payment-form select { min-height: 48px; font-size: 16px; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }

@@ -1,0 +1,54 @@
+// CSS Phase 4 G13af — small sheets clip tail 6. The remaining
+// label/empty/heading prose lines across the small lane gain
+// break-word so a long unbroken word wraps inside its card instead
+// of pushing it wide. Ellipsis name/chip lines stay one-line by
+// design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13af: duplicate heading and import note code wrap', () => {
+  assert.ok(wraps(strip(read('bulk-collect.css')), '#bulkDuplicateDialog .bc-dup-heading h2'));
+  assert.ok(wraps(strip(read('customer-import.css')), '.ci-note code', 'anywhere'));
+});
+
+test('G13af: inbox label, muted, form and empty prose wrap', () => {
+  const pi = strip(read('payments-inbox.css'));
+  for (const sel of ['.text-success-label', '.text-muted',
+    '.easypaisa-form label', '.easypaisa-empty-state']) {
+    assert.ok(wraps(pi, sel), sel);
+  }
+});
+
+test('G13af: review heads and duplicate body wrap', () => {
+  const bc = strip(read('bulk-collect.css'));
+  assert.ok(wraps(bc, '.bc-review-head h3', 'anywhere'));
+  assert.ok(wraps(bc, '.bc-dup-body p'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-review-head h3', 'anywhere'));
+  assert.ok(wraps(strip(read('payments-inbox.css')), '.wallet-review-group h4'));
+});
+
+test('G13af: field label and summary label wrap', () => {
+  assert.ok(wraps(strip(read('ui-feedback.css')), '.payment-form .form-grid .field-label'));
+  const pl = strip(read('payments-list.css'));
+  assert.ok(pl.includes('#transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; }'));
+});
+
+test('G13af: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 70);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 11);
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

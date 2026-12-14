@@ -1,4 +1,5 @@
 /**
+// G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
  * plan567-urdu-script-labels.test.js — Plan 567: the Urdu-script map
  * covers the tax and A4/kist static labels (parent decisions D1–D8,
@@ -423,7 +424,7 @@ test('plan567 G6: EN/UR parity stays 5,234/5,234 — Reports Closing adds dash_k
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
 // Title + assert move together (Plan 586 rule).
-test('plan567 G6: hex pins hold (styles.css 600 / nav.css 162 / components.css 0, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
+test('plan567 G6: hex pins hold (styles.css 599 / nav.css 162 / components.css 0, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
@@ -433,7 +434,7 @@ test('plan567 G6: hex pins hold (styles.css 600 / nav.css 162 / components.css 0
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 600, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 599, `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   assert.equal(hexCount(navCss), 3 /* G42g nav hex 19 -> 3 */, `nav.css hex count moved (${hexCount(navCss)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);

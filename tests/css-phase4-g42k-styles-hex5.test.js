@@ -1,0 +1,45 @@
+// CSS Phase 4 G42k — styles hex tail 5, flipping slate slice.
+// Census at base: the slate text literal rode the body at
+// thirty-eight sites. The base sites are all muted text and
+// move to the slate token whose light value is that literal
+// and whose dark value is the brighter slate step, so muted
+// text stays readable on dark surfaces. The dark-scoped
+// sites are all borders and move to the neighbouring slate
+// token whose dark value is the literal exactly, so their
+// dark rendering is unchanged. The minified head and
+// comments are untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw.split('\n').slice(11).join('\n'));
+const tokens = strip(read('tokens.css'));
+
+test('G42k: slate text hex is gone from the body', () => {
+  assert.ok(!/#475569/i.test(body), 'slate text literal remains in body');
+});
+
+test('G42k: base sites ride the flipping slate token', () => {
+  assert.equal(raw.split('var(--color-slate-600)').length - 1, 26);
+});
+
+test('G42k: dark-scoped sites ride the exact-dark slate token', () => {
+  assert.equal(raw.split('var(--color-slate-300)').length - 1, 13);
+  assert.ok(body.includes('[data-theme="dark"] .mqp-btn-profile'));
+  assert.ok(body.includes('[data-theme="dark"] .export-roster-btn'));
+});
+
+test('G42k: token values match the literal in each theme', () => {
+  assert.ok(tokens.includes('--color-slate-600: #475569;'), 'light value');
+  assert.ok(tokens.includes('--color-slate-300: #475569;'), 'dark value');
+  assert.ok(tokens.includes('--color-slate-600: #cbd5e1;'), 'dark flip');
+});
+
+test('G42k: distinct hex count drops by one', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 599, String(distinct.size));
+});

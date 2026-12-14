@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // QC receipt buttons tint — the bottom buttons of the Quick Collect Cash
 // success receipt each carry their own semantic tint instead of sharing
@@ -197,7 +198,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 600, `styles.css distinct hex: ${distinctHex(styles).size}, expected 611`);
+  assert.equal(distinctHex(styles).size, 599, `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,

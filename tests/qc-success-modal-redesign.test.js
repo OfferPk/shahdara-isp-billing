@@ -1,4 +1,5 @@
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
+// G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42i: short white literal rides the neutral token; pins assert token spelling, same value.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
@@ -165,10 +166,10 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   const cases = [
     ['Easypaisa', 'easypaisa', '#d1fae5', '#065f46'],
     ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
-    ['Cash', 'cash', '#f1f5f9', '#475569'],
+    ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
     ['Raast', 'raast', '#fef3c7', '#92400e'],
     ['Bank Transfer', 'bank', '#e0f2fe', '#0369a1'],
-    ['NayaPay', 'other', '#f1f5f9', '#475569'],
+    ['NayaPay', 'other', '#f1f5f9', 'var(--color-slate-600)'],
   ];
   for (const [method, key, bg, fg] of cases) {
     const html = cardHtml(baseReceipt({ method }));
@@ -326,7 +327,7 @@ test('redesign: colour hierarchy — labels #475569/500, values #0f172a/600, gre
   // superseding the 16:18 spec's #64748b. The Change pill's #059669
   // is a CONTROL affordance, not a value.
   const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
-  assert.ok(label.includes('color: #475569'), 'row labels must be #475569');
+  assert.ok(label.includes('color: var(--color-slate-600)'), 'row labels must be #475569');
   assert.ok(label.includes('font-weight: 500'), 'row labels must be weight 500');
   assert.ok(!label.includes('#64748b'), 'row labels must not be the lighter #64748b');
   const value = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val {');
@@ -471,7 +472,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   assert.ok(emptyBlock.includes('border-color: #cbd5e1'), 'empty TID border must be the spec’d #cbd5e1');
   const emptyText = ruleBlock(stylesSrc, '.qc-tid-empty {');
   assert.ok(emptyText.includes('font-style: italic'), 'empty TID placeholder must be italic');
-  assert.ok(emptyText.includes('color: #475569'), 'empty TID placeholder must be muted #475569');
+  assert.ok(emptyText.includes('color: var(--color-slate-600)'), 'empty TID placeholder must be muted #475569');
   assert.ok(empty.includes('Optional Txn ID / Ref...'), 'empty TID must show the placeholder text');
   assert.ok(!empty.includes('<code class="qc-tid-value">'), 'empty TID must carry no value element');
   // QC success modal 6 fixes (2026-12-05, bug 5): the empty block
@@ -681,7 +682,7 @@ test('redesign: overscroll + colour-scheme + muted text + reduced motion', () =>
   // D-28b: labels are #475569 (the user's own muted-text minimum),
   // never the lighter #64748b.
   const label = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label {');
-  assert.ok(label.includes('color: #475569'), 'labels must be at least #475569');
+  assert.ok(label.includes('color: var(--color-slate-600)'), 'labels must be at least #475569');
   // Reduced motion must kill the new 0.22s animation (the global
   // rule kills transitions only — the :active scale is a transition,
   // so it is already covered there). The reduced-motion query occurs

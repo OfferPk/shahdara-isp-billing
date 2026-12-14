@@ -62,7 +62,8 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13q: +12 more prose lines break-word (172 total).
   // G13t: +12 more prose lines break-word (184 total).
   // G13ae: +12 more prose lines break-word (220 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 220);
+  // G13ai: +12 more prose lines break-word (232 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 232);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
 });

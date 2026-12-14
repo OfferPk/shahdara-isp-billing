@@ -1,0 +1,67 @@
+// CSS Phase 4 G13ai — components clip + text tail 12 (components.css only).
+// The ds-kpi, complaint chain/upchain, root-cause, uptime-help,
+// contrib, pon-cap and optical-fault prose/label lines had no
+// overflow-wrap; they now wrap between words (break-word, the
+// earlier G13 sentence-line treatment) so a long unbroken word
+// cannot push the card sideways at 360px. Pill/badge/amount
+// nowrap and design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.ds-kpi__label',
+  '.ds-kpi__hint',
+  '.complaint-chain-title',
+  '.complaint-register-card .complaint-chain-body',
+  '.complaint-upchain-title',
+  '.complaint-upchain-body',
+  '.root-cause-title',
+  '.uptime-certificate-help',
+  '.contrib-note',
+  '.contrib-warn',
+  '.pon-cap-label',
+  '.optical-fault-hint',
+];
+
+test('G13ai-1: ds-kpi/complaint/root-cause/contrib prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13ai-2: wrap census pinned after the twelve new lines', () => {
+  // G13ai: +12 more prose lines break-word (232 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 232);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13ai-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13ai-4: prose lines keep their size/colour, only wrap added', () => {
+  assert.match(ruleBody('.ds-kpi__label'), /text-transform:\s*uppercase;/);
+  assert.match(ruleBody('.complaint-chain-title'), /color:\s*var\(--amber\);/);
+  assert.match(ruleBody('.uptime-certificate-help'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.pon-cap-label'), /font-weight:\s*700;/);
+});
+
+test('G13ai-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

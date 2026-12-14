@@ -1,0 +1,43 @@
+// CSS Phase 4 G42n — styles hex tail 8, slate-800 slice.
+// Census at base: the slate-800 literal rode the body at
+// sixty-four declaration sites (dark card backgrounds and
+// borders, base text). Every site moves to the theme-stable
+// slate-800 token, which holds the same value in the light
+// and dark token blocks, so rendering is identical in both
+// themes — no flip, safe for backgrounds and text alike.
+// The pale slate families were skipped: their literal also
+// sits in an attribute selector matching inline styles,
+// which must keep the literal spelling. The minified head
+// is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42n: slate-800 hex is gone from the whole sheet', () => {
+  assert.ok(!/#1e293b/i.test(raw), 'slate-800 literal remains');
+});
+
+test('G42n: every migrated site rides the slate-800 token', () => {
+  assert.equal(raw.split('var(--roster-slate-800)').length - 1, 64);
+});
+
+test('G42n: token is theme-stable at the literal value', () => {
+  const hits = tokens.split('--roster-slate-800: #1e293b;').length - 1;
+  assert.ok(hits >= 2, 'light and dark blocks hold the same value');
+});
+
+test('G42n: dark card and base text sites keep their rules', () => {
+  assert.ok(raw.includes('[data-theme="dark"] .bidirectional-otdr-modal-card'));
+  assert.ok(raw.includes('.statement-table td'));
+});
+
+test('G42n: distinct hex count drops by one', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 596, String(distinct.size));
+});

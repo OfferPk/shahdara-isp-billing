@@ -1,4 +1,5 @@
 // Plan 581 — Dashboard "Print summary" prints the summary, not a blank
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -379,7 +380,7 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 597, `styles.css must stay at 597 distinct hex colours, got ${distinct.size}`);
+  assert.equal(distinct.size, 596, `styles.css must stay at 596 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

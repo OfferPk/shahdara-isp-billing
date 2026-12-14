@@ -1,4 +1,5 @@
 // Unpaid Cards (user spec 2026-11-12 ~13:38 PKT, parts (1)–(4)):
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // (1) a green Clear dues button on each card under the "Unpaid This
 // Month" pill, running the profile's own clearDues machinery;
 // (2) a Recent receipts finder on the Transactions screen — search
@@ -73,7 +74,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-1', '#fef3c7', '#704600'],
     ['.customer-id-pill-2', '#dcfce7', '#145b38'],
     ['.customer-id-pill-3', '#e5efff', '#174b87'],
-    ['.customer-id-pill-4', '#e2e8f0', '#1e293b'],
+    ['.customer-id-pill-4', '#e2e8f0', 'var(--roster-slate-800)'],
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],
     ['.customer-id-pill-6', '#e7f2ec', 'var(--color-brand-600)'],
     ['.customer-id-pill-7', '#fff0e8', '#8a2b12']

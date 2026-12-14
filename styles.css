@@ -1378,7 +1378,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-id-pill-1 { background: #fef3c7; color: #704600; border-color: #e7c77e; }
 .customer-id-pill-2 { background: #dcfce7; color: #145b38; border-color: #5fa876; }
 .customer-id-pill-3 { background: #e5efff; color: #174b87; border-color: #adc9f1; }
-.customer-id-pill-4 { background: #e2e8f0; color: #1e293b; border-color: var(--color-slate-400); }
+.customer-id-pill-4 { background: #e2e8f0; color: var(--roster-slate-800); border-color: var(--color-slate-400); }
 .customer-id-pill-5 { background: #fee2e2; color: #b91c1c; border-color: #dc9478; }
 .customer-id-pill-6 { background: #e7f2ec; color: var(--color-brand-600); border-color: #9acbad; }
 .customer-id-pill-7 { background: #fff0e8; color: #8a2b12; border-color: #dc9478; }
@@ -5194,7 +5194,7 @@ html, body {
 .statement-table td {
   padding: 9px var(--space-3);
   border-bottom: 1px solid #e2e8f0;
-  color: #1e293b;
+  color: var(--roster-slate-800);
 }
 
 .statement-table .num-col,
@@ -8770,7 +8770,7 @@ html, body {
 
 [data-theme="dark"] .bidirectional-otdr-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -8811,7 +8811,7 @@ html, body {
 
 [data-theme="dark"] .otdr-deadzone-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -8851,7 +8851,7 @@ html, body {
 }
 
 .splitter-port-input-card {
-  background: var(--bg-card, #1e293b);
+  background: var(--bg-card, var(--roster-slate-800));
   border: 1px solid var(--border, #334155);
   border-radius: 6px;
   padding: 6px var(--space-2);
@@ -8881,7 +8881,7 @@ html, body {
 
 [data-theme="dark"] .splitter-qa-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -8922,7 +8922,7 @@ html, body {
 
 [data-theme="dark"] .ferrule-geometry-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -8963,7 +8963,7 @@ html, body {
 
 [data-theme="dark"] .fusion-arc-qa-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9004,7 +9004,7 @@ html, body {
 
 [data-theme="dark"] .strip-force-qa-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9045,7 +9045,7 @@ html, body {
 
 [data-theme="dark"] #spliceMfdOffsetModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9086,7 +9086,7 @@ html, body {
 
 [data-theme="dark"] #spliceSleeveCureModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9127,7 +9127,7 @@ html, body {
 
 [data-theme="dark"] #fiberCleaveQualityModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9168,7 +9168,7 @@ html, body {
 
 [data-theme="dark"] #otdrGhostArtifactModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9211,7 +9211,7 @@ html, body {
 
 [data-theme="dark"] #ribbonSpliceQaModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9252,7 +9252,7 @@ html, body {
 
 [data-theme="dark"] #fastConnectorQaModal .dashboard-modal-card {
   background: #111a2e;
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -9383,7 +9383,7 @@ html, body {
 }
 
 [data-theme="dark"] #mobileTubeShavingModal .cleaning-modal-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -10304,7 +10304,7 @@ html, body {
 .qc-label {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--text-main, #1e293b);
+  color: var(--text-main, var(--roster-slate-800));
 }
 
 /* .qc-required star: shared required-star rule with the form states. */
@@ -12461,8 +12461,8 @@ dialog .modal-heading[hidden] { display: none !important; }
 /* Dark Mode Overrides for Quick Collect */
 [data-theme="dark"] #quickCollectModal,
 [data-theme="dark"] #quickCollectModal .quick-collect-card {
-  --modal-surface: #1e293b;
-  background: #1e293b;
+  --modal-surface: var(--roster-slate-800);
+  background: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -12480,13 +12480,13 @@ dialog .modal-heading[hidden] { display: none !important; }
 
 
   [data-theme="dark"] #quickCollectModal .qc-customer-card:hover {
-    background: #1e293b;
+    background: var(--roster-slate-800);
     border-color: #60a5fa;
   }
 }
 
 [data-theme="dark"] #quickCollectModal .qc-cust-num {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-slate-500);
 }
 
@@ -13742,7 +13742,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #digitalPaymentsSettingsModal .digital-settings-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f8fafc;
 }
 
@@ -14099,7 +14099,7 @@ dialog.help-guide-modal.billing-modal {
 
 /* Dark mode for Fast Customer Search */
 [data-theme="dark"] #mobileCustomerSearchModal .fast-customer-search-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
 }
 
@@ -14126,7 +14126,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-avatar {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #60a5fa;
 }
 
@@ -14135,7 +14135,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-action-btn {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-slate-600);
   border-color: #334155;
 }
@@ -14343,13 +14343,13 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .data-integrity-modal .billing-modal-footer,
 [data-theme="dark"] .audit-card-header {
   border-color: #334155;
-  background: #1e293b;
+  background: var(--roster-slate-800);
 }
 
 [data-theme="dark"] .audit-kpi-card,
 [data-theme="dark"] .audit-svg-card,
 [data-theme="dark"] .audit-table-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -14585,7 +14585,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .target-controls-bar,
 [data-theme="dark"] .target-preset-chip {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
   color: #f8fafc;
 }
@@ -14599,12 +14599,12 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .target-kpi-card,
 [data-theme="dark"] .target-gauge-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
 [data-theme="dark"] .target-history-table th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
   color: var(--color-slate-500);
 }
@@ -15001,7 +15001,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .mqp-detail-item,
 [data-theme="dark"] .mqp-last-payment-box {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -15038,19 +15038,19 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .badge-receipt-unshared {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-slate-500);
   border-color: #334155;
 }
 
 [data-theme="dark"] .mqp-btn-profile {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f8fafc;
   border-color: var(--color-slate-300);
 }
 
 [data-theme="dark"] .mqp-btn-disabled {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-slate-400);
   border-color: #334155;
 }
@@ -15125,7 +15125,7 @@ dialog.help-guide-modal.billing-modal {
   gap: var(--space-2);
   font-size: 0.78rem;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--roster-slate-800);
   cursor: pointer;
   margin-top: 2px;
 }
@@ -15147,7 +15147,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .prorata-calc-summary {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -15373,7 +15373,7 @@ dialog.help-guide-modal.billing-modal {
 /* Dark theme support */
 [data-theme="dark"] .dues-aging-modal .aging-kpi-card,
 [data-theme="dark"] .dues-aging-modal .aging-chart-wrapper {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -15386,7 +15386,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .aging-tab-btn.active {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-emerald-light);
 }
 
@@ -15464,7 +15464,7 @@ dialog.help-guide-modal.billing-modal {
   border: 1px solid var(--border-color, var(--color-slate-300));
   border-radius: 6px;
   background: var(--input-bg, var(--color-neutral-0));
-  color: var(--text-color, #1e293b);
+  color: var(--text-color, var(--roster-slate-800));
   font-size: 0.9rem;
 }
 
@@ -15537,7 +15537,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .late-fee-policy-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -15652,7 +15652,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--input-bg, var(--color-neutral-0));
-  color: var(--text-color, #1e293b);
+  color: var(--text-color, var(--roster-slate-800));
   font-size: 0.85rem;
 }
 
@@ -16113,7 +16113,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .defaulter-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -16137,7 +16137,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .defaulter-kpi-card,
 [data-theme="dark"] .defaulters-chart-wrapper {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
@@ -16225,7 +16225,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .package-revenue-table th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
   border-color: #334155;
 }
@@ -16318,7 +16318,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .csv-import-options {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
   color: #e2e8f0;
 }
@@ -16326,7 +16326,7 @@ dialog.help-guide-modal.billing-modal {
   border-color: #334155;
 }
 [data-theme="dark"] .csv-preview-table th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
   border-color: #334155;
 }
@@ -16379,10 +16379,10 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .backup-modal .modal-actions {
-  background: var(--bg-surface, #1e293b);
+  background: var(--bg-surface, var(--roster-slate-800));
 }
 [data-theme="dark"] .backup-preview-summary {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
   color: #a7f3d0;
 }
@@ -16567,12 +16567,12 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .pnl-kpi-card,
 [data-theme="dark"] .pnl-chart-box,
 [data-theme="dark"] .pnl-donut-box {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
 [data-theme="dark"] .pnl-table th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
   border-color: #334155;
 }
@@ -16660,12 +16660,12 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .mom-kpi-card {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
 }
 
 [data-theme="dark"] .mom-growth-table th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: #f1f5f9;
   border-color: #334155;
 }
@@ -17002,13 +17002,13 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .customer-sort-label select,
 [data-theme="dark"] .report-sort-label select,
 [data-theme="dark"] #transactionSortSelect {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: var(--color-slate-300);
   color: #f1f5f9;
 }
 
 [data-theme="dark"] .customer-view-toggle {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: var(--color-slate-300);
 }
 
@@ -17027,7 +17027,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .customer-roster-table thead th {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: #334155;
   color: #f8fafc;
 }@media (hover: hover) {
@@ -17039,13 +17039,13 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .customer-roster-table tbody td {
-  border-color: #1e293b;
+  border-color: var(--roster-slate-800);
   color: #e2e8f0;
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .customer-table-row:hover {
-    background: #1e293b;
+    background: var(--roster-slate-800);
   }
 }
 
@@ -17163,7 +17163,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .export-roster-btn {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   border-color: var(--color-slate-300);
   color: #f1f5f9;
 }@media (hover: hover) {
@@ -17465,7 +17465,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-toolbar {
-  background: #1e293b !important;
+  background: var(--roster-slate-800) !important;
   border-color: #334155 !important;
 }
 
@@ -17477,7 +17477,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .daily-closing-box,
 [data-theme="dark"] .daily-closing-receipts-wrap {
-  background: #1e293b !important;
+  background: var(--roster-slate-800) !important;
   border-color: #334155 !important;
 }
 
@@ -17487,7 +17487,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-receipts-wrap th {
-  background: #1e293b !important;
+  background: var(--roster-slate-800) !important;
   color: var(--color-slate-600);
 }
 
@@ -17837,7 +17837,7 @@ th[data-sort-expense] {
 
 
   [data-theme="dark"] th[data-sort-expense]:hover {
-    background: #1e293b;
+    background: var(--roster-slate-800);
   }
 }
 
@@ -17933,7 +17933,7 @@ th[data-sort-expense][aria-sort="descending"] {
 }
 
 [data-theme="dark"] #expenseTableCount {
-  background: #1e293b;
+  background: var(--roster-slate-800);
   color: var(--color-slate-500);
 }
 
@@ -18404,7 +18404,7 @@ dialog.modal-dialog-lg {
      alone rides in a subtle strip — it replaces the old dashed divider
      above. Inline-block so it wraps only the note text and the badges
      stay inline after it. Mobile-card-only. Dark uses the slate-100
-     token (#1e293b) so the strip stays visible on the dark card. */
+     token (slate-800) so the strip stays visible on the dark card. */
   #expensesView .table-scroll tbody td:nth-child(5) .expense-note-text {
     display: inline-block;
     background: var(--color-slate-50);
@@ -19725,7 +19725,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   font-weight: 600;
   cursor: pointer;
   min-height: 32px;
-  color: var(--text-color, #1e293b);
+  color: var(--text-color, var(--roster-slate-800));
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
 }@media (hover: hover) {
 

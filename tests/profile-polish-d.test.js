@@ -1,4 +1,5 @@
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
+// G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -295,7 +296,7 @@ test('Polish D (17): "Proposed package" is a compact pill chip on the preview fo
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish D ratchet: styles.css still 597 distinct hex (no new hard-coded colour)', () => {
+test('Polish D ratchet: styles.css still 596 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -310,7 +311,7 @@ test('Polish D ratchet: styles.css still 597 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 597, 'styles.css must stay at 597 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 596, 'styles.css must stay at 596 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish D: no real customer names or phone numbers in this test', () => {

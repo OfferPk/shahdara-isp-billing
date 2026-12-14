@@ -390,7 +390,9 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // other spec colours enter through their tokens, never as literals.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 603, 'styles.css distinct hex is 603 (+1, the user-specified indigo accent)');
+  // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
+  // long-form white/neutral literals ride non-flipping tokens.
+  assert.equal(hexCount(styles), 601, 'styles.css distinct hex is 601 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

@@ -497,7 +497,7 @@ test('p1 G3c: a Critical pill carries health-critical + the rose palette', () =>
   // what the browser computes, now immune to source order.
 });
 
-test('p1 G3d: the category rules use only hexes already in the 603-token set (no new hex beyond the two spec literals)', () => {
+test('p1 G3d: the category rules use only hexes already in the 601-token set (no new hex beyond the two spec literals)', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
@@ -505,7 +505,9 @@ test('p1 G3d: the category rules use only hexes already in the 603-token set (no
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
-  assert.equal(distinct.size, 603, 'styles.css stays at 603 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
+  // long-form white/neutral literals ride non-flipping tokens.
+  assert.equal(distinct.size, 601, 'styles.css stays at 601 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

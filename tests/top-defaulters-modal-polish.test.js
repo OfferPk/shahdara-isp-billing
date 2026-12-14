@@ -133,7 +133,7 @@ test('modal polish: Send Final Pre-Lock is a full-width WhatsApp-green primary b
     'prelock must use the WhatsApp gradient linear-gradient(90deg, #25d366, #128c7e) — lowercase hex only');
   assert.ok(/width:\s*100%/.test(rule), 'prelock must be full-width');
   assert.ok(/min-height:\s*44px/.test(rule), 'prelock must be at least 44px tall');
-  assert.ok(/color:\s*#ffffff/.test(rule), 'prelock text must be white');
+  assert.ok(/color:\s*var\(--color-neutral-0\)/.test(rule), 'prelock text must be white');
   assert.ok(/border-radius:\s*var\(--ds-radius\)/.test(rule), 'prelock must be rounded-xl (12px)');
   assert.ok(/font-weight:\s*600/.test(rule), 'prelock must be semibold');
 });

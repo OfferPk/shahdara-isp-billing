@@ -154,7 +154,7 @@ test('textarea: the editor is a styled taller textarea, and hidden panels stay h
   assert.ok(stylesSrc.includes('#waStudioCards textarea.wa-template-text{'), 'textarea rule exists');
   const ruleStart = stylesSrc.indexOf('#waStudioCards textarea.wa-template-text{');
   const rule = stylesSrc.slice(ruleStart, stylesSrc.indexOf('}', ruleStart));
-  assert.ok(rule.includes('border:1px solid #dce6e1'), 'standard border');
+  assert.ok(rule.includes('border:1px solid var(--color-neutral-200)'), 'standard border');
   assert.ok(rule.includes('border-radius:9px'), 'standard radius');
   assert.ok(!stylesSrc.includes('#waStudioCards textarea.wa-template-text:focus'), 'no :focus rule — the global :focus-visible baseline (Plan 589) supplies the green ring, keeping the pinned 3px tally clean');
   assert.ok(stylesSrc.includes(':focus-visible {') && stylesSrc.includes('outline: 3px solid var(--green) !important'), 'global focus-visible baseline exists');

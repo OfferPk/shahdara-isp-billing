@@ -75,7 +75,7 @@ test('pills: All is indigo — soft tint, solid indigo badge, indigo active fill
   assert.ok(all.includes('color: var(--qc-indigo-text)'), 'the All text must be indigo');
   const badge = ruleBlock(stylesSrc, '.qc-filter-all .qc-count-badge {');
   assert.ok(badge.includes('background: var(--qc-indigo-text)'), 'the All count badge must be a solid indigo fill (D1b)');
-  assert.ok(badge.includes('color: #ffffff'), 'the solid badge text must be white');
+  assert.ok(badge.includes('color: var(--color-neutral-0)'), 'the solid badge text must be white');
   const active = ruleBlock(stylesSrc, '.quick-collect-filter-chip.qc-filter-all.is-active {');
   assert.ok(active.includes('background: var(--qc-indigo-text)'), 'the active All pill must fill indigo');
 });
@@ -90,7 +90,7 @@ test('pills: Paid is emerald — soft tint, solid emerald badge, emerald active 
   // D2: the spec's emerald-600 has no exact token, so the solid Paid
   // badge uses --color-emerald-dark (the established 700 shade).
   assert.ok(badge.includes('background: var(--color-emerald-dark)'), 'the Paid count badge must be a solid emerald fill (D2, 700 shade)');
-  assert.ok(badge.includes('color: #ffffff'), 'the solid badge text must be white');
+  assert.ok(badge.includes('color: var(--color-neutral-0)'), 'the solid badge text must be white');
   const active = ruleBlock(stylesSrc, '.quick-collect-filter-chip.qc-filter-paid.is-active {');
   assert.ok(active.includes('background: var(--color-emerald-dark)'), 'the active Paid pill must fill emerald');
 });
@@ -98,7 +98,7 @@ test('pills: Paid is emerald — soft tint, solid emerald badge, emerald active 
 test('pills: High badge is a solid rose fill with a rose active fill; Pending keeps the generic badge; the generic active rule stays pinned', () => {
   const badge = ruleBlock(stylesSrc, '.qc-filter-high .qc-count-badge {');
   assert.ok(badge.includes('background: var(--qc-rose-strong-text)'), 'the High count badge must be a solid rose fill');
-  assert.ok(badge.includes('color: #ffffff'), 'the solid badge text must be white');
+  assert.ok(badge.includes('color: var(--color-neutral-0)'), 'the solid badge text must be white');
   const active = ruleBlock(stylesSrc, '.quick-collect-filter-chip.qc-filter-high.is-active {');
   assert.ok(active.includes('background: var(--qc-rose-strong-text)'), 'the active High pill must fill rose');
   // Pending keeps the generic slate badge — the spec asked for a deep

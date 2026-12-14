@@ -191,7 +191,7 @@ test('chip rules keep their old sizes and colours', () => {
 test('Plan 544 date-chip active styling is untouched (size only here)', () => {
   const rule = baseRule(styles, '.quick-method-chip.is-active, .qc-date-chip.is-active');
   assert.match(rule, /background:\s*var\(--primary/);
-  assert.match(rule, /color:\s*#ffffff/);
+  assert.match(rule, /color:\s*var\(--color-neutral-0\)/);
 });
 
 test('Plan 528 amount group labels are untouched', () => {

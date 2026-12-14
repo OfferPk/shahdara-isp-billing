@@ -36,7 +36,7 @@ test('compare polish: upsell offer button is full-width below the name/gain row'
   assert.ok(appJs.includes('class="upsell-offer-btn qc-wa-btn"'), 'offer link wears .qc-wa-btn');
   const waRule = (styles.match(/\.qc-wa-btn\s*\{[^}]*\}/) || [''])[0];
   assert.match(waRule, /background:\s*#25d366/);
-  assert.match(waRule, /color:\s*#ffffff/);
+  assert.match(waRule, /color:\s*var\(--color-neutral-0\)/);
 });
 
 test('compare polish: upsell name and sub-lines never break mid-word', () => {

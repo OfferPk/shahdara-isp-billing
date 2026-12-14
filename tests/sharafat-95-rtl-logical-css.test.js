@@ -209,7 +209,7 @@ test('F20 margin-left:0 breakpoint overrides convert', () => {
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
 // Title + assert move together (Plan 586 rule).
-test('C1 hex pins hold (styles.css 603 / nav.css 162, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
+test('C1 hex pins hold (styles.css 601 / nav.css 162, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
@@ -217,7 +217,9 @@ test('C1 hex pins hold (styles.css 603 / nav.css 162, no new hex)', () => {  // 
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 603, `styles.css hex count moved (${hexCount(styles)})`);
+  // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
+  // long-form white/neutral literals ride non-flipping tokens.
+  assert.equal(hexCount(styles), 601, `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).

@@ -1,0 +1,54 @@
+// CSS Phase 4 G42h — styles hex tail 2, white/neutral slice.
+// Census at base: styles.css carried hundreds of distinct hex
+// values; this slice takes the long-form white and neutral
+// literals whose tokens are defined once in the light root and
+// never redefined for dark, so every replacement is
+// value-identical in both themes. The short white form, the
+// minified head and comments are untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw.split('\n').slice(11).join('\n'));
+const tokens = strip(read('tokens.css'));
+const FAMILY = ['#ffffff', '#dce6e1', '#586e65'];
+
+test('G42h: white/neutral hex literals are gone from the body', () => {
+  for (const h of FAMILY) {
+    assert.ok(!new RegExp(h + '\\b', 'i').test(body), h + ' remains');
+  }
+});
+
+test('G42h: the family rides its non-flipping neutral tokens', () => {
+  const want = { '--color-neutral-0': 119, '--color-neutral-200': 28,
+    '--color-neutral-500': 5 };
+  for (const [t, n] of Object.entries(want)) {
+    assert.equal(raw.split(`var(${t})`).length - 1, n, t);
+  }
+});
+
+test('G42h: every token used is defined exactly once, in the light root', () => {
+  for (const t of ['--color-neutral-0', '--color-neutral-200',
+    '--color-neutral-500']) {
+    const defs = tokens.match(new RegExp(t + '\\s*:', 'g')) || [];
+    assert.equal(defs.length, 1, t + ' must not flip in dark');
+  }
+});
+
+test('G42h: token values match the literals they replaced', () => {
+  const pairs = [['--color-neutral-0', '#ffffff'],
+    ['--color-neutral-200', '#dce6e1'],
+    ['--color-neutral-500', '#586e65']];
+  for (const [t, h] of pairs) {
+    assert.ok(tokens.includes(`${t}: ${h};`), t);
+  }
+});
+
+test('G42h: distinct hex count dropped and stays bounded', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 601, String(distinct.size));
+});

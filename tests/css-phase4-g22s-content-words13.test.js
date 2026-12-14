@@ -75,8 +75,8 @@ test('G22s: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22s: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred ninety-five visible entries before this slice, ten
   // added here; forty-eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 395); // G22al slice 32 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 168); // G22al slice 32 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 405); // G22am slice 33 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 174); // G22am slice 33 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22s: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Close navigation menu');
   const meterEl = ariaEl('Optical Power Meter');
-  const otherEl = ariaEl('Interactive Outdoor FAT Enclosure Diagram');
+  const otherEl = ariaEl('Install Shahdara ISP Billing app');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22s: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'نیویگیشن مینو بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل پاور میٹر');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Outdoor FAT Enclosure Diagram', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Install Shahdara ISP Billing app', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close navigation menu');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Power Meter');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Outdoor FAT Enclosure Diagram');
+  assert.equal(otherEl.attrs['aria-label'], 'Install Shahdara ISP Billing app');
 });

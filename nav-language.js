@@ -12052,7 +12052,22 @@ export const VISIBLE_TEXT_UR = {
   'Pending Dues': 'زیر التوا واجبات',
   'Show all mohallas': 'تمام محلے دکھائیں',
   'High': 'زیادہ',
-  'Low': 'کم'
+  'Low': 'کم',
+  // CSS Phase 4 G22am (content-words slice 33): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Supplier': 'سپلائر',
+  'Expected return': 'متوقع واپسی',
+  'Suspension id': 'معطلی شناخت',
+  'Gap treatment': 'وقفہ علاج',
+  'Move id': 'منتقلی شناخت',
+  'Record move': 'منتقلی درج کریں',
+  'Remove move': 'منتقلی حذف کریں',
+  'Record reason': 'وجہ درج کریں',
+  'Reviewed by': 'جائزہ لینے والا',
+  'Show all': 'سب دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12283,7 +12298,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier BGP Route Origin Validation and Flap Damping Diagram': 'کیریئر بی جی پی خاکہ نمائش',
   'Carrier Coherent Optical Polarization and DSP Equalizer Diagram': 'کیریئر کوہیرنٹ خاکہ نمائش',
   'Carrier RoCEv2 Lossless Fabric and PFC Diagram': 'کیریئر آر او سی ای خاکہ نمائش',
-  'Carrier Optical Line Protection and Fast Optical Switch Diagram': 'کیریئر آپٹیکل لائن پروٹیکشن خاکہ نمائش'
+  'Carrier Optical Line Protection and Fast Optical Switch Diagram': 'کیریئر آپٹیکل لائن پروٹیکشن خاکہ نمائش',
+  // CSS Phase 4 G22am (content-words slice 33): the last unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'Interactive Outdoor FAT Enclosure Diagram': 'بیرونی ایف اے ٹی انکلوژر خاکہ نمائش',
+  'Fast Connector Cutaway Diagram': 'فاسٹ کنیکٹر خاکہ نمائش',
+  'Reference Jumpers Graphical Diagram': 'ریفرنس جمپر خاکہ نمائش',
+  'Microscope Visual Inspection Diagram': 'مائیکروسکوپ جانچ خاکہ نمائش',
+  'Connector Cleaning Schematic Diagram': 'کنیکٹر صفائی خاکہ نمائش',
+  'OTDR Dead Zone Trace Diagram': 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

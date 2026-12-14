@@ -1153,6 +1153,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .sheet-context-meta {
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .sheet-context-clear {
@@ -1916,6 +1917,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .health-stat-detail {
   font-size: 12px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .network-health-actions {
@@ -3171,6 +3173,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .agreement-label {
   font-size: 12px;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 /* Summary Card in Step 4 */
@@ -5532,6 +5535,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin: var(--space-2) 0 0;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .optical-budget-actions {
@@ -7856,6 +7860,7 @@ body {
   font-size: 0.86rem;
   color: var(--text-muted);
   max-width: 360px;
+  overflow-wrap: break-word;
 }
 
 .pending-actions-footer {
@@ -8835,6 +8840,7 @@ body {
   font-size: var(--text-xs);
   color: var(--ds-warning);
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 .route-stop-note-info {
   margin-top: 2px;
@@ -8848,6 +8854,7 @@ body {
   text-align: center;
   color: var(--muted);
   font-size: var(--text-sm);
+  overflow-wrap: break-word;
 }
 .macro-history-item {
   padding: var(--space-2) var(--space-2-5);
@@ -8934,6 +8941,7 @@ body {
 .clean-audit-empty {
   padding: var(--space-2);
   font-size: var(--text-xs);
+  overflow-wrap: break-word;
 }
 .clean-audit-item {
   border-bottom: 1px solid var(--line);
@@ -8998,6 +9006,7 @@ body {
   color: var(--muted);
   font-size: var(--text-xs);
   padding: var(--space-2);
+  overflow-wrap: break-word;
 }
 .nav-history-empty--pad {
   padding: var(--space-2-5);
@@ -9047,6 +9056,7 @@ body {
   color: var(--muted);
   font-size: var(--text-xs);
   padding: var(--space-2) 0;
+  overflow-wrap: break-word;
 }
 .van-transfer-item {
   display: flex;
@@ -9094,12 +9104,14 @@ body {
 .nav-history-sub {
   font-size: var(--text-xs);
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 .ribbon-log-empty {
   padding: var(--space-2-5);
   color: var(--muted);
   font-size: var(--text-tab);
   text-align: center;
+  overflow-wrap: break-word;
 }
 .ribbon-log-item {
   border: 1px solid var(--line);

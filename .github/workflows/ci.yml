@@ -6,9 +6,18 @@ on:
   pull_request:
     branches: [ main ]
 
+# CI queue fix step 1: a new head on the same PR cancels the
+# superseded head's queued/running jobs — old heads are never
+# merged, so their runs only compete with the head that matters.
+# Push runs (main) are not cancelled, keeping per-merge evidence.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js
@@ -28,6 +37,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js

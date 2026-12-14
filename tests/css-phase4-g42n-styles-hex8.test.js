@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // CSS Phase 4 G42n — styles hex tail 8, slate-800 slice.
 // Census at base: the slate-800 literal rode the body at
 // sixty-four declaration sites (dark card backgrounds and
@@ -39,5 +40,5 @@ test('G42n: dark card and base text sites keep their rules', () => {
 test('G42n: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 596, String(distinct.size));
+  assert.equal(distinct.size, 594, String(distinct.size));
 });

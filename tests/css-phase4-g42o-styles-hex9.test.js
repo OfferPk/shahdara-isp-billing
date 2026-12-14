@@ -1,0 +1,50 @@
+// CSS Phase 4 G42o — styles hex tail 9, dark surface/ink slice.
+// Census at base: the dark background literal rode the body at
+// thirty-nine sites and the dark ink literal at twenty-seven,
+// every one inside a dark-scoped rule. Both move to the dk
+// tokens, which hold the same values in both dark token
+// blocks, so dark rendering is identical and light rendering
+// never sees these rules — no flip, safe for backgrounds and
+// text alike. The slate-900 and pale-slate families were
+// skipped: their base backgrounds would flip unreadable in
+// dark, and one literal also sits in an attribute selector
+// matching inline styles. The minified head is untouched.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42o: dark background and ink hex are gone from the whole sheet', () => {
+  assert.ok(!/#14241f/i.test(raw), 'dark background literal remains');
+  assert.ok(!/#e8f3ee/i.test(raw), 'dark ink literal remains');
+});
+
+test('G42o: every migrated site rides the dk tokens', () => {
+  assert.equal((raw.match(/background:\s*var\(--dk-bg\)/g) || []).length, 37);
+  assert.equal((raw.match(/color:\s*var\(--dk-ink\)/g) || []).length, 31);
+});
+
+test('G42o: dk tokens hold the literal values in both dark blocks', () => {
+  assert.ok(tokens.split('--dk-bg: #14241f;').length - 1 >= 2);
+  assert.ok(tokens.split('--dk-ink: #e8f3ee;').length - 1 >= 2);
+});
+
+test('G42o: migrated rules stay dark-scoped', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--dk-(?:bg|ink)\)/g)) {
+    const selStart = body.lastIndexOf('}', m.index) + 1;
+    const sel = body.slice(selStart, body.indexOf('{', selStart));
+    assert.ok(sel.includes('dark'), 'dk token outside dark rule: ' + sel.trim());
+  }
+});
+
+test('G42o: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 594, String(distinct.size));
+});

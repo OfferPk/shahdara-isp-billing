@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -190,7 +191,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 596, 'styles.css hex count 596 after G42h');
+  assert.equal(hexCount(styles), 594, 'styles.css hex count 594 after G42h');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

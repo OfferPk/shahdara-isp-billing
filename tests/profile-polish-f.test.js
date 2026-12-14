@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -51,7 +52,7 @@ function fBlock() {
 
 // ------------------------------------------------------------ ratchets
 
-test('Polish F: styles.css stays at exactly 596 distinct hex colours — no new hex anywhere', () => {
+test('Polish F: styles.css stays at exactly 594 distinct hex colours — no new hex anywhere', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
@@ -65,7 +66,7 @@ test('Polish F: styles.css stays at exactly 596 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 596, `styles.css has ${distinct.size} distinct hex colours, expected exactly 596`);
+  assert.equal(distinct.size, 594, `styles.css has ${distinct.size} distinct hex colours, expected exactly 594`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {

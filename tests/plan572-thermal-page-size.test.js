@@ -1,3 +1,4 @@
+// G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 /**
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // G42m: mid slate literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -194,7 +195,7 @@ test('plan572 G4 braces balanced in styles.css (sharafat-95 C7 shape)', () => {
     'styles.css brace mismatch — the added rules must keep braces balanced');
 });
 
-test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css hex count is 596 after the Customers List Cards polish (T12)', () => {
+test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css hex count is 594 after the Customers List Cards polish (T12)', () => {
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
@@ -205,7 +206,7 @@ test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css he
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 596, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 594, `styles.css hex count moved (${hexCount(styles)})`);
   // The added lines are ONLY the Plan 572 comment + the two @page rules
   // + the two `page:` lines — slice them precisely (the rest of the
   // thermal block legitimately carries #fff / #000 in its own rules).

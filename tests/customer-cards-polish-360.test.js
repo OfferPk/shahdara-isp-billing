@@ -190,7 +190,7 @@ test('cards-polish-360 C2: the muted line is a wrapping flex row, not a one-line
   assert.ok(/flex-wrap:\s*wrap/.test(rule), 'long lines wrap instead of clipping');
   assert.ok(!/text-overflow:\s*ellipsis/.test(rule), 'no ellipsis truncation');
   assert.ok(!/white-space:\s*nowrap/.test(rule), 'no forced single line');
-  assert.ok(/color:\s*#475569/.test(rule), 'muted grey stays');
+  assert.ok(/color:\s*var\(--color-slate-600\)/.test(rule), 'muted grey stays (G42k token, same light value)');
   const { state, customer } = paidUpState();
   const text = plainText(renderCard(customer, state));
   assert.ok(text.includes('Charyaa'), 'mohalla rides the line');

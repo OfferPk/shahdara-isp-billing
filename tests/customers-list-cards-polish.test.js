@@ -1,4 +1,5 @@
 // Customers List Cards polish (Task 14, user spec 2026-11-22): distinct
+// G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // billing-driven name colour + colour-coded metadata pills + Health /
 // tenure chip fixes, 3 sub-parts on 360px Android.
@@ -393,7 +394,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 600, 'styles.css distinct hex is 600 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 599, 'styles.css distinct hex is 599 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

@@ -180,7 +180,7 @@ test('chip rules keep their old sizes and colours', () => {
   for (const [selector, expected] of [
     ['.quick-amount-chip', ['#334155', '#cbd5e1', '#f1f5f9']],
     ['.qab-amount-chip', ['#334155', '#cbd5e1', '#f1f5f9']],
-    ['.quick-collect-filter-chip', ['#475569', '#cbd5e1', '#f8fafc']],
+    ['.quick-collect-filter-chip', ['#cbd5e1', '#f8fafc']] // G42k: chip text rides the slate token,
   ]) {
     const rule = baseRule(styles, selector);
     const hexes = new Set(rule.match(/#[0-9a-fA-F]{3,8}\b/g) || []);

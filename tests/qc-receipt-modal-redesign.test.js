@@ -1,4 +1,5 @@
 // QC receipt-modal overhaul — spec §8 implementer test plan.
+// G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // This file pins the ten areas the spec lists. Computed geometry
 // (32×32 buttons, 52px header target, scrollWidth === clientWidth,
@@ -274,7 +275,7 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
 // of them (#f8fbf9 background, #667b71 label) appeared nowhere else in
 // the sheet, so they left the distinct set entirely. The direction is
 // the ratchet's own: fewer hardcoded colours, never more.
-test('§8.9 ratchet: styles.css still 600 distinct hex; no new store key or element id', () => {
+test('§8.9 ratchet: styles.css still 599 distinct hex; no new store key or element id', () => {
   const stripped = stylesSrc.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -288,7 +289,7 @@ test('§8.9 ratchet: styles.css still 600 distinct hex; no new store key or elem
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 600, 'styles.css must stay at 600 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 599, 'styles.css must stay at 599 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   const storeKeys = [...new Set(quickCollectSrc.match(/shahdara_[a-z0-9_]+/g) || [])].sort();
   // Plan 632 (D1(a)) deliberately adds the remembered-collector device
   // key beside the last-used method key: the operator typed at a QC

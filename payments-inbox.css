@@ -415,6 +415,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-sm);
   color: var(--muted);
   margin: 0 0 var(--space-5);
+  overflow-wrap: break-word;
 }
 
 .easypaisa-empty-state .empty-actions {
@@ -588,6 +589,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   margin: 2px 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .wallet-review-group {

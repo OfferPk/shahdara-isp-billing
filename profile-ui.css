@@ -262,7 +262,7 @@
 /* Plan 499 — the one-line note under the form actions: per-field saves
    are immediate, leaving the form only discards changes not saved yet.
    Token colour only, same muted note treatment as .field-help. */
-.profile-form-save-note{grid-column:1/-1;margin:6px 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.5}
+.profile-form-save-note{grid-column:1/-1;margin:6px 0 0;color:var(--muted);font-size:var(--text-xs);line-height:1.5;overflow-wrap: break-word}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
 .profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: 2px solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; }

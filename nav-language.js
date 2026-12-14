@@ -12067,7 +12067,22 @@ export const VISIBLE_TEXT_UR = {
   'Remove move': 'منتقلی حذف کریں',
   'Record reason': 'وجہ درج کریں',
   'Reviewed by': 'جائزہ لینے والا',
-  'Show all': 'سب دکھائیں'
+  'Show all': 'سب دکھائیں',
+  // CSS Phase 4 G22an (content-words slice 34): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Concession reference': 'رعایت حوالہ',
+  'Run month': 'رن مہینہ',
+  'Filter by package': 'پیکیج کے مطابق چھانٹیں',
+  'Date paid': 'ادائیگی تاریخ',
+  'Record credit': 'کریڈٹ درج کریں',
+  'Bill it settles': 'جو بل نمٹاتا ہے',
+  'Instalments': 'اقساط',
+  'Record schedule': 'شیڈول درج کریں',
+  'Record sheet': 'شیٹ درج کریں',
+  'Issue date': 'اجراء تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12306,7 +12321,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Reference Jumpers Graphical Diagram': 'ریفرنس جمپر خاکہ نمائش',
   'Microscope Visual Inspection Diagram': 'مائیکروسکوپ جانچ خاکہ نمائش',
   'Connector Cleaning Schematic Diagram': 'کنیکٹر صفائی خاکہ نمائش',
-  'OTDR Dead Zone Trace Diagram': 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش'
+  'OTDR Dead Zone Trace Diagram': 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش',
+  // CSS Phase 4 G22an (content-words slice 34): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Install Shahdara ISP Billing app': 'شاہدرہ آئی ایس پی بلنگ ایپ انسٹال کریں',
+  'Toggle dark/light theme': 'تاریک/روشن تھیم بدلیں',
+  'Filter recent payments by method': 'حالیہ ادائیگیاں طریقے کے مطابق چھانٹیں',
+  'Billing sections': 'بلنگ حصے',
+  'Main mobile navigation': 'مرکزی موبائل نیویگیشن',
+  'Quick Actions Sheet': 'فوری اعمال شیٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -66,7 +66,7 @@ test('G22i: every migrated aria-label occurs in index.html and maps to Urdu', ()
   }
   // The G22k slice added six more unkeyed aria-labels on top of these,
   // and each later slice (G22l through G22ab) six more after that.
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 168); // G22am slice 33 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 174); // G22an slice 34 grew the map
 });
 
 test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
@@ -75,7 +75,7 @@ test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
   // the G22l slice ten more button/label words after that, and
   // the G22n slice ten more answer/section words after that, and
   // the G22o slice ten more census label/header words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 405); // G22am slice 33 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 415); // G22an slice 34 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   const closeBtn = ariaEl('Close dialog');
   const prevBtn = ariaEl('Previous transactions page');
   const keyedBtn = ariaEl('Close', true);
-  const otherBtn = ariaEl('Install Shahdara ISP Billing app');
+  const otherBtn = ariaEl('Backup and local storage guidance');
   const ariaElements = [closeBtn, prevBtn, keyedBtn, otherBtn];
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? ariaElements : [])
@@ -105,11 +105,11 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   assert.equal(closeBtn.attrs['aria-label'], 'ڈائیلاگ بند کریں');
   assert.equal(prevBtn.attrs['aria-label'], 'پچھلا لین دین صفحہ');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close', 'keyed aria-label left to its translation key');
-  assert.equal(otherBtn.attrs['aria-label'], 'Install Shahdara ISP Billing app', 'unmapped aria-label untouched');
+  assert.equal(otherBtn.attrs['aria-label'], 'Backup and local storage guidance', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeBtn.attrs['aria-label'], 'Close dialog');
   assert.equal(prevBtn.attrs['aria-label'], 'Previous transactions page');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close');
-  assert.equal(otherBtn.attrs['aria-label'], 'Install Shahdara ISP Billing app');
+  assert.equal(otherBtn.attrs['aria-label'], 'Backup and local storage guidance');
 });

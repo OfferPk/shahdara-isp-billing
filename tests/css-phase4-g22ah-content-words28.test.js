@@ -76,8 +76,8 @@ test('G22ah: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred forty-five visible entries before this slice,
   // ten added here; one hundred thirty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 365); // G22ai slice 29 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 150); // G22ai slice 29 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 375); // G22aj slice 30 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 156); // G22aj slice 30 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('BGP Flowspec Architecture Diagram');
   const meterEl = ariaEl('Optical Kerr Spectrum and Intermodulation Diagram');
-  const otherEl = ariaEl('Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
+  const otherEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بی جی پی فلوسپیک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل کیر خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'BGP Flowspec Architecture Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Kerr Spectrum and Intermodulation Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
 });

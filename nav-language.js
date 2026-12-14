@@ -12007,7 +12007,22 @@ export const VISIBLE_TEXT_UR = {
   'WhatsApp Templates': 'واٹس ایپ ٹیمپلیٹس',
   'Owner Assistant': 'مالک معاون',
   'ONT Diagnostics': 'او این ٹی جانچ',
-  'Fiber Probe Scope': 'فائبر پروب اسکوپ'
+  'Fiber Probe Scope': 'فائبر پروب اسکوپ',
+  // CSS Phase 4 G22aj (content-words slice 30): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Splitter Tree ODN': 'اسپلٹر ٹری او ڈی این',
+  'Macro-Bend Loss': 'بڑا موڑ نقصان',
+  'Optical Attenuator': 'آپٹیکل اٹینیویٹر',
+  'Return Loss (ORL)': 'واپسی نقصان (او آر ایل)',
+  'Backup': 'بیک اپ',
+  'Outstanding Dues': 'بقایا واجبات',
+  'Tenure': 'مدت',
+  'Service Area': 'سروس علاقہ',
+  'Expected Recovery': 'متوقع وصولی',
+  'Saturation': 'سنترپتی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12214,7 +12229,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'ITU-T G.8032 ERPS Metro Ring Protection Topology and Switching Diagram': 'آئی ٹی یو رنگ حفاظت خاکہ نمائش',
   'ITU-T Y.1731 Carrier Ethernet OAM and Performance Monitoring Diagram': 'آئی ٹی یو کارکردگی خاکہ نمائش',
   'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Diagram': 'کیریئر سیوڈووائر خاکہ نمائش',
-  'Carrier BFD Peer Architecture and Timing Diagram': 'کیریئر بی ایف ڈی خاکہ نمائش'
+  'Carrier BFD Peer Architecture and Timing Diagram': 'کیریئر بی ایف ڈی خاکہ نمائش',
+  // CSS Phase 4 G22aj (content-words slice 30): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'Carrier VPLS Full-Mesh Architecture and MAC Dynamics': 'کیریئر وی پی ایل ایس خاکہ نمائش',
+  'Brillouin Optical Time Domain Distributed Sensing Spectrum and Strain Profile': 'بریلوئن خاکہ نمائش',
+  'Carrier Grade NAT Topology and Port Allocation Spectrum': 'کیریئر نیٹ خاکہ نمائش',
+  'Optical Line Terminal Chassis Hardware Architecture and Link Loss Budget': 'آپٹیکل لائن ٹرمینل خاکہ نمائش',
+  'Carrier SRv6 Packet Header Encapsulation and Segment Journey Diagram': 'کیریئر ایس آر وی سکس خاکہ نمائش',
+  'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram': 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

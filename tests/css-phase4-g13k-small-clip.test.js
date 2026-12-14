@@ -1,0 +1,59 @@
+// CSS Phase 4 G13k — small sheets clip tail. Prose intro/note/
+// empty/hint lines across the small lane gain break-word so a long
+// unbroken word wraps inside its card instead of pushing it wide.
+// Anywhere stays for unbroken values (G48a). No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+
+test('G13k: bulk and import prose lines wrap', () => {
+  const bulk = strip(read('bulk-collect.css'));
+  assert.ok(bulk.includes('.bc-hint { margin: 0; font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }'));
+  assert.ok(bulk.includes('.cs-empty {'));
+  assert.ok(bulk.includes('text-align: center; color: var(--muted); overflow-wrap: break-word; }'));
+  const ci = strip(read('customer-import.css'));
+  for (const sel of ['.ci-note', '.ci-empty', '.bog-hint', '.bog-empty']) {
+    const i = ci.indexOf(sel + ' {');
+    assert.ok(i >= 0 && ci.slice(i, ci.indexOf('}', i)).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13k: tag and inbox prose lines wrap', () => {
+  const nct = strip(read('new-customer-tag.css'));
+  for (const sel of ['.nct-tag-intro', '.nct-review-empty']) {
+    const i = nct.indexOf(sel + ' {');
+    assert.ok(i >= 0 && nct.slice(i, nct.indexOf('}', i)).includes('overflow-wrap: break-word'), sel);
+  }
+  const inbox = strip(read('payments-inbox.css'));
+  for (const sel of ['.form-hint', '.wallet-review-note']) {
+    const i = inbox.indexOf(sel + ' {');
+    assert.ok(i >= 0 && inbox.slice(i, inbox.indexOf('}', i)).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13k: profile, shell and confirm prose lines wrap', () => {
+  assert.ok(strip(read('profile-ui.css')).includes('.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }'));
+  assert.ok(strip(read('screen-router.css')).includes('.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }'));
+  assert.ok(strip(read('ui-feedback.css')).includes('.app-confirm-message { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14px; overflow-wrap: break-word; }'));
+});
+
+test('G13k: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 19);
+  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 4);
+  assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 1);
+  assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 1);
+});
+
+test('G13k: anywhere and ellipsis treatments stay put', () => {
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 4);
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

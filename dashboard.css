@@ -4775,7 +4775,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   max-width: 960px;
   width: 95vw;
   max-height: 90dvh;
-  border-radius: var(--radius-md, 12px);
+  border-radius: var(--radius-md);
   border: 1px solid var(--line, var(--border-color));
   background: var(--modal-surface, var(--surface));
   box-shadow: var(--shadow);
@@ -4793,28 +4793,28 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding: var(--space-4, 16px) var(--space-5, 20px);
+  padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--line, var(--border-color));
   background: var(--modal-surface, var(--surface));
 }
 
 .staff-perf-modal-body {
-  padding: var(--space-4, 16px) var(--space-5, 20px);
+  padding: var(--space-4) var(--space-5);
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4, 16px);
+  gap: var(--space-4);
 }
 
 .staff-perf-toolbar {
   display: flex;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
   background: var(--surface-soft);
-  padding: var(--space-2, 8px) var(--space-3, 12px);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   border: 1px solid var(--line, var(--border-color));
 }
@@ -4822,11 +4822,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .staff-perf-toolbar select,
 .staff-perf-toolbar input[type="search"] {
   padding: 6px var(--space-2-5);
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line, var(--border-color));
   background: var(--surface);
   color: var(--ink);
-  font-size: var(--text-xs, 12px);
+  font-size: var(--text-xs);
 }
 
 .staff-perf-search-wrap {
@@ -4840,17 +4840,17 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .staff-perf-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
 }
 
 .staff-perf-kpi-tile {
   background: var(--surface-soft);
   border: 1px solid var(--line, var(--border-color));
   border-radius: var(--radius-sm);
-  padding: var(--space-2, 8px) var(--space-3, 12px);
+  padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1, 4px);
+  gap: var(--space-1);
 }
 
 .staff-perf-kpi-label {
@@ -4879,7 +4879,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: var(--surface-soft);
   border: 1px solid var(--line, var(--border-color));
   border-radius: var(--radius-sm);
-  padding: var(--space-3, 12px);
+  padding: var(--space-3);
 }
 
 .staff-perf-table-wrap {
@@ -4892,12 +4892,12 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .staff-perf-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--text-xs, 12px);
+  font-size: var(--text-xs);
 }
 
 .staff-perf-table th {
   background: var(--surface-soft);
-  padding: var(--space-2, 8px) var(--space-2, 8px);
+  padding: var(--space-2) var(--space-2);
   font-weight: 700;
   color: var(--ink);
   cursor: pointer;
@@ -4913,7 +4913,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .staff-perf-table td {
-  padding: var(--space-2, 8px) var(--space-2, 8px);
+  padding: var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
   font-variant-numeric: var(--numeric);
@@ -4984,15 +4984,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2, 8px);
-  padding: var(--space-3, 12px) var(--space-5, 20px);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--line, var(--border-color));
   background: var(--modal-surface, var(--surface));
 }
 
 .staff-perf-footer-actions {
   display: flex;
-  gap: var(--space-2, 8px);
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 

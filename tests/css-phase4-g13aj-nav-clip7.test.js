@@ -1,0 +1,48 @@
+// CSS Phase 4 G13aj — nav clip tail 7. The wizard heading,
+// label and summary lines named as the G13ag tail gain
+// break-word so a long unbroken word wraps inside its card
+// instead of pushing it wide. Flex rows take anywhere.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13aj: wizard heading and label lines wrap', () => {
+  for (const sel of ['.wizard-header h2', '.wizard-error-line', '.wizard-label']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aj: wizard summary lines wrap', () => {
+  for (const sel of ['.wizard-summary-title', '.wizard-status-tag', '.wizard-step-indicator']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aj: drawer and summary lines wrap', () => {
+  for (const sel of ['.nav-drawer-group-title', '.breadcrumb-current-label', '.queue-item-title', '.offline-sync-text']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aj: flex rows wrap anywhere', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.wizard-checkbox-label', '.palette-item-title', '.field-tools-group-title']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+});
+
+test('G13aj: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 76);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 9);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

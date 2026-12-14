@@ -191,6 +191,7 @@ body.drawer-open {
   color: var(--muted);
   text-transform: uppercase;
   margin-block: 0 6px; margin-inline-start: var(--space-2-5); margin-inline-end: 0;
+  overflow-wrap: break-word;
 }
 
 .nav-drawer-list {
@@ -1389,6 +1390,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   gap: var(--space-2);
   font: 700 13px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .palette-type-tag {
@@ -2049,6 +2051,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .offline-sync-text {
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 .offline-sync-actions {
@@ -2332,6 +2335,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .field-tools-grid {
@@ -2616,6 +2620,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-weight: 600;
   font-size: 13px;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .queue-status-tag {
@@ -2867,6 +2872,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--ink);
   padding: var(--space-1) 6px;
+  overflow-wrap: break-word;
 }
 
 /* Sliding Tab Indicator */
@@ -2961,6 +2967,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 18px/1.2 Manrope, system-ui, sans-serif;
   margin: 2px 0 0;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 /* Stepper Tabs */
@@ -3055,6 +3062,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   margin: 2px 0;
   font-weight: 500;
+  overflow-wrap: break-word;
 }
 
 /* Viewport and Track */
@@ -3116,6 +3124,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 600 12px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin-bottom: var(--space-1);
+  overflow-wrap: break-word;
 }
 
 .required-star {
@@ -3170,6 +3179,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 13px;
   cursor: pointer;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .wizard-agreement-box {
@@ -3209,6 +3219,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 13px/1.2 Manrope, system-ui, sans-serif;
   margin: 0;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .wizard-status-tag {
@@ -3218,6 +3229,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--mint);
   color: var(--green);
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 .wizard-summary-grid {
@@ -3265,6 +3277,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-step-indicator {
   font: 600 12px/1 Manrope, system-ui, sans-serif;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .wizard-nav-btn {

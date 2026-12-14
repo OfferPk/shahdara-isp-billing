@@ -219,7 +219,7 @@ test('C1 hex pins hold (styles.css 611 / nav.css 162, no new hex)', () => {  // 
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
-  assert.equal(hexCount(nav), 19 /* G42e */, `nav.css hex count moved (${hexCount(nav)})`);});
+  assert.equal(hexCount(nav), 3 /* G42g: 19 -> 3 */, `nav.css hex count moved (${hexCount(nav)})`);});
 
 test('C2 numeric columns stay right-aligned (text-align:right untouched)', () => {
   assert.ok(ruleHas(styles, '.transaction-amount', 'text-align\\s*:\\s*right'),

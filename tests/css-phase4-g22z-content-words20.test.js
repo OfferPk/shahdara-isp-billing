@@ -75,8 +75,8 @@ test('G22z: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22z: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred sixty-five visible entries before this slice, ten
   // added here; ninety aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 375); // G22aj slice 30 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 156); // G22aj slice 30 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 385); // G22ak slice 31 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 162); // G22ak slice 31 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Monthly revenue and collections bar chart');
   const meterEl = ariaEl('Quick filter customers by health');
-  const otherEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
+  const otherEl = ariaEl('Carrier BGP Route Origin Validation and Flap Damping Diagram');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ماہانہ آمدنی اور وصولیوں کا بار چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'صحت کے حساب سے گاہک فوری منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier BGP Route Origin Validation and Flap Damping Diagram', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Monthly revenue and collections bar chart');
   assert.equal(meterEl.attrs['aria-label'], 'Quick filter customers by health');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier BGP Route Origin Validation and Flap Damping Diagram');
 });

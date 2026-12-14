@@ -12022,7 +12022,22 @@ export const VISIBLE_TEXT_UR = {
   'Tenure': 'مدت',
   'Service Area': 'سروس علاقہ',
   'Expected Recovery': 'متوقع وصولی',
-  'Saturation': 'سنترپتی'
+  'Saturation': 'سنترپتی',
+  // CSS Phase 4 G22ak (content-words slice 31): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Milestone': 'سنگ میل',
+  'Stage': 'مرحلہ',
+  'Reflectance': 'انعکاس',
+  'Coverage Sector': 'کوریج سیکٹر',
+  'Cumulative Loss': 'مجموعی نقصان',
+  'Span ID': 'اسپین شناخت',
+  'Fiber Specification': 'فائبر تفصیل',
+  'Reports': 'رپورٹس',
+  'Collection': 'وصولی',
+  'Billing month': 'بلنگ مہینہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12237,7 +12252,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier Grade NAT Topology and Port Allocation Spectrum': 'کیریئر نیٹ خاکہ نمائش',
   'Optical Line Terminal Chassis Hardware Architecture and Link Loss Budget': 'آپٹیکل لائن ٹرمینل خاکہ نمائش',
   'Carrier SRv6 Packet Header Encapsulation and Segment Journey Diagram': 'کیریئر ایس آر وی سکس خاکہ نمائش',
-  'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram': 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش'
+  'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram': 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش',
+  // CSS Phase 4 G22ak (content-words slice 31): the next unkeyed
+  // diagram aria-labels from the census, exact-match.
+  'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot': 'آپٹیکل ماڈیولیشن خاکہ نمائش',
+  'OTN ITU-T G.709 4-Row Frame Structure and Telemetry Diagram': 'او ٹی این خاکہ نمائش',
+  'Carrier MPLS-TP 1:1 Dual-Rail Path Architecture and OAM Pulse Diagram': 'کیریئر ایم پی ایل ایس خاکہ نمائش',
+  'Carrier L3VPN Multi-VRF Architecture and Label Stack Diagram': 'کیریئر ایل تھری وی پی این خاکہ نمائش',
+  'Carrier DWDM Cascaded EDFA Chain and Power Profile Diagram': 'کیریئر ڈی ڈبلیو ڈی ایم خاکہ نمائش',
+  'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram': 'کیریئر پی ٹی پی خاکہ نمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

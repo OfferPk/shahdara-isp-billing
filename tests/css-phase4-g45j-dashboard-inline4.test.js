@@ -19,7 +19,7 @@ const dashboardJs = fs.readdirSync(root)
 test('G45j: meta class sits at the label floor step', () => {
   assert.match(css, /\.dash-meta \{ font-size: var\(--text-xs\); \}/);
   assert.match(css, /\.dash-meta-block \{ display: block; \}/);
-  assert.match(css, /\.dash-meta-note \{ margin: var\(--space-1\) 0; \}/);
+  assert.match(css, /\.dash-meta-note \{ margin: var\(--space-1\) 0; overflow-wrap: break-word; \}/); // G13r: meta note wraps between words
   assert.match(css, /\.dash-meta-muted \{ color: var\(--muted\); \}/);
 });
 

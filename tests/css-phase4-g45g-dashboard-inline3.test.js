@@ -27,11 +27,11 @@ test('G45g: empty-chart inline style is gone, class kept in six files', () => {
 });
 
 test('G45g: empty-chart rule carries the inline values', () => {
-  assert.match(css, /\.otdr-empty-chart \{ padding: var\(--space-6\); text-align: center; color: var\(--text-muted\); \}/);
+  assert.match(css, /\.otdr-empty-chart \{ padding: var\(--space-6\); text-align: center; color: var\(--text-muted\); overflow-wrap: break-word; \}/); // G13r: empty line wraps between words
 });
 
 test('G45g: empty-cell classes carry alignment, padding and colour', () => {
-  assert.match(css, /table td\.dash-empty-cell \{ text-align: center; padding: var\(--space-4\); color: var\(--muted\); \}/);
+  assert.match(css, /table td\.dash-empty-cell \{ text-align: center; padding: var\(--space-4\); color: var\(--muted\); overflow-wrap: break-word; \}/); // G13r: empty cell wraps between words
   assert.match(css, /table td\.dash-empty-cell-muted \{ color: var\(--text-muted\); \}/);
   assert.match(css, /table td\.dash-empty-cell-pad-lg \{ padding: var\(--space-6\); \}/);
   assert.match(css, /table td\.dash-empty-cell-pad-xl \{ padding: var\(--space-8\) var\(--space-4\); \}/);

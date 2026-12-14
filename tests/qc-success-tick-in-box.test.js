@@ -91,7 +91,7 @@ test('tick in box: the heading row carries a permanent green border in both them
   assert.ok(row.includes('text-align: center'), 'row must centre the heading + tick');
   // The permanent border is the "box" — it replaces the focus outline
   // that used to be the only box, and it wraps heading + tick together.
-  assert.ok(row.includes('border: 2px solid var(--green, #0e5b4d)'), 'row must carry the permanent 2px green border');
+  assert.ok(row.includes('border: 2px solid var(--green, var(--color-brand-600))'), 'row must carry the permanent 2px green border');
   assert.ok(row.includes('border-radius: var(--ds-radius)'), 'row border radius must be 12px');
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(row.includes('padding: var(--space-1) var(--space-3)'), 'row must have 4px 12px padding inside the border');

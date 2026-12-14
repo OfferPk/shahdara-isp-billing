@@ -47,7 +47,7 @@ function fBlock() {
 
 // ------------------------------------------------------------ ratchets
 
-test('Polish F: styles.css stays at exactly 611 distinct hex colours — no new hex anywhere', () => {
+test('Polish F: styles.css stays at exactly 603 distinct hex colours — no new hex anywhere', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
@@ -57,7 +57,9 @@ test('Polish F: styles.css stays at exactly 611 distinct hex colours — no new 
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinct.size, 611, `styles.css has ${distinct.size} distinct hex colours, expected exactly 611`);
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinct.size, 603, `styles.css has ${distinct.size} distinct hex colours, expected exactly 603`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -66,7 +68,7 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
   const allowed = new Set([
     '#fef3c7', '#704600', '#e7c77e', // contact yellow slot 1
     '#fff0e8', '#8a2b12', '#dc9478', // location orange slot 7
-    '#e7f2ec', '#0e5b4d', '#9acbad', // money teal slot 6
+    '#e7f2ec', 'var(--color-brand-600)', '#9acbad', // money teal slot 6
     '#dcfce7', '#145b38', '#5fa876', // install green slot 2
     '#f8fafc', '#e2e8f0', '#64748b', '#0f172a', // install neutral card (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
     '#e5efff', '#174b87', '#adc9f1', // network info-blue slot 3
@@ -169,8 +171,8 @@ test('Polish F: the money group is a key-value list, not an oval pill', () => {
   assert.ok(!rule[0].includes('border-radius:var(--radius-pill)'), 'money: no oval pill');
   assert.ok(rule[0].includes('background:transparent'), 'money: transparent row');
   assert.ok(rule[0].includes('border-bottom:1px solid'), 'money: a divider between rows');
-  const dtRule = styles.match(/\.profile-info-group--money \.profile-readonly-field dt\{[^}]*color:#0e5b4d[^}]*\}/);
-  const ddRule = styles.match(/\.profile-info-group--money \.profile-readonly-field dd\{[^}]*color:#0e5b4d[^}]*\}/);
+  const dtRule = styles.match(/\.profile-info-group--money \.profile-readonly-field dt\{[^}]*color:var\(--color-brand-600\)[^}]*\}/);
+  const ddRule = styles.match(/\.profile-info-group--money \.profile-readonly-field dd\{[^}]*color:var\(--color-brand-600\)[^}]*\}/);
   assert.ok(dtRule, 'money: label stays teal');
   assert.ok(ddRule, 'money: value stays teal');
   assert.ok(/\.profile-info-group--money \.profile-readonly-field dd\{[^}]*font-variant-numeric:tabular-nums[^}]*\}/.test(styles), 'money: figures are tabular');
@@ -244,7 +246,7 @@ test('Polish F: first-bill preview form reuses the .pcp-form row (Polish E (19) 
   assert.ok(read('nav-language.js').includes("prv_fb_start_date: 'Start date'"), 'the Start date label wording is unchanged');
   const block = fBlock();
   assert.ok(block.includes('#firstBillPreviewResult .first-bill-preview{'), 'the preview table becomes a teal card');
-  assert.ok(block.includes('#firstBillPreviewResult .first-bill-preview tfoot td{font-weight:700;color:#0e5b4d}'), 'the preview total stays bold teal');
+  assert.ok(block.includes('#firstBillPreviewResult .first-bill-preview tfoot td{font-weight:700;color:var\(--color-brand-600\)}'), 'the preview total stays bold teal');
   assert.ok(block.includes('#firstBillPreviewResult .first-bill-preview-incomplete{'), 'the incomplete note is an amber pill');
 });
 
@@ -252,7 +254,7 @@ test('Polish F: kist, next bill and CLV keep their data and gain pills', () => {
   const block = fBlock();
   assert.ok(block.includes('.profile-kist-section .kist-plan-head'), 'kist plan head is a teal pill');
   assert.ok(block.includes('.profile-next-bill-section .profile-next-bill-month{font-weight:700}'), 'next-bill month is a prominent teal pill');
-  assert.ok(block.includes('.profile-next-bill-section .next-bill-total{border:1px solid #0e5b4d;font-weight:700}'), 'next-bill total has the stronger border');
+  assert.ok(block.includes('.profile-next-bill-section .next-bill-total{border:1px solid var(--color-brand-600);font-weight:700}'), 'next-bill total has the stronger border');
   assert.ok(block.includes('.customer-lifetime-value .customer-lifetime-grid>div{'), 'CLV cells are teal pill-cards');
   assert.ok(block.includes('.customer-lifetime-value .customer-lifetime-note,'), 'CLV note is an info note');
 });

@@ -171,7 +171,7 @@ test('C3 Change button inline next to the phone + pill style matching the other 
   const pillRule = ruleBody('#quickCollectModal.qc-success-open .qc-change-pill');
   assert.ok(pillRule !== null, 'the shared pill rule must exist');
   assert.ok(has(pillRule, /text-decoration:\s*none/), 'the pill rule must not underline');
-  assert.ok(has(pillRule, /color:\s*#059669/), 'the pill rule must use the pill green #059669');
+  assert.ok(has(pillRule, /color:\s*var\(--color-success\)/), 'the pill rule must use the pill green #059669');
   assert.ok(cardHtml.includes('data-qc-edit-phone'), 'the Change hook must still render on the card');
   // Inline: the button sits inside the phone value strong, right after
   // the number — not on its own line.

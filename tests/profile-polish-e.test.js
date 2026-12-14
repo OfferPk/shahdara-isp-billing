@@ -191,7 +191,7 @@ test('Polish E (21): the Dues by month rows are teal pills, the total and empty 
   assert.ok(rowRule && rowRule[0].includes('background:#e7f2ec') && rowRule[0].includes('border:1px solid #9acbad'), 'each month row is a teal pill');
   assert.ok(rowRule && rowRule[0].includes('border-radius:var(--ds-radius)'), 'rows are soft-cornered cards, not capsules');
   const monthRule = styles.match(/\.dmb-month\{[^}]*\}/);
-  assert.ok(monthRule && monthRule[0].includes('color:#0e5b4d'), 'the month reads in teal');
+  assert.ok(monthRule && monthRule[0].includes('color:var(--color-brand-600)'), 'the month reads in teal');
   const totalRule = styles.match(/\.dmb-total\{[^}]*\}/);
   assert.ok(totalRule && totalRule[0].includes('border-radius:var(--radius-pill)') && totalRule[0].includes('background:#e7f2ec'), 'the total is a prominent teal pill');
   const noneRule = styles.match(/\.dmb-none\{[^}]*\}/);
@@ -218,7 +218,7 @@ test('Polish E (21): the Dues by month rows are teal pills, the total and empty 
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish E ratchet: styles.css still 611 distinct hex (no new hard-coded colour)', () => {
+test('Polish E ratchet: styles.css still 603 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -229,7 +229,9 @@ test('Polish E ratchet: styles.css still 611 distinct hex (no new hard-coded col
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinct.size, 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinct.size, 603, 'styles.css must stay at 603 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

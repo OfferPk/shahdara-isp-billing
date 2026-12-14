@@ -146,7 +146,7 @@ test('redesign: logo marks — Easypaisa "E" #047857, JazzCash "J" #dc2626, Cash
   const other = cardHtml(baseReceipt({ method: 'NayaPay' }));
   assert.ok(!other.includes('qc-method-mark'), 'other methods must show no mark');
   const easyMark = ruleBlock(stylesSrc, '.qc-method-mark--easypaisa {');
-  assert.ok(easyMark.includes('background: #047857'), 'Easypaisa mark must be the literal #047857');
+  assert.ok(easyMark.includes('background: var(--color-emerald-dark)'), 'Easypaisa mark must be the literal #047857');
   const jazzMark = ruleBlock(stylesSrc, '.qc-method-mark--jazzcash {');
   assert.ok(jazzMark.includes('background: #dc2626'), 'JazzCash mark must be the literal #dc2626');
   const mark = ruleBlock(stylesSrc, '.qc-method-mark {');
@@ -216,7 +216,7 @@ test('redesign: Change pills — all three Change controls + the split card’s 
   }
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
   assert.ok(pill.includes('background: #ecfdf5'), 'Change pill background must be #ecfdf5');
-  assert.ok(pill.includes('color: #059669'), 'Change pill text must be #059669');
+  assert.ok(pill.includes('color: var(--color-success)'), 'Change pill text must be #059669');
   assert.ok(pill.includes('border: 1px solid #a7f3d0'), 'Change pill border must be #a7f3d0');
   assert.ok(pill.includes('border-radius: 6px'), 'Change pill radius must be 6px');
   assert.ok(pill.includes('padding: 2px var(--space-2)'), 'Change pill padding must be 2px 8px');
@@ -312,7 +312,7 @@ test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title 
   assert.ok(chip.includes('width: 28px'), 'title chip must be 28px wide');
   assert.ok(chip.includes('height: 28px'), 'title chip must be 28px tall');
   assert.ok(chip.includes('background: #ecfdf5'), 'title chip background must be #ecfdf5');
-  assert.ok(chip.includes('color: #059669'), 'title chip icon must be #059669');
+  assert.ok(chip.includes('color: var(--color-success)'), 'title chip icon must be #059669');
   assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'title chip radius must be 8px');
   assert.ok(pageSrc.includes('data-ds-icon="Zap"'), 'title chip must carry the lightning icon');
   // The .modal-heading selector occurs four times in the sheet — pin
@@ -332,9 +332,9 @@ test('redesign: colour hierarchy — labels #475569/500, values #0f172a/600, gre
   assert.ok(value.includes('color: #0f172a'), 'row values must be #0f172a');
   assert.ok(value.includes('font-weight: 600'), 'row values must be weight 600');
   const hero = ruleBlock(stylesSrc, '.qc-hero-amount {');
-  assert.ok(hero.includes('color: #059669'), 'hero amount must be the green value');
+  assert.ok(hero.includes('color: var(--color-success)'), 'hero amount must be the green value');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
-  assert.ok(pill.includes('color: #059669'), 'Change pill text is green as a control affordance');
+  assert.ok(pill.includes('color: var(--color-success)'), 'Change pill text is green as a control affordance');
   const html = cardHtml();
   assert.ok(!html.includes('qc-customer-golden'), 'single-card name must be charcoal, not golden');
 });
@@ -534,7 +534,7 @@ test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), 
   const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
   assert.ok(chip.includes('width: 28px') && chip.includes('height: 28px'), 'lightning chip must be 28x28');
   assert.ok(chip.includes('background: #ecfdf5'), 'lightning chip background must be #ecfdf5');
-  assert.ok(chip.includes('color: #059669'), 'lightning chip icon must be #059669');
+  assert.ok(chip.includes('color: var(--color-success)'), 'lightning chip icon must be #059669');
   assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'lightning chip radius must be 8px');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
   assert.ok(group.includes('gap: var(--space-2)'), 'header actions gap must be 8px');
@@ -558,7 +558,7 @@ test('redesign: focus ring — emerald ring on the inline editors; compact Save/
   // D-22: the ring is verbatim (#10b981 + rgba(16,185,129,0.18) +
   // 8px) — the rgba is the ONLY new value in the whole design.
   const focus = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus {');
-  assert.ok(focus.includes('border-color: #10b981'), 'editor focus border must be #10b981');
+  assert.ok(focus.includes('border-color: var(--color-emerald)'), 'editor focus border must be #10b981');
   assert.ok(focus.includes('box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18)'), 'editor focus ring must be 3px rgba(16,185,129,0.18)');
   assert.ok(focus.includes('border-radius: var(--radius-xs)'), 'editor focus radius must be 8px');
   const save = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,\n#quickCollectModal.qc-success-open .qc-phone-actions .text-button {');

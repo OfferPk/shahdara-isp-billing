@@ -132,7 +132,7 @@ test('dark gives receipt phone help a dark surface outside tx-details', () => {
 });
 
 test('dark gives the print-receipt button a dark surface (styles.css rule, unchanged)', () => {
-  assert.match(styles, /\[data-theme="dark"\] \.print-receipt-button \{[^}]*background: #182d27[^}]*color: #34d399/);
+  assert.match(styles, /\[data-theme="dark"\] \.print-receipt-button \{[^}]*background: #182d27[^}]*color: var\(--color-emerald-light\)/);
 });
 
 test('the receipt sheet stays paper-white with dark text in the light theme', () => {

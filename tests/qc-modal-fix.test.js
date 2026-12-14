@@ -12,9 +12,9 @@
 // Ratchet disclosure (in the PR body too): the user's palette is
 // implemented as --qc-* tokens in tokens.css — the user's exact hex
 // values live there, and styles.css uses only var(), so styles.css
-// stays at 611 distinct hex (608 + the two spec literals from the
+// stays at 603 distinct hex (608 + the two spec literals from the
 // Customers List Cards polish; 613 before Plan 589 removed five hex)
-// and the ==611 pins stay green. No new hex enters any legacy
+// and the ==603 pins stay green. No new hex enters any legacy
 // stylesheet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -419,7 +419,7 @@ test('(14) the help dialog is a nested overlay with an SVG X close and a Got-it 
 
 // --- Ratchet: the user's palette lives in tokens.css, not styles.css ---
 
-test('ratchet: styles.css stays at 611 distinct hex — the palette is tokens, not new hex', () => {
+test('ratchet: styles.css stays at 603 distinct hex — the palette is tokens, not new hex', () => {
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
@@ -430,7 +430,9 @@ test('ratchet: styles.css stays at 611 distinct hex — the palette is tokens, n
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinctHex(styles).size, 611);
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinctHex(styles).size, 603);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

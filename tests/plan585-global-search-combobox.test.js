@@ -628,7 +628,9 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinct.size, 611, 'styles.css stays at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(distinct.size, 603, 'styles.css stays at 603 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

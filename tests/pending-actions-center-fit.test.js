@@ -339,7 +339,9 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
   // Title + assert move together (Plan 586 rule).
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(hexCount(stylesSrc), 611, 'styles.css must stay at 611 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(hexCount(stylesSrc), 603, 'styles.css must stay at 603 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   // nav.css 162 -> 164: the two new hex are the fallbacks the spec
   // itself mandates — var(--ds-brand, #0F5338) on .pending-wa-btn and
   // var(--color-neutral-100, #f0f4f2) on the close override. Both values

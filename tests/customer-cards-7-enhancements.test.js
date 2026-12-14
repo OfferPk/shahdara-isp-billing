@@ -77,7 +77,7 @@ test('cards-7e item 2: the accent bar is a 4px ::before — orange for Due, emer
   assert.match(styles, /\.customer-item \{[^}]*position:\s*relative;[^}]*\}/s, 'the card is positioned for the ::before bar (overflow: hidden already present)');
   assert.match(styles, /\.customer-item::before \{[^}]*left:\s*0;[^}]*top:\s*0;[^}]*bottom:\s*0;[^}]*width:\s*4px;/s, 'the bar is 4px, full height, flush left');
   assert.match(styles, /\.customer-card--due::before \{[^}]*background:\s*#f97316;/s, 'Due cards get the warm orange bar');
-  assert.match(styles, /\.customer-card--paid::before \{[^}]*background:\s*#10b981;/s, 'Paid cards get the emerald bar');
+  assert.match(styles, /\.customer-card--paid::before \{[^}]*background:\s*var\(--color-emerald\);/s, 'Paid cards get the emerald bar');
   assert.ok(!/\.customer-card--not-set::before/.test(styles), 'not-set cards get no bar');
 });
 
@@ -182,7 +182,9 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // cards (2026-12-08) add the user-specified #4f46e5 indigo accent, so
   // the pin moves 610 → 611 here.
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(hexCount(styles), 611, 'styles.css hex count unchanged');
+  // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
+  // brand/emerald/status literals ride non-flipping tokens.
+  assert.equal(hexCount(styles), 603, 'styles.css hex count 603 after G42f');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

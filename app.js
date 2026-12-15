@@ -17923,6 +17923,16 @@ if (storageAvailable) {
   } catch { /* id counters only: a failed seed leaves max-over-list behaviour */ }
 }
 renderDashboard();
+// SK1: first render done — drop the boot skeleton overlay, clear its
+// watchdog and release the busy state on <main>.
+if (typeof document !== 'undefined') {
+  if (typeof window !== 'undefined' && window.__bootSkeletonTimer) {
+    clearTimeout(window.__bootSkeletonTimer);
+    window.__bootSkeletonTimer = null;
+  }
+  document.getElementById('bootSkeleton')?.remove();
+  document.getElementById('main')?.removeAttribute('aria-busy');
+}
 // Total Installation animated card: viewport-triggered count-up +
 // staggered pop-in + progress-bar fill (once per page load; the
 // section is static HTML, already rendered above).

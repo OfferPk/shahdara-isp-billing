@@ -4696,6 +4696,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-2-5) var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .diff-column-header {
@@ -4720,6 +4721,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   border-top: 1px solid var(--line);
   padding-top: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .btn-conflict-action {
@@ -4860,6 +4862,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-header {
@@ -4867,6 +4870,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-title {
@@ -4888,6 +4892,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-stat-pill {
@@ -4898,6 +4903,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   min-width: 130px;
+  overflow-wrap: anywhere;
 }
 
 .optical-stat-label {
@@ -4920,6 +4926,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   gap: var(--space-1);
   margin-inline-start: auto;
+  overflow-wrap: anywhere;
 }
 
 .optical-sim-label {
@@ -4932,6 +4939,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   gap: 6px;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .optical-num-input {
@@ -4960,6 +4968,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .optical-customer-row {
@@ -4971,6 +4980,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .optical-customer-info {
@@ -5000,6 +5010,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .optical-inspector-panel {
@@ -5307,6 +5318,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   gap: var(--space-3);
   margin-bottom: 14px;
+  overflow-wrap: anywhere;
 }
 
 .aerial-presets-row {
@@ -5314,6 +5326,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .weather-preset-btn {
@@ -5341,6 +5354,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-4);
   align-items: center;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .aerial-slider-item {
@@ -5349,6 +5363,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .aerial-catenary-chart-card,

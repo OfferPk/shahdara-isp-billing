@@ -42,6 +42,7 @@ test('G13da: modal and conflict lines wrap anywhere', () => {
 test('G13da: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13da census: work-order/conflict lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 193);
+  // G13de census: conflict/optical lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 208);
   assert.ok(!nav.includes('word-break: break-all'));
 });

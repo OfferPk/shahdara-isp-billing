@@ -167,8 +167,8 @@ test('.action-btn-sm carries its own min-height 44px', () => {
   const rule = baseRule(dashboard, '.action-btn-sm');
   assert.equal(decl(rule, 'min-height'), '44px');
   // Nothing else about the small action buttons changed: same 11px
-  // Manrope, same green tint, same padding.
-  assert.match(rule, /font:\s*700 var\(--text-xs\)\/1\.2 Manrope/); // G35c: 12px label floor
+  // G33d: dead Manrope stack now rides var(--font-sans); same green tint, same padding.
+  assert.match(rule, /font:\s*700 var\(--text-xs\)\/1\.2 var\(--font-sans\)/); // G35c: 12px label floor
   assert.match(rule, /padding:\s*var\(--space-1\) var\(--space-2\)/);
 });
 

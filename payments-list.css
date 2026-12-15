@@ -1,5 +1,5 @@
 /* #298 Payments list: compact rows, day subtotals, tap-to-expand details. */
-#transactionsList { display: grid; gap: 6px; }
+#transactionsList { display: grid; gap: 6px; overflow-wrap: anywhere; }
 /* Collect Tab polish: the day header is now a <summary> inside a
    <details> day-group (not a direct <li> child of the list), so the
    selectors below use the descendant form. */
@@ -156,7 +156,7 @@
    the inner row <ul> carry no list styling of their own, and the
    <summary> header hides its native disclosure marker. */
 .tx-day-group { list-style: none; }
-.tx-day-rows { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.tx-day-rows { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
 summary.tx-day-header { cursor: pointer; list-style: none; }
 summary.tx-day-header::-webkit-details-marker { display: none; }
 summary.tx-day-header::marker { content: ''; }

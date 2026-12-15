@@ -97,7 +97,7 @@
 .bc-field-caret { flex: 0 0 auto; color: var(--muted); font-size: 0.8rem; }
 
 /* Search */
-.bc-search { display: grid; gap: var(--space-1); }
+.bc-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; }
 .bc-search-box { position: relative; }
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
@@ -159,7 +159,7 @@
 /* The result list is the only part that shrinks, so the batch list + Save always stay on screen. */
 #bulkCollectModal .bulk-collect-card > * { flex-shrink: 0; }
 #bulkCollectModal .bulk-collect-card > .bc-pick-list { flex: 1 1 auto; min-height: 136px; }
-.bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; }
+.bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; overflow-wrap: anywhere; }
 .bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
 /* Bulk Collect 6 upgrades (D1(a)): the amount rule MUST beat styles.css
    `.modal input { width: 100% }` (0,1,1). The bare .bc-amount rule (0,1,0)

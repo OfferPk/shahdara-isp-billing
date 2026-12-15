@@ -118,8 +118,8 @@ test('action link is tokenized; 6px radius kept with a why-comment', () => {
   assert.ok(!/rgba\(14, 91, 77/.test(link), 'action link must not carry the brand rgba literals');
   assert.ok(link.includes('color-mix(in srgb, var(--color-brand-600)'), 'action link must use color-mix over --color-brand-600');
   assert.ok(link.includes('var(--space-1)') && link.includes('var(--space-2-5)'), 'action link padding must use space tokens');
-  assert.ok(/border-radius:\s*6px/.test(link), '6px radius is kept (no token)');
-  assert.ok(link.includes('no radius token'), 'kept 6px radius must carry a why-comment');
+  assert.ok(/border-radius:\s*var\(--radius-6\)/.test(link), '6px radius rides the named token'); // G13l5: exact value named in tokens.css
+  assert.ok(link.includes('rides --radius-6'), 'radius token spelling must carry a why-comment');
   const hover = ruleBlock(dashboardCss, '.chart-action-link:hover');
   assert.ok(!/rgba\(14, 91, 77/.test(hover), 'action-link hover must not carry the brand rgba literal');
   assert.ok(hover.includes('color-mix(in srgb, var(--color-brand-600) 14%'), 'hover must use the 14% color-mix');

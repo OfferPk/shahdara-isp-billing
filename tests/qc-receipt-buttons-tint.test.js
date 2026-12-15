@@ -235,7 +235,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
-  assert.equal(distinctHex(tokens).size, 136, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 136`);
+  assert.equal(distinctHex(tokens).size, 142, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 142`); // G13k8: six dashboard hues named
   assert.equal(distinctHex(dark).size, 1, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 1 (G45a hex tail)`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });

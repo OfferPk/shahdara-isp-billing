@@ -49,8 +49,8 @@ test('G13h4: bulk-collect has no convertible spacing literal left', () => {
 
 test('G13h4: small-lane spacing census', () => {
   const all = SMALL.flatMap(spacingPx);
-  assert.equal(all.length, 122); // G13i0 spacing 3 converted 34 more
-  assert.equal(all.filter((v) => TOK.has(v)).length, 40); // G13i0: 74 - 34
+  assert.equal(all.length, 99); // G13i4 spacing 4 converted 23 more
+  assert.equal(all.filter((v) => TOK.has(v)).length, 17); // G13i4: 40 - 23
 });
 
 test('G13h4: important census unchanged, load-bearing kept', () => {

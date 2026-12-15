@@ -137,7 +137,7 @@ test('P3-4e: representative hover rules are guarded with bodies intact', () => {
   const expected = [
     ['.sr-back-button:hover', 'background: var(--mint);'], // G42b hex-to-token
     ['.sr-primary-action:hover', 'filter: brightness(1.08);'],
-    ['.home-collapsible-summary:hover', 'background: rgba(14, 91, 77, 0.08);'],
+    ['.home-collapsible-summary:hover', 'background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);'], // G13j6: brand rgba -> color-mix, same value
     ['.home-today-wa-btn:hover', 'filter: brightness(1.05); transform: translateY(-1px);'],
     ['.overdue-view-all-link:hover', 'text-decoration: underline;'],
     ['.overdue-wa-link:hover', 'background: var(--color-success-bg);'],

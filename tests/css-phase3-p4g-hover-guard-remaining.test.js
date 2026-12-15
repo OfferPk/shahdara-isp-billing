@@ -182,7 +182,7 @@ test('P3-4g: all 12 hover rules are guarded with bodies intact, order preserved 
       ['[data-theme="dark"] .customer-select.customer-profile-card-open:hover', 'background: linear-gradient(145deg, var(--ds-line) 0%, var(--dk-surface-2) 100%);'],
     ],
     'payments-inbox.css': [
-      ['.easypaisa-row:hover', 'background: rgba(14, 91, 77, 0.02);'],
+      ['.easypaisa-row:hover', 'background: color-mix(in srgb, var(--color-brand-600) 2%, transparent);'], // G13j6: brand rgba -> color-mix, same value
       ['.btn-record-payment:hover', 'filter: brightness(1.08);'],
     ],
     'payments-list.css': [

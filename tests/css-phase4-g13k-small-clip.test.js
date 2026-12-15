@@ -40,7 +40,7 @@ test('G13k: tag and inbox prose lines wrap', () => {
 
 test('G13k: profile, shell and confirm prose lines wrap', () => {
   assert.ok(strip(read('profile-ui.css')).includes('.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13ex clip tail 40: anywhere upgrade, fallback kept
-  assert.ok(strip(read('screen-router.css')).includes('.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13eq clip tail 38: shell prose anywhere upgrade, fallback kept
+  assert.ok(strip(read('screen-router.css')).includes('.shell-empty-message { margin: var(--space-1) 0 0; font-size: var(--text-tab); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13j6 font 3: 13px -> text-tab token, value unchanged
   assert.ok(strip(read('ui-feedback.css')).includes('.app-confirm-message { margin: 0; color: var(--muted); line-height: 1.5; font-size: var(--text-sm); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13j0: 14px via --text-sm;
 });
 

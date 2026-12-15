@@ -18,7 +18,8 @@
 // the receipts-toolbar align flag beats its inline align, and the
 // sort-header colour flags beat the flagged giant dark label rule.
 // 421 stayed; G42b7 then demoted sixteen cert-print/dark-estimate
-// flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stay.
+// flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stayed; G42c0 then demoted fourteen audited
+// flags, so 363 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,8 +27,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b6: census drops from 434 to 421, then G42b7 to 407, then G42b8 to 391, then G42b9 to 377', () => {
-  assert.equal((css.match(/!important/g) || []).length, 377);
+test('G42b6: census drops from 434 to 421, then G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363', () => {
+  assert.equal((css.match(/!important/g) || []).length, 363);
 });
 
 test('G42b6: dark topbar and bottom-nav demote, reduced-transparency twin last', () => {

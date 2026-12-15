@@ -700,6 +700,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   flex-shrink: 0;
 }
 .overdue-item-amount {
+  overflow-wrap: break-word;
   font-size: 13px;
   font-weight: 800;
   color: var(--ds-danger);

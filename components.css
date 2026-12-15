@@ -2315,16 +2315,16 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-35: group billing — theme tokens only, mobile-first cards. */
 .group-billing-intro, .group-billing-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.group-billing-members { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.group-billing-members { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .group-billing-member { display: flex; gap: var(--space-2-5); align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .group-billing-member input { width: 20px; height: 20px; flex-shrink: 0; }
-.group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.group-billing-list { display: grid; gap: var(--space-3); }
+.group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+.group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .group-billing-card p strong { color: var(--ink); text-align: right; }
 .group-billing-members p { margin: 0 0 6px; }
-.group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .group-billing-receipt-panel { margin-top: var(--space-4); }
 .group-billing-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2372,19 +2372,19 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-37: suspense payments — theme tokens only, mobile-first cards. */
 .suspense-intro, .suspense-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.suspense-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.suspense-list { display: grid; gap: var(--space-3); }
+.suspense-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
+.suspense-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .suspense-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .suspense-card p strong { color: var(--ink); text-align: right; }
 .suspense-card-claimed { opacity: 0.85; }
 .suspense-warn { color: var(--ink); font-size: 13px; display: block; overflow-wrap: break-word; }
-.suspense-claim-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.suspense-claim-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 /* SISP-179: auto-match suggestion chips — theme tokens only. */
-.suspense-suggest-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
+.suspense-suggest-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .suspense-suggest-label { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .suspense-suggest-chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.suspense-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.suspense-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .suspense-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .suspense-receipt-panel { margin-top: var(--space-4); }
 .suspense-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2393,13 +2393,13 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    reuse the semantic tokens: pending = on battery, overdue = battery
    depleted, paid = power OK. */
 .power-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.power-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
+.power-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .power-form h3 { margin: 0 0 var(--space-1); color: var(--ink); }
 .power-zones-label { font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
 .power-zones { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .power-zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
 .power-zones-empty { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.power-list { display: grid; gap: var(--space-3); }
+.power-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
@@ -2409,7 +2409,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-card .power-status-ok { color: var(--color-paid); }
 .power-card .power-status-outage { color: var(--color-pending); }
 .power-card .power-status-depleted { color: var(--color-overdue); }
-.power-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.power-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .power-history { margin-top: var(--space-2-5); border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .power-history-title { font-size: 12px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .power-history p { margin: var(--space-1) 0 0; font-size: 12px; }

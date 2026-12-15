@@ -1,0 +1,77 @@
+// CSS Phase 4 G13ce — components clip + text tail 24 (components.css only).
+// The ds status good/bad prose lines had no overflow-wrap; they
+// now wrap between words (break-word, the earlier G13
+// sentence-line treatment) so a long unbroken word cannot push
+// the card sideways at 360px. The shift-weekday field and
+// pills, area-analytics controls, chips and toggle, mohalla
+// card headline and actions, ds pie wrap, chip pair and action
+// row flex lines gain anywhere, since break-word cannot shrink
+// a flex item's min-content. Pill/badge/amount nowrap and
+// design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.ds-status-good',
+  '.ds-status-bad',
+];
+
+const ANYWHERE_SELECTORS = [
+  '.shift-weekday-field',
+  '.shift-weekday-pills',
+  '.area-analytics-controls',
+  '.area-analytics-chips',
+  '.area-analytics-toggle',
+  '#areaAnalyticsModule .mohalla-card-headline',
+  '#areaAnalyticsModule .mohalla-card-actions',
+  '.ds-pie-wrap',
+  '.ds-chip-pair',
+  '.ds-action-row',
+];
+
+test('G13ce-1: ds status prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13ce-2: flex control/chip/headline/action lines now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13ce-3: wrap census pinned after the twelve new lines', () => {
+  // G13ce: +2 status prose lines break-word (344 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 344);
+  // G13ce: +10 flex control/chip/action lines anywhere (70 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 70);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13ce-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13ce-5: lines keep their size/colour, only wrap added; no hex', () => {
+  assert.match(ruleBody('.ds-status-good'), /color:\s*var\(--ds-success\);/);
+  assert.match(ruleBody('.ds-status-bad'), /color:\s*var\(--ds-danger\);/);
+  assert.match(ruleBody('.area-analytics-toggle'), /font-size:\s*12px;/);
+  assert.match(ruleBody('.shift-weekday-field'), /font-size:\s*12px;/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

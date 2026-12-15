@@ -56,7 +56,7 @@ test('G13m: break-word census across the small lane', () => {
 test('G13m: anywhere, break-all and ellipsis treatments stay put', () => {
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 407); // G13g2 clip tail 44: +12 anywhere chip/badge/value/label lines
+  assert.equal(anywhere, 419); // G13g6 clip tail 45: +12 anywhere tag/profile/expenses lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
   const css = strip(read('payments-list.css'));
   assert.ok(css.includes('white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'));

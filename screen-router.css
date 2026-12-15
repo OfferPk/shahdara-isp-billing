@@ -287,7 +287,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane > .tabl
 .expenses-recorded-heading { display: none; }
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .expenses-recorded-heading {
   order: 0; display: block; margin: 0 0 var(--space-1);
-  color: var(--ink); font: 700 16px Manrope, system-ui, sans-serif; overflow-wrap: break-word;
+  color: var(--ink); font: 700 16px Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .table-filter-toolbar { order: 1; margin-top: 0; }
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .table-scroll,

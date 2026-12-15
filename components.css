@@ -413,7 +413,7 @@ input[readonly], textarea[readonly] {
    names wrap between words; amount/value/table-cell/code sites keep
    anywhere. Selector list in tests/css-phase4-g13c-clip-components. */
 .shop-settlement-card h3 { margin: 0 0 var(--space-2); font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
-.shop-settlement-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); }
+.shop-settlement-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-settlement-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; }
 .shop-settlement-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .shop-settlement-receipt-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -421,7 +421,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-receipt-list li small { color: var(--muted); overflow-wrap: break-word; }
 .shop-settlement-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
 .shop-settlement-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.shop-settlement-gross-line { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); }
+.shop-settlement-gross-line { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .shop-settlement-gross-line strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .shop-settlement-split-hint { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1em; overflow-wrap: break-word; }
 .shop-settlement-split-hint.is-invalid { color: var(--color-overdue); }
@@ -461,7 +461,7 @@ input[readonly], textarea[readonly] {
 .commission-badge { border: 1px solid var(--line); vertical-align: middle; }
 .commission-rule-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
 .commission-rule-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; font-weight: 600; color: var(--muted); flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
-.commission-posted { color: var(--green); font-weight: 600; font-size: 13px; margin: 6px 0 0; }
+.commission-posted { color: var(--green); font-weight: 600; font-size: 13px; margin: 6px 0 0; overflow-wrap: break-word; }
 .commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; }
 /* SISP-2: monthly billing cycle card + modal. Theme tokens only. */
 .billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
@@ -471,11 +471,11 @@ input[readonly], textarea[readonly] {
 .billing-cycle-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .billing-cycle-summary p small { color: var(--muted); }
 .billing-cycle-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
-.billing-cycle-last-run { color: var(--ink); font-size: 13px; margin: 0 0 var(--space-3); }
+.billing-cycle-last-run { color: var(--ink); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .billing-cycle-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
 .billing-cycle-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .billing-cycle-totals { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); }
-.billing-cycle-totals p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); }
+.billing-cycle-totals p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-totals p strong { font-size: var(--text-md); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .billing-cycle-table { min-width: 0; width: 100%; }
 .billing-cycle-table th, .billing-cycle-table td { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
@@ -496,7 +496,7 @@ input[readonly], textarea[readonly] {
 .month-end-wizard-status--pass { border-color: var(--ds-success-border); }
 .month-end-wizard-status--warn { border-color: var(--ds-warning-border); }
 .month-end-wizard-step-body p { color: var(--muted); font-size: 13px; margin: 0 0 6px; overflow-wrap: break-word; }
-.month-end-wizard-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); }
+.month-end-wizard-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .month-end-wizard-rows p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .month-end-wizard-rows p.month-end-wizard-sub { justify-content: flex-end; font-size: 12px; margin: 0 0 var(--space-2); }
 .month-end-wizard-note { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
@@ -523,8 +523,8 @@ input[readonly], textarea[readonly] {
 .complaint-register-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); }
 .complaint-register-head strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .complaint-status-badge { font-size: 12px; font-weight: 700; border-radius: var(--radius-pill); padding: 2px var(--space-2-5); border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
-.complaint-register-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
-.complaint-register-card p span { overflow-wrap: break-word; }
+.complaint-register-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.complaint-register-card p span { overflow-wrap: anywhere; }
 .complaint-register-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .complaint-register-card .complaint-inline-input { min-width: 0; flex: 1 1 160px; }
 .complaint-downtime-wrap { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; }
@@ -562,7 +562,7 @@ input[readonly], textarea[readonly] {
 .profile-complaints-section { margin-top: var(--space-4); }
 .profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.profile-complaints-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); }
+.profile-complaints-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-complaints-list li strong { color: var(--ink); }
 @media (max-width: 480px) {
   .complaint-register-filters { grid-template-columns: 1fr; }
@@ -585,7 +585,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .profile-downtime-section { margin-top: var(--space-4); }
 .profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
-.profile-downtime-section p { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.profile-downtime-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-downtime-section p strong { color: var(--ink); }
 /* SISP-170: profile uptime certificate section + dialog (token-only;
    the dialog itself uses the shared .billing-modal shell →
@@ -609,7 +609,7 @@ input[readonly], textarea[readonly] {
 .uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 .profile-referral-section { margin-top: var(--space-4); }
 .profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
-.profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-section p strong { color: var(--ink); }
 .profile-referral-list { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); }
 .profile-referral-list li { margin: 3px 0; }
@@ -643,7 +643,7 @@ input[readonly], textarea[readonly] {
 .upstream-sla-total-card p small { color: var(--muted); }
 .upstream-sla-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .upstream-sla-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
-.upstream-sla-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.upstream-sla-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .upstream-sla-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
@@ -813,7 +813,7 @@ input[readonly], textarea[readonly] {
 .area-signal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; }
 .area-signal-row strong { color: var(--ink); margin-left: auto; }
 .area-signal-row small { color: var(--muted); }
-.area-signal-norows { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 2px; }
+.area-signal-norows { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 2px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .signal-record-row .form-input { max-width: none; flex: 1 1 120px; }
   .area-signal-average { font-size: 18px; }

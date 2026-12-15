@@ -1,4 +1,5 @@
 // CSS Phase 4 G13e — components clip + text tail (components.css only).
+// G13df: census 377/109 after clip30 (+3 break-word, +9 anywhere; probe-caught flex lines).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Remaining prose/meta lines that had no overflow-wrap at all now wrap
 // between words (break-word, the G13c sentence-line treatment); the
@@ -80,7 +81,7 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 374);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 377);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   // G13al: +2 flex prose lines anywhere (40 total).
   // G13bj: +2 grid label lines anywhere (42 total).
@@ -93,7 +94,7 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 100);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 109);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

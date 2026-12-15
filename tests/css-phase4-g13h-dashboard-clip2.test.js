@@ -41,7 +41,7 @@ test('G13h-1: empty-state lines wrap between words', () => {
 test('G13h-2: exact dashboard overflow-wrap census after tail 2', () => {
   // G13r: twelve prose/meta lines joined break-word.
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106); // G13ao: eight more heading/meta lines joined (four flex rows took anywhere)
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 6); // G13ao: four more flex rows joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 18); // G13ao: four more flex rows joined // G13ar: twelve card header flex rows joined
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

@@ -120,6 +120,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .closing-badge {
@@ -571,6 +572,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 /* Home analytics CSS bugfix (360px): multi-button controls inline to
@@ -3975,6 +3977,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   margin-bottom: 6px;
   padding: 0 2px;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-secondary-title {
@@ -5424,6 +5427,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: var(--space-1);
+  overflow-wrap: anywhere;
 }
 .recent-payments-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -5625,6 +5629,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .power-outage-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -5697,6 +5702,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: var(--space-1);
+  overflow-wrap: anywhere;
 }
 .expired-holds-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -5793,6 +5799,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .upsell-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -5923,6 +5930,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .partner-digest-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -5968,6 +5976,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .hwaudit-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -6067,6 +6076,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .revleak-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -6172,6 +6182,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .winback-title {
   font: 700 15px Manrope, system-ui, sans-serif;
@@ -6409,6 +6420,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   gap: var(--space-2-5);
   margin-bottom: 2px;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-title {
   font: 700 15px Manrope, system-ui, sans-serif;

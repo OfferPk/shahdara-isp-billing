@@ -52,7 +52,7 @@ test('G13ax-2: rows stay space-between flex rows', () => {
 
 test('G13ax-3: exact dashboard overflow-wrap census after tail 10', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 125); // G13f0: twelve more containers joined // G13ew: twelve more containers joined // G13es: twelve more containers joined // G13eo: twelve more containers joined // G13ek: twelve more containers joined // G13eh: twelve more containers joined // G13ec: twelve flex/grid containers joined // G13ax: twelve modal/item rows joined // G13bh: eleven remaining space-between flex rows joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 137); // G13f4: twelve more containers joined // G13f0: twelve more containers joined // G13ew: twelve more containers joined // G13es: twelve more containers joined // G13eo: twelve more containers joined // G13ek: twelve more containers joined // G13eh: twelve more containers joined // G13ec: twelve flex/grid containers joined // G13ax: twelve modal/item rows joined // G13bh: eleven remaining space-between flex rows joined
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

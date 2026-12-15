@@ -316,6 +316,7 @@
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-charts-grid {
@@ -355,6 +356,7 @@
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Fiber Hubs mobile redesign: the container used to be a ROW flex built
@@ -769,6 +771,7 @@
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-modal-table-wrap {
@@ -1062,6 +1065,7 @@
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .briefing-divider {
@@ -1133,6 +1137,7 @@
   color: var(--muted);
   margin-top: calc(var(--space-2-5) + var(--space-1));
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .briefing-signature {
@@ -1172,8 +1177,10 @@ table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); }
    styles in dashboard JS. Bordered cells left inline: every bordered
    td/th in dashboard JS sits in a print slip/A4 document, which does
    not load this sheet. Values identical to the inline styles. */
-.otdr-empty-chart { padding: var(--space-6); text-align: center; color: var(--text-muted); overflow-wrap: break-word; }
-table td.dash-empty-cell { text-align: center; padding: var(--space-4); color: var(--muted); overflow-wrap: break-word; }
+.otdr-empty-chart { padding: var(--space-6); text-align: center; color: var(--text-muted); overflow-wrap: break-word;
+  overflow-wrap: anywhere; }
+table td.dash-empty-cell { text-align: center; padding: var(--space-4); color: var(--muted); overflow-wrap: break-word;
+  overflow-wrap: anywhere; }
 table td.dash-empty-cell-muted { color: var(--text-muted); }
 table td.dash-empty-cell-pad-lg { padding: var(--space-6); }
 table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
@@ -1286,6 +1293,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .cust-sub-meta {
@@ -1293,6 +1301,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin-top: var(--space-0-25);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .status-high {
@@ -4232,6 +4241,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .worklists-card-kpis {
@@ -4664,6 +4674,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Rules Form Pane */
@@ -5706,6 +5717,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* SISP-62: Dashboard active-outage strip — visible only while at

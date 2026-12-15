@@ -4826,6 +4826,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--dk-ink);
 }
 
+/* G13l9 audit: every flagged declaration left in this sheet is
+   load-bearing. The worklist eyebrow size beats its inline style and
+   the title size beats the flagged phone modal-header rule; the dark
+   chart text fill beats the higher-specificity inherit exceptions;
+   the text-colour utilities beat later equal-specificity component
+   rules; the print display guards beat inline section display; the
+   briefing dialog sizing beats the flagged phone dialog shell; and
+   the briefing print backgrounds, border and colour beat the dark
+   twins. No safe demotion remains in this lane. */
 /* Issue 366 (mobile): compact modal chrome so the worklist — the one main
    scroll area — shows several full customer rows at 390x844. Every element
    (header, tabs, dispatch graphic, search, area filter, footer actions)

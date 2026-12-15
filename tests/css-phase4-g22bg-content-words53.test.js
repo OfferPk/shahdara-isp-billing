@@ -77,8 +77,8 @@ test('G22bg: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred ninety-five visible entries before this slice,
   // ten added here; two hundred eighty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 955); // G22d5 slice 88 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 504); // G22d5 slice 88 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 965); // G22d6 slice 89 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 510); // G22d6 slice 89 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bg: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('How vacation and seasonal holds work');
   const meterEl = ariaEl('How the near-duplicate payment warning works');
-  const otherEl = ariaEl('Select Talk Set Preset');
+  const otherEl = ariaEl('Optical Noise Floor dBm');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bg: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'چھٹی اور موسمی روک کیسے کام کرتی ہے');
   assert.equal(meterEl.attrs['aria-label'], 'قریب نقل ادائیگی انتباہ کیسے کام کرتا ہے');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'How vacation and seasonal holds work');
   assert.equal(meterEl.attrs['aria-label'], 'How the near-duplicate payment warning works');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm');
 });

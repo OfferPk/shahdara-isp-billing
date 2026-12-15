@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
@@ -219,9 +220,9 @@ test('redesign: Change pills — all three Change controls + the split card’s 
     assert.ok(btn.includes('qc-change-pill'), `split ${attr} must carry the Change-pill class`);
   }
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
-  assert.ok(pill.includes('background: #ecfdf5'), 'Change pill background must be #ecfdf5');
+  assert.ok(pill.includes('background: var(--phs-dues-zero-bg)'), 'Change pill background must be dues-zero token (G42r)');
   assert.ok(pill.includes('color: var(--color-success)'), 'Change pill text must be #059669');
-  assert.ok(pill.includes('border: 1px solid #a7f3d0'), 'Change pill border must be #a7f3d0');
+  assert.ok(pill.includes('border: 1px solid var(--phs-dues-zero-border)'), 'Change pill border must be dues-zero token (G42r)');
   assert.ok(pill.includes('border-radius: 6px'), 'Change pill radius must be 6px');
   assert.ok(pill.includes('padding: 2px var(--space-2)'), 'Change pill padding must be 2px 8px');
   assert.ok(pill.includes('font-size: 12px'), 'Change pill text must be 12px');
@@ -315,7 +316,7 @@ test('redesign: header grouping — (i) + (X) grouped right with gap 8px; title 
   const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
   assert.ok(chip.includes('width: 28px'), 'title chip must be 28px wide');
   assert.ok(chip.includes('height: 28px'), 'title chip must be 28px tall');
-  assert.ok(chip.includes('background: #ecfdf5'), 'title chip background must be #ecfdf5');
+  assert.ok(chip.includes('background: var(--phs-dues-zero-bg)'), 'title chip background must be dues-zero token (G42r)');
   assert.ok(chip.includes('color: var(--color-success)'), 'title chip icon must be #059669');
   assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'title chip radius must be 8px');
   assert.ok(pageSrc.includes('data-ds-icon="Zap"'), 'title chip must carry the lightning icon');
@@ -534,10 +535,10 @@ test('redesign: long-name no-break — a 28-char single-token name renders in fu
   assert.ok(label.includes('flex-shrink: 0'), 'row labels must never shrink (item 17)');
 });
 
-test('redesign: header chip — lightning chip 28x28 (#ecfdf5 / #059669 / 8px), gap 8px, header bottom border', () => {
+test('redesign: header chip — lightning chip 28x28 (dues-zero token / #059669 / 8px), gap 8px, header bottom border', () => {
   const chip = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-title-icon {');
   assert.ok(chip.includes('width: 28px') && chip.includes('height: 28px'), 'lightning chip must be 28x28');
-  assert.ok(chip.includes('background: #ecfdf5'), 'lightning chip background must be #ecfdf5');
+  assert.ok(chip.includes('background: var(--phs-dues-zero-bg)'), 'lightning chip background must be dues-zero token (G42r)');
   assert.ok(chip.includes('color: var(--color-success)'), 'lightning chip icon must be #059669');
   assert.ok(chip.includes('border-radius: var(--radius-xs)'), 'lightning chip radius must be 8px');
   const group = ruleBlock(stylesSrc, '#quickCollectModal .qc-header-actions {');
@@ -567,7 +568,7 @@ test('redesign: focus ring — emerald ring on the inline editors; compact Save/
   assert.ok(focus.includes('border-radius: var(--radius-xs)'), 'editor focus radius must be 8px');
   const save = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,\n#quickCollectModal.qc-success-open .qc-phone-actions .text-button {');
   assert.ok(save.includes('min-height: 22px'), 'editor Save/Cancel must be compact 22px like the Change pills');
-  assert.ok(save.includes('background: #ecfdf5'), 'editor Save/Cancel must carry the Change-pill look');
+  assert.ok(save.includes('background: var(--phs-dues-zero-bg)'), 'editor Save/Cancel must carry the Change-pill look');
 });
 
 test('redesign: VIP badge — crown SVG alone (no "VIP" text, no emoji); renders for every customer', () => {

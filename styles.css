@@ -1541,7 +1541,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   font-weight: 500;
   line-height: 1.25;
 }
-.customer-card-meta-chip--active { background: #ecfdf5; color: var(--color-emerald-dark); border-color: #a7f3d0; }
+.customer-card-meta-chip--active { background: var(--phs-dues-zero-bg); color: var(--color-emerald-dark); border-color: var(--phs-dues-zero-border); }
 .customer-card-meta-chip--offline { background: #fff1f0; color: #783631; border-color: #dfb4b1; }
 .customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: #fecaca; }
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
@@ -5155,7 +5155,7 @@ html, body {
 
 .statement-summary-card.balance-cleared {
   border-inline-start-color: var(--color-emerald);
-  background: #ecfdf5;
+  background: var(--phs-dues-zero-bg);
 }
 
 .summary-card-label {
@@ -7247,7 +7247,7 @@ html, body {
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
-  background: #ecfdf5;
+  background: var(--phs-dues-zero-bg);
   border: 1px solid #6ee7b7;
   border-radius: var(--radius-xs);
 }
@@ -12240,7 +12240,7 @@ button:not([hidden]).eds-panel-dismiss {
    The .qc-header-actions rule is UNSCOPED (all steps): moving the (i)
    into the right group changes the pick/form header too, by design. */
 #quickCollectModal .qc-header-actions { display: flex; gap: var(--space-2); align-items: center; flex-shrink: 0; }
-#quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: #ecfdf5; color: var(--color-success); border-radius: var(--radius-xs); }
+#quickCollectModal.qc-success-open .qc-title-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 28px; background: var(--phs-dues-zero-bg); color: var(--color-success); border-radius: var(--radius-xs); }
 /* P3-9: duplicated 34px close rule removed — the identical later
    rule (with background/color) is the governing copy. */
 /* The (i) button is 40px in the base (two rules: §4.1.3 + (9)); this
@@ -12282,7 +12282,7 @@ button:not([hidden]).eds-panel-dismiss {
    overflow: visible is REQUIRED: a native <button> clips an absolutely
    positioned ::before to its border box, so without it the 36px hit area
    never exists (probe: below/right hit-tests missed until this was added). */
-#quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: #ecfdf5; color: var(--color-success); border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-change-pill { position: relative; overflow: visible; background: var(--phs-dues-zero-bg); color: var(--color-success); border: 1px solid var(--phs-dues-zero-border); border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-change-pill::before { content: ''; position: absolute; inset: -8px -5px; }
 #quickCollectModal.qc-success-open .qc-change-pill:active { transform: scale(0.96); transition: transform 0.1s ease; }
 /* QC success modal 6 fixes (2026-12-05, item 6): the customer-name
@@ -12357,7 +12357,7 @@ button:not([hidden]).eds-panel-dismiss {
    detail rows) so the SPLIT card's editor inputs get it too. */
 #quickCollectModal.qc-success-open .qc-receipt-card .qc-input:focus { border-color: var(--color-emerald); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); outline: none; border-radius: var(--radius-xs); }
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
-#quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: #ecfdf5; color: var(--color-success); border: 1px solid #a7f3d0; border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#quickCollectModal.qc-success-open .qc-phone-actions .text-button { position: relative; overflow: visible; background: var(--phs-dues-zero-bg); color: var(--color-success); border: 1px solid var(--phs-dues-zero-border); border-radius: 6px; padding: 2px var(--space-2); font-size: 12px; font-weight: 600; text-decoration: none; min-height: 22px !important; height: 22px; white-space: nowrap; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button::before,
 #quickCollectModal.qc-success-open .qc-phone-actions .text-button::before { content: ''; position: absolute; inset: -8px -5px; }
 /* I23: gold VIP badge (replaces the raw crown emoji; crown SVG only, no "VIP"
@@ -13548,8 +13548,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .qc-owner-payment-info {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  background: var(--phs-dues-zero-bg);
+  border: 1px solid var(--phs-dues-zero-border);
   border-radius: 6px;
   padding: var(--space-2-5);
   font-size: 0.82rem;
@@ -13588,7 +13588,7 @@ dialog.help-guide-modal.billing-modal {
   max-width: 120px;
   max-height: 120px;
   border-radius: 6px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--phs-dues-zero-border);
 }
 
 /* Digital Payments Settings Modal (#digitalPaymentsSettingsModal) */
@@ -13733,7 +13733,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .qc-owner-payment-info {
   background: #064e3b;
   border-color: var(--color-emerald-dark);
-  color: #ecfdf5;
+  color: var(--phs-dues-zero-bg);
 }
 
 [data-theme="dark"] .qc-copyable-code {
@@ -15346,9 +15346,9 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .aging-pill-mild {
-  background: #ecfdf5;
+  background: var(--phs-dues-zero-bg);
   color: var(--color-emerald-dark);
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--phs-dues-zero-border);
 }
 
 .aging-pill-moderate {
@@ -15523,7 +15523,7 @@ dialog.help-guide-modal.billing-modal {
   gap: var(--space-1);
   background: #d1fae5;
   color: #065f46;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--phs-dues-zero-border);
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 0.78rem;
@@ -16384,7 +16384,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .backup-preview-summary {
   background: var(--roster-slate-800);
   border-color: #334155;
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 [data-theme="dark"] .backup-merge-rule {
   color: var(--color-slate-500);
@@ -17684,8 +17684,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 #expensePayrollPrefillNotice {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  background: var(--phs-dues-zero-bg);
+  border: 1px solid var(--phs-dues-zero-border);
   color: #065f46;
   padding: var(--space-2-5) 14px;
   border-radius: 9px;
@@ -17698,7 +17698,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] #expensePayrollPrefillNotice {
   background: #064e3b;
   border-color: var(--color-emerald-dark);
-  color: #a7f3d0;
+  color: var(--phs-dues-zero-border);
 }
 
 
@@ -17858,7 +17858,7 @@ th[data-sort-expense]:focus-visible {
    rule so it wins the specificity tie when hovering the active column. */
 th[data-sort-expense][aria-sort="ascending"],
 th[data-sort-expense][aria-sort="descending"] {
-  background: #ecfdf5;
+  background: var(--phs-dues-zero-bg);
   border-color: #6ee7b7;
   color: #065f46;
   font-weight: 700;
@@ -17871,7 +17871,7 @@ th[data-sort-expense][aria-sort="descending"] {
   /* color needs !important: the giant dark label rule
      ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
      !important, which beats any non-important color here. */
-  color: #ecfdf5 !important;
+  color: var(--phs-dues-zero-bg) !important;
 }
 
 /* Recorded-expenses card polish (2026-12-08, fix 1): Edit/Delete matched
@@ -18308,7 +18308,7 @@ dialog.modal-dialog-lg {
      would otherwise win on specificity. */
   #expensesView .table-scroll thead th.sortable-th[aria-sort="ascending"],
   #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
-    background: #ecfdf5;
+    background: var(--phs-dues-zero-bg);
     border-color: #6ee7b7;
     color: #065f46;
     font-weight: 700;
@@ -18443,7 +18443,7 @@ dialog.modal-dialog-lg {
     /* color needs !important: the giant dark label rule
        ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
        !important, which beats any non-important color here. */
-    color: #ecfdf5 !important;
+    color: var(--phs-dues-zero-bg) !important;
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody tr {
@@ -20779,7 +20779,7 @@ body.sr-screen-mode[data-screen="customers"] .app-footer { display: none; }
 
 /* Bottom-sheet picker (2026-12-06): the reusable picker sheet — the
    new-customers month sheet generalised (same 18px radius, 70dvh,
-   blur(4px) backdrop, 0.2s slide-up, 13px/16px rows, active #ecfdf5/#065f46
+   blur(4px) backdrop, 0.2s slide-up, 13px/16px rows, active var(--phs-dues-zero-bg)/#065f46
    /600 + ✓, count pill). The sheet is a manual popover, so it needs
    top/width/height auto to beat the UA popover inset:0/fit-content
    defaults (top:auto is what anchors it to the bottom); its backdrop is

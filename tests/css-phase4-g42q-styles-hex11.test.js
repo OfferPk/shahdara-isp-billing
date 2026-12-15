@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // CSS Phase 4 G42q — styles hex tail 11, info pair slice.
 // Census at base: the info-dark literal rode the body at
 // twelve sites (text, one gradient stop, one border, one
@@ -49,5 +50,5 @@ test('G42q: info-soft sites stay backgrounds, the fallback, or dark text', () =>
 test('G42q: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 590, String(distinct.size));
+  assert.equal(distinct.size, 588, String(distinct.size));
 });

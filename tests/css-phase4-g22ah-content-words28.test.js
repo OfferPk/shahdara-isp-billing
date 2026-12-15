@@ -76,8 +76,8 @@ test('G22ah: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred forty-five visible entries before this slice,
   // ten added here; one hundred thirty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 495); // G22av slice 42 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 228); // G22av slice 42 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 505); // G22aw slice 43 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 234); // G22aw slice 43 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('BGP Flowspec Architecture Diagram');
   const meterEl = ariaEl('Optical Kerr Spectrum and Intermodulation Diagram');
-  const otherEl = ariaEl('Smart dues recovery help');
+  const otherEl = ariaEl('Find a saved image by receipt number or customer name');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بی جی پی فلوسپیک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل کیر خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Smart dues recovery help', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Find a saved image by receipt number or customer name', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'BGP Flowspec Architecture Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Kerr Spectrum and Intermodulation Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Smart dues recovery help');
+  assert.equal(otherEl.attrs['aria-label'], 'Find a saved image by receipt number or customer name');
 });

@@ -107,12 +107,13 @@ test('upstream redesign 5: fit at 360px — title wraps to 2 lines, card derives
   // The on-phone 360px check is still owed after deploy.
 });
 
-test('upstream redesign 6: search input leaves 36px for the icon (logical property, no physical padding-left)', () => {
+test('upstream redesign 6: search icon sits right, input leaves 36px on the right (user 2026-12-15)', () => {
   const inputRule = styles.slice(styles.indexOf('.global-search-control input{'), styles.indexOf('}', styles.indexOf('.global-search-control input{')) + 1);
-  assert.ok(inputRule.includes('padding-inline-start:36px'), 'input leaves 36px for the icon');
-  assert.ok(!inputRule.includes('padding-left:'), 'logical property only, never physical padding-left');
-  assert.ok(styles.includes('.global-search-icon{position:absolute;inset-inline-start:11px;'), 'icon still sits at 11px from the start edge');
-  // Icon is 15px wide: 11 + 15 = ends at 26px; text starts at 36px,
-  // so 10px clear — the magnifier can no longer sit on the first letter.
-  assert.ok(11 + 15 < 36, 'icon end (26px) clears the text start (36px)');
+  // User asked for the magnifier on the RIGHT: physical right in both
+  // directions, so padding-right (not logical) clears it in LTR and RTL.
+  assert.ok(inputRule.includes('padding:0 36px 0 11px'), 'input leaves 36px on the right for the icon');
+  assert.ok(styles.includes('.global-search-icon{position:absolute;right:11px;'), 'icon sits 11px from the right edge');
+  // Icon is 15px wide: 11 + 15 = 26px from the right; text ends at
+  // 36px from the right, so 10px clear in both directions.
+  assert.ok(11 + 15 < 36, 'icon clears the text by 10px');
 });

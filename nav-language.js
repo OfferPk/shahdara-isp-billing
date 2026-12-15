@@ -12322,7 +12322,22 @@ export const VISIBLE_TEXT_UR = {
   'Show trend': 'رجحان دکھائیں',
   'Record conversation': 'گفتگو درج کریں',
   'Record praise': 'تعریف درج کریں',
-  'From connection': 'کنکشن سے'
+  'From connection': 'کنکشن سے',
+  // CSS Phase 4 G22be (content-words slice 51): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'To connection': 'کنکشن تک',
+  'Day': 'دن',
+  'Start time': 'آغاز وقت',
+  'Show draft': 'مسودہ دکھائیں',
+  'Profiles': 'پروفائلز',
+  'Service-month billed': 'سروس مہینہ بل شدہ',
+  'Fixed overheads': 'مقررہ بالائی اخراجات',
+  'Discard': 'رد کریں',
+  'Cable': 'کیبل',
+  'Record movement': 'نقل و حرکت درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12709,7 +12724,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Optical Transport Network ITU-T G.709 Framing and FEC Telemetry Chart': 'آپٹیکل ٹرانسپورٹ نیٹ ورک آئی ٹی یو ٹی جی سات صفر نو فریمنگ اور ایف ای سی ٹیلی میٹری چارٹ',
   'Carrier MPLS-TP 1:1 Path Protection and Microsecond OAM Chart': 'کیریئر ایم پی ایل ایس ٹی پی ایک بہ ایک راستہ تحفظ اور مائیکرو سیکنڈ او اے ایم چارٹ',
   'Carrier BGP/MPLS IP VPN Multi-VRF Routing and Isolation Chart': 'کیریئر بی جی پی ایم پی ایل ایس آئی پی وی پی این کثیر وی آر ایف روٹنگ اور علیحدگی چارٹ',
-  'Carrier DWDM Cascaded EDFA and DGE Telemetry Chart': 'کیریئر ڈی ڈبلیو ڈی ایم سلسلہ وار ای ڈی ایف اے اور ڈی جی ای ٹیلی میٹری چارٹ'
+  'Carrier DWDM Cascaded EDFA and DGE Telemetry Chart': 'کیریئر ڈی ڈبلیو ڈی ایم سلسلہ وار ای ڈی ایف اے اور ڈی جی ای ٹیلی میٹری چارٹ',
+  // CSS Phase 4 G22be (content-words slice 51): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Carrier PTP Telecom Boundary Clock Phase Synchronization Chart': 'کیریئر پی ٹی پی ٹیلی کام حد گھڑی مرحلہ ہم آہنگی چارٹ',
+  'Carrier BGP Route Origin Validation and Flap Damping Chart': 'کیریئر بی جی پی راستہ ماخذ توثیق اور اتار چڑھاؤ کمی چارٹ',
+  'Carrier Coherent Optical Polarization and DSP Equalizer Chart': 'کیریئر مربوط آپٹیکل پولرائزیشن اور ڈی ایس پی ایکولائزر چارٹ',
+  'Carrier RoCEv2 Lossless Fabric and PFC Chart': 'کیریئر آر او سی ای وی دو بے نقص تانا اور پی ایف سی چارٹ',
+  'Carrier Optical Line Protection and Fast Optical Switch Chart': 'کیریئر آپٹیکل لائن تحفظ اور تیز آپٹیکل سوئچ چارٹ',
+  'Area Analytics sections': 'علاقہ تجزیات حصے'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -75,8 +75,8 @@ test('G22ae: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ae: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred fifteen visible entries before this slice, ten
   // added here; one hundred twenty aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 575); // G22bd slice 50 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 276); // G22bd slice 50 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 585); // G22be slice 51 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 282); // G22be slice 51 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ae: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Oversubscription ratio presets');
   const meterEl = ariaEl('Microwave Link Diagram Display');
-  const otherEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Chart');
+  const otherEl = ariaEl('About the inbound enquiry log');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ae: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ضرورت سے زیادہ اشتراک تناسب پیش سیٹ');
   assert.equal(meterEl.attrs['aria-label'], 'مائیکرو ویو رابطہ خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Oversubscription ratio presets');
   assert.equal(meterEl.attrs['aria-label'], 'Microwave Link Diagram Display');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Chart');
+  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log');
 });

@@ -12547,7 +12547,22 @@ export const VISIBLE_TEXT_UR = {
   'ONU Model': 'ONU ماڈل',
   'Days Offline': 'آف لائن دن',
   'Dues': 'بقایا جات',
-  'Power Source': 'بجلی کا ذریعہ'
+  'Power Source': 'بجلی کا ذریعہ',
+  // CSS Phase 4 G22bt (content-words slice 66): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Download JSON backup': 'JSON بیک اپ ڈاؤن لوڈ کریں',
+  'Battery Bank': 'بیٹری بینک',
+  'Hourly Cost': 'فی گھنٹہ لاگت',
+  'Total Dues': 'کل بقایا جات',
+  'Priority Tier': 'ترجیح درجہ',
+  'Event': 'واقعہ',
+  'Power Level': 'پاور سطح',
+  'Grid Status': 'گرڈ حالت',
+  'Daily Saved': 'روزانہ بچت',
+  'Inverter Model': 'انورٹر ماڈل'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13084,7 +13099,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Scroll to top of page': 'صفحے کے اوپر جائیں',
   'Close shortcuts modal': 'شارٹ کٹ ونڈو بند کریں',
   'Quick Actions': 'فوری کارروائیاں',
-  'Clear active customer context': 'موجودہ گاہک سیاق صاف کریں'
+  'Clear active customer context': 'موجودہ گاہک سیاق صاف کریں',
+  // CSS Phase 4 G22bt (content-words slice 66): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Close quick actions': 'فوری کارروائیاں بند کریں',
+  'Search options': 'تلاش اختیارات',
+  'Dismiss offline banner': 'آف لائن بینر بند کریں',
+  'Quick Navigation Speed Dial': 'فوری نیویگیشن اسپیڈ ڈائل',
+  'Field Operator Shortcuts': 'فیلڈ آپریٹر شارٹ کٹ',
+  'Quick Actions Speed Dial': 'فوری کارروائیاں اسپیڈ ڈائل'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

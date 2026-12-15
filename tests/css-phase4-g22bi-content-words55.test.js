@@ -77,8 +77,8 @@ test('G22bi: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred fifteen visible entries before this slice,
   // ten added here; three hundred aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 725); // G22bs slice 65 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 366); // G22bs slice 65 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 735); // G22bt slice 66 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 372); // G22bt slice 66 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bi: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Discount and waiver approval limits');
   const meterEl = ariaEl('Arrears write-off record (not deletion)');
-  const otherEl = ariaEl('Close quick actions');
+  const otherEl = ariaEl('Close Field Tools modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bi: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'رعایت اور معافی منظوری حدیں');
   assert.equal(meterEl.attrs['aria-label'], 'بقایا ختم ریکارڈ (حذف نہیں)');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Discount and waiver approval limits');
   assert.equal(meterEl.attrs['aria-label'], 'Arrears write-off record (not deletion)');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal');
 });

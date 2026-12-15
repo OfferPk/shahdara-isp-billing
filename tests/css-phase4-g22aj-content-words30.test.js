@@ -76,8 +76,8 @@ test('G22aj: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred sixty-five visible entries before this slice,
   // ten added here; one hundred fifty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 725); // G22bs slice 65 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 366); // G22bs slice 65 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 735); // G22bt slice 66 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 372); // G22bt slice 66 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22aj: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
   const meterEl = ariaEl('Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram');
-  const otherEl = ariaEl('Close quick actions');
+  const otherEl = ariaEl('Close Field Tools modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22aj: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کیریئر وی پی ایل ایس خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal');
 });

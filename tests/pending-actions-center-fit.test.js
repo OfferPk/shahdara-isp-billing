@@ -258,7 +258,7 @@ test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark Al
   assert.ok(chip.includes('min-height: 34px'), 'bulk chips are 34px tall');
   assert.ok(chip.includes('height: 34px'), 'bulk chips are 34px tall (height, not just min-height)');
   assert.ok(chip.includes('padding: 0 var(--space-2-5)'), 'bulk chips use compact padding (G39a: 10px spacing token)');
-  assert.ok(chip.includes('font-size: 12px'), 'bulk chips use 12px labels');
+  assert.ok(chip.includes('font-size: var(--text-xs)'), 'bulk chips use 12px labels (G13k5: --text-xs token)');
   assert.ok(chip.includes('white-space: nowrap'), 'bulk chip labels never wrap mid-label');
   const scopedChip = rule(navSrc, '#pendingActionsModal .btn-tool-secondary {');
   assert.ok(scopedChip.includes('min-height: 34px !important'), 'scoped bulk chips beat the app-wide 44px !important floor');

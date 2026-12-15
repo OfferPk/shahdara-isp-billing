@@ -48,8 +48,8 @@ test('G13ez-2: complaint-register/uptime/jc lines now anywhere', () => {
 test('G13ez-3: wrap census pinned after the twelve new lines', () => {
   // G13ez: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13ez: +12 container lines anywhere (254 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 254);
+  // G13f3: +12 container lines anywhere (266 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 266);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -58,8 +58,8 @@ test('G13df-2: card/list flex lines now anywhere', () => {
 test('G13df-3: wrap census pinned after the twelve new lines', () => {
   // G13dk: +1 prose line break-word, -2 chain children moved (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13ez: +12 container lines anywhere (254 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 254);
+  // G13f3: +12 container lines anywhere (266 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 266);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -178,7 +178,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
   color: var(--ink);
-  font: 500 14px 'DM Sans', system-ui, sans-serif;
+  font: 500 14px var(--font-sans);
   box-sizing: border-box;
 }
 
@@ -197,7 +197,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
-  font: 600 13px 'DM Sans', system-ui, sans-serif;
+  font: 600 13px var(--font-sans);
   cursor: pointer;
 }
 
@@ -217,7 +217,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font: 500 14px 'DM Sans', system-ui, sans-serif;
+  font: 500 14px var(--font-sans);
   min-width: 760px;
 }
 
@@ -366,7 +366,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--ink);
-  font: 500 13px 'DM Sans', system-ui, sans-serif;
+  font: 500 13px var(--font-sans);
 }
 
 .btn-record-payment {
@@ -494,7 +494,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: 0 var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  font: 500 14px 'DM Sans', system-ui, sans-serif;
+  font: 500 14px var(--font-sans);
   background: var(--surface);
   color: var(--ink);
 }
@@ -527,7 +527,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: var(--space-2-5);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  font: 500 13px 'DM Sans', system-ui, sans-serif;
+  font: 500 13px var(--font-sans);
   background: var(--surface);
   color: var(--ink);
   box-sizing: border-box;

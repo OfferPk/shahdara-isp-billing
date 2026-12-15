@@ -4,7 +4,7 @@
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint); color: var(--green-dark);
-  font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere;
+  font: 700 0.95rem var(--font-sans); cursor: pointer; overflow-wrap: anywhere;
 }
 .bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
@@ -41,7 +41,7 @@
   overflow-wrap: anywhere;
 }
 #bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); overflow-wrap: anywhere; }
-#bulkCollectModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere; }
+#bulkCollectModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.25rem var(--font-sans); overflow-wrap: break-word; overflow-wrap: anywhere; }
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
    unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06;
@@ -211,8 +211,8 @@
 .bc-review { display: grid; gap: var(--space-1-5); padding-top: var(--space-1); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .bc-review.bc-review--empty { display: none; }
 .bc-review-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
-.bc-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); }
-.bc-count { margin-left: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; overflow-wrap: anywhere; }
+.bc-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 1rem var(--font-sans); color: var(--ink); }
+.bc-count { margin-left: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem var(--font-sans); overflow-wrap: anywhere; }
 .bc-review-head .secondary-button { min-height: 44px; overflow-wrap: anywhere; }
 .bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bc-review-item {
@@ -246,7 +246,7 @@
   overflow-wrap: anywhere;
 }
 .bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.bc-total-line strong { font: 800 1.25rem var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 #bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 #bulkCollectSaveBtn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -273,7 +273,7 @@
    Bulk's own. */
 .bc-date-chips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .bc-cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); overflow-wrap: anywhere; }
-.bc-cal-title { font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.bc-cal-title { font: 800 1rem var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; overflow-wrap: anywhere; }
 .bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-week, .bc-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-0-5); text-align: center; overflow-wrap: anywhere; }
@@ -292,7 +292,7 @@
 .bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 #bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }
 #bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: var(--ds-warning-border); overflow-wrap: anywhere; }
-#bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }
+#bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem var(--font-sans); color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-dup-body p { margin: 0 0 var(--space-2-5); font-size: 0.88rem; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1-5) var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); overflow-wrap: anywhere; }
 .bc-dup-grid dt { font-size: var(--text-xs); font-weight: 700; color: var(--color-warning); overflow-wrap: break-word; overflow-wrap: anywhere; }
@@ -363,7 +363,7 @@
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; overflow-wrap: anywhere; }
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); overflow-wrap: anywhere; }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); overflow-wrap: anywhere; }
-#collectSetupModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere; }
+#collectSetupModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.2rem var(--font-sans); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -379,7 +379,7 @@
 
 /* #289 Add Customer: Package / Monthly fee / Connection date (customer-plan.js) */
 .cp-plan-group { display: grid; gap: var(--space-1-5); margin: var(--space-1-5) 0 var(--space-1); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface-soft); min-width: 0; overflow-wrap: anywhere; }
-.cp-plan-heading { margin: 0 0 var(--space-0-5); font: 800 0.95rem Manrope, system-ui, sans-serif; color: var(--ink); display: flex; overflow-wrap: anywhere; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.cp-plan-heading { margin: 0 0 var(--space-0-5); font: 800 0.95rem var(--font-sans); color: var(--ink); display: flex; overflow-wrap: anywhere; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
 .cp-plan-group select, .cp-plan-group input { width: 100%; min-width: 0; min-height: 48px; font-size: var(--text-md); box-sizing: border-box; }
 .cp-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cp-plan-cell { display: grid; gap: var(--space-1); min-width: 0; align-content: end; overflow-wrap: anywhere; }

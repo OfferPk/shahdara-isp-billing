@@ -6,7 +6,7 @@
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint); color: var(--green-dark);
-  font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere;
+  font: 700 0.95rem var(--font-sans); cursor: pointer; overflow-wrap: anywhere;
 }
 .nct-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .nct-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
@@ -18,14 +18,14 @@
   overflow-wrap: anywhere;
 }
 #nctTagModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); overflow-wrap: anywhere; }
-#nctTagModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere; }
+#nctTagModal h2 { margin: var(--space-0-5) 0 0; font: 700 1.25rem var(--font-sans); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-tag-intro { margin: 0; font-size: 0.85rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 
 /* View toggle: Tag / Tagged. */
 .nct-view-toggle { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
 .nct-view-btn { flex: 1; min-height: 44px; overflow-wrap: anywhere; }
 .nct-view-btn.is-active { border-color: var(--green); color: var(--green-dark); background: var(--mint); }
-.nct-count { margin-left: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; overflow-wrap: anywhere; }
+.nct-count { margin-left: var(--space-1-5); padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem var(--font-sans); overflow-wrap: anywhere; }
 
 /* Search */
 .nct-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
@@ -82,7 +82,7 @@
 /* Review */
 .nct-review { display: grid; gap: var(--space-1-5); padding-top: var(--space-1); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .nct-review-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
-.nct-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); }
+.nct-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 1rem var(--font-sans); color: var(--ink); }
 .nct-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .nct-review-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2-5); align-items: center;
@@ -103,7 +103,7 @@
   overflow-wrap: anywhere;
 }
 .nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.nct-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-total-line strong { font: 800 1.25rem var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 #nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 
 .nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }

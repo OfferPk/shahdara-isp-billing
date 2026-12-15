@@ -12382,7 +12382,22 @@ export const VISIBLE_TEXT_UR = {
   'All mohallas': 'تمام محلے',
   'Zone / Mohalla': 'زون / محلہ',
   'Fiber Cut': 'فائبر کٹ',
-  'Pending Field Retrieval': 'زیر التوا فیلڈ واپسی'
+  'Pending Field Retrieval': 'زیر التوا فیلڈ واپسی',
+  // CSS Phase 4 G22bi (content-words slice 55): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Cash': 'نقد',
+  'Wallet': 'بٹوا',
+  'Payments Inbox': 'ادائیگی ان باکس',
+  'Area Analytics': 'علاقہ تجزیات',
+  'Dues Recovery': 'بقایا وصولی',
+  'Fiber fix': 'فائبر مرمت',
+  'New connection install': 'نیا کنکشن تنصیب',
+  'Cert ID / Date': 'سرٹیفکیٹ شناخت / تاریخ',
+  'Customer / Location': 'گاہک / مقام',
+  'Span Ref': 'اسپین حوالہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12809,7 +12824,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Mid-cycle pro-rata bill sheets': 'درمیانی دور متناسب بل شیٹس',
   'Pre-issue bill exception report': 'جاری کرنے سے پہلے بل استثنا رپورٹ',
   'Monthly billing run log': 'ماہانہ بلنگ رن لاگ',
-  'Billing error correction workflow': 'بلنگ غلطی تصحیح طریقہ کار'
+  'Billing error correction workflow': 'بلنگ غلطی تصحیح طریقہ کار',
+  // CSS Phase 4 G22bi (content-words slice 55): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Discount and waiver approval limits': 'رعایت اور معافی منظوری حدیں',
+  'Late fee policy record': 'تاخیر فیس پالیسی ریکارڈ',
+  'Reconnection fee record': 'دوبارہ کنکشن فیس ریکارڈ',
+  'Downgrade and unused-days credit record': 'ڈاؤن گریڈ اور غیر استعمال دن کریڈٹ ریکارڈ',
+  'Security deposit interest and adjustment notes': 'ضمانت جمع سود اور ایڈجسٹمنٹ نوٹس',
+  'Arrears write-off record (not deletion)': 'بقایا ختم ریکارڈ (حذف نہیں)'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

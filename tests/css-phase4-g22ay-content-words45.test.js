@@ -77,8 +77,8 @@ test('G22ay: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred fifteen visible entries before this slice,
   // ten added here; two hundred forty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 615); // G22bh slice 54 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 300); // G22bh slice 54 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 625); // G22bi slice 55 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 306); // G22bi slice 55 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22ay: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
   const meterEl = ariaEl('Edge DNS Resolution and DNSSEC Validation Chart');
-  const otherEl = ariaEl('Discount and waiver approval limits');
+  const otherEl = ariaEl('Refund record');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22ay: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'زیر زمین ڈکٹ ہائیڈرالک دباؤ اور کیبل جیٹنگ رگڑ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'ایج ڈی این ایس حل اور ڈی این ایس سیک تصدیق چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Discount and waiver approval limits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Refund record', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Edge DNS Resolution and DNSSEC Validation Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Discount and waiver approval limits');
+  assert.equal(otherEl.attrs['aria-label'], 'Refund record');
 });

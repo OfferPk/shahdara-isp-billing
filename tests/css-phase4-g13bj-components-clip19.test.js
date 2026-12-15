@@ -1,5 +1,5 @@
 // CSS Phase 4 G13bj — components clip + text tail 19 (components.css only).
-// G13eu: census 376/242 after clip41 (+12 anywhere; letterhead/pole-registry/credit-transfer/system-health/speed-entry/bulk-tariff containers).
+// G13ez: census 376/254 after clip42 (+12 anywhere; shop/billing-cycle/complaint-register/uptime/jc containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The bill voucher and daily method matrix help lines, daily
 // method summary, self-test title/detail, collection velocity
@@ -78,7 +78,7 @@ test('G13bj-3: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 242);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 254);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

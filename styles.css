@@ -8546,7 +8546,7 @@ html, body {
   .plan-migration-modal,
   .plan-migration-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8588,7 +8588,7 @@ html, body {
   .optical-acceptance-modal,
   .optical-acceptance-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8630,7 +8630,7 @@ html, body {
   .drop-safety-modal,
   .drop-safety-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8665,7 +8665,7 @@ html, body {
   .ethernet-cert-modal,
   .ethernet-cert-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8702,7 +8702,7 @@ html, body {
   .orl-cert-modal,
   .orl-cert-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8741,7 +8741,7 @@ html, body {
   .ddmi-cert-modal,
   .ddmi-cert-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8776,7 +8776,7 @@ html, body {
   .dispersion-cert-modal,
   .dispersion-cert-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8816,7 +8816,7 @@ html, body {
   .bend-loss-cert-modal,
   .bend-loss-cert-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8856,7 +8856,7 @@ html, body {
   .bidirectional-otdr-modal,
   .bidirectional-otdr-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8897,7 +8897,7 @@ html, body {
   .otdr-deadzone-modal,
   .otdr-deadzone-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -8967,7 +8967,7 @@ html, body {
   .splitter-qa-modal,
   .splitter-qa-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9008,7 +9008,7 @@ html, body {
   .ferrule-geometry-modal,
   .ferrule-geometry-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9049,7 +9049,7 @@ html, body {
   .fusion-arc-qa-modal,
   .fusion-arc-qa-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9090,7 +9090,7 @@ html, body {
   .strip-force-qa-modal,
   .strip-force-qa-modal-card {
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;

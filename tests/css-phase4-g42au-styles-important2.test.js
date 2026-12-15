@@ -1,0 +1,85 @@
+// CSS Phase 4 G42au — styles important tail 2. Census at base: 630
+// flagged declarations (comments excluded). Fourteen class-scoped
+// print modal resets (plan-migration through strip-force-qa) lose
+// the box-shadow flag: the competing shadow rules are the generic
+// modal rule and each modal base rule, both earlier in this sheet
+// at equal specificity, so the later print rule wins on order, and
+// no later sheet sets a shadow on the generic modal classes. The
+// splice reset keeps every flag: its elements also carry the
+// dashboard modal classes and the dashboard sheet loads after this
+// one, so its shadow and card border would win without the flag.
+// Border flags stay in all fifteen blocks: each dark twin sets
+// border-color at higher specificity, so demoting the border
+// shorthand would change the computed border colour in dark print
+// even though the style stays none. Background, color and width
+// flags stay load-bearing as in G42at. 616 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const demoted = ['plan-migration', 'optical-acceptance', 'drop-safety',
+  'ethernet-cert', 'orl-cert', 'ddmi-cert', 'dispersion-cert',
+  'bend-loss-cert', 'bidirectional-otdr', 'otdr-deadzone',
+  'splitter-qa', 'ferrule-geometry', 'fusion-arc-qa', 'strip-force-qa'];
+
+const blockFor = (name) => {
+  const m = css.match(new RegExp(
+    '@media print \\{\\s*\\.' + name + '-modal,\\s*\\.' + name +
+    '-modal-card \\{([^{}]*)\\}'));
+  assert.ok(m, name + ' print reset exists');
+  return m[1];
+};
+
+test('G42au: census drops from 630 to 616', () => {
+  assert.equal((css.match(/!important/g) || []).length, 616);
+});
+
+test('G42au: fourteen class print resets demote the shadow flag', () => {
+  assert.equal(demoted.length, 14);
+  for (const name of demoted) {
+    const body = blockFor(name);
+    assert.match(body, /box-shadow: none;/, name);
+    assert.doesNotMatch(body, /box-shadow:[^;]*!important/, name);
+    assert.equal((body.match(/!important/g) || []).length, 5, name);
+  }
+});
+
+test('G42au: border, background, color and width flags stay', () => {
+  for (const name of demoted) {
+    const body = blockFor(name);
+    assert.match(body, /border: none !important;/, name);
+    assert.match(body, /background: var\(--color-neutral-0\) !important;/, name);
+    assert.match(body, /width: 100% !important;/, name);
+    assert.match(body, /max-width: 100% !important;/, name);
+  }
+  // The dark twins that make the border flag load-bearing.
+  assert.match(css, /\[data-theme="dark"\] \.optical-acceptance-modal-card \{[^}]*border-color:/);
+  assert.match(css, /\[data-theme="dark"\] \.kyc-modal-card \{[^}]*border-color:/);
+});
+
+test('G42au: splice reset keeps all six flags', () => {
+  const body = blockFor('splice');
+  assert.match(body, /box-shadow: none !important;/);
+  assert.equal((body.match(/!important/g) || []).length, 6);
+  // Why: the dashboard sheet loads after styles and shadows the
+  // dashboard modal classes the splice elements also carry.
+  const dash = read('dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(dash, /\.dashboard-modal \{[^}]*box-shadow:/);
+  assert.match(dash, /\.dashboard-modal-card \{[^}]*border: 1px/);
+  const html = read('index.html');
+  assert.ok(html.indexOf('styles.css') < html.indexOf('dashboard.css'),
+    'dashboard sheet loads after styles');
+});
+
+test('G42au: no later sheet shadows the generic modal classes', () => {
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'dark-contrast.css', 'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /(^|,)\s*(\[data-theme="dark"\]\s+)?\.(modal|modal-card)(?![\w-])[^{}]*\{[^}]*box-shadow/,
+      f);
+  }
+});

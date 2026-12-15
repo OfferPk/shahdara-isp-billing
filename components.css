@@ -1793,7 +1793,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); }
 .profile-outage-section { margin-top: var(--space-4); }
 .profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
-.profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-outage-section p strong { color: var(--ink); }
 @media (max-width: 480px) {
   .outage-impact-result-list { grid-template-columns: 1fr; }
@@ -1844,7 +1844,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-day-card, .saad-visits-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-payment-list p strong { color: var(--ink); }
 .saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .saad-visits-form .form-input { width: 100%; }
@@ -2001,29 +2001,29 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-19: hardware custody — token-only, no new hex colors. */
 .profile-custody-section { margin-top: var(--space-4); }
 .profile-custody-section h4 { margin: 0 0 var(--space-2); }
-.profile-custody-section p { margin: var(--space-1) 0; }
+.profile-custody-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-custody-checklist ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
-.profile-custody-checklist li { margin: 6px 0; }
+.profile-custody-checklist li { margin: 6px 0; overflow-wrap: anywhere; }
 .custody-recovered { color: var(--green); font-weight: 700; }
 .custody-pending { color: var(--color-overdue); font-weight: 700; }
 .profile-deposit-settlement { border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); }
+.profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-195: optional Roznamcha refund checkbox — token-only. */
 .profile-deposit-roznamcha { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; color: var(--ink); cursor: pointer; }
 .profile-deposit-roznamcha input { accent-color: var(--green); width: 18px; height: 18px; margin: 0; }
 /* SISP-166: active deposit-offset block + dialog — token-only, no new hex. */
 .profile-deposit-offset { border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.profile-deposit-offset p { margin: var(--space-1) 0; color: var(--ink); }
+.profile-deposit-offset p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 .profile-deposit-offset h5 { margin: var(--space-3) 0 6px; }
 .deposit-offset-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); }
 .deposit-offset-modal input[type="number"] { width: 100%; box-sizing: border-box; }
 .hardware-recovery-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .hardware-recovery-head { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .hardware-recovery-entry ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
-.hardware-recovery-entry li { margin: 6px 0; }
+.hardware-recovery-entry li { margin: 6px 0; overflow-wrap: anywhere; }
 .hardware-recovery-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .hardware-recovery-head { flex-direction: column; }
@@ -2031,7 +2031,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-94: router credential vault — token-only, no new hex colors. */
 .profile-router-cred-section { margin-top: var(--space-4); }
 .profile-router-cred-section h4 { margin: 0 0 var(--space-2); }
-.profile-router-cred-section p { margin: var(--space-1) 0; }
+.profile-router-cred-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-router-cred-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .router-cred-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .router-cred-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2-5); }
@@ -2323,7 +2323,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .group-billing-card p strong { color: var(--ink); text-align: right; }
-.group-billing-members p { margin: 0 0 6px; }
+.group-billing-members p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .group-billing-receipt-panel { margin-top: var(--space-4); }
@@ -2412,7 +2412,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .power-history { margin-top: var(--space-2-5); border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .power-history-title { font-size: 12px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
-.power-history p { margin: var(--space-1) 0 0; font-size: 12px; }
+.power-history p { margin: var(--space-1) 0 0; font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .power-actions .primary-button, .power-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
 }
@@ -4226,7 +4226,7 @@ button.expense-roznamcha-badge {
 .pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
 .pole-registry-assets { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 6px; }
-.pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); }
+.pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-attach { display: grid; gap: 6px; margin-top: var(--space-2); }
 .pole-registry-card-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .pole-registry-empty { color: var(--ink); overflow-wrap: break-word; }

@@ -74,7 +74,7 @@
   font-size: 0.85rem; font-weight: 700; font-family: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere;
 }
 .bc-settings-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bc-summary-caret { flex: 0 0 auto; color: var(--muted); font-size: 0.8rem; transition: transform var(--motion-med); }
+.bc-summary-caret { flex: 0 0 auto; color: var(--muted); font-size: 0.8rem; transition: transform var(--motion-med); overflow-wrap: anywhere; }
 .bulk-collect-card:not(.bc-settings-open) .bc-settings { display: none; }
 .bulk-collect-card.bc-settings-open .bc-summary-caret { transform: rotate(180deg); }
 .bc-field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 700; overflow-wrap: anywhere; }
@@ -152,7 +152,7 @@
    the 'All' count badge fades to near-invisible at rest. The mask uses
    the `black` keyword (same opaque stop as the QC #000), so no hex enters
    the 37-colour cap. */
-.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); }
+.bc-mohalla-pills { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; mask-image: linear-gradient(to right, black 96%, transparent); -webkit-mask-image: linear-gradient(to right, black 96%, transparent); overflow-wrap: anywhere; }
 .bc-mohalla-pills::-webkit-scrollbar { display: none; }
 .bc-mohalla-pills .quick-collect-filter-chip { flex: 0 0 auto; min-height: 36px; }
 
@@ -276,7 +276,7 @@
 .bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
 .bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-week, .bc-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; overflow-wrap: anywhere; }
-.bc-cal-week span { padding: 6px 0; font-size: var(--text-xs); font-weight: 800; color: var(--muted); }
+.bc-cal-week span { padding: 6px 0; font-size: var(--text-xs); font-weight: 800; color: var(--muted); overflow-wrap: anywhere; }
 .bc-cal-day { min-height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; }
 .bc-cal-day:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-day.is-today { border: 2px solid var(--qc-mint-strong-text); }
@@ -383,7 +383,7 @@
 .cp-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cp-plan-cell { display: grid; gap: var(--space-1); min-width: 0; align-content: end; overflow-wrap: anywhere; }
 .cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; }
-.cp-plan-hint[data-state="billed"] { color: var(--green-dark); font-weight: 700; }
+.cp-plan-hint[data-state="billed"] { color: var(--green-dark); font-weight: 700; overflow-wrap: anywhere; }
 .cp-profile-picker select { width: 100%; min-height: 44px; }
 /* G47a: rare 360 breakpoint consolidated to the de-facto 380 step. */
 @media (max-width: 380px) { .cp-plan-row { grid-template-columns: minmax(0, 1fr); } }

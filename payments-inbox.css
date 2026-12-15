@@ -424,6 +424,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   color: var(--color-emerald-dark);
   display: grid;
   place-items: center;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-empty-state .empty-icon svg {

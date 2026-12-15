@@ -1,3 +1,4 @@
+// G13dc re-pin: census 21 -> 19, print border flags dropped.
 // G49b re-pin: dashboard spacing in space-token form (value-identical).
 // CSS Phase 4 G44c — dashboard important-flag tail. Census at base:
 // 43 flagged declarations in dashboard.css. 22 were redundant (author
@@ -15,7 +16,7 @@ const nav = fs.readFileSync(new URL('../nav.css', import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G44c: census pinned at the load-bearing remainder', () => {
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 19);
 });
 
 test('G44c: chart strokes and hidden guards stand without flags', () => {
@@ -60,6 +61,6 @@ test('G44c: print flags only where flagged or dark-twin rules compete', () => {
   assert.match(print, /dialog#dashboardBriefingModal \{[^}]*display: block;[^}]*position: static;[^}]*background: transparent;/);
   // Dark twins keep card/wrapper/slip backgrounds and slip border/text.
   assert.match(print, /\.briefing-modal-card \{[^}]*background: transparent !important;/);
-  assert.match(print, /\.briefing-slip-wrapper \{[^}]*background: transparent !important;[^}]*border: none !important;[^}]*padding: 0;/);
+  assert.match(print, /\.briefing-slip-wrapper \{[^}]*background: transparent !important;[^}]*border: none;[^}]*padding: 0;/);
   assert.match(print, /\.briefing-slip \{[^}]*box-shadow: none;[^}]*max-width: 480px;[^}]*background: var\(--surface\) !important;/);
 });

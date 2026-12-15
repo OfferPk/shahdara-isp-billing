@@ -2667,6 +2667,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   box-shadow: var(--elevation-1);
   padding: var(--space-3) 14px;
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .morning-briefing-header {
   display: flex;
@@ -2675,6 +2676,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2-5);
   flex-wrap: wrap;
   margin-bottom: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .morning-briefing-title {
   margin: 0;
@@ -2814,6 +2816,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .uptime-stat {
   background: var(--surface);
@@ -2895,6 +2898,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   padding: 0;
   display: grid;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .uptime-period {
   background: var(--surface);
@@ -2908,6 +2912,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   justify-content: space-between;
   gap: var(--space-2-5);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 .uptime-period-head strong {
   font-size: 12px;
@@ -2960,6 +2965,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow-wrap: anywhere;
 }
 .fleet-uptime-item + .fleet-uptime-item {
   border-top: 1px solid var(--line);
@@ -2977,6 +2983,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   color: inherit;
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .fleet-uptime-main {
   display: flex;
@@ -3083,6 +3090,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   flex-wrap: wrap;
   margin-top: 6px;
+  overflow-wrap: anywhere;
 }
 .qc-package-current {
   font-size: 13px;
@@ -3226,10 +3234,10 @@ button:not([hidden]).qc-shop-chip {
 .bci-counts { color: var(--muted); font-size: 13px; margin: 0; }
 .bci-attn { color: var(--color-overdue); font-weight: 700; }
 .bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; }
+.bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; overflow-wrap: anywhere; }
 .bci-row.is-warn { border-color: var(--amber); }
 .bci-row.is-error { border-color: var(--color-overdue); }
-.bci-row-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.bci-row-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
 .bci-include { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .bci-line { font-weight: 700; }
 .bci-chip { font-size: var(--text-xs); font-weight: 700; padding: 3px var(--space-2); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--muted); white-space: nowrap; }
@@ -3259,8 +3267,9 @@ button:not([hidden]).qc-shop-chip {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   padding: var(--space-4);
+  overflow-wrap: anywhere;
 }
-.collection-forecast-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.collection-forecast-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); overflow-wrap: anywhere; }
 .collection-forecast-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
 .collection-forecast-pct { font-size: var(--text-2xl); font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); white-space: nowrap; }
 /* Home Dashboard overhaul: on a phone the large right-aligned PKR

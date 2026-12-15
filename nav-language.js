@@ -12880,7 +12880,22 @@ export const VISIBLE_TEXT_UR = {
   'Color-Aware (Inspect 802.1p/DEI)': 'رنگ آگاہ (802.1p/DEI جانچیں)',
   'Color-Blind (Uncolored Ingress)': 'رنگ نابینا (بے رنگ داخلی)',
   'None (All Spans Normal / Healthy)': 'کوئی نہیں (تمام اسپین معمول / صحت مند)',
-  'Enable Control Word (CW - 4B)': 'کنٹرول لفظ فعال کریں (CW - 4B)'
+  'Enable Control Word (CW - 4B)': 'کنٹرول لفظ فعال کریں (CW - 4B)',
+  // CSS Phase 4 G22d4 (content-words slice 87): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Enable RFC 5880 Echo Mode': 'RFC 5880 ایکو موڈ فعال کریں',
+  'Enforce Split-Horizon Rule': 'اسپلٹ ہورائزن اصول نافذ کریں',
+  'Enable Micro-SID (uSID) Compression': 'مائیکرو SID (uSID) کمپریشن فعال کریں',
+  'Enforce SRLG Disjoint Path': 'SRLG جدا راستہ نافذ کریں',
+  'Exclude Microwave Radio Hops': 'مائیکرو ویو ریڈیو ہاپس خارج کریں',
+  'Normal (No Injected Fault)': 'معمول (کوئی شامل خرابی نہیں)',
+  'Transient High Noise Micro-Bend Burst': 'عارضی زیادہ شور مائیکرو بینڈ اچانک اضافہ',
+  'Normal (Working Path Active)': 'معمول (کام کرنے والا راستہ فعال)',
+  'Working Path Cut (Sub-50ms APS Switched)': 'کام کرنے والا راستہ کٹ (50ms سے کم APS تبدیل)',
+  'Manual Switch for Maintenance (MS)': 'دیکھ بھال کے لیے دستی تبدیلی (MS)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13605,7 +13620,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Fiber Type': 'فائبر قسم منتخب کریں',
   'OTDR Launch Trace Waveform': 'OTDR لانچ ٹریس موج شکل',
   'Close Bare Fiber Adapter modal': 'ننگا فائبر اڈاپٹر بند کریں',
-  'Select Bare Fiber Adapter Preset': 'ننگا فائبر اڈاپٹر پری سیٹ منتخب کریں'
+  'Select Bare Fiber Adapter Preset': 'ننگا فائبر اڈاپٹر پری سیٹ منتخب کریں',
+  // CSS Phase 4 G22d4 (content-words slice 87): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Adapter Connector Type': 'اڈاپٹر کنیکٹر قسم منتخب کریں',
+  'Select Index Matching Fluid': 'انڈیکس مماثل سیال منتخب کریں',
+  'Select V-Groove Channel Condition': 'V نالی چینل حالت منتخب کریں',
+  'Select Cleave Quality': 'کٹائی معیار منتخب کریں',
+  'Bare Fiber Adapter Cutaway Schematic': 'ننگا فائبر اڈاپٹر کٹ اوے خاکہ',
+  'Close Light Source modal': 'روشنی ماخذ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

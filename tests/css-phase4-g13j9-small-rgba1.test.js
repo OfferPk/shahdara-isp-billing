@@ -63,9 +63,9 @@ test('G13j9: emerald + whatsapp singletons converted', () => {
 test('G13j9: small-lane rgba census after slice 1, hex 0', () => {
   const rgba = SMALL.reduce((n, f) =>
     n + (strip(read(f)).match(/rgba?\(/g) || []).length, 0);
-  // 29 - 12 converted; left: bulk G03 fallback 1, inbox
-  // shadow tint 3 + slate 1, screen-router 10, ui 2.
-  assert.equal(rgba, 17);
+  // 29 - 12 converted here; G13l8 named the remaining
+  // hues in tokens.css, leaving the bulk G03 fallback.
+  assert.equal(rgba, 1);
   for (const f of SMALL) {
     assert.equal(strip(read(f)).match(/#[0-9a-fA-F]{3,8}\b/g), null, f);
   }

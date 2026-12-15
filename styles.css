@@ -3445,7 +3445,7 @@ button.theme-toggle:not(:disabled):active {
   [data-theme="dark"] .transaction-card:hover,
   [data-theme="dark"] .customer-select:hover,
   [data-theme="dark"] .theme-toggle:hover {
-    background: #1c322b;
+    background: rgb(28 50 43);
   }
 }
 
@@ -3453,7 +3453,7 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
   background: #0f1c18 !important;
-  border-color: #28443b !important;
+  border-color: rgb(40 68 59) !important;
   color: var(--dk-ink) !important;
 }
 
@@ -3468,7 +3468,7 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] .customer-filter-button,
 [data-theme="dark"] .report-filter-button {
   background: var(--dk-surface);
-  border-color: #28443b;
+  border-color: rgb(40 68 59);
   color: rgb(154 180 170);
 }@media (hover: hover) {
 
@@ -3476,7 +3476,7 @@ button.theme-toggle:not(:disabled):active {
   [data-theme="dark"] .secondary-button:hover,
   [data-theme="dark"] .customer-filter-button:hover,
   [data-theme="dark"] .report-filter-button:hover {
-    background: #203932;
+    background: rgb(32 57 50);
     color: var(--color-neutral-0);
     border-color: #386053;
   }
@@ -3490,7 +3490,7 @@ button.theme-toggle:not(:disabled):active {
 
 
   [data-theme="dark"] .view-nav-button:hover {
-    background: #1c322b;
+    background: rgb(28 50 43);
     color: var(--green);
   }
 }
@@ -3631,7 +3631,7 @@ button.theme-toggle:not(:disabled):active {
 
 
   [data-theme="dark"] .mobile-more-menu button:hover {
-    background: #1c322b;
+    background: rgb(28 50 43);
   }
 }
 
@@ -3684,7 +3684,7 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] ::-webkit-scrollbar-thumb {
-  background: #28443b;
+  background: rgb(40 68 59);
 }@media (hover: hover) {
 
   [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
@@ -3702,13 +3702,13 @@ button.theme-toggle:not(:disabled):active {
   color: var(--dk-ink);
 }
 [data-theme="dark"] .global-result-option:focus  {
-  background: #1c322b;
+  background: rgb(28 50 43);
 }
 @media (hover: hover) {
 
 
   [data-theme="dark"] .global-result-option:hover {
-    background: #1c322b;
+    background: rgb(28 50 43);
   }
 }
 
@@ -3720,7 +3720,7 @@ button.theme-toggle:not(:disabled):active {
    the hover background plus the FCS dark border/shadow; both hexes
    already occur in this file, so the distinct-hex pin is unchanged. */
 [data-theme="dark"] .global-result-option[aria-selected="true"] {
-  background: #1c322b;
+  background: rgb(28 50 43);
   border-color: #2dd4bf;
   box-shadow: 0 0 0 2px rgb(45 212 191 / 35%);
 }
@@ -4116,13 +4116,13 @@ html, body {
 
 [data-theme="dark"] .pagination-btn {
   background: var(--dk-surface);
-  border-color: #28443b;
+  border-color: rgb(40 68 59);
   color: rgb(154 180 170);
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .pagination-btn:hover:not(:disabled) {
-    background: #203932;
+    background: rgb(32 57 50);
     border-color: var(--color-emerald-light);
     color: var(--color-emerald-light);
   }
@@ -4150,13 +4150,13 @@ html, body {
 
 [data-theme="dark"] .print-receipt-button {
   background: var(--dk-surface);
-  border-color: #28443b;
+  border-color: rgb(40 68 59);
   color: var(--color-emerald-light);
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .print-receipt-button:hover {
-    background: #203932;
+    background: rgb(32 57 50);
     border-color: #386053;
     color: #4ade80;
   }
@@ -4167,7 +4167,7 @@ html, body {
 [data-theme="dark"] .expense-actions .edit-payment,
 [data-theme="dark"] .inventory-actions .edit-payment {
   background: var(--dk-surface);
-  border-color: #28443b;
+  border-color: rgb(40 68 59);
   color: rgb(154 180 170);
 }@media (hover: hover) {
 
@@ -4176,7 +4176,7 @@ html, body {
   [data-theme="dark"] .payment-actions .edit-payment:hover,
   [data-theme="dark"] .expense-actions .edit-payment:hover,
   [data-theme="dark"] .inventory-actions .edit-payment:hover {
-    background: #203932;
+    background: rgb(32 57 50);
     color: var(--color-neutral-0);
   }
 }
@@ -4844,7 +4844,7 @@ html, body {
 .qa-fav-toggle[aria-pressed="true"] { color: var(--ds-warning); }
 
 [data-theme="dark"] .customer-technical-tools {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
 }
 
@@ -5337,7 +5337,7 @@ html, body {
 
 /* Dark Theme Overrides for Statement Modal */
 [data-theme="dark"] .statement-modal {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
   color: rgb(230 237 234);
 }
@@ -6394,7 +6394,7 @@ html, body {
 }
 
 [data-theme="dark"] .bill-invoice-preview-container {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
 }
 
@@ -6675,7 +6675,7 @@ html, body {
 }
 
 [data-theme="dark"] .audit-modal-actions {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
 }
 
@@ -7032,7 +7032,7 @@ html, body {
 [data-theme="dark"] .register-date-input,
 [data-theme="dark"] .register-cash-input,
 [data-theme="dark"] .denom-input {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -7046,7 +7046,7 @@ html, body {
 }
 
 [data-theme="dark"] .register-modal-actions {
-  background: #101c18;
+  background: rgb(16 28 24);
   border-color: var(--ds-line);
 }
 
@@ -7429,7 +7429,7 @@ html, body {
 
 /* Dark mode overrides for Adjustment Modal */
 [data-theme="dark"] .adjustment-modal {
-  background: #101c18;
+  background: rgb(16 28 24);
   color: rgb(230 237 234);
 }
 
@@ -8306,7 +8306,7 @@ html, body {
 }
 
 [data-theme="dark"] .splice-form {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
 }
 
@@ -8513,7 +8513,7 @@ html, body {
 
 [data-theme="dark"] .mig-subscriber-banner,
 [data-theme="dark"] .mig-settlement-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
 }
 
@@ -8578,7 +8578,7 @@ html, body {
 }
 
 [data-theme="dark"] .optical-acceptance-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -8620,7 +8620,7 @@ html, body {
 }
 
 [data-theme="dark"] .drop-safety-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -8655,7 +8655,7 @@ html, body {
 }
 
 [data-theme="dark"] .ethernet-cert-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -8692,7 +8692,7 @@ html, body {
 }
 
 [data-theme="dark"] .orl-cert-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -8731,7 +8731,7 @@ html, body {
 }
 
 [data-theme="dark"] .ddmi-cert-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -8766,7 +8766,7 @@ html, body {
 }
 
 [data-theme="dark"] .dispersion-cert-modal-card {
-  background: #14241e;
+  background: rgb(20 36 30);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -13803,7 +13803,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .qc-txnid-code {
-  background: #334155;
+  background: rgb(51 65 85);
   color: var(--color-slate-900);
 }
 
@@ -16229,7 +16229,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .unpaid-month-tag {
-  background: #334155;
+  background: rgb(51 65 85);
   color: var(--color-slate-700);
 }
 
@@ -16762,7 +16762,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .mom-growth-table th[data-sort-mom]:hover {
-    background: #334155;
+    background: rgb(51 65 85);
   }
 }
 
@@ -17146,7 +17146,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .table-service-pill.service-not-set {
-  background: #334155;
+  background: rgb(51 65 85);
   color: var(--color-slate-500);
 }
 
@@ -17166,7 +17166,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .table-billing-badge.status-empty {
-  background: #334155;
+  background: rgb(51 65 85);
   color: var(--color-slate-500);
 }
 
@@ -17243,7 +17243,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .export-roster-btn:hover {
-    background: #334155;
+    background: rgb(51 65 85);
   }
 }
 
@@ -17663,7 +17663,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .daily-closing-receipts-wrap th[data-sort-dcr]:hover {
-    background: #334155 !important;
+    background: rgb(51 65 85) !important;
   }
 }
 
@@ -17677,7 +17677,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #dailyClosingReceiptsCount {
-  background: #334155 !important;
+  background: rgb(51 65 85) !important;
   color: var(--color-slate-700) !important;
 }
 
@@ -19088,7 +19088,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
    The light fallbacks reuse values already in the 611 set (#f7faf8
    phase3-form surface, #182e2a ink) — no new hex (prep D8). */
 [data-theme="dark"] #wadaView .wada-bucket-count,
-[data-theme="dark"] #wadaView .wada-quick-add-selected { background: #1c322b; border-color: var(--ds-line); color: var(--dk-ink); }
+[data-theme="dark"] #wadaView .wada-quick-add-selected { background: rgb(28 50 43); border-color: var(--ds-line); color: var(--dk-ink); }
 /* Dedicated Installations section (Phase 11): the screen reuses the
    phase3 design-system components (.phase3-view, .phase3-metric-grid,
    .table-filter-toolbar) — only the section-specific extras live here,
@@ -19938,11 +19938,11 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .new-customers-note-box{display:flex;gap:var(--space-2);align-items:flex-start;margin:var(--space-2-5) 0 var(--space-5);background:var(--ds-nested);border:1px solid var(--ds-line);border-radius:var(--radius-sm);padding:var(--space-2-5) var(--space-3)}
 .new-customers-note-icon{flex-shrink:0;margin-top:1px;color:var(--ds-label)}
 .new-customers-note{margin:0;font-size: var(--text-xs);color:#5c6e66;line-height:1.5}
-[data-theme="dark"] .new-customers-panel{background:var(--dk-surface);border-color:#28443b}
+[data-theme="dark"] .new-customers-panel{background:var(--dk-surface);border-color:rgb(40 68 59)}
 [data-theme="dark"] .new-customers-totals,[data-theme="dark"] .new-customer-date,[data-theme="dark"] .new-customers-empty,[data-theme="dark"] .new-customers-note{color:rgb(154 180 170)}
-[data-theme="dark"] .new-customer-row{background:#203932;border-color:#28443b}
-[data-theme="dark"] .new-customers-totals .ds-stat-box{background:#203932;border-color:#28443b}
-[data-theme="dark"] .new-customers-month-trigger{background:#203932;border-color:#28443b;color:rgb(154 180 170)}
+[data-theme="dark"] .new-customer-row{background:rgb(32 57 50);border-color:rgb(40 68 59)}
+[data-theme="dark"] .new-customers-totals .ds-stat-box{background:rgb(32 57 50);border-color:rgb(40 68 59)}
+[data-theme="dark"] .new-customers-month-trigger{background:rgb(32 57 50);border-color:rgb(40 68 59);color:rgb(154 180 170)}
 
 /* Profile UI polish: compact grouped info (2-col on phones, long values span
    both columns) + dark-mode text on the newly tokenized card surfaces.

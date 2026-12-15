@@ -53,5 +53,5 @@ test('G42n: dark card and base text sites keep their rules', () => {
 test('G42n: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 552, /* G42am dark6 */ String(distinct.size));
+  assert.equal(distinct.size, 547, /* G42an dark7 */ String(distinct.size));
 });

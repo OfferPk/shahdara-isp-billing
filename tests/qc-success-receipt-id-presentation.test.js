@@ -155,7 +155,7 @@ test('the wrapper carries margin-inline-start: auto and lays the group out in on
 
 test('the id chip has a dark variant rule (the id had none of its own)', () => {
   const dark = ruleBlock(stylesSrc, '[data-theme="dark"] .qc-txnid-code {');
-  assert.ok(dark.includes('background: #334155'), 'dark chip background must exist');
+  assert.ok(dark.includes('background: rgb(51 65 85)'), 'dark chip background must exist'); // G42an dark7: same value, modern rgb spelling
   assert.ok(dark.includes('color: var(--color-slate-900)'), 'dark chip text must exist'); // G42ak: same dark value via the slate-900 step
 });
 

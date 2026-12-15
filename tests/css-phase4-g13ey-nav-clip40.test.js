@@ -42,9 +42,9 @@ test('G13ey: wizard error, label, hint and agreement wrap anywhere', () => {
 
 test('G13ey: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13ey census: prose label/meta lines upgraded to anywhere.
-  // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
-  // G13h9 census: badge/tag/pill and pending meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 523);
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 538);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -52,7 +52,8 @@ test('G13bp: wizard boxes wrap break-word, census put', () => {
     assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
   }
   // G13bu clip17: +2 break-word, +13 anywhere (identifier/mpo/gps/breadcrumb/offline-sync lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 171);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 64);
+  // G13bx clip18: +3 break-word, +12 anywhere (summary/queue/wizard/route-tab/probe lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 174);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 76);
   assert.ok(!nav.includes('word-break: break-all'));
 });

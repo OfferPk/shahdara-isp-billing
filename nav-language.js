@@ -12652,7 +12652,22 @@ export const VISIBLE_TEXT_UR = {
   'Zap Latency': 'زیپ تاخیر',
   'Active Viewers': 'فعال ناظرین',
   'Quality Status': 'معیار حالت',
-  'Disabled': 'غیر فعال'
+  'Disabled': 'غیر فعال',
+  // CSS Phase 4 G22c0 (content-words slice 73): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Route Length': 'راستے کی لمبائی',
+  'Wavelength': 'طول موج',
+  'Rx Power': 'Rx طاقت',
+  'Link Margin': 'لنک مارجن',
+  'Members': 'اراکین',
+  'Throughput': 'تھرو پٹ',
+  'Health Tier': 'صحت درجہ',
+  'Port': 'پورٹ',
+  'Chassis': 'چیسس',
+  'Speed': 'رفتار'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13259,7 +13274,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close aerial hazards modal': 'فضائی خطرات بند کریں',
   'Aerial cable catenary sag profile diagram': 'فضائی کیبل جھکاؤ خاکہ',
   'Interactive OTDR Optical Fiber Trace Graph': 'انٹرایکٹو OTDR فائبر ٹریس گراف',
-  'Close optical budget modal': 'آپٹیکل بجٹ بند کریں'
+  'Close optical budget modal': 'آپٹیکل بجٹ بند کریں',
+  // CSS Phase 4 G22c0 (content-words slice 73): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Calculated Link Metrics': 'حساب شدہ لنک پیمائش',
+  'Waterfall breakdown of optical attenuation losses': 'آپٹیکل کمی نقصانات کی تفصیل',
+  'Recent Optical Budget Logs': 'حالیہ آپٹیکل بجٹ لاگز',
+  'Close FAT port matrix modal': 'FAT پورٹ میٹرکس بند کریں',
+  'Select FAT Enclosure': 'FAT انکلوژر منتخب کریں',
+  'Enclosure Capacity Metrics': 'انکلوژر گنجائش پیمائش'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

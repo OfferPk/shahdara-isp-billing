@@ -51,7 +51,7 @@ test('G49f: toast offsets, translate and negative margins ride tokens', () => {
   assert.ok(css.includes('top: calc(var(--space-4) + env(safe-area-inset-top, 0px))'));
   assert.ok(css.includes('right: calc(var(--space-4) + env(safe-area-inset-right, 0px))'));
   assert.ok(css.includes('translate: 0 calc(-1 * var(--space-2));'));
-  assert.ok(css.includes('margin: calc(-1 * var(--space-1)) 0 2px;'));
+  assert.ok(css.includes('margin: calc(-1 * var(--space-1)) 0 var(--space-0-5);')); // G13i7: 2px rides the half-step token, same value
   assert.ok(css.includes('margin: var(--space-3) calc(-1 * var(--space-1)) 0;'));
 });
 

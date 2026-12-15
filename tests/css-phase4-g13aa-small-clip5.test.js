@@ -45,8 +45,8 @@ test('G13aa: transaction sub, profile name and home sub prose wrap', () => {
 
 test('G13aa: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 70); // G13af clip tail 6: +9 break-word prose lines
+  assert.equal(total, 80); // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 11); // G13af: +3 anywhere (import code, flex review heads)
+  assert.equal(anywhere, 13); // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

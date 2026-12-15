@@ -679,6 +679,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-dup p {
+  overflow-wrap: break-word;
   margin: 0 0 6px;
   font-size: 13px;
   color: var(--ink);

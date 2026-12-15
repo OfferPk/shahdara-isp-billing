@@ -30,7 +30,7 @@
 [data-theme="dark"] .primary-button.qc-duplicate-proceed { background: var(--color-danger-strong); }
 #quickCollectUndoBtn { border-color: var(--color-overdue); color: var(--color-overdue); }
 .qc-head-charge-line { display: inline; }
-.qc-head-charges { margin-top: 6px; font-size: 0.85rem; }
+.qc-head-charges { margin-top: 6px; font-size: 0.85rem; overflow-wrap: break-word; }
 .qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
 .qc-one-screen-save { width: 100%; }
 
@@ -160,7 +160,7 @@
 #bulkCollectModal .bulk-collect-card > * { flex-shrink: 0; }
 #bulkCollectModal .bulk-collect-card > .bc-pick-list { flex: 1 1 auto; min-height: 136px; }
 .bc-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; }
-.bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: var(--text-xs); font-weight: 700; color: var(--muted); }
+.bc-list-caption { flex: 0 0 auto; margin: 0 2px 2px; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
 /* Bulk Collect 6 upgrades (D1(a)): the amount rule MUST beat styles.css
    `.modal input { width: 100% }` (0,1,1). The bare .bc-amount rule (0,1,0)
    lost the cascade, so the input stretched to 276px at 360px, the name
@@ -255,7 +255,7 @@
    #065f46 fill in both themes; var(--surface) would go dark in dark
    mode and vanish against it). */
 .bc-sheet-list { display: grid; gap: 2px; }
-.bc-sheet-group { margin: var(--space-2-5) 0 2px; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.bc-sheet-group { margin: var(--space-2-5) 0 2px; font-size: var(--text-xs); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); overflow-wrap: break-word; }
 .bc-sheet-group:first-child { margin-top: 0; }
 .bc-sheet-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); width: 100%; min-height: 48px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; text-align: left; cursor: pointer; }
 .bc-sheet-option:last-child { border-bottom: 0; }
@@ -292,7 +292,7 @@
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); }
 .bc-dup-grid dt { font-size: var(--text-xs); font-weight: 700; color: var(--color-warning); }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.bc-dup-warn { color: var(--muted); font-size: 0.78rem; }
+.bc-dup-warn { color: var(--muted); font-size: 0.78rem; overflow-wrap: break-word; }
 .bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .bc-dup-actions button { min-height: 48px; border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; }
 .bc-dup-confirm { border: 1px solid var(--color-danger); background: var(--color-danger); color: var(--surface); }
@@ -354,7 +354,7 @@
 .qc-needs-setup p strong { color: var(--ink); }
 .qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; }
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; }
-.qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); }
+.qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; }
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; }
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); }

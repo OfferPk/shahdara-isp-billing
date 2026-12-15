@@ -4551,6 +4551,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin-top: 2px;
   font-weight: 600;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-contact-row {
@@ -4574,6 +4575,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 30px var(--space-4);
   text-align: center;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-empty-title {
@@ -4582,6 +4584,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--color-emerald-dark);
   margin: 0 0 6px 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-empty-sub {
@@ -4589,6 +4592,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-modal-actions {
@@ -4706,12 +4710,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .conflict-metric-val {
   font: 800 15px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .conflict-card {
@@ -4766,6 +4772,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 14px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .conflict-type-tag {
@@ -4825,12 +4832,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .diff-content {
   font: 500 12px/1.4 'DM Sans', system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .conflict-card-footer {
@@ -5000,6 +5009,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-specs {
@@ -5007,6 +5017,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin: 3px 0 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-stats {
@@ -5034,6 +5045,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   letter-spacing: 0.3px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-stat-val {
@@ -5041,6 +5053,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   margin-top: 2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-inspector-sim-box {
@@ -5055,6 +5068,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-sim-input-row {
@@ -5079,6 +5093,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   margin: 6px 0 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-customers-roster {

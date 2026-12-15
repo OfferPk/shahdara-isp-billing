@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // Plan 589 — One focus-ring colour everywhere (D1(c) --green, D2(b) union,
@@ -389,7 +390,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // as the slate muted literal rides the flipping slate tokens.
   // Re-pin (G42k styles hex5): this lowercase ratchet moves 598 -> 594
   // as the slate text literal rides the flipping slate tokens.
-  assert.equal(distinctHex('styles.css'), 590, /* G42p re-pin: lowercase ratchet drops by two */
+  assert.equal(distinctHex('styles.css'), 588, /* G42q re-pin: lowercase ratchet drops by two */
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

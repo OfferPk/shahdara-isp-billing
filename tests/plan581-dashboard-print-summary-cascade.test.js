@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // Plan 581 — Dashboard "Print summary" prints the summary, not a blank
@@ -382,7 +383,7 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 592, `styles.css must stay at 592 distinct hex colours, got ${distinct.size}`);
+  assert.equal(distinct.size, 590, `styles.css must stay at 590 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // QC speed-pill emoji — the area + speed line on a Quick Collect
 // picker card is a pill with the speed's own emoji before the speed.
 //
@@ -133,7 +134,7 @@ test('the pill keeps .qc-cust-meta and the DUE pill is unchanged', () => {
 test('the speed pill is two-tone blue/purple on a blue tint', () => {
   const pill = ruleBlock(stylesSrc, '.qc-speed-pill {');
   assert.ok(pill.includes('background: var(--qc-low-bg)'), 'pill takes the blue-tint background, not the whitish surface-soft');
-  assert.ok(pill.includes('color: #0369a1'), 'mohalla text takes the area blue');
+  assert.ok(pill.includes('color: var(--color-info-dark)'), 'mohalla text takes the area blue (info-dark token, G42q)');
   const pkg = ruleBlock(stylesSrc, '.qc-speed-pill .qc-speed-package {');
   assert.ok(pkg.includes('color: var(--qc-purple-text)'), 'package text takes the package purple');
   const darkPill = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal .qc-speed-pill {');

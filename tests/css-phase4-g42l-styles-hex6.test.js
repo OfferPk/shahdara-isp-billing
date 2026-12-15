@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // CSS Phase 4 G42l — styles hex tail 6, flipping slate slice.
@@ -50,5 +51,5 @@ test('G42l: token values match the literal in each theme', () => {
 test('G42l: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 592, String(distinct.size));
+  assert.equal(distinct.size, 590, String(distinct.size));
 });

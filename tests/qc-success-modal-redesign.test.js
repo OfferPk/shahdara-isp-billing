@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G42l: light slate border literal rides flipping slate tokens; pins assert token spelling / new ratchet.
 // G42k: slate text literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
@@ -169,7 +170,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
     ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
     ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
     ['Raast', 'raast', '#fef3c7', '#92400e'],
-    ['Bank Transfer', 'bank', '#e0f2fe', '#0369a1'],
+    ['Bank Transfer', 'bank', 'var(--color-info-soft)', 'var(--color-info-dark)'], // G42q info tokens
     ['NayaPay', 'other', '#f1f5f9', 'var(--color-slate-600)'],
   ];
   for (const [method, key, bg, fg] of cases) {

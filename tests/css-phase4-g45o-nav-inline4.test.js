@@ -12,7 +12,7 @@ const MODULES = ['nav-wifi-survey.js', 'nav-fusion-splice.js',
   'nav-connector-cleaning.js'];
 
 test('G45o: log alert classes carry the old values', () => {
-  assert.match(nav, /\.nav-log-alert \{\s*font-size: var\(--text-xs\);\s*padding: 6px var\(--space-2-5\);\s*margin: 0;/);
+  assert.match(nav, /\.nav-log-alert \{\s*font-size: var\(--text-xs\);\s*padding: var\(--space-1-5\) var\(--space-2-5\);\s*margin: 0;/); // G13j3: 6px padding rides --space-1-5
   assert.match(nav, /\.nav-log-alert-gap \{\s*margin-bottom: var\(--space-1\);/);
   for (const f of MODULES.slice(0, 2)) {
     assert.match(read(f), /alert-success nav-log-alert"/, f);

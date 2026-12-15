@@ -30,8 +30,8 @@ test('G45p: shared history classes ride flipping tokens', () => {
 });
 
 test('G45p: van transfer and cleaver classes carry the old values', () => {
-  assert.match(nav, /\.van-transfer-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: 6px 0;\s*border-bottom: 1px solid var\(--line\);\s*font-size: var\(--text-xs\);/);
-  assert.match(nav, /\.van-stock-badge \{\s*font-size: var\(--text-xs\);\s*padding: 2px 6px;/);
+  assert.match(nav, /\.van-transfer-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: var\(--space-1-5\) 0;\s*border-bottom: 1px solid var\(--line\);\s*font-size: var\(--text-xs\);/); // G13j3: 6px padding rides --space-1-5
+  assert.match(nav, /\.van-stock-badge \{\s*font-size: var\(--text-xs\);\s*padding: var\(--space-0-5\) var\(--space-1-5\);/); // G13j3: 2px and 6px padding ride half-step tokens
   assert.match(read('nav-fiber-cleaver.js'), /class="nav-inline-meta">\+\$\{rec\.estimatedSpliceLossDb\}/);
   assert.match(read('nav-van-inventory.js'), /transfer-log-item van-transfer-item/);
   assert.match(read('nav-fiber-cleaver.js'), /probe-history-empty nav-history-empty nav-history-empty--pad/);

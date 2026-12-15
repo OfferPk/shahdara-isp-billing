@@ -43,7 +43,8 @@ test('G13aw: flex rows wrap anywhere', () => {
 test('G13aw: census stays put', () => {
   // G13az clip12: +10 break-word, +5 anywhere (pending/queue/nav-inline lines).
   // G13bd clip13: +10 break-word, +5 anywhere (badge/tag/audit lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 146);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 29);
+  // G13bg clip14: +10 break-word, +5 anywhere (route/work-order/diff/diag lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 156);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 34);
   assert.ok(!nav.includes('word-break: break-all'));
 });

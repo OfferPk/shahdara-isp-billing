@@ -3471,6 +3471,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .diag-metric-label {
@@ -3492,6 +3493,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: rgba(14, 91, 77, 0.08);
   border: 1px solid rgba(14, 91, 77, 0.2);
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .diag-panel {
@@ -3756,6 +3758,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--white);
   padding: 2px 6px;
   border-radius: 6px;
+  overflow-wrap: anywhere;
 }
 
 .route-card.is-collected .route-card-stop-num {
@@ -3785,10 +3788,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-card-addr {
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .route-card-due {
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .route-card-contact-row {
@@ -4066,11 +4071,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   border-top: 1px solid var(--line);
   padding-top: 6px;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-time {
   font-weight: 700;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .route-visit-name {
@@ -4080,6 +4087,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-visit-outcome {
   font-weight: 700;
+  overflow-wrap: break-word;
 }
 
 .route-visit-note {
@@ -4292,12 +4300,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   font-family: monospace;
   color: var(--color-brand-600);
+  overflow-wrap: anywhere;
 }
 
 .wo-card-category {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .wo-card-subscriber {
@@ -4315,6 +4325,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wo-card-user {
   font-size: 12px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .wo-card-meta {
@@ -4559,6 +4570,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 2px 7px;
   border-radius: 4px;
   text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .conflict-type-tag.critical {
@@ -4607,11 +4619,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   text-transform: uppercase;
+  overflow-wrap: break-word;
 }
 
 .diff-content {
   font: 500 12px/1.4 'DM Sans', system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .conflict-card-footer {
@@ -9034,6 +9048,7 @@ body {
 }
 .nav-audit-strong {
   font-weight: 700;
+  overflow-wrap: break-word;
 }
 .nav-audit-verdict {
   font-weight: 700;

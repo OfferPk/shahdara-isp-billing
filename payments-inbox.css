@@ -41,6 +41,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   flex-direction: column;
   gap: 18px;
+  overflow-wrap: anywhere;
 }
 
 /* Top Action Bar */
@@ -595,6 +596,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-wrap: anywhere;
 }
 
 .wallet-review-heading {

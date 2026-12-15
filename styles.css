@@ -3235,7 +3235,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .isp-insights-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2-5)}
 .isp-card{min-width:0;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface,var(--color-neutral-0));display:flex;flex-direction:column;gap:5px}
 .isp-card span{font-size:11px;font-weight:700;color:var(--muted);line-height:1.4;text-transform:uppercase;letter-spacing:.04em}
-.isp-card strong{color:var(--green,#1e654b);font:700 clamp(18px,2vw,23px)/1.25 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
+.isp-card strong{color:var(--green);font:700 clamp(18px,2vw,23px)/1.25 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
 .isp-card small{color:var(--muted);font-size:11px;line-height:1.5}
 .isp-delta{font-size:11px;color:var(--muted);font-weight:700}
 .isp-trend{display:grid;gap:6px}
@@ -3252,7 +3252,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .area-breakdown-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2-5)}
 .area-breakdown-totals>div{min-width:0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface,var(--color-neutral-0));display:flex;flex-direction:column;gap:var(--space-1)}
 .area-breakdown-totals span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.area-breakdown-totals strong{color:var(--green,#1e654b);font:700 16px/1.3 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
+.area-breakdown-totals strong{color:var(--green);font:700 16px/1.3 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
 .area-breakdown-group h4{margin:0 0 var(--space-2);color:var(--ink);font-size:13px}
 .area-breakdown-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2-5)}
 .area-breakdown-card{min-width:0;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface,var(--color-neutral-0))}
@@ -3274,7 +3274,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .ds-card-chevron{flex:0 0 auto;color:var(--muted);font-size:13px}
 button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;padding:0;cursor:pointer;font:inherit;color:inherit}
 #dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2);max-width:62%}
-.network-issues-list li.has-incidents{border-color:var(--green,#1e654b);background:#f6faf8}
+.network-issues-list li.has-incidents{border-color:var(--green);background:#f6faf8}
 @media(max-width:700px){.area-breakdowns-panel{padding:var(--space-3)}.area-breakdown-totals{grid-template-columns:1fr 1fr}.area-breakdown-grid{grid-template-columns:1fr}}
 
 /* ==========================================================================
@@ -3309,7 +3309,7 @@ button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;
 }@media (hover: hover) {
 
   .theme-toggle:hover {
-    background: var(--mint, #e6f3ee);
+    background: var(--mint);
     color: var(--green, var(--color-brand-600));
     border-color: #a8d6ba;
     transform: scale(1.05);
@@ -3894,7 +3894,7 @@ html, body {
 
 
   .pagination-btn:hover:not(:disabled) {
-    background: var(--mint, #e6f3ee);
+    background: var(--mint);
     border-color: var(--green, var(--color-brand-600));
     color: var(--green, var(--color-brand-600));
   }
@@ -4652,7 +4652,7 @@ html, body {
   padding: var(--space-2) var(--space-3);
   margin-top: var(--space-2);
   border-top: 1px dashed var(--line);
-  background: var(--surface-alt, #f8fafc);
+  background: var(--surface-alt);
   border-radius: 6px;
 }
 
@@ -5291,7 +5291,7 @@ html, body {
 .receipt-urdu-notice {
   margin: var(--space-4) 0;
   padding: var(--space-2-5) 14px;
-  background: var(--surface-sunken, #f0fdf4);
+  background: var(--surface-sunken);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   color: var(--ink);
@@ -5822,7 +5822,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   padding: var(--space-3) var(--space-4);
-  background: var(--mint, #f4faf7);
+  background: var(--mint);
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
 }
@@ -6738,7 +6738,7 @@ html, body {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--line);
 }
 
@@ -6780,7 +6780,7 @@ html, body {
   flex-direction: column;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-xs);
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.08));
 }
 
@@ -6825,7 +6825,7 @@ html, body {
 
 /* Denominations physical count card */
 .register-denominations-card {
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
@@ -6942,7 +6942,7 @@ html, body {
   justify-content: space-between;
   align-items: center;
   padding: var(--space-2) var(--space-3);
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
 }
 
@@ -6966,7 +6966,7 @@ html, body {
 .reg-table-el th {
   position: sticky;
   top: 0;
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   padding: 6px var(--space-2);
   text-align: start;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.1));
@@ -7117,7 +7117,7 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-4);
-  background: var(--surface-sunken, #f8faf9);
+  background: var(--surface-sunken);
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
   padding: var(--space-3) var(--space-4);
@@ -7730,7 +7730,7 @@ html, body {
 }
 
 .kyc-metric-pill {
-  background: var(--surface-soft, #f4f8f6);
+  background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-2-5) 14px;
@@ -7928,7 +7928,7 @@ html, body {
 }
 
 .retrieval-metric-pill {
-  background: var(--bg-soft, #f4f8f6);
+  background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-2) var(--space-3);
@@ -7997,7 +7997,7 @@ html, body {
 }
 
 .retrieval-settlement-box {
-  background: var(--bg-soft, #f8faf9);
+  background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-2-5) 14px;
@@ -8109,7 +8109,7 @@ html, body {
 }
 
 .splice-form {
-  background: var(--bg-soft, #f4f8f6);
+  background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-4);
@@ -8293,7 +8293,7 @@ html, body {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  background: var(--surface-subtle, #f4f8f6);
+  background: var(--surface-subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
@@ -8373,7 +8373,7 @@ html, body {
 
 .mig-settlement-card {
   padding: 14px;
-  background: var(--surface-subtle, #f8faf9);
+  background: var(--surface-subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   display: flex;
@@ -8852,7 +8852,7 @@ html, body {
 
 .splitter-port-input-card {
   background: var(--bg-card, var(--roster-slate-800));
-  border: 1px solid var(--border, #334155);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px var(--space-2);
   display: flex;
@@ -8871,8 +8871,8 @@ html, body {
   box-sizing: border-box;
   padding: var(--space-1) 6px;
   border-radius: 4px;
-  border: 1px solid var(--border, #334155);
-  background: var(--bg, #0f172a);
+  border: 1px solid var(--border);
+  background: var(--bg);
   color: inherit;
   font-family: monospace;
   font-size: 16px;
@@ -9777,7 +9777,7 @@ html, body {
   font-weight: 600;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-color, var(--color-slate-300));
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   color: var(--text-muted, var(--color-slate-600));
   cursor: pointer;
   white-space: nowrap;
@@ -11409,7 +11409,7 @@ button:not([hidden]).qc-date-chip {
      later governing 34px rules (both modal states measure 34px). */
   min-width: 32px !important;
   border-radius: 50% !important;
-  background: var(--color-neutral-100, #f0f4f2) !important;
+  background: var(--color-neutral-100) !important;
   color: var(--ink) !important;
   font-size: 16px !important;
   flex-shrink: 0 !important;
@@ -11645,7 +11645,7 @@ button:not([hidden]).qc-date-chip {
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--ds-border);
-  background: var(--color-neutral-100, #f0f4f2);
+  background: var(--color-neutral-100);
   color: var(--ink);
   font-size: 18px;
   line-height: 1;
@@ -13870,7 +13870,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 600;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-color, var(--color-slate-300));
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   color: var(--text-muted, var(--color-slate-600));
   cursor: pointer;
   white-space: nowrap;
@@ -14041,7 +14041,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 600;
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   color: var(--text-main);
   cursor: pointer;
   min-height: 36px;
@@ -14224,7 +14224,7 @@ dialog.help-guide-modal.billing-modal {
 .audit-kpi-card {
   padding: var(--space-3) 14px;
   border-radius: var(--radius-xs);
-  background: var(--bg-card-subtle, #f8fafc);
+  background: var(--bg-card-subtle);
   border: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -14260,7 +14260,7 @@ dialog.help-guide-modal.billing-modal {
 
 .audit-card-header {
   padding: var(--space-3) var(--space-4);
-  background: var(--bg-card-subtle, #f8fafc);
+  background: var(--bg-card-subtle);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
@@ -14412,7 +14412,7 @@ dialog.help-guide-modal.billing-modal {
   flex-wrap: wrap;
   gap: var(--space-4);
   align-items: center;
-  background: var(--bg-subtle, #f8fafc);
+  background: var(--bg-subtle);
   padding: 14px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
@@ -14468,7 +14468,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .target-preset-chip {
-  background: var(--bg-subtle, #f1f5f9);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color, var(--color-slate-300));
   color: var(--text-color);
   font-size: 11px;
@@ -14538,7 +14538,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .target-history-table th {
-  background: var(--bg-subtle, #f8fafc);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   padding: var(--space-2) var(--space-2-5);
   font-size: 11px;
@@ -14795,7 +14795,7 @@ dialog.help-guide-modal.billing-modal {
   flex-direction: column;
   padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius-xs);
-  background: var(--bg-subtle, #f8fafc);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
 }
 
@@ -14836,7 +14836,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-last-payment-box {
   border-radius: var(--radius-xs);
   padding: var(--space-2-5) var(--space-3);
-  background: var(--bg-subtle, #f8fafc);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
@@ -14975,7 +14975,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mqp-btn-disabled {
-  background: var(--bg-subtle, #f1f5f9);
+  background: var(--bg-subtle);
   color: var(--text-muted, var(--color-slate-400));
   border-color: var(--border-color);
   cursor: not-allowed;
@@ -15195,7 +15195,7 @@ dialog.help-guide-modal.billing-modal {
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  background: var(--surface-secondary, #f8fafc);
+  background: var(--surface-secondary);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -15229,7 +15229,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .aging-chart-wrapper {
-  background: var(--surface-secondary, #f8fafc);
+  background: var(--surface-secondary);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   padding: 14px var(--space-4);
@@ -15268,7 +15268,7 @@ dialog.help-guide-modal.billing-modal {
 .aging-bucket-tabs {
   display: inline-flex;
   gap: 6px;
-  background: var(--surface-secondary, #f1f5f9);
+  background: var(--surface-secondary);
   padding: var(--space-1);
   border-radius: var(--radius-xs);
 }
@@ -15428,7 +15428,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .late-fee-policy-card {
-  background: var(--surface-bg, #f8fafc);
+  background: var(--surface-bg);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xs);
   padding: var(--space-4);
@@ -15664,7 +15664,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .unpaid-month-tag {
-  background: var(--badge-bg, #f1f5f9);
+  background: var(--badge-bg);
   color: var(--text-color);
   padding: 1px 5px;
   border-radius: 4px;
@@ -15867,7 +15867,7 @@ dialog.help-guide-modal.billing-modal {
   align-items: center;
   padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--badge-bg, #f1f5f9);
+  background: var(--badge-bg);
   color: var(--text-muted, var(--color-slate-500));
   font-size: var(--text-table-head);
   font-weight: 700;
@@ -16254,7 +16254,7 @@ dialog.help-guide-modal.billing-modal {
 .csv-import-options {
   margin: var(--space-2-5) 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
-  background: var(--bg-card, #f7faf8);
+  background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   font-size: 12px;
@@ -16506,7 +16506,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .pnl-kpi-card {
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xs);
   padding: var(--space-3) 14px;
@@ -16548,7 +16548,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .pnl-chart-box, .pnl-donut-box {
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xs);
   padding: 14px;
@@ -16603,7 +16603,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mom-kpi-card {
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xs);
   padding: var(--space-3) 14px;
@@ -16793,7 +16793,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, var(--color-slate-300));
   overflow: hidden;
-  background: var(--bg-subtle, #f8fafc);
+  background: var(--bg-subtle);
   margin-inline-start: auto;
 }
 
@@ -16855,7 +16855,7 @@ dialog.help-guide-modal.billing-modal {
 .customer-roster-table thead th {
   position: sticky;
   top: 0;
-  background: var(--bg-surface, #f8fafc);
+  background: var(--bg-surface);
   z-index: 3;
   padding: var(--space-2-5) 14px;
   border-bottom: 2px solid var(--border-color, var(--color-slate-300));
@@ -16884,7 +16884,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   .customer-table-row:hover {
-    background: var(--bg-subtle, #f8fafc);
+    background: var(--bg-subtle);
   }
 }
 
@@ -17535,7 +17535,7 @@ dialog.help-guide-modal.billing-modal {
 /* Daily Closing Receipts Table and Interactive Controls */
 .daily-closing-receipts-toolbar input[type="search"] {
   background: var(--bg-surface, var(--color-neutral-0));
-  color: var(--text-primary, #0f172a);
+  color: var(--text-primary);
   border: 1px solid var(--border-color, var(--color-slate-300));
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -18682,7 +18682,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--mint, #f4faf7);
+  background: var(--mint);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   margin-bottom: var(--space-2);
@@ -18740,7 +18740,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border: 1px dashed var(--primary, var(--color-brand-600));
   border-radius: var(--radius-sm);
   padding: var(--space-3);
-  background: var(--surface-2, #fbfdfc);
+  background: var(--surface-2);
 }
 .reminder-promise-fieldset legend {
   font-size: 12px;
@@ -18813,7 +18813,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   align-items: center;
   justify-content: space-between;
   padding: var(--space-1) var(--space-2);
-  background: var(--mint, #f4faf7);
+  background: var(--mint);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-size: 11.5px;
@@ -18837,7 +18837,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   margin-bottom: var(--space-3);
 }
 .wada-summary-kpi {
-  background: var(--mint, #f4faf7);
+  background: var(--mint);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-2) var(--space-2-5);
@@ -18881,7 +18881,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }@media (hover: hover) {
 
   .wada-tab-btn:hover {
-    background: var(--mint, #f4faf7);
+    background: var(--mint);
   }
 }
 .wada-tab-btn.is-active {
@@ -19001,13 +19001,13 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 #wadaView .wada-customer-results { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 #wadaView .wada-customer-results:empty { display: none; }
-#wadaView .wada-quick-add-selected { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-2-5); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line); border-radius: var(--radius-xs); font-size: 13px; }
+#wadaView .wada-quick-add-selected { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-2-5); background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-xs); font-size: 13px; }
 #wadaView .wada-selected-name { font-weight: 800; color: var(--ink); }
 #wadaView .wada-selected-meta { color: var(--muted); }
 #wadaView .wada-selected-clear { margin-inline-start: auto; background: none; border: 0; padding: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); cursor: pointer; }
 #wadaView .wada-bucket { margin-bottom: 18px; }
 #wadaView .wada-bucket-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 800; color: var(--ink); }
-#wadaView .wada-bucket-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; color: var(--ink); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line); border-radius: var(--radius-pill); }
+#wadaView .wada-bucket-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; color: var(--ink); background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius-pill); }
 /* --surface-muted is not a theme token: without this override the pill
    (and the picked-customer chip) keep the light fallback in dark mode
    while --ink turns light, so the count vanishes. Dark hexes mirror the
@@ -19038,7 +19038,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .installations-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 14px; }
 .installations-pill { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface, var(--color-neutral-0)); color: var(--ink); font: 700 12px 'DM Sans', sans-serif; cursor: pointer; white-space: nowrap; }
 .installations-pill[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--color-neutral-0); }
-.installations-pill-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; border-radius: var(--radius-pill); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line); }
+.installations-pill-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; border-radius: var(--radius-pill); background: var(--surface-muted); border: 1px solid var(--line); }
 .installations-pill[aria-pressed="true"] .installations-pill-count { background: rgba(255, 255, 255, 0.2); border-color: transparent; color: var(--color-neutral-0); }
 .installations-cards { display: grid; gap: var(--space-2-5); }
 .installations-card { background: var(--surface, var(--color-neutral-0)); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; }
@@ -19055,7 +19055,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .installations-net-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: 12px; }
 .installations-net-badge[data-net-kind="surplus"] { background: var(--qc-indigo-bg); color: var(--qc-indigo-text); }
 .installations-net-badge[data-net-kind="subsidy"] { background: var(--qc-rose-bg); color: var(--qc-rose-text); }
-.installations-net-badge[data-net-kind="breakeven"] { background: var(--surface-muted, #f7faf8); color: var(--muted); }
+.installations-net-badge[data-net-kind="breakeven"] { background: var(--surface-muted); color: var(--muted); }
 .installations-net-badge[data-net-kind=""] { background: none; padding: 0; }
 /* Profile sheet cleanup (Phase 11): the Edit button moved into the
    sheet header next to the close button — the bottom full-width rule
@@ -19557,7 +19557,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-6);
-  background: var(--mint, #f4faf7);
+  background: var(--mint);
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
   margin: 6px 0 var(--space-2-5);
@@ -19629,7 +19629,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   gap: var(--space-2);
   margin: 0 0 14px;
   padding: var(--space-3);
-  background: var(--surface-soft, #f7faf8);
+  background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: 11px;
 }
@@ -19671,7 +19671,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   transform: scale(0.97);
 }
 .customer-billing-badge:focus-visible {
-  outline: 2px solid var(--accent, #0284c7);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .customer-billing-badge.no-fee {
@@ -19697,7 +19697,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   background: var(--surface-bg-subtle);
   padding: 6px var(--space-2-5);
   border-radius: 6px;
-  border-inline-start: 3px solid var(--accent, #0284c7);
+  border-inline-start: 3px solid var(--accent);
 }
 .inline-bill-quick-picks {
   margin: var(--space-2-5) 0 14px 0;
@@ -19731,8 +19731,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 
   .inline-bill-quick-picks .chip-btn:hover {
     background: var(--primary-light, var(--color-info-soft));
-    border-color: var(--accent, #0284c7);
-    color: var(--accent, #0284c7);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 }
 .inline-bill-hint {

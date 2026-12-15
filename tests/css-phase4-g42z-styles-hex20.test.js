@@ -38,14 +38,14 @@ test('G42z: dead fallback hex are gone from the whole sheet', () => {
 });
 
 test('G42z: every migrated site rides the bare tokens', () => {
-  assert.equal(raw.split('var(--accent)').length - 1, 1);
+  assert.equal(raw.split('var(--accent)').length - 1, 5); // G42ag: 4 dead accent fallbacks dropped
   assert.equal(raw.split('var(--line)').length - 1, 214); // G42af: 96 line dead fallbacks dropped
-  assert.equal(raw.split('var(--surface-sunken)').length - 1, 7);
-  assert.equal(raw.split('var(--bg-soft)').length - 1, 1);
+  assert.equal(raw.split('var(--surface-sunken)').length - 1, 9); // G42ag: 2 dead fallbacks dropped
+  assert.equal(raw.split('var(--bg-soft)').length - 1, 4); // G42ag: 3 dead fallbacks dropped
   assert.equal(raw.split('var(--muted)').length - 1, 199); // G42ae: 70 muted dead fallbacks dropped
   assert.equal(raw.split('var(--border-color)').length - 1, 31); // G42ac: 30 more dead fallbacks dropped
   assert.equal(raw.split('var(--surface-bg-subtle)').length - 1, 1);
-  assert.equal(raw.split('var(--surface-bg)').length - 1, 1);
+  assert.equal(raw.split('var(--surface-bg)').length - 1, 2); // G42ag: dead fallback dropped
 });
 
 test('G42z: tokens stay defined in root and dark blocks', () => {

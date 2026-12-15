@@ -371,7 +371,7 @@ test('G4b the D5(a) exceptions keep their own rings, each named', () => {
   assert.equal(chip.info.outlineColor, 'var(--ds-brand) !important');
   // Billing badge keeps the only blue-accent ring.
   assert.equal(findRule('.customer-billing-badge:focus-visible', 'styles.css').info.outline,
-    '2px solid var(--accent, #0284c7)');
+    '2px solid var(--accent)'); // G42ag: dead accent fallback dropped
 });
 
 test('G4c dark-contrast.css still carries no focus rule (Plan 590 owns it)', () => {

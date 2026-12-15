@@ -69,7 +69,7 @@ test('§8.1 header: (i) is 40x40 and keeps data-help; close is 32x32 neutral, no
   // P3-9: dead 32px height pair removed; governing close is 34px
   // (global close sweep) in both states.
   assert.ok(!closeBtn.includes('height: 32px'), 'dead 32px close height must stay removed');
-  assert.ok(closeBtn.includes('background: var(--color-neutral-100, #f0f4f2)'), 'close must be neutral, not red');
+  assert.ok(closeBtn.includes('background: var(--color-neutral-100)') /* G42ag: dead fallback dropped */, 'close must be neutral, not red');
   assert.ok(!closeBtn.includes('var(--red'), 'close must not use the red close colour');
   assert.ok(pageSrc.includes('data-help="collect_payment"'), '(i) must keep data-help="collect_payment"');
   const helpBtnHtml = pageSrc.slice(pageSrc.indexOf('data-help="collect_payment"'), pageSrc.indexOf('data-help="collect_payment"') + 200);

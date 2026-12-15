@@ -12337,7 +12337,22 @@ export const VISIBLE_TEXT_UR = {
   'Fixed overheads': 'مقررہ بالائی اخراجات',
   'Discard': 'رد کریں',
   'Cable': 'کیبل',
-  'Record movement': 'نقل و حرکت درج کریں'
+  'Record movement': 'نقل و حرکت درج کریں',
+  // CSS Phase 4 G22bf (content-words slice 52): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Not recorded': 'درج نہیں',
+  'Clear Logs': 'لاگز صاف کریں',
+  'Clear History': 'تاریخچہ صاف کریں',
+  'Subscriber Name': 'صارف کا نام',
+  'Location Area': 'مقام علاقہ',
+  'Count': 'تعداد',
+  'Due Date': 'مقررہ تاریخ',
+  'Filters': 'فلٹرز',
+  'Lineman': 'لائن مین',
+  'Splitter box': 'اسپلٹر باکس'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12734,7 +12749,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier Coherent Optical Polarization and DSP Equalizer Chart': 'کیریئر مربوط آپٹیکل پولرائزیشن اور ڈی ایس پی ایکولائزر چارٹ',
   'Carrier RoCEv2 Lossless Fabric and PFC Chart': 'کیریئر آر او سی ای وی دو بے نقص تانا اور پی ایف سی چارٹ',
   'Carrier Optical Line Protection and Fast Optical Switch Chart': 'کیریئر آپٹیکل لائن تحفظ اور تیز آپٹیکل سوئچ چارٹ',
-  'Area Analytics sections': 'علاقہ تجزیات حصے'
+  'Area Analytics sections': 'علاقہ تجزیات حصے',
+  // CSS Phase 4 G22bf (content-words slice 52): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'About the inbound enquiry log': 'آنے والی استفسار لاگ کے بارے میں',
+  'About the customer equipment deposit register': 'گاہک سامان جمع رجسٹر کے بارے میں',
+  'About the temporary loan equipment tracker': 'عارضی قرض سامان ٹریکر کے بارے میں',
+  'How the job cost sheet works': 'کام لاگت شیٹ کیسے کام کرتی ہے',
+  'How the warranty return log works': 'وارنٹی واپسی لاگ کیسے کام کرتا ہے',
+  'How the equipment recovery queue works': 'سامان واپسی قطار کیسے کام کرتی ہے'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

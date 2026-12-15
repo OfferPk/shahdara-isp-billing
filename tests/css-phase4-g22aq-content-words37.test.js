@@ -78,8 +78,8 @@ test('G22aq: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred thirty-five visible entries before this slice,
   // ten added here; one hundred ninety-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 585); // G22be slice 51 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 282); // G22be slice 51 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 595); // G22bf slice 52 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 288); // G22bf slice 52 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22aq: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin LAN Cable QA to favorites');
   const meterEl = ariaEl('Pin Dispersion QA to favorites');
-  const otherEl = ariaEl('About the inbound enquiry log');
+  const otherEl = ariaEl('How vacation and seasonal holds work');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22aq: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'LAN کیبل QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'انتشار QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'Pin Dispersion QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work');
 });

@@ -14,7 +14,7 @@
   left: 50%;
   bottom: calc(var(--bottom-nav-height, 64px) + var(--space-3) + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  z-index: 1090;
+  z-index: var(--z-toast);
   width: min(520px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   display: flex;
   flex-direction: column;
@@ -290,7 +290,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    with the 92 px service-status pill inside the heading the customer name
    was squeezed to ~42 px and ellipsized to "N…" — the name must own the
    full heading width; see tests/e2e/customer-name-visible.spec.mjs.) */
-.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: var(--ds-radius); box-shadow: none; overflow-wrap: anywhere; }
+.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: var(--ds-radius); box-shadow: var(--elevation-0); overflow-wrap: anywhere; }
 @media (hover: hover) {
   .cust-compact .customer-item:hover { transform: none; }
 }

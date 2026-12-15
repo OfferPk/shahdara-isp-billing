@@ -121,7 +121,7 @@
    rgba(5,150,105,0.14) exactly, no new hex. The same exception covers
    the amount inputs, which had the identical latent defect (their
    :focus outline also lost to the baseline on tap). */
-#bulkCollectSearch.bc-search-input:focus { outline: none; border-color: var(--color-emerald); box-shadow: none; }
+#bulkCollectSearch.bc-search-input:focus { outline: none; border-color: var(--color-emerald); box-shadow: var(--elevation-0); }
 #bulkCollectSearch.bc-search-input:focus-visible,
 #bulkCollectModal .bc-amount:focus-visible {
   outline: none !important;

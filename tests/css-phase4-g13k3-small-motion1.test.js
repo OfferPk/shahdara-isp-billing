@@ -1,0 +1,61 @@
+// CSS Phase 4 G13k3 — small sheets motion tail 1.
+// Census first: every transition/animation duration in
+// the small lane already rides a motion token except
+// the loading slide, a progress indicator kept literal
+// since G46a; the ease/ease-out/linear keywords stay
+// because the motion-ease token is a different curve
+// (tokens.css says existing ease stays). Line-height
+// has no leading token, so its literals stay. The
+// convertible remainder is z-index and shadow: the
+// toast stack rides the z-toast token and the four
+// shadow-none sites ride elevation-0. Both tokens are
+// defined once and never redefined for dark, so the
+// value is identical in both themes. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const lane = () => SMALL.map((f) => strip(read(f))).join('\n');
+const count = (t) => lane().split(t).length - 1;
+
+test('G13k3: source tokens defined once, never redefined', () => {
+  const tokens = read('tokens.css');
+  assert.equal(tokens.split('--z-toast:').length - 1, 1);
+  assert.ok(tokens.includes('--z-toast: 1090;'));
+  assert.equal(tokens.split('--elevation-0:').length - 1, 1);
+  assert.ok(tokens.includes('--elevation-0: none;'));
+});
+
+test('G13k3: motion durations tokenized, loading slide kept', () => {
+  const decls = lane().match(/(?:transition|animation)[^;{}]*/g) || [];
+  const literals = decls.flatMap((d) => d.match(/[0-9.]+m?s\b/g) || []);
+  assert.deepEqual(literals, ['1s']); // sr-loading-slide progress bar
+  assert.ok(strip(read('screen-router.css'))
+    .includes('animation: sr-loading-slide 1s linear infinite;'));
+  assert.ok(count('var(--motion-med)') >= 8);
+  assert.ok(count('var(--motion-slow)') >= 3);
+  assert.ok(count('var(--motion-spin)') >= 1);
+});
+
+test('G13k3: line-height literals stay, no leading token', () => {
+  assert.equal(/--leading|--lh-/.test(read('tokens.css')), false);
+  assert.equal((lane().match(/line-height:/g) || []).length, 16);
+});
+
+test('G13k3: toast z-index rides the z-toast token', () => {
+  assert.equal(count('z-index: 1090'), 0);
+  assert.equal(count('z-index: var(--z-toast)'), 1);
+  // Remaining z literals have no exact token step.
+  assert.equal((lane().match(/z-index: [0-9]+/g) || []).length, 6);
+});
+
+test('G13k3: shadow-none sites ride elevation-0', () => {
+  assert.equal(count('box-shadow: none'), 0);
+  assert.equal(count('box-shadow: var(--elevation-0);'), 3);
+  assert.equal(count('box-shadow: var(--elevation-0) !important'), 1);
+});

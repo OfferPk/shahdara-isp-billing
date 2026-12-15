@@ -12112,7 +12112,22 @@ export const VISIBLE_TEXT_UR = {
   'Mark missed': 'چھوٹا ہوا نشان زد کریں',
   'New date': 'نئی تاریخ',
   'Part': 'حصہ',
-  'Segment page': 'سیگمنٹ صفحہ'
+  'Segment page': 'سیگمنٹ صفحہ',
+  // CSS Phase 4 G22aq (content-words slice 37): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Site': 'سائٹ',
+  'Show link': 'لنک دکھائیں',
+  'Route': 'راستہ',
+  'Show ticket': 'ٹکٹ دکھائیں',
+  'Record entry': 'اندراج درج کریں',
+  'Due list': 'واجبات فہرست',
+  'Check date': 'چیک تاریخ',
+  'Record check': 'چیک درج کریں',
+  'Remove visit id': 'دورہ شناخت حذف کریں',
+  'Remove visit': 'دورہ حذف کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12375,7 +12390,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pin Splicing QA to favorites': 'اسپلیسنگ QA پسندیدہ میں پن کریں',
   'Pin Plan Migration to favorites': 'پلان منتقلی QA پسندیدہ میں پن کریں',
   'Pin Optical QA to favorites': 'آپٹیکل QA پسندیدہ میں پن کریں',
-  'Pin Drop Safety QA to favorites': 'ڈراپ حفاظت QA پسندیدہ میں پن کریں'
+  'Pin Drop Safety QA to favorites': 'ڈراپ حفاظت QA پسندیدہ میں پن کریں',
+  // CSS Phase 4 G22aq (content-words slice 37): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Pin LAN Cable QA to favorites': 'LAN کیبل QA پسندیدہ میں پن کریں',
+  'Pin ORL Reflectance QA to favorites': 'ORL عکاسی QA پسندیدہ میں پن کریں',
+  'Pin DDMI Telemetry QA to favorites': 'DDMI ٹیلی میٹری QA پسندیدہ میں پن کریں',
+  'Pin Dispersion QA to favorites': 'انتشار QA پسندیدہ میں پن کریں',
+  'Pin Bend Loss QA to favorites': 'موڑ نقصان QA پسندیدہ میں پن کریں',
+  'Pin OTDR Bidirectional QA to favorites': 'OTDR دو طرفہ QA پسندیدہ میں پن کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

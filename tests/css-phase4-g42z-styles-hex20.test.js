@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // CSS Phase 4 G42z — styles hex tail 20, dead fallback septet.
 // Census at base: seven hex literals rode styles.css only as
@@ -74,5 +75,5 @@ test('G42z: migrated sites keep their colour roles', () => {
 test('G42z: distinct hex count drops by seven', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 559, String(distinct.size));
+  assert.equal(distinct.size, 557, String(distinct.size));
 });

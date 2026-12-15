@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
@@ -176,7 +177,7 @@ test('B1: hex ratchets unchanged', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles), 559, 'styles.css hex ratchet');
+  assert.equal(distinctHex(styles), 557, 'styles.css hex ratchet');
   assert.equal(distinctHex(routerCss), 0, 'screen-router.css hex ratchet (G45a hex tail)');
 });
 

@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // Plan 488 — Add payment: the customer picker shows dues beside
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // each name. The two live lookup lists on the Quick Collect pick
@@ -415,5 +416,5 @@ test('wiring: the status colours live in the stylesheet, modal-scoped, no new he
   assert.match(styles, /#quickCollectModal \.lfd-row \.qc-cust-name\.qc-name-paid-up \{ color: var\(--ds-success\); \}/);
   // The base rules are untouched: Field Mode shares them.
   assert.match(styles, /\.qc-cust-meta \{\s*font-size: 0\.78rem;\s*color: var\(--text-muted, var\(--color-slate-500\)\);/);
-  assert.match(styles, /\.qc-cust-name \{\s*font-size: 0\.95rem;\s*font-weight: 600;\s*color: var\(--text-main, #0f172a\);/);
+  assert.match(styles, /\.qc-cust-name \{\s*font-size: 0\.95rem;\s*font-weight: 600;\s*color: var\(--text-main\);/); // G42ab: dead fallback dropped
 });

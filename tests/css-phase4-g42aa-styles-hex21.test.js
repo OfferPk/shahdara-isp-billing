@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // CSS Phase 4 G42aa — styles hex tail 21, stable-token quintet.
 // Census at base: five hex literals in styles.css exactly equal
 // stable tokens defined once in the tokens.css root block with
@@ -67,5 +68,5 @@ test('G42aa: migrated sites keep their colour roles', () => {
 test('G42aa: distinct hex count drops by five', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 559, String(distinct.size));
+  assert.equal(distinct.size, 557, String(distinct.size));
 });

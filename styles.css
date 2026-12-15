@@ -4869,7 +4869,7 @@ html, body {
   border: 1px solid var(--line, #e2ece7);
   border-radius: var(--ds-radius);
   background: var(--surface, var(--color-neutral-0));
-  color: var(--text, #172420);
+  color: var(--text);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.15);
   overflow: hidden;
 }
@@ -4901,7 +4901,7 @@ html, body {
   gap: var(--space-2);
   font-weight: 600;
   font-size: 13px;
-  color: var(--text, #172420);
+  color: var(--text);
 }
 
 .statement-modal-controls select {
@@ -4910,7 +4910,7 @@ html, body {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface, var(--color-neutral-0));
-  color: var(--text, #172420);
+  color: var(--text);
 }
 
 .statement-modal-actions {
@@ -4924,7 +4924,7 @@ html, body {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface, var(--color-neutral-0));
-  color: var(--text, #172420);
+  color: var(--text);
 }
 
 .statement-filter-note {
@@ -9497,7 +9497,7 @@ html, body {
   border: 1px solid var(--ds-border);
   border-radius: var(--radius-pill);
   background: var(--ds-card);
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -9568,7 +9568,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 /* QC picker overflow item 4 (2026-11-19): the magnifier is a real
@@ -9903,7 +9903,7 @@ html, body {
 .qc-cust-name {
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10074,7 +10074,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, #e2e8f0);
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   font-size: 0.85rem;
   font-weight: 600;
   text-decoration: none;
@@ -10256,7 +10256,7 @@ html, body {
 
 .qc-head-name {
   font-size: 1.05rem;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   /* Quick Collect polish (2026-11-17, D11): the header is one line —
      the name truncates with an ellipsis (full name in the title attr)
      instead of wrapping to a second line. */
@@ -10316,7 +10316,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 /* Polish 4: the success screen's Area / Location select reads like the
@@ -13206,7 +13206,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 .qos-option-name {
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13778,7 +13778,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 .fcs-search-clear {
@@ -13822,7 +13822,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 /* Fast Customer Search 5 fixes (user decision 2026-12-06): the modal's
@@ -13966,7 +13966,7 @@ dialog.help-guide-modal.billing-modal {
 
 .fcs-name {
   font-size: 0.95rem;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -14042,7 +14042,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-surface, #f8fafc);
-  color: var(--text-main, #334155);
+  color: var(--text-main);
   cursor: pointer;
   min-height: 36px;
   display: inline-flex;
@@ -14157,7 +14157,7 @@ dialog.help-guide-modal.billing-modal {
   padding: 0;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 .billing-correctness-modal .billing-modal-content,
@@ -14430,7 +14430,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--card-bg, var(--color-neutral-0));
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   font-size: 16px;
   font-weight: 600;
 }
@@ -14447,7 +14447,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--card-bg, var(--color-neutral-0));
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   font-size: 16px;
   font-weight: 700;
 }
@@ -14470,7 +14470,7 @@ dialog.help-guide-modal.billing-modal {
 .target-preset-chip {
   background: var(--bg-subtle, #f1f5f9);
   border: 1px solid var(--border-color, var(--color-slate-300));
-  color: var(--text-color, #334155);
+  color: var(--text-color);
   font-size: 11px;
   font-weight: 600;
   padding: 3px var(--space-2);
@@ -14510,7 +14510,7 @@ dialog.help-guide-modal.billing-modal {
 .target-kpi-val {
   font-size: 16px;
   font-weight: 800;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   margin-top: 3px;
 }
 
@@ -14708,7 +14708,7 @@ dialog.help-guide-modal.billing-modal {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   line-height: 1.3;
 }
 
@@ -14810,7 +14810,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-detail-val {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -14970,7 +14970,7 @@ dialog.help-guide-modal.billing-modal {
 
 .mqp-btn-profile {
   background: var(--bg-surface, var(--color-neutral-0));
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   border-color: var(--border-color, var(--color-slate-300));
 }
 
@@ -15219,7 +15219,7 @@ dialog.help-guide-modal.billing-modal {
 .aging-kpi-value {
   font-size: 20px;
   font-weight: 800;
-  color: var(--text, #0f172a);
+  color: var(--text);
   font-family: 'DM Sans', system-ui, sans-serif;
 }
 
@@ -15291,7 +15291,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   .aging-tab-btn:hover {
-    color: var(--text, #0f172a);
+    color: var(--text);
   }
 }
 
@@ -15308,7 +15308,7 @@ dialog.help-guide-modal.billing-modal {
   font-weight: 700;
   border-radius: var(--radius-pill);
   background: var(--line, #e2ece7);
-  color: var(--text, #0f172a);
+  color: var(--text);
 }
 
 .aging-tab-btn.active .bucket-count-badge {
@@ -15337,7 +15337,7 @@ dialog.help-guide-modal.billing-modal {
   border: 1px solid var(--line, var(--color-slate-300));
   border-radius: 6px;
   background: var(--surface, var(--color-neutral-0));
-  color: var(--text, #0f172a);
+  color: var(--text);
 }
 
 .dues-aging-table th,
@@ -15455,7 +15455,7 @@ dialog.help-guide-modal.billing-modal {
   gap: var(--space-1);
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--text-color, #334155);
+  color: var(--text-color);
 }
 
 .late-fee-policy-grid input[type="number"],
@@ -15610,7 +15610,7 @@ dialog.help-guide-modal.billing-modal {
 .defaulter-kpi-value {
   font-size: 1.35rem;
   font-weight: 800;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
 }
 
 .defaulter-kpi-sub {
@@ -15665,7 +15665,7 @@ dialog.help-guide-modal.billing-modal {
 
 .unpaid-month-tag {
   background: var(--badge-bg, #f1f5f9);
-  color: var(--text-color, #334155);
+  color: var(--text-color);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 0.72rem;
@@ -16176,7 +16176,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   font-size: 16px;
   background: var(--card-bg, var(--color-neutral-0));
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
 }
 
 [data-theme="dark"] .area-collections-modal {
@@ -16415,7 +16415,7 @@ dialog.help-guide-modal.billing-modal {
 .encrypted-restore-desc {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--text, #14211E);
+  color: var(--text);
   margin: 0 0 var(--space-2);
 }
 .encrypted-hint-block {
@@ -16434,7 +16434,7 @@ dialog.help-guide-modal.billing-modal {
   margin-bottom: var(--space-4);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text, #14211E);
+  color: var(--text);
 }
 .passphrase-input-wrap {
   position: relative;
@@ -16457,7 +16457,7 @@ dialog.help-guide-modal.billing-modal {
   border-color: rgba(63, 191, 159, 0.25);
 }
 [data-theme="dark"] .encrypted-badge-pill {
-  color: #3FBF9F;
+  color: #3fbf9f;
   background: rgba(63, 191, 159, 0.18);
 }
 [data-theme="dark"] .encrypted-restore-desc {
@@ -16469,7 +16469,7 @@ dialog.help-guide-modal.billing-modal {
 }
 [data-theme="dark"] .threat-model-notice {
   background: rgba(63, 191, 159, 0.1);
-  border-inline-start-color: #3FBF9F;
+  border-inline-start-color: #3fbf9f;
   color: #e2e8f0;
 }
 
@@ -16526,7 +16526,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: 20px;
   font-weight: 800;
   margin: var(--space-1) 0 2px 0;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
 }
 
 .pnl-kpi-sub {
@@ -16623,7 +16623,7 @@ dialog.help-guide-modal.billing-modal {
   font-size: 20px;
   font-weight: 800;
   margin: var(--space-1) 0 2px 0;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
 }
 
 .mom-kpi-delta {
@@ -16782,7 +16782,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   border: 1px solid var(--border-color, var(--color-slate-300));
   background: var(--bg-card, var(--color-neutral-0));
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   font-size: 0.85rem;
   font-weight: 500;
   min-height: 40px;
@@ -16860,7 +16860,7 @@ dialog.help-guide-modal.billing-modal {
   padding: var(--space-2-5) 14px;
   border-bottom: 2px solid var(--border-color, var(--color-slate-300));
   font-weight: 700;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
   white-space: nowrap;
   -webkit-user-select: none;
   user-select: none;
@@ -16902,7 +16902,7 @@ dialog.help-guide-modal.billing-modal {
   flex-direction: column;
   align-items: flex-start;
   text-align: start;
-  color: var(--text-main, #0f172a);
+  color: var(--text-main);
 }
 
 .customer-name-text strong {
@@ -20813,7 +20813,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 .bsp-row--active .bsp-row-check { visibility: visible; }
 /* FCS mohalla trigger: looks like the select it replaces — same flex, height
    and border — with the value label left and a chevron right. */
-.fcs-mohalla-trigger { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--border-color, var(--color-slate-300)); border-radius: var(--radius-xs); background: var(--bg-card, var(--color-neutral-0)); color: var(--text-main, #0f172a); font: 400 14px 'DM Sans', sans-serif; text-align: start; cursor: pointer; }
+.fcs-mohalla-trigger { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--border-color, var(--color-slate-300)); border-radius: var(--radius-xs); background: var(--bg-card, var(--color-neutral-0)); color: var(--text-main); font: 400 14px 'DM Sans', sans-serif; text-align: start; cursor: pointer; }
 .fcs-mohalla-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fcs-mohalla-trigger-chevron { flex-shrink: 0; color: var(--ds-label); }
 

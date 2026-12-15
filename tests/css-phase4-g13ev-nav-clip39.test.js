@@ -43,6 +43,7 @@ test('G13ev: health stat and offline/field-tools prose wrap anywhere', () => {
 test('G13ev: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13ev census: prose label/meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 388);
+  // G13ey census: prose label/meta lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 403);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -922,6 +922,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .shortcuts-list {
@@ -1477,6 +1478,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   opacity: 0;
   transition: opacity calc(var(--motion-slow) / 2) ease;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .palette-item.is-selected .palette-enter-hint {
@@ -2322,6 +2324,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 .speed-action-label {
   letter-spacing: 0.2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Grouped Field & Engineering Tools Modal Sheet */
@@ -2362,6 +2365,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   margin: 0;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .field-tools-subtitle {
@@ -2640,6 +2644,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .offline-queue-list {
@@ -2717,6 +2722,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-size: 13px;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .queue-status-tag {
@@ -2752,6 +2758,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-size: var(--text-xs);
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .queue-item-actions {
@@ -2977,6 +2984,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   padding: var(--space-1) 6px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Sliding Tab Indicator */
@@ -3075,6 +3083,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 2px 0 0;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Stepper Tabs */
@@ -3172,6 +3181,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 2px 0;
   font-weight: 500;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Viewport and Track */
@@ -3203,6 +3213,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 0 0 var(--space-1);
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-slide-sub {
@@ -3210,6 +3221,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin: 0 0 var(--space-4);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Form inputs inside wizard */
@@ -3236,6 +3248,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   margin-bottom: var(--space-1);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .required-star {
@@ -3278,6 +3291,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin-top: 3px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-checkbox-row {
@@ -3308,6 +3322,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   line-height: 1.4;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Summary Card in Step 4 */

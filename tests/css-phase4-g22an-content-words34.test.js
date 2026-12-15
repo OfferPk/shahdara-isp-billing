@@ -78,8 +78,8 @@ test('G22an: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred five visible entries before this slice,
   // ten added here; one hundred seventy-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 795); // G22bz slice 72 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 408); // G22bz slice 72 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 805); // G22c0 slice 73 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 414); // G22c0 slice 73 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22an: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Install Shahdara ISP Billing app');
   const meterEl = ariaEl('Quick Actions Sheet');
-  const otherEl = ariaEl('Calculated Link Metrics');
+  const otherEl = ariaEl('Edit Port Allocation');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22an: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'شاہدرہ آئی ایس پی بلنگ ایپ انسٹال کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فوری اعمال شیٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Install Shahdara ISP Billing app');
   assert.equal(meterEl.attrs['aria-label'], 'Quick Actions Sheet');
-  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics');
+  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation');
 });

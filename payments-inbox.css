@@ -443,6 +443,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   justify-content: center;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 /* Modal styling */

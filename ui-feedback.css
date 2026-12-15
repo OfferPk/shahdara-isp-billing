@@ -265,7 +265,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform var(--motion-slow) ease; }
 .cust-bulk-tools[open] .cust-bulk-tools-summary::after { transform: rotate(180deg); }
 .cust-bulk-tools .cust-action-row { padding-top: var(--space-2); }
-.cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: 13px; cursor: pointer; }
+.cust-density-toggle:not([hidden]) { min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--white); color: var(--ds-brand); font-weight: 700; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
 /* Polish #26 D6: the search help lives behind one affordance instead of
    a permanent 9px wall; both sentences verbatim, at the 11px floor when
    open. Customers search toolbar (user, 2026-11-21): the affordance is

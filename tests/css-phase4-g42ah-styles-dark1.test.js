@@ -77,9 +77,9 @@ test('G42ah: migrated sites keep their colour roles', () => {
 
 test('G42ah: remaining dark rgba tail stays untouched', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/rgba\(/g) || []).length, 31,
+  assert.equal((dark.match(/rgba\(/g) || []).length, 0, // G42ai respelled the last dark rgba
     'dark rgba tail moved; later slices own it');
-  assert.equal((body.match(/rgba\(/g) || []).length, 176,
+  assert.equal((body.match(/rgba\(/g) || []).length, 145, // G42ai: 176-31
     'sheet rgba total moved beyond this slice');
 });
 

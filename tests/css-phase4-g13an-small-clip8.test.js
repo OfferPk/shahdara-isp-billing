@@ -1,0 +1,58 @@
+// CSS Phase 4 G13an — small sheets clip tail 8. The remaining
+// heading/counter/error/help prose lines across the small lane gain
+// wrapping so a long unbroken word wraps inside its card instead
+// of pushing it wide. Ellipsis name/chip lines stay one-line by
+// design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13an: import heading, fee and wallet review lines wrap', () => {
+  const pi = strip(read('payments-inbox.css'));
+  for (const sel of ['.import-section h3', '.fee-val',
+    '.wallet-review-main strong', '.wallet-review-dup ul']) {
+    assert.ok(wraps(pi, sel), sel);
+  }
+});
+
+test('G13an: flex profile counter wraps anywhere so min-content shrinks', () => {
+  assert.ok(wraps(strip(read('profile-ui.css')), '.profile-completion-counter', 'anywhere'));
+});
+
+test('G13an: field error and search help wrap', () => {
+  const ui = strip(read('ui-feedback.css'));
+  for (const sel of ['.qc-field-error', '.search-help .customer-list-search-help']) {
+    assert.ok(wraps(ui, sel), sel);
+  }
+});
+
+test('G13an: import line, done span, dup term, row small and month wrap', () => {
+  const ci = strip(read('customer-import.css'));
+  for (const sel of ['.ci-line', '.ci-done-list li span']) {
+    assert.ok(wraps(ci, sel), sel);
+  }
+  const bc = strip(read('bulk-collect.css'));
+  for (const sel of ['.bc-dup-grid dt', '.cs-row small']) {
+    assert.ok(wraps(bc, sel), sel);
+  }
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-row-month'));
+});
+
+test('G13an: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 91);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 14); // G13an: +1 anywhere (flex profile counter)
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

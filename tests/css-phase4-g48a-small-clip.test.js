@@ -30,7 +30,7 @@ test('G48a: raised sites ride the floor token', () => {
   const nct = strip(read('new-customer-tag.css'));
   assert.ok(nct.includes('.nct-hint { margin: 0; font-size: var(--text-xs);'));
   assert.ok(nct.includes('.nct-review-meta { font-size: var(--text-xs);'));
-  assert.ok(strip(read('payments-inbox.css')).includes('.fee-val {\n  font-size: var(--text-xs);'));
+  assert.ok(strip(read('payments-inbox.css')).includes('.fee-val {\n  overflow-wrap: break-word;\n  font-size: var(--text-xs);')); // G13an fee line wraps
 });
 
 test('G48a: exact floor literals tokenized in bulk and import', () => {

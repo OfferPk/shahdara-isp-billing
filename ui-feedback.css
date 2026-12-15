@@ -203,7 +203,7 @@ button[aria-busy="true"] { pointer-events: none; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline-color: var(--color-danger-bg); }
 
 /* Quick Collect inline Transaction ID error (#292) */
-.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; }
+.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; overflow-wrap: break-word; }
 .qc-field-error::before { content: '⚠ '; }
 .qc-field-error[hidden] { display: none; }
 #quickCollectTransactionIdInput[aria-invalid="true"] { border-color: var(--ds-danger) !important; }
@@ -277,7 +277,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
 .search-help .search-help-body { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgba(24,57,45,.08); }
-.search-help .customer-list-search-help { font-size: var(--text-xs); }
+.search-help .customer-list-search-help { font-size: var(--text-xs); overflow-wrap: break-word; }
 .search-help .customer-list-search-help + .customer-list-search-help { margin-top: var(--space-1); }
 .pane-heading .pane-heading-actions:empty { display: none; }
 

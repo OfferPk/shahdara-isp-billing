@@ -75,8 +75,8 @@ test('G22z: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22z: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred sixty-five visible entries before this slice, ten
   // added here; ninety aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 595); // G22bf slice 52 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 288); // G22bf slice 52 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 605); // G22bg slice 53 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 294); // G22bg slice 53 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Monthly revenue and collections bar chart');
   const meterEl = ariaEl('Quick filter customers by health');
-  const otherEl = ariaEl('How vacation and seasonal holds work');
+  const otherEl = ariaEl('Customer credit balance');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22z: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ماہانہ آمدنی اور وصولیوں کا بار چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'صحت کے حساب سے گاہک فوری منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer credit balance', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Monthly revenue and collections bar chart');
   assert.equal(meterEl.attrs['aria-label'], 'Quick filter customers by health');
-  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer credit balance');
 });

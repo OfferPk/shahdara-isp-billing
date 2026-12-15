@@ -76,8 +76,8 @@ test('G22ak: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred seventy-five visible entries before this slice,
   // ten added here; one hundred fifty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 595); // G22bf slice 52 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 288); // G22bf slice 52 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 605); // G22bg slice 53 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 294); // G22bg slice 53 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   const meterEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  const otherEl = ariaEl('How vacation and seasonal holds work');
+  const otherEl = ariaEl('Customer credit balance');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل ماڈیولیشن خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر پی ٹی پی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer credit balance', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer credit balance');
 });

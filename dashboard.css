@@ -23,7 +23,7 @@
   cursor: pointer;
   text-align: left;
   transition: transform var(--motion-med) ease, box-shadow var(--motion-med) ease, border-color var(--motion-med) ease;
-  box-shadow: 0 2px 8px rgb(22 52 43 / 4%);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
   font-family: inherit;
   color: inherit;
   min-height: 58px;
@@ -238,7 +238,7 @@
 }
 
 [data-theme="dark"] .quick-action-icon {
-  background: rgb(77 166 134 / 15%);
+  background: color-mix(in srgb, var(--dash-accent-collect-dark) 15%, transparent);
   color: var(--color-brand-500);
 }
 
@@ -306,7 +306,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 4px 18px rgb(22 52 43 / 4%);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
 }
 
 .dashboard-charts-header {
@@ -655,7 +655,7 @@
 .chart-range-btn.is-active {
   background: var(--surface);
   color: var(--green);
-  box-shadow: 0 1px 4px rgb(22 52 43 / 8%);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--dash-shadow) 8%, transparent);
 }
 
 .chart-range-btn:focus-visible {
@@ -3708,7 +3708,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  box-shadow: 0 1px 4px rgb(22 52 43 / 4%);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
   min-height: 54px;
   overflow-wrap: anywhere;
 }
@@ -3883,7 +3883,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  box-shadow: 0 1px 4px rgb(22 52 43 / 4%);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
 }
 .home-share-menu-summary {
   display: flex;
@@ -3941,7 +3941,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   cursor: pointer;
   text-align: left;
   transition: transform var(--motion-med) ease, box-shadow var(--motion-med) ease, border-color var(--motion-med) ease, background var(--motion-med) ease;
-  box-shadow: 0 2px 10px rgb(22 52 43 / 5%);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--dash-shadow) 5%, transparent);
   font-family: inherit;
   color: inherit;
   min-height: 62px;
@@ -4016,10 +4016,10 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .primary-action-customer {
-  border-color: rgb(13 110 163 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-customer) 30%, transparent);
 }
 .primary-action-customer .home-primary-icon {
-  background: rgb(13 110 163 / 12%);
+  background: color-mix(in srgb, var(--dash-accent-customer) 12%, transparent);
   color: var(--color-info);
 }
 @media (hover: hover) {
@@ -4055,19 +4055,19 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 /* Polish #18 — Installation tile accent: the dashboard's own pie
-   teal (installation-dashboard.js INSTALLATION_FEE_PIE_COLORS),
-   written as rgb() triples so the legacy hex ratchet in this file
-   does not grow. */
+   teal (installation-dashboard.js INSTALLATION_FEE_PIE_COLORS).
+   G13k8: the hue is named in tokens.css (--dash-accent-installation)
+   so these sites ride the token at identical values. */
 .primary-action-installation {
-  border-color: rgb(13 148 136 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-installation) 30%, transparent);
 }
 .primary-action-installation .home-primary-icon {
-  background: rgb(13 148 136 / 12%);
-  color: rgb(13 148 136);
+  background: color-mix(in srgb, var(--dash-accent-installation) 12%, transparent);
+  color: var(--dash-accent-installation);
 }
 @media (hover: hover) {
   .primary-action-installation:hover {
-    border-color: rgb(13 148 136);
+    border-color: var(--dash-accent-installation);
   }
 }
 
@@ -4211,17 +4211,17 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--dk-ink);
 }
 [data-theme="dark"] .primary-action-collect {
-  border-color: rgb(77 166 134 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-collect-dark) 30%, transparent);
 }
 [data-theme="dark"] .primary-action-collect .home-primary-icon {
-  background: rgb(77 166 134 / 18%);
+  background: color-mix(in srgb, var(--dash-accent-collect-dark) 18%, transparent);
   color: var(--color-brand-500);
 }
 [data-theme="dark"] .primary-action-customer {
-  border-color: rgb(56 189 248 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-customer-dark) 30%, transparent);
 }
 [data-theme="dark"] .primary-action-customer .home-primary-icon {
-  background: rgb(56 189 248 / 18%);
+  background: color-mix(in srgb, var(--dash-accent-customer-dark) 18%, transparent);
   color: var(--ds-strip-blue);
 }
 [data-theme="dark"] .primary-action-dues {
@@ -4232,17 +4232,17 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--color-pending);
 }
 [data-theme="dark"] .primary-action-closing {
-  border-color: rgb(167 139 250 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-closing-dark) 30%, transparent);
 }
 [data-theme="dark"] .primary-action-closing .home-primary-icon {
-  background: rgb(167 139 250 / 18%);
+  background: color-mix(in srgb, var(--dash-accent-closing-dark) 18%, transparent);
   color: var(--ds-strip-purple);
 }
 [data-theme="dark"] .primary-action-installation {
-  border-color: rgb(110 231 183 / 30%);
+  border-color: color-mix(in srgb, var(--dash-accent-installation-dark) 30%, transparent);
 }
 [data-theme="dark"] .primary-action-installation .home-primary-icon {
-  background: rgb(110 231 183 / 18%);
+  background: color-mix(in srgb, var(--dash-accent-installation-dark) 18%, transparent);
   color: var(--dk-accent);
 }
 /* ==========================================================================
@@ -5220,7 +5220,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    inconsistent. */
 .summary-card {
   border-radius: 16px;
-  box-shadow: 0 4px 16px rgb(22 52 43 / 6%);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--dash-shadow) 6%, transparent);
 }
 /* Home Dashboard overhaul: glued label/value pairs. The summary
    builders render `<p><span>LABEL</span><strong>VALUE</strong>` with

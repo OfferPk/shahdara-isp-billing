@@ -6105,6 +6105,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow: hidden;
   border: 1px solid var(--color-slate-700);
   background: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .ont-diag-svg {
@@ -6793,6 +6794,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .identifier-metrics-grid {
@@ -6888,6 +6890,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .mpo-metrics-grid {
@@ -6970,6 +6973,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-fast-connector-modal {
@@ -7001,6 +7005,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-otdr-launch-modal {
@@ -7035,6 +7040,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .bfa-svg {
@@ -7081,6 +7087,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .sls-svg {
@@ -7127,6 +7134,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .talkset-svg {
@@ -7612,6 +7620,7 @@ body {
   /* Compression: the title + badge stay on one row — the header is a
      single 48px row, so nothing here may wrap. */
   flex-wrap: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-title-row h2 {
@@ -7852,6 +7861,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .pending-promise-form .form-row {
@@ -8505,6 +8515,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  overflow-wrap: anywhere;
 }
 
 .pwa-status-header {
@@ -8512,12 +8523,14 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .pwa-status-title-group {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .pwa-status-eyebrow {
@@ -8627,6 +8640,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .pwa-shortcuts-title {
@@ -8832,6 +8846,7 @@ body {
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 /* Fast Customer Search keyboard navigation highlight (#312) */

@@ -46,6 +46,7 @@ test('G13cm: census put', () => {
   // G13da census: work-order/conflict lines added anywhere.
   // G13de census: conflict/optical lines added anywhere.
   // G13di census: optical-budget/svg-wrap lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 223);
+  // G13dl census: identifier/svg-wrap/pending lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 238);
   assert.ok(!nav.includes('word-break: break-all'));
 });

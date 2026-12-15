@@ -71,12 +71,14 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13be: +12 more prose lines break-word (302 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 321);
+  // G13br: +9 more prose lines break-word (330 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 330);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   // G13al: +2 flex prose lines anywhere (40 total).
   // G13bj: +2 grid label lines anywhere (42 total).
   // G13bo: +3 flex label/row lines anywhere (45 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 45);
+  // G13br: +3 flex label/title lines anywhere (48 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 48);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

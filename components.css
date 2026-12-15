@@ -4265,9 +4265,9 @@ button.expense-roznamcha-badge {
 .speed-entry-modal .modal-card { max-width: 980px; }
 .speed-entry-hint { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .speed-entry-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
-.speed-entry-toolbar label { font-size: var(--text-sm); color: var(--muted); font-weight: 700; }
+.speed-entry-toolbar label { font-size: var(--text-sm); color: var(--muted); font-weight: 700; overflow-wrap: anywhere; }
 .speed-entry-toolbar .form-input { width: auto; }
-.speed-entry-legend { font-size: var(--text-sm); color: var(--muted); }
+.speed-entry-legend { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-head, .speed-entry-row { display: grid; grid-template-columns: 2rem minmax(9rem, 1.4fr) minmax(5.5rem, .6fr) 3.2rem minmax(6.5rem, .8fr) minmax(8rem, 1fr); gap: var(--space-2); align-items: center; }
 .speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); }
 .speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; }
@@ -4277,7 +4277,7 @@ button.expense-roznamcha-badge {
 .speed-entry-method { text-transform: uppercase; text-align: center; font-weight: 700; }
 .speed-entry-method-name { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-status-cell { min-width: 0; }
-.speed-entry-status { font-size: var(--text-sm); }
+.speed-entry-status { font-size: var(--text-sm); overflow-wrap: break-word; }
 .speed-entry-status-ok { color: var(--color-paid); font-weight: 700; }
 .speed-entry-status-error { color: var(--color-overdue); font-weight: 600; }
 .speed-entry-picks { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); font-size: var(--text-sm); color: var(--ink); }
@@ -4315,19 +4315,19 @@ button.expense-roznamcha-badge {
   color: var(--ink);
   font-size: var(--text-md);
 }
-.letterhead-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.letterhead-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .bulk-tariff-hint { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
-.bulk-tariff-error { margin: var(--space-3) 0 0; color: var(--color-overdue); font-weight: 700; }
+.bulk-tariff-error { margin: var(--space-3) 0 0; color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
 .bulk-tariff-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .bulk-tariff-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .bulk-tariff-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .bulk-tariff-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bulk-tariff-meta { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); }
+.bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-rates { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .bulk-tariff-free-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-result { margin-top: var(--space-4); }
-.bulk-tariff-notice-heading { margin: var(--space-3) 0 0; color: var(--ink); }
+.bulk-tariff-notice-heading { margin: var(--space-3) 0 0; color: var(--ink); overflow-wrap: break-word; }
 .bulk-tariff-notice-btn { color: var(--green); font-weight: 700; text-decoration: none; white-space: nowrap; }
 @media (max-width: 700px) {
   .bulk-tariff-row { flex-wrap: wrap; }
@@ -4337,8 +4337,8 @@ button.expense-roznamcha-badge {
    shared .billing-modal shell → var(--modal-surface)). */
 .owner-pin-body { display: flex; flex-direction: column; gap: var(--space-2); }
 .owner-pin-input { letter-spacing: 0.35em; font-size: var(--text-lg); max-width: 220px; }
-.owner-pin-status { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); }
-.owner-pin-error { margin: 0; color: var(--color-overdue); font-size: var(--text-sm); font-weight: 600; }
+.owner-pin-status { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
+.owner-pin-error { margin: 0; color: var(--color-overdue); font-size: var(--text-sm); font-weight: 600; overflow-wrap: break-word; }
 .owner-pin-toggle { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--ink); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .owner-pin-toggle input { width: 18px; height: 18px; accent-color: var(--green); }
 .owner-pin-footer { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-3); padding: 0; }
@@ -4355,7 +4355,7 @@ button.expense-roznamcha-badge {
   padding: var(--space-4);
 }
 .field-dispatch-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.field-dispatch-title { margin: 0; font-size: var(--text-lg); color: var(--ink); min-width: 0; flex: 1; }
+.field-dispatch-title { margin: 0; font-size: var(--text-lg); color: var(--ink); min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .field-dispatch-total { font-weight: 700; color: var(--ds-success); font-size: var(--text-md); font-variant-numeric: var(--numeric); white-space: nowrap; background: var(--ds-success-bg); border: 1px solid var(--ds-success-border); border-radius: var(--radius-pill); padding: 2px var(--space-2); }
 .field-dispatch-total:empty { display: none; }
 .field-dispatch-sub { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -4371,7 +4371,7 @@ button.expense-roznamcha-badge {
 .field-dispatch-zone-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .field-dispatch-zone-name { font-weight: 800; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
 .field-dispatch-zone-count { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); white-space: nowrap; }
-.field-dispatch-counts { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
+.field-dispatch-counts { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .field-dispatch-items { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .field-dispatch-item {
   display: flex; align-items: baseline; gap: var(--space-2);
@@ -4400,7 +4400,7 @@ button.field-dispatch-item { cursor: pointer; }
    summary stat and Customers-card badge. Theme tokens only. */
 .manual-baqaya-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; }
 .manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
-.manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); }
+.manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); }
 .manual-baqaya-list { list-style: none; margin: var(--space-2-5) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); }

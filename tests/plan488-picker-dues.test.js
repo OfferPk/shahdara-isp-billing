@@ -410,7 +410,7 @@ test('wiring: the status colours live in the stylesheet, modal-scoped, no new he
   // recent mohalla staying grey on 2026-12-08.
   assert.match(styles, /#quickCollectModal \.npl-row \.qc-cust-meta\.qc-mohalla,[\s\S]*?color: var\(--color-info-dark\);/);
   assert.match(styles, /#quickCollectModal \.rqp-row \.qc-cust-meta \.qc-mohalla \{ color: var\(--color-info-dark\); \}/);
-  assert.match(styles, /\[data-theme="dark"\] #quickCollectModal \.rqp-row \.qc-cust-meta \.qc-mohalla \{ color: #7dd3fc; \}/);
+  assert.match(styles, /\[data-theme="dark"\] #quickCollectModal \.rqp-row \.qc-cust-meta \.qc-mohalla \{ color: rgb\(125 211 252\); \}/); // G42ap dark9 respelling
   // Paid-up name green, on both lookup lists.
   assert.match(styles, /#quickCollectModal \.npl-row \.qc-cust-name\.qc-name-paid-up,[\s\S]*?color: var\(--ds-success\);/);
   assert.match(styles, /#quickCollectModal \.lfd-row \.qc-cust-name\.qc-name-paid-up \{ color: var\(--ds-success\); \}/);

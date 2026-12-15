@@ -96,7 +96,7 @@ test('tick in box: the heading row carries a permanent green border in both them
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(row.includes('padding: var(--space-1) var(--space-3)'), 'row must have 4px 12px padding inside the border');
   const dark = ruleBlock(stylesSrc, '[data-theme="dark"] .qc-success-heading-row {');
-  assert.ok(dark.includes('border-color: #2dd4bf'), 'dark row border must reuse the dark focus teal');
+  assert.ok(dark.includes('border-color: rgb(45 212 191)'), 'dark row border must reuse the dark focus teal'); // G42ap dark9 respelling
   const tickInRow = ruleBlock(stylesSrc, '.qc-success-heading-row .qc-success-check {');
   assert.ok(tickInRow.includes('margin-bottom: 0'), 'the base 8px bottom margin must not apply inside the row');
   assert.ok(tickInRow.includes('flex-shrink: 0'), 'the tick must never squeeze');

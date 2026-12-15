@@ -70,5 +70,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 537, /* G42ao dark8 */ String(distinct.size));
+  assert.equal(distinct.size, 523, /* G42ap dark9 */ String(distinct.size));
 });

@@ -62,18 +62,18 @@ test('G42ao: sky dark text respelled, skipped families keep hex', () => {
   const dark = darkDecls();
   assert.equal((dark.match(/color:\s*rgb\(56 189 248\)/g) || []).length, 3,
     'dark sky text rgb count moved');
-  assert.equal((dark.match(/border-color:\s*#386053/g) || []).length, 2,
+  assert.equal((dark.match(/border-color:\s*rgb\(56 96 83\)/g) || []).length, 2, // G42ap dark9 respelling
     'dark skipped border hex count moved');
-  assert.equal((dark.match(/background:\s*#19382e/g) || []).length, 2,
+  assert.equal((dark.match(/background:\s*rgb\(25 56 46\)/g) || []).length, 2, // G42ap dark9 respelling
     'dark skipped surface hex count moved');
 });
 
 test('G42ao: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 126,
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 96, // G42ap: 30 more dark sites respelled to rgb()
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 537, String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537,
+  assert.equal(new Set(hexes).size, 523, /* G42ap dark9 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 523, /* G42ap dark9 */
     'lowercasing distinct hex count moved');
 });

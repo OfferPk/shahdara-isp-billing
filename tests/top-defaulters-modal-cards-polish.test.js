@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // Top Defaulters modal cards polish (2026-11-22, user spec): the modal
 // title's stray left border, the truncated 'Final ...' action button,
@@ -126,8 +127,8 @@ test('cards polish: rank circle and ID pill rules use tokens', () => {
   assert.ok(/min-width:\s*18px/.test(rank) && /height:\s*18px/.test(rank),
     'rank must be an 18px circle (pill for 2+ digit ranks)');
   assert.ok(/border-radius:\s*var\(--radius-pill\)/.test(rank), 'rank must use the pill radius');
-  assert.ok(/background:\s*var\(--bg-soft,\s*#f1f5f3\)/.test(rank),
-    'rank background must be var(--bg-soft, #f1f5f3) — the exact Recovery Pipeline token value');
+  assert.ok(/background:\s*var\(--bg-soft\)/.test(rank), /* G42z: dead fallback dropped */
+    'rank background must ride the --bg-soft token (G42z dropped the dead fallback)');
   assert.ok(/font-size:\s*var\(--text-table-head\)/.test(rank), 'rank must be 11px');
   const pill = ruleBody('.defaulter-card-id-pill');
   assert.ok(pill, 'no .defaulter-card-id-pill rule');
@@ -165,10 +166,9 @@ test('cards polish: the new rules add no new hex (fallbacks only)', () => {
   ].filter(Boolean).join(' ');
   const hexes = [...new Set((bodies.match(/#[0-9a-fA-F]{3,6}\b/g) || []).map((h) => h.toLowerCase()))];
   for (const h of hexes) {
-    assert.ok(['#f1f5f3', '#f1f5f9'].includes(h),
-      `new rules must not introduce hex ${h} — only pre-existing fallbacks (#f1f5f3 / #f1f5f9; G42j slate fallback is a token)`);
+    assert.ok(['#f1f5f9'].includes(h), /* G42z: rank fallback literal gone */
+      `new rules must not introduce hex ${h} — only the pre-existing fallback (#f1f5f9; G42z dropped the rank fallback)`);
   }
-  // Both fallbacks already occur in styles.css outside the new rules.
-  assert.ok((stylesCss.match(/#f1f5f3/g) || []).length >= 2, '#f1f5f3 must pre-exist in styles.css');
+  // The remaining fallback already occurs in styles.css outside the new rules.
   assert.ok((stylesCss.match(/#f1f5f9/g) || []).length >= 2, '#f1f5f9 must pre-exist in styles.css');
 });

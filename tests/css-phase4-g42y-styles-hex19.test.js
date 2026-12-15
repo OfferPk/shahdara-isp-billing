@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // CSS Phase 4 G42y — styles hex tail 19, dead fallback trio.
 // Census at base: three hex literals rode styles.css only as
 // var fallbacks — the sunken-surface fallback at seven sites
@@ -31,7 +32,7 @@ test('G42y: dead fallback hex are gone from the whole sheet', () => {
 });
 
 test('G42y: every migrated site rides the bare tokens', () => {
-  assert.equal(raw.split('var(--surface-sunken)').length - 1, 6);
+  assert.equal(raw.split('var(--surface-sunken)').length - 1, 7 /* G42z: adj-history fallback dropped */);
   assert.equal(raw.split('var(--surface-alt)').length - 1, 4);
   assert.equal(raw.split('var(--text-muted)').length - 1, 3);
 });
@@ -60,5 +61,5 @@ test('G42y: migrated sites keep their surface and text roles', () => {
 test('G42y: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 571, String(distinct.size));
+  assert.equal(distinct.size, 564, String(distinct.size));
 });

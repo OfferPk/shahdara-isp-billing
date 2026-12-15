@@ -1,0 +1,77 @@
+// CSS Phase 4 G42z — styles hex tail 20, dead fallback septet.
+// Census at base: seven hex literals rode styles.css only as
+// var fallbacks — accent at one site, line at two, and the
+// sunken-surface, soft-background, muted, border-colour,
+// subtle-surface and page-surface fallbacks at one site each.
+// Every one of those tokens is defined in the tokens.css root
+// block (line, muted, soft-background and subtle-surface also
+// in both dark blocks) and tokens.css loads before styles.css,
+// so the fallbacks never fired and dropping them changes
+// nothing in either theme. The defaulter rank comment that
+// spelled one fallback literal now names the token instead.
+// Skipped unsafe: the paid background and overdue literals
+// also sit in the minified head, the slate and pale base
+// families would flip unreadable in dark, one pale literal
+// also sits in an attribute selector matching inline
+// styles, and the chart offline swatch literal stays hex
+// by an earlier parent decision recorded beside it.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42z: dead fallback hex are gone from the whole sheet', () => {
+  for (const h of ['#1f6b52', '#d0e0d8', '#f1f5f3', '#556b62',
+    '#d0d7de', '#f6f8fa', '#f0f2f5']) {
+    assert.ok(!new RegExp(h, 'i').test(raw), h + ' fallback literal remains');
+  }
+});
+
+test('G42z: every migrated site rides the bare tokens', () => {
+  assert.equal(raw.split('var(--accent)').length - 1, 1);
+  assert.equal(raw.split('var(--line)').length - 1, 118);
+  assert.equal(raw.split('var(--surface-sunken)').length - 1, 7);
+  assert.equal(raw.split('var(--bg-soft)').length - 1, 1);
+  assert.equal(raw.split('var(--muted)').length - 1, 129);
+  assert.equal(raw.split('var(--border-color)').length - 1, 1);
+  assert.equal(raw.split('var(--surface-bg-subtle)').length - 1, 1);
+  assert.equal(raw.split('var(--surface-bg)').length - 1, 1);
+});
+
+test('G42z: tokens stay defined in root and dark blocks', () => {
+  assert.equal(tokens.split('--accent: var(--color-brand-600);').length - 1, 1);
+  assert.equal(tokens.split('--line: var(--color-neutral-200);').length - 1, 1);
+  assert.equal(tokens.split('--line: #253d35;').length - 1, 2);
+  assert.equal(tokens.split('--bg-soft: #f4f8f6;').length - 1, 1);
+  assert.equal(tokens.split('--bg-soft: #192d27;').length - 1, 2);
+  assert.equal(tokens.split('--muted: var(--color-neutral-500);').length - 1, 1);
+  assert.equal(tokens.split('--muted: #8ca39a;').length - 1, 2);
+  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 1);
+  assert.equal(tokens.split('--surface-bg-subtle: #f6f8fa;').length - 1, 1);
+  assert.equal(tokens.split('--surface-bg-subtle: #182d27;').length - 1, 2);
+  assert.equal(tokens.split('--surface-bg: var(--color-slate-50);').length - 1, 1);
+});
+
+test('G42z: migrated sites keep their colour roles', () => {
+  const body = strip(raw);
+  const sort = body.indexOf('.sort-indicator');
+  assert.ok(sort >= 0 && /color: var\(--accent\);/
+    .test(body.slice(sort, sort + 200)), 'sort indicator not on the accent token');
+  const rank = body.indexOf('.defaulter-card-rank');
+  assert.ok(rank >= 0 && /background: var\(--bg-soft\);/
+    .test(body.slice(rank, rank + 400)), 'defaulter rank not on the soft token');
+  const dialog = body.indexOf('.inline-bill-dialog');
+  assert.ok(dialog >= 0 && /border: 1px solid var\(--border-color\);/
+    .test(body.slice(dialog, dialog + 300)), 'inline-bill dialog not on the border token');
+});
+
+test('G42z: distinct hex count drops by seven', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 564, String(distinct.size));
+});

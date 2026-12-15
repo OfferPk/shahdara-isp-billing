@@ -648,7 +648,7 @@ textarea { line-height: 1.5; }
   display: inline-block;
   margin-inline-start: var(--space-1);
   font-size: 11px;
-  color: var(--accent, #1f6b52);
+  color: var(--accent);
 }
 .table-filter-toolbar {
   display: flex;
@@ -4907,7 +4907,7 @@ html, body {
 .statement-modal-controls select {
   padding: 6px var(--space-3);
   font-size: 16px;
-  border: 1px solid var(--line, #d0e0d8);
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface, var(--color-neutral-0));
   color: var(--text, #172420);
@@ -4921,7 +4921,7 @@ html, body {
 .statement-modal-controls input[type="search"] {
   padding: 6px var(--space-3);
   font-size: 16px;
-  border: 1px solid var(--line, #d0e0d8);
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface, var(--color-neutral-0));
   color: var(--text, #172420);
@@ -7340,7 +7340,7 @@ html, body {
 .adj-history-badge {
   font-size: 11px;
   padding: 2px var(--space-2);
-  background: var(--surface-sunken, #f1f5f3);
+  background: var(--surface-sunken);
   border-radius: var(--radius-pill);
   color: var(--muted, #60756c);
 }
@@ -15845,9 +15845,9 @@ dialog.help-guide-modal.billing-modal {
 /* Top Defaulters modal cards polish (2026-11-22): rank is a small muted
    circle/label ('1.') and the customer ID is a subtle pill ('#33'), so
    the two '#' symbols no longer sit side-by-side. The rank is a pill
-   for 2+ digit ranks (min-width + padding). --bg-soft falls back to
-   #f1f5f3 — the exact value the Recovery Pipeline PR defines for the
-   token — so the colour is identical before and after that merge. */
+   for 2+ digit ranks (min-width + padding). The rank rides the
+   --bg-soft token (defined in tokens.css), so no fallback literal
+   is needed here. */
 .defaulter-card-rank {
   display: inline-flex;
   align-items: center;
@@ -15856,7 +15856,7 @@ dialog.help-guide-modal.billing-modal {
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-pill);
-  background: var(--bg-soft, #f1f5f3);
+  background: var(--bg-soft);
   color: var(--text-muted, var(--color-slate-500));
   font-size: var(--text-table-head);
   font-weight: 700;
@@ -18396,7 +18396,7 @@ dialog.modal-dialog-lg {
   #expensesView .table-scroll tbody td:nth-child(5) {
     grid-area: notes;
     font-size: 12px;
-    color: var(--muted, #556b62);
+    color: var(--muted);
     text-align: start;
   }
 
@@ -19683,7 +19683,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   width: 92vw;
   padding: 0;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-color, #d0d7de);
+  border: 1px solid var(--border-color);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
 }
 .inline-bill-modal-content {
@@ -19694,7 +19694,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   font-size: 13px;
   color: var(--text-muted);
   font-weight: 500;
-  background: var(--surface-bg-subtle, #f6f8fa);
+  background: var(--surface-bg-subtle);
   padding: 6px var(--space-2-5);
   border-radius: 6px;
   border-inline-start: 3px solid var(--accent, #0284c7);
@@ -19717,7 +19717,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   gap: 6px;
 }
 .inline-bill-quick-picks .chip-btn {
-  background: var(--surface-bg, #f0f2f5);
+  background: var(--surface-bg);
   border: 1px solid var(--border-color, var(--color-slate-300));
   border-radius: 16px;
   padding: var(--space-1) var(--space-2-5);

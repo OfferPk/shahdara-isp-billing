@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -265,7 +266,7 @@ test('G2b: the two new tokens are defined where D3(a)/D4(d) put them', () => {
 });
 
 test('G2c: no new hex anywhere the ratchets watch', () => {
-  // styles.css keeps exactly 577 distinct hex (comment-stripped,
+  // styles.css keeps exactly 574 distinct hex (comment-stripped,
   // 608 → 610 is the Customers List Cards polish (D2: #1E3A5F + #9f1239),
   // and 610 → 611 is the Monthly staff salary cards (2026-12-08: the
   // user-specified #4f46e5 indigo top-border accent).
@@ -275,7 +276,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount('styles.css'), 577) /* G42m re-pin */; // G42l re-pin
+  assert.equal(hexCount('styles.css'), 574) /* G42m re-pin */; // G42l re-pin
   assert.equal(hexCount('dark-contrast.css'), 1); // G45a hex tail
   assert.equal(hexCount('components.css'), 0);
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):

@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -172,7 +173,7 @@ test('B1: hex ratchets unchanged', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles), 577, 'styles.css hex ratchet');
+  assert.equal(distinctHex(styles), 574, 'styles.css hex ratchet');
   assert.equal(distinctHex(routerCss), 0, 'screen-router.css hex ratchet (G45a hex tail)');
 });
 

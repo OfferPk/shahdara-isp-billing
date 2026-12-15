@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -65,5 +66,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 577, String(distinct.size));
+  assert.equal(distinct.size, 574, String(distinct.size));
 });

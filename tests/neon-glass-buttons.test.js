@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -361,7 +362,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 577, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
+    { styles: 574, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

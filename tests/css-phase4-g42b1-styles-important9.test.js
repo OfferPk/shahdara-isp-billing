@@ -10,7 +10,8 @@
 // the dark-contrast printing rules reach only inner content. The
 // width, max-width, max-height, margin and padding flags stay
 // load-bearing: the phone dialog shell sets all five in the
-// important tier at narrow widths. 505 stay.
+// important tier at narrow widths. 505 stayed; G42b2 then
+// demoted twenty print inner-container flags, so 485 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,8 +38,8 @@ const flows = [
     /background: var\(--color-neutral-0\);/],
 ];
 
-test('G42b1: census drops from 525 to 505', () => {
-  assert.equal((css.match(/!important/g) || []).length, 505);
+test('G42b1: census drops from 525 to 505, then G42b2 to 485', () => {
+  assert.equal((css.match(/!important/g) || []).length, 485);
 });
 
 test('G42b1: print-flow position demotes in all five flows', () => {

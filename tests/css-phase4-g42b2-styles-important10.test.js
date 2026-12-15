@@ -1,0 +1,90 @@
+// CSS Phase 4 G42b2 — styles important tail 10. Census at base:
+// 505 flagged declarations (comments excluded). The print inner
+// containers of the five flows (batch slips/preview + slip,
+// statement preview, invoice preview + sheet, audit table wrap,
+// register scroll table) demote twenty flags. Each selector is
+// body.printing-* plus a class (0,2,1), above the base container
+// rules (0,1,0) and the dark background twins (0,2,0). No other
+// sheet targets these containers; the dark-contrast printing
+// rules reach only deeper inner content. The modal sizing flags
+// and the visibility/display print guards stay load-bearing.
+// 485 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' print rule exists');
+  return m[1];
+};
+
+test('G42b2: census drops from 505 to 485', () => {
+  assert.equal((css.match(/!important/g) || []).length, 485);
+});
+
+test('G42b2: batch inner containers demote five flags', () => {
+  const body = blockFor('body\\.printing-batch \\.batch-receipt-slips-container,\\s*' +
+    'body\\.printing-batch \\.batch-receipt-preview-container');
+  for (const d of [/overflow: visible;/, /max-height: none;/,
+    /background: none;/, /padding: 0;/, /display: block;/]) {
+    assert.match(body, d);
+  }
+  assert.doesNotMatch(body, /!important/);
+  const slip = blockFor('body\\.printing-batch \\.batch-receipt-slip');
+  assert.match(slip, /background: var\(--color-neutral-0\);/);
+  assert.doesNotMatch(slip, /background:[^;]*!important/);
+});
+
+test('G42b2: statement and invoice inners demote ten flags', () => {
+  const st = blockFor('body\\.printing-statement \\.statement-preview-container');
+  assert.match(st, /padding: 0;/);
+  assert.match(st, /background: transparent;/);
+  assert.doesNotMatch(st, /!important/);
+  const inv = blockFor('body\\.printing-invoice \\.bill-invoice-preview-container');
+  for (const d of [/padding: 0;/, /margin: 0;/,
+    /background: var\(--color-neutral-0\);/, /overflow: visible;/,
+    /max-height: none;/]) {
+    assert.match(inv, d);
+  }
+  assert.doesNotMatch(inv, /!important/);
+  const sheet = blockFor('body\\.printing-invoice \\.bill-invoice-sheet');
+  for (const d of [/padding: 0;/, /max-width: 100%;/, /width: 100%;/]) {
+    assert.match(sheet, d);
+  }
+  assert.doesNotMatch(sheet, /!important/);
+});
+
+test('G42b2: audit and register wraps demote four flags', () => {
+  const audit = blockFor('body\\.printing-audit \\.audit-table-wrap');
+  assert.match(audit, /max-height: none;/);
+  assert.match(audit, /overflow: visible;/);
+  assert.doesNotMatch(audit, /!important/);
+  const reg = blockFor('body\\.printing-daily-register \\.reg-scroll-table,\\s*' +
+    'body\\.printing-register \\.reg-scroll-table');
+  assert.match(reg, /max-height: none;/);
+  assert.match(reg, /overflow: visible;/);
+  assert.doesNotMatch(reg, /!important/);
+});
+
+test('G42b2: competitors sit below; guards stay load-bearing', () => {
+  // Base and dark-twin container rules are unflagged and lower.
+  assert.match(css, /\.batch-receipt-slips-container \{[^}]*overflow-y: auto;/);
+  assert.match(css,
+    /\[data-theme="dark"\] \.batch-receipt-slips-container \{[^}]*background: rgb\(16 26 22\);/);
+  assert.match(css, /\.audit-table-wrap \{[^}]*max-height: 280px;/);
+  assert.match(css, /\.reg-scroll-table \{[^}]*max-height: 220px;/);
+  // No other sheet targets these containers at all.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'dark-contrast.css', 'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /batch-receipt-slips-container|statement-preview-container|bill-invoice-preview-container|audit-table-wrap|reg-scroll-table/, f);
+  }
+  // Visibility and display print guards keep their flags.
+  assert.match(css, /body\.printing-batch \* \{\s*visibility: hidden !important;/);
+  assert.match(css, /body\.printing-invoice \.modal-heading,\s*body\.printing-invoice \.invoice-modal-controls \{\s*display: none !important;/);
+});

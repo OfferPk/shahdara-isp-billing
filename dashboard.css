@@ -2993,8 +2993,12 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     width: 100% !important;
     background: transparent;
   }
+  /* G13dc: border flag dropped — equal-specificity base border
+     loses to this later print rule, and the dark twin only sets
+     border-color, so the none style stands in both themes. The
+     background flag stays: the dark twin would win it. */
   .briefing-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     max-width: 100%;
     padding: 0;
@@ -3002,7 +3006,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   }
   .briefing-slip-wrapper {
     background: transparent !important;
-    border: none !important;
+    /* G13dc: same border reasoning as the card above. */
+    border: none;
     padding: 0;
   }
   .briefing-slip {

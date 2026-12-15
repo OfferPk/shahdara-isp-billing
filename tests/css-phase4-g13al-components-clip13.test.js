@@ -46,7 +46,8 @@ test('G13al-1: splitter/signal/field-mode/report prose lines now break-word', ()
 
 test('G13al-2: wrap census pinned after the twelve new lines', () => {
   // G13al: +10 prose lines break-word, +2 flex lines anywhere (242 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 242);
+  // G13aq: +12 more prose lines break-word (254 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 254);
   // G13al: +2 flex prose lines anywhere (40 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);

@@ -60,7 +60,8 @@ test('G13g-4: wrap census pinned, design ellipsis kept', () => {
   // G13ae: +12 more prose lines break-word (220 total).
   // G13ai: +12 more prose lines break-word (232 total).
   // G13al: +10 prose lines break-word, +2 flex lines anywhere (242 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 242);
+  // G13aq: +12 more prose lines break-word (254 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 254);
   // G13al: +2 flex prose lines anywhere (40 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);

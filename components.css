@@ -1701,7 +1701,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-resolve-form { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .ticket-resolve-line { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
-.profile-tickets-warning { color: var(--amber); font-weight: 700; }
+.profile-tickets-warning { color: var(--amber); font-weight: 700; overflow-wrap: break-word; }
 .profile-tickets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 700px) {
@@ -1720,7 +1720,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
 .inventory-stock-card.inventory-low p strong { color: var(--color-overdue); }
 .inventory-low-note span { color: var(--color-overdue); font-weight: 700; }
-.inventory-book-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.inventory-book-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .inventory-book-form .form-input { width: 100%; }
 .inventory-book-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-162: WDM converter A/B matcher — token-only, inside the Stock Book modal. */
@@ -1743,7 +1743,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-bag-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .field-bag-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.field-bag-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.field-bag-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .field-bag-form .form-input { width: 100%; }
 .field-bag-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
@@ -1759,7 +1759,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .fiber-drum-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .fiber-drum-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .fiber-drum-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.fiber-drum-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.fiber-drum-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .fiber-drum-form .form-input { width: 100%; }
 .fiber-drum-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -1773,7 +1773,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.outage-impact-card .outage-impact-message { display: block; color: var(--ink); }
+.outage-impact-card .outage-impact-message { display: block; color: var(--ink); overflow-wrap: break-word; }
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); }
@@ -1787,7 +1787,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-109: post-storm inspection checklist — theme tokens only. */
 .storm-inspection-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
-.storm-inspection-run-meta { color: var(--ink); font-size: 13px; font-weight: 600; margin: var(--space-2-5) 0 var(--space-1); }
+.storm-inspection-run-meta { color: var(--ink); font-size: 13px; font-weight: 600; margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .storm-inspection-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
 .storm-inspection-list { display: grid; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
 .storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
@@ -1832,7 +1832,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .saad-visits-payment-list p strong { color: var(--ink); }
-.saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .saad-visits-form .form-input { width: 100%; }
 .saad-visits-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -1876,7 +1876,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-10: checksum note in the restore preview + sync-code paste block. */
 .backup-checksum-note { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .branch-guard-delta { margin: var(--space-2-5) 0 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--modal-surface); }
-.branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); }
 .branch-guard-delta-voided { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 .backup-checksum-note.checksum-verified { color: var(--ink); }
@@ -1904,7 +1904,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .install-tracker-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .install-tracker-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .install-tracker-form .form-input { width: 100%; }
 .install-tracker-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -1931,6 +1931,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mikrotik-output-note {
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: break-word;
 }
 /* SISP-47: vacation-hold router section in the profile — same surface
  * rhythm as the other profile sections, theme tokens only. */
@@ -1947,7 +1948,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-card-body h3 { margin: var(--space-2) 0 2px; }
 .qr-khata-line { margin: 3px 0; }
 .qr-khata-canvas { display: block; margin: var(--space-3) auto; max-width: 100%; height: auto; }
-.qr-khata-note { margin: var(--space-3) 0; }
+.qr-khata-note { margin: var(--space-3) 0; overflow-wrap: break-word; }
 .qr-khata-link { overflow-wrap: anywhere; font-size: 0.85em; margin: var(--space-2-5) 0 0; }
 .qr-khata-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; }
@@ -1973,7 +1974,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); }
 .pending-works-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
 .pending-works-form .form-input { width: 100%; }
-.pending-works-empty { color: var(--muted); font-size: 13px; margin: 0; }
+.pending-works-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .pending-works-list { grid-template-columns: 1fr; }
   .pending-works-card p strong { text-align: left; }

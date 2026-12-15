@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // Customers List Cards polish (Task 14, user spec 2026-11-22): distinct
@@ -317,11 +318,11 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
   // the true red #a3342d on #ffebea, distinct from the Offline dusty rose next to it).
   assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*#ffebea;\s*color:\s*#a3342d;\s*border-color:\s*#fecaca/, 'Not set is the health-critical red triple');
-  assert.match(cssRule(styles, '.customer-card-meta-chip--area'), /background:\s*var\(--qc-low-bg\);\s*color:\s*#0369a1;\s*border-color:\s*#bae6fd/, 'Area is the sky triple (D3)');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--area'), /background:\s*var\(--qc-low-bg\);\s*color:\s*var\(--color-info-dark\);\s*border-color:\s*#bae6fd/, 'Area is the sky triple (D3)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--package'), /background:\s*var\(--qc-purple-bg\);\s*color:\s*var\(--qc-purple-text\);\s*border-color:\s*var\(--color-slate-300\)/, 'Package is the purple pair + slate border (D4)');
   // Package-not-set is the Area sky triple (user 2026-12-02: "Package not set" blue, not
   // slate — blue chosen over pink so it stays distinct from the red "Not set" pill).
-  assert.match(cssRule(styles, '.customer-card-meta-chip--package-not-set'), /background:\s*var\(--qc-low-bg\);\s*color:\s*#0369a1;\s*border-color:\s*#bae6fd/, 'Package-not-set is the Area sky triple');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--package-not-set'), /background:\s*var\(--qc-low-bg\);\s*color:\s*var\(--color-info-dark\);\s*border-color:\s*#bae6fd/, 'Package-not-set is the Area sky triple');
   assert.match(cssRule(styles, '.customer-card-meta-chip--ref'), /background:\s*#fffbeb;\s*color:\s*#92400e;\s*border-color:\s*#fde68a/, 'Ref is the amber triple');
 });
 
@@ -399,7 +400,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 592, 'styles.css distinct hex is 592 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 590, 'styles.css distinct hex is 590 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

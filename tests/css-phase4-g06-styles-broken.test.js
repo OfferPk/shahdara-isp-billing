@@ -1,3 +1,4 @@
+// G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // CSS Phase 4 G06 — styles broken group (styles.css only).
 //
@@ -31,8 +32,8 @@ const tokens = read('tokens.css');
 test('G06 fix 2: mqp-avatar gradient typo fixed, no linear-space anywhere', () => {
   assert.ok(!styles.includes('linear-space('), 'invalid linear-space() must be gone');
   assert.ok(
-    styles.includes('background: linear-gradient(135deg, #0284c7, #0369a1);'),
-    'avatar uses the intended gradient (hexes already existed)',
+    styles.includes('background: linear-gradient(135deg, #0284c7, var(--color-info-dark));'),
+    'avatar uses the intended gradient (info-dark token, G42q)',
   );
 });
 

@@ -1544,9 +1544,9 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-card-meta-chip--active { background: #ecfdf5; color: var(--color-emerald-dark); border-color: #a7f3d0; }
 .customer-card-meta-chip--offline { background: #fff1f0; color: #783631; border-color: #dfb4b1; }
 .customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: #fecaca; }
-.customer-card-meta-chip--area { background: var(--qc-low-bg); color: #0369a1; border-color: #bae6fd; }
+.customer-card-meta-chip--area { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
 .customer-card-meta-chip--package { background: var(--qc-purple-bg); color: var(--qc-purple-text); border-color: var(--color-slate-300); }
-.customer-card-meta-chip--package-not-set { background: var(--qc-low-bg); color: #0369a1; border-color: #bae6fd; }
+.customer-card-meta-chip--package-not-set { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
 .customer-card-meta-chip--ref { background: #fffbeb; color: #92400e; border-color: #fde68a; }
 /* The Lifetime chip keeps its own green chrome from the base rule
    below (the Round 2 strip rule that forced it transparent is
@@ -6533,7 +6533,7 @@ html, body {
 }
 
 .audit-pill-info {
-  background: #e0f2fe;
+  background: var(--color-info-soft);
   color: #075985;
 }
 
@@ -6992,8 +6992,8 @@ html, body {
 }
 
 .pay-method-badge.badge-digital {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--color-info-soft);
+  color: var(--color-info-dark);
 }
 
 .register-modal-actions {
@@ -9948,7 +9948,7 @@ html, body {
 /* QC speed pill (user, 2026-11-22; recoloured 2026-12-02): the area +
    speed line on a picker card is a pill with the speed's emoji before
    the speed. Two-tone since 2026-12-02 (user: the whitish pill looked
-   washed out on the pale-pink due card) — mohalla blue #0369a1 and
+   washed out on the pale-pink due card) — mohalla blue var(--color-info-dark) and
    package purple var(--qc-purple-text), on a blue-tint pill
    var(--qc-low-bg), mirroring the directory card's area/package pills
    (styles.css:1278-1279). No border (a 1px border would add 2px to
@@ -9961,7 +9961,7 @@ html, body {
    span. Inner spans are inline, so the ellipsis still works. */
 .qc-speed-pill {
   background: var(--qc-low-bg);
-  color: #0369a1;
+  color: var(--color-info-dark);
   border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-2);
 }
@@ -12301,7 +12301,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--raast { background: #fef3c7; color: #92400e; }
-.qc-method-badge--bank { background: #e0f2fe; color: #0369a1; }
+.qc-method-badge--bank { background: var(--color-info-soft); color: var(--color-info-dark); }
 .qc-method-badge--other { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--nomark { padding-left: var(--space-2); }
 /* Copy buttons (I5 + I18) — modal-scoped so the 28px min-height beats the
@@ -13710,8 +13710,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .method-chip.bank {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--color-info-soft);
+  color: var(--color-info-dark);
 }
 
 .method-chip.other {
@@ -14304,7 +14304,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .badge-info {
-  background: #e0f2fe;
+  background: var(--color-info-soft);
   color: #075985;
 }
 
@@ -14572,8 +14572,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .target-status-badge.badge-pending {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--color-info-soft);
+  color: var(--color-info-dark);
 }
 
 /* Dark Mode Overrides for Collection Target */
@@ -14680,7 +14680,7 @@ dialog.help-guide-modal.billing-modal {
   width: 48px;
   height: 48px;
   border-radius: var(--ds-radius);
-  background: linear-gradient(135deg, #0284c7, #0369a1);
+  background: linear-gradient(135deg, #0284c7, var(--color-info-dark));
   background-color: #0270a8;
   color: var(--color-neutral-0);
   display: flex;
@@ -14965,7 +14965,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-btn-call {
   background: #0270a8;
   color: var(--color-neutral-0);
-  border-color: #0369a1;
+  border-color: var(--color-info-dark);
 }
 
 .mqp-btn-profile {
@@ -16968,8 +16968,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .table-billing-badge.status-partial {
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--color-info-soft);
+  color: var(--color-info-dark);
 }
 
 .table-billing-badge.status-empty {
@@ -17743,8 +17743,8 @@ dialog.help-guide-modal.billing-modal {
 
 .expense-area-badge {
   display: inline-block;
-  background: #e0f2fe;
-  color: #0369a1;
+  background: var(--color-info-soft);
+  color: var(--color-info-dark);
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   font-size: 11px;
@@ -17753,8 +17753,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .expense-area-badge {
-  background: #0369a1;
-  color: #e0f2fe;
+  background: var(--color-info-dark);
+  color: var(--color-info-soft);
 }
 
 .expense-roznamcha-badge {
@@ -18952,7 +18952,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border: 1px solid #fca5a5;
 }
 .wada-badge-upcoming {
-  background: #e0f2fe;
+  background: var(--color-info-soft);
   color: #075985;
   border: 1px solid #bae6fd;
 }
@@ -19730,7 +19730,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }@media (hover: hover) {
 
   .inline-bill-quick-picks .chip-btn:hover {
-    background: var(--primary-light, #e0f2fe);
+    background: var(--primary-light, var(--color-info-soft));
     border-color: var(--accent, #0284c7);
     color: var(--accent, #0284c7);
   }

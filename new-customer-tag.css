@@ -75,7 +75,7 @@
 .nct-row-month { font-size: 0.78rem; font-weight: 700; color: var(--muted); overflow-wrap: break-word; }
 .nct-row-amount strong { font-size: 0.95rem; }
 .nct-row-entry { display: grid; gap: 6px; justify-items: end; }
-.nct-untag-btn { min-height: 44px; }
+.nct-untag-btn { min-height: 44px; overflow-wrap: anywhere; }
 
 /* Review */
 .nct-review { display: grid; gap: 6px; padding-top: var(--space-1); border-top: 1px solid var(--line); }
@@ -91,7 +91,7 @@
 .nct-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 .nct-review-empty { padding: var(--space-2-5); text-align: center; font-size: 0.82rem; color: var(--muted); overflow-wrap: break-word; }
-.nct-remove-btn { min-height: 44px; padding: 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; }
+.nct-remove-btn { min-height: 44px; padding: 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 
 /* Footer */
 .nct-footer {

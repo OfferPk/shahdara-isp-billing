@@ -313,21 +313,25 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .badge-sent {
   background: var(--color-info-bg);
   color: var(--color-info-strong);
+  overflow-wrap: break-word;
 }
 
 .badge-recorded {
   background: var(--color-info-soft);
   color: var(--color-info-dark);
+  overflow-wrap: break-word;
 }
 
 .badge-review {
   background: var(--color-warning-bg);
   color: var(--color-warning);
+  overflow-wrap: break-word;
 }
 
 .badge-pending {
   background: var(--color-slate-100);
   color: var(--color-slate-600);
+  overflow-wrap: break-word;
 }
 
 .row-status-mobile {

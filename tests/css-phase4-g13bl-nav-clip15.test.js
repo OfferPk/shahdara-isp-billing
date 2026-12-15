@@ -55,24 +55,24 @@ test('G13bl: flex rows and amount pill wrap anywhere, census put', () => {
   // G13cm clip22: +15 anywhere (van/fdt flex/grid lines).
   // G13cq clip23: +15 anywhere (fdt/ont/probe flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 538);
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 550);
   assert.ok(!nav.includes('word-break: break-all'));
 });

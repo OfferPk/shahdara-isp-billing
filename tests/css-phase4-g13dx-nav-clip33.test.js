@@ -42,16 +42,16 @@ test('G13dx: health, whatsapp and palette lines wrap anywhere', () => {
 
 test('G13dx: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 538);
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 550);
   assert.ok(!nav.includes('word-break: break-all'));
 });

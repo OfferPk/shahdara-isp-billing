@@ -1810,16 +1810,19 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   .summary-value {
     font-size: 16px;
       overflow-wrap: break-word;
+      overflow-wrap: anywhere;
 }
 
   .summary-label {
     font-size: var(--text-xs);
       overflow-wrap: break-word;
+      overflow-wrap: anywhere;
 }
 
   .summary-period {
     font-size: var(--text-xs);
       overflow-wrap: break-word;
+      overflow-wrap: anywhere;
 }
 
   /* Table density on landscape */
@@ -4348,6 +4351,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-select,
@@ -4420,6 +4424,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-form-actions {
@@ -5324,6 +5329,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-form-field-full {
@@ -5868,6 +5874,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.3px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .budget-section-heading {
@@ -5967,6 +5974,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .budget-buttons-row {
@@ -6169,6 +6177,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 600;
   color: var(--text-muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .fdt-form-group input,
@@ -6325,6 +6334,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 600;
   color: var(--text-muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .ont-form-group input,
@@ -6558,6 +6568,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .probe-meta-group input {
@@ -8109,6 +8120,7 @@ body {
   font-weight: 600;
   color: var(--text-color);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pending-promise-form input,

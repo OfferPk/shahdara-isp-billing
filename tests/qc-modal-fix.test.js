@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
@@ -19,9 +20,9 @@
 // Ratchet disclosure (in the PR body too): the user's palette is
 // implemented as --qc-* tokens in tokens.css — the user's exact hex
 // values live there, and styles.css uses only var(), so styles.css
-// stays at 594 distinct hex (603 before G42h; 608 + the two spec literals from the
+// stays at 592 distinct hex (603 before G42h; 608 + the two spec literals from the
 // Customers List Cards polish; 613 before Plan 589 removed five hex)
-// and the ==594 pins stay green. No new hex enters any legacy
+// and the ==592 pins stay green. No new hex enters any legacy
 // stylesheet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -426,7 +427,7 @@ test('(14) the help dialog is a nested overlay with an SVG X close and a Got-it 
 
 // --- Ratchet: the user's palette lives in tokens.css, not styles.css ---
 
-test('ratchet: styles.css stays at 594 distinct hex — the palette is tokens, not new hex', () => {
+test('ratchet: styles.css stays at 592 distinct hex — the palette is tokens, not new hex', () => {
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
@@ -441,7 +442,7 @@ test('ratchet: styles.css stays at 594 distinct hex — the palette is tokens, n
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 594); // G42m re-pin
+  assert.equal(distinctHex(styles).size, 592); // G42m re-pin
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

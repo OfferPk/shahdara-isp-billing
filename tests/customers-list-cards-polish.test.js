@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // Customers List Cards polish (Task 14, user spec 2026-11-22): distinct
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
@@ -398,7 +399,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 594, 'styles.css distinct hex is 594 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 592, 'styles.css distinct hex is 592 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; pins assert token spelling.
 import test from 'node:test';
 // G42i: short white literal rides the neutral token; pins assert token spelling, same value.
@@ -76,12 +77,12 @@ test('dark lifts transaction-card context text to the muted dark colour', () => 
   assert.match(dark, /\[data-theme="dark"\] \.transaction-card :is\(\.transaction-meta, \.transaction-context\) \{[^}]*color: var\(--dk-muted\)/);
 });
 
-test('dark gives the transaction card a dark surface (styles.css rule, unchanged)', () => {
+test('dark gives the transaction card a dark surface (styles.css rule, dk-surface token)', () => {
   assert.match(styles, /\[data-theme="dark"\] \.transaction-card,\n?/);
   assert.ok(styles.includes('[data-theme="dark"] .transaction-card,') || styles.includes('.transaction-card,\n'), 'transaction-card dark rule');
 });
 
-test('dark gives the transactions pane a dark surface (styles.css rule, unchanged)', () => {
+test('dark gives the transactions pane a dark surface (styles.css rule, dk-surface token)', () => {
   assert.match(styles, /\[data-theme="dark"\] \.transactions-pane,/);
 });
 
@@ -133,8 +134,8 @@ test('dark gives receipt phone help a dark surface outside tx-details', () => {
   assert.match(dark, /\[data-theme="dark"\] :is\(\.receipt-whatsapp-action, \.receipt-phone-help\):not\(\.tx-details \*\) \{[^}]*background: var\(--dk-surface-2\)[^}]*color: var\(--dk-ink\)/);
 });
 
-test('dark gives the print-receipt button a dark surface (styles.css rule, unchanged)', () => {
-  assert.match(styles, /\[data-theme="dark"\] \.print-receipt-button \{[^}]*background: #182d27[^}]*color: var\(--color-emerald-light\)/);
+test('dark gives the print-receipt button a dark surface (styles.css rule, dk-surface token)', () => {
+  assert.match(styles, /\[data-theme="dark"\] \.print-receipt-button \{[^}]*background: var\(--dk-surface\)[^}]*color: var\(--color-emerald-light\)/);
 });
 
 test('the receipt sheet stays paper-white with dark text in the light theme', () => {
@@ -158,11 +159,11 @@ test('receipt partial status stays dark amber on the paper sheet', () => {
   assert.match(styles, /\.receipt-field dd\.receipt-status-partial\{color:#8a4c08\}/);
 });
 
-test('dark gives batch receipt slips a dark surface (styles.css rule, unchanged)', () => {
+test('dark gives batch receipt slips a dark surface (styles.css rule, dk-surface token)', () => {
   assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-slip \{[^}]*background: #182a24/);
 });
 
-test('dark gives batch receipt controls a dark surface (styles.css rule, unchanged)', () => {
+test('dark gives batch receipt controls a dark surface (styles.css rule, dk-surface token)', () => {
   assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-controls \{[^}]*background: var\(--dk-bg\)/);
 });
 

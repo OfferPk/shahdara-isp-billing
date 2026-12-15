@@ -1,3 +1,4 @@
+// G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
 // G35d re-pin: exact spacing/radius in token form (value-identical); labels at the 12px floor.
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
@@ -349,7 +350,7 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(stylesSrc), 594, 'styles.css must stay at 594 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(hexCount(stylesSrc), 592, 'styles.css must stay at 592 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   // nav.css 162 -> 164: the two new hex are the fallbacks the spec
   // itself mandates — var(--ds-brand, #0F5338) on .pending-wa-btn and
   // var(--color-neutral-100, #f0f4f2) on the close override. Both values

@@ -1,0 +1,53 @@
+// CSS Phase 4 G42p — styles hex tail 10, dark line/surface slice.
+// Census at base: the dark line literal rode the body at
+// ninety-two sites (border colours and one stroke), every one
+// inside a dark-scoped rule, and the dark surface literal at
+// nine background sites, also all dark-scoped. The line sites
+// move to the ds-line token, whose dark value is the literal,
+// and the surface sites to the dk-surface token, which holds
+// the literal in both dark token blocks — dark rendering is
+// identical and light rendering never sees these rules, so
+// there is no flip. The slate and pale base families were
+// skipped: their base backgrounds would flip unreadable in
+// dark, and one pale literal also sits in an attribute
+// selector matching inline styles. The minified head is
+// untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42p: dark line and surface hex are gone from the whole sheet', () => {
+  assert.ok(!/#253d35/i.test(raw), 'dark line literal remains');
+  assert.ok(!/#182d27/i.test(raw), 'dark surface literal remains');
+});
+
+test('G42p: every migrated site rides the line/surface tokens', () => {
+  assert.equal(raw.split('var(--ds-line)').length - 1, 133);
+  assert.equal(raw.split('var(--dk-surface)').length - 1, 12);
+  assert.equal((raw.match(/background:\s*var\(--dk-surface\)/g) || []).length, 12);
+});
+
+test('G42p: tokens hold the literal values in both dark blocks', () => {
+  assert.ok(tokens.split('--ds-line: #253d35;').length - 1 >= 2);
+  assert.ok(tokens.split('--dk-surface: #182d27;').length - 1 >= 2);
+});
+
+test('G42p: dk-surface rules stay dark-scoped', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--dk-surface\)/g)) {
+    const selStart = body.lastIndexOf('}', m.index) + 1;
+    const sel = body.slice(selStart, body.indexOf('{', selStart));
+    assert.ok(sel.includes('dark'), 'dk-surface outside dark rule: ' + sel.trim());
+  }
+});
+
+test('G42p: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 592, String(distinct.size));
+});

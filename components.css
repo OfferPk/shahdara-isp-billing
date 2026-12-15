@@ -696,7 +696,7 @@ input[readonly], textarea[readonly] {
 .splitter-box-fault { margin: var(--space-1) 0 var(--space-2-5); }
 .optical-fault-hint { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
 .splitter-map-gps-row { margin: 0 0 var(--space-3); }
-.splitter-map-gps-title { margin: 0 0 var(--space-1); font-size: 13px; color: var(--ink); }
+.splitter-map-gps-title { margin: 0 0 var(--space-1); font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
 .splitter-map-gps-line { margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-map-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .splitter-map-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -721,7 +721,7 @@ input[readonly], textarea[readonly] {
 .profile-polish-warning { background: var(--amber-bg); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
 .profile-polish-matched { color: var(--color-paid); font-weight: 600; }
 .splitter-port-dead { border-color: var(--color-overdue); }
-.splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; }
+.splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
 .splitter-port-action { align-self: flex-start; margin-top: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--ink); cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
 .port-swap-lock-option { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 13px; color: var(--ink); }
 .port-swap-error { color: var(--color-overdue); font-size: 13px; margin: var(--space-2) 0; }
@@ -738,7 +738,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .splitter-sim-card p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .splitter-sim-card p strong { color: var(--ink); overflow-wrap: break-word; }
-.splitter-sim-message { color: var(--muted); font-size: 13px; }
+.splitter-sim-message { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .splitter-sim-no-phone { font-size: 12px; color: var(--muted); }
 .splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); }
 .splitter-map-technician { margin: var(--space-1) 0 var(--space-2); }
@@ -795,7 +795,7 @@ input[readonly], textarea[readonly] {
 }
 /* OWNER-SIGNAL: profile signal history + record row, area signal modal.
    Theme tokens only (dark-mode safe); single column on small phones. */
-.signal-history-heading { margin: 14px 0 6px; color: var(--ink); font-size: 13px; }
+.signal-history-heading { margin: 14px 0 6px; color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
 .signal-history-empty { color: var(--muted); font-size: 13px; margin: 6px 0; overflow-wrap: break-word; }
 .signal-history-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
 .signal-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; }
@@ -810,7 +810,7 @@ input[readonly], textarea[readonly] {
 .area-signal-name { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .area-signal-average { font-size: 20px; color: var(--ink); }
 .area-signal-average-none { font-size: 14px; color: var(--muted); }
-.area-signal-summary small { color: var(--muted); }
+.area-signal-summary small { color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-rows { list-style: none; margin: var(--space-2-5) 0 2px; padding: 0; display: grid; gap: 6px; }
 .area-signal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; }
 .area-signal-row strong { color: var(--ink); margin-left: auto; }
@@ -1158,6 +1158,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-mode-hud-tile--collected .field-mode-hud-kpi { color: var(--qc-emerald-text); }
 .field-mode-hud-sub {
   font-size: var(--text-xs);
+  overflow-wrap: break-word;
 }
 .field-mode-hud-tile--remaining .field-mode-hud-sub { color: var(--fm-hud-amber-sub); }
 .field-mode-hud-tile--collected .field-mode-hud-sub { color: var(--fm-hud-mint-sub); }
@@ -1366,6 +1367,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .field-mode-advance-target {
   width: 100%;
@@ -1467,6 +1469,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 .field-mode-waada-chips {
   display: flex;
@@ -1588,6 +1591,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   text-align: center;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 /* SISP-17: Monthly Complaint Report (token-only; dialog uses shared .billing-modal). */
 .monthly-complaint-report-summary p span { color: var(--ink); font-weight: 600; }
@@ -1604,12 +1608,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-table th { background: var(--surface); color: var(--muted); font-size: 12px; }
 .monthly-report-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .monthly-report-share-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
-.monthly-report-share-row label { color: var(--muted); font-size: 13px; }
+.monthly-report-share-row label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .monthly-report-summary-text { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 16px; margin: 0 0 var(--space-3); }
 .monthly-report-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 /* SISP-104: Post-Repair Check-In queue (theme tokens only). */
 .post-repair-checkin-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
-.post-repair-checkin-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); }
+.post-repair-checkin-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .post-repair-checkin-list { display: grid; gap: var(--space-3); }
 .post-repair-checkin-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .post-repair-checkin-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); align-items: baseline; }
@@ -1663,7 +1667,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .roznamcha-note-row label { color: var(--ink); font-size: 13px; }
 .roznamcha-note-input { max-width: 110px; text-align: right; font-variant-numeric: var(--numeric); }
-.roznamcha-note-line { color: var(--ink); font-size: 13px; font-weight: 600; margin: 0; font-variant-numeric: var(--numeric); }
+.roznamcha-note-line { color: var(--ink); font-size: 13px; font-weight: 600; margin: 0; font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 /* SISP-12: field ticket cards, badges and resolve form. Token-only: no
  * hard-coded hex (design-tokens ratchet). The dialog itself reuses the
  * shared .billing-modal / .modal-card rules, so its container already

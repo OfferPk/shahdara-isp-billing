@@ -130,7 +130,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-kpi-card .kpi-label {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
@@ -266,7 +266,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .col-txnid .txnid-badge {
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: 6px;
@@ -352,7 +352,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .matched-cust-badge {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--qc-mint-strong-text);
 }
@@ -372,7 +372,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .btn-record-payment {
   min-height: 38px;
   padding: 0 14px;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   border-radius: var(--radius-xs);
   background: var(--green);
@@ -395,14 +395,14 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .text-success-label {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--color-success);
 }
 
 .text-muted {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-tab);
   color: var(--muted);
 }
 
@@ -484,7 +484,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-form label {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 700;
   color: var(--ink);
 }
@@ -645,7 +645,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-group h4 {
   overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-tab);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -722,7 +722,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-dup p {
   overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0 0 var(--space-1-5);
-  font-size: 13px;
+  font-size: var(--text-tab);
   color: var(--ink);
 }
 
@@ -730,7 +730,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0 0 var(--space-1-5);
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--text-tab);
   color: var(--ink);
 }
 

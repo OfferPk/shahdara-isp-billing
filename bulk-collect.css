@@ -198,7 +198,7 @@
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
   .bc-amount:focus { outline: 3px solid var(--green); }
 }
-.bc-amount::placeholder { font-size: 13px; font-weight: 600; color: var(--muted); }
+.bc-amount::placeholder { font-size: var(--text-tab); font-weight: 600; color: var(--muted); }
 .bc-row-add { min-height: 44px; min-width: 56px; padding: 0 var(--space-2-5); font-size: 0.95rem; font-weight: 800; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
 
 /* Review lines keep their own method select (QC-10): the method can still

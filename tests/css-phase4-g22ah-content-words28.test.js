@@ -76,8 +76,8 @@ test('G22ah: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred forty-five visible entries before this slice,
   // ten added here; one hundred thirty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 835); // G22c3 slice 76 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 432); // G22c3 slice 76 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('BGP Flowspec Architecture Diagram');
   const meterEl = ariaEl('Optical Kerr Spectrum and Intermodulation Diagram');
-  const otherEl = ariaEl('Recent probe audits');
+  const otherEl = ariaEl('Field Route Metadata');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بی جی پی فلوسپیک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل کیر خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'BGP Flowspec Architecture Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Kerr Spectrum and Intermodulation Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata');
 });

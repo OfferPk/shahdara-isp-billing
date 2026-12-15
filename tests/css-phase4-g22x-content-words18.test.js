@@ -75,8 +75,8 @@ test('G22x: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22x: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred forty-five visible entries before this slice, ten
   // added here; seventy-eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 835); // G22c3 slice 76 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 432); // G22c3 slice 76 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22x: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Filter by area or zone');
   const meterEl = ariaEl('First-run business setup');
-  const otherEl = ariaEl('Recent probe audits');
+  const otherEl = ariaEl('Field Route Metadata');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22x: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'علاقے یا زون سے منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'پہلی بار کاروبار ترتیب');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Filter by area or zone');
   assert.equal(meterEl.attrs['aria-label'], 'First-run business setup');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata');
 });

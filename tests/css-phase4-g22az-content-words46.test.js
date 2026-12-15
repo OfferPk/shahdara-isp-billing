@@ -77,8 +77,8 @@ test('G22az: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred twenty-five visible entries before this slice,
   // ten added here; two hundred forty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 835); // G22c3 slice 76 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 432); // G22c3 slice 76 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('DWDM Optical Channel Transponder OSNR Budget Chart');
   const meterEl = ariaEl('SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  const otherEl = ariaEl('Recent probe audits');
+  const otherEl = ariaEl('Field Route Metadata');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم آپٹیکل چینل ٹرانسپونڈر او ایس این آر بجٹ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'DWDM Optical Channel Transponder OSNR Budget Chart');
   assert.equal(meterEl.attrs['aria-label'], 'SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata');
 });

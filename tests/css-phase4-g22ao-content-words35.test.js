@@ -78,8 +78,8 @@ test('G22ao: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred fifteen visible entries before this slice,
   // ten added here; one hundred eighty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 835); // G22c3 slice 76 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 432); // G22c3 slice 76 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22ao: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Backup and local storage guidance');
   const meterEl = ariaEl('Customer billing details');
-  const otherEl = ariaEl('Recent probe audits');
+  const otherEl = ariaEl('Field Route Metadata');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22ao: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بیک اپ اور مقامی ذخیرہ رہنمائی');
   assert.equal(meterEl.attrs['aria-label'], 'گاہک بلنگ تفصیلات');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Backup and local storage guidance');
   assert.equal(meterEl.attrs['aria-label'], 'Customer billing details');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata');
 });

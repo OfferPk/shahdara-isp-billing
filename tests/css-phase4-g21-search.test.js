@@ -43,7 +43,7 @@ test('G21: palette input is the one-search-box shape', () => {
   assert.match(rule, /min-width: 0;/); // shrinks beside icon/close/Esc at 360px
   assert.match(rule, /min-height: 44px;/);
   assert.match(rule, /border: none;/);
-  assert.match(rule, /font: 600 var\(--text-md\)\/1\.3 Manrope/); // no tap-zoom (G13l1: --text-md is exact 16px)
+  assert.match(rule, /font: 600 var\(--text-md\)\/1\.3 var\(--font-sans\)/); // no tap-zoom (G13l1: --text-md is exact 16px; G33e dead-name cleanup)
   assert.match(noComments, /\.command-palette-search-row \{[^}]*display: flex;/);
   assert.match(noComments, /\.command-palette-search-row:focus-within \{/);
   assert.match(noComments, /\.command-palette-results \{[^}]*max-height: 380px;/);

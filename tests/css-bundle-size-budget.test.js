@@ -1,0 +1,120 @@
+// G29a measure-and-pin: the CSS bundle size budget.
+//
+// G29/G30 (critical-CSS split / per-screen lazy sheets) were assessed
+// 2026-12-16 and found largely superseded: build.mjs already ships one
+// minified app.bundle.css (#219), the service worker precaches it under
+// a content-hashed CACHE_NAME, and the one heavy sheet (urdu-font.css,
+// ~162 KB gzip of base64 Nastaliq) already loads lazily (#228). The
+// route-only sheets together are ~7% of bundle gzip, so splitting them
+// out would buy little against cascade-order and offline risk.
+//
+// What was missing is a weight guard: nothing failed if the bundle
+// quietly grew. This test measures the bundle exactly the way build()
+// produces it (index.html sheet order, concatenated, esbuild css
+// minify) and pins it under PERF_BUDGET caps with ~5% headroom.
+// Measured at pin time (2026-12-16): 1,321,804 minified bytes,
+// 229,158 gzip-9 bytes, 16 sheets, 1,936,193 source bytes.
+// Raising a cap is a conscious decision: update build.mjs, this file's
+// measured note, and say why in the PR body.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { indexAssetRefs, PERF_BUDGET } from '../build.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// The 16 linked sheets in cascade order. components.css sits near-last
+// on purpose (it wins equal-specificity ties); urdu-font.css must stay
+// OUT of this list — it loads on demand via ensureUrduFont() (#228).
+const EXPECTED_SHEETS = [
+  'tokens.css', 'inter-font.css', 'styles.css', 'dashboard.css',
+  'nav.css', 'screen-router.css', 'bulk-collect.css',
+  'new-customer-tag.css', 'customer-import.css', 'ui-feedback.css',
+  'dark-contrast.css', 'payments-list.css', 'profile-ui.css',
+  'payments-inbox.css', 'components.css', 'field-view.css',
+];
+
+// Sheets that only serve one route/flow — the G29 lazy candidates.
+// Their combined share is the ceiling on what lazy-splitting could
+// ever save on first load; pinned small so the verdict stays honest.
+const ROUTE_ONLY_SHEETS = [
+  'bulk-collect.css', 'new-customer-tag.css', 'customer-import.css',
+  'profile-ui.css', 'payments-inbox.css', 'payments-list.css',
+  'field-view.css',
+];
+
+async function measureBundle() {
+  const index = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+  const { css } = indexAssetRefs(index);
+  const sources = new Map();
+  for (const file of css) {
+    sources.set(file, await readFile(path.join(ROOT, file), 'utf8'));
+  }
+  let esbuild;
+  try {
+    esbuild = await import('esbuild');
+  } catch {
+    throw new Error('esbuild is not installed (run npm ci / npm install) — required to measure the bundle since #219');
+  }
+  const minify = async (source) =>
+    (await esbuild.transform(source, { loader: 'css', minify: true })).code;
+  const bundle = await minify(css.map((file) => sources.get(file)).join('\n'));
+  const perSheetGzip = new Map();
+  for (const file of css) {
+    perSheetGzip.set(file, gzipSync(await minify(sources.get(file)), { level: 9 }).length);
+  }
+  return {
+    css,
+    minBytes: Buffer.byteLength(bundle),
+    gzipBytes: gzipSync(bundle, { level: 9 }).length,
+    perSheetGzip,
+  };
+}
+
+test('G29a bundle is exactly the 16 linked sheets in cascade order, urdu-font stays lazy', async () => {
+  const { css } = await measureBundle();
+  assert.deepEqual(css, EXPECTED_SHEETS);
+  assert.ok(!css.includes('urdu-font.css'), 'urdu-font.css loads on demand (#228), never in the first-load bundle');
+});
+
+test('G29a minified bundle stays under the size budget', async () => {
+  const { minBytes } = await measureBundle();
+  assert.ok(minBytes > 1000000, `bundle is ${minBytes} minified bytes — suspiciously small, measurement or sheet list broken`);
+  assert.ok(
+    minBytes <= PERF_BUDGET.maxCssBundleMinBytes,
+    `app.bundle.css is ${minBytes} minified bytes, budget is ${PERF_BUDGET.maxCssBundleMinBytes} — shrink the CSS or raise the cap consciously in build.mjs with a PR-body rationale`,
+  );
+});
+
+test('G29a gzipped bundle stays under the size budget', async () => {
+  const { gzipBytes } = await measureBundle();
+  assert.ok(gzipBytes > 150000, `bundle is ${gzipBytes} gzip bytes — suspiciously small, measurement or sheet list broken`);
+  assert.ok(
+    gzipBytes <= PERF_BUDGET.maxCssBundleGzipBytes,
+    `app.bundle.css is ${gzipBytes} gzip-9 bytes, budget is ${PERF_BUDGET.maxCssBundleGzipBytes} — shrink the CSS or raise the cap consciously in build.mjs with a PR-body rationale`,
+  );
+});
+
+test('G29a budget caps keep honest headroom (not loosened into uselessness)', async () => {
+  const { minBytes, gzipBytes } = await measureBundle();
+  assert.ok(
+    PERF_BUDGET.maxCssBundleMinBytes <= Math.ceil(minBytes * 1.1),
+    `minified cap ${PERF_BUDGET.maxCssBundleMinBytes} is more than 10% above measured ${minBytes} — tighten it back toward measured + ~5%`,
+  );
+  assert.ok(
+    PERF_BUDGET.maxCssBundleGzipBytes <= Math.ceil(gzipBytes * 1.1),
+    `gzip cap ${PERF_BUDGET.maxCssBundleGzipBytes} is more than 10% above measured ${gzipBytes} — tighten it back toward measured + ~5%`,
+  );
+});
+
+test('G29a route-only sheets stay a small share of bundle gzip (lazy-split ceiling)', async () => {
+  const { gzipBytes, perSheetGzip } = await measureBundle();
+  const routeOnly = ROUTE_ONLY_SHEETS.reduce((sum, file) => sum + perSheetGzip.get(file), 0);
+  assert.ok(
+    routeOnly < gzipBytes * 0.1,
+    `route-only sheets are ${routeOnly} of ${gzipBytes} bundle gzip bytes (${(routeOnly / gzipBytes * 100).toFixed(1)}%) — if this passes 10%, re-open the G29 lazy-split verdict`,
+  );
+});

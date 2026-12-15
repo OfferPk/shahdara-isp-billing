@@ -49,8 +49,8 @@ test('G13h8-2: branch/qr/welcome/wallet lines now anywhere', () => {
 test('G13h8-3: wrap census pinned after the twelve new lines', () => {
   // G13h8: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13l4: +12 prose/container rows anywhere (458 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 458);
+  // G13l6: +12 prose/container rows anywhere (470 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 470);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

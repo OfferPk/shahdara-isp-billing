@@ -215,7 +215,7 @@ button[aria-busy="true"] { pointer-events: none; }
    action (srPrimaryAction still clicks this same button); the header
    scrolls away on phones, so the in-ledger add entry is the one the
    operator sees while working the list. */
-.cust-add-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.cust-add-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-wrap: anywhere; }
 /* Polish #26: the "> button" rule below died with the grouping — the
    buttons are no longer direct children of .pane-heading-actions (they
    live in .cust-action-row groups now), and each carries its own 44px
@@ -246,7 +246,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    the "Customers" line. */
 #customerPane .pane-heading { flex-wrap: wrap; row-gap: var(--space-2); }
 #customerPane .pane-heading h2 { white-space: nowrap; }
-#customerPane .pane-heading-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+#customerPane .pane-heading-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
 /* Polish #26 D1: the header actions are two labelled groups, not one
    ragged row — ADD (daily) first, BULK TOOLS behind a closed disclosure
    second. Each group is its own full-width row. */

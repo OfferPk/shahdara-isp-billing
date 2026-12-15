@@ -48,7 +48,7 @@
 /* Lists: the pick list is the only part that shrinks, so the review + Apply always stay on screen. */
 #nctTagModal .nct-tag-card > * { flex-shrink: 0; }
 #nctTagModal .nct-tag-card > #nctTagTagView,
-#nctTagModal .nct-tag-card > #nctTagTaggedView { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+#nctTagModal .nct-tag-card > #nctTagTaggedView { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow-wrap: anywhere; }
 #nctTagModal .nct-tag-card > #nctTagTagView[hidden],
 #nctTagModal .nct-tag-card > #nctTagTaggedView[hidden] { display: none; }
 .nct-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 2px; min-width: 0; overflow-wrap: anywhere; }

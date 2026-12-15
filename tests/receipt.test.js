@@ -332,7 +332,9 @@ test('@media print CSS stylesheet contains A4, 80mm, and 58mm thermal media defi
   assert.match(css, /body\.printing-thermal/);
   assert.match(css, /body\.printing-thermal-80/);
   assert.match(css, /body\.printing-thermal-58/);
-  assert.match(css, /width:\s*76mm\s*!important/);
-  assert.match(css, /width:\s*48mm\s*!important/);
+  // G42az demoted the thermal sizing flags; the widths ride
+  // unflagged at the same values (specificity carries them).
+  assert.match(css, /width:\s*76mm;/);
+  assert.match(css, /width:\s*48mm;/);
   assert.match(css, /\.thermal58-receipt-button/);
 });

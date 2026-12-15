@@ -28,7 +28,9 @@ const blockFor = (sel) => {
 const sel = (cls) => 'body\\.printing-statement-58 \\.' + cls;
 
 test('G42ay: census drops from 569 to 554', () => {
-  assert.equal((css.match(/!important/g) || []).length, 554);
+  // G42az demoted sixteen thermal print sizing flags, so the
+  // live census is now 538.
+  assert.equal((css.match(/!important/g) || []).length, 538);
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

@@ -1,0 +1,112 @@
+// CSS Phase 4 G42az — styles important tail 7. Census at base: 554
+// flagged declarations (comments excluded). The thermal print
+// sizing audit: sixteen flags demote — the 80mm and 58mm print
+// area width, max-width, margin and padding, and the thermal
+// sheet width, max-width, padding and margin in both modes. The
+// area selectors carry an ID (body.printing-thermal* #receiptPrintArea,
+// specificity 1,1,1), above the earlier body.printing-receipt area
+// rule at equal specificity (later wins) and the base
+// .receipt-print-area rule (0,1,0). The sheet selectors are
+// body.printing-thermal* .receipt-sheet.thermal-receipt (0,3,1),
+// above the base .receipt-sheet rule (0,1,0), its phone-band twin
+// (0,1,0) and the body.printing-receipt sheet rule (0,2,1), and
+// no other sheet targets these elements for the demoted
+// properties. The background, font-size, line-height and colour
+// flags stay for the next audit; the font-family flags stay
+// load-bearing because the body * font-family rule is itself
+// flagged and would win at normal tier. 538 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' thermal rule exists');
+  return m[1];
+};
+
+test('G42az: census drops from 554 to 538', () => {
+  assert.equal((css.match(/!important/g) || []).length, 538);
+});
+
+test('G42az: 80mm area and sheet demote sizing flags', () => {
+  const area = blockFor(
+    'body\\.printing-thermal #receiptPrintArea,\\s*' +
+    'body\\.printing-thermal-80 #receiptPrintArea');
+  assert.match(area, /width: 76mm;/);
+  assert.match(area, /max-width: 76mm;/);
+  assert.match(area, /margin: 0 auto;/);
+  assert.match(area, /padding: 2mm;/);
+  assert.doesNotMatch(area, /(width|max-width|margin|padding):[^;]*!important/);
+  const sheet = blockFor(
+    'body\\.printing-thermal \\.receipt-sheet\\.thermal-receipt,\\s*' +
+    'body\\.printing-thermal-80 \\.receipt-sheet\\.thermal-receipt');
+  assert.match(sheet, /width: 76mm;/);
+  assert.match(sheet, /max-width: 76mm;/);
+  assert.match(sheet, /padding: 0;/);
+  assert.match(sheet, /margin: 0;/);
+  assert.doesNotMatch(sheet, /(width|max-width|padding|margin):[^;]*!important/);
+});
+
+test('G42az: 58mm area and sheet demote sizing flags', () => {
+  const area = blockFor('body\\.printing-thermal-58 #receiptPrintArea');
+  assert.match(area, /width: 48mm;/);
+  assert.match(area, /max-width: 48mm;/);
+  assert.match(area, /margin: 0 auto;/);
+  assert.match(area, /padding: 1mm;/);
+  assert.doesNotMatch(area, /(width|max-width|margin|padding):[^;]*!important/);
+  const sheet = blockFor(
+    'body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt');
+  assert.match(sheet, /width: 48mm;/);
+  assert.match(sheet, /max-width: 48mm;/);
+  assert.match(sheet, /padding: 0;/);
+  assert.match(sheet, /margin: 0;/);
+  assert.doesNotMatch(sheet, /(width|max-width|padding|margin):[^;]*!important/);
+});
+
+test('G42az: background and type flags stay in both modes', () => {
+  for (const sel of [
+    'body\\.printing-thermal #receiptPrintArea,\\s*' +
+      'body\\.printing-thermal-80 #receiptPrintArea',
+    'body\\.printing-thermal-58 #receiptPrintArea',
+  ]) {
+    assert.match(blockFor(sel),
+      /background: var\(--color-neutral-0\) !important;/);
+  }
+  for (const sel of [
+    'body\\.printing-thermal \\.receipt-sheet\\.thermal-receipt,\\s*' +
+      'body\\.printing-thermal-80 \\.receipt-sheet\\.thermal-receipt',
+    'body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt',
+  ]) {
+    const sheet = blockFor(sel);
+    // The body * font-family rule is flagged, so this flag is
+    // load-bearing; the rest await their own audit.
+    assert.match(sheet, /font-family: 'Courier New'[^;]*!important;/);
+    assert.match(sheet, /font-size: [^;]*!important;/);
+    assert.match(sheet, /line-height: [^;]*!important;/);
+    assert.match(sheet, /color: #000 !important;/);
+  }
+  assert.match(css,
+    /body, body \* \{ font-family: var\(--font-sans\) !important; \}/);
+});
+
+test('G42az: competitors sit below the thermal selectors', () => {
+  // Earlier equal-specificity area rule (later thermal rule wins)
+  // and the lower-specificity sheet rules.
+  assert.match(css,
+    /body\.printing-receipt #receiptPrintArea\{[^}]*width:100%;max-width:none;margin:0;padding:0;/);
+  assert.match(css, /\.receipt-print-area\{display:none\}/);
+  assert.match(css,
+    /\.receipt-sheet\{width:min\(100%,760px\);margin:var\(--space-6\) auto;padding:34px;/);
+  assert.match(css,
+    /body\.printing-receipt \.receipt-sheet\{width:100%;max-width:none;[^}]*margin:0;padding:0;/);
+  // No other sheet targets the thermal sheet or print area.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'field-view.css', 'dark-contrast.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other, /receiptPrintArea|\.receipt-sheet\s*[,{]/, f);
+  }
+});

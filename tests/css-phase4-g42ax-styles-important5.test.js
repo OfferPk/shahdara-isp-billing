@@ -33,8 +33,9 @@ const sel = (mode, cls) =>
 
 test('G42ax: census drops from 584 to 569', () => {
   // G42ay demoted fifteen statement-58 print flags, so the live
-  // census is now 554.
-  assert.equal((css.match(/!important/g) || []).length, 554);
+  // census was then 554; G42az demoted sixteen thermal
+  // print sizing flags, so it is now 538.
+  assert.equal((css.match(/!important/g) || []).length, 538);
 });
 
 test('G42ax: thermal head and fields demote spacing flags', () => {
@@ -83,7 +84,9 @@ test('G42ax: competitors sit below, sheet flags stay, no later sheet', () => {
   for (const mode of modes) {
     const sheet = blockFor(
       'body\\.printing-thermal-' + mode + ' \\.receipt-sheet\\.thermal-receipt');
-    assert.match(sheet, /width: \d+mm !important;/, mode);
+    // G42az demoted the sheet sizing flags; width now
+    // rides unflagged at the same value.
+    assert.match(sheet, /width: \d+mm;/, mode);
     assert.match(sheet, /font-family: [^;]*!important;/, mode);
     assert.match(sheet, /color: #000 !important;/, mode);
   }

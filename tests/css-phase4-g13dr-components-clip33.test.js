@@ -50,8 +50,8 @@ test('G13dr-2: contributor/JC/DFIB/signal/area rows now anywhere', () => {
 test('G13dr-3: wrap census pinned after the twelve new lines', () => {
   // G13dr: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13dv: +12 head/row/list flex-grid lines anywhere (158 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 158);
+  // G13dy: +12 card flex-grid lines anywhere (170 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 170);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -1,5 +1,5 @@
 // CSS Phase 4 G13g — components clip + text tail 2 (components.css only).
-// G13dv: census 376/158 after clip34 (+12 anywhere; head/row/list flex-grid containers).
+// G13dy: census 376/170 after clip35 (+12 anywhere; card flex-grid containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Next prose/meta lines that had no overflow-wrap now wrap between
 // words (break-word, the G13c/G13e sentence-line treatment); the
@@ -89,7 +89,7 @@ test('G13g-4: wrap census pinned, design ellipsis kept', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 158);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 170);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
 });

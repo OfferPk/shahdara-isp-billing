@@ -12820,7 +12820,22 @@ export const VISIBLE_TEXT_UR = {
   'Connector Cleaning': 'کنیکٹر صفائی',
   'Ribbon Separator': 'ربن الگ کرنے والا',
   'OTDR Launch Cable': 'OTDR لانچ کیبل',
-  'Bare Fiber Adapter': 'ننگی فائبر اڈاپٹر'
+  'Bare Fiber Adapter': 'ننگی فائبر اڈاپٹر',
+  // CSS Phase 4 G22d0 (content-words slice 83): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Tier-1 OLTS Cert': 'درجہ 1 OLTS سرٹیفکیٹ',
+  'Fast Connector (FIC)': 'فاسٹ کنیکٹر (FIC)',
+  'Light Source (SLS)': 'روشنی کا ذریعہ (SLS)',
+  'Fiber Talk Set (FOTS)': 'فائبر ٹاک سیٹ (FOTS)',
+  'WDM Spectrum (OSA)': 'WDM اسپیکٹرم (OSA)',
+  'Mid-Span Buffer Slitter': 'درمیانی بفر سلٹر',
+  'TRC Test Cords': 'TRC ٹیسٹ کورڈز',
+  'Fiber VIP Microscope': 'فائبر VIP خوردبین',
+  'OTDR Dead Zone': 'OTDR ڈیڈ زون',
+  'Tube Shaving Gauge': 'ٹیوب شیونگ گیج'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13513,7 +13528,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Reference Method': 'حوالہ طریقہ منتخب کریں',
   'Select Splice Type': 'اسپلائس قسم منتخب کریں',
   'OLTS Bi-directional Certification Schematic': 'OLTS دو طرفہ تصدیق خاکہ',
-  'Reference Method Calibration Guide': 'حوالہ طریقہ کیلیبریشن رہنما'
+  'Reference Method Calibration Guide': 'حوالہ طریقہ کیلیبریشن رہنما',
+  // CSS Phase 4 G22d0 (content-words slice 83): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close Fiber Identifier modal': 'فائبر شناخت کنندہ بند کریں',
+  'Select Detection Scenario Preset': 'شناخت منظر پری سیٹ منتخب کریں',
+  'Select Clamp Head': 'کلیمپ ہیڈ منتخب کریں',
+  'Select Signal Mode': 'سگنل موڈ منتخب کریں',
+  'Select Direction': 'سمت منتخب کریں',
+  'Select Wavelength Window': 'طول موج ونڈو منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

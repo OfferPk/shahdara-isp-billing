@@ -54,8 +54,9 @@ test('G13u: census stays put', () => {
   // G13cf clip20: +1 break-word, +14 anywhere (drawer/sheet/palette/mobile-nav lines).
   // G13cj clip21: +15 anywhere (queue/wizard/van/fdt flex lines).
   // G13cm clip22: +15 anywhere (van/fdt flex/grid lines).
+  // G13cq clip23: +15 anywhere (fdt/ont/probe flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 133);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 148);
   assert.ok(!nav.includes('word-break: break-all'));
 });

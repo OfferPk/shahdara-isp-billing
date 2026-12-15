@@ -68,7 +68,7 @@
 .nct-row-name { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-row-num { font-weight: 800; color: var(--muted); overflow-wrap: break-word; }
 .nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; /* G48a prose clip */ }
-.nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .nct-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font-size: var(--text-xs); font-weight: 800; overflow-wrap: anywhere; }
 .nct-badge-new { background: var(--color-pending-bg); color: var(--color-pending); overflow-wrap: break-word; }
 .nct-row-note { font-size: var(--text-xs); font-weight: 600; color: var(--color-danger); overflow-wrap: break-word; }

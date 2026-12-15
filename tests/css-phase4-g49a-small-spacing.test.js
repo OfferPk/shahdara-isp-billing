@@ -36,7 +36,8 @@ test('G49a: new-customer-tag sites ride tokens', () => {
   assert.ok(css.includes('border-radius: var(--ds-radius);'));
   assert.ok(!css.includes('border-radius: 12px'));
   assert.ok(css.includes('gap: var(--space-2-5);'));
-  assert.ok(css.includes('.nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }'));
+  // G13cs clip tail 24: row badges also wrap anywhere
+  assert.ok(css.includes('.nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }'));
 });
 
 test('G49a: payments-inbox sites ride tokens', () => {

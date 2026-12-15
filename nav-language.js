@@ -12961,7 +12961,22 @@ export const VISIBLE_TEXT_UR = {
   'Ambient Temperature:': 'ماحولی درجہ حرارت:',
   'Frequency Band:': 'فریکوئنسی بینڈ:',
   'Tray Bend Radius:': 'ٹرے موڑ کا رداس:',
-  'Compressor Gauge Pressure:': 'کمپریسر گیج دباؤ:'
+  'Compressor Gauge Pressure:': 'کمپریسر گیج دباؤ:',
+  // CSS Phase 4 G22d9 (content-words slice 92): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Monitored Fiber Trunk:': 'نگرانی شدہ فائبر ٹرنک:',
+  'Laser Wavelength:': 'لیزر طول موج:',
+  'Monitored Solar Hub:': 'نگرانی شدہ شمسی مرکز:',
+  'Monitored Sector Corridor:': 'نگرانی شدہ سیکٹر راہداری:',
+  'Installed Fiber Cable:': 'نصب شدہ فائبر کیبل:',
+  'Monitored Microwave Link:': 'نگرانی شدہ مائیکروویو لنک:',
+  'Precipitation Rain Rate:': 'بارش کی شرح:',
+  'Monitored Splice Closure:': 'نگرانی شدہ اسپلائس کلوزر:',
+  'Monitored Conduit Corridor:': 'نگرانی شدہ کنڈیوٹ راہداری:',
+  'Monitored PON Corridor:': 'نگرانی شدہ PON راہداری:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13726,7 +13741,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Total Tubes': 'کل ٹیوبز',
   'Tapped Tube Index': 'ٹیپ شدہ ٹیوب نمبر',
   'Tapped Core Count': 'ٹیپ شدہ کورز کی تعداد',
-  'Tube Outer Diameter': 'ٹیوب کا بیرونی قطر'
+  'Tube Outer Diameter': 'ٹیوب کا بیرونی قطر',
+  // CSS Phase 4 G22d9 (content-words slice 92): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Wall Thickness': 'دیوار کی موٹائی',
+  'Blade Depth': 'بلیڈ کی گہرائی',
+  'Slack Loop Radius': 'سلیک لوپ کا رداس',
+  'Splicing Notes': 'اسپلائسنگ نوٹس',
+  'Mid-Span Cable Shaving Graphical Display': 'درمیانی اسپین کیبل شیونگ کی تصویری نمائش',
+  'Close Power Logger modal': 'پاور لاگر موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

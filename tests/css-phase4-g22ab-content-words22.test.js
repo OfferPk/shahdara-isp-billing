@@ -75,8 +75,8 @@ test('G22ab: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ab: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred eighty-five visible entries before this slice, ten
   // added here; one hundred two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 985); // G22d8 slice 91 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 522); // G22d8 slice 91 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 995); // G22d9 slice 92 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 528); // G22d9 slice 92 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ab: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Seasonal cashflow multi-year comparison chart');
   const meterEl = ariaEl('Projection scenario');
-  const otherEl = ariaEl('Wall Thickness');
+  const otherEl = ariaEl('Select Power Logger Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ab: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'موسمی نقد بہاؤ کا کئی سالہ موازنہ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'پیش گوئی کا منظرنامہ');
-  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Seasonal cashflow multi-year comparison chart');
   assert.equal(meterEl.attrs['aria-label'], 'Projection scenario');
-  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset');
 });

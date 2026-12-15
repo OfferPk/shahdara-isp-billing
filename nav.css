@@ -3414,6 +3414,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  overflow-wrap: anywhere;
 }
 
 .diag-field {
@@ -3428,6 +3429,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  overflow-wrap: break-word;
 }
 
 .diag-input,
@@ -3459,11 +3461,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .diag-metric-label {
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .diag-metric-value {
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .diag-advice-banner {
@@ -3540,12 +3544,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  overflow-wrap: break-word;
 }
 
 .route-metric-value {
   font-size: var(--text-md);
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .route-progress-container {
@@ -3562,6 +3568,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .route-progress-track {
@@ -3604,6 +3611,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  overflow-wrap: break-word;
 }
 
 .route-select,
@@ -4003,6 +4011,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .route-visit-history {
@@ -4094,12 +4103,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .work-order-metric-value {
   font-size: 18px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .work-order-controls-toolbar {
@@ -4156,6 +4167,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .work-order-panel-title {
@@ -4960,12 +4972,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .van-kpi-val {
   font-size: 13px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .van-section-heading {
@@ -4973,6 +4987,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   margin: 0 0 var(--space-2-5) 0;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .van-rack-visualizer-container {

@@ -1,3 +1,4 @@
+// G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
@@ -462,7 +463,7 @@ test('G4: .btn-primary has no dark rule and resolves #0e5b4d in dark via the in-
 
 // ---------- G5 — Guards + completeness ----------
 
-test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fallback), styles.css 588, components.css 0', () => {
+test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fallback), styles.css 586, components.css 0', () => {
   // WHY the exact 162: D5(b) re-tokens .btn-primary:hover #094338 to
   // --color-brand-700, and #094338 occurred exactly once in nav.css.
   // Every other re-tokened hex occurs elsewhere too, so the count drops
@@ -483,7 +484,7 @@ test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fa
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesCss), 588, 'styles.css distinct hex is exactly 588');
+  assert.equal(distinctHex(stylesCss), 586, 'styles.css distinct hex is exactly 586');
   assert.ok(distinctHex(stylesCss) <= 616, 'styles.css distinct hex must not exceed 616');
   assert.equal(distinctHex(componentsCss), 0, 'components.css stays hex-free');
   // #094338 survives only inside the why-comment text (comments are

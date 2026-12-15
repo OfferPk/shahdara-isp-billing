@@ -1555,8 +1555,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-2-5);
-  margin-top: var(--space-2);
-}
+  margin-top: var(--space-2); overflow-wrap: break-word; }
 .field-mode-note {
   margin: var(--space-2) 0 0;
   font-size: 12px;
@@ -1663,7 +1662,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-note-body[hidden] { display: none; }
 .roznamcha-note-help { color: var(--muted); font-size: 12px; margin: 0; overflow-wrap: break-word; }
 .roznamcha-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.roznamcha-note-row label { color: var(--ink); font-size: 13px; }
+.roznamcha-note-row label { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
 .roznamcha-note-input { max-width: 110px; text-align: right; font-variant-numeric: var(--numeric); }
 .roznamcha-note-line { color: var(--ink); font-size: 13px; font-weight: 600; margin: 0; font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 /* SISP-12: field ticket cards, badges and resolve form. Token-only: no
@@ -1821,7 +1820,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .saad-visits-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
 .saad-visits-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
+.saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .saad-visits-dates { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
 .saad-visits-day-list, .saad-visits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
@@ -1895,7 +1894,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .install-tracker-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .install-tracker-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
 .install-tracker-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.install-tracker-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
+.install-tracker-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .install-tracker-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .install-tracker-note { color: var(--muted); font-size: 12px; margin: 0 0 var(--space-4); overflow-wrap: break-word; }
 .install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
@@ -1960,7 +1959,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    surfaces, so dark mode stays correct. Full text visible, no truncation. */
 .pending-works-intro, .pending-works-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .pending-works-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.pending-works-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
+.pending-works-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .pending-works-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .pending-works-due-line { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
 .pending-works-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
@@ -2134,7 +2133,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    deleted, so input (120px) + Save sit on one row and wrap gracefully
    instead of clipping. */
 .charity-reserve-control { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0 var(--space-1); min-width: 0; }
-.charity-reserve-label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--ink); min-width: 0; }
+.charity-reserve-label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .charity-reserve-label input { width: 120px; max-width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: 9px var(--space-2-5); }
 .charity-reserve-control .phase3-note { flex-basis: 100%; margin: 0; }
 .partner-settlement-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
@@ -2171,7 +2170,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
  * and no [data-theme] override are needed. The one literal
  * rgba(217,119,6,0.08) shadow has no token; shadows carry no hex.
  * No new hex anywhere in this item. */
-.overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: 1px solid var(--ds-warning-border); border-radius: var(--radius-md); padding: var(--space-3) 14px; margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); }
+.overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: 1px solid var(--ds-warning-border); border-radius: var(--radius-md); padding: var(--space-3) 14px; margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); overflow-wrap: anywhere; }
 .overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }
 .overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }
 .overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }
@@ -2181,8 +2180,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }
 .overheads-due-banner[hidden] { display: none; }
 .overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); }
-.overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); }
-.overheads-template-info small { color: var(--muted); }
+.overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); overflow-wrap: anywhere; }
+.overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); }
 .overheads-posting-row small { color: var(--muted); }
 .overheads-stale { color: var(--color-overdue); }
@@ -2477,7 +2476,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-scanner-manual-row { display: flex; gap: var(--space-2); }
 .qr-scanner-manual-row .form-input { flex: 1 1 auto; min-width: 0; }
 .qr-scanner-continuous { display: grid; gap: var(--space-1); }
-.qr-scanner-continuous label { display: flex; gap: var(--space-2); align-items: center; color: var(--ink); font-size: 14px; cursor: pointer; }
+.qr-scanner-continuous label { display: flex; gap: var(--space-2); align-items: center; color: var(--ink); font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
 .qr-scanner-group-prompt { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--modal-surface); }
 .qr-scanner-group-prompt[hidden] { display: none; }
 .qr-scanner-group-text { color: var(--ink); font-size: 14px; margin: 0; overflow-wrap: break-word; }
@@ -3371,7 +3370,7 @@ button:not([hidden]).qc-shop-chip {
 .xest-group-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .xest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .xest-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.xest-field label { font-size: var(--text-sm); color: var(--muted); }
+.xest-field label { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .xest-field input {
   width: 100%;
   min-height: 42px;
@@ -3409,7 +3408,7 @@ button:not([hidden]).qc-shop-chip {
 .mmx-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .mmx-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
 .mmx-controls { display: flex; gap: var(--space-3); flex-wrap: wrap; }
-.mmx-control-label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); font-weight: 600; }
+.mmx-control-label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
 .mmx-select {
   background: var(--surface-soft);
   color: var(--ink);

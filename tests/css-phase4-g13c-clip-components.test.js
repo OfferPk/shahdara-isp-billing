@@ -1,4 +1,5 @@
 // CSS Phase 4 G13c — clip family, components tail (components.css only).
+// G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Selector-wise overflow-wrap audit (4b-6 + 4ad-3), following the G13a
 // dashboard method: name, label, note and sentence lines move
 // anywhere -> break-word so long names wrap between words instead of
@@ -195,7 +196,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 372);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 374);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   // G13al: +2 flex prose lines anywhere (40 total).
   // G13bj: +2 grid label lines anywhere (42 total).
@@ -208,7 +209,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 90);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 100);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);
 });
 

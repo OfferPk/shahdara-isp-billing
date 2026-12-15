@@ -1,4 +1,5 @@
 // CSS Phase 4 G13cr — components clip + text tail 27 (components.css only).
+// G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The upchain banner, port-swap error, monthly summary text, overheads
 // title and morning/QC label lines had no overflow-wrap; they
 // now wrap between words (break-word, the earlier G13 sentence-line
@@ -54,10 +55,10 @@ test('G13cr-2: summary/banner flex lines now anywhere', () => {
 test('G13cr-3: wrap census pinned after the twelve new lines', () => {
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 372);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 374);
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 90);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 100);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

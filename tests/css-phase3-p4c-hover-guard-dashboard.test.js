@@ -155,7 +155,7 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   // same selectors, same bodies as at base, now guarded.
   const expected = [
     ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green); box-shadow: 0 6px 16px color-mix(in srgb, var(--color-brand-600) 9%, transparent);'], // G13bq: brand rgba rides --color-brand-600 color-mix, same computed shadow
-    ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: var(--color-brand-500); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);'], // G42d: hex-to-token bodies
+    ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: var(--color-brand-500); box-shadow: 0 6px 18px color-mix(in srgb, black 35%, transparent);'], // G42d: hex-to-token bodies; G13ck: black shadow rides color-mix at the same alpha
     ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: 0 6px 18px color-mix(in srgb, var(--color-brand-600) 12%, transparent);'], // G13bq: brand rgba rides --color-brand-600 color-mix, same computed shadow
     ['.worklist-item:hover', 'border-color: var(--line-strong);'],
   ];

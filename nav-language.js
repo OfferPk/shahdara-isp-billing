@@ -12217,7 +12217,22 @@ export const VISIBLE_TEXT_UR = {
   'Draft type': 'مسودے کی قسم',
   'Monthly rate': 'ماہانہ شرح',
   'Printed date': 'چھپائی تاریخ',
-  'Reference': 'حوالہ'
+  'Reference': 'حوالہ',
+  // CSS Phase 4 G22ax (content-words slice 44): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Date authorised': 'منظور شدہ تاریخ',
+  'Work allowed': 'اجازت شدہ کام',
+  'Record a checklist step': 'چیک لسٹ مرحلہ درج کریں',
+  'Dated annotation': 'تاریخ والی وضاحت',
+  'Annotation note': 'وضاحتی نوٹ',
+  'Pair record id': 'جوڑا ریکارڈ شناخت',
+  'Record a replacement': 'تبدیلی درج کریں',
+  'Date replaced': 'تبدیلی تاریخ',
+  'Replaced by': 'تبدیل کنندہ',
+  'Record replacement': 'تبدیلی ریکارڈ کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12536,7 +12551,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Win-back offer queue': 'واپسی پیشکش قطار',
   'Loyal customers at risk': 'خطرے میں وفادار گاہک',
   'Revenue leak audit': 'آمدنی رساؤ آڈٹ',
-  'Hardware and optical bottleneck suspects': 'ہارڈویئر اور آپٹیکل رکاوٹ مشتبہ'
+  'Hardware and optical bottleneck suspects': 'ہارڈویئر اور آپٹیکل رکاوٹ مشتبہ',
+  // CSS Phase 4 G22ax (content-words slice 44): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Find a saved image by receipt number or customer name': 'رسید نمبر یا گاہک نام سے محفوظ تصویر تلاش کریں',
+  'Aerial Fiber Pole Tension and Sag Load Chart': 'فضائی فائبر کھمبا تناؤ اور جھکاؤ بوجھ چارٹ',
+  'Microwave Backhaul Rain Fade and Link Budget Chart': 'مائیکروویو بیک ہال بارش مدھم اور لنک بجٹ چارٹ',
+  'Aerial Fiber Splice Closure Tray Capacity and Micro-Bend Loss Chart': 'فضائی فائبر اسپلائس کلوزر ٹرے گنجائش اور خورد خم نقصان چارٹ',
+  'OTDR Fiber Fault Locator and Break Distance Estimator Chart': 'او ٹی ڈی آر فائبر خرابی تلاش اور وقفہ فاصلہ اندازہ چارٹ',
+  'Solar Hybrid Inverter and Grid Load Shedding Chart': 'سولر ہائبرڈ انورٹر اور گرڈ لوڈ شیڈنگ چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

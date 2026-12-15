@@ -1716,7 +1716,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
     min-height: 32px;
     padding: var(--space-1) var(--space-2-5);
     font-size: 12px;
-  }
+      overflow-wrap: anywhere;
+}
 
   /* Compact mobile bottom nav bar */
   .mobile-bottom-nav {
@@ -7067,6 +7068,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -7090,6 +7092,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .language-toggle-btn .language-toggle-label {
   font-weight: 700;
   letter-spacing: 0.2px;
+  overflow-wrap: anywhere;
 }
 
 .drawer-language-toggle-btn {
@@ -7097,6 +7100,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   min-height: 34px;
   padding: 0 var(--space-2);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .language-toggle-btn {
@@ -7419,6 +7423,7 @@ body {
      must never give up height to the scrolling list (same pattern as the
      toolbar below). */
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Pending Actions Center compression: the close is the unified 34px
@@ -7453,6 +7458,7 @@ body {
 .pending-actions-header-info {
   flex: 1;
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .pending-actions-header-info .eyebrow {
@@ -7522,6 +7528,7 @@ body {
      must never give up height to the scrolling list (same pattern as the
      worklist-tabs fix, issue 381). */
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-tabs {
@@ -7536,6 +7543,7 @@ body {
   gap: var(--space-2);
   /* Pills fix: the grid keeps its height in the flex-column card. */
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-tab {
@@ -7626,6 +7634,7 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 /* 2026-12-06: Clear No-Phone Receipts spans the full width on row 2
@@ -8050,6 +8059,7 @@ body {
   background: var(--bg-muted);
   gap: var(--space-2-5);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Dark mode support */
@@ -8205,6 +8215,7 @@ body {
   gap: var(--space-3);
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pwa-banner-icon {
@@ -8218,6 +8229,7 @@ body {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .pwa-banner-title {
@@ -8252,6 +8264,7 @@ body {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .pwa-banner-install-btn {
@@ -8268,6 +8281,7 @@ body {
   gap: 6px;
   box-shadow: 0 2px 6px rgba(14, 91, 77, 0.25);
   transition: background var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -8297,6 +8311,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: background var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {

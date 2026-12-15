@@ -44,8 +44,9 @@ test('G13bu: advisory panels wrap break-word, census put', () => {
   for (const sel of ['.identifier-advisory-panel', '.mpo-advisory-panel']) {
     assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
   }
-  // G13bx clip18: +3 break-word, +12 anywhere (summary/queue/wizard/route-tab/probe lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 174);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 76);
+  // G13bx clip18: +2 break-word, +13 anywhere (summary/queue/wizard/route-tab/probe lines).
+  // G13cb clip19: +2 break-word, +13 anywhere (pending/pwa/language/view-nav lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 176);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 89);
   assert.ok(!nav.includes('word-break: break-all'));
 });

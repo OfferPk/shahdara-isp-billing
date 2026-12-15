@@ -28,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42az: census drops from 554 to 538, then G42b0 to 525 and G42b1 to 505', () => {
-  assert.equal((css.match(/!important/g) || []).length, 505);
+test('G42az: census drops from 554 to 538, then G42b0 to 525, G42b1 to 505 and G42b2 to 485', () => {
+  assert.equal((css.match(/!important/g) || []).length, 485);
 });
 
 test('G42az: 80mm area and sheet demote sizing flags', () => {

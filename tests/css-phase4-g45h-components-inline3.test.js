@@ -52,15 +52,16 @@ test('G45h: stack, tight-list and total-row classes are used', () => {
 test('G45h: class values match inline declarations, tokens defined, hex-free', () => {
   const css = strip(read('components.css'));
   for (const rule of [
-    '.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }',
+    // G13ci: ds-kpi-grid anywhere, stack/tight break-word now; values unchanged.
+    '.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }',
     // G13ae: ds-stat-box__meta also break-word now; values unchanged.
     '.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }',
     '.table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }',
     '.ds-compact-table--collapse { border-collapse: collapse; }',
     '.ds-note-text--md { font-size: 13px; }',
-    '.ds-stack-item { margin-bottom: var(--space-2-5); }',
-    '.ds-stack-block { margin: var(--space-2-5) 0; }',
-    '.ds-tight-list { margin: var(--space-1) 0; }',
+    '.ds-stack-item { margin-bottom: var(--space-2-5); overflow-wrap: break-word; }',
+    '.ds-stack-block { margin: var(--space-2-5) 0; overflow-wrap: break-word; }',
+    '.ds-tight-list { margin: var(--space-1) 0; overflow-wrap: break-word; }',
     // G13ae: ds-total-row also break-word now; weight unchanged.
     '.ds-total-row { font-weight: 700; overflow-wrap: break-word; }',
   ]) assert.ok(css.includes(rule), rule);

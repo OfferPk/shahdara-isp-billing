@@ -32,7 +32,8 @@ test('G45c: class values match the inline declarations they replace', () => {
   // G13ae: ds-note-text also break-word now; size value unchanged.
   assert.ok(css.includes('.ds-note-text { font-size: var(--text-xs); overflow-wrap: break-word; }'));
   assert.ok(css.includes('.ds-note-text--prewrap { white-space: pre-wrap; }'));
-  assert.ok(css.includes('.ds-note-text--title { margin: var(--space-2) 0 2px; }'));
+  // G13ci: ds-note-text--title also break-word now; values unchanged.
+  assert.ok(css.includes('.ds-note-text--title { margin: var(--space-2) 0 2px; overflow-wrap: break-word; }'));
   // G13ae: ds-subhead also break-word now; size/margin unchanged.
   assert.ok(css.includes('.ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); overflow-wrap: break-word; }'));
   assert.ok(css.includes('.ds-subhead--roomy { margin-top: var(--space-2-5); }'));

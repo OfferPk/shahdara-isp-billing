@@ -1,0 +1,76 @@
+// CSS Phase 4 G13ci — components clip + text tail 25 (components.css only).
+// The ds plain-list, stack item/block, tight-list, note-title, flush and lineman/complaint/inventory card container
+// lines had no overflow-wrap; they now wrap between words
+// (break-word, the earlier G13 sentence-line treatment, inherited
+// by their text children) so a long unbroken word cannot push
+// the card sideways at 360px. The ds kpi grid, done button and
+// register-row grid lines gain anywhere, since break-word cannot
+// shrink a grid/button item's min-content. Pill/badge/amount
+// nowrap and design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.ds-plain-list',
+  '.ds-stack-item',
+  '.ds-stack-block',
+  '.ds-tight-list',
+  '.ds-note-text--title',
+  '.ds-flush',
+  '.lineman-card',
+  '.complaint-register-card',
+  '.inventory-log-card',
+];
+
+const ANYWHERE_SELECTORS = [
+  '.ds-kpi-grid',
+  '.ds-done-btn',
+  '.register-row',
+];
+
+test('G13ci-1: ds stack/list/card container lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13ci-2: ds kpi-grid/done-btn/register-row lines now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13ci-3: wrap census pinned after the twelve new lines', () => {
+  // G13ci: +9 ds stack/list/card container lines break-word (353 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 353);
+  // G13ci: +3 ds kpi-grid/done-btn/register-row lines anywhere (73 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 73);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13ci-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13ci-5: lines keep their size/colour, only wrap added; no hex', () => {
+  assert.match(ruleBody('.ds-done-btn'), /background:\s*var\(--color-success\);/);
+  assert.match(ruleBody('.ds-kpi-grid'), /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(ruleBody('.register-row'), /display:\s*grid;/);
+  assert.match(ruleBody('.ds-tight-list'), /margin:\s*var\(--space-1\) 0;/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

@@ -2458,14 +2458,14 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-scanner-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .qr-scanner-image-label { cursor: pointer; }
 .qr-scanner-manual { display: grid; gap: var(--space-2); }
-.qr-scanner-manual label { color: var(--muted); font-size: 13px; }
+.qr-scanner-manual label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 /* SISP-83: receipt verification dialog — the dialog surface itself takes
    var(--modal-surface) from the shared billing-modal rule; only token
    colours here so both themes render correctly. */
 .receipt-verify-modal .modal-body { display: grid; gap: var(--space-3); }
 .receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .receipt-verify-form { display: grid; gap: var(--space-2); }
-.receipt-verify-form label { color: var(--muted); font-size: 13px; }
+.receipt-verify-form label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .receipt-verify-row .form-input { flex: 1 1 180px; text-transform: uppercase; }
 .receipt-verify-result { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); display: grid; gap: var(--space-2); }
@@ -3516,7 +3516,7 @@ button:not([hidden]).qc-shop-chip {
 /* SISP-115: Bill Vouchers dialog (token-only; the dialog itself uses the
    shared .billing-modal shell → var(--modal-surface)). The printed A4
    sheet is a separate standalone document (paper black-on-white). */
-.bill-voucher-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.bill-voucher-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bill-voucher-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .bill-voucher-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
 .bill-voucher-select, .bill-voucher-month-input {
@@ -3578,10 +3578,10 @@ button.expense-roznamcha-badge {
    dialog itself uses the shared .billing-modal shell →
    var(--modal-surface)). The matrix is wide, so the table scrolls
    horizontally INSIDE the dialog — the page never overflows. */
-.daily-method-matrix-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.daily-method-matrix-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .daily-method-matrix-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .daily-method-matrix-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
-.daily-method-matrix-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.daily-method-matrix-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .daily-method-matrix-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); overscroll-behavior-x: contain; }
 .daily-method-matrix-table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: var(--text-sm); }
 .daily-method-matrix-table th, .daily-method-matrix-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; color: var(--ink); }
@@ -3596,7 +3596,7 @@ button.expense-roznamcha-badge {
    injected into the SISP-100 System Health Center dialog, whose shell
    already uses var(--modal-surface)). */
 .self-test-panel { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.self-test-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); }
+.self-test-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .self-test-summary { margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .self-test-verdict { margin: 0 0 var(--space-3); font-weight: 700; font-size: var(--text-sm); }
 .self-test-verdict--ok { color: var(--color-paid); }
@@ -3607,7 +3607,7 @@ button.expense-roznamcha-badge {
 .self-test-row--fail { border-color: var(--color-overdue); }
 .self-test-row--fail .self-test-mark { color: var(--color-overdue); }
 .self-test-mark { font-weight: 700; flex: 0 0 auto; }
-.self-test-detail { color: var(--color-overdue); }
+.self-test-detail { color: var(--color-overdue); overflow-wrap: break-word; }
 .self-test-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 
 /* SISP-144: Dashboard Collection Velocity card — this month's
@@ -3634,8 +3634,7 @@ button.expense-roznamcha-badge {
 .collection-velocity-title {
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
-  margin: 0;
-}
+  margin: 0; overflow-wrap: break-word; }
 .collection-velocity-total {
   font-size: var(--text-md);
   font-weight: 700;
@@ -3646,8 +3645,7 @@ button.expense-roznamcha-badge {
 .collection-velocity-sub {
   font-size: var(--text-xs);
   color: var(--muted);
-  margin: 2px 0 6px;
-}
+  margin: 2px 0 6px; overflow-wrap: break-word; }
 .vel-row {
   display: grid;
   grid-template-columns: 92px 1fr 118px 58px 178px;
@@ -3766,7 +3764,7 @@ button.expense-roznamcha-badge {
   gap: var(--space-2);
   margin-top: var(--space-2-5);
 }
-.reminder-contact-label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.reminder-contact-label { font-size: 12.5px; font-weight: 700; color: var(--muted); overflow-wrap: break-word; }
 .reminder-contact-channels { display: flex; flex-wrap: wrap; gap: 6px; }
 .defaulter-contact-badge { margin-top: var(--space-1); }
 .defaulter-contact-picker {
@@ -3778,7 +3776,7 @@ button.expense-roznamcha-badge {
 .defaulter-contact-picker[hidden] { display: none; }
 .field-mode-contact-row { display: block; margin-top: 2px; }
 .field-mode-contact { margin-top: var(--space-3); }
-.field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; }
+.field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }
 .field-mode-contact-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .field-mode-contact-chip {
   padding: var(--space-2) var(--space-3);
@@ -3794,7 +3792,7 @@ button.expense-roznamcha-badge {
    pills reuse .safety-badge variants). Rows stack full-width so nothing can
    overflow at 390px. */
 .install-gate-customer { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
-.install-gate-intro { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.install-gate-intro { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-summary { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 .install-gate-rows { display: flex; flex-direction: column; gap: var(--space-2); }
 .install-gate-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }

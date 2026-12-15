@@ -31,7 +31,7 @@ test('G42ab: uppercase spellings are gone from the whole sheet', () => {
   assert.ok(!raw.includes('#14211E'), 'uppercase ink spelling remains');
   assert.ok(!raw.includes('#3FBF9F'), 'uppercase mint spelling remains');
   assert.ok(raw.includes('#14211e'), 'lowercase ink spelling kept');
-  assert.ok(raw.includes('#3fbf9f'), 'lowercase mint spelling kept');
+  assert.ok(raw.includes('rgb(63 191 159)'), 'mint kept as modern rgb'); // G42ao dark8 respelling, same value
 });
 
 test('G42ab: text sites ride the bare tokens', () => {
@@ -57,7 +57,7 @@ test('G42ab: migrated sites keep their colour roles', () => {
     'restore description not on the text token');
   const pill = body.indexOf('[data-theme="dark"] .encrypted-badge-pill');
   assert.ok(pill >= 0
-    && /color:\s*#3fbf9f/.test(body.slice(pill, pill + 120)),
+    && /color:\s*rgb\(63 191 159\)/.test(body.slice(pill, pill + 120)), // G42ao dark8 respelling
     'dark badge pill mint spelling not normalised');
   const swatch = body.indexOf('.chart-legend-swatch--offline');
   assert.ok(swatch >= 0
@@ -68,7 +68,7 @@ test('G42ab: migrated sites keep their colour roles', () => {
 test('G42ab: case-sensitive distinct hex count drops by two', () => {
   const hexes = strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 547, /* G42an dark7 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 547, /* G42an dark7 */
+  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
     'lowercasing ratchet must stay put');
 });

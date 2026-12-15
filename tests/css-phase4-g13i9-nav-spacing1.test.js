@@ -1,0 +1,56 @@
+// CSS Phase 4 G13i9 — nav spacing tail 1. The nav clip lane is
+// exhausted; this slice starts the spacing tail. Every literal
+// gap on the half-step scale rides its token instead: the 6px
+// gaps use --space-1-5 and the 2px gaps use --space-0-5, both
+// value-identical. Off-scale gaps (3/5/7/14/18px) and the
+// remaining padding/margin/offset literals stay for later
+// slices. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const raw = fs.readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+
+test('G13i9: half-step tokens carry the exact gap values', () => {
+  assert.ok(tokens.includes('--space-1-5: 6px;'));
+  assert.ok(tokens.includes('--space-0-5: 2px;'));
+});
+
+test('G13i9: no half-step literal gap remains in nav.css', () => {
+  assert.ok(!/(?<![-\w])gap:\s*6px\s*;/.test(css));
+  assert.ok(!/(?<![-\w])gap:\s*2px\s*;/.test(css));
+});
+
+test('G13i9: token gaps replace the literal gaps one for one', () => {
+  assert.equal((css.match(/(?<![-\w])gap:\s*var\(--space-1-5\);/g) || []).length, 34);
+  assert.equal((css.match(/(?<![-\w])gap:\s*var\(--space-0-5\);/g) || []).length, 8);
+});
+
+test('G13i9: spacing census drops by the converted gaps', () => {
+  const prop = /^\s*(margin|padding|gap|row-gap|column-gap|inset|top|right|bottom|left|margin-[a-z]+|padding-[a-z]+|inset-[a-z-]+|scroll-[a-z-]+|text-indent)\s*:\s*([^;]+);/;
+  const scale = new Set([1, 2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32]);
+  let total = 0; let convertible = 0;
+  for (const line of css.split('\n')) {
+    const m = prop.exec(line);
+    if (!m) continue;
+    const outside = m[2].replace(/var\([^()]*\)/g, '');
+    for (const px of outside.matchAll(/(-?[\d.]+)px/g)) {
+      total += 1;
+      if (scale.has(Math.abs(Number(px[1])))) convertible += 1;
+    }
+  }
+  // Was 260 spacing px / 131 convertible before this slice.
+  assert.equal(total, 218);
+  assert.equal(convertible, 89);
+});
+
+test('G13i9: off-scale gaps stay, CRLF preserved, no new hex', () => {
+  for (const keep of ['gap: 3px;', 'gap: 5px;', 'gap: 7px;', 'gap: 14px;', 'gap: 18px;']) {
+    assert.ok(css.includes(keep), keep);
+  }
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+  const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));
+  assert.ok(hex.size <= 3, `nav hex census must not grow, got ${hex.size}`);
+});

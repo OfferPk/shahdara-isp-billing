@@ -57,7 +57,7 @@
 .tx-method-bank-transfer, .tx-method-bank { background: var(--color-info-bg); color: var(--color-info-strong); }
 .tx-side { display: grid; justify-items: end; gap: 3px; }
 .tx-side .transaction-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
-.tx-status-chip { font-size: var(--text-xs); padding: 1px var(--space-2); }
+.tx-status-chip { font-size: var(--text-xs); padding: 1px var(--space-2); overflow-wrap: anywhere; }
 .tx-chevron { color: var(--color-muted-soft); font-size: var(--text-sm); transition: transform var(--motion-med) ease; }
 .tx-compact.is-expanded .tx-chevron { transform: rotate(180deg); }
 .tx-details { padding: 0 var(--space-3) var(--space-3) 58px; display: grid; gap: var(--space-2); }

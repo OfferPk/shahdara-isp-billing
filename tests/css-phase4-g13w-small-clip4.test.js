@@ -49,9 +49,9 @@ test('G13w: toast, confirm and save-hint prose wrap', () => {
 test('G13w: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   // G13aa: label/title/sub prose tail adds twelve break-word sites.
-  assert.equal(total, 101); // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
+  assert.equal(total, 108); // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 16); // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
+  assert.equal(anywhere, 21); // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

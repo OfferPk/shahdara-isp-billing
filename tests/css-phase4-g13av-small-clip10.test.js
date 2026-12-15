@@ -1,0 +1,58 @@
+// CSS Phase 4 G13av — small sheets clip tail 10. The remaining
+// optional, badge, review-main, total, KPI value, amount, matched
+// badge, status chip and overdue amount prose lines across the
+// small lane gain wrapping so a long unbroken word wraps inside
+// its card instead of pushing it wide. Ellipsis name/chip lines
+// stay one-line by design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13av: badge, chip and grid review-main lines wrap anywhere so min-content shrinks', () => {
+  assert.ok(wraps(strip(read('bulk-collect.css')), '.bc-badge', 'anywhere'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-badge', 'anywhere'));
+  assert.ok(wraps(strip(read('payments-list.css')), '.tx-status-chip', 'anywhere'));
+  assert.ok(wraps(strip(read('bulk-collect.css')), '.bc-review-main', 'anywhere'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-review-main', 'anywhere'));
+});
+
+test('G13av: bulk optional and total wrap', () => {
+  const bc = strip(read('bulk-collect.css'));
+  for (const sel of ['.bc-optional', '.bc-total-line strong']) {
+    assert.ok(wraps(bc, sel), sel);
+  }
+});
+
+test('G13av: tag total wraps', () => {
+  const nct = strip(read('new-customer-tag.css'));
+  for (const sel of ['.nct-total-line strong']) {
+    assert.ok(wraps(nct, sel), sel);
+  }
+});
+
+test('G13av: KPI value, amount, matched badge and overdue amount wrap', () => {
+  const pi = strip(read('payments-inbox.css'));
+  for (const sel of ['.easypaisa-kpi-card .kpi-value', '.amount-val', '.matched-cust-badge']) {
+    assert.ok(wraps(pi, sel), sel);
+  }
+  assert.ok(wraps(strip(read('screen-router.css')), '\n.overdue-item-amount'));
+});
+
+test('G13av: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 108);
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 21); // G13av: +5 anywhere (badge/chip/grid review-main lines)
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

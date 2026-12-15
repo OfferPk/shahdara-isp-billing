@@ -132,6 +132,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card .kpi-value {
+  overflow-wrap: break-word;
   font-size: 22px;
   font-weight: 800;
   color: var(--ink);
@@ -268,6 +269,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .amount-val {
+  overflow-wrap: break-word;
   font-size: 15px;
   font-weight: 800;
   color: var(--ink);
@@ -328,6 +330,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .matched-cust-badge {
+  overflow-wrap: break-word;
   font-size: 13px;
   font-weight: 700;
   color: var(--qc-mint-strong-text);

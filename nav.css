@@ -293,7 +293,7 @@ body.drawer-open {
 .nav-drawer-status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -369,7 +369,7 @@ body.drawer-open {
 .nav-drawer-header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -440,7 +440,7 @@ body.drawer-open {
   margin: 0;
   padding: var(--space-1) 6px var(--space-2);
   display: grid;
-  gap: 2px;
+  gap: var(--space-0-5);
   overflow-wrap: anywhere;
 }
 
@@ -802,7 +802,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   width: 100%;
   overflow-wrap: anywhere;
@@ -992,7 +992,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--space-0-5);
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
   color: var(--green);
   background: transparent;
@@ -1173,7 +1173,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .sheet-context-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   overflow-wrap: anywhere;
 }
 
@@ -1978,7 +1978,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .health-stat-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   flex: 1;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2023,7 +2023,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -2429,7 +2429,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -2772,7 +2772,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 .queue-item-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-shrink: 0;
   overflow-wrap: anywhere;
 }
@@ -2940,7 +2940,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .breadcrumb-list {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2950,7 +2950,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .breadcrumb-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -3112,7 +3112,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 6px var(--space-2-5);
   border-radius: 20px;
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
@@ -3608,7 +3608,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2-5) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -3728,7 +3728,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin-top: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -3966,7 +3966,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-card-contact-row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-top: 2px;
   flex-wrap: wrap;
   overflow-wrap: anywhere;
@@ -3989,7 +3989,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-outcome-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 .route-action-buttons-row {
@@ -4004,7 +4004,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-stop-toggle-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -4085,7 +4085,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   right: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   background: var(--surface);
   border: 1px solid var(--ds-line);
   border-radius: var(--radius-sm);
@@ -4239,7 +4239,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin-top: var(--space-2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -4519,7 +4519,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wo-card-subscriber {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -4572,7 +4572,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wo-card-contact-row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   margin-top: var(--space-1);
   flex-wrap: wrap;
   overflow-wrap: anywhere;
@@ -4582,7 +4582,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-shrink: 0;
   overflow-wrap: anywhere;
 }
@@ -4716,7 +4716,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   overflow-wrap: anywhere;
 }
 
@@ -4817,7 +4817,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .conflict-card-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -4941,7 +4941,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
     width: 100%;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-1-5);
   }
   .conflict-actions-group button {
     flex: 1 1 45%;
@@ -5089,7 +5089,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-sim-input-row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   align-items: center;
   overflow-wrap: anywhere;
 }
@@ -5120,7 +5120,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -5162,7 +5162,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-customer-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-shrink: 0;
   overflow-wrap: anywhere;
 }
@@ -5320,7 +5320,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .van-form-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -5348,7 +5348,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-qty-control-row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-1-5);
   align-items: center;
   overflow-wrap: anywhere;
 }
@@ -5815,7 +5815,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .budget-kpi-item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   flex: 1 1 100px;
   overflow-wrap: anywhere;
 }
@@ -6099,7 +6099,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fdt-metric-pill {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 6px var(--space-2-5);
   border-radius: 6px;
   background: var(--mint);
@@ -6237,7 +6237,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 
@@ -6500,7 +6500,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .probe-metric {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   overflow-wrap: anywhere;
 }
 
@@ -6622,7 +6622,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1-5);
   max-height: 140px;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -7424,7 +7424,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   padding: 0 var(--space-2-5);
   height: 38px;
   min-height: 38px;
@@ -7937,7 +7937,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1-5);
   min-height: 36px;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   /* 2026-12-06: the tile is a grid item now (2×2 grid) — flex-shrink
@@ -8228,7 +8228,7 @@ body {
   color: var(--text-color);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
@@ -8625,7 +8625,7 @@ body {
 .pwa-banner-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-0-5);
   min-width: 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -8679,7 +8679,7 @@ body {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   box-shadow: 0 2px 6px rgba(14, 91, 77, 0.25);
   transition: background var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
   overflow-wrap: anywhere;
@@ -9103,7 +9103,7 @@ body {
   margin-bottom: 6px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1-5);
   overflow-wrap: anywhere;
 }
 

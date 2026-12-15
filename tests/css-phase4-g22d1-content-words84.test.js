@@ -75,8 +75,8 @@ test('G22d1: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Nine hundred five visible entries before this slice,
   // ten added here; four hundred seventy-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 945); // G22d4 slice 87 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 498); // G22d4 slice 87 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 955); // G22d5 slice 88 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 504); // G22d5 slice 88 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22d1: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Live Fiber Identifier Schematic and LCD');
   const meterEl = ariaEl('Close MPO modal');
-  const otherEl = ariaEl('Select Light Source Preset');
+  const otherEl = ariaEl('Select Talk Set Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22d1: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'لائیو فائبر شناخت خاکہ اور LCD');
   assert.equal(meterEl.attrs['aria-label'], 'MPO بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD');
   assert.equal(meterEl.attrs['aria-label'], 'Close MPO modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset');
 });

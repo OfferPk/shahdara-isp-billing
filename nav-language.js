@@ -12895,7 +12895,22 @@ export const VISIBLE_TEXT_UR = {
   'Transient High Noise Micro-Bend Burst': 'عارضی زیادہ شور مائیکرو بینڈ اچانک اضافہ',
   'Normal (Working Path Active)': 'معمول (کام کرنے والا راستہ فعال)',
   'Working Path Cut (Sub-50ms APS Switched)': 'کام کرنے والا راستہ کٹ (50ms سے کم APS تبدیل)',
-  'Manual Switch for Maintenance (MS)': 'دیکھ بھال کے لیے دستی تبدیلی (MS)'
+  'Manual Switch for Maintenance (MS)': 'دیکھ بھال کے لیے دستی تبدیلی (MS)',
+  // CSS Phase 4 G22d5 (content-words slice 88): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'OTU Loss of Frame (LOF)': 'OTU فریم کا نقصان (LOF)',
+  'OTU Loss of Multiframe (LOM)': 'OTU ملٹی فریم کا نقصان (LOM)',
+  'ODU Alarm Indication Signal (AIS)': 'ODU الارم اشارہ سگنل (AIS)',
+  'ODU Open Connection (OCI)': 'ODU کھلا کنکشن (OCI)',
+  'ODU Locked Maintenance (LCK)': 'ODU مقفل دیکھ بھال (LCK)',
+  'Lockout of Protection (LO)': 'حفاظت کی بندش (LO)',
+  'Catastrophic Dual Fiber Cut (Outage)': 'تباہ کن دوہرا فائبر کٹ (بندش)',
+  'eBGP (External BGP with AS-Override)': 'eBGP (AS اوور رائڈ کے ساتھ بیرونی BGP)',
+  'OSPF (RFC 4577 with Sham-Link)': 'OSPF (RFC 4577 شیم لنک کے ساتھ)',
+  'Static Routes with Microsecond BFD': 'مائیکرو سیکنڈ BFD کے ساتھ جامد راستے'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13628,7 +13643,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select V-Groove Channel Condition': 'V نالی چینل حالت منتخب کریں',
   'Select Cleave Quality': 'کٹائی معیار منتخب کریں',
   'Bare Fiber Adapter Cutaway Schematic': 'ننگا فائبر اڈاپٹر کٹ اوے خاکہ',
-  'Close Light Source modal': 'روشنی ماخذ بند کریں'
+  'Close Light Source modal': 'روشنی ماخذ بند کریں',
+  // CSS Phase 4 G22d5 (content-words slice 88): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Light Source Preset': 'روشنی ماخذ پری سیٹ منتخب کریں',
+  'Select Laser Wavelength': 'لیزر طول موج منتخب کریں',
+  'Select Modulation Mode': 'ماڈیولیشن موڈ منتخب کریں',
+  'Select Bulkhead Connector': 'بلک ہیڈ کنیکٹر منتخب کریں',
+  'Stabilized Light Source Telemetry and Waveform': 'مستحکم روشنی ماخذ ٹیلی میٹری اور لہر شکل',
+  'Close Talk Set modal': 'ٹاک سیٹ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

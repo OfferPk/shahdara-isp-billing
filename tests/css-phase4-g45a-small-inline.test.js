@@ -32,7 +32,7 @@ test('G45a: bulk duplicate heading carries no inline style', () => {
   assert.ok(!js.includes('style="'), 'bulk-collect.js inline styles migrated to classes');
   const css = strip(read('bulk-collect.css'));
   assert.ok(css.includes('.bc-dup-heading { display: flex; justify-content: space-between; align-items: center;'));
-  assert.ok(css.includes('#bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; overflow-wrap: break-word; }'));
+  assert.ok(css.includes('#bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13f1 clip41: anywhere upgrade, fallback kept
 });
 
 test('G45a: migrated tokens are defined in tokens.css', () => {

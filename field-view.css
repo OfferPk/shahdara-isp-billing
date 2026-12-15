@@ -42,11 +42,11 @@
    in direct sunlight either way, never colour alone. */
 .field-mode-view.field-view-big .field-mode-actions h3 {
   font-size: 24px;
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-due-line {
   font-size: 18px;
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-due-line strong {
   font-size: 30px;

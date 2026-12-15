@@ -40,7 +40,7 @@ test('G13s: inbox empty and review prose wrap', () => {
 });
 
 test('G13s: profile save note and shell empty title wrap', () => {
-  assert.ok(strip(read('profile-ui.css')).includes('line-height:1.5;overflow-wrap: break-word}'));
+  assert.ok(strip(read('profile-ui.css')).includes('line-height:1.5;overflow-wrap: break-word; overflow-wrap: anywhere;}')); // G13f1 clip41: anywhere upgrade, fallback kept;
   assert.ok(wraps(strip(read('screen-router.css')), '.shell-empty-title'));
 });
 
@@ -51,6 +51,6 @@ test('G13s: break-word census across the small lane', () => {
   assert.equal(total, 130); // G13bk clip tail 15: +8 break-word badge/chip/label lines // G13bi clip tail 14: +4 break-word badge/chip lines // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 359); // G13ex clip tail 40: +12 anywhere prose/heading lines
+  assert.equal(anywhere, 371); // G13f1 clip tail 41: +12 anywhere prose/heading lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

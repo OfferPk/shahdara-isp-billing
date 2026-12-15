@@ -44,8 +44,14 @@
   --text-phs-value: 15px;
   --numeric: tabular-nums; /* money figures always tabular */
 
-  /* Spacing — 4pt scale */
+  /* Spacing — 4pt scale. G13dg half-steps: 2px and 6px are the
+     two largest off-scale spacing families in dashboard.css
+     (47 and 48 sites); --space-0-5 / --space-1-5 name them on
+     the same half-step pattern as --space-2-5 below, so those
+     sites ride tokens at identical values. */
+  --space-0-5: 2px;
   --space-1: 4px;
+  --space-1-5: 6px;
   --space-2: 8px;
   /* Plan 587 (D1(a)): the half-step the .btn-sm class needs — the 4pt
      scale has no 10px step, and the spec's suggested tokens (--text-xs

@@ -41,8 +41,10 @@ test('G13cy-3: eight sites ride the scale sums (3 + 4 + 1)', () => {
 test('G13cy-4: half-step tail stays named (6/2px families remain)', () => {
   const px = spacing.flatMap(([, v]) => v.match(/(?<![\w.-])\d+(?:\.\d+)?px/g) || []);
   const count = (x) => px.filter((v) => v === x).length;
-  assert.equal(count('6px'), 48);
-  assert.equal(count('2px'), 47);
+  // G13dg: the half-step decision landed — 6px/2px now ride
+  // --space-1-5 / --space-0-5, so both literal counts are 0.
+  assert.equal(count('6px'), 0);
+  assert.equal(count('2px'), 0);
   assert.equal(count('15px'), 1);
 });
 

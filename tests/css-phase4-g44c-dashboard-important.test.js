@@ -38,14 +38,14 @@ test('G44c: load-bearing flags kept (chart text, text utilities, worklist)', () 
   // Eyebrow font beats its inline style; h2 beats the phone shell rule.
   assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{\s*font-size: var\(--text-2xs\) !important;/);
   assert.match(css, /#workListModal \.worklist-modal-header h2 \{\s*font-size: 15\.5px !important;/);
-  assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{[^}]*margin-bottom: 2px;/);
+  assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{[^}]*margin-bottom: var\(--space-0-5\);/); // G13dg: 2px half-step token
 });
 
 test('G44c: phone search compaction wins on load order, no flags', () => {
-  assert.match(css, /\.global-search-region \{\s*margin-bottom: 2px;\s*\}/);
+  assert.match(css, /\.global-search-region \{\s*margin-bottom: var\(--space-0-5\);\s*\}/); // G13dg
   assert.match(css, /\.global-search-main \{\s*padding: var\(--space-2-5\) var\(--space-3\);\s*\}/);
   assert.match(css, /\.global-search-help \{\s*display: none;\s*\}/);
-  assert.match(css, /\.dashboard-heading \{\s*margin-bottom: 2px;\s*\}/);
+  assert.match(css, /\.dashboard-heading \{\s*margin-bottom: var\(--space-0-5\);\s*\}/); // G13dg
 });
 
 test('G44c: print flags only where flagged or dark-twin rules compete', () => {

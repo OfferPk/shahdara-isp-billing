@@ -43,6 +43,7 @@ test('G13dt: breadcrumb, wizard and diag lines wrap anywhere', () => {
 test('G13dt: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13dt census: health/speed-dial/field-tools lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 283);
+  // G13dx census: drawer/pending-promise/palette lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 298);
   assert.ok(!nav.includes('word-break: break-all'));
 });

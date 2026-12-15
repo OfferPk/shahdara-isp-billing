@@ -43,7 +43,8 @@ test('G13cb: language toggles wrap anywhere', () => {
 
 test('G13cb: census put', () => {
   // G13cf clip20: +1 break-word, +14 anywhere (drawer/sheet/palette/mobile-nav lines).
+  // G13cj clip21: +15 anywhere (queue/wizard/van/fdt flex lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 103);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 118);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -52,7 +52,8 @@ test('G13az: flex rows wrap anywhere and census stays put', () => {
   // G13bx clip18: +2 break-word, +13 anywhere (summary/queue/wizard/route-tab/probe lines).
   // G13cb clip19: +2 break-word, +13 anywhere (pending/pwa/language/view-nav lines).
   // G13cf clip20: +1 break-word, +14 anywhere (drawer/sheet/palette/mobile-nav lines).
+  // G13cj clip21: +15 anywhere (queue/wizard/van/fdt flex lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 103);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 118);
   assert.ok(!nav.includes('word-break: break-all'));
 });

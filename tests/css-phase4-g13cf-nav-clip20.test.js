@@ -39,7 +39,8 @@ test('G13cf: mobile-nav and action lines wrap anywhere', () => {
 });
 
 test('G13cf: census put', () => {
+  // G13cj clip21: +15 anywhere (queue/wizard/van/fdt flex lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 103);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 118);
   assert.ok(!nav.includes('word-break: break-all'));
 });

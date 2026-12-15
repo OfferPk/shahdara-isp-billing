@@ -252,7 +252,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    second. Each group is its own full-width row. */
 .cust-action-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; min-width: 0; }
 .cust-action-group .eyebrow { margin: 0; }
-.cust-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.cust-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
 /* Polish #26 D2: the labelled primary — the same green button, now with
    a visible "＋ Add customer" label and its own 44px guarantee. */
 #customerPane #addCustomerButton { width: auto; height: auto; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font: 700 13px 'DM Sans', system-ui, sans-serif; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
@@ -287,7 +287,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    with the 92 px service-status pill inside the heading the customer name
    was squeezed to ~42 px and ellipsized to "N…" — the name must own the
    full heading width; see tests/e2e/customer-name-visible.spec.mjs.) */
-.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: var(--ds-radius); box-shadow: none; }
+.cust-compact .customer-item { display: flex; flex-direction: column; align-items: stretch; border-radius: var(--ds-radius); box-shadow: none; overflow-wrap: anywhere; }
 @media (hover: hover) {
   .cust-compact .customer-item:hover { transform: none; }
 }

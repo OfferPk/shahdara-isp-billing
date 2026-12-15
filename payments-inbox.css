@@ -470,6 +470,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-form label {

@@ -12,7 +12,7 @@
 .ci-form-link .text-button { min-height: 36px; font-weight: 700; overflow-wrap: anywhere; }
 
 #customerImportModal.customer-import-modal { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; }
-#customerImportModal .ci-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-width: 0; }
+#customerImportModal .ci-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 #customerImportModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); overflow-wrap: anywhere; }
 #customerImportModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
 .ci-step { display: flex; flex-direction: column; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }
@@ -81,7 +81,7 @@
 .ci-done-list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--space-1); text-align: left; overflow-wrap: anywhere; }
 .ci-done-list li { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); background: var(--surface-soft); font-size: 0.85rem; overflow-wrap: anywhere; }
 .ci-done-list li span { color: var(--muted); overflow-wrap: break-word; }
-.ci-done-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 360px; }
+.ci-done-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 360px; overflow-wrap: anywhere; }
 .ci-done-actions button { min-height: 48px; width: 100%; font-weight: 700; overflow-wrap: anywhere; }
 
 /* <=640px: the shared dialog rules (#215) pad the dialog and zero the card's inline padding. */

@@ -5419,6 +5419,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 11px;
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-stock-table td {
@@ -5426,6 +5427,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-bottom: 1px solid var(--line);
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-transfers-log-list {
@@ -5923,6 +5925,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-align: start;
   border-bottom: 1px solid var(--line);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-breakdown-table th {
@@ -5931,6 +5934,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .budget-summary-text {
@@ -7830,6 +7834,7 @@ body {
   letter-spacing: 0.05em;
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-title-row {
@@ -8781,6 +8786,7 @@ body {
   letter-spacing: 0.08em;
   color: var(--color-brand-600);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-status-eyebrow {
@@ -9375,6 +9381,7 @@ body {
   color: var(--muted);
   padding: var(--space-3);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-inline-mono-cell {
   font-family: monospace;
@@ -9384,6 +9391,7 @@ body {
 .nav-inline-small-cell {
   font-size: var(--text-xs);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-inline-meta {
   font-size: var(--text-xs);
@@ -9497,6 +9505,7 @@ body {
 .macro-history-badge {
   font-size: var(--text-xs);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-inline-mono {
   font-family: monospace;
@@ -9526,14 +9535,17 @@ body {
 .nav-audit-cell {
   padding: 6px var(--space-2);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-audit-strong {
   font-weight: 700;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-audit-verdict {
   font-weight: 700;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-audit-verdict-pass {
   color: var(--ds-success);
@@ -9686,6 +9698,7 @@ body {
   padding: 2px 6px;
   border-radius: 4px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-history-badge-pass {
   background: var(--ds-success-bg);
@@ -9707,6 +9720,7 @@ body {
   font-size: var(--text-xs);
   padding: 2px 6px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .van-transfer-empty {
   color: var(--muted);
@@ -9730,6 +9744,7 @@ body {
 .nav-cell-semibold {
   font-weight: 600;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .wdm-input-wide {
   width: 90px;

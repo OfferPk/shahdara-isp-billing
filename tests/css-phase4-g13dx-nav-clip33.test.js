@@ -42,16 +42,16 @@ test('G13dx: health, whatsapp and palette lines wrap anywhere', () => {
 
 test('G13dx: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13dx census: drawer/pending-promise/palette lines added anywhere.
-  // G13eb census: modal-card/container lines added anywhere.
-  // G13ee census: modal/dialog container lines added anywhere.
-  // G13ei census: modal-card/section container lines added anywhere.
-  // G13em census: modal/dialog container lines added anywhere.
-  // G13er census: card/wrap/status container lines added anywhere.
-  // G13ev census: prose label/meta lines upgraded to anywhere.
-  // G13ey census: prose label/meta lines upgraded to anywhere.
-  // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
-  // G13h9 census: badge/tag/pill and pending meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 523);
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 538);
   assert.ok(!nav.includes('word-break: break-all'));
 });

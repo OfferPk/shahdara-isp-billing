@@ -42,7 +42,7 @@ test('G13g0: optical inspector and stat prose wraps anywhere', () => {
 
 test('G13g0: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13h9 census: badge/tag/pill and pending meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 523);
+  // G13i3 census: table, eyebrow, audit and badge meta lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 538);
   assert.ok(!nav.includes('word-break: break-all'));
 });

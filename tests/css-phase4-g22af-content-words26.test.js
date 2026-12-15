@@ -76,8 +76,8 @@ test('G22af: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred twenty-five visible entries before this slice,
   // ten added here; one hundred twenty-six aria entries before, six
   // added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 785); // G22by slice 71 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 402); // G22by slice 71 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 795); // G22bz slice 72 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 408); // G22bz slice 72 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   const meterEl = ariaEl('DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  const otherEl = ariaEl('Close vehicle transfer modal');
+  const otherEl = ariaEl('Calculated Link Metrics');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'او ایل ٹی پی او این خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Close vehicle transfer modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Close vehicle transfer modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics');
 });

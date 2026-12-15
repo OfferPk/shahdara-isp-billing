@@ -12637,7 +12637,22 @@ export const VISIBLE_TEXT_UR = {
   'Cleave Angle': 'کلیو زاویہ',
   'Est Loss': 'تخمینی نقصان',
   'Convergence': 'ہم آہنگی',
-  'Bitrate': 'بٹ ریٹ'
+  'Bitrate': 'بٹ ریٹ',
+  // CSS Phase 4 G22bz (content-words slice 72): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Freq': 'تعدد',
+  'P99 Jitter': 'P99 جٹر',
+  'Tensile Proof': 'کھنچاؤ ثبوت',
+  'RPKI Valid': 'RPKI درست',
+  'Forwarder': 'فارورڈر',
+  'Avg Latency': 'اوسط تاخیر',
+  'Zap Latency': 'زیپ تاخیر',
+  'Active Viewers': 'فعال ناظرین',
+  'Quality Status': 'معیار حالت',
+  'Disabled': 'غیر فعال'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13234,7 +13249,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close sync conflicts modal': 'سنک تنازعات بند کریں',
   'Filter sync conflicts': 'سنک تنازعات چھانٹیں',
   'Close optical signal map modal': 'آپٹیکل سگنل نقشہ بند کریں',
-  'Filter optical nodes': 'آپٹیکل نوڈ چھانٹیں'
+  'Filter optical nodes': 'آپٹیکل نوڈ چھانٹیں',
+  // CSS Phase 4 G22bz (content-words slice 72): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Close vehicle transfer modal': 'گاڑی منتقلی بند کریں',
+  'Technician vehicle cargo bay visualizer': 'ٹیکنیشن گاڑی سامان خانہ منظر',
+  'Close aerial hazards modal': 'فضائی خطرات بند کریں',
+  'Aerial cable catenary sag profile diagram': 'فضائی کیبل جھکاؤ خاکہ',
+  'Interactive OTDR Optical Fiber Trace Graph': 'انٹرایکٹو OTDR فائبر ٹریس گراف',
+  'Close optical budget modal': 'آپٹیکل بجٹ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

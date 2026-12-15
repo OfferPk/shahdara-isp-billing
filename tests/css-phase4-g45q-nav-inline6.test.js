@@ -32,7 +32,9 @@ test('G45q: vfl log classes ride flipping tokens', () => {
 });
 
 test('G45q: splitter history state is a class, not a colour', () => {
-  assert.match(nav, /\.nav-history-sub \{\s*font-size: var\(--text-xs\);\s*margin-top: 2px;/);
+  // G13k1: the 2px margin-top rides its half-step token now,
+  // value-identical.
+  assert.match(nav, /\.nav-history-sub \{\s*font-size: var\(--text-xs\);\s*margin-top: var\(--space-0-5\);/);
   const split = read('nav-splitter-tree.js');
   assert.match(split, /<li class="nav-inline-empty-cell">/);
   assert.match(split, /<strong class="\$\{item\.status === 'PASS' \? 'nav-audit-verdict-pass' : 'nav-audit-verdict-fail'\}">/);

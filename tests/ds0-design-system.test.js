@@ -279,7 +279,9 @@ test('DS-0 nav: 64px bar, 22px icons above 11px labels, 18px badges docked to th
   const badge = ruleBlock(navSrc, '.bottom-nav-badge {');
   assert.ok(badge.includes('height: 18px') && badge.includes('min-width: 18px'), 'badges must be 18px pills');
   assert.ok(badge.includes('font: 800 10px/18px'), 'badge text must be 10px on an 18px line');
-  assert.ok(badge.includes('top: 2px') && badge.includes('right: calc(50% - 26px)'), 'badges must dock to the icon top-right');
+  // G13k1: the 2px top offset rides its half-step token now,
+  // value-identical.
+  assert.ok(badge.includes('top: var(--space-0-5)') && badge.includes('right: calc(50% - 26px)'), 'badges must dock to the icon top-right');
   assert.ok(badge.includes('background: var(--ds-brand)'), 'the Customers badge must keep the brand green');
   const alert = ruleBlock(navSrc, '.bottom-nav-badge.badge-alert {');
   assert.ok(alert.includes('background: var(--ds-danger-strong)'), 'the Collect badge must keep the alert red');

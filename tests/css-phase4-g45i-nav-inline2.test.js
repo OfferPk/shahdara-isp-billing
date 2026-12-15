@@ -24,7 +24,9 @@ test('G45i: outcome badges ride exact status tokens', () => {
 
 test('G45i: promise and note info classes carry the old values', () => {
   assert.match(nav, /\.route-stop-promise-info \{\s*margin-top: var\(--space-1\);\s*font-size: var\(--text-xs\);\s*color: var\(--ds-warning\);\s*font-weight: 600;/);
-  assert.match(nav, /\.route-stop-note-info \{\s*margin-top: 2px;\s*font-size: var\(--text-xs\);\s*color: var\(--muted\);\s*font-style: italic;/);
+  // G13k1: the 2px margin-top rides its half-step token now,
+  // value-identical.
+  assert.match(nav, /\.route-stop-note-info \{\s*margin-top: var\(--space-0-5\);\s*font-size: var\(--text-xs\);\s*color: var\(--muted\);\s*font-style: italic;/);
   assert.match(read('nav-collection-rounds.js'), /class="route-stop-toggle-label">/);
 });
 

@@ -1,0 +1,70 @@
+// CSS Phase 4 G13g4 — components clip + text tail 46 (components.css only).
+// The checkin, ticket, profile-tickets, field-bag, fiber-drum, outage,
+// storm, install-tracker, pending-works, shop-scorecard, pole-registry
+// and mmx card prose rows had no overflow-wrap. They are flex prose lines
+// whose long unbroken words cannot shrink min-content under break-word,
+// so they gain anywhere. Pill/badge/amount nowrap and design-pinned
+// one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[,}])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const ANYWHERE_SELECTORS = [
+  '.post-repair-checkin-card p',
+  '.ticket-card p',
+  '.profile-tickets-list li',
+  '.field-bag-card p',
+  '.fiber-drum-card p',
+  '.outage-impact-card p',
+  '.storm-inspection-card p',
+  '.install-tracker-card p',
+  '.pending-works-card p',
+  '.shop-scorecard-card p',
+  '.pole-registry-card p',
+  '.mmx-card-item p',
+];
+
+test('G13g4-1: checkin/ticket/profile/field-bag/fiber/outage rows now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(0, 6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13g4-2: storm/install/pending/scorecard/pole/mmx rows now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13g4-3: wrap census pinned after the twelve new lines', () => {
+  // G13g4: break-word unchanged (376 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
+  // G13g4: +12 prose rows anywhere (302 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 302);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13g4-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13g4-5: prose rows keep their layout, only wrap added; no hex', () => {
+  assert.match(ruleBody('.ticket-card p'), /display:\s*flex;/);
+  assert.match(ruleBody('.profile-tickets-list li'), /display:\s*flex;/);
+  assert.match(ruleBody('.mmx-card-item p'), /display:\s*flex;/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

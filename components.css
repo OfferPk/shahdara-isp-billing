@@ -1633,7 +1633,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); align-items: baseline; overflow-wrap: anywhere; }
 .post-repair-checkin-head strong { color: var(--ink); font-size: 14px; }
 .post-repair-checkin-age { color: var(--muted); font-size: 12px; }
-.post-repair-checkin-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.post-repair-checkin-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .post-repair-checkin-card p span { overflow-wrap: break-word; }
 .post-repair-checkin-card p strong { color: var(--ink); overflow-wrap: anywhere; }
 .post-repair-checkin-actions { margin-top: var(--space-2); }
@@ -1691,7 +1691,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-tickets-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 53px; overflow-wrap: anywhere; }
 .ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
-.ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); }
+.ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .ticket-card p span:first-child { color: var(--muted); }
 .ticket-card p strong { text-align: right; }
 /* G22b: ticket status/warning badges migrated onto .ds-status (top of
@@ -1717,7 +1717,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
 .profile-tickets-warning { color: var(--amber); font-weight: 700; overflow-wrap: break-word; }
 .profile-tickets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
-.profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
+.profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .ticket-resolve-line { grid-template-columns: 1fr; }
   .ticket-card p strong { text-align: left; }
@@ -1755,7 +1755,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-bag-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .field-bag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .field-bag-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .field-bag-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .field-bag-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .field-bag-form .form-input { width: 100%; }
@@ -1771,7 +1771,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .fiber-drum-summary p strong { color: var(--ink); overflow-wrap: anywhere; }
 .fiber-drum-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .fiber-drum-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.fiber-drum-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.fiber-drum-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .fiber-drum-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .fiber-drum-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .fiber-drum-form .form-input { width: 100%; }
@@ -1785,7 +1785,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .outage-impact-result-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .outage-impact-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .outage-impact-card .outage-impact-message { display: block; color: var(--ink); overflow-wrap: break-word; }
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -1807,7 +1807,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
 .storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); overflow-wrap: anywhere; }
 .storm-inspection-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .storm-inspection-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .storm-inspection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2-5); }
 .storm-inspection-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -1916,7 +1916,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .install-tracker-note { color: var(--muted); font-size: 12px; margin: 0 0 var(--space-4); overflow-wrap: break-word; }
 .install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .install-tracker-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
-.install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .install-tracker-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .install-tracker-form .form-input { width: 100%; }
@@ -1983,7 +1983,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .pending-works-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .pending-works-card.pending-works-due { border-width: 2px; }
 .pending-works-card.pending-works-done { opacity: 0.85; }
-.pending-works-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.pending-works-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .pending-works-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .pending-works-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
@@ -2068,7 +2068,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .shop-scorecard-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .shop-scorecard-card-warn { border-left: 4px solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
-.shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); }
+.shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; }
 .shop-scorecard-card p.shop-scorecard-warn { justify-content: flex-start; color: var(--amber); font-weight: 700; }
 .shop-scorecard-note { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
@@ -3458,7 +3458,7 @@ button:not([hidden]).qc-shop-chip {
   min-width: 0;
 }
 .mmx-card-title { margin: 0 0 6px; font-size: var(--text-md); color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.mmx-card-item p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: var(--text-sm); color: var(--muted); }
+.mmx-card-item p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 .mmx-card-item p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; font-variant-numeric: var(--numeric); }
 @media (max-width: 700px) {
   .mmx-table-wrap { display: none; }
@@ -4223,7 +4223,7 @@ button.expense-roznamcha-badge {
 .pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; }
 .pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); }
 .pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
-.pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); }
+.pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
 .pole-registry-assets { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 6px; }
 .pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); }

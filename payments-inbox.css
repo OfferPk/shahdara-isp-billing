@@ -343,6 +343,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .row-status-mobile {
   display: none;
+  overflow-wrap: anywhere;
 }
 
 .matched-cust-badge {

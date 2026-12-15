@@ -56,9 +56,11 @@ test('G13bj-2: deferred grid label lines now anywhere', () => {
 
 test('G13bj-3: wrap census pinned after the twelve new lines', () => {
   // G13bj: +10 prose lines break-word (312 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 312);
+  // G13bo: +9 more prose lines break-word (321 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 321);
   // G13bj: +2 grid label lines anywhere (42 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 42);
+  // G13bo: +3 flex label/row lines anywhere (45 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 45);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

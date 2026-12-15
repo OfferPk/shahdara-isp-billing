@@ -99,7 +99,7 @@
 
 /* Search */
 .bc-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
-.bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; }
+.bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-search-box { position: relative; overflow-wrap: anywhere; }
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; overflow-wrap: anywhere; }
 #bulkCollectSearch.bc-search-input {
@@ -246,7 +246,7 @@
   overflow-wrap: anywhere;
 }
 .bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
+.bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 #bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 #bulkCollectSaveBtn:disabled { opacity: .5; cursor: not-allowed; }
 
@@ -356,7 +356,7 @@
 #quickCollectModal .qc-customer-card { min-width: 0; overflow-wrap: anywhere; }
 
 /* #248 empty state + "Set packages & monthly fee" dialog (collect-setup.js) */
-.qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; }
+.qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; overflow-wrap: anywhere; }
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; overflow-wrap: anywhere; }
 .qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }

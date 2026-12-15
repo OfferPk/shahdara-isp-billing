@@ -109,7 +109,7 @@
 @media (width > 620px) and (max-width: 1150px) {
   .detail-title-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
   .profile-status-stack { max-width: none; flex-flow: row wrap; align-items: flex-start; justify-content: flex-start; }
-  .detail-title-row h2 { font-size: clamp(22px, 2.6vw, 30px); overflow-wrap: break-word; }
+  .detail-title-row h2 { font-size: clamp(22px, 2.6vw, 30px); overflow-wrap: break-word; overflow-wrap: anywhere; }
 }
 
 /* Inline customer rename in the profile header: the name and its Edit name

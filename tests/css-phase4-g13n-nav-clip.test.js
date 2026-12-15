@@ -76,8 +76,8 @@ test('G13n: census and ellipsis treatment stay put', () => {
   // G13ev census: prose label/meta lines upgraded to anywhere.
   // G13ey census: prose label/meta lines upgraded to anywhere.
   // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
-  // G13g7 census: mpo/pending/pwa/qc prose lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 478);
+  // G13h1 census: qc/nav-inline/route-stop/macro/audit prose lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 493);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');
   assert.ok(label.includes('min-width: 0'));

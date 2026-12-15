@@ -12142,7 +12142,22 @@ export const VISIBLE_TEXT_UR = {
   'Catalogue': 'کیٹلاگ',
   'Notes before a visit': 'دورے سے پہلے نوٹس',
   'Filter by location': 'مقام کے مطابق چھانٹیں',
-  'Route-day date': 'راستہ دن تاریخ'
+  'Route-day date': 'راستہ دن تاریخ',
+  // CSS Phase 4 G22as (content-words slice 39): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'New customer': 'نیا گاہک',
+  'Paid up': 'ادا شدہ',
+  'Short note': 'مختصر نوٹ',
+  'Save edit': 'ترمیم محفوظ کریں',
+  'Completion date': 'تکمیل تاریخ',
+  'Step id': 'مرحلہ شناخت',
+  'Order': 'ترتیب',
+  'Record step': 'مرحلہ درج کریں',
+  'Done date': 'مکمل تاریخ',
+  'Audit id': 'آڈٹ شناخت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12421,7 +12436,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pin Ferrule Geometry QA to favorites': 'فیرول جیومیٹری QA پسندیدہ میں پن کریں',
   'Pin Fusion Arc QA to favorites': 'فیوژن آرک QA پسندیدہ میں پن کریں',
   'Pin Strip Force QA to favorites': 'اسٹرپ فورس QA پسندیدہ میں پن کریں',
-  'Pin Splice Core & MFD QA to favorites': 'اسپلائس کور اور MFD QA پسندیدہ میں پن کریں'
+  'Pin Splice Core & MFD QA to favorites': 'اسپلائس کور اور MFD QA پسندیدہ میں پن کریں',
+  // CSS Phase 4 G22as (content-words slice 39): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Pin Sleeve Cure QA to favorites': 'سلیو کیور QA پسندیدہ میں پن کریں',
+  'Pin Cleave Quality QA to favorites': 'کلیو معیار QA پسندیدہ میں پن کریں',
+  'Pin OTDR Ghost QA to favorites': 'OTDR گھوسٹ QA پسندیدہ میں پن کریں',
+  'Pin Ribbon Fusion QA to favorites': 'ربن فیوژن QA پسندیدہ میں پن کریں',
+  'Pin Fast Connector QA to favorites': 'فاسٹ کنیکٹر QA پسندیدہ میں پن کریں',
+  'Pin ADSS Sag QA to favorites': 'ADSS جھکاؤ QA پسندیدہ میں پن کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

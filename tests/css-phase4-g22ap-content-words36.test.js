@@ -78,8 +78,8 @@ test('G22ap: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred twenty-five visible entries before this slice,
   // ten added here; one hundred eighty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 455); // G22ar slice 38 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 204); // G22ar slice 38 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 465); // G22as slice 39 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 210); // G22as slice 39 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22ap: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Customer profile card');
   const meterEl = ariaEl('Pin Optical QA to favorites');
-  const otherEl = ariaEl('Pin Sleeve Cure QA to favorites');
+  const otherEl = ariaEl('Pin Armored Cable QA to favorites');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22ap: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک پروفائل کارڈ');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin Sleeve Cure QA to favorites', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin Armored Cable QA to favorites', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Customer profile card');
   assert.equal(meterEl.attrs['aria-label'], 'Pin Optical QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin Sleeve Cure QA to favorites');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin Armored Cable QA to favorites');
 });

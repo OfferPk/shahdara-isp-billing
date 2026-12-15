@@ -5980,15 +5980,15 @@ html, body {
     visibility: visible !important;
   }
   body.printing-reminder #receiptPrintArea {
-    display: block !important;
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 76mm !important;
-    max-width: 76mm !important;
-    margin: 0 auto !important;
-    padding: 2mm !important;
-    background: var(--color-neutral-0) !important;
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 76mm;
+    max-width: 76mm;
+    margin: 0 auto;
+    padding: 2mm;
+    background: var(--color-neutral-0);
     /* Plan 581 (D2(a)): the reminder's display. The base
        receipt-print-area display none rule (styles.css:1881) hid
        this area even with the dashboard.css blanket guarded off —
@@ -5996,10 +5996,10 @@ html, body {
        reminder flow had none, so the reminder printed blank. */
   }
   .reminder-print-slip.thermal-receipt {
-    width: 76mm !important;
-    max-width: 76mm !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    width: 76mm;
+    max-width: 76mm;
+    padding: 0;
+    margin: 0;
     font-family: 'Courier New', Courier, monospace !important;
     font-size: 11px;
     line-height: 1.25;

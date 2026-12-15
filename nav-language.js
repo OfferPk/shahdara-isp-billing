@@ -12247,7 +12247,22 @@ export const VISIBLE_TEXT_UR = {
   'Referral': 'حوالہ کاری',
   'Visit date': 'دورے کی تاریخ',
   'Next step agreed': 'اگلا قدم طے',
-  'Received by': 'وصول کنندہ'
+  'Received by': 'وصول کنندہ',
+  // CSS Phase 4 G22az (content-words slice 46): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Delivered date': 'حوالگی تاریخ',
+  'All performance notes': 'تمام کارکردگی نوٹس',
+  'Actions for next week': 'اگلے ہفتے کے اقدامات',
+  'Counted by': 'گننے والا',
+  'Expense': 'خرچ',
+  'Mark seen': 'دیکھا ہوا نشان لگائیں',
+  'Visitor name': 'مہمان کا نام',
+  'Show overdue': 'تاخیر شدہ دکھائیں',
+  'Show targets': 'اہداف دکھائیں',
+  'Notes for one staff member': 'ایک عملے کے رکن کے نوٹس'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12584,7 +12599,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Fusion Splicer Electrode Wear and Cleave Angle Chart': 'فیوژن اسپلائسر الیکٹروڈ گھساؤ اور کٹ زاویہ چارٹ',
   'Core IP Backbone BGP Peering and Route Flap Damping Chart': 'کور آئی پی بیک بون بی جی پی پیرنگ اور راستہ اتار چڑھاؤ دبانا چارٹ',
   'Downstream IPTV Multicast and Zapping Latency Chart': 'ڈاؤن اسٹریم آئی پی ٹی وی ملٹی کاسٹ اور چینل تبدیلی تاخیر چارٹ',
-  'Edge DNS Resolution and DNSSEC Validation Chart': 'ایج ڈی این ایس حل اور ڈی این ایس سیک تصدیق چارٹ'
+  'Edge DNS Resolution and DNSSEC Validation Chart': 'ایج ڈی این ایس حل اور ڈی این ایس سیک تصدیق چارٹ',
+  // CSS Phase 4 G22az (content-words slice 46): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'DWDM Optical Channel Transponder OSNR Budget Chart': 'ڈی ڈبلیو ڈی ایم آپٹیکل چینل ٹرانسپونڈر او ایس این آر بجٹ چارٹ',
+  'Optical Supervisory Channel Telemetry and Transponder Loopback Chart': 'آپٹیکل نگران چینل ٹیلی میٹری اور ٹرانسپونڈر لوپ بیک چارٹ',
+  'Metro Ethernet QinQ and LACP Trunk Saturation Chart': 'میٹرو ایتھرنیٹ کیو ان کیو اور ایل اے سی پی ٹرنک بھراؤ چارٹ',
+  'Carrier SyncE and IEEE 1588v2 PTP Clock Synchronization Chart': 'کیریئر سنک ای اور آئی ای ای ای پی ٹی پی گھڑی ہم آہنگی چارٹ',
+  'ROADM Flex-Grid WSS Dynamic Rerouting Chart': 'آر او اے ڈی ایم فلیکس گرڈ ڈبلیو ایس ایس متحرک راستہ تبدیلی چارٹ',
+  'SFP Micro-OTDR Optical Reflectometry Trace Chart': 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -12916,7 +12916,22 @@ export const VISIBLE_TEXT_UR = {
   'Catastrophic Dual Fiber Cut (Outage)': 'تباہ کن دوہرا فائبر کٹ (بندش)',
   'eBGP (External BGP with AS-Override)': 'eBGP (AS اوور رائڈ کے ساتھ بیرونی BGP)',
   'OSPF (RFC 4577 with Sham-Link)': 'OSPF (RFC 4577 شیم لنک کے ساتھ)',
-  'Static Routes with Microsecond BFD': 'مائیکرو سیکنڈ BFD کے ساتھ جامد راستے'
+  'Static Routes with Microsecond BFD': 'مائیکرو سیکنڈ BFD کے ساتھ جامد راستے',
+  // CSS Phase 4 G22d6 (content-words slice 89): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Strict Isolation (No Unauthorized Leak)': 'سخت علیحدگی (کوئی غیر مجاز رساؤ نہیں)',
+  'Dynamic Gain Equalizer (DGE)': 'متحرک گین ایکولائزر (DGE)',
+  'Lockout of Protection (LOP)': 'حفاظت کی تالا بندی (LOP)',
+  'Revertive (Auto-return after WTR timer)': 'واپسی والا (WTR ٹائمر کے بعد خودکار واپسی)',
+  'Non-Revertive (Remain on Protection)': 'غیر واپسی والا (حفاظت پر برقرار)',
+  'Save incident': 'واقعہ محفوظ کریں',
+  'Saved monthly closings': 'محفوظ ماہانہ بندشیں',
+  'Compare two months': 'دو مہینوں کا موازنہ کریں',
+  'Earlier / first month': 'پہلا / ابتدائی مہینہ',
+  'Later / second month': 'دوسرا / بعد والا مہینہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13657,7 +13672,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Modulation Mode': 'ماڈیولیشن موڈ منتخب کریں',
   'Select Bulkhead Connector': 'بلک ہیڈ کنیکٹر منتخب کریں',
   'Stabilized Light Source Telemetry and Waveform': 'مستحکم روشنی ماخذ ٹیلی میٹری اور لہر شکل',
-  'Close Talk Set modal': 'ٹاک سیٹ بند کریں'
+  'Close Talk Set modal': 'ٹاک سیٹ بند کریں',
+  // CSS Phase 4 G22d6 (content-words slice 89): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Talk Set Preset': 'ٹاک سیٹ پری سیٹ منتخب کریں',
+  'Select Intermediate Splitter': 'درمیانی اسپلٹر منتخب کریں',
+  'Fiber Optic Talk Set Schematic': 'فائبر آپٹک ٹاک سیٹ خاکہ',
+  'Close WDM Spectrum modal': 'WDM اسپیکٹرم بند کریں',
+  'Select WDM Preset': 'WDM پری سیٹ منتخب کریں',
+  'Select Grid Standard': 'گرڈ معیار منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

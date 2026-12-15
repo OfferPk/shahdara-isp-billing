@@ -40,15 +40,16 @@ const VALUE_SELECTORS = [
   '.optical-evm-stat-val',
 ];
 
+// G33d: dead Manrope stack now rides var(--font-sans); size intent unchanged.
 test('G13j5-1: card titles use the exact card-name token in shorthand', () => {
   for (const sel of TITLE_SELECTORS) {
-    assert.match(ruleBody(sel), /font:\s*700 var\(--text-card-name\) Manrope/, sel);
+    assert.match(ruleBody(sel), /font:\s*700 var\(--text-card-name\) var\(--font-sans\)/, sel);
   }
 });
 
 test('G13j5-2: stat values use the exact card-name token in shorthand', () => {
   for (const sel of VALUE_SELECTORS) {
-    assert.match(ruleBody(sel), /font:\s*800 var\(--text-card-name\)\/1\.2 Manrope/, sel);
+    assert.match(ruleBody(sel), /font:\s*800 var\(--text-card-name\)\/1\.2 var\(--font-sans\)/, sel);
   }
 });
 

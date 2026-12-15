@@ -581,6 +581,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   overflow-wrap: break-word;
 }
 .today-cell-val {
+  overflow-wrap: break-word;
   font-size: 17px;
   font-weight: 800;
   color: var(--ink);

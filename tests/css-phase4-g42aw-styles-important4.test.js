@@ -48,8 +48,9 @@ test('G42aw: census drops from 601 to 584', () => {
   // demoted twenty print inner-container flags, so it was then 485; G42b3
   // demoted thirteen reminder print flags, so it was then 472; G42b4
   // demoted fifteen QC close-button flags, so it was then 457; G42b5
-  // demoted twenty-three ID close-button flags, so it is now 434.
-  assert.equal((css.match(/!important/g) || []).length, 434);
+  // demoted twenty-three ID close-button flags, so it was then 434; G42b6
+  // demoted thirteen dark-surface flags, so it is now 421.
+  assert.equal((css.match(/!important/g) || []).length, 421);
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {

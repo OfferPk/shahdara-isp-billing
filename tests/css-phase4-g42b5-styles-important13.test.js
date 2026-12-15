@@ -13,7 +13,8 @@
 // other sheet targets these buttons, and the dark-contrast flagged
 // groups do not include the close classes they carry. The
 // min-height flags stay load-bearing: the 44px button floor is
-// itself flagged. 434 stay.
+// itself flagged. 434 stayed; G42b6 then demoted thirteen
+// dark-surface flags, so 421 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b5: census drops from 457 to 434', () => {
-  assert.equal((css.match(/!important/g) || []).length, 434);
+test('G42b5: census drops from 457 to 434, then G42b6 to 421', () => {
+  assert.equal((css.match(/!important/g) || []).length, 421);
 });
 
 test('G42b5: network-health close demotes nine flags, min-height stays', () => {

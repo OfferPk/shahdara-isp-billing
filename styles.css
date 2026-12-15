@@ -2866,10 +2866,10 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 @media (width < 900px){.owner-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.comparison-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.closing-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){
   .view-nav{display:none}
-  .mobile-bottom-nav{position:fixed!important;z-index:1050;left:0;right:0;bottom:0;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-height:64px;padding:var(--space-1) var(--space-1) calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ds-line);background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);box-shadow:0 -4px 18px rgba(22,52,43,.08)}
+  .mobile-bottom-nav{position:fixed;z-index:1050;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-height:64px;padding:var(--space-1) var(--space-1) calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ds-line);background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);box-shadow:0 -4px 18px rgba(22,52,43,.08)}
   .mobile-bottom-nav button{min-width:0;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:700 11px 'DM Sans',sans-serif;cursor:pointer;padding:var(--space-1) 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   .mobile-bottom-nav button[aria-current=page]{background:#e6f3ee;color:var(--green)}
-  [data-theme="dark"] .mobile-bottom-nav{background:rgb(21 39 34 / 92%)!important;border-top-color:var(--ds-line)!important;box-shadow:0 -4px 18px rgb(0 0 0 / 35%)!important}
+  [data-theme="dark"] .mobile-bottom-nav{background:rgb(21 39 34 / 92%);border-top-color:var(--ds-line);box-shadow:0 -4px 18px rgb(0 0 0 / 35%)}
   .drawer-theme-toggle{width:36px;height:36px;min-height:36px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--surface,var(--color-neutral-0));color:var(--muted,var(--color-neutral-500));display:grid;place-items:center;cursor:pointer;padding:0}
   [data-theme="dark"] .drawer-theme-toggle{background:rgb(26 46 40);border-color:rgb(46 73 62);color:rgb(138 181 163)}
   .mobile-more-menu{position:fixed;z-index:29;inset-inline-end:12px;bottom:calc(var(--bottom-nav-height, 64px) + 11px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:3px;width:min(260px,calc(100vw - 24px));max-height:calc(85vh - 70px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:var(--space-2) 7px;background:var(--color-neutral-0);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:0 14px 38px rgba(22,52,43,.18)}
@@ -3399,9 +3399,9 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .topbar {
-  background: rgb(21 39 34 / 92%) !important;
+  background: rgb(21 39 34 / 92%);
   backdrop-filter: blur(12px);
-  border-bottom-color: var(--ds-line) !important;
+  border-bottom-color: var(--ds-line);
 }
 
 [data-theme="dark"] .privacy-pill {
@@ -17540,8 +17540,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-toolbar {
-  background: var(--roster-slate-800) !important;
-  border-color: var(--border) !important;
+  background: var(--roster-slate-800);
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .daily-closing-toolbar input[type="date"] {
@@ -17562,7 +17562,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-receipts-wrap th {
-  background: var(--roster-slate-800) !important;
+  background: var(--roster-slate-800);
   color: var(--color-slate-600);
 }
 
@@ -17630,7 +17630,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   .daily-closing-receipts-wrap th[data-sort-dcr]:hover {
-    background: rgba(0, 0, 0, 0.05) !important;
+    background: rgba(0, 0, 0, 0.05);
   }
 }
 
@@ -17665,7 +17665,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .daily-closing-receipts-wrap th[data-sort-dcr]:hover {
-    background: rgb(51 65 85) !important;
+    background: rgb(51 65 85);
   }
 }
 
@@ -21652,11 +21652,11 @@ dialog::backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  /* Dark twins: the dark topbar rule carries !important and the dark
-     bottom-nav rule outranks the plain class, so both are named. */
+  /* Dark twins: the dark topbar and bottom-nav rules outrank the
+     plain class, so both are named. */
   [data-theme="dark"] .topbar,
   [data-theme="dark"] .mobile-bottom-nav {
-    background: var(--ds-card) !important;
+    background: var(--ds-card);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

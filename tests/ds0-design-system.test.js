@@ -455,5 +455,6 @@ test('DS-0 sticky blur: topbar, tabs and bottom nav blur what scrolls under them
   assert.ok(nav.includes('background:rgba(255,255,255,0.92)'), 'the bottom nav must be translucent white');
   assert.ok(nav.includes('backdrop-filter:blur(12px)'), 'the bottom nav must blur');
   const darkNav = ruleBlock(stylesSrc, '[data-theme="dark"] .mobile-bottom-nav{');
-  assert.ok(darkNav.includes('background:rgb(21 39 34 / 92%)!important'), 'the dark bottom nav must be the dark translucent surface');
+  // G42b6: flag demoted; the dark selector still outranks the base bar.
+  assert.ok(darkNav.includes('background:rgb(21 39 34 / 92%);'), 'the dark bottom nav must be the dark translucent surface');
 });

@@ -5684,18 +5684,18 @@ html, body {
   body.printing-thermal #receiptPrintArea,
   body.printing-thermal-80 #receiptPrintArea {
     page: thermal80;
-    width: 76mm !important;
-    max-width: 76mm !important;
-    margin: 0 auto !important;
-    padding: 2mm !important;
+    width: 76mm;
+    max-width: 76mm;
+    margin: 0 auto;
+    padding: 2mm;
     background: var(--color-neutral-0) !important;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt {
-    width: 76mm !important;
-    max-width: 76mm !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    width: 76mm;
+    max-width: 76mm;
+    padding: 0;
+    margin: 0;
     font-family: 'Courier New', Courier, monospace !important;
     font-size: 11px !important;
     line-height: 1.25 !important;
@@ -5738,17 +5738,17 @@ html, body {
   /* Thermal POS 58mm Mobile Bluetooth Print Mode */
   body.printing-thermal-58 #receiptPrintArea {
     page: thermal58;
-    width: 48mm !important;
-    max-width: 48mm !important;
-    margin: 0 auto !important;
-    padding: 1mm !important;
+    width: 48mm;
+    max-width: 48mm;
+    margin: 0 auto;
+    padding: 1mm;
     background: var(--color-neutral-0) !important;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt {
-    width: 48mm !important;
-    max-width: 48mm !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    width: 48mm;
+    max-width: 48mm;
+    padding: 0;
+    margin: 0;
     font-family: 'Courier New', Courier, monospace !important;
     font-size: 9.5px !important;
     line-height: 1.2 !important;

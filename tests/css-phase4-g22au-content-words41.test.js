@@ -77,8 +77,8 @@ test('G22au: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred seventy-five visible entries before this slice,
   // ten added here; two hundred sixteen aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 865); // G22c6 slice 79 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 450); // G22c6 slice 79 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 875); // G22c7 slice 80 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 456); // G22c7 slice 80 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Thermal Cycling QA to favorites');
   const meterEl = ariaEl('All recorded payments');
-  const otherEl = ariaEl('Interactive Optical Return Loss Wave Schematic Visualizer');
+  const otherEl = ariaEl('Select Cleaver Model');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'تھرمل سائیکلنگ QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تمام درج شدہ ادائیگیاں');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Return Loss Wave Schematic Visualizer', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Cleaver Model', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Thermal Cycling QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'All recorded payments');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Return Loss Wave Schematic Visualizer');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Cleaver Model');
 });

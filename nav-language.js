@@ -12775,7 +12775,22 @@ export const VISIBLE_TEXT_UR = {
   'Business Analytics': 'کاروباری تجزیات',
   'Network Diagnostics Lab': 'نیٹ ورک تشخیص لیب',
   'Monthly Target': 'ماہانہ ہدف',
-  'Loan Ledger': 'قرض کھاتہ'
+  'Loan Ledger': 'قرض کھاتہ',
+  // CSS Phase 4 G22c7 (content-words slice 80): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Field Route Sheet': 'فیلڈ روٹ شیٹ',
+  'Field Work Orders': 'فیلڈ ورک آرڈر',
+  'Sync Conflicts': 'سنک تنازعات',
+  'Optical Signal Map': 'آپٹیکل سگنل نقشہ',
+  'Van Stock Transfer': 'وین اسٹاک منتقلی',
+  'Aerial Sag Hazards': 'ہوائی جھکاؤ خطرات',
+  'OTDR Fiber Trace': 'OTDR فائبر ٹریس',
+  'Tech GPS Radar': 'ٹیک GPS ریڈار',
+  'Optical Power Meter': 'آپٹیکل پاور میٹر',
+  'Fusion Splice Audit': 'فیوژن اسپلائس آڈٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13444,7 +13459,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Attenuator Calibration Metadata': 'اٹینیویٹر کیلیبریشن میٹا ڈیٹا',
   'Recent optical attenuation field audits': 'حالیہ آپٹیکل اٹینیویشن فیلڈ آڈٹ',
   'Close ORL modal': 'ORL بند کریں',
-  'Select ORL Preset': 'ORL پری سیٹ منتخب کریں'
+  'Select ORL Preset': 'ORL پری سیٹ منتخب کریں',
+  // CSS Phase 4 G22c7 (content-words slice 80): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Network Standard': 'نیٹ ورک معیار منتخب کریں',
+  'Interactive Optical Return Loss Wave Schematic Visualizer': 'انٹرایکٹو آپٹیکل ریٹرن لاس ویو اسکیمیٹک ویژولائزر',
+  'ODN Span and Connector Interface Parameters': 'ODN اسپین اور کنیکٹر انٹرفیس پیرامیٹرز',
+  'ORL Inspection Metadata': 'ORL معائنہ میٹا ڈیٹا',
+  'Recent optical return loss field audits': 'حالیہ آپٹیکل ریٹرن لاس فیلڈ آڈٹ',
+  'Close Cleaver modal': 'کلیور بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -62,7 +62,8 @@ test('G13n: census and ellipsis treatment stay put', () => {
   // G13cx census: route/work-order lines added anywhere.
   // G13da census: work-order/conflict lines added anywhere.
   // G13de census: conflict/optical lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 208);
+  // G13di census: optical-budget/svg-wrap lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 223);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');
   assert.ok(label.includes('min-width: 0'));

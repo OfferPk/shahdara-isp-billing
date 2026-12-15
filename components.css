@@ -3379,13 +3379,13 @@ button:not([hidden]).qc-shop-chip {
   box-shadow: var(--shadow);
   padding: var(--space-4);
 }
-.expansion-estimator-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.expansion-estimator-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; overflow-wrap: anywhere; }
 .expansion-estimator-head > div { min-width: 0; }
 .expansion-estimator-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
 .expansion-estimator-modal .dashboard-modal-card { background: var(--modal-surface); }
 .xest-group { min-width: 0; }
 .xest-group-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
-.xest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.xest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); overflow-wrap: anywhere; }
 .xest-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .xest-field label { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .xest-field input {
@@ -3401,7 +3401,7 @@ button:not([hidden]).qc-shop-chip {
 }
 .xest-source-hint { font-size: var(--text-xs); color: var(--green); overflow-wrap: break-word; }
 .xest-results { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.xest-result-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.xest-result-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .xest-result-label { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .xest-result-value { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .xest-note { margin: var(--space-2) 0 0; color: var(--amber-strong, var(--muted)); font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -3504,7 +3504,7 @@ button:not([hidden]).qc-shop-chip {
   font-size: var(--text-md);
 }
 .prelock-summary { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; }
+.prelock-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .prelock-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
@@ -3602,7 +3602,7 @@ button.expense-roznamcha-badge {
 .daily-method-matrix-table tfoot th, .daily-method-matrix-table tfoot td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: 800; background: var(--surface); }
 .daily-method-matrix-table .dmm-num { text-align: end; white-space: nowrap; font-variant-numeric: var(--numeric); }
 .daily-method-matrix-table .dmm-strong { font-weight: 800; }
-.daily-method-matrix-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.daily-method-matrix-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); overflow-wrap: anywhere; }
 
 /* SISP-150: In-App Self-Test results panel (token-only; the panel is
    injected into the SISP-100 System Health Center dialog, whose shell
@@ -3613,7 +3613,7 @@ button.expense-roznamcha-badge {
 .self-test-verdict { margin: 0 0 var(--space-3); font-weight: 700; font-size: var(--text-sm); }
 .self-test-verdict--ok { color: var(--color-paid); }
 .self-test-verdict--fail { color: var(--color-overdue); }
-.self-test-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.self-test-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .self-test-row { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-sm); color: var(--ink); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); overflow-wrap: break-word; }
 .self-test-row--ok .self-test-mark { color: var(--color-paid); }
 .self-test-row--fail { border-color: var(--color-overdue); }
@@ -3807,12 +3807,12 @@ button.expense-roznamcha-badge {
 .install-gate-intro { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-summary { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .install-gate-rows { display: flex; flex-direction: column; gap: var(--space-2); }
-.install-gate-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.install-gate-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
 .install-gate-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .install-gate-row-label { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-row-detail { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.install-gate-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.install-gate-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); overflow-wrap: anywhere; }
 /* SISP-136: roster 1-tap financial/status filter pills (token-only).
    Customers stat cards (2026-11-21): each pill carries its own soft
    semantic tint (amber unpaid, rose arrears, emerald paid, sky credit;
@@ -4169,8 +4169,8 @@ button.expense-roznamcha-badge {
 .pnl-budget-panel { margin-top: var(--space-4); }
 .expense-budget-hint { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .expense-budget-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.expense-budget-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
-.expense-budget-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.expense-budget-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.expense-budget-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); overflow-wrap: anywhere; }
 .expense-budget-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .expense-budget-figures { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
 .expense-budget-track { height: 8px; margin-top: var(--space-1); border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
@@ -4184,8 +4184,8 @@ button.expense-roznamcha-badge {
 .expense-budget-level--over { color: var(--color-overdue); }
 .expense-budget-editor { margin-top: var(--space-3); }
 .expense-budget-editor-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
-.expense-budget-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
-.expense-budget-editor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink); }
+.expense-budget-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.expense-budget-editor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .expense-budget-editor-input {
   width: 110px;
   min-height: 36px;

@@ -12202,7 +12202,22 @@ export const VISIBLE_TEXT_UR = {
   'Correction date': 'تصحیح تاریخ',
   'Add correction': 'تصحیح شامل کریں',
   'Reason for revisit': 'دوبارہ دورے کی وجہ',
-  'Authorised by': 'منظور کرنے والا'
+  'Authorised by': 'منظور کرنے والا',
+  // CSS Phase 4 G22aw (content-words slice 43): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Season': 'موسم',
+  'Risk': 'خطرہ',
+  'Record handover': 'حوالگی درج کریں',
+  'Filter by person': 'فرد کے مطابق چھانٹیں',
+  'Date received': 'وصولی تاریخ',
+  'Mark reviewed': 'جائزہ شدہ نشان لگائیں',
+  'Draft type': 'مسودے کی قسم',
+  'Monthly rate': 'ماہانہ شرح',
+  'Printed date': 'چھپائی تاریخ',
+  'Reference': 'حوالہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12513,7 +12528,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Report sections': 'رپورٹ کے حصے',
   'Collection by area help': 'علاقے کے مطابق وصولی مدد',
   'Saved monthly closings guidance': 'محفوظ ماہانہ بندش رہنمائی',
-  'Mobile month comparison chart': 'موبائل ماہ موازنہ چارٹ'
+  'Mobile month comparison chart': 'موبائل ماہ موازنہ چارٹ',
+  // CSS Phase 4 G22aw (content-words slice 43): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Smart dues recovery help': 'بقایا وصولی مدد',
+  'Package upgrade candidates': 'پیکیج اپ گریڈ امیدوار',
+  'Win-back offer queue': 'واپسی پیشکش قطار',
+  'Loyal customers at risk': 'خطرے میں وفادار گاہک',
+  'Revenue leak audit': 'آمدنی رساؤ آڈٹ',
+  'Hardware and optical bottleneck suspects': 'ہارڈویئر اور آپٹیکل رکاوٹ مشتبہ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

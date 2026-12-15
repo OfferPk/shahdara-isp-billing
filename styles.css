@@ -2870,7 +2870,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
   .mobile-bottom-nav button[aria-current=page]{background:#e6f3ee;color:var(--green)}
   [data-theme="dark"] .mobile-bottom-nav{background:rgb(21 39 34 / 92%)!important;border-top-color:var(--ds-line)!important;box-shadow:0 -4px 18px rgb(0 0 0 / 35%)!important}
   .drawer-theme-toggle{width:36px;height:36px;min-height:36px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--surface,var(--color-neutral-0));color:var(--muted,var(--color-neutral-500));display:grid;place-items:center;cursor:pointer;padding:0}
-  [data-theme="dark"] .drawer-theme-toggle{background:#1a2e28;border-color:#2e493e;color:#8ab5a3}
+  [data-theme="dark"] .drawer-theme-toggle{background:rgb(26 46 40);border-color:rgb(46 73 62);color:rgb(138 181 163)}
   .mobile-more-menu{position:fixed;z-index:29;inset-inline-end:12px;bottom:calc(var(--bottom-nav-height, 64px) + 11px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:3px;width:min(260px,calc(100vw - 24px));max-height:calc(85vh - 70px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:var(--space-2) 7px;background:var(--color-neutral-0);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:0 14px 38px rgba(22,52,43,.18)}
   
   .more-menu-header{display:flex;align-items:center;justify-content:space-between;padding:var(--space-1) var(--space-2) var(--space-2);border-bottom:1px solid var(--line);margin-bottom:var(--space-1)}
@@ -3038,7 +3038,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 .analytics-range-controls input:focus-visible,.analytics-range-controls select:focus-visible{outline:3px solid var(--green);outline-offset:2px;border-color:#60a68d}
 .area-intel-status-pill{display:flex;align-items:center;min-height:42px;padding:2px 0}
 .area-intel-count-badge{display:inline-block;font-size:11px;font-weight:700;color:#36574b;background:#eef5f1;padding:5px var(--space-2-5);border-radius:var(--radius-pill);border:1px solid #d8e5df;white-space:nowrap}
-[data-theme="dark"] .area-intel-count-badge{color:#a2c4b7;background:#1e352d;border-color:#2e4e42}
+[data-theme="dark"] .area-intel-count-badge{color:rgb(162 196 183);background:rgb(30 53 45);border-color:rgb(46 78 66)}
 .area-intelligence-card{scroll-margin-top:12px}
 .area-intel-header-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 /* Insights (Area Intelligence buttons): the Collections action is the
@@ -3393,7 +3393,7 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] body {
-  background: radial-gradient(ellipse at 86% -10%, #17362c 0, transparent 40%), #0c1512 !important;
+  background: radial-gradient(ellipse at 86% -10%, rgb(23 54 44) 0, transparent 40%), rgb(12 21 18) !important;
   color: var(--dk-ink) !important;
 }
 
@@ -3404,9 +3404,9 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .privacy-pill {
-  border-color: #27473c;
-  background: #172d26;
-  color: #78c4a9;
+  border-color: rgb(39 71 60);
+  background: rgb(23 45 38);
+  color: rgb(120 196 169);
 }
 
 [data-theme="dark"] .customer-pane,
@@ -3452,7 +3452,7 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] input,
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
-  background: #0f1c18 !important;
+  background: rgb(15 28 24) !important;
   border-color: rgb(40 68 59) !important;
   color: var(--dk-ink) !important;
 }
@@ -3547,7 +3547,7 @@ button.theme-toggle:not(:disabled):active {
 
 
   [data-theme="dark"] .sortable-th:hover {
-    background-color: #203b33;
+    background-color: rgb(32 59 51);
   }
 }
 
@@ -3621,7 +3621,7 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .more-menu-section-label {
-  color: #7b948a;
+  color: rgb(123 148 138);
 }
 
 [data-theme="dark"] .mobile-more-menu button {
@@ -3642,19 +3642,19 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .data-loss-warning {
-  background: #2b210f;
+  background: rgb(43 33 15);
   border-color: rgb(85 62 26);
-  color: #fbd693;
+  color: rgb(251 214 147);
 }
 
 [data-theme="dark"] .storage-recovery-warning {
-  background: #3a1a14;
-  border-color: #7c352a;
-  color: #f3a89e;
+  background: rgb(58 26 20);
+  border-color: rgb(124 53 42);
+  color: rgb(243 168 158);
 }
 
 [data-theme="dark"] .duplicate-customer-review {
-  background: #261c0b;
+  background: rgb(38 28 11);
   border-color: rgb(85 62 26);
   color: rgb(252 211 77);
 }
@@ -3665,13 +3665,13 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .summary-profit {
-  background: linear-gradient(155deg, #153428, var(--dk-bg));
-  border-color: #295744;
+  background: linear-gradient(155deg, rgb(21 52 40), var(--dk-bg));
+  border-color: rgb(41 87 68);
 }
 
 [data-theme="dark"] .summary-credit {
-  background: linear-gradient(155deg, #2d2410, var(--dk-bg));
-  border-color: #59471f;
+  background: linear-gradient(155deg, rgb(45 36 16), var(--dk-bg));
+  border-color: rgb(89 71 31);
 }
 
 [data-theme="dark"] .summary-credit .summary-value {
@@ -3679,8 +3679,8 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .summary-provider-cost {
-  background: linear-gradient(155deg, #182239, var(--dk-bg));
-  border-color: #2a3d66;
+  background: linear-gradient(155deg, rgb(24 34 57), var(--dk-bg));
+  border-color: rgb(42 61 102);
 }
 
 [data-theme="dark"] ::-webkit-scrollbar-thumb {
@@ -3688,7 +3688,7 @@ button.theme-toggle:not(:disabled):active {
 }@media (hover: hover) {
 
   [data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-    background: #396054;
+    background: rgb(57 96 84);
   }
 }
 
@@ -3828,7 +3828,7 @@ html, body {
 [data-theme="dark"] .phone-validation-hint.tip,
 [data-theme="dark"] .cnic-validation-hint.tip,
 [data-theme="dark"] .static-ip-hint.tip {
-  color: #f59e0b;
+  color: rgb(245 158 11);
 }
 [data-theme="dark"] .phone-validation-hint.invalid,
 [data-theme="dark"] .cnic-validation-hint.invalid,
@@ -4075,7 +4075,7 @@ html, body {
 }
 
 [data-theme="dark"] .report-credit-value {
-  color: #75c9a7;
+  color: rgb(117 201 167);
 }
 
 @media (max-width: 620px) {
@@ -4184,7 +4184,7 @@ html, body {
 [data-theme="dark"] .delete-payment,
 [data-theme="dark"] .expense-actions .delete-incident,
 [data-theme="dark"] .inventory-actions .delete-incident {
-  background: #2a1b1a;
+  background: rgb(42 27 26);
   border-color: #4a2826;
   color: var(--ds-danger-strong);
 }@media (hover: hover) {

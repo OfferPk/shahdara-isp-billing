@@ -91,7 +91,7 @@ test('light transaction rows are transparent, so no light card leaks into dark m
 });
 
 test('dark gives filter inputs/selects a dark surface via the generic form rule', () => {
-  assert.match(styles, /\[data-theme="dark"\] input,\n\[data-theme="dark"\] select,\n\[data-theme="dark"\] textarea \{[^}]*background: #0f1c18[^}]*color: var\(--dk-ink\)/);
+  assert.match(styles, /\[data-theme="dark"\] input,\n\[data-theme="dark"\] select,\n\[data-theme="dark"\] textarea \{[^}]*background: rgb\(15 28 24\)[^}]*color: var\(--dk-ink\)/); // G42aq dark10 respelling
 });
 
 // --- Customer screen: archived panel ---

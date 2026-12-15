@@ -569,7 +569,7 @@ input[readonly], textarea[readonly] {
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
 .complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: left; overflow-wrap: anywhere; }
 .profile-complaints-section { margin-top: var(--space-4); }
-.profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .profile-complaints-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-complaints-list li strong { color: var(--ink); overflow-wrap: anywhere; }
@@ -593,14 +593,14 @@ input[readonly], textarea[readonly] {
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .profile-downtime-section { margin-top: var(--space-4); }
-.profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-downtime-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-downtime-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-170: profile uptime certificate section + dialog (token-only;
    the dialog itself uses the shared .billing-modal shell →
    var(--modal-surface)). */
 .profile-uptime-cert-section { margin-top: var(--space-4); }
-.profile-uptime-cert-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-uptime-cert-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-uptime-cert-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .uptime-certificate-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .uptime-certificate-customer { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -617,7 +617,7 @@ input[readonly], textarea[readonly] {
 }
 .uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 .profile-referral-section { margin-top: var(--space-4); }
-.profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .profile-referral-list { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -626,7 +626,7 @@ input[readonly], textarea[readonly] {
    Theme tokens only (light + dark), wrapping rows so nothing overflows
    at phone widths. */
 .profile-contributors-section { margin-top: var(--space-4); }
-.profile-contributors-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-contributors-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-contributors-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-contributors-editor { margin-top: var(--space-4); }
 .profile-contributors-editor h4 { margin: 0 0 var(--space-2); color: var(--ink); }
@@ -709,7 +709,7 @@ input[readonly], textarea[readonly] {
 .splitter-map-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .profile-splitter-section { margin-top: var(--space-4); }
 .profile-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
-.profile-splitter-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-splitter-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-splitter-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -1792,7 +1792,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); }
 .profile-outage-section { margin-top: var(--space-4); }
-.profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-outage-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -1804,7 +1804,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .storm-inspection-run-meta { color: var(--ink); font-size: 13px; font-weight: 600; margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .storm-inspection-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
 .storm-inspection-list { display: grid; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
+.storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 .storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); overflow-wrap: anywhere; }
 .storm-inspection-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -1950,7 +1950,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-47: vacation-hold router section in the profile — same surface
  * rhythm as the other profile sections, theme tokens only. */
 .profile-vacation-hold-section { margin-top: var(--space-4); }
-.profile-vacation-hold-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-vacation-hold-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .mikrotik-output-block {
   margin-top: var(--space-4);
 }
@@ -2000,7 +2000,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); }
 /* SISP-19: hardware custody — token-only, no new hex colors. */
 .profile-custody-section { margin-top: var(--space-4); }
-.profile-custody-section h4 { margin: 0 0 var(--space-2); }
+.profile-custody-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .profile-custody-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-custody-checklist ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .profile-custody-checklist li { margin: 6px 0; overflow-wrap: anywhere; }
@@ -2030,7 +2030,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-94: router credential vault — token-only, no new hex colors. */
 .profile-router-cred-section { margin-top: var(--space-4); }
-.profile-router-cred-section h4 { margin: 0 0 var(--space-2); }
+.profile-router-cred-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .profile-router-cred-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-router-cred-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .router-cred-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
@@ -2329,7 +2329,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-receipt-panel { margin-top: var(--space-4); }
 .group-billing-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .group-billing-waada-panel { margin-top: var(--space-3); }
-.group-billing-waada-panel h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
+.group-billing-waada-panel h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 .group-billing-waada-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 480px) {
   .group-billing-collect-bar { grid-template-columns: 1fr; }

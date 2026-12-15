@@ -12292,7 +12292,22 @@ export const VISIBLE_TEXT_UR = {
   'App version': 'ایپ ورژن',
   'Look up': 'تلاش کریں',
   'KPI name': 'کے پی آئی نام',
-  'Record reference': 'ریکارڈ حوالہ'
+  'Record reference': 'ریکارڈ حوالہ',
+  // CSS Phase 4 G22bc (content-words slice 49): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Covering person': 'متبادل فرد',
+  'Entered by': 'درج کنندہ',
+  'Escalation id': 'ایسکلیشن شناخت',
+  'Achievement': 'کامیابی',
+  'Schedule id': 'شیڈول شناخت',
+  'Field skill': 'فیلڈ مہارت',
+  'Delay reason': 'تاخیر کی وجہ',
+  'Show delayed jobs': 'تاخیر شدہ کام دکھائیں',
+  'Show returns': 'واپسیاں دکھائیں',
+  'Reconcile': 'ملان کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12659,7 +12674,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Carrier Ethernet Bandwidth Profile and Token Bucket Chart': 'کیریئر ایتھرنیٹ بینڈوتھ پروفائل اور ٹوکن بکٹ چارٹ',
   'Metro Ethernet Ring Protection Topology and Switching Chart': 'میٹرو ایتھرنیٹ رنگ تحفظ خاکہ اور سوئچنگ چارٹ',
   'Carrier Ethernet OAM and Performance Monitoring Chart': 'کیریئر ایتھرنیٹ او اے ایم اور کارکردگی نگرانی چارٹ',
-  'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart': 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ'
+  'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart': 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ',
+  // CSS Phase 4 G22bc (content-words slice 49): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Carrier BFD Protocol Heartbeat and Failover Chart': 'کیریئر بی ایف ڈی پروٹوکول دھڑکن اور فیل اوور چارٹ',
+  'Carrier MPLS VPLS Mesh Topology and Loop Prevention Chart': 'کیریئر ایم پی ایل ایس وی پی ایل ایس میش خاکہ اور لوپ روک تھام چارٹ',
+  'Brillouin Optical Time Domain Distributed Temperature and Strain Sensing Chart': 'بریلوئن آپٹیکل ٹائم ڈومین تقسیم شدہ درجہ حرارت اور کھچاؤ حس چارٹ',
+  'Carrier Grade NAT Port Block Allocation and Session Concurrency Chart': 'کیریئر گریڈ نیٹ پورٹ بلاک تقسیم اور سیشن ہم وقتی چارٹ',
+  'Optical OLT Chassis Line Card Slot Elevation and Splitter Link Budget Chart': 'آپٹیکل او ایل ٹی چیسس لائن کارڈ سلاٹ بلندی اور اسپلٹر لنک بجٹ چارٹ',
+  'Carrier Segment Routing over IPv6 Network Programming and Path MTU Chart': 'کیریئر سیگمنٹ روٹنگ بر آئی پی وی سکس نیٹ ورک پروگرامنگ اور راستہ ایم ٹی یو چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

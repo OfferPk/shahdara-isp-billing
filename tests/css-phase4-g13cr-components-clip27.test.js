@@ -53,9 +53,11 @@ test('G13cr-2: summary/banner flex lines now anywhere', () => {
 
 test('G13cr-3: wrap census pinned after the twelve new lines', () => {
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 366);
+  // G13cu: +6 alert/note/error/summary lines break-word (372 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 372);
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 84);
+  // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 90);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

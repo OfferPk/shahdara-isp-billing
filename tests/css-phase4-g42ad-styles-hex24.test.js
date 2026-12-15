@@ -1,3 +1,4 @@
+// G42af: line dead fallbacks dropped; pins re-pinned.
 // G42ae: muted dead fallbacks dropped; pins re-pinned.
 // CSS Phase 4 G42ad — styles hex tail 24, ink dead fallbacks.
 // Census at base: the stable-token route is exhausted — the
@@ -72,5 +73,5 @@ test('G42ad: distinct hex count holds, fallback sites drop', () => {
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
-  assert.equal(fallbacks.length, 163, String(fallbacks.length)); // G42ae: muted dead fallbacks dropped
+  assert.equal(fallbacks.length, 67, String(fallbacks.length)); // G42af: line dead fallbacks dropped
 });

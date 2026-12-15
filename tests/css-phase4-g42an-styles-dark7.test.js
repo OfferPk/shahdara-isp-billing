@@ -1,0 +1,82 @@
+// CSS Phase 4 G42an — styles dark tail 7. Census at base:
+// dark rules carried 219 hex literals. The green border
+// family, the border-token-value background family and the
+// four largest remaining deep surface families have no exact
+// role token (the border token would misname the background
+// role, and the nearest dark surface tokens are different
+// values, so a token route would change rendering), so
+// their 47 dark sites are respelled from hex to modern
+// rgb() at identical values, the G42ah/G42ai/G42al/G42am
+// dark respelling precedent: green border (9 border-color
+// sites + 1 background site), deep surfaces (8 + 7 + 7 + 7
+// background sites) and border-token-value background (8
+// sites). Dark hex drops and five distinct hex leave the
+// sheet; the border-token hex survives at non-dark sites.
+// Skipped, disclosed: the remaining amber/green text and
+// border families still have no exact role token. No new
+// hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const body = strip(read('styles.css'));
+
+const darkDecls = () => {
+  const out = [];
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].includes('[data-theme="dark"]')) out.push(m[2]);
+  }
+  return out.join('\n');
+};
+
+test('G42an: green dark border respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/border-color:\s*rgb\(40 68 59\)/g) || []).length, 9,
+    'dark green border rgb count moved');
+  assert.equal((dark.match(/background:\s*rgb\(40 68 59\)/g) || []).length, 1,
+    'dark green border background rgb count moved');
+  assert.equal((dark.match(/#28443b/g) || []).length, 0,
+    'dark green border hex remains');
+});
+
+test('G42an: deep dark surfaces respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*rgb\(20 36 30\)/g) || []).length, 8,
+    'dark deep surface rgb count moved');
+  assert.equal((dark.match(/background:\s*rgb\(28 50 43\)/g) || []).length, 7,
+    'dark deep green surface rgb count moved');
+  assert.equal((dark.match(/background:\s*rgb\(32 57 50\)/g) || []).length, 7,
+    'dark deep panel surface rgb count moved');
+  assert.equal((dark.match(/background:\s*rgb\(16 28 24\)/g) || []).length, 7,
+    'dark deepest surface rgb count moved');
+});
+
+test('G42an: border-token-value dark background respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*rgb\(51 65 85\)/g) || []).length, 8,
+    'dark border-token-value background rgb count moved');
+  assert.equal((dark.match(/background:\s*#334155/g) || []).length, 0,
+    'dark border-token-value background hex remains');
+});
+
+test('G42an: skipped families keep their hex spelling', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/color:\s*#fcd34d/g) || []).length, 5,
+    'dark amber text hex count moved');
+  assert.equal((dark.match(/border-color:\s*#2a473d/g) || []).length, 5,
+    'dark green border hex count moved');
+  assert.equal((dark.match(/color:\s*#6ee7b7/g) || []).length, 5,
+    'dark mint text hex count moved');
+});
+
+test('G42an: dark hex census and distinct count hold', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 172,
+    'dark hex census moved beyond this slice');
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 547, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 547,
+    'lowercasing distinct hex count moved');
+});

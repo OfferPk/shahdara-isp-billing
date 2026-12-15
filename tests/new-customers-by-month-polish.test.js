@@ -273,8 +273,8 @@ test('trigger: placeholder before selection, selected month after; new keys ship
 });
 
 test('dark mode: the white surfaces get dark overrides; tints adapt via tokens', () => {
-  assert.ok(css.includes('[data-theme="dark"] .new-customers-totals .ds-stat-box{background:#203932;border-color:#28443b}'), 'mini-cards must be dark in dark mode');
-  assert.ok(css.includes('[data-theme="dark"] .new-customers-month-trigger{background:#203932;border-color:#28443b;color:rgb(154 180 170)}'), 'trigger // G42al dark5 respelling must be dark in dark mode');
+  assert.ok(css.includes('[data-theme="dark"] .new-customers-totals .ds-stat-box{background:rgb(32 57 50);border-color:rgb(40 68 59)}'), 'mini-cards must be dark in dark mode');
+  assert.ok(css.includes('[data-theme="dark"] .new-customers-month-trigger{background:rgb(32 57 50);border-color:rgb(40 68 59);color:rgb(154 180 170)}'), 'trigger // G42al dark5 respelling must be dark in dark mode');
   assert.ok(css.includes('[data-theme="dark"] .new-customer-date'), 'date must stay readable in dark mode');
   // Chips, pills and sheet rows keep their tints by design — the tokens
   // carry dark values, so they stay readable on dark surfaces.

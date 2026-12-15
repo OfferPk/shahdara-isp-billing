@@ -1,0 +1,50 @@
+// CSS Phase 4 G13az — nav clip tail 12. Pending, queue and
+// nav-inline label lines gain break-word so a long unbroken
+// word wraps inside its card instead of pushing it wide.
+// Flex rows take anywhere. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13az: pending eyebrow, badge and date lines wrap', () => {
+  for (const sel of ['.pending-actions-header-info .eyebrow', '.pending-card-badge', '.pending-card-date']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13az: pending meta tag lines wrap', () => {
+  for (const sel of ['.pending-cust-num', '.pending-area-tag', '.method-tag']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13az: queue time and status lines wrap', () => {
+  for (const sel of ['.queue-item-time', '.queue-status-tag']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13az: nav-inline and macro label lines wrap', () => {
+  for (const sel of ['.nav-inline-empty-cell', '.nav-inline-role', '.nav-inline-small-cell', '.macro-history-badge']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13az: flex rows wrap anywhere and census stays put', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.queue-item-info', '.optical-customer-info', '.pending-card-header']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 136);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 24);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

@@ -45,9 +45,10 @@ test('G13n: census and ellipsis treatment stay put', () => {
   // G13u added twelve title/name break-word lines; census moved on.
   // G13y added twelve label/meta break-word lines; census moved on.
   // G13ac added ten label/meta break-word lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 124);
+  // G13az clip12: +12 break-word, +3 anywhere (pending/queue/nav-inline lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 136);
   // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 21);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 24);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');
   assert.ok(label.includes('min-width: 0'));

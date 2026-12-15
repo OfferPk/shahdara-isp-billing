@@ -8,14 +8,14 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--space-2-5);
-  margin: 14px 0 var(--space-4);
+  margin: calc(var(--space-2-5) + var(--space-1)) 0 var(--space-4);
 }
 
 .quick-action-tile {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) calc(var(--space-2-5) + var(--space-1));
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
@@ -325,8 +325,8 @@
   background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  /* 14px kept: no spacing token — --space-4 (16px) would resize every chart card. */
-  padding: var(--space-4) 14px 14px;
+  /* 14px kept as a scale sum — --space-4 (16px) would resize every chart card. */
+  padding: var(--space-4) calc(var(--space-2-5) + var(--space-1)) calc(var(--space-2-5) + var(--space-1));
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -466,8 +466,8 @@
    stacks charts instead of two narrow columns. */
 @media (max-width: 700px) {
   .dashboard-charts-region {
-    padding: 14px var(--space-3);
-    margin: 14px 0 var(--space-2-5);
+    padding: calc(var(--space-2-5) + var(--space-1)) var(--space-3);
+    margin: calc(var(--space-2-5) + var(--space-1)) 0 var(--space-2-5);
     border-radius: var(--ds-radius);
   }
   .dashboard-charts-grid {
@@ -510,7 +510,7 @@
 
 .dashboard-charts-tab-button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 calc(var(--space-2-5) + var(--space-1));
   border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   background: var(--surface);
@@ -993,7 +993,7 @@
 
 .briefing-action-btn {
   font-size: var(--text-xs);
-  padding: 6px 14px;
+  padding: 6px calc(var(--space-2-5) + var(--space-1));
 }
 
 .briefing-slip-wrapper {
@@ -1051,7 +1051,7 @@
 
 .briefing-divider {
   border-bottom: 1.5px dashed var(--line);
-  margin: 14px 0;
+  margin: calc(var(--space-2-5) + var(--space-1)) 0;
 }
 
 .briefing-sec-title {
@@ -1115,12 +1115,12 @@
   text-align: center;
   font-size: var(--text-xs);
   color: var(--muted);
-  margin-top: 14px;
+  margin-top: calc(var(--space-2-5) + var(--space-1));
   overflow-wrap: break-word;
 }
 
 .briefing-signature {
-  margin-top: 14px;
+  margin-top: calc(var(--space-2-5) + var(--space-1));
   font-weight: 600;
   color: var(--ink);
 }
@@ -1452,7 +1452,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
-  padding: 14px var(--space-4);
+  padding: calc(var(--space-2-5) + var(--space-1)) var(--space-4);
   margin-bottom: var(--space-4);
 }
 
@@ -1537,7 +1537,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
-  margin-bottom: 14px;
+  margin-bottom: calc(var(--space-2-5) + var(--space-1));
 }
 
 .sim-kpi-card {
@@ -1576,8 +1576,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   justify-content: space-between;
   background: var(--surface-2);
   border-radius: 6px;
-  padding: var(--space-2) 14px;
-  margin-bottom: 14px;
+  padding: var(--space-2) calc(var(--space-2-5) + var(--space-1));
+  margin-bottom: calc(var(--space-2-5) + var(--space-1));
   overflow-wrap: anywhere;
 }
 
@@ -1608,7 +1608,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .sim-modal-footer {
   display: flex;
   justify-content: flex-end;
-  padding-top: 14px;
+  padding-top: calc(var(--space-2-5) + var(--space-1));
 }
 
 /* Dark Theme Adjustments */
@@ -1674,7 +1674,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: var(--space-2-5) 14px;
+  padding: var(--space-2-5) calc(var(--space-2-5) + var(--space-1));
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -2078,11 +2078,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: calc(var(--space-2-5) + var(--space-1));
   background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: var(--space-2-5) 14px;
+  padding: var(--space-2-5) calc(var(--space-2-5) + var(--space-1));
 }
 
 .otdr-control-item {
@@ -3419,7 +3419,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: 14px;
+  margin-bottom: calc(var(--space-2-5) + var(--space-1));
 }
 
 [data-theme="dark"] .chart-card-otn {
@@ -3449,7 +3449,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: 14px;
+  margin-bottom: calc(var(--space-2-5) + var(--space-1));
 }
 
 [data-theme="dark"] .chart-card-mpls-tp {
@@ -3839,7 +3839,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) 14px;
+  padding: var(--space-3) calc(var(--space-2-5) + var(--space-1));
   background: var(--surface);
   border: 1.5px solid var(--line);
   border-radius: var(--radius-md);
@@ -3975,7 +3975,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 /* Secondary Tools Region */
 .dashboard-secondary-region {
   margin-top: 6px;
-  margin-bottom: 14px;
+  margin-bottom: calc(var(--space-2-5) + var(--space-1));
 }
 
 .dashboard-secondary-header {
@@ -4091,7 +4091,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   gap: var(--space-2-5);
   height: 56px;
   min-height: 56px;
-  padding: 0 14px;
+  padding: 0 calc(var(--space-2-5) + var(--space-1));
 }
 
 /* Dark Theme Support */
@@ -4253,7 +4253,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 18px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 18px;
   background: var(--bg-soft);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
@@ -4291,7 +4291,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: transparent;
   border: none;
   border-radius: var(--radius-xs);
-  padding: var(--space-2) 14px;
+  padding: var(--space-2) calc(var(--space-2-5) + var(--space-1));
   font-size: var(--text-tab);
   font-weight: 600;
   color: var(--muted);
@@ -4331,7 +4331,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .worklist-modal-body {
-  padding: 14px var(--space-4);
+  padding: calc(var(--space-2-5) + var(--space-1)) var(--space-4);
   overflow: hidden;
   flex: 1 1 auto;
   min-height: 0;
@@ -4414,7 +4414,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
-  padding: var(--space-2) 14px;
+  padding: var(--space-2) calc(var(--space-2-5) + var(--space-1));
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -4497,7 +4497,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .worklist-item-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: calc(var(--space-2-5) + var(--space-1));
   flex-wrap: wrap;
 }
 
@@ -4603,7 +4603,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .worklist-rules-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 14px;
+  gap: calc(var(--space-2-5) + var(--space-1));
   margin: var(--space-2-5) 0;
 }
 
@@ -5432,7 +5432,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .recent-payments-header {
   display: flex;
@@ -5635,7 +5635,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--color-pending);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .power-outage-header {
   display: flex;
@@ -5709,7 +5709,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .expired-holds-header {
   display: flex;
@@ -5793,7 +5793,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    all five audit cards when every audit count is 0. Token-only. */
 .audits-clear-pill {
   margin: var(--space-2-5) 0 0;
-  padding: var(--space-2-5) 14px;
+  padding: var(--space-2-5) calc(var(--space-2-5) + var(--space-1));
   border-radius: var(--radius-pill);
   background: var(--ds-success-bg);
   color: var(--ds-success);
@@ -5806,7 +5806,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .upsell-header {
   display: flex;
@@ -5938,7 +5938,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .partner-digest-header {
   display: flex;
@@ -5984,7 +5984,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .hwaudit-header {
   display: flex;
@@ -6085,7 +6085,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .revleak-header {
   display: flex;
@@ -6192,7 +6192,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .winback-header {
   display: flex;
@@ -6433,7 +6433,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
-  padding: 14px 13px;
+  padding: calc(var(--space-2-5) + var(--space-1)) 13px;
 }
 .fuel-efficiency-header {
   display: flex;

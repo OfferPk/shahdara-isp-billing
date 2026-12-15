@@ -3173,6 +3173,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: var(--space-3) var(--space-4) 0;
   border-radius: 4px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-error-line {
@@ -3316,6 +3317,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-3);
   margin: 14px 0 6px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .agreement-label {
@@ -3629,6 +3631,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid rgba(14, 91, 77, 0.2);
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .diag-panel {
@@ -9636,6 +9639,7 @@ body {
   font-size: var(--text-xs);
   padding: var(--space-2);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-history-empty--pad {
   padding: var(--space-2-5);
@@ -9656,6 +9660,7 @@ body {
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-history-value {
   color: var(--qc-low-text);
@@ -9681,6 +9686,7 @@ body {
 .nav-muted-text {
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .van-stock-badge {
   font-size: var(--text-xs);
@@ -9692,6 +9698,7 @@ body {
   font-size: var(--text-xs);
   padding: var(--space-2) 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .van-transfer-item {
   display: flex;
@@ -9740,11 +9747,13 @@ body {
   font-weight: 700;
   color: var(--qc-low-text);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-history-sub {
   font-size: var(--text-xs);
   margin-top: 2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .ribbon-log-empty {
   padding: var(--space-2-5);
@@ -9752,6 +9761,7 @@ body {
   font-size: var(--text-tab);
   text-align: center;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .ribbon-log-item {
   border: 1px solid var(--line);
@@ -9760,6 +9770,7 @@ body {
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .ribbon-log-head {
   display: flex;
@@ -9772,6 +9783,7 @@ body {
   font-size: var(--text-tab);
   margin: 2px 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* G45r: reference-jumpers / ont-diagnostics / mechanical-splice
@@ -9784,6 +9796,7 @@ body {
   font-size: var(--text-tab);
   text-align: center;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-log-item {
   border: 1px solid var(--line);
@@ -9792,6 +9805,7 @@ body {
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .nav-log-head {
   display: flex;
@@ -9804,6 +9818,7 @@ body {
   font-size: var(--text-tab);
   margin: 2px 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .ont-log-row {
   display: flex;

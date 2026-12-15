@@ -29,8 +29,9 @@ const sel = (cls) => 'body\\.printing-statement-58 \\.' + cls;
 
 test('G42ay: census drops from 569 to 554', () => {
   // G42az demoted sixteen thermal print sizing flags, so the
-  // live census is now 538.
-  assert.equal((css.match(/!important/g) || []).length, 538);
+  // live census was 538; G42b0 demoted the thermal background,
+  // type, colour and field-display flags, so it is now 525.
+  assert.equal((css.match(/!important/g) || []).length, 525);
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

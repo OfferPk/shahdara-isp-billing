@@ -34,8 +34,9 @@ const sel = (mode, cls) =>
 test('G42ax: census drops from 584 to 569', () => {
   // G42ay demoted fifteen statement-58 print flags, so the live
   // census was then 554; G42az demoted sixteen thermal
-  // print sizing flags, so it is now 538.
-  assert.equal((css.match(/!important/g) || []).length, 538);
+  // print sizing flags; G42b0 then demoted the thermal background,
+  // type, colour and field-display flags, so it is now 525.
+  assert.equal((css.match(/!important/g) || []).length, 525);
 });
 
 test('G42ax: thermal head and fields demote spacing flags', () => {
@@ -50,13 +51,15 @@ test('G42ax: thermal head and fields demote spacing flags', () => {
   }
 });
 
-test('G42ax: thermal field demotes justify, keeps display flag', () => {
+test('G42ax: thermal field demotes justify; G42b0 display too', () => {
   for (const mode of modes) {
     const body = blockFor(sel(mode, 'receipt-field'));
     assert.match(body, /justify-content: space-between;/, mode);
     assert.doesNotMatch(body, /justify-content:[^;]*!important/, mode);
-    // The hidden guard must keep winning over the flex row.
-    assert.match(body, /display: flex !important;/, mode);
+    // G42b0 demoted display too: visible rows are unchanged
+    // and a hidden guard can now win over the flex row.
+    assert.match(body, /display: flex;/, mode);
+    assert.doesNotMatch(body, /display:[^;]*!important/, mode);
   }
   const body58 = blockFor(sel('58', 'receipt-field'));
   assert.match(body58, /margin-bottom: 1px;/);
@@ -84,11 +87,11 @@ test('G42ax: competitors sit below, sheet flags stay, no later sheet', () => {
   for (const mode of modes) {
     const sheet = blockFor(
       'body\\.printing-thermal-' + mode + ' \\.receipt-sheet\\.thermal-receipt');
-    // G42az demoted the sheet sizing flags; width now
-    // rides unflagged at the same value.
+    // G42az demoted the sheet sizing flags and G42b0 the
+    // colour flag; they ride unflagged at the same values.
     assert.match(sheet, /width: \d+mm;/, mode);
     assert.match(sheet, /font-family: [^;]*!important;/, mode);
-    assert.match(sheet, /color: #000 !important;/, mode);
+    assert.match(sheet, /color: #000;/, mode);
   }
   for (const f of ['dashboard.css', 'nav.css', 'components.css',
     'dark-contrast.css', 'field-view.css']) {

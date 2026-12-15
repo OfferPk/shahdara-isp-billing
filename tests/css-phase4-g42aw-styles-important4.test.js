@@ -42,8 +42,9 @@ test('G42aw: census drops from 601 to 584', () => {
   // G42ax demoted fifteen thermal inner spacing/justify flags, so
   // the live census was then 569; G42ay demoted fifteen
   // statement-58 print flags, so it was then 554; G42az demoted sixteen
-  // thermal print sizing flags, so it is now 538.
-  assert.equal((css.match(/!important/g) || []).length, 538);
+  // thermal print sizing flags; G42b0 then demoted the thermal
+  // background, type, colour and field-display flags, so it is now 525.
+  assert.equal((css.match(/!important/g) || []).length, 525);
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {
@@ -104,12 +105,12 @@ test('G42aw: sheet flags stay and no later sheet targets receipt elements', () =
     'body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt',
   ]) {
     const body = blockFor(sel);
-    // G42az demoted the sheet sizing flags; width now
-    // rides unflagged at the same value.
+    // G42az demoted the sheet sizing flags and G42b0 the
+    // type/colour flags; they ride unflagged at same values.
     assert.match(body, /width: \d+mm;/, sel);
     assert.match(body, /font-family: [^;]*!important;/, sel);
-    assert.match(body, /font-size: [^;]*!important;/, sel);
-    assert.match(body, /color: #000 !important;/, sel);
+    assert.match(body, /font-size: [^;]*;/, sel);
+    assert.match(body, /color: #000;/, sel);
   }
   for (const f of ['dashboard.css', 'nav.css', 'components.css',
     'dark-contrast.css', 'field-view.css']) {

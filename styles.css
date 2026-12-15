@@ -5688,7 +5688,7 @@ html, body {
     max-width: 76mm;
     margin: 0 auto;
     padding: 2mm;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
   }
   body.printing-thermal .receipt-sheet.thermal-receipt,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt {
@@ -5697,9 +5697,9 @@ html, body {
     padding: 0;
     margin: 0;
     font-family: 'Courier New', Courier, monospace !important;
-    font-size: 11px !important;
-    line-height: 1.25 !important;
-    color: #000 !important;
+    font-size: 11px;
+    line-height: 1.25;
+    color: #000;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-head,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-head {
@@ -5716,7 +5716,7 @@ html, body {
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-field,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-field {
-    display: flex !important;
+    display: flex;
     justify-content: space-between;
     font-size: 11px;
   }
@@ -5742,7 +5742,7 @@ html, body {
     max-width: 48mm;
     margin: 0 auto;
     padding: 1mm;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt {
     width: 48mm;
@@ -5750,9 +5750,9 @@ html, body {
     padding: 0;
     margin: 0;
     font-family: 'Courier New', Courier, monospace !important;
-    font-size: 9.5px !important;
-    line-height: 1.2 !important;
-    color: #000 !important;
+    font-size: 9.5px;
+    line-height: 1.2;
+    color: #000;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head {
     text-align: center;
@@ -5773,7 +5773,7 @@ html, body {
     margin-bottom: var(--space-1);
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-field {
-    display: flex !important;
+    display: flex;
     justify-content: space-between;
     font-size: 9px;
     margin-bottom: 1px;
@@ -6001,9 +6001,9 @@ html, body {
     padding: 0 !important;
     margin: 0 !important;
     font-family: 'Courier New', Courier, monospace !important;
-    font-size: 11px !important;
-    line-height: 1.25 !important;
-    color: #000 !important;
+    font-size: 11px;
+    line-height: 1.25;
+    color: #000;
   }
 }
 

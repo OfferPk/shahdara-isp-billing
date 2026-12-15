@@ -1,0 +1,103 @@
+// CSS Phase 4 G42b0 — styles important tail 8. Census at base: 538
+// flagged declarations (comments excluded). The thermal print
+// background/type/colour audit G42az left open: thirteen flags
+// demote — the 80mm and 58mm print-area background, the thermal
+// sheet font-size, line-height and colour in both modes, the
+// thermal field display in both modes, and the reminder slip
+// font-size, line-height and colour. Area selectors carry an ID
+// (1,1,1) above the earlier equal-specificity printing-receipt
+// area rule (later wins, same value) and the base area rule;
+// sheet selectors are 0,3,1 above the base .receipt-sheet rule
+// (0,1,0) that sets the competing colour; field selectors are
+// 0,4,1 and the base .receipt-field rule sets no display; the
+// reminder slip has no competing base rule. No other sheet
+// targets these elements for the demoted properties, and the
+// Urdu sheet's flagged line-height reaches only buttons and
+// headings, not the sheet. Font-family flags stay load-bearing:
+// the body * font-family rule is itself flagged. 525 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' thermal rule exists');
+  return m[1];
+};
+
+test('G42b0: census drops from 538 to 525', () => {
+  assert.equal((css.match(/!important/g) || []).length, 525);
+});
+
+test('G42b0: print-area background demotes in both modes', () => {
+  for (const sel of [
+    'body\\.printing-thermal #receiptPrintArea,\\s*' +
+      'body\\.printing-thermal-80 #receiptPrintArea',
+    'body\\.printing-thermal-58 #receiptPrintArea',
+  ]) {
+    const area = blockFor(sel);
+    assert.match(area, /background: var\(--color-neutral-0\);/);
+    assert.doesNotMatch(area, /background:[^;]*!important/);
+  }
+});
+
+test('G42b0: sheet type and colour demote, font-family stays', () => {
+  const cases = [
+    ['body\\.printing-thermal \\.receipt-sheet\\.thermal-receipt,\\s*' +
+      'body\\.printing-thermal-80 \\.receipt-sheet\\.thermal-receipt',
+      /font-size: 11px;/, /line-height: 1\.25;/],
+    ['body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt',
+      /font-size: 9\.5px;/, /line-height: 1\.2;/],
+  ];
+  for (const [sel, size, leading] of cases) {
+    const sheet = blockFor(sel);
+    assert.match(sheet, size);
+    assert.match(sheet, leading);
+    assert.match(sheet, /color: #000;/);
+    assert.doesNotMatch(sheet,
+      /(font-size|line-height|color):[^;]*!important/);
+    // The body * font-family rule is flagged, so this stays.
+    assert.match(sheet, /font-family: 'Courier New'[^;]*!important;/);
+  }
+  assert.match(css,
+    /body, body \* \{ font-family: var\(--font-sans\) !important; \}/);
+});
+
+test('G42b0: field display and reminder slip demote', () => {
+  for (const sel of [
+    'body\\.printing-thermal \\.receipt-sheet\\.thermal-receipt ' +
+      '\\.receipt-field,\\s*body\\.printing-thermal-80 ' +
+      '\\.receipt-sheet\\.thermal-receipt \\.receipt-field',
+    'body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt ' +
+      '\\.receipt-field',
+  ]) {
+    const field = blockFor(sel);
+    assert.match(field, /display: flex;/);
+    assert.doesNotMatch(field, /display:[^;]*!important/);
+  }
+  const slip = blockFor('\\.reminder-print-slip\\.thermal-receipt');
+  assert.match(slip, /font-size: 11px;/);
+  assert.match(slip, /line-height: 1\.25;/);
+  assert.match(slip, /color: #000;/);
+  assert.doesNotMatch(slip, /(font-size|line-height|color):[^;]*!important/);
+  assert.match(slip, /font-family: 'Courier New'[^;]*!important;/);
+});
+
+test('G42b0: competitors sit below the thermal selectors', () => {
+  // Earlier equal-specificity area rule carries the same value;
+  // the base sheet colour sits at 0,1,0; base field sets no display.
+  assert.match(css,
+    /body\.printing-receipt #receiptPrintArea\{[^}]*background:var\(--color-neutral-0\)\}/);
+  assert.match(css, /\.receipt-sheet\{[^}]*color:#172b24;/);
+  assert.match(css, /\.receipt-field\{min-width:0;margin:0\}/);
+  // No other sheet targets the thermal sheet, area or slip.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'field-view.css', 'dark-contrast.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /receiptPrintArea|\.receipt-sheet\s*[,{]|reminder-print-slip/, f);
+  }
+});

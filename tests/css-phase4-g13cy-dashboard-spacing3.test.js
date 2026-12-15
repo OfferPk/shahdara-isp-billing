@@ -45,7 +45,7 @@ test('G13cy-4: half-step tail stays named (6/2px families remain)', () => {
   // --space-1-5 / --space-0-5, so both literal counts are 0.
   assert.equal(count('6px'), 0);
   assert.equal(count('2px'), 0);
-  assert.equal(count('15px'), 1);
+  assert.equal(count('15px'), 0); // G13dj: quarter-step sum landed
 });
 
 test('G13cy-5: no new hex in dashboard.css (distinct fence 2)', () => {

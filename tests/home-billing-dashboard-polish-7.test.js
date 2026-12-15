@@ -187,5 +187,5 @@ test('dashboard polish 7: FAB is 46px and the scroll-top slot math follows it', 
   assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3))'), 'scroll-top slot is 46px (60px nav)');
   assert.ok(navCss.includes('bottom: calc(var(--bottom-nav-height, 64px) + var(--space-4) + 46px + var(--space-3))'), 'scroll-top slot is 46px (64px nav)');
   assert.ok(!navCss.includes('50px dial trigger'), 'no 50px dial reference remains');
-  assert.ok(dashboardCss.includes('#billingDashboard {\n  padding-bottom: 84px;'), 'dashboard bottom padding is 84px');
+  assert.ok(dashboardCss.includes('#billingDashboard {\n  padding-bottom: calc(var(--space-8) + var(--space-8) + var(--space-5));'), 'dashboard bottom padding is 84px');
 });

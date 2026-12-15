@@ -48,7 +48,11 @@
      two largest off-scale spacing families in dashboard.css
      (47 and 48 sites); --space-0-5 / --space-1-5 name them on
      the same half-step pattern as --space-2-5 below, so those
-     sites ride tokens at identical values. */
+     sites ride tokens at identical values. G13dj quarter-step:
+     every remaining dashboard spacing literal is odd (1-15px),
+     so no sum of the even steps can express it; --space-0-25
+     names 1px so odd sites ride even-step + quarter sums. */
+  --space-0-25: 1px;
   --space-0-5: 2px;
   --space-1: 4px;
   --space-1-5: 6px;

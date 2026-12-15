@@ -1,3 +1,4 @@
+// G42ac: border-color dead fallbacks dropped + navy case normalised; pins re-pinned.
 // G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
@@ -636,9 +637,9 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
     }
     nestedNoFallback += (css.match(/var\(--border-color\)/g) || []).length;
   }
-  assert.equal(nestedNoFallback, 17, // G42z: inline-bill border-color fallback dropped, 1 more bare use
+  assert.equal(nestedNoFallback, 47, // G42ac: 30 border-color dead fallbacks dropped, 30 more bare uses (G42z: inline-bill, 1 more)
      'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 79, 'uses carry a fallback (G42ab dropped the 23 text/text-color dead fallbacks; G42z dropped the inline-bill border-color fallback)');
+  assert.equal(withFallback, 49, 'uses carry a fallback (G42ac dropped the 30 border-color dead fallbacks; G42ab dropped the 23 text/text-color dead fallbacks; G42z dropped the inline-bill border-color fallback)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');
@@ -650,7 +651,7 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   assert.equal(resolveVarUse('--primary', '#0284c7', 'light'), '#0284c7', 'selected rows still render #0284c7 (not #0e5b4d)');
   assert.ok(navCss.includes('var(--text-color)'), 'pending-card titles spell var(--text-color) (G42a fallback drop)');
   assert.equal(resolveVarUse('--text-color', '#0f172a', 'light'), '#0f172a', 'pending-card titles still render #0f172a (G07 token = dominant fallback)');
-  assert.ok(stylesCss.includes('var(--border-color, #e2e8f0)'), 'cards still spell var(--border-color, #e2e8f0)');
+  assert.ok(stylesCss.includes('var(--border-color)'), 'cards spell bare var(--border-color) (G42ac dead fallback drop)');
   assert.equal(resolveVarUse('--border-color', '#e2e8f0', 'light'), '#e2e8f0', 'cards still render #e2e8f0 (G07 token = dominant fallback)');
   // The base's 65/83 split is now historical: G07 defined four of the
   // five at their dominant fallbacks (minority-fallback sites moved,

@@ -1,3 +1,4 @@
+// G42ac: border-color dead fallbacks dropped + navy case normalised; pins re-pinned.
 // G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // CSS Phase 4 G42z — styles hex tail 20, dead fallback septet.
@@ -40,7 +41,7 @@ test('G42z: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--surface-sunken)').length - 1, 7);
   assert.equal(raw.split('var(--bg-soft)').length - 1, 1);
   assert.equal(raw.split('var(--muted)').length - 1, 129);
-  assert.equal(raw.split('var(--border-color)').length - 1, 1);
+  assert.equal(raw.split('var(--border-color)').length - 1, 31); // G42ac: 30 more dead fallbacks dropped
   assert.equal(raw.split('var(--surface-bg-subtle)').length - 1, 1);
   assert.equal(raw.split('var(--surface-bg)').length - 1, 1);
 });

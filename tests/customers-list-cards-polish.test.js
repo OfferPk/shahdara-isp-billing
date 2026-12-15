@@ -1,3 +1,4 @@
+// G42ac: border-color dead fallbacks dropped + navy case normalised; pins re-pinned.
 // G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
@@ -268,7 +269,7 @@ function noDateState() {
 test('list-cards S1a paid: the name is navy (D1/D2)', () => {
   const { state, customer } = paidUpState();
   assert.match(nameSpan(renderCard(customer, state)), /customer-card-name--paid/, 'paid card carries the --paid name class');
-  assert.match(cssRule(styles, '.customer-card-name--paid'), /color:\s*#1E3A5F/, 'paid name is the spec navy literal');
+  assert.match(cssRule(styles, '.customer-card-name--paid'), /color:\s*#1e3a5f/ /* G42ac: case normalised */, 'paid name is the spec navy literal');
 });
 
 test('list-cards S1a pending/partial: the name is rose (D1/D2 — the OR-rule is rejected)', () => {

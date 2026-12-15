@@ -1,0 +1,70 @@
+// CSS Phase 4 G13at — components clip + text tail 15 (components.css only).
+// The pending-works intro/count note and form label, profile router
+// credential note, owner-khata summary/footnote, owner month report
+// help/summary/footnote, shop scorecard note, mac-oui hint,
+// wallet-ledger note/empty/summary and overheads-due sub prose
+// lines had no overflow-wrap; they now wrap between words
+// (break-word, the earlier G13 sentence-line treatment) so a long
+// unbroken word cannot push the card sideways at 360px.
+// Pill/badge/amount nowrap and design-pinned one-line ellipsis
+// stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.pending-works-intro',
+  '.pending-works-form label',
+  '.profile-router-cred-note',
+  '.owner-khata-summary-line',
+  '.owner-khata-footnote',
+  '.owner-month-report-help',
+  '.owner-month-report-summary',
+  '.owner-month-report-footnote',
+  '.shop-scorecard-note',
+  '.mac-oui-hint',
+  '.wallet-ledger-note',
+  '.overheads-due-sub',
+];
+
+test('G13at-1: pending/owner/report/note prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13at-2: wrap census pinned after the twelve new lines', () => {
+  // G13at: +12 prose lines break-word (266 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 266);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13at-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13at-4: prose lines keep their size/colour, only wrap added', () => {
+  assert.match(ruleBody('.pending-works-intro'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.pending-works-form label'), /font-weight:\s*600;/);
+  assert.match(ruleBody('.owner-month-report-summary'), /font-weight:\s*700;/);
+  assert.match(ruleBody('.overheads-due-sub'), /line-height:\s*1.4;/);
+});
+
+test('G13at-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

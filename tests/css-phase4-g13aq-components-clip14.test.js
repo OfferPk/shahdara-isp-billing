@@ -45,7 +45,8 @@ test('G13aq-1: ticket/form-label/note prose lines now break-word', () => {
 
 test('G13aq-2: wrap census pinned after the twelve new lines', () => {
   // G13aq: +12 prose lines break-word (254 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 254);
+  // G13at: +12 more prose lines break-word (266 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 266);
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);

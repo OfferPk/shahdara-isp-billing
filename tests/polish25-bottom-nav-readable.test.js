@@ -214,7 +214,9 @@ assert.equal(backgroundValue(darkAlert), 'var(--ds-danger-strong)', 'dark alert 
   // DS-0: badges are 18px pills docked to the icon's top-right corner.
   assert.ok(badge.includes('height: 18px'), 'badge height must be 18px');
   assert.ok(badge.includes('min-width: 18px'), 'badge min-width must be 18px');
-  assert.ok(badge.includes('top: 2px'), 'badge must dock to the icon top');
+  // G13k1: the 2px top offset rides its half-step token now,
+  // value-identical.
+  assert.ok(badge.includes('top: var(--space-0-5)'), 'badge must dock to the icon top');
   assert.ok(badge.includes('right: calc(50% - 26px)'), 'badge must dock to the icon right');
 });
 

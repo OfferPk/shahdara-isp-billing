@@ -145,7 +145,7 @@ body.drawer-open {
   font-size: var(--text-xs);
   line-height: 1.3;
   color: var(--muted);
-  margin: 2px 0 0;
+  margin: var(--space-0-5) 0 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -196,7 +196,7 @@ body.drawer-open {
   letter-spacing: 0.8px;
   color: var(--muted);
   text-transform: uppercase;
-  margin-block: 0 6px; margin-inline-start: var(--space-2-5); margin-inline-end: 0;
+  margin-block: 0 var(--space-1-5); margin-inline-start: var(--space-2-5); margin-inline-end: 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -539,7 +539,7 @@ body.drawer-open {
 
 .bottom-nav-badge {
   position: absolute;
-  top: 2px;
+  top: var(--space-0-5);
   right: calc(50% - 26px);
   min-width: 18px;
   height: 18px;
@@ -1472,7 +1472,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 1px;
+  margin-top: var(--space-0-25);
 }
 
 .palette-enter-hint {
@@ -1499,7 +1499,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .palette-empty-state p {
   font: 600 14px/1.4 Manrope, system-ui, sans-serif;
   color: var(--ink);
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-1-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3088,7 +3088,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-header h2 {
   font: 700 18px/1.2 Manrope, system-ui, sans-serif;
-  margin: 2px 0 0;
+  margin: var(--space-0-5) 0 0;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -3187,7 +3187,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-error-line {
   color: var(--ds-danger);
   font-size: 12px;
-  margin: 2px 0;
+  margin: var(--space-0-5) 0;
   font-weight: 500;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -3324,7 +3324,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: var(--radius-xs);
   padding: var(--space-3);
-  margin: 14px 0 6px;
+  margin: 14px 0 var(--space-1-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3394,7 +3394,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  margin-bottom: 2px;
+  margin-bottom: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3967,7 +3967,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-card-contact-row {
   display: flex;
   gap: var(--space-1-5);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
@@ -4030,7 +4030,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   font-size: 15px;
   color: var(--color-emerald-dark);
-  margin: 0 0 6px 0;
+  margin: 0 0 var(--space-1-5) 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -4553,7 +4553,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: rgba(0, 0, 0, 0.03);
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -4564,7 +4564,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: rgba(16, 185, 129, 0.08);
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   font-weight: 600;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -4598,7 +4598,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   font-size: 15px;
   color: var(--color-emerald-dark);
-  margin: 0 0 6px 0;
+  margin: 0 0 var(--space-1-5) 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -4843,7 +4843,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .diff-column-header {
-  margin: 0 0 6px 0;
+  margin: 0 0 var(--space-1-5) 0;
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   text-transform: uppercase;
@@ -5067,7 +5067,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-stat-val {
   font: 800 16px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -5107,7 +5107,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-customers-title {
   font: 700 12.5px/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
-  margin: 6px 0 0;
+  margin: var(--space-1-5) 0 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -5154,7 +5154,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-customer-sub {
   font: 500 11px/1.2 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -7636,7 +7636,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 .lang-ur .bottom-nav-badge,
 [dir="rtl"] .bottom-nav-badge {
-  inset-inline-end: 6px;
+  inset-inline-end: var(--space-1-5);
   inset-inline-start: auto;
 }
 .lang-ur .customer-card-open-hint,
@@ -7838,7 +7838,7 @@ body {
 }
 
 .pending-actions-header-info .eyebrow {
-  margin: 0 0 2px 0;
+  margin: 0 0 var(--space-0-5) 0;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--color-brand-600);
@@ -8425,7 +8425,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
 }
 
 .pending-actions-empty h3 {
@@ -9100,7 +9100,7 @@ body {
 .qc-duplicate-title {
   font-weight: 700;
   font-size: 14px;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-1-5);
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
@@ -9484,7 +9484,7 @@ body {
   overflow-wrap: anywhere;
 }
 .route-stop-note-info {
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   font-size: var(--text-xs);
   color: var(--muted);
   font-style: italic;
@@ -9649,7 +9649,7 @@ body {
 .clean-audit-risk {
   font-size: var(--text-xs);
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -9793,7 +9793,7 @@ body {
 }
 .nav-history-sub {
   font-size: var(--text-xs);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -9823,7 +9823,7 @@ body {
 .ribbon-log-meta {
   color: var(--muted);
   font-size: var(--text-tab);
-  margin: 2px 0;
+  margin: var(--space-0-5) 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -9858,7 +9858,7 @@ body {
 .nav-log-meta {
   color: var(--muted);
   font-size: var(--text-tab);
-  margin: 2px 0;
+  margin: var(--space-0-5) 0;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }

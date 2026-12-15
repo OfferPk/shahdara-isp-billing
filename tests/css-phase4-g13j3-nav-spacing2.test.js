@@ -51,9 +51,10 @@ test('G13j3: spacing census drops by the converted paddings', () => {
       if (scale.has(Math.abs(Number(px[1])))) convertible += 1;
     }
   }
-  // Was 218 spacing px / 89 convertible before this slice.
-  assert.equal(total, 156);
-  assert.equal(convertible, 27);
+  // Was 218 spacing px / 89 convertible before this slice;
+  // G13k1 then converted the margin/offset family (27 sites).
+  assert.equal(total, 129);
+  assert.equal(convertible, 0);
 });
 
 test('G13j3: off-scale padding stays, CRLF preserved, no new hex', () => {

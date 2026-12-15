@@ -12607,7 +12607,22 @@ export const VISIBLE_TEXT_UR = {
   'Link Health': 'لنک صحت',
   'Top Delinquent Subscriber Accounts': 'سرفہرست نادہندہ صارف کھاتے',
   'Dormant Equipment Recovery Candidates': 'غیر فعال آلات واپسی امیدوار',
-  'Inspect Route Subscribers': 'روٹ صارفین کا جائزہ لیں'
+  'Inspect Route Subscribers': 'روٹ صارفین کا جائزہ لیں',
+  // CSS Phase 4 G22bx (content-words slice 70): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Link Default Frequency': 'لنک ڈیفالٹ فریکوئنسی',
+  'Clear RSL': 'RSL صاف کریں',
+  'Current RSL': 'موجودہ RSL',
+  'Fade Margin': 'فیڈ مارجن',
+  'Splices / Capacity': 'اسپلائس / گنجائش',
+  'Bend Radius': 'موڑ کا رداس',
+  'Bore Fill': 'بور بھرائی',
+  'Operational Status': 'عملی حالت',
+  'PON Port Identifier': 'PON پورٹ شناخت',
+  'DBA Mode': 'DBA موڈ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13184,7 +13199,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close offline queue modal': 'آف لائن قطار موڈل بند کریں',
   'Queue Filter': 'قطار فلٹر',
   'Close enrollment wizard': 'اندراج وزرڈ بند کریں',
-  'Enrollment Steps': 'اندراج مراحل'
+  'Enrollment Steps': 'اندراج مراحل',
+  // CSS Phase 4 G22bx (content-words slice 70): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Enrollment progress': 'اندراج پیش رفت',
+  'Close field diagnostics': 'فیلڈ تشخیص بند کریں',
+  'Close field route sheet': 'فیلڈ روٹ شیٹ بند کریں',
+  'Route sheet view': 'روٹ شیٹ منظر',
+  'Field day target and progress': 'فیلڈ دن ہدف اور پیش رفت',
+  'Route collection status filter': 'روٹ وصولی حالت فلٹر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

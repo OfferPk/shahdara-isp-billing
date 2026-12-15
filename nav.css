@@ -888,6 +888,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   background: transparent;
   max-width: 620px;
   width: min(620px, 94vw);
+  overflow-wrap: anywhere;
 }
 
 .shortcuts-modal-card {
@@ -965,6 +966,7 @@ kbd {
 .shortcuts-modal-footer {
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
 .shortcuts-tip {
@@ -1330,6 +1332,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   width: 92vw;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
   margin: 10vh auto auto;
+  overflow-wrap: anywhere;
 }
 
 
@@ -1850,6 +1853,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   max-width: 520px;
   width: min(520px, calc(100vw - 32px));
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .network-health-card {
@@ -2314,6 +2318,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   box-shadow: 0 24px 70px rgba(17, 45, 36, 0.3);
   overflow: hidden;
   margin: auto;
+  overflow-wrap: anywhere;
 }
 
 
@@ -2578,6 +2583,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25);
   background: var(--surface);
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 
@@ -5658,6 +5664,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--surface);
   box-shadow: 0 24px 60px rgba(14, 30, 24, 0.32);
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-card {
@@ -5904,6 +5911,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
   padding: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .fdt-card {
@@ -6141,6 +6149,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
   padding: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .ont-card {
@@ -6267,6 +6276,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(680px, calc(100vw - 24px));
   max-height: 92vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .probe-card {
@@ -6537,6 +6547,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(680px, calc(100vw - 24px));
   max-height: 92vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .splitter-tree-card {
@@ -6575,6 +6586,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(680px, calc(100vw - 24px));
   max-height: 92vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .macro-bend-card {
@@ -6612,6 +6624,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(680px, calc(100vw - 24px));
   max-height: 92vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .attenuator-card {
@@ -6649,6 +6662,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(680px, calc(100vw - 24px));
   max-height: 92vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .orl-card {
@@ -8869,6 +8883,7 @@ body {
   border: 1px solid var(--line);
   padding: var(--space-2) var(--space-2-5);
   background: var(--surface-2);
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .qc-more-options {

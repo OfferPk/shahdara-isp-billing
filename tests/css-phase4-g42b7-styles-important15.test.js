@@ -17,7 +17,8 @@
 // colour, width and max-width flags (dark twins and the flagged
 // phone dialog shell), and both lifetime-estimate flag pairs (the
 // grid cell rule outranks the light class, and the flagged light
-// background would beat a demoted dark twin — probe-caught). 407 stay.
+// background would beat a demoted dark twin — probe-caught). 407 stayed; G42b8 then demoted sixteen audited
+// flags, so 391 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,8 +26,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b7: census drops from 421 to 407', () => {
-  assert.equal((css.match(/!important/g) || []).length, 407);
+test('G42b7: census drops from 421 to 407, then G42b8 to 391', () => {
+  assert.equal((css.match(/!important/g) || []).length, 391);
 });
 
 test('G42b7: cert print borders demote, background/colour/size stay flagged', () => {

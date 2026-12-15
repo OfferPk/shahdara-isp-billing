@@ -27,7 +27,7 @@ const blockFor = (sel) => {
 };
 const sel = (cls) => 'body\\.printing-statement-58 \\.' + cls;
 
-test('G42ay: census drops from 569 to 554', () => {
+test('G42ay: census drops from 569 to 554, then G42b8 to 391', () => {
   // G42az demoted sixteen thermal print sizing flags, so the
   // live census was 538; G42b0 demoted the thermal background,
   // type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
@@ -38,7 +38,7 @@ test('G42ay: census drops from 569 to 554', () => {
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 407);
+  assert.equal((css.match(/!important/g) || []).length, 391);
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

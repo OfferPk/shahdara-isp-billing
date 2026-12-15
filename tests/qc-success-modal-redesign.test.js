@@ -402,8 +402,10 @@ test('redesign: banner badge — circular check left of the title; two white chi
   assert.ok(checkOpen.includes('width: 24px') && checkOpen.includes('height: 24px'), 'check badge must be 24px on success');
   // The pills-row selectors occur twice (the S2 compact rule first)
   // — pin the redesign white-chip rules by their full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--color-neutral-0) !important; border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--color-neutral-0) !important; border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
+  // G42b8 demoted the pill background flags (ID selectors outrank
+  // the tint/dark rivals); white chip + border intent unchanged.
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--color-neutral-0); border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--color-neutral-0); border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
 });
 
 test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; hidden in the no-number state', () => {

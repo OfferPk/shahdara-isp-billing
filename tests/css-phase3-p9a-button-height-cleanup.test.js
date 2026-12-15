@@ -64,7 +64,9 @@ test('P3-9: report-filter redundant 44px !important gone, floor covers it', () =
     assert.ok(!b.includes('min-height: 44px !important'),
       'no restated-floor declaration');
   }
-  assert.ok(blocks.some((b) => b.includes('font-size: 12px !important')),
+  // G42b8 demoted the sibling font-size flag (latest equal-specificity
+  // rule); the declaration itself is kept at the same value.
+  assert.ok(blocks.some((b) => b.includes('font-size: 12px;')),
     'sibling font-size declaration kept');
 });
 

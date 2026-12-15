@@ -57,7 +57,9 @@ test('G44j: ds-chip borders demoted, background/colour flags stay', () => {
 test('G44j: important-tier light rivals stay flagged in dark', () => {
   const styles = strip(read('styles.css'));
   assert.ok(ruleBody(styles, '.whatsapp-button').includes('!important'));
-  assert.ok(styles.includes('.sow-still-owes { background: var(--color-neutral-0) !important;'));
+  // G42b8 demoted the sow pill background flag: its ID selector
+  // (1,3,0) still outranks the tint and dark rivals (probe-identical).
+  assert.ok(styles.includes('.sow-still-owes { background: var(--color-neutral-0);'));
   assert.ok(dark.includes('background: var(--roster-kist-active) !important;'));
   assert.ok(ruleBody(dark, '[data-theme="dark"] .text-danger').includes('!important'));
   assert.ok(dark.includes('.business-health-next-step { color: var(--dk-accent) !important; }'));

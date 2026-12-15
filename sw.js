@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'shahdara-isp-billing-';
 // build.mjs rewrites CACHE_NAME (adds a content hash) and APP_FILES (every file in dist/) in dist/sw.js (#210).
-const CACHE_NAME = 'shahdara-isp-billing-v37-78c58fee3b';
+const CACHE_NAME = 'shahdara-isp-billing-v37-9eb79036a0';
 const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-5QINYVHD.js","./chunk-COT6YBWY.js","./chunk-HGUBJTGH.js","./chunk-JEIXN4F7.js","./chunk-JGWFPWPP.js","./chunk-MNZBCJXN.js","./chunk-N5SOT25T.js","./chunk-OLBSZ4ZC.js","./chunk-RYT4EVEN.js","./chunk-UGEUT6JK.js","./chunk-Y4UNHY4R.js","./chunk-YLDGKUNO.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./icon.svg","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
 
 // Bypass the HTTP cache while precaching so a new worker never stores files from the previous deploy.

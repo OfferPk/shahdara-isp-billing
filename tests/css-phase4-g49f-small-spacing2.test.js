@@ -56,7 +56,7 @@ test('G49f: toast offsets, translate and negative margins ride tokens', () => {
 });
 
 test('G49f: off-scale values and fallbacks stay literal', () => {
-  assert.ok(strip(read('payments-inbox.css')).includes('border-radius: 16px;'));
+  assert.ok(strip(read('payments-inbox.css')).includes('border-radius: var(--radius-16);')); // G13l0: named token, same 16px value
   // G13h4: bulk-collect half-step gap now uses the space token (same value).
   assert.ok(strip(read('bulk-collect.css')).includes('gap: var(--space-1-5);'));
   assert.ok(strip(read('profile-ui.css')).includes('var(--bottom-nav-height, 60px)'));

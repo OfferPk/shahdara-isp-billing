@@ -235,7 +235,7 @@
 }
 .bc-dup-flag { color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-remove-btn {
-  min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
+  min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: var(--radius-9); cursor: pointer;
   border: 1px solid var(--ds-danger-border); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 700; font-size: 0.78rem; overflow-wrap: anywhere;
 }
 .bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }

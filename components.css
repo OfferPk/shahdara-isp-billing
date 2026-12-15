@@ -413,9 +413,9 @@ input[readonly], textarea[readonly] {
 /* SISP-1: Shop settlement — theme tokens only, no hardcoded surfaces. */
 .shop-settlement-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .shop-settlement-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.shop-settlement-summary p span { color: var(--ink); font-weight: 600; }
+.shop-settlement-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .shop-settlement-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.shop-settlement-summary p small { color: var(--muted); }
+.shop-settlement-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .shop-settlement-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .shop-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 /* G13c clip audit: name/label/sentence lines use break-word so long
@@ -476,9 +476,9 @@ input[readonly], textarea[readonly] {
 .billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .billing-cycle-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.billing-cycle-summary p span { color: var(--ink); font-weight: 600; }
+.billing-cycle-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .billing-cycle-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.billing-cycle-summary p small { color: var(--muted); }
+.billing-cycle-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .billing-cycle-last-run { color: var(--ink); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .billing-cycle-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -518,9 +518,9 @@ input[readonly], textarea[readonly] {
 /* SISP-15: centralized monthly complaint register + resolution timeline. Theme tokens only. */
 .complaint-register-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .complaint-register-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.complaint-register-summary p span { color: var(--ink); font-weight: 600; }
+.complaint-register-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .complaint-register-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.complaint-register-summary p small { color: var(--muted); }
+.complaint-register-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .complaint-register-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .complaint-register-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-register-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
@@ -582,9 +582,9 @@ input[readonly], textarea[readonly] {
 /* SISP-16: downtime hours analytics. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .downtime-analytics-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .downtime-analytics-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.downtime-analytics-summary p span { color: var(--ink); font-weight: 600; }
+.downtime-analytics-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .downtime-analytics-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.downtime-analytics-summary p small { color: var(--muted); }
+.downtime-analytics-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .downtime-analytics-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -640,9 +640,9 @@ input[readonly], textarea[readonly] {
 /* SISP-117: upstream SLA & rebate claim log. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .upstream-sla-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .upstream-sla-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.upstream-sla-summary p span { color: var(--ink); font-weight: 600; }
+.upstream-sla-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .upstream-sla-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.upstream-sla-summary p small { color: var(--muted); }
+.upstream-sla-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .upstream-sla-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .upstream-sla-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
@@ -1655,9 +1655,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-11: Daily Cash Roznamcha card + modal (theme tokens only). */
 .roznamcha-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .roznamcha-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.roznamcha-summary p span { color: var(--ink); font-weight: 600; }
+.roznamcha-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .roznamcha-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
-.roznamcha-summary p small { color: var(--muted); }
+.roznamcha-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .roznamcha-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-inflows, .roznamcha-outflows { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-3); }

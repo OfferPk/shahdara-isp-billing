@@ -166,6 +166,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .filter-search-group {
   flex: 1 1 260px;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-search-input {

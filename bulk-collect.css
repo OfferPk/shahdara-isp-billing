@@ -351,8 +351,8 @@
 
 /* Quick Collect card was 95vw inside a padded dialog, so at 390px it overflowed to the right
    (noted in #241). Fit it to the dialog instead; the desktop max width is unchanged. */
-#quickCollectModal .quick-collect-card { width: 100%; max-width: 620px; min-width: 0; }
-#quickCollectModal .qc-customer-card { min-width: 0; }
+#quickCollectModal .quick-collect-card { width: 100%; max-width: 620px; min-width: 0; overflow-wrap: anywhere; }
+#quickCollectModal .qc-customer-card { min-width: 0; overflow-wrap: anywhere; }
 
 /* #248 empty state + "Set packages & monthly fee" dialog (collect-setup.js) */
 .qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; }

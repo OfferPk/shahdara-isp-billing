@@ -63,6 +63,7 @@
   cursor: default;
   animation: tsx-in var(--motion-slow) ease-out; /* G46a duration token */
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }
 .tsx-stack > .tsx-old { opacity: .92; transform: scale(.98) !important; }
@@ -192,7 +193,7 @@ button[aria-busy="true"] { pointer-events: none; }
 [data-theme="dark"] .profile-save-hint[data-state="dirty"] { color: var(--ds-warning); }
 
 /* ---------- Payment form ---------- */
-.payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); }
+.payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); overflow-wrap: anywhere; }
 .payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; overflow-wrap: break-word; }
 .payment-form input, .payment-form select { min-height: 48px; font-size: 16px; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; overflow-wrap: anywhere; }
@@ -244,7 +245,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* #311: in the narrow desktop list pane the heading actions (Wizard, Bulk
    add) wrap onto their own row instead of squeezing the count badge off
    the "Customers" line. */
-#customerPane .pane-heading { flex-wrap: wrap; row-gap: var(--space-2); }
+#customerPane .pane-heading { flex-wrap: wrap; row-gap: var(--space-2); overflow-wrap: anywhere; }
 #customerPane .pane-heading h2 { white-space: nowrap; }
 #customerPane .pane-heading-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
 /* Polish #26 D1: the header actions are two labelled groups, not one
@@ -292,7 +293,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
   .cust-compact .customer-item:hover { transform: none; }
 }
 .cust-compact .customer-select.customer-profile-card-open { padding: var(--space-2) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: wrap; }
+.cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: wrap; overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: var(--radius-sm); }
 .cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; }
 /* The status pill wraps onto its own line under the name (indented to the

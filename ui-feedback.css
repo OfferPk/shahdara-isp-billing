@@ -259,7 +259,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* Polish #26 D1: the BULK TOOLS disclosure (Plan 492 More actions
    precedent): closed by default, the summary is the labelled row. */
 .cust-bulk-tools { flex: 1 1 100%; min-width: 0; }
-.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; }
+.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; overflow-wrap: anywhere; }
 .cust-bulk-tools-summary::-webkit-details-marker { display: none; }
 .cust-bulk-tools-summary .eyebrow { margin: 0; }
 .cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform var(--motion-slow) ease; }

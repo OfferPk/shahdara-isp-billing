@@ -1,0 +1,58 @@
+// CSS Phase 4 G13ay — small sheets clip tail 11. The remaining
+// flex total/head/summary lines and badge/button prose lines
+// across the small lane gain wrapping so a long unbroken word
+// wraps inside its card instead of pushing it wide. Flex and
+// inline-flex/badge lines take anywhere so min-content shrinks;
+// the phone line takes break-word. Ellipsis/nowrap name and
+// chip lines stay one-line by design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13ay: flex total and list-head lines wrap anywhere so min-content shrinks', () => {
+  assert.ok(wraps(strip(read('bulk-collect.css')), '.bc-total-line', 'anywhere'));
+  assert.ok(wraps(strip(read('bulk-collect.css')), '.cs-list-head', 'anywhere'));
+  assert.ok(wraps(strip(read('new-customer-tag.css')), '.nct-total-line', 'anywhere'));
+  assert.ok(wraps(strip(read('ui-feedback.css')), '.cust-bulk-tools-summary', 'anywhere'));
+});
+
+test('G13ay: inbox phone wraps and txn/badge lines wrap anywhere', () => {
+  const pi = strip(read('payments-inbox.css'));
+  assert.ok(wraps(pi, '.col-party .phone-num'));
+  assert.ok(wraps(pi, '.col-txnid .txnid-badge', 'anywhere'));
+  assert.ok(wraps(pi, '\n.badge', 'anywhere'));
+});
+
+test('G13ay: empty-month buttons wrap anywhere', () => {
+  const profile = strip(read('profile-ui.css'));
+  for (const sel of ['.empty-month-paid', '.empty-month-custom']) {
+    assert.ok(wraps(profile, sel, 'anywhere'), sel);
+  }
+});
+
+test('G13ay: home and overdue badges wrap anywhere', () => {
+  const sr = strip(read('screen-router.css'));
+  for (const sel of ['.home-collapsible-summary .collapsible-badge',
+    '.home-today-badge', '.overdue-item-badge']) {
+    assert.ok(wraps(sr, sel, 'anywhere'), sel);
+  }
+});
+
+test('G13ay: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 109); // G13ay clip tail 11: +1 break-word phone line
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 32); // G13ay: +11 anywhere (flex total/head/summary + badge/button lines)
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

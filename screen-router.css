@@ -450,6 +450,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   }
 }
 .home-collapsible-summary .collapsible-badge {
+  overflow-wrap: anywhere;
   font-size: var(--text-xs);
   font-weight: 700;
   padding: 2px var(--space-2);
@@ -508,6 +509,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   flex: 1 1 200px;
 }
 .home-today-badge {
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -651,6 +653,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   flex: 1;
 }
 .overdue-item-badge {
+  overflow-wrap: anywhere;
   flex-shrink: 0;
   font-size: var(--text-xs);
   font-weight: 700;

@@ -240,7 +240,7 @@
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface); border-top: 1px solid var(--line);
 }
-.bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; }
+.bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
 #bulkCollectSaveBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 #bulkCollectSaveBtn:disabled { opacity: .5; cursor: not-allowed; }
@@ -361,7 +361,7 @@
 #collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; }
 .cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; }
+.cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .cs-select-all input, .cs-row input { width: 22px; height: 22px; accent-color: var(--green); }
 .cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }

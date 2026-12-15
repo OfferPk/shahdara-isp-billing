@@ -61,6 +61,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .quick-action-label {
@@ -330,6 +331,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .chart-card-header {
@@ -725,6 +727,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .dashboard-modal-header {
@@ -1538,6 +1541,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
   margin-bottom: calc(var(--space-2-5) + var(--space-1));
+  overflow-wrap: anywhere;
 }
 
 .sim-kpi-card {
@@ -1548,6 +1552,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .sim-kpi-label {
@@ -1668,6 +1673,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-3);
   margin: var(--space-1) 0 var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .ltv-kpi-card {
@@ -1678,6 +1684,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .ltv-kpi-label {
@@ -1824,6 +1831,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .acquisition-roi-name {
@@ -1958,6 +1966,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .channel-color-dot {
@@ -3626,6 +3635,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-sm);
   box-shadow: 0 1px 4px rgb(22 52 43 / 4%);
   min-height: 54px;
+  overflow-wrap: anywhere;
 }
 
 .home-kpi-label {
@@ -3888,6 +3898,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .home-primary-title {
@@ -4447,6 +4458,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .worklist-item-header {

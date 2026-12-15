@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // CSS Phase 4 G42w — styles hex tail 17, info blue, due
 // orange and dark muted trio slice.
 // Census at base: the info blue literal rode the body at
@@ -66,5 +67,5 @@ test('G42w: migrated sites stay background or fill colours', () => {
 test('G42w: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 577, String(distinct.size));
+  assert.equal(distinct.size, 574, String(distinct.size));
 });

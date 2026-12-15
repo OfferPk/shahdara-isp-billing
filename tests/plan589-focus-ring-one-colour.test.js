@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -396,7 +397,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // as the slate muted literal rides the flipping slate tokens.
   // Re-pin (G42k styles hex5): this lowercase ratchet moves 598 -> 594
   // as the slate text literal rides the flipping slate tokens.
-  assert.equal(distinctHex('styles.css'), 575, /* G42w re-pin: lowercase ratchet drops by three */
+  assert.equal(distinctHex('styles.css'), 572, /* G42x re-pin: lowercase ratchet drops by three */
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
@@ -430,7 +431,7 @@ test('G5b parity unchanged at 4,722/4,722 — no i18n key touched', () => {
 
 test('G5c the baseline + QC comments tell the truth about the change', () => {
   const styles = read('styles.css');
-  assert.ok(styles.includes('one colour, var(--green) (light #145b4b'),
+  assert.ok(styles.includes('one colour, var(--green) (the brand'), // G42x re-pin: comment names the token, not the literals
     'the Issue-229 baseline comment names the new colour');
   assert.ok(styles.includes('RECORDED\n   EXCEPTION (D2(b)/D5(a): the QC modal stays on its own ring)'),
     'the QC modal comment records the exception instead of the old split');

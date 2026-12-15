@@ -207,7 +207,7 @@ body{font-family:var(--font-sans)}
    to the top of the file and swallow ~10k lines of hex into its
    no-new-hex assertion. */
 #expenseDateChips{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
-.expense-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line,#e2ece7);background:var(--surface,var(--color-neutral-0));color:var(--ink,#12211c);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
+.expense-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line,#e2ece7);background:var(--surface,var(--color-neutral-0));color:var(--ink);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
 .expense-picker-trigger-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .expense-picker-trigger-chevron{flex-shrink:0}
 [data-theme="dark"] .expense-picker-trigger{background:#192e27;color:#e6edea;border-color:var(--ds-line)}
@@ -3146,7 +3146,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .home-budget-category-pill>strong{font-variant-numeric:tabular-nums}
 /* Home Budget 5 enhancements (D5): picker triggers mirror the expense-form
    .expense-picker-trigger look (a select-like 44px row with a chevron). */
-.home-budget-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line,#e2ece7);background:var(--surface,var(--color-neutral-0));color:var(--ink,#12211c);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
+.home-budget-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line,#e2ece7);background:var(--surface,var(--color-neutral-0));color:var(--ink);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
 .home-budget-picker-trigger-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .home-budget-picker-trigger-chevron{flex-shrink:0}
 [data-theme="dark"] .home-budget-picker-trigger{background:#192e27;color:#e6edea;border-color:var(--ds-line)}
@@ -3460,7 +3460,7 @@ button.theme-toggle:not(:disabled):active {
 [data-theme="dark"] input:focus,
 [data-theme="dark"] select:focus,
 [data-theme="dark"] textarea:focus {
-  border-color: #29b88f !important;
+  border-color: var(--green) !important;
   outline-color: var(--green) !important;
 }
 
@@ -3491,13 +3491,13 @@ button.theme-toggle:not(:disabled):active {
 
   [data-theme="dark"] .view-nav-button:hover {
     background: #1c322b;
-    color: #29b88f;
+    color: var(--green);
   }
 }
 
 [data-theme="dark"] .view-nav-button[aria-current=page] {
-  background: #29b88f;
-  border-color: #29b88f;
+  background: var(--green);
+  border-color: var(--green);
   color: var(--color-neutral-0);
 }
 
@@ -3843,7 +3843,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--line, #dfe8e3);
   background: var(--surface, var(--color-neutral-0));
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
   font: 500 12px 'DM Sans', sans-serif;
   cursor: pointer;
 }@media (hover: hover) {
@@ -3885,7 +3885,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--line, #dfe8e3);
   background: var(--surface, var(--color-neutral-0));
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
   font: 600 12px/1 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -7422,7 +7422,7 @@ html, body {
   padding: var(--space-2-5) 14px;
   margin-bottom: 14px;
   font-size: 13px;
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
 }
 
 .contract-cust-info {
@@ -7514,7 +7514,7 @@ html, body {
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
 }
 
 /* Dark mode for agreement modal */
@@ -7580,7 +7580,7 @@ html, body {
   padding: var(--space-2-5) 14px;
   margin-bottom: 14px;
   font-size: 13px;
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
 }
 
 .ribbon-col {
@@ -7667,7 +7667,7 @@ html, body {
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink, #1f2d28);
+  color: var(--ink);
 }
 
 /* Dark mode for dispute modal */
@@ -7750,7 +7750,7 @@ html, body {
 .kyc-metric-value {
   font-size: 18px;
   font-weight: 800;
-  color: var(--ink, #12211c);
+  color: var(--ink);
 }
 
 .kyc-controls-toolbar {
@@ -7782,7 +7782,7 @@ html, body {
   border-radius: var(--radius-xs);
   border: 1px solid var(--line, #e2ece7);
   background: var(--surface, var(--color-neutral-0));
-  color: var(--ink, #12211c);
+  color: var(--ink);
   font-size: 16px;
   font-family: inherit;
   box-sizing: border-box;
@@ -7800,7 +7800,7 @@ html, body {
 }
 
 .kyc-row-name {
-  color: var(--ink, #12211c);
+  color: var(--ink);
   display: block;
 }
 
@@ -7822,7 +7822,7 @@ html, body {
 .kyc-row-origin {
   display: block;
   font-size: 12px;
-  color: var(--ink, #12211c);
+  color: var(--ink);
 }
 
 .kyc-row-gender {
@@ -18231,7 +18231,7 @@ dialog.modal-dialog-lg {
 
 #expensesView #expensesEmpty .empty-primary {
   font-size: 14px;
-  color: var(--ink, #12211c);
+  color: var(--ink);
   margin-bottom: var(--space-1);
 }
 
@@ -18298,7 +18298,7 @@ dialog.modal-dialog-lg {
     white-space: nowrap;
     text-transform: none;
     letter-spacing: normal;
-    color: var(--ink, #12211c);
+    color: var(--ink);
     box-sizing: border-box;
   }
 
@@ -18369,7 +18369,7 @@ dialog.modal-dialog-lg {
     grid-area: category;
     font-size: 14px;
     font-weight: 700;
-    color: var(--ink, #12211c);
+    color: var(--ink);
     text-align: start;
   }
 
@@ -19753,8 +19753,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 
 
 /* Issue 229 accessibility baseline: a clearly visible focus ring for keyboard
-   users on every interactive element — one colour, var(--green) (light #145b4b /
-   dark #29b88f, Plan 589). Component-level :focus-visible rules with higher
+   users on every interactive element — one colour, var(--green) (the brand
+   green token, Plan 589). Component-level :focus-visible rules with higher
    specificity still win where they exist. */
 :focus-visible {
   outline: 3px solid var(--green) !important;
@@ -20668,7 +20668,7 @@ the same row; the dd becomes a flex row so the button never stretches. */
 .tx-summary-row { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-2-5); }
 .tx-summary-row .transaction-summary-bar { flex: 1 1 auto; min-width: 0; margin: 0; }
 .tx-export-menu { position: relative; flex: 0 0 auto; }
-.tx-export-summary { list-style: none; cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--line, #dfe8e3); border-radius: var(--radius-xs); background: var(--surface, var(--color-neutral-0)); color: var(--ink, #1f2d28); font: 600 12px 'DM Sans', system-ui, sans-serif; }
+.tx-export-summary { list-style: none; cursor: pointer; min-height: 36px; display: inline-flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--line, #dfe8e3); border-radius: var(--radius-xs); background: var(--surface, var(--color-neutral-0)); color: var(--ink); font: 600 12px 'DM Sans', system-ui, sans-serif; }
 .tx-export-summary::-webkit-details-marker { display: none; }
 .tx-export-options { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 5; display: grid; gap: 6px; min-width: 180px; padding: var(--space-2); border: 1px solid var(--line, #dfe8e3); border-radius: var(--radius-sm); background: var(--surface, var(--color-neutral-0)); box-shadow: var(--shadow); }
 .tx-export-options .secondary-button { width: 100%; justify-content: center; white-space: nowrap; }

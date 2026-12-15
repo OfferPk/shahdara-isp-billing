@@ -1,3 +1,4 @@
+// G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
@@ -250,13 +251,13 @@ test('S4: density toggle still toggles and persists', () => {
 // ---- B1: no new hex in the touched rules ------------------------------
 // 608 → 610 with the Customers List Cards polish (D2): exactly the two
 // spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
-test('B1: styles.css hex count is 577 (608 + the two Customers List Cards spec literals + the salary-cards indigo)', () => {
+test('B1: styles.css hex count is 574 (608 + the two Customers List Cards spec literals + the salary-cards indigo)', () => {
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
   // Re-pin (G42f styles hex): styles distinct hex 611 -> 603 — the
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 577, 'styles.css stays at 577 distinct hex');
+  assert.equal(hexCount(styles), 574, 'styles.css stays at 574 distinct hex');
 });
 
 // ---- B2: filter panel keeps its controls ------------------------------

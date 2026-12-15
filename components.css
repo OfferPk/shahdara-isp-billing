@@ -147,6 +147,7 @@ input[readonly], textarea[readonly] {
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .ds-kpi { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -165,6 +166,7 @@ input[readonly], textarea[readonly] {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .ds-row__main { flex: 1; min-width: 0; }
 .ds-row__amount { font-weight: 700; font-variant-numeric: var(--numeric); }
@@ -174,6 +176,7 @@ input[readonly], textarea[readonly] {
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--elevation-2);
   padding: var(--space-5) var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .ds-toast {
@@ -184,6 +187,7 @@ input[readonly], textarea[readonly] {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
   box-shadow: var(--elevation-2);
+  overflow-wrap: anywhere;
 }
 
 .ds-empty {
@@ -247,6 +251,7 @@ input[readonly], textarea[readonly] {
   gap: var(--space-2);
   align-items: center;
   margin: var(--space-2) 0;
+  overflow-wrap: anywhere;
 }
 .analytics-btn-row--3 {
   display: grid;
@@ -320,6 +325,7 @@ input[readonly], textarea[readonly] {
   border-radius: var(--radius-sm);
   padding: var(--space-2-5);
   min-height: 56px;
+  overflow-wrap: anywhere;
 }
 .ds-stat-box__label {
   font-size: var(--text-xs);
@@ -379,6 +385,7 @@ input[readonly], textarea[readonly] {
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius);
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .ds-table-card table {
   width: 100%;
@@ -426,7 +433,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-split-hint { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1em; overflow-wrap: break-word; }
 .shop-settlement-split-hint.is-invalid { color: var(--color-overdue); }
 .shop-settlement-receipt-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; color: var(--ink); }
-.shop-passbook-section { margin-top: var(--space-5); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.shop-passbook-section { margin-top: var(--space-5); border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .shop-passbook-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); }
 .shop-passbook-controls label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .shop-passbook-rows { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
@@ -611,7 +618,7 @@ input[readonly], textarea[readonly] {
 .profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-section p strong { color: var(--ink); }
-.profile-referral-list { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); }
+.profile-referral-list { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-list li { margin: 3px 0; overflow-wrap: break-word; }
 /* SISP-158: shared-router contributor split card + profile-form editor.
    Theme tokens only (light + dark), wrapping rows so nothing overflows
@@ -658,7 +665,7 @@ input[readonly], textarea[readonly] {
    the pending palette, red state the overdue token), so the card renders
    correctly in light and dark mode. */
 .pon-capacity-summary { display: grid; gap: 6px; margin-top: 6px; overflow-wrap: anywhere; }
-.pon-cap-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); }
+.pon-cap-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
 .pon-cap-row p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .pon-cap-row p strong { color: var(--ink); }
 .pon-cap-row p small { color: var(--muted); }
@@ -693,7 +700,7 @@ input[readonly], textarea[readonly] {
    .safety-badge tones; these rules only handle layout/hint colour. */
 .splitter-box-fault { margin: var(--space-1) 0 var(--space-2-5); }
 .optical-fault-hint { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
-.splitter-map-gps-row { margin: 0 0 var(--space-3); }
+.splitter-map-gps-row { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
 .splitter-map-gps-title { margin: 0 0 var(--space-1); font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
 .splitter-map-gps-line { margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-map-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -703,7 +710,7 @@ input[readonly], textarea[readonly] {
 .profile-splitter-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-splitter-section p strong { color: var(--ink); }
-.splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
+.splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .splitter-port-number { font-weight: 700; font-size: 13px; color: var(--ink); }
 .splitter-port-state { font-size: 12px; color: var(--muted); }

@@ -286,8 +286,8 @@
    ========================================================================== */
 
 .dashboard-charts-region {
-  margin: 22px 0 var(--space-4);
-  padding: var(--space-5) 22px;
+  margin: calc(var(--space-3) + var(--space-2-5)) 0 var(--space-4);
+  padding: var(--space-5) calc(var(--space-3) + var(--space-2-5));
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -295,7 +295,7 @@
 }
 
 .dashboard-charts-header {
-  margin-bottom: 18px;
+  margin-bottom: calc(var(--space-2-5) + var(--space-2));
 }
 
 .dashboard-charts-header h3 {
@@ -721,7 +721,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  padding: 22px;
+  padding: calc(var(--space-3) + var(--space-2-5));
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -1010,7 +1010,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
-  padding: var(--space-5) 22px;
+  padding: var(--space-5) calc(var(--space-3) + var(--space-2-5));
   box-shadow: 0 4px 14px color-mix(in srgb, black 4%, transparent);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
@@ -4253,7 +4253,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: calc(var(--space-2-5) + var(--space-1)) 18px;
+  padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-2-5) + var(--space-2));
   background: var(--bg-soft);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
@@ -4554,7 +4554,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .worklist-modal-footer {
-  padding: var(--space-3) 18px;
+  padding: var(--space-3) calc(var(--space-2-5) + var(--space-2));
   background: var(--bg-soft);
   border-top: 1px solid var(--line);
   display: flex;
@@ -4575,7 +4575,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .worklist-empty-state {
   text-align: center;
-  padding: 30px 15px;
+  padding: calc(var(--space-5) + var(--space-2-5)) 15px;
   color: var(--muted);
   overflow-wrap: break-word;
 }

@@ -77,8 +77,8 @@ test('G22bj: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred twenty-five visible entries before this slice,
   // ten added here; three hundred six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 805); // G22c0 slice 73 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 414); // G22c0 slice 73 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 815); // G22c1 slice 74 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 420); // G22c1 slice 74 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bj: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Bill total rounding and paisa remainder rule');
   const meterEl = ariaEl('ISP insights: collection, overdue trend and customer movement');
-  const otherEl = ariaEl('Edit Port Allocation');
+  const otherEl = ariaEl('Close fiber probe modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bj: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بل کل راؤنڈنگ اور پیسہ باقی اصول');
   assert.equal(meterEl.attrs['aria-label'], 'ISP بصیرت: وصولی، بقایا رجحان اور گاہک حرکت');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Bill total rounding and paisa remainder rule');
   assert.equal(meterEl.attrs['aria-label'], 'ISP insights: collection, overdue trend and customer movement');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal');
 });

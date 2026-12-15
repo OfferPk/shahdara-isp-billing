@@ -77,8 +77,8 @@ test('G22bl: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred forty-five visible entries before this slice,
   // ten added here; three hundred eighteen aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 805); // G22c0 slice 73 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 414); // G22c0 slice 73 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 815); // G22c1 slice 74 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 420); // G22c1 slice 74 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bl: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Inventory sections');
   const meterEl = ariaEl('Filter installations');
-  const otherEl = ariaEl('Edit Port Allocation');
+  const otherEl = ariaEl('Close fiber probe modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bl: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'انوینٹری حصے');
   assert.equal(meterEl.attrs['aria-label'], 'تنصیبات چھانٹیں');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Inventory sections');
   assert.equal(meterEl.attrs['aria-label'], 'Filter installations');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal');
 });

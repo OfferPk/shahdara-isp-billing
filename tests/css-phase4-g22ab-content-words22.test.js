@@ -75,8 +75,8 @@ test('G22ab: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ab: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred eighty-five visible entries before this slice, ten
   // added here; one hundred two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 805); // G22c0 slice 73 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 414); // G22c0 slice 73 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 815); // G22c1 slice 74 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 420); // G22c1 slice 74 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ab: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Seasonal cashflow multi-year comparison chart');
   const meterEl = ariaEl('Projection scenario');
-  const otherEl = ariaEl('Edit Port Allocation');
+  const otherEl = ariaEl('Close fiber probe modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ab: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'موسمی نقد بہاؤ کا کئی سالہ موازنہ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'پیش گوئی کا منظرنامہ');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Seasonal cashflow multi-year comparison chart');
   assert.equal(meterEl.attrs['aria-label'], 'Projection scenario');
-  assert.equal(otherEl.attrs['aria-label'], 'Edit Port Allocation');
+  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal');
 });

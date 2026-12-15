@@ -78,7 +78,7 @@ test('upstream redesign 4: banner CSS is the warm gradient card with the strip, 
   assert.ok(tokensCss.includes('--ds-card: #ffffff;'), 'card token is white in light mode');
   assert.ok(tokensCss.includes('--ds-card: #182d27;'), 'card token is dark in dark mode');
   assert.ok(!componentsCss.includes('[data-theme="dark"] .overheads-due-banner .overheads-due-post'), 'no dark-mode override rule for the button');
-  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); }'), 'subtitle is a full-width 12px/1.4 line');
+  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }'), 'subtitle is a full-width 12px/1.4 line'); // G13at: subtitle also break-word so a long word wraps
   assert.ok(componentsCss.includes('.overheads-due-banner[hidden] { display: none; }'), 'hidden banner stays hidden');
   assert.ok(!componentsCss.includes('.overheads-due-banner .secondary-button'), 'the old banner .secondary-button rule is gone');
 });

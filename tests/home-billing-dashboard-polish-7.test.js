@@ -145,7 +145,7 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
   // only existing token that flips white-to-dark, so no hex enters
   // components.css and no [data-theme] override is needed.
   assert.ok(!componentsCss.includes('[data-theme="dark"] .overheads-due-banner .overheads-due-post'), 'no dark-mode override rule for the button');
-  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); }'), 'subtitle is a full-width 12px/1.4 line');
+  assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }'), 'subtitle is a full-width 12px/1.4 line'); // G13at: subtitle also break-word so a long word wraps
   assert.ok(componentsCss.includes('.overheads-due-banner[hidden] { display: none; }'), 'hidden banner stays hidden');
   assert.ok(!componentsCss.includes('.overheads-due-banner .secondary-button'), 'the old banner .secondary-button rule is gone');
   assert.ok(!componentsCss.includes('overheads-due-text'), 'the old .overheads-due-text class is gone');

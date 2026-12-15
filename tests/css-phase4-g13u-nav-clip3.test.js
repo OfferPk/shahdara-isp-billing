@@ -58,6 +58,7 @@ test('G13u: census stays put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
   // G13cx census: route/work-order lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 178);
+  // G13da census: work-order/conflict lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 193);
   assert.ok(!nav.includes('word-break: break-all'));
 });

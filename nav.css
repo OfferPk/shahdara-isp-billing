@@ -4209,6 +4209,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   margin-bottom: 14px;
   align-items: flex-end;
+  overflow-wrap: anywhere;
 }
 
 .work-order-filter-group {
@@ -4216,6 +4217,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   gap: var(--space-1);
   flex: 1 1 160px;
+  overflow-wrap: anywhere;
 }
 
 .work-order-filter-group label {
@@ -4274,12 +4276,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: repeat(2, 1fr);
   gap: var(--space-2-5);
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .work-order-form-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .work-order-form-field.full-width {
@@ -4297,6 +4301,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .work-order-cards-container {
@@ -4312,6 +4317,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .work-order-card {
@@ -4324,6 +4330,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-sm);
   gap: var(--space-3);
   transition: border-color var(--motion-med) ease, box-shadow var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -4351,6 +4358,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   gap: 5px;
   flex: 1 1 auto;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-header {
@@ -4358,6 +4366,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-ticket-id {
@@ -4379,6 +4388,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-name {
@@ -4429,6 +4439,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: 6px;
   margin-top: var(--space-1);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-actions {
@@ -4437,6 +4448,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .work-order-empty-state {
@@ -4466,6 +4478,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: var(--space-2-5);
   margin-top: 14px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
@@ -4553,6 +4566,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .conflict-metric-pill {
@@ -4593,6 +4607,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
      longhand — `border-color` does not cover it), the background and the
      opacity, so those four are the whole list. */
   transition: background-color var(--motion-slow) ease, border-inline-start-color var(--motion-slow) ease, border-inline-start-width var(--motion-slow) ease, opacity var(--motion-slow) ease;
+  overflow-wrap: anywhere;
 }
 
 .conflict-card.is-critical {

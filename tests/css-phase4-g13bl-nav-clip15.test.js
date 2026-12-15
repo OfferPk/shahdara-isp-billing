@@ -56,6 +56,7 @@ test('G13bl: flex rows and amount pill wrap anywhere, census put', () => {
   // G13cq clip23: +15 anywhere (fdt/ont/probe flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13cx census: route/work-order lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 178);
+  // G13da census: work-order/conflict lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 193);
   assert.ok(!nav.includes('word-break: break-all'));
 });

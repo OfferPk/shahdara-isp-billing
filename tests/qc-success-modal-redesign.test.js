@@ -809,7 +809,9 @@ test('redesign: capture/print hiding — .is-capturing + @media print hide the f
   }
   const captureAt = stylesSrc.indexOf('#quickCollectModal.qc-success-open.is-capturing .change-btn,');
   const captureBlock = stylesSrc.slice(captureAt, stylesSrc.indexOf('}', captureAt));
-  assert.ok(captureBlock.includes('display: none !important'), '.is-capturing must hide with display none !important');
+  // G42b9: hide demoted from the important tier; ID-scoped list
+  // still outranks every display rule for these controls.
+  assert.ok(captureBlock.includes('display: none;'), '.is-capturing must hide with display none');
   // G19 appended its own @media print block after this one, so the
   // QC print block is no longer the last in the file: find the print
   // block that actually carries the QC chrome-hiding rule.
@@ -828,7 +830,7 @@ test('redesign: capture/print hiding — .is-capturing + @media print hide the f
   assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .copy-btn'), 'print block must hide .copy-btn');
   assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .info-btn'), 'print block must hide .info-btn');
   assert.ok(printBlock.includes('#quickCollectModal.qc-success-open .modal-close'), 'print block must hide .modal-close');
-  assert.ok(printBlock.includes('display: none !important'), 'print block must hide with display none !important');
+  assert.ok(printBlock.includes('display: none;'), 'print block must hide with display none');
   // The hook classes must exist on the real markup (trap 15).
   assert.ok(pageSrc.includes('help-info-btn info-btn'), '(i) button must carry the .info-btn hook');
   assert.ok(pageSrc.includes('close-button modal-close'), '(X) button must carry the .modal-close hook');

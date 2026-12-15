@@ -22,7 +22,8 @@
 // hidden guards, focus baseline, reduced motion, health-pill
 // hardening, the window-toggle active flags and the dark active
 // month flag (both beat inline styles), and the non-print families
-// not audited here. 391 stay.
+// not audited here. 391 stayed; G42b9 then demoted fourteen audited
+// flags, so 377 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,8 +31,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b8: census drops from 407 to 391', () => {
-  assert.equal((css.match(/!important/g) || []).length, 391);
+test('G42b8: census drops from 407 to 391, then G42b9 to 377', () => {
+  assert.equal((css.match(/!important/g) || []).length, 377);
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {

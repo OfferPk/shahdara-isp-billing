@@ -2225,7 +2225,7 @@ is only ~300px wide. */
 
 [data-theme="dark"] .safety-badge.badge-healthy{background:rgba(16,185,129,0.25);color:var(--color-emerald-light);border-color:rgba(16,185,129,0.5)}
 [data-theme="dark"] .safety-badge.badge-warning{background:rgba(245,158,11,0.25);color:#fbbf24;border-color:rgba(245,158,11,0.5)}
-[data-theme="dark"] .safety-badge.badge-danger{background:rgba(239,68,68,0.25);color:#f87171;border-color:rgba(239,68,68,0.5)}
+[data-theme="dark"] .safety-badge.badge-danger{background:rgba(239,68,68,0.25);color:var(--ds-danger-strong);border-color:rgba(239,68,68,0.5)}
 [data-theme="dark"] .safety-badge.badge-neutral{background:rgba(148,163,184,0.18);color:var(--color-slate-600);border-color:rgba(148,163,184,0.3)}
 
 
@@ -3833,7 +3833,7 @@ html, body {
 [data-theme="dark"] .phone-validation-hint.invalid,
 [data-theme="dark"] .cnic-validation-hint.invalid,
 [data-theme="dark"] .static-ip-hint.invalid {
-  color: #f87171;
+  color: var(--ds-danger-strong);
 }
 
 /* Clear filter buttons */
@@ -4186,7 +4186,7 @@ html, body {
 [data-theme="dark"] .inventory-actions .delete-incident {
   background: #2a1b1a;
   border-color: #4a2826;
-  color: #f87171;
+  color: var(--ds-danger-strong);
 }@media (hover: hover) {
 
 
@@ -5278,7 +5278,7 @@ html, body {
 [data-theme="dark"] .thermal58-receipt-button {
   background: #1e382f;
   border-color: #2b5245;
-  color: #d1fae5;
+  color: var(--color-success-bg);
 }@media (hover: hover) {
 
 
@@ -6518,7 +6518,7 @@ html, body {
 }
 
 .audit-pill-clean {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: var(--roster-all-active);
 }
 
@@ -6612,7 +6612,7 @@ html, body {
 }
 
 .audit-status-tag.paid {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: var(--roster-all-active);
 }
 
@@ -9373,7 +9373,7 @@ html, body {
 
 [data-theme="dark"] .otdr-dz-recommendation-box.critical {
   background: rgba(239, 68, 68, 0.18);
-  color: #f87171;
+  color: var(--ds-danger-strong);
 }
 
 /* Field Optical Fiber Buffer Tube Mid-Span Stripper & Shaving Gauge Assistant */
@@ -12257,7 +12257,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: var(--color-success); font-variant-numeric: tabular-nums; }
 .qc-receipt-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e8f0; border-radius: var(--radius-xs); padding: 2px var(--space-2); font-size: 12px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Container (16:15 item 1) + hierarchy (16:18 item 1) + row flex (item 17). */
-.qc-summary-container { background: var(--color-neutral-0); border: 1px solid #d1fae5; border-radius: var(--radius-md); padding: var(--space-1) 14px; }
+.qc-summary-container { background: var(--color-neutral-0); border: 1px solid var(--color-success-bg); border-radius: var(--radius-md); padding: var(--space-1) 14px; }
 #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { padding: var(--space-2-5) 0; border-bottom: 1px solid #f1f5f9; gap: var(--space-2); }
 /* Item 5 spec'd gap 12px for the Area row specifically — the other rows
    were never spec'd a gap; 8px gives every value 4px more room, which is
@@ -12297,7 +12297,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-mark--easypaisa { background: var(--color-emerald-dark); }
 .qc-method-mark--jazzcash { background: #dc2626; }
 .qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--space-2) 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
-.qc-method-badge--easypaisa { background: #d1fae5; color: var(--roster-all-active); }
+.qc-method-badge--easypaisa { background: var(--color-success-bg); color: var(--roster-all-active); }
 .qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--raast { background: #fef3c7; color: #92400e; }
@@ -13575,7 +13575,7 @@ dialog.help-guide-modal.billing-modal {
 
 .qc-copyable-code {
   font-family: monospace;
-  background: #d1fae5;
+  background: var(--color-success-bg);
   padding: 1px var(--space-1);
   border-radius: 3px;
 }
@@ -13700,7 +13700,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .method-chip.easypaisa {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: var(--roster-all-active);
 }
 
@@ -14562,7 +14562,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .target-status-badge.badge-hit {
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: var(--roster-all-active);
 }
 
@@ -15417,7 +15417,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .aging-pill-critical {
   background: rgba(239, 68, 68, 0.2);
-  color: #f87171;
+  color: var(--ds-danger-strong);
   border-color: rgba(239, 68, 68, 0.4);
 }
 
@@ -15521,7 +15521,7 @@ dialog.help-guide-modal.billing-modal {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  background: #d1fae5;
+  background: var(--color-success-bg);
   color: var(--roster-all-active);
   border: 1px solid var(--phs-dues-zero-border);
   border-radius: 4px;
@@ -17069,7 +17069,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .table-service-pill.service-offline {
   background: rgba(185, 28, 28, 0.35);
-  color: #f87171;
+  color: var(--ds-danger-strong);
 }
 
 [data-theme="dark"] .table-service-pill.service-not-set {
@@ -17637,7 +17637,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .field-error {
-  color: #f87171;
+  color: var(--ds-danger-strong);
 }
 
 
@@ -19120,7 +19120,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 [data-theme="dark"] .escalation-lock {
   background: rgba(239, 68, 68, 0.25);
-  color: #f87171;
+  color: var(--ds-danger-strong);
   border-color: rgba(239, 68, 68, 0.5);
 }
 /* SISP-47: vacation-hold badge on defaulter rows — reuses the calm
@@ -19145,7 +19145,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 [data-theme="dark"] .lock-due-toggle.is-active {
   background: rgba(239, 68, 68, 0.25);
-  color: #f87171;
+  color: var(--ds-danger-strong);
   border-color: rgba(239, 68, 68, 0.5);
 }
 /* SISP-3: Waada chip rows (defaulter dialog + customer profile). */

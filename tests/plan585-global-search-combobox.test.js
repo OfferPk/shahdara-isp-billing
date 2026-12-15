@@ -1,3 +1,4 @@
+// G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
@@ -642,7 +643,7 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 586, 'styles.css stays at 586 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 584, 'styles.css stays at 584 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

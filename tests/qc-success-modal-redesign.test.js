@@ -1,3 +1,4 @@
+// G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
@@ -168,7 +169,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   // #475569 (the .other palette), not the chip's green #dcfce7 /
   // #166534. The user spec wins for Cash alone.
   const cases = [
-    ['Easypaisa', 'easypaisa', '#d1fae5', 'var(--roster-all-active)'],
+    ['Easypaisa', 'easypaisa', 'var(--color-success-bg)', 'var(--roster-all-active)'],
     ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
     ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
     ['Raast', 'raast', '#fef3c7', '#92400e'],
@@ -194,7 +195,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   // The chip palettes themselves are the source of truth for the
   // five non-Cash colours.
   const chipEasy = ruleBlock(stylesSrc, '.method-chip.easypaisa {');
-  assert.ok(chipEasy.includes('background: #d1fae5') && chipEasy.includes('color: var(--roster-all-active)'), 'chip palette must agree with the Easypaisa badge');
+  assert.ok(chipEasy.includes('background: var(--color-success-bg)') && chipEasy.includes('color: var(--roster-all-active)'), 'chip palette must agree with the Easypaisa badge');
   const chipJazz = ruleBlock(stylesSrc, '.method-chip.jazzcash {');
   assert.ok(chipJazz.includes('background: #fee2e2') && chipJazz.includes('color: #991b1b'), 'chip palette must agree with the JazzCash badge');
 });
@@ -245,7 +246,7 @@ test('redesign: Change pills — all three Change controls + the split card’s 
 test('redesign: container — one clean card, compact rows, hairline dividers, no border on the last row', () => {
   const container = ruleBlock(stylesSrc, '.qc-summary-container {');
   assert.ok(container.includes('background: var(--color-neutral-0)'), 'container background rides the neutral-0 token (G42h, same white)');
-  assert.ok(container.includes('border: 1px solid #d1fae5'), 'container border must be #d1fae5');
+  assert.ok(container.includes('border: 1px solid var(--color-success-bg)'), 'container border rides the success-bg token (G42t, same value)');
   assert.ok(container.includes('border-radius: var(--radius-md)'), 'container radius must be 14px');
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(container.includes('padding: var(--space-1) 14px'), 'container padding must be 4px 14px');

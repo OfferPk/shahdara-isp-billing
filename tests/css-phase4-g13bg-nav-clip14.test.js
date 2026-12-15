@@ -63,6 +63,7 @@ test('G13bg: flex rows, mono ticket and tag wrap anywhere, census put', () => {
   // G13dl census: identifier/svg-wrap/pending lines added anywhere.
   // G13dn census: metrics-grid/modal-card lines added anywhere.
   // G13dq census: drawer/sheet/palette lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 268);
+  // G13dt census: health/speed-dial/field-tools lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 283);
   assert.ok(!nav.includes('word-break: break-all'));
 });

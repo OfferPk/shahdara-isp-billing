@@ -77,8 +77,8 @@ test('G22bt: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred twenty-five visible entries before this slice,
   // ten added here; three hundred sixty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 905); // G22d0 slice 83 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 474); // G22d0 slice 83 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 915); // G22d1 slice 84 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 480); // G22d1 slice 84 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bt: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close quick actions');
   const meterEl = ariaEl('Search options');
-  const otherEl = ariaEl('Live Fiber Identifier Schematic and LCD');
+  const otherEl = ariaEl('Select End B Gender');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bt: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فوری کارروائیاں بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تلاش اختیارات');
-  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close quick actions');
   assert.equal(meterEl.attrs['aria-label'], 'Search options');
-  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD');
+  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender');
 });

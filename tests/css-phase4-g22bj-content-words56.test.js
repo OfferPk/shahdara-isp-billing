@@ -77,8 +77,8 @@ test('G22bj: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred twenty-five visible entries before this slice,
   // ten added here; three hundred six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 905); // G22d0 slice 83 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 474); // G22d0 slice 83 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 915); // G22d1 slice 84 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 480); // G22d1 slice 84 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bj: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Bill total rounding and paisa remainder rule');
   const meterEl = ariaEl('ISP insights: collection, overdue trend and customer movement');
-  const otherEl = ariaEl('Live Fiber Identifier Schematic and LCD');
+  const otherEl = ariaEl('Select End B Gender');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bj: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بل کل راؤنڈنگ اور پیسہ باقی اصول');
   assert.equal(meterEl.attrs['aria-label'], 'ISP بصیرت: وصولی، بقایا رجحان اور گاہک حرکت');
-  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Bill total rounding and paisa remainder rule');
   assert.equal(meterEl.attrs['aria-label'], 'ISP insights: collection, overdue trend and customer movement');
-  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD');
+  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender');
 });

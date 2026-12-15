@@ -6668,7 +6668,7 @@ html, body {
 
 [data-theme="dark"] .audit-table th {
   background: rgb(25 46 39);
-  color: #9ab3a8;
+  color: rgb(154 179 168);
 }
 
 [data-theme="dark"] .audit-table td {
@@ -7444,12 +7444,12 @@ html, body {
 }
 
 [data-theme="dark"] .adj-bal-item {
-  background: #1b2f28;
+  background: rgb(27 47 40);
   border-color: var(--ds-line);
 }
 
 [data-theme="dark"] .adj-bal-item.highlight-projected {
-  background: #14352b;
+  background: rgb(20 53 43);
   border-color: var(--color-success);
 }
 
@@ -7463,7 +7463,7 @@ html, body {
 }
 
 [data-theme="dark"] .adj-calc-result {
-  background: #133a2e;
+  background: rgb(19 58 46);
   border-color: var(--color-emerald);
 }
 
@@ -8537,8 +8537,8 @@ html, body {
 }
 
 [data-theme="dark"] .mig-warning-banner {
-  background: #2a1f0a;
-  border-color: #5c3e0e;
+  background: rgb(42 31 10);
+  border-color: rgb(92 62 14);
   color: rgb(252 211 77);
 }
 
@@ -8807,9 +8807,9 @@ html, body {
 }
 
 [data-theme="dark"] .bend-loss-cert-modal-card {
-  background: #141e24;
-  border-color: #25333d;
-  color: #e8eef3;
+  background: rgb(20 30 36);
+  border-color: rgb(37 51 61);
+  color: rgb(232 238 243);
 }
 
 @media print {
@@ -9481,8 +9481,8 @@ html, body {
 }
 
 [data-theme="dark"] #mobileTubeShavingModal #shaveOutAlertBox {
-  background: #2d2305 !important;
-  border-color: #854d0e !important;
+  background: rgb(45 35 5) !important;
+  border-color: rgb(133 77 14) !important;
   color: rgb(254 240 138) !important;
 }
 
@@ -14219,7 +14219,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-collect-btn {
-  background: #16a34a;
+  background: rgb(22 163 74);
   color: var(--color-neutral-0);
 }
 
@@ -14438,12 +14438,12 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .badge-warning {
   background: rgb(245 158 11 / 20%);
-  color: #fde68a;
+  color: rgb(253 230 138);
 }
 
 [data-theme="dark"] .badge-info {
   background: rgb(56 189 248 / 20%);
-  color: #bae6fd;
+  color: rgb(186 230 253);
 }
 
 @media (max-width: 620px) {
@@ -15489,7 +15489,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .aging-pill-severe {
   background: rgb(249 115 22 / 20%);
-  color: #fb923c;
+  color: rgb(251 146 60);
   border-color: rgb(249 115 22 / 40%);
 }
 
@@ -16414,23 +16414,23 @@ dialog.help-guide-modal.billing-modal {
 }
 [data-theme="dark"] .csv-badge-add {
   background: rgb(19 115 51 / 25%);
-  color: #81c995;
-  border-color: #137333;
+  color: rgb(129 201 149);
+  border-color: rgb(19 115 51);
 }
 [data-theme="dark"] .csv-badge-enrich {
   background: rgb(26 115 232 / 25%);
-  color: #8ab4f8;
-  border-color: #1a73e8;
+  color: rgb(138 180 248);
+  border-color: rgb(26 115 232);
 }
 [data-theme="dark"] .csv-badge-conflict {
   background: rgb(242 153 0 / 25%);
-  color: #fdd663;
-  border-color: #f29900;
+  color: rgb(253 214 99);
+  border-color: rgb(242 153 0);
 }
 [data-theme="dark"] .csv-badge-error {
   background: rgb(217 48 37 / 25%);
-  color: #f28b82;
-  border-color: #ea4335;
+  color: rgb(242 139 130);
+  border-color: rgb(234 67 53);
 }
 
 /* Backup Controls Polish, Mobile Grid Balance & Modal Resilience */
@@ -16468,7 +16468,7 @@ dialog.help-guide-modal.billing-modal {
   color: var(--color-slate-500);
 }
 [data-theme="dark"] .backup-conflict-list {
-  color: #fde047;
+  color: rgb(253 224 71);
 }
 
 .encrypted-restore-box {
@@ -16543,7 +16543,7 @@ dialog.help-guide-modal.billing-modal {
 }
 [data-theme="dark"] .encrypted-hint-block {
   color: rgb(254 240 138);
-  background: #713f12;
+  background: rgb(113 63 18);
 }
 [data-theme="dark"] .threat-model-notice {
   background: rgb(63 191 159 / 10%);
@@ -17843,8 +17843,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .expense-roznamcha-badge {
-  background: #15803d;
-  color: #dcfce7;
+  background: rgb(21 128 61);
+  color: rgb(220 252 231);
 }
 
 /* SISP-68: shop-pickup drawing badge in the partner ledger table.
@@ -18690,13 +18690,13 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }@media (hover: hover) {
 
   [data-theme="dark"] .quick-method-chip:hover {
-    background: #1b332b;
+    background: rgb(27 51 43);
     border-color: rgb(63 191 159);
   }
 }
 [data-theme="dark"] .quick-method-chip.is-active, [data-theme="dark"] .qc-date-chip.is-active {
   background: rgb(63 191 159);
-  color: #00201a;
+  color: rgb(0 32 26);
   border-color: rgb(63 191 159);
 }
 
@@ -19208,7 +19208,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 [data-theme="dark"] .vacation-hold-badge {
   background: rgb(20 184 166 / 25%);
-  color: #5eead4;
+  color: rgb(94 234 212);
   border-color: rgb(20 184 166 / 50%);
 }
 /* SISP-38: Lock Due (15th+) filter toggle active state. */
@@ -19569,12 +19569,12 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border-color: var(--ds-line);
 }
 [data-theme="dark"] .wada-card.is-broken {
-  background: #2b1414;
-  border-color: #7f1d1d;
+  background: rgb(43 20 20);
+  border-color: rgb(127 29 29);
 }
 [data-theme="dark"] .wada-card.is-today {
-  background: #2e2410;
-  border-color: #78350f;
+  background: rgb(46 36 16);
+  border-color: rgb(120 53 15);
 }
 [data-theme="dark"] .wada-cust-name {
   color: rgb(230 237 234);
@@ -19665,8 +19665,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
   color: var(--color-slate-500);
 }
 [data-theme="dark"] .reminder-empty-stat-card {
-  background: #132420;
-  border-color: #234037;
+  background: rgb(19 36 32);
+  border-color: rgb(35 64 55);
 }
 [data-theme="dark"] .reminder-stat-value {
   color: var(--color-emerald-light);

@@ -39,7 +39,7 @@
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
-#bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); }
+#bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); overflow-wrap: anywhere; }
 #bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
@@ -176,6 +176,7 @@
   border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
   /* G28 (4b-9): offscreen pick rows skip rendering; auto remembers the real height after first paint. */
   content-visibility: auto; contain-intrinsic-size: auto 44px;
+  overflow-wrap: anywhere;
 }
 .bc-row:focus-within { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
 .bc-row.is-in-batch { border-style: dashed; opacity: .85; }
@@ -217,6 +218,7 @@
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-2); min-width: 0;
   padding: 6px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink);
   content-visibility: auto; contain-intrinsic-size: auto 44px;
+  overflow-wrap: anywhere;
 }
 .bc-review-main { display: grid; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
 .bc-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

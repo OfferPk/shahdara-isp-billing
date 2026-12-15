@@ -589,7 +589,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .downtime-cause-card, .downtime-customer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
-.downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .profile-downtime-section { margin-top: var(--space-4); }
@@ -1661,7 +1661,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-inflows, .roznamcha-outflows { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-3); }
-.roznamcha-inflows p, .roznamcha-outflows p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); }
+.roznamcha-inflows p, .roznamcha-outflows p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .roznamcha-inflows p span, .roznamcha-outflows p span { color: var(--ink); }
 .roznamcha-inflows p strong, .roznamcha-outflows p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .roznamcha-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
@@ -1673,7 +1673,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 
 }
 /* SISP-198: Daily Cash Closing note counter strip (theme tokens only). */
-.roznamcha-note-counter { display: flex; flex-direction: column; gap: 6px; }
+.roznamcha-note-counter { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .roznamcha-note-toggle { align-self: flex-start; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; font-size: 13px; padding: 6px var(--space-2-5); }
 .roznamcha-note-body { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); overflow-wrap: anywhere; }
 .roznamcha-note-body[hidden] { display: none; }
@@ -1729,7 +1729,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-book-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .inventory-stock-card, .inventory-log-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
-.inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
 .inventory-stock-card.inventory-low p strong { color: var(--color-overdue); }
@@ -1842,7 +1842,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-dates { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
 .saad-visits-day-list, .saad-visits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .saad-visits-day-card, .saad-visits-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
-.saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-payment-list p strong { color: var(--ink); }
@@ -1957,7 +1957,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-14: QR Khata Card modal — theme tokens only, no new colours. The QR
  * canvas itself is drawn light-on-dark by qr-card.js (scanners need contrast);
  * the modal container keeps the shared .modal theme surface. */
-.qr-khata-card-body { text-align: center; padding: var(--space-1) var(--space-2) var(--space-3); }
+.qr-khata-card-body { text-align: center; padding: var(--space-1) var(--space-2) var(--space-3); overflow-wrap: anywhere; }
 .qr-khata-isp { font-weight: 700; letter-spacing: 0.02em; margin: 0 0 2px; }
 .qr-khata-card-body h3 { margin: var(--space-2) 0 2px; }
 .qr-khata-line { margin: 3px 0; }
@@ -2017,7 +2017,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-deposit-offset h5 { margin: var(--space-3) 0 6px; }
 .deposit-offset-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
-.deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); }
+.deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .deposit-offset-modal input[type="number"] { width: 100%; box-sizing: border-box; }
 .hardware-recovery-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
@@ -2039,7 +2039,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-khata-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .owner-khata-body .owner-khata-section { margin-bottom: var(--space-4); }
 .owner-khata-body .owner-khata-section h3 { font-size: 14px; margin: 0 0 var(--space-2); }
-.owner-khata-body .owner-khata-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; }
+.owner-khata-body .owner-khata-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; overflow-wrap: anywhere; }
 .owner-khata-body .owner-khata-section p span { color: var(--muted); }
 .owner-khata-body .owner-khata-section p small { color: var(--muted); }
 .owner-khata-footnote { color: var(--muted); font-size: 12px; margin-top: var(--space-3); overflow-wrap: break-word; }
@@ -2054,9 +2054,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-month-report-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .owner-month-report-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 0 1 220px; }
 .owner-month-report-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.owner-month-report-body .owner-month-report-section { margin-bottom: var(--space-4); }
+.owner-month-report-body .owner-month-report-section { margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .owner-month-report-body .owner-month-report-section h3 { font-size: 14px; margin: 0 0 var(--space-2); color: var(--ink); }
-.owner-month-report-body .owner-month-report-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; }
+.owner-month-report-body .owner-month-report-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; overflow-wrap: anywhere; }
 .owner-month-report-body .owner-month-report-section p span { color: var(--muted); }
 .owner-month-report-body .owner-month-report-section p small { color: var(--muted); }
 .owner-month-report-body .owner-month-report-section p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -2079,7 +2079,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-21: Digital Wallet Ledger modal (token-only, no new hex). */
 .wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
-.wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
+.wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .wallet-ledger-line p strong, .wallet-ledger-payment p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 /* G22d: wallet-ledger badges migrated onto .ds-status (top of file). */
 /* SISP-34: VOID badge on voided payment rows. G22d: migrated onto
@@ -2094,7 +2094,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* G22d: channel-lock note migrated onto the .ds-status base (top of
    file); border stays here so geometry does not change. */
 .channel-lock-note { border: 1px solid var(--line); }
-.payment-reassign-body { display: grid; gap: var(--space-2); min-width: 0; }
+.payment-reassign-body { display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .payment-reassign-summary { font-weight: 700; margin: 0; overflow-wrap: break-word; }
 .payment-reassign-error { color: var(--color-overdue); font-weight: 600; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 /* Advance payments: tag on history / transaction rows for payments tagged

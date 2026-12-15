@@ -42,7 +42,7 @@ test('G13g3: olts and identifier prose wraps anywhere', () => {
 
 test('G13g3: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  // G13h5 census: wizard/diag/nav-history/van/ribbon/log prose lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 508);
+  // G13h9 census: badge/tag/pill and pending meta lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 523);
   assert.ok(!nav.includes('word-break: break-all'));
 });

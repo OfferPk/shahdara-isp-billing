@@ -133,7 +133,7 @@ body.drawer-open {
 }
 
 .nav-drawer-title {
-  font: 700 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   letter-spacing: -0.3px;
   color: var(--ink);
   margin: 0;
@@ -191,7 +191,7 @@ body.drawer-open {
 }
 
 .nav-drawer-group-title {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   letter-spacing: 0.8px;
   color: var(--muted);
@@ -260,7 +260,7 @@ body.drawer-open {
 
 .nav-drawer-badge {
   margin-inline-start: auto;
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   padding: 3px 7px;
   border-radius: var(--radius-pill);
@@ -831,7 +831,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 .nav-drawer-footer-mode-row > .field-mode-toggle-btn {
   flex: 1 1 0;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--text-table-head);
 }
 
 .nav-drawer-shortcuts-btn {
@@ -964,7 +964,7 @@ kbd {
   border: 1px solid var(--ds-border);
   background: var(--ds-nested);
   box-shadow: 0 1.5px 0 var(--color-slate-400);
-  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font: 600 var(--text-table-head)/1 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: var(--color-slate-700);
   user-select: none;
 }
@@ -993,7 +993,7 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: var(--space-0-5);
-  font: 700 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   color: var(--green);
   background: transparent;
   border: none;
@@ -1178,7 +1178,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .sheet-context-tag {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 700;
@@ -1441,7 +1441,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .palette-type-tag {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   text-transform: uppercase;
   padding: var(--space-0-5) var(--space-1-5);
@@ -1751,7 +1751,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   .network-status-pill {
     padding: 3px var(--space-2);
-    font-size: 11px;
+    font-size: var(--text-table-head);
   }
 
   /* Compact view navigation bar */
@@ -1774,7 +1774,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .mobile-bottom-nav button {
-    font-size: 11px;
+    font-size: var(--text-table-head);
     min-height: 38px;
     padding: var(--space-0-5) var(--space-1);
       overflow-wrap: anywhere;
@@ -1854,7 +1854,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   .swipe-nav-indicator {
     bottom: 52px;
     padding: 5px var(--space-3);
-    font-size: 11px;
+    font-size: var(--text-table-head);
   }
 }
 
@@ -1985,7 +1985,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .health-stat-label {
-  font: 600 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 600 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1994,7 +1994,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .health-stat-value {
-  font: 700 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2167,7 +2167,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: 1px solid currentColor;
   border-radius: 6px;
   padding: var(--space-1) var(--space-2-5);
-  font: 600 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 600 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
   transition: opacity var(--motion-med) ease, background var(--motion-med) ease;
   overflow-wrap: anywhere;
@@ -2422,7 +2422,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-group-title {
-  font: 700 11px/1.2 Manrope, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.8px;
   color: var(--muted);
@@ -2733,7 +2733,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .queue-status-tag {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: 4px;
@@ -2781,7 +2781,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   border: 1px solid var(--line);
   background: var(--surface-sunken);
   color: var(--ink);
-  font: 600 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 600 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   padding: 5px var(--space-2);
   border-radius: 6px;
   cursor: pointer;
@@ -3132,7 +3132,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   height: 18px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.08);
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
 }
 
@@ -3218,7 +3218,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-slide-title {
-  font: 700 15px/1.3 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name)/1.3 Manrope, system-ui, sans-serif;
   margin: 0 0 var(--space-1);
   color: var(--ink);
   overflow-wrap: break-word;
@@ -3268,7 +3268,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optional-tag {
   color: var(--muted);
   font-weight: 400;
-  font-size: 11px;
+  font-size: var(--text-table-head);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3366,7 +3366,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-status-tag {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--ds-radius);
   background: var(--mint);
@@ -3917,7 +3917,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-card-stop-num {
   font-weight: 800;
-  font-size: 11px;
+  font-size: var(--text-table-head);
   background: var(--ink);
   color: var(--white);
   padding: var(--space-0-5) var(--space-1-5);
@@ -4028,7 +4028,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-empty-title {
   font-weight: 800;
-  font-size: 15px;
+  font-size: var(--text-card-name);
   color: var(--color-emerald-dark);
   margin: 0 0 var(--space-1-5) 0;
   overflow-wrap: break-word;
@@ -4596,7 +4596,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .work-order-empty-title {
   font-weight: 800;
-  font-size: 15px;
+  font-size: var(--text-card-name);
   color: var(--color-emerald-dark);
   margin: 0 0 var(--space-1-5) 0;
   overflow-wrap: break-word;
@@ -4721,7 +4721,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-metric-label {
-  font: 700 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -4730,7 +4730,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-metric-val {
-  font: 800 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -4792,7 +4792,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-type-tag {
-  font: 700 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   padding: var(--space-0-5) 7px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -4844,7 +4844,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .diff-column-header {
   margin: 0 0 var(--space-1-5) 0;
-  font: 700 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
@@ -5021,7 +5021,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-inspector-title {
-  font: 700 15px/1.3 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name)/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -5056,7 +5056,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-stat-label {
-  font: 700 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   text-transform: uppercase;
   color: var(--muted);
   letter-spacing: 0.3px;
@@ -5081,7 +5081,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-sim-label {
-  font: 600 11px/1.2 Manrope, system-ui, sans-serif;
+  font: 600 var(--text-table-head)/1.2 Manrope, system-ui, sans-serif;
   color: var(--muted);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -5152,7 +5152,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-customer-sub {
-  font: 500 11px/1.2 'DM Sans', system-ui, sans-serif;
+  font: 500 var(--text-table-head)/1.2 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
   margin-top: var(--space-0-5);
   overflow-wrap: break-word;
@@ -5370,7 +5370,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line-strong);
   background: var(--bg-subtle);
   color: var(--ink);
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   cursor: pointer;
   transition: background var(--motion-med) ease;
@@ -5422,7 +5422,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-1-5);
   border-bottom: 2px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-table-head);
   text-transform: uppercase;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -5499,7 +5499,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .weather-preset-btn {
   padding: var(--space-1) var(--space-2-5);
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   border-radius: 4px;
   background: var(--bg-soft);
@@ -5936,7 +5936,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-breakdown-table th {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   text-transform: uppercase;
   color: var(--muted);
@@ -6466,7 +6466,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .probe-status-pill {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: 4px;
@@ -7569,7 +7569,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
     height: 32px;
     min-height: 32px;
     padding: 0 var(--space-1-5);
-    font-size: 11px;
+    font-size: var(--text-table-head);
     gap: var(--space-1);
   }
 }
@@ -8792,7 +8792,7 @@ body {
 }
 
 .pwa-status-eyebrow {
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -8874,7 +8874,7 @@ body {
   align-items: center;
   padding: var(--space-1) var(--space-2-5);
   border-radius: 20px;
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   width: fit-content;
   overflow-wrap: anywhere;
@@ -9153,7 +9153,7 @@ body {
 /* More Menu Live Badges */
 .more-menu-badge {
   margin-inline-start: auto;
-  font-size: 11px;
+  font-size: var(--text-table-head);
   font-weight: 700;
   padding: var(--space-0-5) 7px;
   border-radius: var(--radius-pill, 999px);

@@ -72,16 +72,16 @@ test('G13l3: font census drops by the generic + tab batch only', () => {
     }
   }
   // Was 74 font-size / 40 shorthand / 17 generic / 33 tab.
-  assert.equal(fontSize, 38);
-  assert.equal(shorthand, 27); // 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
+  assert.equal(fontSize, 14); // G13l7: 11px + 15px title/value families tokenised
+  assert.equal(shorthand, 10); // G13l7 // 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
   assert.equal(generic, 0);
   assert.equal(tab13, 0);
-  assert.equal(semantic15, 9);
-  assert.equal(tableHead11, 34);
+  assert.equal(semantic15, 2); // G13l7: shortcuts button + swipe arrow stay literal
+  assert.equal(tableHead11, 0); // G13l7: table-head family tokenised
 });
 
 test('G13l3: semantic families stay literal, CRLF and hex unchanged', () => {
-  assert.ok(css.includes('font-size: 11px;'));
+  assert.ok(css.includes('font-size: var(--text-table-head);')); // G13l7: 11px family tokenised
   assert.ok(css.includes('font-size: 15px;'));
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));

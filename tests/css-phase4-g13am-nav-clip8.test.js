@@ -1,0 +1,48 @@
+// CSS Phase 4 G13am — nav clip tail 8. The diag, route,
+// work-order and van metric lines named as the G13aj tail
+// gain break-word so a long unbroken word wraps inside its
+// card instead of pushing it wide. Flex headers take
+// anywhere. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13am: diag metric lines wrap', () => {
+  for (const sel of ['.diag-field label', '.diag-metric-label', '.diag-metric-value']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13am: route metric lines wrap', () => {
+  for (const sel of ['.route-metric-label', '.route-metric-value', '.route-filter-group label', '.route-progress-label']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13am: work-order and van metric lines wrap', () => {
+  for (const sel of ['.work-order-metric-label', '.work-order-metric-value', '.van-kpi-label', '.van-kpi-val', '.van-section-heading']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13am: flex headers wrap anywhere', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.diag-panel-title', '.route-progress-header', '.work-order-panel-header']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+});
+
+test('G13am: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 88);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 12);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

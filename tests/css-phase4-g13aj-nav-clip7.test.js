@@ -42,7 +42,8 @@ test('G13aj: flex rows wrap anywhere', () => {
 });
 
 test('G13aj: census stays put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 76);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 9);
+  // G13am diag/route/work-order/van metric lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 88);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 12);
   assert.ok(!nav.includes('word-break: break-all'));
 });

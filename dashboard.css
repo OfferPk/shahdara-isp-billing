@@ -5979,6 +5979,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0 0 var(--space-1);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .upsell-list {
   list-style: none;
@@ -6615,6 +6616,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-cost {
   font: 700 12px 'DM Sans', system-ui, sans-serif;
@@ -6627,6 +6629,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0 0 var(--space-2);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-month {
   display: inline-flex;
@@ -6677,6 +6680,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-weight: 700;
   color: var(--amber);
   margin: var(--space-2) 0 var(--space-1); overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-unmatched {
   list-style: none;
@@ -6696,12 +6700,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--green);
   margin: var(--space-2) 0 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-empty {
   font-size: 12.5px;
   color: var(--muted);
   margin: var(--space-1) 0 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* QC-11: most-used shortcuts at the top of home, below the search.
@@ -6719,6 +6725,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .home-top-shortcuts-label {
   grid-column: 1 / -1;
   margin: 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 620px) {
@@ -6745,6 +6752,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qc6-insights-tiles {
@@ -6770,6 +6778,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qc6-insights-tile-value {
@@ -6785,6 +6794,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Collect Tab polish: the QC-5/QC-6 header is one row — icon tile +
@@ -6915,9 +6925,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    inline at a sub-floor size now rides classes at the label floor
    step. Print documents and dynamic colours stay inline. Token
    colours only, no new hex. */
-.dash-meta { font-size: var(--text-xs); overflow-wrap: break-word; }
+.dash-meta { font-size: var(--text-xs); overflow-wrap: break-word;
+  overflow-wrap: anywhere; }
 .dash-meta-block { display: block; }
-.dash-meta-note { margin: var(--space-1) 0; overflow-wrap: break-word; }
+.dash-meta-note { margin: var(--space-1) 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere; }
 .dash-meta-muted { color: var(--muted); }
 .sim-delta-badge.dash-badge-sm { padding: var(--space-0-5) var(--space-1-5); }
 .dash-btn-sm { padding: var(--space-0-5) var(--space-2); font-size: var(--text-xs); }

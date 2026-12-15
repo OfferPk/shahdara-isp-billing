@@ -319,7 +319,7 @@ test('total-install G2b: the pulse dot reuses ds-pulse, gated for reduced motion
   const dotAt = indexHtml.indexOf('total-install-dot');
   const notWrittenAt = indexHtml.indexOf('id="totalInstallNotWritten"');
   assert.ok(rowAt < notWrittenAt && dotAt > notWrittenAt, 'the dot sits in a row wrapper next to the value (the nowrap/ellipsis rule stays intact)');
-  assert.ok(dashboardCss.includes('#totalInstallationSection .total-install-dot {\n  flex: none;\n  width: 8px;\n  height: 8px;\n  border-radius: 50%;\n  background: var(--ds-warning);'), 'the dot is 8px in the warning token');
+  assert.ok(dashboardCss.includes('#totalInstallationSection .total-install-dot {\n  flex: none;\n  width: var(--space-2);\n  height: var(--space-2);\n  border-radius: 50%;\n  background: var(--ds-warning);'), 'the dot is 8px in the warning token'); // G13bm: 8px rides --space-2, same computed size
   // ds-pulse has no reduced-motion gate of its own, so the dot's
   // animation is scoped under no-preference.
   const noPrefAt = dashboardCss.indexOf('@media (prefers-reduced-motion: no-preference)');

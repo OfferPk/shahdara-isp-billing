@@ -74,7 +74,7 @@ test('bar + value + pill fit at 360px (286px container)', () => {
   assert.ok(barW >= 12, `bar keeps >=12px at 360px (fixed ${fixed.toFixed(0)}px, bar ${barW.toFixed(0)}px of ${CONTAINER[360]}px)`);
   // The bar flexes (it is not a fixed pixel width) and the value/pill never wrap.
   assert.match(cssSrc, /\.acquisition-roi-bar\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/);
-  assert.match(cssSrc, /\.acquisition-roi-bar-fill\s*\{[^}]*min-width:\s*12px;/);
+  assert.match(cssSrc, /\.acquisition-roi-bar-fill\s*\{[^}]*min-width:\s*var\(--space-3\);/); // G13bm: 12px rides --space-3, same computed min-width
   assert.match(cssSrc, /\.acquisition-roi-value\s*\{[^}]*white-space:\s*nowrap;/);
   assert.match(cssSrc, /\.acquisition-roi-pill\s*\{[^}]*white-space:\s*nowrap;/);
 });

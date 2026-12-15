@@ -1850,7 +1850,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .acquisition-roi-bar {
   flex: 1 1 auto;
   min-width: 0;
-  height: 16px;
+  height: var(--space-4);
   border-radius: 4px;
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   overflow: hidden;
@@ -1858,7 +1858,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .acquisition-roi-bar-fill {
   height: 100%;
-  min-width: 12px;
+  min-width: var(--space-3);
   border-radius: 4px;
 }
 
@@ -1962,8 +1962,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .channel-color-dot {
   display: inline-block;
-  width: 10px;
-  height: 10px;
+  width: var(--space-2-5);
+  height: var(--space-2-5);
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -3672,13 +3672,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   line-height: 1.25;
 }
 .home-kpi-card .ds-icon-tile {
-  width: 28px;
-  height: 28px;
+  width: var(--space-7);
+  height: var(--space-7);
   flex-shrink: 0;
 }
 .home-kpi-card .ds-icon-tile svg {
-  width: 16px;
-  height: 16px;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 .home-kpi-card.ds-stat--paid .ds-icon-tile {
   background: var(--color-paid);
@@ -4063,8 +4063,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     gap: var(--space-2);
   }
   .home-primary-icon {
-    width: 32px;
-    height: 32px;
+    width: var(--space-8);
+    height: var(--space-8);
     border-radius: var(--radius-xs);
   }
   .home-primary-title {
@@ -5092,7 +5092,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   content: ': ';
 }
 .summary-card::before {
-  height: 4px;
+  height: var(--space-1);
   background: linear-gradient(90deg,
     var(--color-brand-500), var(--color-info), var(--color-paid),
     var(--color-whatsapp), var(--color-pending), var(--color-overdue),
@@ -5116,7 +5116,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   top: 0;
   left: 0;
   right: 0;
-  height: 4px;
+  height: var(--space-1);
   background: linear-gradient(90deg,
     var(--color-brand-500), var(--color-info), var(--color-paid),
     var(--color-whatsapp), var(--color-pending), var(--color-overdue),
@@ -5255,8 +5255,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 #totalInstallationSection .total-install-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: 50%;
   background: var(--ds-warning);
 }
@@ -5582,7 +5582,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: none;
   /* The global summary/button floor is 44px (styles.css) — lifted
      here so the toggle stays a compact one-line pill. */
-  min-height: 28px;
+  min-height: var(--space-7);
 }
 .recent-payment-actions-menu > summary::-webkit-details-marker {
   display: none;

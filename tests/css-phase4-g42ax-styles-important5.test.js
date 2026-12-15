@@ -1,0 +1,95 @@
+// CSS Phase 4 G42ax — styles important tail 5. Census at base: 584
+// flagged declarations (comments excluded). G42aw left the thermal
+// receipt inner padding/margin flags load-bearing until audited;
+// this slice is that audit. Fifteen flags demote: head/fields
+// padding-bottom and margin-bottom, field justify-content (plus
+// the 58mm field margin-bottom) and footer-group padding-top and
+// margin-top, in both the 80mm and 58mm print blocks. Every
+// selector is body.printing-thermal* .receipt-sheet.thermal-receipt
+// .receipt-* (specificity 0,4,1), above the base receipt rules
+// (0,1,0) and the body.printing-receipt print rules (0,2,1) that
+// set the same spacing longhands and shorthands, and no other
+// sheet targets these receipt elements. The field display flags
+// stay: a hidden-attribute guard in the flagged tier must keep
+// winning over the flex row. Sheet size/font/color flags stay
+// load-bearing. 569 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' thermal rule exists');
+  return m[1];
+};
+
+const modes = ['80', '58'];
+const sel = (mode, cls) =>
+  'body\\.printing-thermal-' + mode +
+  ' \\.receipt-sheet\\.thermal-receipt \\.' + cls;
+
+test('G42ax: census drops from 584 to 569', () => {
+  assert.equal((css.match(/!important/g) || []).length, 569);
+});
+
+test('G42ax: thermal head and fields demote spacing flags', () => {
+  for (const mode of modes) {
+    for (const cls of ['receipt-head', 'receipt-fields']) {
+      const body = blockFor(sel(mode, cls));
+      assert.match(body, /padding-bottom: [^;]*;/, mode + cls);
+      assert.match(body, /margin-bottom: [^;]*;/, mode + cls);
+      assert.doesNotMatch(body,
+        /(padding|margin)-bottom:[^;]*!important/, mode + cls);
+    }
+  }
+});
+
+test('G42ax: thermal field demotes justify, keeps display flag', () => {
+  for (const mode of modes) {
+    const body = blockFor(sel(mode, 'receipt-field'));
+    assert.match(body, /justify-content: space-between;/, mode);
+    assert.doesNotMatch(body, /justify-content:[^;]*!important/, mode);
+    // The hidden guard must keep winning over the flex row.
+    assert.match(body, /display: flex !important;/, mode);
+  }
+  const body58 = blockFor(sel('58', 'receipt-field'));
+  assert.match(body58, /margin-bottom: 1px;/);
+  assert.doesNotMatch(body58, /margin-bottom:[^;]*!important/);
+});
+
+test('G42ax: thermal footer group demotes spacing flags', () => {
+  for (const mode of modes) {
+    const body = blockFor(sel(mode, 'receipt-reprint-stamp'));
+    assert.match(body, /padding-top: [^;]*;/, mode);
+    assert.match(body, /margin-top: [^;]*;/, mode);
+    assert.doesNotMatch(body,
+      /(padding|margin)-top:[^;]*!important/, mode);
+  }
+});
+
+test('G42ax: competitors sit below, sheet flags stay, no later sheet', () => {
+  // Base and printing-receipt spacing rules the thermal selectors
+  // outrank on specificity (0,4,1 over 0,1,0 and 0,2,1).
+  assert.match(css, /\.receipt-head\{[^}]*padding-bottom:/);
+  assert.match(css, /\.receipt-fields\{[^}]*margin:/);
+  assert.match(css, /\.receipt-reminder\{[^}]*margin:[^}]*padding:/);
+  assert.match(css, /body\.printing-receipt \.receipt-head\{padding-bottom:/);
+  assert.match(css, /body\.printing-receipt \.receipt-fields\{[^}]*margin:/);
+  for (const mode of modes) {
+    const sheet = blockFor(
+      'body\\.printing-thermal-' + mode + ' \\.receipt-sheet\\.thermal-receipt');
+    assert.match(sheet, /width: \d+mm !important;/, mode);
+    assert.match(sheet, /font-family: [^;]*!important;/, mode);
+    assert.match(sheet, /color: #000 !important;/, mode);
+  }
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'dark-contrast.css', 'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /\.(receipt-head|receipt-fields|receipt-field|receipt-reminder|receipt-terms|receipt-urdu-notice|receipt-reprint-stamp)\s*[,{]/,
+      f);
+  }
+});

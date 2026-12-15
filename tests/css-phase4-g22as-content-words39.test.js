@@ -77,8 +77,8 @@ test('G22as: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred fifty-five visible entries before this slice,
   // ten added here; two hundred four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 935); // G22d3 slice 86 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 492); // G22d3 slice 86 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 945); // G22d4 slice 87 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 498); // G22d4 slice 87 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22as: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Sleeve Cure QA to favorites');
   const meterEl = ariaEl('Pin Fast Connector QA to favorites');
-  const otherEl = ariaEl('Select Adapter Connector Type');
+  const otherEl = ariaEl('Select Light Source Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22as: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'سلیو کیور QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فاسٹ کنیکٹر QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Sleeve Cure QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'Pin Fast Connector QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset');
 });

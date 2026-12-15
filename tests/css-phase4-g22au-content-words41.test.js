@@ -77,8 +77,8 @@ test('G22au: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred seventy-five visible entries before this slice,
   // ten added here; two hundred sixteen aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 935); // G22d3 slice 86 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 492); // G22d3 slice 86 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 945); // G22d4 slice 87 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 498); // G22d4 slice 87 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Thermal Cycling QA to favorites');
   const meterEl = ariaEl('All recorded payments');
-  const otherEl = ariaEl('Select Adapter Connector Type');
+  const otherEl = ariaEl('Select Light Source Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'تھرمل سائیکلنگ QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تمام درج شدہ ادائیگیاں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Thermal Cycling QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'All recorded payments');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset');
 });

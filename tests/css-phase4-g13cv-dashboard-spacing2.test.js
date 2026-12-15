@@ -39,8 +39,9 @@ test('G13cv-3: forty sites ride the scale sum', () => {
 test('G13cv-4: off-scale tail stays named (2/6px families remain)', () => {
   const px = spacing.flatMap(([, v]) => v.match(/(?<![\w.-])\d+(?:\.\d+)?px/g) || []);
   const count = (x) => px.filter((v) => v === x).length;
-  assert.equal(count('6px'), 48);
-  assert.equal(count('2px'), 47);
+  // G13dg: half-step decision landed; both ride tokens now.
+  assert.equal(count('6px'), 0);
+  assert.equal(count('2px'), 0);
 });
 
 test('G13cv-5: no new hex in dashboard.css (distinct fence 2)', () => {

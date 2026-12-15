@@ -51,7 +51,7 @@ test('4g-2: raised sites keep 44px floor and geometry', () => {
   assert.ok(dashboardCss.includes(
     '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
-    "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) 6px;\n    font-size: var(--text-md);"));
+    "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) var(--space-1-5);\n    font-size: var(--text-md);"));
   assert.ok(dashboardCss.includes(
     ".otdr-select {\n  font: 600 var(--text-md)/1.3 'DM Sans', system-ui, sans-serif;"));
 });

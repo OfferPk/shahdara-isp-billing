@@ -24,8 +24,8 @@ test('G45j: meta class sits at the label floor step', () => {
 });
 
 test('G45j: small badge and button classes carry the inline padding', () => {
-  assert.match(css, /\.sim-delta-badge\.dash-badge-sm \{ padding: 2px 6px; \}/);
-  assert.match(css, /\.dash-btn-sm \{ padding: 2px var\(--space-2\); font-size: var\(--text-xs\); \}/);
+  assert.match(css, /\.sim-delta-badge\.dash-badge-sm \{ padding: var\(--space-0-5\) var\(--space-1-5\); \}/); // G13dg: half-step tokens, same padding
+  assert.match(css, /\.dash-btn-sm \{ padding: var\(--space-0-5\) var\(--space-2\); font-size: var\(--text-xs\); \}/); // G13dg
   assert.match(css, /\.dash-fault-badge \{ display: inline-block; padding: 1px var\(--space-1\); border-radius: 3px; \}/);
 });
 

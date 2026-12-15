@@ -6072,6 +6072,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* SISP-75: Dashboard Daily Partner Digest card — one tap copies the
@@ -6118,6 +6119,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* SISP-69: Dashboard Hardware / Optical Bottleneck Audit panel —
@@ -6147,6 +6149,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .hwaudit-count {
   font: 700 12px 'DM Sans', system-ui, sans-serif;
@@ -6159,6 +6162,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0 0 var(--space-1);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .hwaudit-list {
   list-style: none;
@@ -6222,6 +6226,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* SISP-85: Dashboard Revenue Leak Audit card — zero-rate, expired
@@ -6250,6 +6255,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .revleak-total {
   font: 700 var(--text-md) 'DM Sans', system-ui, sans-serif;
@@ -6262,6 +6268,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0 0 var(--space-1);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .revleak-list {
   list-style: none;
@@ -6331,6 +6338,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* SISP-108: Dashboard Disconnect Reasons & Win-Back card — per-reason
@@ -6358,6 +6366,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font: 700 15px Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .winback-total {
   font: 700 var(--text-md) 'DM Sans', system-ui, sans-serif;
@@ -6370,6 +6379,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   margin: 0 0 var(--space-1);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .winback-analytics p {
   display: flex;
@@ -6455,6 +6465,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Reports Register & audit polish: an empty audit card collapses to its
@@ -6542,6 +6553,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--muted);
   padding: var(--space-2) 0 var(--space-0-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 .advance-holders-total {
   display: flex;

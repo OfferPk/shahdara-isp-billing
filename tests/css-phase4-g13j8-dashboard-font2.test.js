@@ -1,0 +1,68 @@
+// CSS Phase 4 G13j8 — dashboard font tail 2 (dashboard.css only).
+// G13j5 took the 15px shorthand sites; the remaining exact Plan A
+// shorthand steps were 12px x9, 13px x3 and 16px x1. This slice
+// swaps them to the value-identical tokens --text-xs, --text-tab
+// and --text-md. The shorthand px left (12.5px, 17px, 18px) and
+// the font-size px left (12.5px x9, 18px x2, 14.5px, 15.5px) have
+// no exact token and stay. Next-family census: bare hex 2 (print
+// ink rules), rgb()/rgba() 24 — audited next, untouched here.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const XS_SELECTORS = [
+  '.dashboard-charts-tab-button',
+  '.hisaab-view-toggle-btn',
+  '.recent-payments-all',
+  '.expired-holds-count',
+  '.upsell-offer-btn',
+  '.partner-digest-copy',
+  '.hwaudit-count',
+  '.winback-offer-btn',
+  '.fuel-efficiency-cost',
+];
+
+test('G13j8-1: 12px shorthand sites use the exact xs token', () => {
+  for (const sel of XS_SELECTORS) {
+    assert.match(ruleBody(sel), /font:\s*\d+ var\(--text-xs\)/, sel);
+  }
+  assert.equal((bare.match(/var\(--text-xs\)/g) || []).length, 112);
+});
+
+test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
+  assert.match(ruleBody('.briefing-brand-name'), /font:\s*800 var\(--text-tab\)\/1\.2/);
+  assert.match(ruleBody('.modal-section-title'), /font:\s*700 var\(--text-tab\)\/1\.3/);
+  assert.match(ruleBody('.power-outage-remaining'), /font:\s*700 var\(--text-tab\)/);
+  assert.equal((bare.match(/var\(--text-tab\)/g) || []).length, 21);
+});
+
+test('G13j8-3: 16px shorthand site uses the exact md token', () => {
+  assert.match(ruleBody('.ltv-kpi-val'), /font:\s*800 var\(--text-md\)\/1\.2/);
+  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 18);
+});
+
+test('G13j8-4: no exact-step shorthand px literal remains', () => {
+  assert.equal((bare.match(/font:\s*\d+ (?:12|13|16)px/g) || []).length, 0);
+  // Non-token shorthand steps stay untouched.
+  assert.equal((bare.match(/font:\s*\d+ 12\.5px/g) || []).length, 1);
+  assert.equal((bare.match(/font:\s*\d+ 17px/g) || []).length, 1);
+  assert.equal((bare.match(/font:\s*\d+ 18px/g) || []).length, 1);
+});
+
+test('G13j8-5: clip and colour census unmoved by the font slice', () => {
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 225);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
+  assert.equal((bare.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 2);
+  assert.equal((bare.match(/rgba?\(/g) || []).length, 24);
+});

@@ -75,8 +75,8 @@ test('G22ac2: every migrated aria-label occurs unkeyed in index.html and maps to
 test('G22ac2: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred ninety-five visible entries before this slice, ten
   // added here; one hundred eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 815); // G22c1 slice 74 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 420); // G22c1 slice 74 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ac2: the switch-time pass translates the new aria-labels and restores E
   };
   const closeEl = ariaEl('Forward cashflow projection and churn scenario chart');
   const meterEl = ariaEl('Delinquency Recovery Pipeline and Aging Escalation Chart');
-  const otherEl = ariaEl('Close fiber probe modal');
+  const otherEl = ariaEl('Recent probe audits');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ac2: the switch-time pass translates the new aria-labels and restores E
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آگے کے نقد بہاؤ کی پیش گوئی اور گاہک چھوڑنے کے منظرنامے کا چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'تاخیر وصولی سلسلہ اور مدت بڑھنے کا چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Forward cashflow projection and churn scenario chart');
   assert.equal(meterEl.attrs['aria-label'], 'Delinquency Recovery Pipeline and Aging Escalation Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Close fiber probe modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
 });

@@ -12682,7 +12682,22 @@ export const VISIBLE_TEXT_UR = {
   'Trunk LAG Name': 'ٹرنک LAG نام',
   'Reset Clock State': 'کلاک حالت ری سیٹ کریں',
   'Clock Node': 'کلاک نوڈ',
-  'Oscillator': 'آسیلیٹر'
+  'Oscillator': 'آسیلیٹر',
+  // CSS Phase 4 G22c2 (content-words slice 75): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'SSM Quality': 'SSM معیار',
+  'Phase Offset': 'فیز آف سیٹ',
+  'PDV Jitter': 'PDV جٹر',
+  'Lock Status': 'لاک حالت',
+  'Reset ROADM State': 'ROADM حالت ری سیٹ کریں',
+  'Frequency (THz)': 'فریکوئنسی (THz)',
+  'Carrier Service': 'کیریئر سروس',
+  'Slot Width': 'سلاٹ چوڑائی',
+  'Output Power': 'آؤٹ پٹ طاقت',
+  'Insertion Loss': 'انسرشن نقصان'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13309,7 +13324,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Telemetry Preset': 'ٹیلی میٹری پری سیٹ منتخب کریں',
   'Interactive GPON ONT Optical Hardware Monitor': 'انٹرایکٹو GPON ONT آپٹیکل ہارڈویئر مانیٹر',
   'ONT Telemetry Parameters': 'ONT ٹیلی میٹری پیرامیٹرز',
-  'Recent ONT diagnostics': 'حالیہ ONT تشخیص'
+  'Recent ONT diagnostics': 'حالیہ ONT تشخیص',
+  // CSS Phase 4 G22c2 (content-words slice 75): the next unkeyed
+  // UI aria-labels from the census, exact-match. The encoded
+  // ampersand label is keyed in its decoded form, as the browser
+  // exposes it.
+  'Close fiber probe modal': 'فائبر پروب بند کریں',
+  'Select Inspection Preset': 'معائنہ پری سیٹ منتخب کریں',
+  'Select Microscope Magnification': 'مائیکروسکوپ بڑھاؤ منتخب کریں',
+  'Fiber Optic Connector End-Face Visual Microscope': 'فائبر آپٹک کنیکٹر اینڈ فیس بصری مائیکروسکوپ',
+  'IEC 61300-3-35 Zone Analysis': 'IEC 61300-3-35 زون تجزیہ',
+  'Field Location & Technician': 'فیلڈ مقام اور ٹیکنیشن'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

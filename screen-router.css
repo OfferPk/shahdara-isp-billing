@@ -119,7 +119,7 @@ body.sr-screen-mode[data-screen="customers"] .sr-screen-header {
 }
 .shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); overflow-wrap: break-word; }
 .shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.shell-empty-state .shell-empty-action { margin-top: var(--space-3); }
+.shell-empty-state .shell-empty-action { margin-top: var(--space-3); overflow-wrap: anywhere; }
 
 /* Collapse (never delete) Home-only content while a feature screen is open.
    height/overflow instead of display:none so modal <dialog>s nested inside still open. */
@@ -148,6 +148,7 @@ body.sr-screen-mode .sr-filter-jump {
   border: 1px solid var(--line); border-radius: var(--ds-radius);
   background: var(--white); color: var(--ink);
   font: 700 14px 'DM Sans', system-ui, sans-serif; cursor: pointer;
+  overflow-wrap: anywhere;
 }
 body.sr-screen-mode[data-screen="customers"] #customerPane > .sr-moved-filters { order: 1; margin-top: 14px; }
 body.sr-screen-mode[data-screen="customers"] #customerPane > .archived-customers-panel,

@@ -75,8 +75,8 @@ test('G22y: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22y: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred fifty-five visible entries before this slice, ten
   // added here; eighty-four aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 555); // G22bb slice 48 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 264); // G22bb slice 48 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 565); // G22bc slice 49 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 270); // G22bc slice 49 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22y: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Wada kept — open the Wada section');
   const meterEl = ariaEl('Chart groups');
-  const otherEl = ariaEl('Carrier BFD Protocol Heartbeat and Failover Chart');
+  const otherEl = ariaEl('Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22y: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'وعدہ برقرار — وعدہ سیکشن کھولیں');
   assert.equal(meterEl.attrs['aria-label'], 'چارٹ گروپس');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier BFD Protocol Heartbeat and Failover Chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Wada kept — open the Wada section');
   assert.equal(meterEl.attrs['aria-label'], 'Chart groups');
-  assert.equal(otherEl.attrs['aria-label'], 'Carrier BFD Protocol Heartbeat and Failover Chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart');
 });

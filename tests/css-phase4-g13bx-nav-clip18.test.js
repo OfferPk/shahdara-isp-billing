@@ -41,7 +41,8 @@ test('G13bx: probe and history rows wrap anywhere', () => {
 });
 
 test('G13bx: census put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 174);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 76);
+  // G13cb clip19: +2 break-word, +13 anywhere (pending/pwa/language/view-nav lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 176);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 89);
   assert.ok(!nav.includes('word-break: break-all'));
 });

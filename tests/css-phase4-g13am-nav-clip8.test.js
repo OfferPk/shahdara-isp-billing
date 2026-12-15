@@ -48,7 +48,8 @@ test('G13am: census stays put', () => {
   // G13bg clip14: +10 break-word, +5 anywhere (route/work-order/diff/diag lines).
   // G13bl clip15: +10 break-word, +5 anywhere (conflict/audit/log/shortcuts lines).
   // G13bp clip16: +3 break-word, +12 anywhere (metric/status/wizard/pwa lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 169);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 51);
+  // G13bu clip17: +2 break-word, +13 anywhere (identifier/mpo/gps/breadcrumb/offline-sync lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 171);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 64);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -2031,6 +2031,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   align-items: center;
   gap: var(--space-2-5);
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .offline-sync-icon {
@@ -2068,6 +2069,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .offline-sync-btn {
@@ -2079,6 +2081,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font: 600 12px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
   transition: opacity var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -2096,6 +2099,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
   cursor: pointer;
   transition: opacity var(--motion-med) ease, background var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -2570,6 +2574,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   max-height: 260px;
   overflow-y: auto;
   padding: 2px;
+  overflow-wrap: anywhere;
 }
 
 .queue-badge-deadletter {
@@ -2849,6 +2854,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .breadcrumb-link {
@@ -2862,6 +2868,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   cursor: pointer;
   transition: color var(--motion-med) ease, background-color var(--motion-med) ease;
   touch-action: manipulation;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -5343,6 +5350,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--color-emerald);
   font-weight: 700;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .gps-badge-out {
@@ -5353,6 +5361,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ds-danger-strong);
   font-weight: 700;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .gps-breadcrumbs-modal,
@@ -6631,6 +6640,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .identifier-svg-wrap {
@@ -6658,6 +6668,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .identifier-metric-label {
@@ -6682,6 +6693,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .mobile-identifier-modal {
@@ -6723,6 +6735,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .mpo-svg-wrap {
@@ -6750,6 +6763,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .mpo-metric-label {
@@ -6774,6 +6788,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .mobile-mpo-modal {

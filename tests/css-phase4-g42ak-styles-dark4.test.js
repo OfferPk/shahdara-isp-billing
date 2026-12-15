@@ -1,0 +1,78 @@
+// CSS Phase 4 G42ak — styles dark tail 4. Census at base:
+// dark rules carried 410 hex literals. The slate scale in
+// tokens.css inverts in the dark blocks (the G42m dark text
+// precedent rides the same flip), so three dark families
+// have an exact role token: the deep slate surface hex is
+// the dark value of the slate-50 background step (35
+// background sites), the near-white text hex is the dark
+// value of the slate-900 text step (32 color sites), and
+// the soft slate text hex is the dark value of the
+// slate-700 step (7 color sites). These rules only apply
+// under the dark attribute, so riding the tokens is
+// value-identical in dark and absent in light. Skipped,
+// disclosed: the two color sites in the deep slate hex
+// (a background step would misname a text role), the
+// eight background sites in the border hex (G42aj), and
+// the remaining dark hex families (pale green-tinted text,
+// deep green surfaces) which have no exact role token.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const body = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+
+const darkDecls = () => {
+  const out = [];
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].includes('[data-theme="dark"]')) out.push(m[2]);
+  }
+  return out.join('\n');
+};
+
+test('G42ak: dark slate surface rides the slate-50 step', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*var\(--color-slate-50\)/g) || []).length, 35,
+    'dark slate-50 background count moved');
+  assert.equal((dark.match(/background:\s*#0f172a/g) || []).length, 0,
+    'dark slate surface hex remains');
+});
+
+test('G42ak: dark near-white text rides the slate-900 step', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/color:\s*var\(--color-slate-900\)/g) || []).length, 32,
+    'dark slate-900 color count moved');
+  assert.equal((dark.match(/color:\s*#f8fafc/g) || []).length, 0,
+    'dark near-white hex remains');
+});
+
+test('G42ak: dark soft slate text rides the slate-700 step', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/color:\s*var\(--color-slate-700\)/g) || []).length, 10, // 7 migrated + 3 pre-existing
+    'dark slate-700 color count moved');
+  assert.equal((dark.match(/color:\s*#e2e8f0/g) || []).length, 0,
+    'dark soft slate hex remains');
+});
+
+test('G42ak: skipped sites keep their hex spelling', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/color:\s*#0f172a/g) || []).length, 2,
+    'dark deep slate text hex count moved');
+  const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
+  assert.ok(/--color-slate-50:\s*#0f172a;/.test(darkBlock), 'slate-50 dark value moved');
+  assert.ok(/--color-slate-900:\s*#f8fafc;/.test(darkBlock), 'slate-900 dark value moved');
+  assert.ok(/--color-slate-700:\s*#e2e8f0;/.test(darkBlock), 'slate-700 dark value moved');
+});
+
+test('G42ak: dark hex census and distinct count hold', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 336,
+    'dark hex census moved beyond this slice');
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 557, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 557,
+    'lowercasing distinct hex count moved');
+});

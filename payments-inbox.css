@@ -515,7 +515,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .import-section h3 {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: var(--text-sm);
   font-weight: 700;
   margin: 0 0 var(--space-2);
@@ -621,7 +621,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-heading h3 {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0;
   font-size: 15px;
   font-weight: 800;
@@ -643,7 +643,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-group h4 {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0;
   font-size: 13px;
   font-weight: 800;

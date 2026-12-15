@@ -75,8 +75,8 @@ test('G22c4: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred thirty-five visible entries before this slice,
   // ten added here; four hundred thirty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 945); // G22d4 slice 87 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 498); // G22d4 slice 87 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 955); // G22d5 slice 88 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 504); // G22d5 slice 88 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c4: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close macro-bend modal');
   const meterEl = ariaEl('Interactive Optical Macro-Bend Wave Leakage Visualizer');
-  const otherEl = ariaEl('Select Light Source Preset');
+  const otherEl = ariaEl('Select Talk Set Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c4: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'میکرو بینڈ بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'انٹرایکٹو آپٹیکل میکرو بینڈ ویو لیکیج ویژولائزر');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close macro-bend modal');
   assert.equal(meterEl.attrs['aria-label'], 'Interactive Optical Macro-Bend Wave Leakage Visualizer');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Light Source Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Talk Set Preset');
 });

@@ -1,3 +1,4 @@
+// G42ae: muted dead fallbacks dropped; pins re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
@@ -165,7 +166,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td\.expense-actions \{[^}]*border-top:/s, 'actions cell has no divider');
   assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: var\(--radius-xs\);\s*padding: 6px var\(--space-2-5\);\s*font-size: 12\.5px;/s, 'note strip');
   assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(5\) \.expense-note-text \{\s*background: var\(--color-slate-100\);/s, 'note strip dark');
-  assert.match(css, /\.expense-note-empty \{\s*color: var\(--muted, #667a72\);\s*font-style: italic;/s, 'empty-note style');
+  assert.match(css, /\.expense-note-empty \{\s*color: var\(--muted\);\s*font-style: italic;/s, 'empty-note style'); // G42ae: dead muted fallback dropped
   assert.match(app, /<span class="expense-note-text">/, 'note text wrapped in strip span');
   assert.match(app, /<span class="expense-note-empty">\(No note\)<\/span>/, 'empty note span');
   assert.doesNotMatch(app, /phase3Cell\(row\.notes \|\| 'Not recorded'\)/, '"Not recorded" literal gone from expense row');

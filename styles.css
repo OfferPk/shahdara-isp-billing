@@ -690,7 +690,7 @@ textarea { line-height: 1.5; }
 .table-filter-count {
   margin-block: 0; margin-inline-start: auto; margin-inline-end: 0;
   font-size: 12px;
-  color: var(--muted, #667a72);
+  color: var(--muted);
 }
 .expense-actions {
   display: flex;
@@ -3065,21 +3065,21 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 .area-intel-card{min-width:0;padding:14px;border:1px solid var(--line,#dfe9e4);border-radius:var(--ds-radius);background:var(--surface,var(--color-neutral-0))}
 .area-intel-card-header{display:flex;align-items:baseline;gap:var(--space-2);flex-wrap:wrap;margin:0 0 var(--space-2-5)}
 .area-intel-card-header h4{margin:0;color:var(--ink);font:700 15px Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
-.area-intel-level{flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#60756c)}
+.area-intel-level{flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .area-intel-metrics{display:grid;gap:6px}
 .area-intel-metric{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);min-width:0}
-.area-intel-metric>span{font-size:11px;font-weight:700;color:var(--muted,#60756c);text-transform:uppercase;letter-spacing:.04em;line-height:1.4}
+.area-intel-metric>span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;line-height:1.4}
 .area-intel-metric>strong{font-size:13px;color:var(--ink);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.area-intel-metric .area-intel-missing{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted,#60756c);text-align:right;overflow-wrap:anywhere}
+.area-intel-metric .area-intel-missing{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 .area-intel-section{margin-top:var(--space-3);padding-top:var(--space-3);border-top:1px solid var(--line,#dfe9e4)}
 .area-intel-section h5{margin:0 0 var(--space-2);color:var(--ink);font-size:13px;overflow-wrap:anywhere}
 .area-intel-section .area-intel-section{margin-inline-start:var(--space-2-5);padding-inline-start:var(--space-2-5);border-inline-start:2px solid var(--line,#dfe9e4);border-top:0;padding-top:0}
-.area-intel-no-zone{margin:var(--space-2) 0 0;color:var(--muted,#60756c);font-size:var(--text-xs)}
+.area-intel-no-zone{margin:var(--space-2) 0 0;color:var(--muted);font-size:var(--text-xs)}
 /* Insights (compact area cards): Profiles + Online % move into the header
    summary; the four secondary rows sit behind a <details> chevron. */
-.area-intel-card-summary{margin:0;color:var(--muted,#60756c);font-size:var(--text-xs);font-weight:700}
+.area-intel-card-summary{margin:0;color:var(--muted);font-size:var(--text-xs);font-weight:700}
 .area-intel-more{margin-top:var(--space-2-5)}
-.area-intel-more summary{cursor:pointer;color:var(--muted,#60756c);font-size:var(--text-xs);font-weight:700}
+.area-intel-more summary{cursor:pointer;color:var(--muted);font-size:var(--text-xs);font-weight:700}
 .area-intel-more .area-intel-metrics{margin-top:var(--space-2)}
 @media(max-width:700px){.area-intelligence-card .table-scroll{display:none}.area-intelligence-cards{display:grid;gap:var(--space-3)}}
 /* Narrow-screen card layout for the Area & zone service summary table, same
@@ -3097,9 +3097,9 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 .home-budget-list{list-style:none;margin:var(--space-3) 0 0;padding:0;display:grid;gap:var(--space-2-5)}
 .home-budget-item{min-width:0;padding:var(--space-3) 14px;border:1px solid var(--line,#dfe9e4);border-radius:var(--ds-radius);background:var(--surface,var(--color-neutral-0));border-left:3px solid var(--qc-indigo-text)}
 .home-budget-item-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);min-width:0}
-.home-budget-item-category{font-size:11px;font-weight:700;color:var(--muted,#60756c);text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
+.home-budget-item-category{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
 .home-budget-item-amount{flex:0 0 auto;font-size:var(--text-md);font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
-.home-budget-item-date{margin-top:2px;font-size:12px;color:var(--muted,#60756c)}
+.home-budget-item-date{margin-top:2px;font-size:12px;color:var(--muted)}
 .home-budget-item-notes{margin:6px 0 0;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .home-budget-item-actions{display:flex;gap:6px;margin-top:var(--space-2-5);flex-wrap:wrap;justify-content:flex-end}
 /* Home Budget 5 polishes (D3 + D5): KPI numbers left-aligned + 3px top accent
@@ -3132,7 +3132,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 }
 .home-budget-month-list{list-style:none;margin:var(--space-3) 0 0;padding:0;display:grid;gap:6px}
 .home-budget-month-row{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);min-width:0}
-.home-budget-month-row>span{font-size:12px;font-weight:700;color:var(--muted,#60756c)}
+.home-budget-month-row>span{font-size:12px;font-weight:700;color:var(--muted)}
 .home-budget-month-row>strong{font-size:13px;color:var(--ink);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 /* Home Budget 5 enhancements (D3): the month row is a <button> — reset the
    44px floor (scoped !important, same exception pattern as D9) so the row
@@ -3234,13 +3234,13 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .isp-insights-heading .eyebrow{color:#477561;font-size: var(--text-xs);font-weight:800;letter-spacing:.08em;margin:0}
 .isp-insights-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2-5)}
 .isp-card{min-width:0;padding:var(--space-3);border:1px solid var(--line,#dfe9e4);border-radius:var(--radius-sm);background:var(--surface,var(--color-neutral-0));display:flex;flex-direction:column;gap:5px}
-.isp-card span{font-size:11px;font-weight:700;color:var(--muted,#60756c);line-height:1.4;text-transform:uppercase;letter-spacing:.04em}
+.isp-card span{font-size:11px;font-weight:700;color:var(--muted);line-height:1.4;text-transform:uppercase;letter-spacing:.04em}
 .isp-card strong{color:var(--green,#1e654b);font:700 clamp(18px,2vw,23px)/1.25 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
-.isp-card small{color:var(--muted,#5c6e66);font-size:11px;line-height:1.5}
-.isp-delta{font-size:11px;color:var(--muted,#5c6e66);font-weight:700}
+.isp-card small{color:var(--muted);font-size:11px;line-height:1.5}
+.isp-delta{font-size:11px;color:var(--muted);font-weight:700}
 .isp-trend{display:grid;gap:6px}
 .isp-trend h4{margin:0;color:var(--ink);font-size:13px}
-.isp-trend small{color:var(--muted,#5c6e66);font-size:11px;line-height:1.5}
+.isp-trend small{color:var(--muted);font-size:11px;line-height:1.5}
 .isp-trend-row{display:grid;grid-template-columns:104px 1fr auto;align-items:center;gap:var(--space-2-5);font-size:12px;color:var(--ink)}
 .isp-trend-row strong{font-size:12px;white-space:nowrap}
 .isp-trend-bar{display:block;height:8px;border-radius:99px;background:linear-gradient(90deg,#b45a50,var(--td-risk-moderate-deep));min-width:2px}
@@ -3248,10 +3248,10 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .area-breakdowns-panel{display:grid;gap:14px;margin:0 0 18px;padding:var(--space-4);border:1px solid var(--line,#dce9e2);border-radius:var(--radius-md);background:var(--surface,var(--color-neutral-0))}
 .area-breakdown-heading h3{margin:2px 0 0;color:var(--ink);font:700 16px Manrope,system-ui,sans-serif}
 .area-breakdown-heading .eyebrow{color:#477561;font-size: var(--text-xs);font-weight:800;letter-spacing:.08em;margin:0}
-.area-breakdown-heading p{margin:6px 0 0;color:var(--muted,#5c6e66);font-size:12px;line-height:1.5}
+.area-breakdown-heading p{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
 .area-breakdown-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2-5)}
 .area-breakdown-totals>div{min-width:0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--line,#dfe9e4);border-radius:var(--radius-sm);background:var(--surface,var(--color-neutral-0));display:flex;flex-direction:column;gap:var(--space-1)}
-.area-breakdown-totals span{font-size:11px;font-weight:700;color:var(--muted,#60756c);text-transform:uppercase;letter-spacing:.04em}
+.area-breakdown-totals span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .area-breakdown-totals strong{color:var(--green,#1e654b);font:700 16px/1.3 Manrope,system-ui,sans-serif;overflow-wrap:anywhere}
 .area-breakdown-group h4{margin:0 0 var(--space-2);color:var(--ink);font-size:13px}
 .area-breakdown-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2-5)}
@@ -3259,11 +3259,11 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .area-breakdown-card h4{margin:0 0 var(--space-2);color:var(--ink);font-size:13px;overflow-wrap:anywhere}
 .area-breakdown-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2) var(--space-2-5)}
 .area-breakdown-metrics>div{min-width:0;display:flex;flex-direction:column;gap:2px}
-.area-breakdown-metrics span{font-size:11px;font-weight:700;color:var(--muted,#60756c);text-transform:uppercase;letter-spacing:.04em;line-height:1.4}
+.area-breakdown-metrics span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;line-height:1.4}
 .area-breakdown-metrics strong{color:var(--ink);font-size:12.5px;overflow-wrap:anywhere}
 .area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 0 var(--space-2)}
 .area-breakdown-card-head h4{margin:0}
-.area-breakdown-badge{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--muted,#60756c);white-space:nowrap}
+.area-breakdown-badge{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
 [data-area-network-tab][hidden]{display:none!important}
 /* Area Analytics screen polish (insights D1): the lower 6-tab bar is
    static, scoped to .area-network-tabs — the bare .profile-tabs rule
@@ -3271,7 +3271,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
    same top painted the lower bar over the top one. */
 .area-network-tabs{position:static}
 .area-network-tabs .profile-tab-button{flex:1 0 auto}
-.ds-card-chevron{flex:0 0 auto;color:var(--muted,#60756c);font-size:13px}
+.ds-card-chevron{flex:0 0 auto;color:var(--muted);font-size:13px}
 button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;padding:0;cursor:pointer;font:inherit;color:inherit}
 #dashboardPonCapacityValue{background:#f1f4f2;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2);max-width:62%}
 .network-issues-list li.has-incidents{border-color:var(--green,#1e654b);background:#f6faf8}
@@ -3920,7 +3920,7 @@ html, body {
 
 .pagination-page-info {
   font: 600 12px/1 'DM Sans', system-ui, sans-serif;
-  color: var(--muted, #5b7068);
+  color: var(--muted);
 }
 
 .pagination-size-label {
@@ -3928,7 +3928,7 @@ html, body {
   align-items: center;
   gap: 6px;
   font: 500 12px 'DM Sans', system-ui, sans-serif;
-  color: var(--muted, #5b7068);
+  color: var(--muted);
   margin-inline-start: auto;
 }
 
@@ -4018,7 +4018,7 @@ html, body {
 
 .tx-summary-label,
 .report-summary-label {
-  color: var(--muted, #5b7068);
+  color: var(--muted);
   font-weight: 500;
 }
 
@@ -5840,7 +5840,7 @@ html, body {
 
 .reminder-cust-sub {
   font-size: var(--text-xs);
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
 }
 
 .reminder-cust-right {
@@ -5849,7 +5849,7 @@ html, body {
 
 .reminder-due-tag {
   font-size: 11px;
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.3px;
 }
@@ -5910,7 +5910,7 @@ html, body {
   justify-content: space-between;
   align-items: center;
   font-size: 11px;
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
 }
 
 .reminder-modal-actions {
@@ -6488,7 +6488,7 @@ html, body {
 .audit-kpi-label {
   font-size: var(--text-xs);
   font-weight: 700;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -6588,7 +6588,7 @@ html, body {
 
 .audit-table th {
   background: var(--surface-sunken);
-  color: var(--muted, #60756c);
+  color: var(--muted);
   padding: var(--space-2-5) 14px;
   text-align: start;
   font-weight: 600;
@@ -6753,7 +6753,7 @@ html, body {
   align-items: center;
   gap: 6px;
   font: 600 12px/1.2 Manrope, system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .register-date-input,
@@ -6786,7 +6786,7 @@ html, body {
 
 .reg-kpi-lbl {
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 3px;
@@ -6860,7 +6860,7 @@ html, body {
 .denom-col label {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .denom-input {
@@ -6971,7 +6971,7 @@ html, body {
   text-align: start;
   border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   font-weight: 600;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .reg-table-el td {
@@ -7144,7 +7144,7 @@ html, body {
 
 .adj-cust-meta {
   font-size: 12px;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .adj-cust-balances {
@@ -7169,7 +7169,7 @@ html, body {
 }
 
 .adj-bal-lbl {
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .adj-bal-val {
@@ -7294,7 +7294,7 @@ html, body {
 .adj-voucher-num {
   font-family: monospace;
   font-weight: 700;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .adj-preview-body {
@@ -7342,7 +7342,7 @@ html, body {
   padding: 2px var(--space-2);
   background: var(--surface-sunken);
   border-radius: var(--radius-pill);
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .adj-history-scroll {
@@ -7433,7 +7433,7 @@ html, body {
 }
 
 .ribbon-label {
-  color: var(--muted, #5b7068);
+  color: var(--muted);
   font-weight: 500;
 }
 
@@ -7592,7 +7592,7 @@ html, body {
 .ribbon-lbl {
   font-size: var(--text-xs);
   text-transform: uppercase;
-  color: var(--muted, #5b7068);
+  color: var(--muted);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -7744,7 +7744,7 @@ html, body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .kyc-metric-value {
@@ -7771,7 +7771,7 @@ html, body {
 .kyc-filter-group label {
   font-size: var(--text-xs);
   font-weight: 700;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   text-transform: uppercase;
 }
 
@@ -7806,7 +7806,7 @@ html, body {
 
 .kyc-row-user {
   font-size: 12px;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .kyc-row-discrepancy {
@@ -7827,7 +7827,7 @@ html, body {
 
 .kyc-row-gender {
   font-size: 11px;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .kyc-actions-cell {
@@ -7851,7 +7851,7 @@ html, body {
 
 .kyc-empty-sub {
   font-size: 13px;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   margin: 0;
 }
 
@@ -7939,7 +7939,7 @@ html, body {
 
 .retrieval-metric-label {
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -7982,7 +7982,7 @@ html, body {
 
 .retrieval-form-field label {
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   text-transform: uppercase;
 }
 
@@ -8093,7 +8093,7 @@ html, body {
 .splice-kpi-label {
   font: 700 11px/1.2 Manrope, system-ui, sans-serif;
   text-transform: uppercase;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   letter-spacing: 0.3px;
 }
 
@@ -8105,7 +8105,7 @@ html, body {
 
 .splice-kpi-sub {
   font: 500 11px/1.2 'DM Sans', system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .splice-form {
@@ -8134,7 +8134,7 @@ html, body {
 
 .splice-calc-label {
   font: 600 11px/1.2 Manrope, system-ui, sans-serif;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .splice-calc-val {
@@ -8154,7 +8154,7 @@ html, body {
 .splice-checklist-legend {
   font: 700 11.5px/1.2 Manrope, system-ui, sans-serif;
   text-transform: uppercase;
-  color: var(--muted, #60756c);
+  color: var(--muted);
   padding: 0 6px;
 }
 
@@ -8310,7 +8310,7 @@ html, body {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .mig-sub-name,
@@ -8323,7 +8323,7 @@ html, body {
 .mig-sub-meta,
 .mig-plan-price {
   font-size: var(--text-xs);
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .mig-warning-banner {
@@ -8413,7 +8413,7 @@ html, body {
   font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--muted, #60756c);
+  color: var(--muted);
 }
 
 .mig-total-val {
@@ -12142,7 +12142,7 @@ button:not([hidden]).eds-panel-dismiss {
   flex-shrink: 0;
   transition: transform .15s ease;
   font-size: 11px;
-  color: var(--muted, #667a72);
+  color: var(--muted);
 }
 #quickCollectModal .rsd-share-draft.rsd-open .rsd-share-draft-chevron { transform: rotate(90deg); }
 #quickCollectModal .rsd-share-draft-copy {
@@ -12165,7 +12165,7 @@ button:not([hidden]).eds-panel-dismiss {
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted, #667a72);
+  color: var(--muted);
   overflow-wrap: anywhere;
   /* The line is a one-line summary of the draft (the full text is one
      tap away in the expanded preview) — a wrapping two-line summary
@@ -17904,7 +17904,7 @@ th[data-sort-expense][aria-sort="descending"] {
    recorded" — the same literal #1679 uses, so its rebase drops the
    duplicate. */
 .expense-note-empty {
-  color: var(--muted, #667a72);
+  color: var(--muted);
   font-style: italic;
 }
 
@@ -18220,7 +18220,7 @@ dialog.modal-dialog-lg {
   border: 1px dashed var(--line, var(--color-neutral-200));
   border-radius: var(--ds-radius);
   text-align: center;
-  color: var(--muted, #667a72);
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -18237,7 +18237,7 @@ dialog.modal-dialog-lg {
 
 #expensesView #expensesEmpty .empty-secondary {
   font-size: 12px;
-  color: var(--muted, #667a72);
+  color: var(--muted);
 }
 
 [data-theme="dark"] #expensesView #expensesEmpty,
@@ -18384,7 +18384,7 @@ dialog.modal-dialog-lg {
   #expensesView .table-scroll tbody td:nth-child(1) {
     grid-area: date;
     font-size: 12px;
-    color: var(--muted, #667a72);
+    color: var(--muted);
     text-align: start;
   }
 
@@ -18820,7 +18820,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 .reminder-empty-note {
   font-size: var(--text-xs);
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   margin: 0;
   font-style: italic;
 }
@@ -18846,7 +18846,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .wada-kpi-label {
   display: block;
   font-size: var(--text-xs);
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   text-transform: uppercase;
   font-weight: 600;
 }
@@ -18932,7 +18932,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 .wada-cust-sub {
   font-size: var(--text-xs);
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
 }
 .wada-badge {
   padding: 3px var(--space-2);
@@ -18982,7 +18982,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 .wada-card-note {
   font-size: var(--text-xs);
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   font-style: italic;
 }
 /* Standalone Wada section (user spec 2026-12-07): the section itself
@@ -19003,8 +19003,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 #wadaView .wada-customer-results:empty { display: none; }
 #wadaView .wada-quick-add-selected { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-2-5); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line, #e2ece7); border-radius: var(--radius-xs); font-size: 13px; }
 #wadaView .wada-selected-name { font-weight: 800; color: var(--ink); }
-#wadaView .wada-selected-meta { color: var(--muted, #60756c); }
-#wadaView .wada-selected-clear { margin-inline-start: auto; background: none; border: 0; padding: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted, #60756c); cursor: pointer; }
+#wadaView .wada-selected-meta { color: var(--muted); }
+#wadaView .wada-selected-clear { margin-inline-start: auto; background: none; border: 0; padding: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); cursor: pointer; }
 #wadaView .wada-bucket { margin-bottom: 18px; }
 #wadaView .wada-bucket-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 800; color: var(--ink); }
 #wadaView .wada-bucket-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; color: var(--ink); background: var(--surface-muted, #f7faf8); border: 1px solid var(--line, #e2ece7); border-radius: var(--radius-pill); }
@@ -19043,19 +19043,19 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .installations-cards { display: grid; gap: var(--space-2-5); }
 .installations-card { background: var(--surface, var(--color-neutral-0)); border: 1px solid var(--line, #e2ece7); border-radius: var(--ds-radius); padding: var(--space-3) 14px; }
 .installations-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--space-2); }
-.installations-card-id { font-size: 11px; font-weight: 700; color: var(--muted, #60756c); }
+.installations-card-id { font-size: 11px; font-weight: 700; color: var(--muted); }
 .installations-card-name { font-size: 14px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
 .installations-area-pill { font-size: 11px; font-weight: 700; color: var(--qc-blue-text); background: var(--qc-blue-bg); border-radius: var(--radius-pill); padding: 3px var(--space-2); white-space: nowrap; }
 .installations-partial-badge { font-size: 11px; font-weight: 700; color: var(--qc-amber-text); background: var(--qc-amber-bg); border-radius: var(--radius-pill); padding: 3px var(--space-2); white-space: nowrap; }
 .installations-card-edit { margin-inline-start: auto; min-height: 44px; flex: none; }
 .installations-card-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); margin: var(--space-2-5) 0 0; }
 .installations-card-figures div { min-width: 0; }
-.installations-card-figures dt { font-size: var(--text-xs); font-weight: 700; color: var(--muted, #60756c); }
+.installations-card-figures dt { font-size: var(--text-xs); font-weight: 700; color: var(--muted); }
 .installations-card-figures dd { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .installations-net-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: 12px; }
 .installations-net-badge[data-net-kind="surplus"] { background: var(--qc-indigo-bg); color: var(--qc-indigo-text); }
 .installations-net-badge[data-net-kind="subsidy"] { background: var(--qc-rose-bg); color: var(--qc-rose-text); }
-.installations-net-badge[data-net-kind="breakeven"] { background: var(--surface-muted, #f7faf8); color: var(--muted, #60756c); }
+.installations-net-badge[data-net-kind="breakeven"] { background: var(--surface-muted, #f7faf8); color: var(--muted); }
 .installations-net-badge[data-net-kind=""] { background: none; padding: 0; }
 /* Profile sheet cleanup (Phase 11): the Edit button moved into the
    sheet header next to the close button — the bottom full-width rule
@@ -19065,11 +19065,11 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .profile-section-sheet .sheet-header { gap: var(--space-2); }
 .profile-section-sheet .sheet-header .sheet-title { flex: 1; min-width: 0; }
 .profile-section-sheet .sheet-header .profile-section-sheet-edit { width: auto; margin: 0; min-height: 44px; flex: none; }
-.profile-install-prompt { margin: var(--space-2-5) 0 0; font-size: 12px; font-weight: 600; color: var(--muted, #60756c); }
+.profile-install-prompt { margin: var(--space-2-5) 0 0; font-size: 12px; font-weight: 600; color: var(--muted); }
 .install-live-calc { grid-column: 1 / -1; margin: var(--space-2-5) 0 0; font-size: 13px; font-weight: 700; color: var(--ink); }
 /* G24 (39-2): live region stays in the accessibility tree while empty (sr-only clip, not display:none) so the first inserted text is announced; visually no box, same as before. */
 .install-live-calc:empty { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
-#wadaView .wada-bucket-empty { margin: 0; padding: var(--space-3); font-size: 12px; color: var(--muted, #60756c); background: var(--surface, var(--color-neutral-0)); border: 1px dashed var(--line, #e2ece7); border-radius: var(--radius-sm); }
+#wadaView .wada-bucket-empty { margin: 0; padding: var(--space-3); font-size: 12px; color: var(--muted); background: var(--surface, var(--color-neutral-0)); border: 1px dashed var(--line, #e2ece7); border-radius: var(--radius-sm); }
 #wadaView .wada-bucket .wada-card { margin-bottom: var(--space-2); }
 /* The bucket row's customer name is a button (tap opens the profile);
    it must read as plain text, not a button. */
@@ -19161,7 +19161,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 .waada-chip-current {
   font-size: 12.5px;
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   margin: 0;
 }
 .waada-chip-row {
@@ -19198,7 +19198,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 }
 .profile-waada-current {
   font-size: 12.5px;
-  color: var(--muted, #5c6e66);
+  color: var(--muted);
   margin: 0 0 var(--space-2-5);
 }
 .profile-waada-section .waada-chip-custom {

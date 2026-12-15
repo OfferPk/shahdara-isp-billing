@@ -555,8 +555,8 @@ input[readonly], textarea[readonly] {
 .complaint-upchain-banner-warn .complaint-upchain-title { color: var(--amber); }
 .complaint-upchain-body { display: block; font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .complaint-upchain-warning { font-size: 13px; font-weight: 600; color: var(--amber); margin: 6px 0 2px; overflow-wrap: break-word; }
-.complaint-register-card .complaint-upchain-body { display: block; color: var(--ink); }
-.complaint-register-card .complaint-upchain-warning { display: block; }
+.complaint-register-card .complaint-upchain-body { display: block; color: var(--ink); overflow-wrap: anywhere; }
+.complaint-register-card .complaint-upchain-warning { display: block; overflow-wrap: anywhere; }
 /* SISP-177: bulk-assign bar above the register filters + material badge line on synced cards. Theme tokens only. */
 .complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-bulk-bar[hidden] { display: none; }
@@ -567,7 +567,7 @@ input[readonly], textarea[readonly] {
 .root-cause-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .root-cause-body { font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
-.complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: left; }
+.complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: left; overflow-wrap: anywhere; }
 .profile-complaints-section { margin-top: var(--space-4); }
 .profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
@@ -588,7 +588,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.downtime-cause-card, .downtime-customer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.downtime-cause-card, .downtime-customer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -1727,7 +1727,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-18: Stock Book — token-only, mirrors the downtime-analytics cards. */
 .inventory-book-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .inventory-book-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .inventory-stock-card, .inventory-log-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -1840,8 +1840,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .saad-visits-dates { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
-.saad-visits-day-list, .saad-visits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.saad-visits-day-card, .saad-visits-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.saad-visits-day-list, .saad-visits-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+.saad-visits-day-card, .saad-visits-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -1891,7 +1891,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .backup-checksum-note { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .branch-guard-delta { margin: var(--space-2-5) 0 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--modal-surface); }
 .branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); }
+.branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .branch-guard-delta-voided { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 .backup-checksum-note.checksum-verified { color: var(--ink); }
 .backup-checksum-note.checksum-unverified { color: var(--color-overdue); }
@@ -1960,7 +1960,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-card-body { text-align: center; padding: var(--space-1) var(--space-2) var(--space-3); overflow-wrap: anywhere; }
 .qr-khata-isp { font-weight: 700; letter-spacing: 0.02em; margin: 0 0 2px; }
 .qr-khata-card-body h3 { margin: var(--space-2) 0 2px; }
-.qr-khata-line { margin: 3px 0; }
+.qr-khata-line { margin: 3px 0; overflow-wrap: anywhere; }
 .qr-khata-canvas { display: block; margin: var(--space-3) auto; max-width: 100%; height: auto; }
 .qr-khata-note { margin: var(--space-3) 0; overflow-wrap: break-word; }
 .qr-khata-link { overflow-wrap: anywhere; font-size: 0.85em; margin: var(--space-2-5) 0 0; }
@@ -1970,7 +1970,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; }
 .welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); }
 .welcome-slip-greeting { margin: 2px 0 6px; color: var(--muted); }
-.welcome-slip-line { margin: 3px 0; }
+.welcome-slip-line { margin: 3px 0; overflow-wrap: anywhere; }
 .welcome-slip-term { margin: 2px 0; color: var(--muted); font-size: 0.92em; }
 /* Pending works: owner notes & reminders. Theme tokens only — no hardcoded
    surfaces, so dark mode stays correct. Full text visible, no truncation. */
@@ -2077,8 +2077,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .shop-scorecard-card p strong { text-align: left; }
 }
 /* SISP-21: Digital Wallet Ledger modal (token-only, no new hex). */
-.wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.wallet-ledger-breakdown, .wallet-ledger-duplicates, .wallet-ledger-payment-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+.wallet-ledger-line, .wallet-ledger-dup, .wallet-ledger-payment { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .wallet-ledger-line p, .wallet-ledger-payment p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .wallet-ledger-line p strong, .wallet-ledger-payment p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 /* G22d: wallet-ledger badges migrated onto .ds-status (top of file). */

@@ -61,6 +61,7 @@ test('G13bl: flex rows and amount pill wrap anywhere, census put', () => {
   // G13di census: optical-budget/svg-wrap lines added anywhere.
   // G13dl census: identifier/svg-wrap/pending lines added anywhere.
   // G13dn census: metrics-grid/modal-card lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 253);
+  // G13dq census: drawer/sheet/palette lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 268);
   assert.ok(!nav.includes('word-break: break-all'));
 });

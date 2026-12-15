@@ -1,5 +1,5 @@
 // CSS Phase 4 G13at — components clip + text tail 15 (components.css only).
-// G13g4: census 376/302 after clip46 (+12 anywhere; checkin/ticket/profile-tickets/field-bag/fiber-drum/outage/storm/install-tracker/pending-works/shop-scorecard/pole-registry/mmx prose rows).
+// G13g8: census 376/314 after clip47 (+12 anywhere; profile-outage/saad-visits/profile-custody/checklist/deposit-settlement/deposit-offset/offset-entries/hardware-recovery/router-cred/group-billing-members/power-history/pole-assets prose rows).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The pending-works intro/count note and form label, profile router
 // credential note, owner-khata summary/footnote, owner month report
@@ -46,10 +46,10 @@ test('G13at-1: pending/owner/report/note prose lines now break-word', () => {
 });
 
 test('G13at-2: wrap census pinned after the twelve new lines', () => {
-  // G13at: +12 prose lines break-word (302 total).
-  // G13ba: +12 more prose lines break-word (302 total).
-  // G13bb: +12 more prose lines break-word (302 total).
-  // G13be: +12 more prose lines break-word (302 total).
+  // G13at: +12 prose lines break-word (314 total).
+  // G13ba: +12 more prose lines break-word (314 total).
+  // G13bb: +12 more prose lines break-word (314 total).
+  // G13be: +12 more prose lines break-word (314 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
   // G13br: +9 more prose lines break-word (330 total).
@@ -71,7 +71,7 @@ test('G13at-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 302);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 314);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

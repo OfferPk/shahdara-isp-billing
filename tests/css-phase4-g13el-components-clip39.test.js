@@ -48,8 +48,8 @@ test('G13el-2: pending-works/hardware/shop-scorecard lines now anywhere', () => 
 test('G13el-3: wrap census pinned after the twelve new lines', () => {
   // G13el: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13g4: +12 prose rows anywhere (302 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 302);
+  // G13g8: +12 prose rows anywhere (314 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 314);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

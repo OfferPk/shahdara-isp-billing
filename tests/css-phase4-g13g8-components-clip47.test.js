@@ -1,0 +1,71 @@
+// CSS Phase 4 G13g8 — components clip + text tail 47 (components.css only).
+// The profile-outage, saad-visits payment, profile-custody, custody
+// checklist, deposit-settlement, deposit-offset, offset-entries,
+// hardware-recovery, router-cred, group-billing-members, power-history
+// and pole-assets prose rows had no overflow-wrap. They are prose lines
+// whose long unbroken words cannot shrink min-content under break-word,
+// so they gain anywhere. Pill/badge/amount nowrap and design-pinned
+// one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[,}])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const ANYWHERE_SELECTORS = [
+  '.profile-outage-section p',
+  '.saad-visits-payment-list p',
+  '.profile-custody-section p',
+  '.profile-custody-checklist li',
+  '.profile-deposit-settlement p',
+  '.profile-deposit-offset p',
+  '.deposit-offset-entries li',
+  '.hardware-recovery-entry li',
+  '.profile-router-cred-section p',
+  '.group-billing-members p',
+  '.power-history p',
+  '.pole-registry-assets li',
+];
+
+test('G13g8-1: outage/saad-visits/custody/checklist/deposit rows now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(0, 6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13g8-2: offset/hardware/router/group/power/pole rows now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13g8-3: wrap census pinned after the twelve new lines', () => {
+  // G13g8: break-word unchanged (376 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
+  // G13g8: +12 prose rows anywhere (314 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 314);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13g8-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13g8-5: prose rows keep their layout, only wrap added; no hex', () => {
+  assert.match(ruleBody('.saad-visits-payment-list p'), /display:\s*flex;/);
+  assert.match(ruleBody('.deposit-offset-entries li'), /display:\s*flex;/);
+  assert.match(ruleBody('.pole-registry-assets li'), /display:\s*flex;/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

@@ -12667,7 +12667,22 @@ export const VISIBLE_TEXT_UR = {
   'Health Tier': 'صحت درجہ',
   'Port': 'پورٹ',
   'Chassis': 'چیسس',
-  'Speed': 'رفتار'
+  'Speed': 'رفتار',
+  // CSS Phase 4 G22c1 (content-words slice 74): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Share / Digest': 'اشتراک / خلاصہ',
+  'Reset Telemetry': 'ٹیلی میٹری ری سیٹ کریں',
+  'Supervisory Link': 'نگرانی لنک',
+  'Span (km)': 'فاصلہ (کلومیٹر)',
+  'Loopback': 'لوپ بیک',
+  'Reset Trunk State': 'ٹرنک حالت ری سیٹ کریں',
+  'Trunk LAG Name': 'ٹرنک LAG نام',
+  'Reset Clock State': 'کلاک حالت ری سیٹ کریں',
+  'Clock Node': 'کلاک نوڈ',
+  'Oscillator': 'آسیلیٹر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13284,7 +13299,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Recent Optical Budget Logs': 'حالیہ آپٹیکل بجٹ لاگز',
   'Close FAT port matrix modal': 'FAT پورٹ میٹرکس بند کریں',
   'Select FAT Enclosure': 'FAT انکلوژر منتخب کریں',
-  'Enclosure Capacity Metrics': 'انکلوژر گنجائش پیمائش'
+  'Enclosure Capacity Metrics': 'انکلوژر گنجائش پیمائش',
+  // CSS Phase 4 G22c1 (content-words slice 74): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Edit Port Allocation': 'پورٹ الاٹمنٹ ترمیم کریں',
+  'Close ONT diagnostics modal': 'ONT تشخیص بند کریں',
+  'Select Telemetry Preset': 'ٹیلی میٹری پری سیٹ منتخب کریں',
+  'Interactive GPON ONT Optical Hardware Monitor': 'انٹرایکٹو GPON ONT آپٹیکل ہارڈویئر مانیٹر',
+  'ONT Telemetry Parameters': 'ONT ٹیلی میٹری پیرامیٹرز',
+  'Recent ONT diagnostics': 'حالیہ ONT تشخیص'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

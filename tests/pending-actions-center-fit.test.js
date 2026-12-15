@@ -118,7 +118,7 @@ test('header: the title row never wraps and the title is 16px nowrap', () => {
   const row = rule(navSrc, '.pending-actions-title-row {');
   assert.ok(row.includes('flex-wrap: nowrap'), 'title row must not wrap');
   const h2 = rule(navSrc, '.pending-actions-title-row h2 {');
-  assert.ok(h2.includes('font-size: 16px'), 'title is 16px on the 48px row');
+  assert.ok(h2.includes('font-size: var(--text-md)'), 'title is 16px on the 48px row (G13l1: --text-md token)');
   assert.ok(h2.includes('white-space: nowrap'), 'title never wraps to a second line');
 });
 
@@ -166,7 +166,7 @@ test('header: the close is the unified 34px soft-slate SVG X — the sweep super
   assert.ok(close.includes('background: var(--color-slate-100)'), 'close is soft-slate, not red');
   assert.ok(close.includes('color: var(--color-slate-700)'), 'close glyph uses slate-700');
   assert.ok(close.includes('border: 1px solid var(--ds-line)'), 'close has the sweep border');
-  assert.ok(close.includes('font-size: 16px'), 'close glyph is 16px');
+  assert.ok(close.includes('font-size: var(--text-md)'), 'close glyph is 16px (G13l1: --text-md token)');
   // The universal rule is 34px soft-slate now (the sweep supersedes the
   // 48px red rule for every modal).
   const global = rule(compSrc, '.close-button,');

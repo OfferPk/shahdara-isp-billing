@@ -426,7 +426,7 @@ body.drawer-open {
 
 .drawer-technical-summary::after {
   content: '⌄';
-  font-size: 16px;
+  font-size: var(--text-md);
   margin-inline-start: auto;
   transition: transform var(--motion-med) ease;
 }
@@ -1092,7 +1092,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .sheet-title {
-  font: 700 16px/1.2 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-md)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -1206,7 +1206,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 16px;
+  font-size: var(--text-md);
   cursor: pointer;
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
@@ -1367,7 +1367,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .palette-search-icon {
-  font-size: 16px;
+  font-size: var(--text-md);
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -1379,7 +1379,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: none;
   outline: none;
   background: transparent;
-  font: 600 16px/1.3 Manrope, system-ui, sans-serif;
+  font: 600 var(--text-md)/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
 }
 
@@ -1794,7 +1794,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .mobile-action-plus {
-    font-size: 16px;
+    font-size: var(--text-md);
   }
 
   /* Compact summary grid on landscape */
@@ -1808,7 +1808,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .summary-value {
-    font-size: 16px;
+    font-size: var(--text-md);
       overflow-wrap: break-word;
       overflow-wrap: anywhere;
 }
@@ -2105,7 +2105,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .offline-sync-icon {
-  font-size: 16px;
+  font-size: var(--text-md);
   line-height: 1;
   flex-shrink: 0;
 }
@@ -2183,7 +2183,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .offline-sync-dismiss {
   background: transparent;
   border: none;
-  font-size: 16px;
+  font-size: var(--text-md);
   color: inherit;
   cursor: pointer;
   padding: var(--space-1);
@@ -2323,7 +2323,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .speed-action-icon {
-  font-size: 16px;
+  font-size: var(--text-md);
   line-height: 1;
 }
 
@@ -3281,7 +3281,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
   border-radius: var(--radius-xs);
-  font: 500 16px/1.4 Manrope, system-ui, sans-serif;
+  font: 500 var(--text-md)/1.4 Manrope, system-ui, sans-serif;
   background: var(--surface);
   color: var(--ink);
   transition: border-color var(--motion-med) ease, box-shadow var(--motion-med) ease;
@@ -3598,7 +3598,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--ink);
-  font: 600 16px Manrope, system-ui, sans-serif;
+  font: 600 var(--text-md) Manrope, system-ui, sans-serif;
 }
 
 .diag-results-box {
@@ -3795,7 +3795,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--ink);
-  font: 600 16px Manrope, system-ui, sans-serif;
+  font: 600 var(--text-md) Manrope, system-ui, sans-serif;
 }
 
 /* Field Collection Route 5 fixes (D5): one horizontal scroll row —
@@ -4363,7 +4363,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-md);
   font-family: inherit;
   box-sizing: border-box;
 }
@@ -5065,7 +5065,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-stat-val {
-  font: 800 16px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-md)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin-top: var(--space-0-5);
   overflow-wrap: break-word;
@@ -5100,7 +5100,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  font: 600 16px/1.2 'DM Sans', monospace;
+  font: 600 var(--text-md)/1.2 'DM Sans', monospace;
   color: var(--ink);
 }
 
@@ -5238,7 +5238,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--surface);
   color: var(--ink);
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -5343,7 +5343,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-md);
 }
 
 .van-qty-control-row {
@@ -5360,7 +5360,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 700;
 }
 
@@ -5831,7 +5831,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .budget-kpi-val {
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 800;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: var(--ink);
@@ -6086,7 +6086,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--input-bg);
   color: var(--text);
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--text-md);
 }
 
 .fdt-metrics-bar {
@@ -6185,7 +6185,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 6px;
   border: 1px solid var(--line);
-  font-size: 16px;
+  font-size: var(--text-md);
   background: var(--input-bg);
   color: var(--text);
 }
@@ -6342,7 +6342,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 6px;
   border: 1px solid var(--line);
-  font-size: 16px;
+  font-size: var(--text-md);
   background: var(--input-bg);
   color: var(--text);
 }
@@ -6545,7 +6545,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .remediation-icon {
-  font-size: 16px;
+  font-size: var(--text-md);
   line-height: 1;
 }
 
@@ -6573,7 +6573,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-meta-group input {
   padding: var(--space-2) var(--space-2-5);
-  font-size: 16px;
+  font-size: var(--text-md);
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
@@ -6944,7 +6944,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .olts-metric-val {
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -7044,7 +7044,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .identifier-metric-val {
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -7145,7 +7145,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .mpo-metric-val {
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 800;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -7500,7 +7500,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-md);
   line-height: 1;
   cursor: pointer;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
@@ -7816,7 +7816,7 @@ body {
   background: var(--color-slate-100);
   color: var(--color-slate-700);
   border: 1px solid var(--ds-line);
-  font-size: 16px;
+  font-size: var(--text-md);
   flex-shrink: 0;
 }
 
@@ -7860,7 +7860,7 @@ body {
 
 .pending-actions-title-row h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 700;
   color: var(--text-color);
   white-space: nowrap;

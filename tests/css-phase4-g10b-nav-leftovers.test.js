@@ -51,12 +51,16 @@ test('G10b-nav: no sub-16px input font-size left in nav.css', () => {
 });
 
 test('G10b-nav: raised controls are exactly 16px', () => {
-  assert.ok(navCss.includes('font: 600 16px/1.3 Manrope')); // command-palette-input (G21 repoint)
-  assert.ok(navCss.includes('font: 500 16px/1.4 Manrope')); // wizard trio
-  assert.equal((navCss.match(/font: 600 16px Manrope/g) || []).length, 2); // diag + route
-  assert.ok(navCss.includes("font: 600 16px/1.2 'DM Sans', monospace;")); // optical-num-input
-  // 8 raised here + 15 pre-existing + 1 G44d flag strip (pending close).
-  assert.equal((navCss.match(/font-size: 16px;/g) || []).length, 24);
+  // G13l1: the 16px family rides --text-md (exact 16px), so the
+  // raised controls still compute 16px; spelling is the token.
+  assert.ok(navCss.includes('font: 600 var(--text-md)/1.3 Manrope')); // command-palette-input (G21 repoint)
+  assert.ok(navCss.includes('font: 500 var(--text-md)/1.4 Manrope')); // wizard trio
+  assert.equal((navCss.match(/font: 600 var\(--text-md\) Manrope/g) || []).length, 2); // diag + route
+  assert.ok(navCss.includes("font: 600 var(--text-md)/1.2 'DM Sans', monospace;")); // optical-num-input
+  // 8 raised here + 15 pre-existing + 1 G44d flag strip (pending
+  // close) + 2 pre-existing token sites; G13l1 tokenised all 24
+  // literals onto --text-md, so the token count is 26.
+  assert.equal((navCss.match(/font-size: var\(--text-md\);/g) || []).length, 26);
 });
 
 test('G10b-nav: field-tools breakpoint 600 consolidated to 620', () => {

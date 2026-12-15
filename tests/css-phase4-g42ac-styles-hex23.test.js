@@ -1,0 +1,74 @@
+// CSS Phase 4 G42ac — styles hex tail 23, border-color dead
+// fallbacks plus case normalisation. Census at base: the
+// stable-token route is exhausted — the only remaining exact
+// stable match is the chart offline swatch amber, kept as hex
+// by an earlier parent decision recorded beside it, so it
+// stays untouched. This slice drops the thirty dead hex
+// fallbacks on the border-color token: it is defined once in
+// the tokens.css root block through the ds-line token,
+// tokens.css loads before styles.css, and the chain flips in
+// dark, so the fallbacks never fired in either theme. The
+// nested token fallbacks on the same name stay untouched. It
+// also lowercases the last uppercase hex spelling in the
+// sheet, in its rule and its naming comment. The distinct
+// count is unmoved because the fallback hex also occurs
+// outside fallbacks; the fallback-site count drops instead.
+// Rendering is identical in both themes. Skipped unsafe: the
+// slate and pale base families would flip unreadable in
+// dark, one pale literal sits in an attribute selector
+// matching inline styles, the chart offline swatch stays
+// hex, and the primary-token fallbacks are live because that
+// token has no root definition. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42ac: border-color sites ride the bare token', () => {
+  assert.equal(raw.split('var(--border-color)').length - 1, 31);
+  assert.ok(!/var\(--border-color\s*,\s*#/.test(raw),
+    'dead border-color fallback remains');
+});
+
+test('G42ac: border-color token chain stays defined', () => {
+  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 1,
+    'border-color definition moved');
+  assert.ok(tokens.includes('--ds-line: #e2e8f0;'),
+    'ds-line light value moved');
+  assert.ok(tokens.includes('--ds-line: #253d35;'),
+    'ds-line dark value moved');
+});
+
+test('G42ac: nested border-color fallbacks stay untouched', () => {
+  assert.equal(
+    raw.split('var(--border-color, var(--color-slate-300))').length - 1, 24,
+    'nested fallback count moved');
+});
+
+test('G42ac: migrated sites keep their colour roles', () => {
+  const body = strip(raw);
+  const paid = body.indexOf('.customer-card-name--paid');
+  assert.ok(paid >= 0
+    && /color:\s*#1e3a5f/.test(body.slice(paid, paid + 80)),
+    'paid name navy spelling not normalised');
+  assert.ok(!raw.includes('#1E3A5F'), 'uppercase navy spelling remains');
+  const swatch = body.indexOf('.chart-legend-swatch--offline');
+  assert.ok(swatch >= 0
+    && /background:#f59e0b/.test(body.slice(swatch, swatch + 80)),
+    'offline swatch must stay hex by parent decision');
+});
+
+test('G42ac: distinct hex count holds, fallback sites drop', () => {
+  const body = strip(raw);
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 557, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 557,
+    'lowercasing ratchet must stay put');
+  const fallbacks = body.match(
+    /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
+  assert.equal(fallbacks.length, 297, String(fallbacks.length));
+});

@@ -12172,7 +12172,22 @@ export const VISIBLE_TEXT_UR = {
   'Set status': 'حالت مقرر کریں',
   'Checklists': 'چیک لسٹیں',
   'Record issue': 'مسئلہ درج کریں',
-  'Review note': 'جائزہ نوٹ'
+  'Review note': 'جائزہ نوٹ',
+  // CSS Phase 4 G22au (content-words slice 41): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Goal id': 'ہدف شناخت',
+  'Filter by year': 'سال کے مطابق چھانٹیں',
+  'From date': 'آغاز تاریخ',
+  'To date': 'اختتام تاریخ',
+  'Promised date': 'وعدہ تاریخ',
+  'Record an expiry note': 'میعاد ختم نوٹ درج کریں',
+  'Paid date': 'ادا شدہ تاریخ',
+  'Refund reference': 'واپسی حوالہ',
+  'Age as of date': 'تاریخ کے مطابق عمر',
+  'Date effective': 'مؤثر تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12467,7 +12482,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pin Tube Slitting QA to favorites': 'ٹیوب سلٹنگ QA پسندیدہ میں پن کریں',
   'Pin Conduit Pulling QA to favorites': 'کنڈیوٹ پلنگ QA پسندیدہ میں پن کریں',
   'Pin Spectral Water-Peak QA to favorites': 'اسپیکٹرل واٹر پیک QA پسندیدہ میں پن کریں',
-  'Pin FOSC Seal QA to favorites': 'FOSC سیل QA پسندیدہ میں پن کریں'
+  'Pin FOSC Seal QA to favorites': 'FOSC سیل QA پسندیدہ میں پن کریں',
+  // CSS Phase 4 G22au (content-words slice 41): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Pin Thermal Cycling QA to favorites': 'تھرمل سائیکلنگ QA پسندیدہ میں پن کریں',
+  'Search payments by name, phone, amount, reference, or receipt number': 'نام، فون، رقم، حوالہ یا رسید نمبر سے ادائیگیاں تلاش کریں',
+  'Quick filters': 'فوری چھانٹ',
+  'Recent receipts': 'حالیہ رسیدیں',
+  'Sort transactions': 'لین دین ترتیب دیں',
+  'All recorded payments': 'تمام درج شدہ ادائیگیاں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

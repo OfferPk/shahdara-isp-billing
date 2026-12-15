@@ -40,7 +40,7 @@ test('G13k: tag and inbox prose lines wrap', () => {
 
 test('G13k: profile, shell and confirm prose lines wrap', () => {
   assert.ok(strip(read('profile-ui.css')).includes('.profile-complaints-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }'));
-  assert.ok(strip(read('screen-router.css')).includes('.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }'));
+  assert.ok(strip(read('screen-router.css')).includes('.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13eq clip tail 38: shell prose anywhere upgrade, fallback kept
   assert.ok(strip(read('ui-feedback.css')).includes('.app-confirm-message { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14px; overflow-wrap: break-word; }'));
 });
 
@@ -68,6 +68,6 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 323); // G13en clip tail 37: +12 anywhere prose/empty lines
+  assert.equal(anywhere, 335); // G13eq clip tail 38: +12 anywhere prose/empty lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

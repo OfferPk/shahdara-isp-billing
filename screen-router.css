@@ -121,8 +121,8 @@ body.sr-screen-mode[data-screen="customers"] .sr-screen-header {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); overflow-wrap: break-word; }
-.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
+.shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .shell-empty-state .shell-empty-action { margin-top: var(--space-3); overflow-wrap: anywhere; }
 
 /* Collapse (never delete) Home-only content while a feature screen is open.
@@ -552,7 +552,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   margin: 2px 0 0;
   font-size: 12px;
   color: var(--muted);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .home-today-wa-btn {
   overflow-wrap: anywhere;
@@ -770,7 +770,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   color: var(--ds-success);
   background: var(--ds-footer-good);
   border-radius: var(--radius-sm);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .home-today-card {

@@ -12760,7 +12760,22 @@ export const VISIBLE_TEXT_UR = {
   'Default Link Format': 'طے شدہ لنک فارمیٹ',
   'Default Trunk Profile': 'طے شدہ ٹرنک پروفائل',
   'Default Configured Protocol': 'طے شدہ ترتیب شدہ پروٹوکول',
-  'Monthly report': 'ماہانہ رپورٹ'
+  'Monthly report': 'ماہانہ رپورٹ',
+  // CSS Phase 4 G22c6 (content-words slice 79): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Analytics': 'تجزیات',
+  'Inventory': 'انوینٹری',
+  'Installations': 'انسٹالیشنز',
+  'Loans': 'قرضے',
+  'More': 'مزید',
+  'Bills': 'بل',
+  'Business Analytics': 'کاروباری تجزیات',
+  'Network Diagnostics Lab': 'نیٹ ورک تشخیص لیب',
+  'Monthly Target': 'ماہانہ ہدف',
+  'Loan Ledger': 'قرض کھاتہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13421,7 +13436,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Recent macro-bend field audits': 'حالیہ میکرو بینڈ فیلڈ آڈٹ',
   'Close attenuator modal': 'اٹینیویٹر بند کریں',
   'Select Attenuator Preset': 'اٹینیویٹر پری سیٹ منتخب کریں',
-  'Select ONU Receiver Class': 'ONU ریسیور کلاس منتخب کریں'
+  'Select ONU Receiver Class': 'ONU ریسیور کلاس منتخب کریں',
+  // CSS Phase 4 G22c6 (content-words slice 79): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Interactive Optical Attenuator Schematic Visualizer': 'انٹرایکٹو آپٹیکل اٹینیویٹر اسکیمیٹک ویژولائزر',
+  'Attenuator Hardware and Optical Input': 'اٹینیویٹر ہارڈویئر اور آپٹیکل ان پٹ',
+  'Attenuator Calibration Metadata': 'اٹینیویٹر کیلیبریشن میٹا ڈیٹا',
+  'Recent optical attenuation field audits': 'حالیہ آپٹیکل اٹینیویشن فیلڈ آڈٹ',
+  'Close ORL modal': 'ORL بند کریں',
+  'Select ORL Preset': 'ORL پری سیٹ منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -428,7 +428,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-receipt-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; color: var(--ink); }
 .shop-passbook-section { margin-top: var(--space-5); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .shop-passbook-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); }
-.shop-passbook-controls label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--ink); }
+.shop-passbook-controls label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .shop-passbook-rows { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .shop-passbook-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 13px; color: var(--ink); min-width: 0; }
 .shop-passbook-rows li small { color: var(--muted); overflow-wrap: break-word; }
@@ -460,7 +460,7 @@ input[readonly], textarea[readonly] {
    file); border + inline alignment stay local. */
 .commission-badge { border: 1px solid var(--line); vertical-align: middle; }
 .commission-rule-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
-.commission-rule-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; font-weight: 600; color: var(--muted); flex: 1 1 130px; min-width: 0; }
+.commission-rule-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; font-weight: 600; color: var(--muted); flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
 .commission-posted { color: var(--green); font-weight: 600; font-size: 13px; margin: 6px 0 0; }
 .commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; }
 /* SISP-2: monthly billing cycle card + modal. Theme tokens only. */
@@ -657,7 +657,7 @@ input[readonly], textarea[readonly] {
 /* SISP-103: PON port capacity rows — theme tokens only (amber state uses
    the pending palette, red state the overdue token), so the card renders
    correctly in light and dark mode. */
-.pon-capacity-summary { display: grid; gap: 6px; margin-top: 6px; }
+.pon-capacity-summary { display: grid; gap: 6px; margin-top: 6px; overflow-wrap: anywhere; }
 .pon-cap-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); }
 .pon-cap-row p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); }
 .pon-cap-row p strong { color: var(--ink); }
@@ -742,7 +742,7 @@ input[readonly], textarea[readonly] {
 .splitter-map-technician { margin: var(--space-1) 0 var(--space-2); }
 .splitter-att-btn { margin-top: var(--space-2); }
 .optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); }
-.optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; }
+.optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-result { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .optical-budget-rows p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -766,7 +766,7 @@ input[readonly], textarea[readonly] {
 .dfib-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .dfib-add-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); }
 .dfib-add-row .form-input { flex: 1 1 200px; min-width: 0; }
-.dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); }
+.dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .dfib-spares-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); margin: var(--space-2) 0; }
 .dfib-cable-list { display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
 .dfib-cable-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
@@ -787,7 +787,7 @@ input[readonly], textarea[readonly] {
 .dfib-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); }
 .dfib-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .dfib-assign-row { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
-.dfib-assign-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); }
+.dfib-assign-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .dfib-core-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1819,7 +1819,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 
 /* Saad visit log: per-visit job record + month-end summary. Token-only. */
 .saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.saad-visits-month-summary { margin: var(--space-2) 0 var(--space-4); }
+.saad-visits-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
 .saad-visits-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
 .saad-visits-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
@@ -1893,7 +1893,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .sync-code-paste textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 /* Installation tracker: dashboard card + modal lists. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .install-tracker-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.install-tracker-month-summary { margin: var(--space-2) 0 var(--space-4); }
+.install-tracker-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
 .install-tracker-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .install-tracker-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); }
 .install-tracker-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
@@ -4181,7 +4181,7 @@ button.expense-roznamcha-badge {
   font-size: var(--text-sm);
   font-variant-numeric: var(--numeric);
 }
-.expense-budget-alerts { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--amber); border-radius: var(--radius-md); background: var(--amber-bg); }
+.expense-budget-alerts { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--amber); border-radius: var(--radius-md); background: var(--amber-bg); overflow-wrap: break-word; }
 .expense-budget-alerts-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .expense-budget-alert-line { margin: var(--space-1) 0 0; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -4224,7 +4224,7 @@ button.expense-roznamcha-badge {
 .credit-transfer-list li strong { color: var(--ink); }
 .credit-transfer-available { color: var(--ink); font-weight: 700; }
 .credit-transfer-due-note { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
-.credit-transfer-error { color: var(--color-overdue); font-size: 13px; min-height: 1em; }
+.credit-transfer-error { color: var(--color-overdue); font-size: 13px; min-height: 1em; overflow-wrap: break-word; }
 .credit-transfer-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .credit-transfer-row strong { color: var(--ink); }
 .credit-transfer-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -4530,8 +4530,7 @@ button:not([hidden]).help-info-btn {
    Token-only, no hex. */
 .help-guide-modal .help-guide-body {
   font-size: 0.95rem;
-  line-height: 1.5;
-}
+  line-height: 1.5; overflow-wrap: break-word; }
 
 /* SISP-108: archive dialog disconnect capture (reason select, win-back
    eligibility, optional note) inside the shared billing-modal shell —
@@ -4710,7 +4709,7 @@ button:not([hidden]).help-info-btn {
 .calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); }
 .calculation-rules summary { cursor: pointer; padding: 9px var(--space-3); font-size: 12px; font-weight: 700; color: var(--ink); list-style: none; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 .calculation-rules summary::-webkit-details-marker { display: none; }
-.calculation-rules .chart-caption { margin: 0; padding: 0 var(--space-3) var(--space-2-5); }
+.calculation-rules .chart-caption { margin: 0; padding: 0 var(--space-3) var(--space-2-5); overflow-wrap: break-word; }
 .stx-row { grid-template-columns: minmax(160px, 1.6fr) minmax(110px, 1fr) minmax(110px, .9fr) minmax(110px, .9fr); }
 .stx-amount-cell .report-cell-value { font-variant-numeric: tabular-nums; }
 /* The drawer 'Mode: Owner' button shares the 40px icon-button class

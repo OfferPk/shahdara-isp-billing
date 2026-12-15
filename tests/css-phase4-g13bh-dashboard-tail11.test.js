@@ -75,5 +75,5 @@ test('G13bh-4: no space-between flex row lacks overflow-wrap; ellipsis kept', ()
 
 test('G13bh-5: no new hex in dashboard.css (distinct fence 2)', () => {
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2);
+  assert.equal(distinct.size, 0); // G13k2: print ink respelled, hex census zero
 });

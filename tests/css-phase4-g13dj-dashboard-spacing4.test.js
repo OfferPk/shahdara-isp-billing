@@ -51,5 +51,5 @@ test('G13dj-4: exact sum spellings for the named families', () => {
 
 test('G13dj-5: no new hex (dashboard distinct fence 2)', () => {
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2);
+  assert.equal(distinct.size, 0); // G13k2: print ink respelled, hex census zero
 });

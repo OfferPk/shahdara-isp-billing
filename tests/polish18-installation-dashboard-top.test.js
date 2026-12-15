@@ -250,7 +250,7 @@ test('css: the installation tile has its own accent, light and dark, with no new
   // the #fafcfb card background away — one hex leaves, none added).
   const stripped = dashboardCss.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2, `dashboard.css must stay at 2 distinct hex colours (G42d), got ${distinct.size}`); // G42d
+  assert.equal(distinct.size, 0, `dashboard.css must stay at 0 distinct hex colours (G13k2), got ${distinct.size}`); // G13k2: print ink respelled
 });
 
 test('css: the home tile grid stays four columns — the 5th tile wraps inside the same region', () => {

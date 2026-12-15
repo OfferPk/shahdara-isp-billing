@@ -60,7 +60,7 @@ test('G13cp-4: decision-needed hues stay literal, disclosed', () => {
   // this sheet, so the literal spelling stays until tokens.css
   // names a stable hue; same for the accent/shadow families.
   assert.ok(tokens.includes('--color-info-strong: #d5e2ff;'));
-  assert.ok(!css.includes('[data-theme="dark"] .summary-daily-closing'));
+  assert.ok(css.includes('[data-theme="dark"] .summary-daily-closing')); // G13k2: flip-safe dark twin added, literal pair preserved in dark
   assert.ok(css.includes('rgb(77 166 134 / 15%)'));
 });
 
@@ -69,5 +69,5 @@ test('G13cp-5: rgba census is zero and no new hex enters', () => {
   assert.equal(rgba.length, 0);
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
-  assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);
+  assert.deepEqual([...distinct].sort(), []); // G13k2: print ink respelled rgb()/black, dashboard hex census zero
 });

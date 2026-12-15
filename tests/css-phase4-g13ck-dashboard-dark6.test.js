@@ -50,5 +50,5 @@ test('G13ck-5: rgba census drops by the family and no new hex enters', () => {
   assert.equal(rgba.length, 0); // G13cp: last families respelled to modern rgb() alpha syntax, census zero
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
-  assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);
+  assert.deepEqual([...distinct].sort(), []); // G13k2: print ink respelled rgb()/black, dashboard hex census zero
 });

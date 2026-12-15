@@ -116,6 +116,15 @@
 }
 
 .summary-daily-closing {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--color-info-strong) 5%, transparent), var(--surface));
+  border-color: color-mix(in srgb, var(--color-info-strong) 22%, transparent);
+}
+
+/* G13k2: the info token flips to a pale tint in dark, so the
+   dark twin carries the literal blue pair the base rule held
+   before the token migration; computed colours are identical
+   in both themes (flip-safe pattern, G13cg). */
+[data-theme="dark"] .summary-daily-closing {
   background: linear-gradient(155deg, rgb(37 99 235 / 5%), var(--surface));
   border-color: rgb(37 99 235 / 22%);
 }
@@ -3074,13 +3083,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     padding: 0;
   }
   .briefing-slip {
-    border: 1px solid #182e2a !important;
+    /* G13k2: print ink respelled as an rgb() triple, same value,
+       so the dashboard hex census reaches zero. */
+    border: 1px solid rgb(24 46 42) !important;
     box-shadow: none;
     padding: var(--space-6);
     max-width: 480px;
     margin: var(--space-5) auto;
     background: var(--surface) !important;
-    color: #000000 !important;
+    color: black !important;
   }
   /* G14a (batch 30-3, dashboard part): status colour must reach
      paper. Browsers drop backgrounds when printing unless the

@@ -94,5 +94,5 @@ test('G13a-6: no new hex in dashboard.css (distinct fence 2 (G42d))', () => {
   // Same counting as plan581/G14a: comments stripped first (raw
   // count including comments is higher on base and after alike).
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2); // G42d: hex tail, print slip only
+  assert.equal(distinct.size, 0); // G13k2: print ink respelled, hex census zero
 });

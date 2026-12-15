@@ -414,7 +414,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .shop-settlement-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-settlement-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.shop-settlement-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.shop-settlement-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .shop-settlement-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .shop-settlement-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .shop-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
@@ -477,7 +477,7 @@ input[readonly], textarea[readonly] {
 .billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .billing-cycle-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.billing-cycle-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.billing-cycle-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .billing-cycle-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .billing-cycle-last-run { color: var(--ink); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
@@ -519,7 +519,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .complaint-register-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .complaint-register-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.complaint-register-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.complaint-register-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .complaint-register-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .complaint-register-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .complaint-register-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -583,7 +583,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .downtime-analytics-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-analytics-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.downtime-analytics-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.downtime-analytics-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .downtime-analytics-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .downtime-analytics-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
@@ -641,7 +641,7 @@ input[readonly], textarea[readonly] {
 .upstream-sla-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .upstream-sla-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.upstream-sla-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.upstream-sla-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .upstream-sla-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .upstream-sla-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
@@ -678,8 +678,8 @@ input[readonly], textarea[readonly] {
 .pon-cap-flag-amber { color: var(--color-pending); }
 .pon-cap-flag-red { color: var(--color-overdue); }
 .splitter-map-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.splitter-map-summary p strong { color: var(--ink); }
-.splitter-map-summary p small { color: var(--muted); }
+.splitter-map-summary p strong { color: var(--ink); overflow-wrap: anywhere; }
+.splitter-map-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .splitter-map-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 /* SISP-78: JC box splice map — all chrome uses theme tokens (dialog sits
    on var(--modal-surface)). The .jc-swatch fill is the literal TIA-598
@@ -1608,8 +1608,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   overflow-wrap: break-word;
 }
 /* SISP-17: Monthly Complaint Report (token-only; dialog uses shared .billing-modal). */
-.monthly-complaint-report-summary p span { color: var(--ink); font-weight: 600; }
-.monthly-complaint-report-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.monthly-complaint-report-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.monthly-complaint-report-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .monthly-report-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .monthly-report-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .monthly-report-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -1656,7 +1656,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .roznamcha-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .roznamcha-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.roznamcha-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.roznamcha-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .roznamcha-summary p small { color: var(--muted); overflow-wrap: anywhere; }
 .roznamcha-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .roznamcha-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
@@ -1733,7 +1733,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
 .inventory-stock-card.inventory-low p strong { color: var(--color-overdue); }
-.inventory-low-note span { color: var(--color-overdue); font-weight: 700; }
+.inventory-low-note span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 .inventory-book-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .inventory-book-form .form-input { width: 100%; }
 .inventory-book-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -5202,7 +5202,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    keeps the compact 12px the inline style used to win with. */
 .table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }
 .ds-compact-table--collapse { border-collapse: collapse; }
-.ds-note-text--md { font-size: 13px; }
+.ds-note-text--md { font-size: 13px; overflow-wrap: anywhere; }
 .ds-stack-item { margin-bottom: var(--space-2-5); overflow-wrap: break-word; }
 .ds-stack-block { margin: var(--space-2-5) 0; overflow-wrap: break-word; }
 .ds-tight-list { margin: var(--space-1) 0; overflow-wrap: break-word; }

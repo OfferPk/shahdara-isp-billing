@@ -75,8 +75,8 @@ test('G22ad: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ad: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred ninety-five visible entries before this slice, ten
   // added here; one hundred eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 735); // G22bt slice 66 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 372); // G22bt slice 66 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 745); // G22bu slice 67 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 378); // G22bu slice 67 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ad: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
   const meterEl = ariaEl('CAC sensitivity presets');
-  const otherEl = ariaEl('Close Field Tools modal');
+  const otherEl = ariaEl('Close billing slips modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ad: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک کے احاطے کے آلات اور او این یو اثاثہ زندگی چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'گاہک حصول لاگت حساسیت پیش سیٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close billing slips modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Customer Premises Equipment CPE and ONU Asset Lifecycle Chart');
   assert.equal(meterEl.attrs['aria-label'], 'CAC sensitivity presets');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Close billing slips modal');
 });

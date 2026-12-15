@@ -2320,7 +2320,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-member input { width: 20px; height: 20px; flex-shrink: 0; }
 .group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .group-billing-card p strong { color: var(--ink); text-align: right; }
 .group-billing-members p { margin: 0 0 6px; }
@@ -2341,15 +2341,15 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .customer-search-field-select:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; }
 .mohalla-dashboard-heading h3 { margin: 2px 0 var(--space-1); color: var(--ink); font-size: 17px; overflow-wrap: break-word; }
-.mohalla-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-2-5); margin-top: var(--space-2-5); }
-.mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); color: var(--ink); min-height: 92px; }
+.mohalla-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-2-5); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
+.mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); color: var(--ink); min-height: 92px; overflow-wrap: anywhere; }
 @media (hover: hover) {
   .mohalla-card:hover { border-color: var(--green); }
 }
 /* SISP-175: the card is a container now — the main button carries the
    name/count/stats and the Customers navigation, the collect button is
    its sibling so a tap on it can never trigger the navigation. */
-.mohalla-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: none; padding: 0; cursor: pointer; color: var(--ink); font: inherit; width: 100%; }
+.mohalla-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: none; padding: 0; cursor: pointer; color: var(--ink); font: inherit; width: 100%; overflow-wrap: anywhere; }
 .mohalla-card-main:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .mohalla-card-name { display: block; width: 100%; font-size: 14px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mohalla-card-count { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); }
@@ -2374,7 +2374,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .suspense-intro, .suspense-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .suspense-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .suspense-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.suspense-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.suspense-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .suspense-card p strong { color: var(--ink); text-align: right; }
 .suspense-card-claimed { opacity: 0.85; }
@@ -2401,7 +2401,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-zones-empty { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-card p strong { color: var(--ink); text-align: right; }
 .power-card-outage { border-color: var(--color-pending); }
@@ -2427,8 +2427,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .supplier-khata-intro { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .supplier-khata-summary-line { color: var(--ink); font-size: 13px; font-weight: 600; overflow-wrap: break-word; }
 .supplier-khata-form { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
-.supplier-khata-list { display: grid; gap: var(--space-2-5); }
-.supplier-khata-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.supplier-khata-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
+.supplier-khata-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .supplier-khata-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .supplier-khata-card p strong { color: var(--ink); text-align: right; }
 .supplier-khata-card-settled { opacity: 0.85; }
@@ -2444,8 +2444,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    cards render correctly in dark mode. */
 .tool-custody-intro, .tool-custody-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .tool-custody-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
-.tool-custody-list { display: grid; gap: var(--space-3); }
-.tool-custody-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.tool-custody-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.tool-custody-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .tool-custody-card-due { border-color: var(--color-overdue); }
 .tool-custody-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .tool-custody-card p strong { color: var(--ink); text-align: right; }
@@ -2508,7 +2508,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .lineman-scorecard-modal .modal-body { display: grid; gap: var(--space-3); }
 .lineman-new-connections p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-new-connections .lineman-note { display: block; font-size: 12px; overflow-wrap: break-word; }
-.lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; }
+.lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; overflow-wrap: anywhere; }
 .lineman-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: break-word; }
 .lineman-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-card p strong { color: var(--ink); text-align: right; }
@@ -2526,7 +2526,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .billing-register-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; margin: var(--space-3) 0 var(--space-1); }
 .billing-register-controls .report-filters { margin: 0; }
 .billing-register-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-2) 0 var(--space-2-5); }
-.billing-register-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.billing-register-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .register-row { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(90px, .8fr)) minmax(86px, .6fr); gap: var(--space-3); align-items: center; border: 1px solid var(--line); border-radius: 11px; padding: var(--space-3) 14px; overflow-wrap: anywhere; }
 .register-customer { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* Reports Register & audit polish: the card is one header row + one

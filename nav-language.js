@@ -12622,7 +12622,22 @@ export const VISIBLE_TEXT_UR = {
   'Bore Fill': 'بور بھرائی',
   'Operational Status': 'عملی حالت',
   'PON Port Identifier': 'PON پورٹ شناخت',
-  'DBA Mode': 'DBA موڈ'
+  'DBA Mode': 'DBA موڈ',
+  // CSS Phase 4 G22by (content-words slice 71): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Inspect Hub Subscribers': 'حب صارفین کا جائزہ لیں',
+  'UTS Load': 'UTS لوڈ',
+  'Inspect Sector Subscribers': 'سیکٹر صارفین کا جائزہ لیں',
+  'One-Way Latency': 'یک طرفہ تاخیر',
+  'Drop Rate': 'ڈراپ شرح',
+  'Arc Count (Wear)': 'آرک گنتی (گھساؤ)',
+  'Cleave Angle': 'کلیو زاویہ',
+  'Est Loss': 'تخمینی نقصان',
+  'Convergence': 'ہم آہنگی',
+  'Bitrate': 'بٹ ریٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13209,7 +13224,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close field route sheet': 'فیلڈ روٹ شیٹ بند کریں',
   'Route sheet view': 'روٹ شیٹ منظر',
   'Field day target and progress': 'فیلڈ دن ہدف اور پیش رفت',
-  'Route collection status filter': 'روٹ وصولی حالت فلٹر'
+  'Route collection status filter': 'روٹ وصولی حالت فلٹر',
+  // CSS Phase 4 G22by (content-words slice 71): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'More route actions': 'مزید روٹ کارروائیاں',
+  'Close field work orders': 'فیلڈ کام آرڈر بند کریں',
+  'Close sync conflicts modal': 'سنک تنازعات بند کریں',
+  'Filter sync conflicts': 'سنک تنازعات چھانٹیں',
+  'Close optical signal map modal': 'آپٹیکل سگنل نقشہ بند کریں',
+  'Filter optical nodes': 'آپٹیکل نوڈ چھانٹیں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

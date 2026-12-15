@@ -1686,11 +1686,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
  * hard-coded hex (design-tokens ratchet). The dialog itself reuses the
  * shared .billing-modal / .modal-card rules, so its container already
  * uses var(--modal-surface) in both themes. */
-.ticket-preset-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ticket-preset-row { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-preset-btn.ticket-preset-active { border-color: var(--green); background: var(--color-paid-bg); color: var(--color-paid); }
-.field-tickets-list { display: grid; gap: var(--space-3); }
-.ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 53px; }
-.ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.field-tickets-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 53px; overflow-wrap: anywhere; }
+.ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); }
 .ticket-card p span:first-child { color: var(--muted); }
 .ticket-card p strong { text-align: right; }
@@ -1711,12 +1711,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .complaint-fix-collect-row, .ticket-fix-collect-row { margin: 0; }
 .complaint-register-card .complaint-fix-collect-row { justify-content: flex-start; }
 .ticket-resolve-collect { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--amber); background: var(--amber-bg); border-radius: var(--radius-md); padding: var(--space-2); }
-.ticket-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ticket-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-resolve-form { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.ticket-resolve-line { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.ticket-resolve-line { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
 .profile-tickets-warning { color: var(--amber); font-weight: 700; overflow-wrap: break-word; }
-.profile-tickets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.profile-tickets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 700px) {
   .ticket-resolve-line { grid-template-columns: 1fr; }
@@ -1753,7 +1753,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-127: Field Bag — token-only, mirrors the stock book cards. */
 .field-bag-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .field-bag-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.field-bag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.field-bag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .field-bag-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .field-bag-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .field-bag-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -1769,7 +1769,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .fiber-drum-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .fiber-drum-summary p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .fiber-drum-summary p strong { color: var(--ink); overflow-wrap: anywhere; }
-.fiber-drum-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.fiber-drum-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .fiber-drum-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .fiber-drum-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .fiber-drum-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -1783,7 +1783,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-7: feeder outage impact — mirrors the downtime analytics cards. */
 .outage-impact-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .outage-impact-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.outage-impact-result-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.outage-impact-result-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .outage-impact-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .outage-impact-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -1803,9 +1803,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .storm-inspection-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .storm-inspection-run-meta { color: var(--ink); font-size: 13px; font-weight: 600; margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .storm-inspection-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
-.storm-inspection-list { display: grid; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
+.storm-inspection-list { display: grid; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .storm-inspection-zone h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); }
-.storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
+.storm-inspection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); overflow-wrap: anywhere; }
 .storm-inspection-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .storm-inspection-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .storm-inspection-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }

@@ -43,7 +43,8 @@ test('G13au: flex rows wrap anywhere', () => {
 });
 
 test('G13au: census stays put', () => {
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 112);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 18);
+  // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 124);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 21);
   assert.ok(!nav.includes('word-break: break-all'));
 });

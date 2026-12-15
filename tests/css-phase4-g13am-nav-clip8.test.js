@@ -42,8 +42,8 @@ test('G13am: flex headers wrap anywhere', () => {
 });
 
 test('G13am: census stays put', () => {
-  // G13au metric/pending/pwa/qc label lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 112);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 18);
+  // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 124);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 21);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -1,0 +1,47 @@
+// CSS Phase 4 G13aw — nav clip tail 11. Palette, summary,
+// metric, pwa and nav-inline label lines gain break-word so
+// a long unbroken word wraps inside its card instead of
+// pushing it wide. Flex rows take anywhere. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13aw: palette and field-tools label lines wrap', () => {
+  for (const sel of ['.palette-enter-hint', '.speed-action-label', '.field-tools-title-group h2']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aw: summary and route label lines wrap', () => {
+  for (const sel of ['.summary-k', '.summary-v', '.route-visit-history-summary']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aw: metric, pwa and nav-inline label lines wrap', () => {
+  for (const sel of ['.metric-label', '.metric-val', '.pwa-status-eyebrow', '.pwa-shortcuts-title', '.nav-inline-meta', '.nav-inline-strong-meta']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13aw: flex rows wrap anywhere', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.drawer-technical-summary', '.qc-duplicate-title', '.nav-drawer-status']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+});
+
+test('G13aw: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 124);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 21);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

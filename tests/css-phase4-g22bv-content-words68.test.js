@@ -75,8 +75,8 @@ test('G22bv: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred forty-five visible entries before this slice,
   // ten added here; three hundred seventy-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 785); // G22by slice 71 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 402); // G22by slice 71 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 795); // G22bz slice 72 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 408); // G22bz slice 72 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22bv: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close billing slips modal');
   const meterEl = ariaEl('Close reminder modal');
-  const otherEl = ariaEl('Close vehicle transfer modal');
+  const otherEl = ariaEl('Calculated Link Metrics');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22bv: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بلنگ سلپس موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'یاددہانی موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close vehicle transfer modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close billing slips modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close reminder modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Close vehicle transfer modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Calculated Link Metrics');
 });

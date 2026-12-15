@@ -76,8 +76,8 @@ test('G22af: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred twenty-five visible entries before this slice,
   // ten added here; one hundred twenty-six aria entries before, six
   // added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 635); // G22bj slice 56 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 312); // G22bj slice 56 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 645); // G22bk slice 57 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 318); // G22bk slice 57 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   const meterEl = ariaEl('DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  const otherEl = ariaEl('Area analytics sections');
+  const otherEl = ariaEl('Inventory sections');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'او ایل ٹی پی او این خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Area analytics sections', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Area analytics sections');
+  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections');
 });

@@ -12412,7 +12412,22 @@ export const VISIBLE_TEXT_UR = {
   'Excluded from ARPU': 'ARPU سے خارج',
   'All roznamcha categories': 'تمام روزنامچہ اقسام',
   'Choose a preset...': 'پیش سیٹ منتخب کریں...',
-  'Package Plan': 'پیکیج منصوبہ'
+  'Package Plan': 'پیکیج منصوبہ',
+  // CSS Phase 4 G22bk (content-words slice 57): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Roman Urdu': 'رومن اردو',
+  'Not Now': 'ابھی نہیں',
+  'Big view': 'بڑا منظر',
+  'Scan QR Card': 'QR کارڈ اسکین کریں',
+  'Nearest first': 'قریب ترین پہلے',
+  'Backup now': 'ابھی بیک اپ',
+  'Morning Briefing': 'صبح کی بریفنگ',
+  'Print Day Sheet': 'دن کی شیٹ چھاپیں',
+  'Revenue': 'آمدنی',
+  'Network': 'نیٹ ورک'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12859,7 +12874,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Dispute follow-up and escalation queue': 'تنازع پیروی اور آگے بھیجنے کی قطار',
   'Closed weekdays': 'بند ہفتہ دن',
   'Segment health diary': 'سیگمنٹ صحت ڈائری',
-  'ISP insights: collection, overdue trend and customer movement': 'ISP بصیرت: وصولی، بقایا رجحان اور گاہک حرکت'
+  'ISP insights: collection, overdue trend and customer movement': 'ISP بصیرت: وصولی، بقایا رجحان اور گاہک حرکت',
+  // CSS Phase 4 G22bk (content-words slice 57): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Area analytics sections': 'علاقہ تجزیات حصے',
+  'Filter area intelligence by month or date range': 'علاقہ معلومات مہینے یا تاریخ حد سے چھانٹیں',
+  'Search area or zone': 'علاقہ یا زون تلاش کریں',
+  'Area intelligence as cards': 'علاقہ معلومات کارڈز کی صورت',
+  'Area and zone service summary as cards': 'علاقہ اور زون سروس خلاصہ کارڈز کی صورت',
+  'Area, zone and package breakdowns': 'علاقہ، زون اور پیکیج تفصیلات'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

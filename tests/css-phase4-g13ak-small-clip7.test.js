@@ -45,8 +45,8 @@ test('G13ak: wallet duplicate prose and payment error wrap', () => {
 
 test('G13ak: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 112); // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines
+  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 41); // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter)
+  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list) // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

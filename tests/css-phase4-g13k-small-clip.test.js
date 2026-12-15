@@ -50,7 +50,7 @@ test('G13k: break-word census across the small lane', () => {
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
   // G13w: status/home prose tail adds twelve break-word sites.
   // G13aa: label/title/sub prose tail adds twelve break-word sites.
-  assert.equal(total, 112); // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
+  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
   // G13s: import detail/footer/done/bog notes join the census.
   // G13w: import status lines join the census.
   // G13aa: import done title joins the census.
@@ -60,7 +60,7 @@ test('G13k: break-word census across the small lane', () => {
   // G13aa: home/overdue sub lines join the census.
   assert.equal(count('screen-router.css', 'overflow-wrap: break-word'), 11) // G13bc expenses heading // G13av overdue amount // G13as today value;
   // G13w: toast/confirm titles and save hint join the census.
-  assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 8) // G13an field error/search help // G13ak pf-error; // G13af field label
+  assert.equal(count('ui-feedback.css', 'overflow-wrap: break-word'), 9) // G13bf backdated link // G13an field error/search help // G13ak pf-error; // G13af field label
 });
 
 test('G13k: anywhere and ellipsis treatments stay put', () => {
@@ -68,6 +68,6 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 41); // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
+  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list) // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

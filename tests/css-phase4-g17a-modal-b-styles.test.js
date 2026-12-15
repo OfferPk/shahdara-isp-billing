@@ -61,7 +61,9 @@ test('G17a 33-2: reduced transparency drops blur, bars go opaque on card token',
   }
   assert.match(rt, /background: var\(--ds-card\);/);
   assert.match(rt, /\[data-theme="dark"\] \.topbar,/);
-  assert.match(rt, /background: var\(--ds-card\) !important;/);
+  // G42b6: the dark twin demoted — it still wins by position at
+  // equal specificity over the demoted dark topbar/bottom-nav rules.
+  assert.doesNotMatch(rt, /background: var\(--ds-card\) !important;/);
   assert.match(rt, /backdrop-filter: none;/);
   assert.match(rt, /-webkit-backdrop-filter: none;/);
 });

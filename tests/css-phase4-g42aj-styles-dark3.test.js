@@ -38,7 +38,10 @@ test('G42aj: dark border colour rides the border token', () => {
 
 test('G42aj: important border sites keep their flag', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/border-color:\s*var\(--border\) !important/g) || []).length, 4,
+  // G42b6 demoted the daily-closing toolbar border flag (its dark
+  // selector outranks the base toolbar rule), so three stay flagged:
+  // the inline-beating box/wrap pair and one more.
+  assert.equal((dark.match(/border-color:\s*var\(--border\) !important/g) || []).length, 3,
     'important dark border count moved');
 });
 

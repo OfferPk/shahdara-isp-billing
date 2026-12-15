@@ -246,8 +246,9 @@ test('bar untouched: light and dark backgrounds and borders are as before', () =
   assert.ok(bar.includes('background:rgba(255,255,255,0.92)'), 'light bar background must be rgba(255,255,255,0.92)');
   assert.ok(bar.includes('border-top:1px solid var(--ds-line)'), 'light bar top border must be the --ds-line token');
   const darkBar = ruleBlock(stylesSrc, '[data-theme="dark"] .mobile-bottom-nav{');
-  assert.ok(darkBar.includes('background:rgb(21 39 34 / 92%)!important'), 'dark bar background must be rgb(21 39 34 / 92%)!important (the rule that renders)');
-  assert.ok(darkBar.includes('border-top-color:var(--ds-line)!important'), 'dark bar border must be the --ds-line token');
+  // G42b6: flags demoted; the dark selector still outranks the base bar.
+  assert.ok(darkBar.includes('background:rgb(21 39 34 / 92%);'), 'dark bar background must be rgb(21 39 34 / 92%) (the rule that renders)');
+  assert.ok(darkBar.includes('border-top-color:var(--ds-line);'), 'dark bar border must be the --ds-line token');
 });
 
 // --- No new hex in the touched rules ----------------------------------------

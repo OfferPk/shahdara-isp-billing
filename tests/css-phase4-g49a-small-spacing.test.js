@@ -14,7 +14,7 @@ const SMALL = ['bulk-collect.css', 'customer-import.css', 'dark-contrast.css',
   'field-view.css', 'new-customer-tag.css', 'payments-inbox.css',
   'payments-list.css', 'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
 const SPACE = new Set(['4', '8', '10', '12', '16', '20', '24', '28', '32']);
-const RADIUS = new Set(['5', '6', '8', '9', '10', '12', '14', '16', '18', '24', '999']); // G13l0: 5/6/9/16 named as radius tokens
+const RADIUS = new Set(['3', '4', '5', '6', '8', '9', '10', '12', '14', '16', '18', '24', '999']); // G13l0: 5/6/9/16 named; G13l5: 3/4 named as radius tokens
 
 test('G49a: no exact-scale spacing or radius literal remains in the small lane', () => {
   const decl = /(padding|margin|gap|row-gap|column-gap|border-radius|border-(?:top|bottom)-(?:left|right)-radius)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?\s*:\s*([^;{}]+)/g;

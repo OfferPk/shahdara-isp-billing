@@ -12,7 +12,7 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const SPACE = new Set(['4', '8', '10', '12', '16', '20', '24', '28', '32']);
-const RADIUS = new Set(['8', '10', '12', '14', '18', '24', '999']);
+const RADIUS = new Set(['3', '4', '5', '6', '8', '9', '10', '12', '14', '16', '18', '24', '999']); // G13l5: 3/4 named, 5/6/9/16 from G13l0
 const css = strip(read('dashboard.css'));
 
 test('G49b: no exact-scale spacing or radius literal remains in dashboard.css', () => {
@@ -46,8 +46,8 @@ test('G49b: radius sites ride the ds radius token', () => {
 test('G49b: off-scale values and var fallbacks stay literal', () => {
   assert.ok(css.includes('padding: calc(var(--space-2) + var(--space-0-25)) var(--space-2-5);')) // G13dj sum spelling, same 9px;
   assert.ok(css.includes('padding: var(--space-2-5) calc(var(--space-2-5) + var(--space-1));')); // G13cv: 14px rides the scale sum, value-identical
-  assert.ok(css.includes('border-radius: 16px;'));
-  assert.ok(css.includes('border-radius: 4px;'));
+  assert.ok(css.includes('border-radius: var(--radius-16);')); // G13l5: exact value named, site rides it
+  assert.ok(css.includes('border-radius: var(--radius-4);')); // G13l5: exact value named, site rides it
   // G49e removed the stale px fallbacks; tokens.css defines
   // every token, so the bare form computes identically.
   assert.ok(css.includes('padding: var(--space-4) var(--space-5);'));

@@ -65,5 +65,5 @@ test('G13j1-4: font-size literals use the exact Plan A token', () => {
 test('G13j1-5: no word-break, ellipsis and radius tails unchanged', () => {
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);
-  assert.equal((bare.match(/border-radius:\s*\d+px/g) || []).length, 29);
+  assert.equal((bare.match(/border-radius:\s*\d+px/g) || []).length, 0); // G13l5: radius tail named as tokens, sites ride them
 });

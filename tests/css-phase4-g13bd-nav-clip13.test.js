@@ -45,7 +45,8 @@ test('G13bd: mono cell and flex rows wrap anywhere, census put', () => {
   for (const sel of ['.nav-inline-mono-cell', '.clean-audit-item', '.nav-history-item', '.clean-audit-badge', '.more-menu-badge']) {
     assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
   }
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 146);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 29);
+  // G13bg clip14: +10 break-word, +5 anywhere (route/work-order/diff/diag lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 156);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 34);
   assert.ok(!nav.includes('word-break: break-all'));
 });

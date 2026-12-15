@@ -57,9 +57,9 @@
 .ci-line { font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: break-word; }
 .ci-chip { padding: 3px var(--space-2-5); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; white-space: nowrap; }
 .ci-chip-ok { background: var(--ds-success-bg); color: var(--ds-success); overflow-wrap: break-word; }
-.ci-chip-warn { background: var(--amber-bg); color: var(--color-warning); }
-.ci-chip-error { background: var(--color-danger-bg); color: var(--color-danger-strong); }
-.ci-remove { min-width: 44px; min-height: 44px; border: 1px solid var(--ds-danger-border); border-radius: var(--radius-sm); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 800; cursor: pointer; }
+.ci-chip-warn { background: var(--amber-bg); color: var(--color-warning); overflow-wrap: break-word; }
+.ci-chip-error { background: var(--color-danger-bg); color: var(--color-danger-strong); overflow-wrap: break-word; }
+.ci-remove { min-width: 44px; min-height: 44px; border: 1px solid var(--ds-danger-border); border-radius: var(--radius-sm); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
 .ci-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: 6px; }
 .ci-f { display: grid; gap: 2px; min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
 .ci-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
@@ -118,7 +118,7 @@
 .bog-row-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .bog-mohalla { font-size: 0.78rem; font-weight: 700; color: var(--muted); overflow-wrap: break-word; }
 .bog-chip { padding: 3px var(--space-2-5); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; white-space: nowrap; }
-.bog-chip-free { background: var(--mint); color: var(--green-dark); }
+.bog-chip-free { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
 .bog-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-2); }
 .bog-f { display: grid; gap: 2px; min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
 .bog-f select, .bog-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }

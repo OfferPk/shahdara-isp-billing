@@ -98,7 +98,7 @@
 
 /* Search */
 .bc-search { display: grid; gap: var(--space-1); }
-.bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); }
+.bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; }
 .bc-search-box { position: relative; }
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; }
 #bulkCollectSearch.bc-search-input {

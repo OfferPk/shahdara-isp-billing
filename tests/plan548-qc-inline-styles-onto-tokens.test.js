@@ -65,7 +65,7 @@ test('duplicate: the shared class rule uses the danger token and no hex', () => 
   // 12px on the type scale: the token, not the hard-coded size (Plan A
   // forbids hard-coded scale font sizes in this file).
   assert.match(rule, /font-size:\s*var\(--text-xs\)/);
-  assert.match(rule, /padding:\s*6px var\(--space-3\)/); // G38a: 12px on the spacing token
+  assert.match(rule, /padding:\s*var\(--space-1-5\) var\(--space-3\)/); // G13h4: half-step spacing token, same value
   assert.doesNotMatch(rule, /#/);
   // Dark theme keeps a dark-red background with white text: --color-danger
   // resolves to a light pink (#ffb4a8) in dark, so the dark override uses
@@ -113,7 +113,7 @@ test('header: charge lines and charges divs have no inline style; classes carry 
   // line is inline now (was display: block, one line per charge).
   assert.match(lineRule, /display:\s*inline/);
   const boxRule = ruleBlock(bulkCss, '.qc-head-charges');
-  assert.match(boxRule, /margin-top:\s*6px/);
+  assert.match(boxRule, /margin-top:\s*var\(--space-1-5\)/); // G13h4: half-step spacing token, same value
   assert.match(boxRule, /font-size:\s*0\.85rem/);
 });
 

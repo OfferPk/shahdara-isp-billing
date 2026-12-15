@@ -77,8 +77,8 @@ test('G22av: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred eighty-five visible entries before this slice,
   // ten added here; two hundred twenty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 675); // G22bn slice 60 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 336); // G22bn slice 60 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 685); // G22bo slice 61 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 342); // G22bo slice 61 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22av: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Transaction history pagination');
   const meterEl = ariaEl('Mobile month comparison chart');
-  const otherEl = ariaEl('WhatsApp Templates');
+  const otherEl = ariaEl('Payments Inbox');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22av: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'لین دین تاریخ کے صفحات');
   assert.equal(meterEl.attrs['aria-label'], 'موبائل ماہ موازنہ چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'WhatsApp Templates', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Payments Inbox', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Transaction history pagination');
   assert.equal(meterEl.attrs['aria-label'], 'Mobile month comparison chart');
-  assert.equal(otherEl.attrs['aria-label'], 'WhatsApp Templates');
+  assert.equal(otherEl.attrs['aria-label'], 'Payments Inbox');
 });

@@ -12472,7 +12472,22 @@ export const VISIBLE_TEXT_UR = {
   'Other (type below)': 'دیگر (نیچے لکھیں)',
   'Show More (100 per page)': 'مزید دکھائیں (100 فی صفحہ)',
   'CPE Fleet Audit': 'CPE فلیٹ آڈٹ',
-  'Power Fleet Audit': 'Power فلیٹ آڈٹ'
+  'Power Fleet Audit': 'Power فلیٹ آڈٹ',
+  // CSS Phase 4 G22bo (content-words slice 61): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Avg Tenure': 'اوسط مدت',
+  'Active Outages': 'فعال بندشیں',
+  'At-Risk Revenue': 'خطرے میں آمدنی',
+  'Current State': 'موجودہ حالت',
+  'Standard Baseline': 'معیاری بنیاد',
+  'Active Subs': 'فعال صارفین',
+  'Gross Billed': 'مجموعی بل شدہ',
+  'Provider Gateway': 'فراہم کنندہ گیٹ وے',
+  'Failover Role': 'متبادل کردار',
+  'Acquisition Channel': 'حصول ذریعہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12959,7 +12974,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Home expense entries': 'گھریلو خرچ اندراجات',
   'Matching customers': 'ملتے جلتے گاہک',
   'Filter loan accounts': 'قرض کھاتے چھانٹیں',
-  'Filter by direction': 'سمت سے چھانٹیں'
+  'Filter by direction': 'سمت سے چھانٹیں',
+  // CSS Phase 4 G22bo (content-words slice 61): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'WhatsApp Templates': 'واٹس ایپ سانچے',
+  'WhatsApp Templates sections': 'واٹس ایپ سانچے حصے',
+  'Filter campaign queue': 'مہم قطار چھانٹیں',
+  'Filter by Waada tier': 'وعدہ درجے سے چھانٹیں',
+  'Message template': 'پیغام سانچہ',
+  'Message language': 'پیغام زبان'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

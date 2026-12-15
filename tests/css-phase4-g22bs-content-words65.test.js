@@ -77,8 +77,8 @@ test('G22bs: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred fifteen visible entries before this slice,
   // ten added here; three hundred sixty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 765); // G22bw slice 69 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 390); // G22bw slice 69 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 775); // G22bx slice 70 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 396); // G22bx slice 70 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bs: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close connection health modal');
   const meterEl = ariaEl('Quick Actions');
-  const otherEl = ariaEl('Enrollment progress');
+  const otherEl = ariaEl('More route actions');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bs: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کنکشن صحت ونڈو بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فوری کارروائیاں');
-  assert.equal(otherEl.attrs['aria-label'], 'Enrollment progress', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'More route actions', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close connection health modal');
   assert.equal(meterEl.attrs['aria-label'], 'Quick Actions');
-  assert.equal(otherEl.attrs['aria-label'], 'Enrollment progress');
+  assert.equal(otherEl.attrs['aria-label'], 'More route actions');
 });

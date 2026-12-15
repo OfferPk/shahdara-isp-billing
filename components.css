@@ -256,10 +256,12 @@ input[readonly], textarea[readonly] {
 .analytics-btn-row--3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
 }
 .analytics-btn-row--2x2 {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow-wrap: anywhere;
 }
 .analytics-btn-row .secondary-button {
   min-width: 0;
@@ -548,7 +550,7 @@ input[readonly], textarea[readonly] {
 .complaint-chain-list li strong { color: var(--ink); overflow-wrap: anywhere; }
 .complaint-chain-list li span { overflow-wrap: anywhere; }
 .complaint-upchain-banner { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
-.complaint-upchain-banner-warn { background: var(--amber-bg); border-left-color: var(--amber); }
+.complaint-upchain-banner-warn { background: var(--amber-bg); border-left-color: var(--amber); overflow-wrap: anywhere; }
 .complaint-upchain-title { font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .complaint-upchain-banner-warn .complaint-upchain-title { color: var(--amber); }
 .complaint-upchain-body { display: block; font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
@@ -686,7 +688,7 @@ input[readonly], textarea[readonly] {
 .jc-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .jc-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .jc-core-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.jc-core-row { display: grid; grid-template-columns: 22px minmax(86px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.4fr); align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; }
+.jc-core-row { display: grid; grid-template-columns: 22px minmax(86px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.4fr); align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .jc-core-name { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .jc-core-name strong { color: var(--ink); }
@@ -889,6 +891,7 @@ body.field-mode-open { overflow: hidden; }
   flex-direction: column;
   margin-bottom: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-head-row {
   display: flex;
@@ -896,6 +899,7 @@ body.field-mode-open { overflow: hidden; }
   justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-head-row h2 {
   margin: 0;
@@ -972,6 +976,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Field Mode 6 fixes: the search input wraps in a relative container so
    the Clear button sits inside it (right), and the input keeps 56px of
@@ -1022,6 +1027,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   margin-bottom: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-action-row > * {
   flex: 1 1 0;
@@ -1111,6 +1117,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-nearest-status {
   font-size: 13px;
@@ -1172,6 +1179,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-customer-btn {
   width: 100%;
@@ -1234,6 +1242,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-nearby-head h3 {
   margin: 0;
@@ -1267,6 +1276,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   padding: var(--space-2) var(--space-3);
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 /* Search-fix colour coding (owner, 2026-10-29): a status strip on every
    result card — RED dues pending, YELLOW advance credit waiting, GREEN

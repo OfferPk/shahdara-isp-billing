@@ -1,3 +1,4 @@
+// G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
@@ -194,7 +195,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 588, 'styles.css hex count 588 after G42h');
+  assert.equal(hexCount(styles), 586, 'styles.css hex count 586 after G42h');
   assert.ok(styles.includes('#f97316'), 'the one new hex is present');
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

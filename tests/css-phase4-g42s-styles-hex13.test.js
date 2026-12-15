@@ -1,0 +1,55 @@
+// CSS Phase 4 G42s — styles hex tail 13, danger-light and
+// deep-green pair slice.
+// Census at base: the danger-light literal rode the body
+// at thirteen sites (seven text colours, six borders, six
+// of them dark-scoped) and the deep-green literal at
+// thirteen sites (eleven text colours, two border colours)
+// plus one comment. The danger-light token is defined once
+// in the root token block with no dark override, and the
+// deep-green token holds the same value in every token
+// block, so rendering is identical in both themes — no
+// flip. The slate and pale base families were skipped:
+// their base backgrounds would flip unreadable in dark,
+// and one pale literal also sits in an attribute selector
+// matching inline styles. The minified head is untouched.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42s: danger-light and deep-green hex are gone from the whole sheet', () => {
+  assert.ok(!/#fca5a5/i.test(raw), 'danger-light literal remains');
+  assert.ok(!/#065f46/i.test(raw), 'deep-green literal remains');
+});
+
+test('G42s: every migrated site rides the two tokens', () => {
+  assert.equal(raw.split('var(--color-danger-light)').length - 1, 13);
+  // Fourteen deep-green mentions: thirteen migrated body
+  // sites and the picker comment naming the token.
+  assert.equal(raw.split('var(--roster-all-active)').length - 1, 14);
+});
+
+test('G42s: tokens hold the literal values unchanged across themes', () => {
+  assert.equal(tokens.split('--color-danger-light: #fca5a5;').length - 1, 1);
+  assert.equal(tokens.split('--roster-all-active: #065f46;').length - 1, 3);
+});
+
+test('G42s: migrated sites stay text or border colours', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--(?:color-danger-light|roster-all-active)\)/g)) {
+    const before = body.slice(Math.max(0, m.index - 60), m.index);
+    assert.ok(/(border|border-color|color):\s*(1px solid\s*)?$/.test(before),
+      'migrated token outside color/border: ' + before.trim());
+  }
+});
+
+test('G42s: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 586, String(distinct.size));
+});

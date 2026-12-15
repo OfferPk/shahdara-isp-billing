@@ -4195,7 +4195,7 @@ html, body {
   [data-theme="dark"] .inventory-actions .delete-incident:hover {
     background: #38201e;
     border-color: #5c322f;
-    color: #fca5a5;
+    color: var(--color-danger-light);
   }
 }
 
@@ -4240,7 +4240,7 @@ html, body {
 
 [data-theme="dark"] .stock-status-pill.pill-danger {
   background: #3b1d1d;
-  color: #fca5a5;
+  color: var(--color-danger-light);
   border-color: #5c2828;
 }
 [data-theme="dark"] .stock-status-pill.pill-warning {
@@ -5444,7 +5444,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-overdue-badge {
-  color: #fca5a5;
+  color: var(--color-danger-light);
   background: #3b1212;
   border-color: #5b2222;
 }
@@ -6519,7 +6519,7 @@ html, body {
 
 .audit-pill-clean {
   background: #d1fae5;
-  color: #065f46;
+  color: var(--roster-all-active);
 }
 
 .audit-pill-warning {
@@ -6569,7 +6569,7 @@ html, body {
 .audit-discrepancy-clean {
   margin: 0;
   font-size: 13px;
-  color: #065f46;
+  color: var(--roster-all-active);
   font-weight: 500;
 }
 
@@ -6613,7 +6613,7 @@ html, body {
 
 .audit-status-tag.paid {
   background: #d1fae5;
-  color: #065f46;
+  color: var(--roster-all-active);
 }
 
 .audit-status-tag.partial {
@@ -7909,7 +7909,7 @@ html, body {
 
 [data-theme="dark"] .kyc-row-discrepancy {
   background: rgba(220, 38, 38, 0.2);
-  color: #fca5a5;
+  color: var(--color-danger-light);
 }
 
 /* =========================================================================
@@ -12297,7 +12297,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-mark--easypaisa { background: var(--color-emerald-dark); }
 .qc-method-mark--jazzcash { background: #dc2626; }
 .qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--space-2) 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
-.qc-method-badge--easypaisa { background: #d1fae5; color: #065f46; }
+.qc-method-badge--easypaisa { background: #d1fae5; color: var(--roster-all-active); }
 .qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--raast { background: #fef3c7; color: #92400e; }
@@ -13542,7 +13542,7 @@ dialog.help-guide-modal.billing-modal {
   padding: var(--space-1) var(--space-2);
   background: #fee2e2;
   color: #b91c1c;
-  border: 1px solid #fca5a5;
+  border: 1px solid var(--color-danger-light);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -13553,7 +13553,7 @@ dialog.help-guide-modal.billing-modal {
   border-radius: 6px;
   padding: var(--space-2-5);
   font-size: 0.82rem;
-  color: #065f46;
+  color: var(--roster-all-active);
 }
 
 .qc-owner-info-box {
@@ -13701,7 +13701,7 @@ dialog.help-guide-modal.billing-modal {
 
 .method-chip.easypaisa {
   background: #d1fae5;
-  color: #065f46;
+  color: var(--roster-all-active);
 }
 
 .method-chip.raast {
@@ -14355,7 +14355,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .badge-critical {
   background: rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
+  color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .badge-warning {
@@ -14563,7 +14563,7 @@ dialog.help-guide-modal.billing-modal {
 
 .target-status-badge.badge-hit {
   background: #d1fae5;
-  color: #065f46;
+  color: var(--roster-all-active);
 }
 
 .target-status-badge.badge-missed {
@@ -14620,7 +14620,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .target-status-badge.badge-missed {
   background: rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
+  color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .target-status-badge.badge-pending {
@@ -15024,7 +15024,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .mqp-balance-hero.is-overdue {
   background: rgba(239, 68, 68, 0.15);
   border-color: rgba(239, 68, 68, 0.3);
-  color: #fca5a5;
+  color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .mqp-last-payment-sub {
@@ -15489,7 +15489,7 @@ dialog.help-guide-modal.billing-modal {
 .waive-late-fee-btn {
   background: transparent;
   color: #ef4444;
-  border: 1px solid #fca5a5;
+  border: 1px solid var(--color-danger-light);
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 0.75rem;
@@ -15522,7 +15522,7 @@ dialog.help-guide-modal.billing-modal {
   align-items: center;
   gap: var(--space-1);
   background: #d1fae5;
-  color: #065f46;
+  color: var(--roster-all-active);
   border: 1px solid var(--phs-dues-zero-border);
   border-radius: 4px;
   padding: 2px 6px;
@@ -17686,7 +17686,7 @@ dialog.help-guide-modal.billing-modal {
 #expensePayrollPrefillNotice {
   background: var(--phs-dues-zero-bg);
   border: 1px solid var(--phs-dues-zero-border);
-  color: #065f46;
+  color: var(--roster-all-active);
   padding: var(--space-2-5) 14px;
   border-radius: 9px;
   font-size: 12px;
@@ -17860,14 +17860,14 @@ th[data-sort-expense][aria-sort="ascending"],
 th[data-sort-expense][aria-sort="descending"] {
   background: var(--phs-dues-zero-bg);
   border-color: #6ee7b7;
-  color: #065f46;
+  color: var(--roster-all-active);
   font-weight: 700;
 }
 
 [data-theme="dark"] th[data-sort-expense][aria-sort="ascending"],
 [data-theme="dark"] th[data-sort-expense][aria-sort="descending"] {
   background: #064e3b;
-  border-color: #065f46;
+  border-color: var(--roster-all-active);
   /* color needs !important: the giant dark label rule
      ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
      !important, which beats any non-important color here. */
@@ -18310,7 +18310,7 @@ dialog.modal-dialog-lg {
   #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
     background: var(--phs-dues-zero-bg);
     border-color: #6ee7b7;
-    color: #065f46;
+    color: var(--roster-all-active);
     font-weight: 700;
   }
 
@@ -18439,7 +18439,7 @@ dialog.modal-dialog-lg {
   [data-theme="dark"] #expensesView .table-scroll thead th.sortable-th[aria-sort="ascending"],
   [data-theme="dark"] #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
     background: #064e3b;
-    border-color: #065f46;
+    border-color: var(--roster-all-active);
     /* color needs !important: the giant dark label rule
        ([data-theme="dark"] :is(..., th, ...)) sets color: var(--dk-muted)
        !important, which beats any non-important color here. */
@@ -18908,7 +18908,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   transition: border-color 0.15s ease;
 }
 .wada-card.is-broken {
-  border-color: #fca5a5;
+  border-color: var(--color-danger-light);
   background: #fff5f5;
 }
 .wada-card.is-today {
@@ -18949,7 +18949,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .wada-badge-broken {
   background: #fee2e2;
   color: #991b1b;
-  border: 1px solid #fca5a5;
+  border: 1px solid var(--color-danger-light);
 }
 .wada-badge-upcoming {
   background: var(--color-info-soft);
@@ -19106,7 +19106,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .escalation-lock {
   background: #fee2e2;
   color: #991b1b;
-  border: 1px solid #fca5a5;
+  border: 1px solid var(--color-danger-light);
 }
 [data-theme="dark"] .escalation-grace {
   background: rgba(16, 185, 129, 0.25);
@@ -19141,7 +19141,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .lock-due-toggle.is-active {
   background: #fee2e2;
   color: #991b1b;
-  border-color: #fca5a5;
+  border-color: var(--color-danger-light);
 }
 [data-theme="dark"] .lock-due-toggle.is-active {
   background: rgba(239, 68, 68, 0.25);
@@ -20779,7 +20779,7 @@ body.sr-screen-mode[data-screen="customers"] .app-footer { display: none; }
 
 /* Bottom-sheet picker (2026-12-06): the reusable picker sheet — the
    new-customers month sheet generalised (same 18px radius, 70dvh,
-   blur(4px) backdrop, 0.2s slide-up, 13px/16px rows, active var(--phs-dues-zero-bg)/#065f46
+   blur(4px) backdrop, 0.2s slide-up, 13px/16px rows, active var(--phs-dues-zero-bg)/var(--roster-all-active)
    /600 + ✓, count pill). The sheet is a manual popover, so it needs
    top/width/height auto to beat the UA popover inset:0/fit-content
    defaults (top:auto is what anchors it to the bottom); its backdrop is

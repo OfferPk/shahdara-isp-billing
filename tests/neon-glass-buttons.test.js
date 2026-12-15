@@ -1,3 +1,4 @@
+// G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
@@ -310,7 +311,7 @@ test('neon glassy: the .pending-wa-btn scoped override is measured and beaten (0
 test('neon glassy: shared rules, token values and hex ratchets unchanged', () => {
   // plan493/497 pin: the shared .primary-button rule text, verbatim.
   assert.match(stylesCss, /\.primary-button\{border:1px solid var\(--green\);background:var\(--green\);color:white\}/);
-  // 588: .btn-primary still rides the brand token; the danger variant untouched.
+  // 586: .btn-primary still rides the brand token; the danger variant untouched.
   assert.match(navCss, /^\.btn-primary\s*\{[^}]*background:\s*var\(--color-brand-600\);/m);
   assert.match(read('bulk-collect.css'), /\.primary-button\.qc-duplicate-proceed\s*\{[^}]*background:\s*var\(--color-danger\)/);
   // 587: .btn-sm standalone class-token count in index.html still 1314.
@@ -356,7 +357,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 588, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
+    { styles: 586, nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 136 }, // G45a hex tail
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

@@ -1,3 +1,4 @@
+// G42ae: muted dead fallbacks dropped; pins re-pinned.
 // G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
@@ -41,7 +42,7 @@ test('G42w: every migrated site rides the tokens', () => {
   assert.equal(raw.split('var(--color-info)').length - 1, 10);
   assert.equal(raw.split('var(--primary-dark)').length - 1, 2);
   assert.equal(raw.split('var(--td-risk-high)').length - 1, 1);
-  assert.equal(raw.split('var(--muted)').length - 1, 129 /* G42z: expenses notes fallback dropped */);
+  assert.equal(raw.split('var(--muted)').length - 1, 199 /* G42ae: 70 muted dead fallbacks dropped */);
 });
 
 test('G42w: tokens hold the literal values unchanged across themes', () => {

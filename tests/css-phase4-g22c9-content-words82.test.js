@@ -75,8 +75,8 @@ test('G22c9: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred eighty-five visible entries before this slice,
   // ten added here; four hundred sixty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 895); // G22c9 slice 82 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 468); // G22c9 slice 82 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 905); // G22d0 slice 83 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 474); // G22d0 slice 83 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c9: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close OLTS modal');
   const meterEl = ariaEl('Select Span Topology Preset');
-  const otherEl = ariaEl('Close Fiber Identifier modal');
+  const otherEl = ariaEl('Live Fiber Identifier Schematic and LCD');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c9: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'OLTS بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'اسپین ٹوپولوجی پری سیٹ منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Fiber Identifier modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close OLTS modal');
   assert.equal(meterEl.attrs['aria-label'], 'Select Span Topology Preset');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Fiber Identifier modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Live Fiber Identifier Schematic and LCD');
 });

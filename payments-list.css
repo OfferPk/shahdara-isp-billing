@@ -6,7 +6,7 @@
 #transactionsList .tx-day-header {
   list-style: none; margin: var(--space-2-5) 2px 2px; padding: 0;
   font: 700 13px/1.3 'DM Sans', system-ui, sans-serif; color: var(--color-ink-soft);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 #transactionsList .tx-day-group:first-child .tx-day-header { margin-top: 0; }
 #transactionsList .transaction-card.tx-compact {

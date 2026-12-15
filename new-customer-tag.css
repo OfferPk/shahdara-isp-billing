@@ -42,7 +42,7 @@
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
   .nct-search-input:focus { outline: 3px solid var(--green); }
 }
-.nct-hint { margin: 0; font-size: var(--text-xs); /* G48a text floor */ color: var(--muted); overflow-wrap: break-word; }
+.nct-hint { margin: 0; font-size: var(--text-xs); /* G48a text floor */ color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 @media (pointer: coarse) { .nct-hint { display: none; } }
 
 /* Lists: the pick list is the only part that shrinks, so the review + Apply always stay on screen. */
@@ -106,7 +106,7 @@
 .nct-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
 #nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 
-.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
+.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-status[data-kind="error"] { background: var(--color-danger-bg); color: var(--color-danger); }
 
 /* G43a missing dark: mint surfaces carry dark, green-dark text did not

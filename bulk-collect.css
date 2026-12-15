@@ -137,7 +137,7 @@
     box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14) !important;
   }
 }
-.bc-hint { margin: 0; font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
+.bc-hint { margin: 0; font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 @media (pointer: coarse) { .bc-hint { display: none; } }
 
 /* Mohalla filter pills (item 4): one horizontally scrollable chip row under
@@ -238,7 +238,7 @@
   min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
   border: 1px solid var(--ds-danger-border); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 700; font-size: 0.78rem; overflow-wrap: anywhere;
 }
-.bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
+.bc-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
 .bc-footer {
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
@@ -359,12 +359,12 @@
 .qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; }
 .qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; overflow-wrap: anywhere; }
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; overflow-wrap: anywhere; }
-.qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; }
+.qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; overflow-wrap: anywhere; }
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); overflow-wrap: anywhere; }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); overflow-wrap: anywhere; }
 #collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
-.cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; }
+.cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; overflow-wrap: anywhere; }
@@ -383,7 +383,7 @@
 .cp-plan-group select, .cp-plan-group input { width: 100%; min-width: 0; min-height: 48px; font-size: var(--text-md); box-sizing: border-box; }
 .cp-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cp-plan-cell { display: grid; gap: var(--space-1); min-width: 0; align-content: end; overflow-wrap: anywhere; }
-.cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; }
+.cp-plan-hint { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cp-plan-hint[data-state="billed"] { color: var(--green-dark); font-weight: 700; overflow-wrap: anywhere; }
 .cp-profile-picker select { width: 100%; min-height: 44px; }
 /* G47a: rare 360 breakpoint consolidated to the de-facto 380 step. */

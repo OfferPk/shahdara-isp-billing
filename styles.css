@@ -4693,15 +4693,15 @@ html, body {
     visibility: visible !important;
   }
   body.printing-batch #batchReceiptModal {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none;
     box-shadow: none;
-    background: transparent !important;
+    background: transparent;
   }
   body.printing-batch .batch-receipt-controls,
   body.printing-batch .batch-receipt-card .modal-heading,
@@ -5588,9 +5588,9 @@ html, body {
     visibility: visible !important;
   }
   body.printing-statement #accountStatementModal {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100% !important;
     max-width: none !important;
     max-height: none !important;
@@ -5598,7 +5598,7 @@ html, body {
     padding: 0 !important;
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
   }
   body.printing-statement .statement-modal-controls,
   body.printing-statement .modal-heading button {
@@ -6409,14 +6409,14 @@ html, body {
     visibility: visible !important;
   }
   body.printing-invoice #customerBillInvoiceModal {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
     box-shadow: none;
     border: none;
   }
@@ -6690,14 +6690,14 @@ html, body {
     visibility: visible !important;
   }
   body.printing-audit #customerLedgerAuditModal {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
     box-shadow: none;
     border: none;
   }
@@ -7065,14 +7065,14 @@ html, body {
   }
   body.printing-daily-register #dailyCashRegisterModal,
   body.printing-register #dailyCashRegisterModal {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: absolute;
+    left: 0;
+    top: 0;
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: var(--color-neutral-0) !important;
+    background: var(--color-neutral-0);
     box-shadow: none;
     border: none;
   }

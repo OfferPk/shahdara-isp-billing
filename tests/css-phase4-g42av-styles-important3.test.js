@@ -37,8 +37,9 @@ test('G42av: census drops from 616 to 601', () => {
   // spacing/justify flags, so it was then 569; G42ay demoted
   // fifteen statement-58 print flags, so it was then 554; G42az demoted sixteen
   // thermal print sizing flags; G42b0 then demoted the thermal
-  // background, type, colour and field-display flags, so it is now 525.
-  assert.equal((css.match(/!important/g) || []).length, 525);
+  // background, type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
+  // position and background flags, so it is now 505.
+  assert.equal((css.match(/!important/g) || []).length, 505);
 });
 
 test('G42av: five flow modal resets demote border and shadow flags', () => {
@@ -84,11 +85,15 @@ test('G42av: competing rules sit below the flow selectors', () => {
 test('G42av: load-bearing flags in the same blocks stay', () => {
   for (const sel of modals) {
     const body = blockFor(sel);
-    assert.match(body, /position: absolute !important;/, sel);
+    // G42b1 audited position/background: the body+ID selector
+    // outranks every competitor, so those flags demoted there.
+    assert.match(body, /position: absolute;/, sel);
+    assert.doesNotMatch(body, /position: [^;]*!important/, sel);
     assert.match(body, /width: 100% !important;/, sel);
     assert.match(body, /margin: 0 !important;/, sel);
     assert.match(body, /padding: 0 !important;/, sel);
-    assert.match(body, /background: [^;]*!important;/, sel);
+    assert.match(body, /background: [^;]*;/, sel);
+    assert.doesNotMatch(body, /background: [^;]*!important/, sel);
   }
   // No later sheet borders or shadows these flow elements.
   for (const f of ['dashboard.css', 'nav.css', 'components.css',

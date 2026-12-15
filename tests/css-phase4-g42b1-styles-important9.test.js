@@ -1,0 +1,87 @@
+// CSS Phase 4 G42b1 — styles important tail 9. Census at base: 525
+// flagged declarations (comments excluded). The five print-flow
+// modal resets (batch, statement, invoice, audit, register)
+// demote position, left, top and background — twenty flags. Each
+// selector is body.printing-* plus an ID (1,1,1), above the base
+// .modal and per-flow modal rules (0,1,0), the dialog.modal rule
+// (0,1,1) and the dark modal background twins (0,2,0), none of
+// which set position, left or top on the modal element. No other
+// sheet targets these modal elements for the demoted properties;
+// the dark-contrast printing rules reach only inner content. The
+// width, max-width, max-height, margin and padding flags stay
+// load-bearing: the phone dialog shell sets all five in the
+// important tier at narrow widths. 505 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' print rule exists');
+  return m[1];
+};
+
+const flows = [
+  ['body\\.printing-batch #batchReceiptModal', /background: transparent;/],
+  ['body\\.printing-statement #accountStatementModal',
+    /background: var\(--color-neutral-0\);/],
+  ['body\\.printing-invoice #customerBillInvoiceModal',
+    /background: var\(--color-neutral-0\);/],
+  ['body\\.printing-audit #customerLedgerAuditModal',
+    /background: var\(--color-neutral-0\);/],
+  ['body\\.printing-daily-register #dailyCashRegisterModal,\\s*' +
+    'body\\.printing-register #dailyCashRegisterModal',
+    /background: var\(--color-neutral-0\);/],
+];
+
+test('G42b1: census drops from 525 to 505', () => {
+  assert.equal((css.match(/!important/g) || []).length, 505);
+});
+
+test('G42b1: print-flow position demotes in all five flows', () => {
+  for (const [sel] of flows) {
+    const block = blockFor(sel);
+    assert.match(block, /position: absolute;/);
+    assert.match(block, /left: 0;/);
+    assert.match(block, /top: 0;/);
+    assert.doesNotMatch(block, /(position|left|top):[^;]*!important/);
+  }
+});
+
+test('G42b1: print-flow background demotes in all five flows', () => {
+  for (const [sel, bg] of flows) {
+    const block = blockFor(sel);
+    assert.match(block, bg);
+    assert.doesNotMatch(block, /background:[^;]*!important/);
+  }
+});
+
+test('G42b1: sizing flags stay load-bearing against the phone shell', () => {
+  for (const [sel] of flows) {
+    const block = blockFor(sel);
+    assert.match(block, /width: 100% !important;/);
+    assert.match(block, /margin: 0 !important;/);
+    assert.match(block, /padding: 0 !important;/);
+  }
+  // The phone dialog shell carries the same five properties flagged.
+  assert.match(css, /dialog\.modal,[\s\S]{0,300}?width: calc\(100vw - 16px\) !important;/);
+  assert.match(css, /margin: auto !important;/);
+});
+
+test('G42b1: competitors sit below the print selectors', () => {
+  // Base and dark-twin modal backgrounds are unflagged and lower.
+  assert.match(css, /\.statement-modal \{[^}]*background: var\(--surface/);
+  assert.match(css,
+    /\[data-theme="dark"\] \.statement-modal \{[^}]*background: rgb\(16 28 24\);/);
+  assert.match(css, /dialog,\s*dialog\.modal,[\s\S]{0,200}?\{[^}]*background: var\(--modal-surface\);/);
+  // No other sheet targets these modal elements themselves.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /batchReceiptModal|accountStatementModal|customerBillInvoiceModal|customerLedgerAuditModal|dailyCashRegisterModal/, f);
+  }
+});

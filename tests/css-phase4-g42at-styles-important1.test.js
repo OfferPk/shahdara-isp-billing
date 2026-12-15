@@ -29,8 +29,9 @@ test('G42at: census drops from 644 to 630', () => {
   // spacing/justify flags, so it was then 569; G42ay demoted
   // fifteen statement-58 print flags, so it was then 554; G42az demoted sixteen
   // thermal print sizing flags; G42b0 then demoted the thermal
-  // background, type, colour and field-display flags, so it is now 525.
-  assert.equal((css.match(/!important/g) || []).length, 525);
+  // background, type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
+  // position and background flags, so it is now 505.
+  assert.equal((css.match(/!important/g) || []).length, 505);
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {

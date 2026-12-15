@@ -4276,7 +4276,6 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-visit-note {
   color: var(--muted);
-  font-style: italic;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -6227,7 +6226,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .fdt-actions-row .btn-whatsapp {
-  background: #25d366;
+  background: var(--small-whatsapp-bright);
   color: var(--white);
   border: none;
   padding: 7px 14px;
@@ -8276,7 +8275,6 @@ body {
 
 .pending-promise-note {
   width: 100%;
-  font-style: italic;
   font-size: 0.82rem;
   color: var(--color-info-dark);
   background: var(--qc-low-bg);
@@ -9487,7 +9485,6 @@ body {
   margin-top: var(--space-0-5);
   font-size: var(--text-xs);
   color: var(--muted);
-  font-style: italic;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }

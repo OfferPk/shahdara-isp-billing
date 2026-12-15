@@ -17,7 +17,7 @@ const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])
 
 test('G42g: nav distinct hex fence is the migrated census', () => {
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 3, `nav.css has ${distinct.size} distinct hex`);
+  assert.equal(distinct.size, 2, `nav.css has ${distinct.size} distinct hex`); // G33g: WhatsApp hex rides --small-whatsapp-bright, 3 -> 2
 });
 
 test('G42g: exact/stable families ride their tokens', () => {
@@ -38,7 +38,7 @@ test('G42g: dark-rule and overridden-base families ride ds/text tokens', () => {
 });
 
 test('G42g: deliberate hex tail stays, migrated hex is gone', () => {
-  for (const h of ['#25d366', '#93c5fd', '#7dd3fc']) {
+  for (const h of ['#93c5fd', '#7dd3fc']) { // G33g: #25d366 migrated to --small-whatsapp-bright
     assert.ok(css.toLowerCase().includes(h), `${h} deliberate tail remains`);
   }
   for (const h of ['#a7f3d0', '#5eead4', '#38bdf8', '#090d16', '#0b1329',

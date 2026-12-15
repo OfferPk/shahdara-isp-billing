@@ -26,7 +26,7 @@ test('G45i: promise and note info classes carry the old values', () => {
   assert.match(nav, /\.route-stop-promise-info \{\s*margin-top: var\(--space-1\);\s*font-size: var\(--text-xs\);\s*color: var\(--ds-warning\);\s*font-weight: 600;/);
   // G13k1: the 2px margin-top rides its half-step token now,
   // value-identical.
-  assert.match(nav, /\.route-stop-note-info \{\s*margin-top: var\(--space-0-5\);\s*font-size: var\(--text-xs\);\s*color: var\(--muted\);\s*font-style: italic;/);
+  assert.match(nav, /\.route-stop-note-info \{\s*margin-top: var\(--space-0-5\);\s*font-size: var\(--text-xs\);\s*color: var\(--muted\);/); // G33g: dead italic line deleted (no italic face, synthesis none)
   assert.match(read('nav-collection-rounds.js'), /class="route-stop-toggle-label">/);
 });
 

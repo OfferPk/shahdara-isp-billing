@@ -66,6 +66,6 @@ test('G31h: count badges gain a prefers-contrast edge; hex/CRLF census', () => {
   }
   assert.match(contrast, /border: 1px solid currentColor;/);
   const hex = new Set(nav.match(/#[0-9a-fA-F]{3,8}\b/g) || []);
-  assert.equal(hex.size, 3, 'nav hex census unchanged');
+  assert.equal(hex.size, 2, 'nav hex census unchanged'); // G33g: 3 -> 2, WhatsApp token
   assert.equal((navRaw.match(/\r\n/g) || []).length, 309, 'CRLF preserved');
 });

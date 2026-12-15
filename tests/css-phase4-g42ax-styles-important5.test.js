@@ -32,7 +32,9 @@ const sel = (mode, cls) =>
   ' \\.receipt-sheet\\.thermal-receipt \\.' + cls;
 
 test('G42ax: census drops from 584 to 569', () => {
-  assert.equal((css.match(/!important/g) || []).length, 569);
+  // G42ay demoted fifteen statement-58 print flags, so the live
+  // census is now 554.
+  assert.equal((css.match(/!important/g) || []).length, 554);
 });
 
 test('G42ax: thermal head and fields demote spacing flags', () => {

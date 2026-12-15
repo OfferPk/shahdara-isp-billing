@@ -38,8 +38,9 @@ test('G42au: census drops from 630 to 616', () => {
   // body.printing flow resets), so the live census is now 601.
   // G42aw demoted seventeen thermal-receipt print flags, so the
   // live census was then 584; G42ax demoted fifteen thermal inner
-  // spacing/justify flags, so it is now 569.
-  assert.equal((css.match(/!important/g) || []).length, 569);
+  // spacing/justify flags, so it was then 569; G42ay demoted
+  // fifteen statement-58 print flags, so it is now 554.
+  assert.equal((css.match(/!important/g) || []).length, 554);
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {

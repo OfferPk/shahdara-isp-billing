@@ -677,6 +677,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
 .overdue-item-name {
   font-size: 13px;
@@ -723,6 +724,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .overdue-item-actions {
   display: flex;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 .overdue-wa-link,
 .overdue-collect-link {

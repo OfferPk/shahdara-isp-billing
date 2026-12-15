@@ -138,7 +138,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card .kpi-value {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: 22px;
   font-weight: 800;
   color: var(--ink);
@@ -324,25 +324,25 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .badge-sent {
   background: var(--color-info-bg);
   color: var(--color-info-strong);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .badge-recorded {
   background: var(--color-info-soft);
   color: var(--color-info-dark);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .badge-review {
   background: var(--color-warning-bg);
   color: var(--color-warning);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .badge-pending {
   background: var(--color-slate-100);
   color: var(--color-slate-600);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .row-status-mobile {
@@ -394,7 +394,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .text-success-label {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 700;
   color: var(--color-success);

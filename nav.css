@@ -3350,6 +3350,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 0;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-status-tag {
@@ -3382,12 +3383,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   letter-spacing: 0.03em;
   margin-bottom: 2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .summary-v {
   font-size: var(--text-md); font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-highlight-plan,
@@ -3413,6 +3416,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 600 12px/1 Manrope, system-ui, sans-serif;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wizard-nav-btn {
@@ -3571,6 +3575,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .diag-input,
@@ -3605,12 +3610,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .diag-metric-label {
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .diag-metric-value {
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .diag-advice-banner {
@@ -3692,6 +3699,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.03em;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-metric-value {
@@ -3699,6 +3707,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-progress-container {
@@ -3762,6 +3771,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-select,
@@ -3910,12 +3920,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 14px;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-card-username {
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-card-meta {
@@ -3929,11 +3941,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .route-card-addr {
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-card-due {
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-card-contact-row {
@@ -4003,6 +4017,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--color-emerald-dark);
   margin: 0 0 6px 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-empty-sub {

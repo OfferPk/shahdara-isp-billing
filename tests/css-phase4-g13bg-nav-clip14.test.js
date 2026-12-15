@@ -72,6 +72,7 @@ test('G13bg: flex rows, mono ticket and tag wrap anywhere, census put', () => {
   // G13er census: card/wrap/status container lines added anywhere.
   // G13ev census: prose label/meta lines upgraded to anywhere.
   // G13ey census: prose label/meta lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 403);
+  // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 418);
   assert.ok(!nav.includes('word-break: break-all'));
 });

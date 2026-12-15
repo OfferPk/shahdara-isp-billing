@@ -1,0 +1,54 @@
+// CSS Phase 4 G42v — styles hex tail 16, strip blue and
+// critical red pair slice.
+// Census at base: the strip blue literal rode the body at
+// five sites (four border colours, one dark-scoped
+// background) and the critical red literal at four sites
+// (two border colours, two text colours). The strip blue
+// token holds the literal in the root block and in both
+// dark token blocks, and the critical red token is defined
+// once in the root token block with no dark override, so
+// rendering is identical in both themes — no flip. The
+// slate and pale base families were skipped: their base
+// backgrounds would flip unreadable in dark, one pale
+// literal also sits in an attribute selector matching
+// inline styles, and the paid-background and overdue
+// literals also sit in the minified head.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42v: strip blue and critical red hex are gone from the whole sheet', () => {
+  assert.ok(!/#3b82f6/i.test(raw), 'strip blue literal remains');
+  assert.ok(!/#ef4444/i.test(raw), 'critical red literal remains');
+});
+
+test('G42v: every migrated site rides the two tokens', () => {
+  assert.equal(raw.split('var(--ds-strip-blue)').length - 1, 5);
+  assert.equal(raw.split('var(--td-risk-critical)').length - 1, 4);
+});
+
+test('G42v: tokens hold the literal values unchanged across themes', () => {
+  assert.equal(tokens.split('--ds-strip-blue: #3b82f6;').length - 1, 3);
+  assert.equal(tokens.split('--td-risk-critical: #EF4444;').length - 1, 1);
+});
+
+test('G42v: migrated sites stay border, background or text colours', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--(?:ds-strip-blue|td-risk-critical)\)/g)) {
+    const before = body.slice(Math.max(0, m.index - 60), m.index);
+    assert.ok(/(background|color|border[^:;{}]*):[^;{}]*$/.test(before),
+      'migrated token outside color/background/border: ' + before.trim());
+  }
+});
+
+test('G42v: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 580, String(distinct.size));
+});

@@ -1,3 +1,4 @@
+// G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // CSS Phase 4 G42u — styles hex tail 15, dark amber and
 // deep amber pair slice.
 // Census at base: the dark amber literal rode the body at
@@ -51,5 +52,5 @@ test('G42u: migrated sites stay text, background, border or gradient colours', (
 test('G42u: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 582, String(distinct.size));
+  assert.equal(distinct.size, 580, String(distinct.size));
 });

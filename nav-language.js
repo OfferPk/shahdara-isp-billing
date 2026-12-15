@@ -12352,7 +12352,22 @@ export const VISIBLE_TEXT_UR = {
   'Due Date': 'مقررہ تاریخ',
   'Filters': 'فلٹرز',
   'Lineman': 'لائن مین',
-  'Splitter box': 'اسپلٹر باکس'
+  'Splitter box': 'اسپلٹر باکس',
+  // CSS Phase 4 G22bg (content-words slice 53): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Dated follow-up correction': 'تاریخ والی پیروی تصحیح',
+  'Stock Book': 'اسٹاک کتاب',
+  'Filter by month': 'مہینے کے مطابق چھانٹیں',
+  'Inspect Area Customers': 'علاقہ گاہک دیکھیں',
+  'Avg Loss': 'اوسط نقصان',
+  'Search Certificates': 'سرٹیفکیٹ تلاش کریں',
+  'Certificate ID': 'سرٹیفکیٹ شناخت',
+  'Anchor Hardware': 'اینکر ہارڈویئر',
+  'Span Route': 'اسپین راستہ',
+  'Save anyway': 'پھر بھی محفوظ کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12759,7 +12774,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'About the temporary loan equipment tracker': 'عارضی قرض سامان ٹریکر کے بارے میں',
   'How the job cost sheet works': 'کام لاگت شیٹ کیسے کام کرتی ہے',
   'How the warranty return log works': 'وارنٹی واپسی لاگ کیسے کام کرتا ہے',
-  'How the equipment recovery queue works': 'سامان واپسی قطار کیسے کام کرتی ہے'
+  'How the equipment recovery queue works': 'سامان واپسی قطار کیسے کام کرتی ہے',
+  // CSS Phase 4 G22bg (content-words slice 53): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'How vacation and seasonal holds work': 'چھٹی اور موسمی روک کیسے کام کرتی ہے',
+  'Holds and resume queue': 'روک اور دوبارہ شروع قطار',
+  'How the hold expiry and resume queue works': 'روک میعاد ختم اور دوبارہ شروع قطار کیسے کام کرتی ہے',
+  'How non-payment suspensions work': 'عدم ادائیگی معطلیاں کیسے کام کرتی ہیں',
+  'How the hold fair-use guard works': 'روک منصفانہ استعمال حفاظتی نظام کیسے کام کرتا ہے',
+  'How the near-duplicate payment warning works': 'قریب نقل ادائیگی انتباہ کیسے کام کرتا ہے'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

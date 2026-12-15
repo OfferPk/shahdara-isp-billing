@@ -187,7 +187,7 @@
 .bc-row-meta { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; overflow-wrap: anywhere; }
-.bc-badge-added { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
+.bc-badge-added { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-row-entry { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 #bulkCollectModal .bc-amount {
   flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 var(--space-2); font-size: 17px; font-weight: 700; text-align: right;
@@ -233,7 +233,7 @@
   background: var(--surface); color: var(--ink);
   overflow-wrap: anywhere;
 }
-.bc-dup-flag { color: var(--amber); overflow-wrap: break-word; }
+.bc-dup-flag { color: var(--amber); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-remove-btn {
   min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
   border: 1px solid var(--ds-danger-border); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 700; font-size: 0.78rem; overflow-wrap: anywhere;

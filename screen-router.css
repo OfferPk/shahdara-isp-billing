@@ -728,7 +728,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   overflow-wrap: anywhere;
 }
 .overdue-item-amount {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 800;
   color: var(--ds-danger);

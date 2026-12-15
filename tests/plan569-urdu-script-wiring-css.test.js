@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
@@ -306,7 +307,7 @@ test('plan569 G4 no new hex: the new rules set no colour, and the hex pins hold 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 564, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 559, `styles.css hex count moved (${hexCount(styles)})`);
   // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
   // (its only occurrence) is re-tokened to var(--color-brand-700).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

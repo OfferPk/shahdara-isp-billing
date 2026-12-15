@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // Customer Card Polish (user request 2026-11-12, Roman Urdu) as revised
 // by Customers Cards Compact (user request 2026-11-14, item B):
 // (1) the DP/avatar tile is removed from the Customers list cards AND
@@ -154,7 +155,7 @@ test('card polish: the health pill takes the score-band colours', () => {
   // The band colours moved from the old health value + reason pills
   // onto the single health pill (D-B2): 70+ green, 40–70 yellow,
   // below 40 red — the same palettes, no new hex.
-  assert.match(styles, /\.customer-card-health-pill\.health-score-high \{[^}]*background: #e8f5ed;[^}]*color: var\(--color-paid\);/s, 'high band is the health-good green');
+  assert.match(styles, /\.customer-card-health-pill\.health-score-high \{[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'high band is the health-good green');
   assert.match(styles, /\.customer-card-health-pill\.health-score-mid \{[^}]*background: #fff5df;[^}]*color: #9a5e06;/s, 'mid band is the health-risk yellow');
   assert.match(styles, /\.customer-card-health-pill\.health-score-low \{[^}]*background: #ffebea;[^}]*color: #a3342d;/s, 'low band is the health-critical red');
 });

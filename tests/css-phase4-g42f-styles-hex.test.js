@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // CSS Phase 4 G42f — styles hex tail, brand/emerald/status slice.
 // Census at base: styles.css carried hundreds of distinct hex
 // values; this slice takes the family whose tokens are defined
@@ -26,7 +27,7 @@ test('G42f: the family rides its non-flipping tokens', () => {
   const want = { '--color-brand-600': 92, '--color-brand-700': 4,
     '--color-emerald-light': 19, '--color-emerald': 20,
     '--color-emerald-dark': 20, '--color-success': 16,
-    '--color-paid': 12, '--color-whatsapp': 6 };
+    '--color-paid': 13 /* G42aa */, '--color-whatsapp': 6 };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);
   }

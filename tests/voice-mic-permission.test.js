@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // Mic permission flow (user, 2026-12-10): the app itself asks for mic
 // access — query/probe BEFORE the model download, a denied-site guide
 // with "Dobara check karein", and no session latch (the old
@@ -307,7 +308,7 @@ test('mic permission: denied badge rule exists after the pending badge and uses 
   const denied = styles.match(/\.voice-mic-btn\[data-mic="denied"\]::after \{[^}]*\}/s);
   assert.ok(denied, 'denied badge rule exists');
   assert.match(denied[0], /content: "!";/, 'denied badge is a "!"');
-  assert.match(denied[0], /background: var\(--color-overdue, #b33c33\);/, 'denied badge uses the overdue token');
+  assert.match(denied[0], /background: var\(--color-overdue\);/ /* G42aa: dead fallback dropped */, 'denied badge uses the overdue token');
   const pendingAt = styles.indexOf('.voice-mic-btn[data-model="pending"]::after');
   const deniedAt = styles.indexOf('.voice-mic-btn[data-mic="denied"]::after');
   assert.ok(pendingAt >= 0 && deniedAt > pendingAt, 'denied rule comes after the pending rule, so it wins at equal specificity');

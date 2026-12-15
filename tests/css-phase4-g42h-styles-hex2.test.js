@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
@@ -41,7 +42,7 @@ test('G42h: white/neutral hex literals are gone from the body', () => {
 
 test('G42h: the family rides its non-flipping neutral tokens', () => {
   // G42i: short white slice added its sites to neutral-0.
-  const want = { '--color-neutral-0': 307, '--color-neutral-200': 28,
+  const want = { '--color-neutral-0': 307, '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
     '--color-neutral-500': 5 };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);
@@ -68,5 +69,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 564, String(distinct.size));
+  assert.equal(distinct.size, 559, String(distinct.size));
 });

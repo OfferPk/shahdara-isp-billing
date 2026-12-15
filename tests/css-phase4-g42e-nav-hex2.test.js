@@ -17,7 +17,7 @@ const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])
 
 test('G42e: nav distinct hex fence is the migrated census', () => {
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 3, /* G42g: 19 -> 3 tail migration */ `nav.css has ${distinct.size} distinct hex`);
+  assert.equal(distinct.size, 2, /* G42g: 19 -> 3 tail migration; G33g: 3 -> 2 WhatsApp token */ `nav.css has ${distinct.size} distinct hex`);
 });
 
 test('G42e: migrated dark families ride dk/slate/ds tokens', () => {
@@ -39,7 +39,7 @@ test('G42e: migrated base families ride stable/light tokens', () => {
 });
 
 test('G42e: deliberate hex tail stays, migrated hex is gone', () => {
-  for (const h of ['#25d366', '#93c5fd', '#7dd3fc']) { /* G42g: mint/sky-border migrated */
+  for (const h of ['#93c5fd', '#7dd3fc']) { /* G42g: mint/sky-border migrated; G33g: #25d366 rides --small-whatsapp-bright */
     assert.ok(css.toLowerCase().includes(h), `${h} deliberate tail remains`);
   }
   for (const h of ['#1e3a5f', '#152722', '#243c33', '#6ee7b7', '#fcd34d']) {

@@ -277,7 +277,10 @@ test('G2: --primary stays UNDEFINED; the other four are defined once in tokens.c
   // naive `--primary:` grep falsely counts as a definition.
   for (const name of ['--text', '--text-color', '--bg-muted', '--border-color']) {
     const defs = (tokensCss.match(new RegExp(`^\\s*${name.replace(/-/g, '\\-')}\\s*:`, 'gm')) || []).length;
-    assert.equal(defs, 1, `${name} is defined exactly once in tokens.css (G07 light alias; dark follows the alias)`);
+    // G15a: the print ink reset repeats each light value on the
+    // statement/invoice/audit/register flow roots, so each name is
+    // now defined twice — root alias plus print reset, same value.
+    assert.equal(defs, 2, `${name} is defined in tokens.css root plus the G15a print ink reset (same light value)`);
   }
   assert.equal((tokensCss.match(/^\s*--primary\s*:/gm) || []).length, 0, '--primary is defined nowhere in tokens.css');
   // The same names are absent from the repo-wide defined set swept from

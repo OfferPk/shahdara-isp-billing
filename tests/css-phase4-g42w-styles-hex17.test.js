@@ -47,7 +47,7 @@ test('G42w: every migrated site rides the tokens', () => {
 
 test('G42w: tokens hold the literal values unchanged across themes', () => {
   assert.equal(tokens.split('--color-info: #0270a8;').length - 1, 1);
-  assert.equal(tokens.split('--primary-dark: var(--color-info);').length - 1, 1);
+  assert.equal(tokens.split('--primary-dark: var(--color-info);').length - 1, 2); // G15a: print ink reset repeats the light value
   assert.equal(tokens.split('--td-risk-high: #F97316;').length - 1, 1);
   assert.equal(tokens.split('--muted: #8ca39a;').length - 1, 2);
 });

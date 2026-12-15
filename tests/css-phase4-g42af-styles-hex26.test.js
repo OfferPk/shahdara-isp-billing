@@ -33,7 +33,7 @@ test('G42af: line sites ride the bare token', () => {
 });
 
 test('G42af: line token chain stays defined', () => {
-  assert.equal(tokens.split('--line: var(--color-neutral-200);').length - 1, 1,
+  assert.equal(tokens.split('--line: var(--color-neutral-200);').length - 1, 2, // G15a: print ink reset repeats the light value
     'line root definition moved');
   assert.equal(tokens.split('--line: #253d35;').length - 1, 2,
     'line dark definitions moved');

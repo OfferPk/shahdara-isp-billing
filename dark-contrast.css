@@ -615,3 +615,95 @@
     border: 1px solid var(--dk-muted);
   }
 }
+
+/* G15a print ink reset, descendant half (batch 38-3): the token
+   reset in tokens.css cannot reach the literal dark colours the
+   statement, invoice, audit and register subtrees carry in
+   styles.css dark rules — near-white text and dark card
+   backgrounds that would print on the forced white modal. In
+   dark theme print only, those pieces take the reset light
+   tokens instead. Light-theme print is untouched (dark-scoped),
+   and receipt, batch, reminder and thermal flows get no
+   selector. No new hex, no new important flags: the flow-root
+   id in each selector outranks the dark rules it corrects, and
+   this sheet's own important dark text rules resolve through
+   the reset dk tokens. */
+@media print {
+  [data-theme="dark"] body.printing-statement #accountStatementModal .customer-account-statement,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-info-box,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-table td,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-mini-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-mini-table td,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-detail-card,
+  [data-theme="dark"] body.printing-invoice #customerBillInvoiceModal .invoice-modal-card {
+    color: var(--ink);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .info-label,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-footer,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-detail-list dt,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-table th {
+    color: var(--muted);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-block-title {
+    color: var(--color-brand-600);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .opening-balance-row td {
+    color: var(--color-slate-600);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-info-box,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-summary-card,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-mini-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-trend-svg,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .opening-balance-row td,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-detail-card,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-kpi-card,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-discrepancy-box,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-table th,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-card-header,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-svg-card,
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-table-card,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .register-controls-bar,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .register-summary-ribbon,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .reg-kpi-card,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .register-denominations-card,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .reg-table-head-row,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .reg-table-el th,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .register-date-input,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .register-cash-input,
+  [data-theme="dark"] body.printing-daily-register #dailyCashRegisterModal .denom-input,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .register-controls-bar,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .register-summary-ribbon,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .reg-kpi-card,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .register-denominations-card,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .reg-table-head-row,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .reg-table-el th,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .register-date-input,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .register-cash-input,
+  [data-theme="dark"] body.printing-register #dailyCashRegisterModal .denom-input {
+    background: var(--surface-soft);
+  }
+  [data-theme="dark"] body.printing-invoice #customerBillInvoiceModal .invoice-modal-card {
+    background: var(--surface);
+  }
+  [data-theme="dark"] body.printing-audit #customerLedgerAuditModal .audit-discrepancy-box.has-discrepancies {
+    background: var(--ds-warning-bg);
+    border-color: var(--ds-warning-border);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-overdue-badge {
+    color: var(--ds-danger);
+    background: var(--ds-danger-bg);
+    border-color: var(--ds-danger-border);
+  }
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-info-box,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-table td,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-mini-table th,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-mini-table td,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-trend-svg,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-footer,
+  [data-theme="dark"] body.printing-statement #accountStatementModal .statement-detail-list > div {
+    border-color: var(--line);
+  }
+}

@@ -37,7 +37,7 @@ test('G42ad: ink sites ride the bare token', () => {
 });
 
 test('G42ad: ink token chain stays defined', () => {
-  assert.equal(tokens.split('--ink: var(--color-neutral-900);').length - 1, 1,
+  assert.equal(tokens.split('--ink: var(--color-neutral-900);').length - 1, 2, // G15a: print ink reset repeats the light value
     'ink root definition moved');
   assert.equal(tokens.split('--ink: #e8f3ee;').length - 1, 2,
     'ink dark definitions moved');

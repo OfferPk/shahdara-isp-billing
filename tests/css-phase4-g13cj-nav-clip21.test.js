@@ -40,7 +40,8 @@ test('G13cj: van and fdt lines wrap anywhere', () => {
 });
 
 test('G13cj: census put', () => {
+  // G13cm clip22: +15 anywhere (van/fdt flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 118);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 133);
   assert.ok(!nav.includes('word-break: break-all'));
 });

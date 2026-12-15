@@ -5012,6 +5012,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  overflow-wrap: anywhere;
 }
 
 .van-inventory-top-controls {
@@ -5049,6 +5050,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .van-kpi-card {
@@ -5058,6 +5060,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
 }
 
 .van-kpi-label {
@@ -5095,6 +5098,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   display: flex;
   justify-content: center;
+  overflow-wrap: anywhere;
 }
 
 .van-transfer-form-card {
@@ -5109,12 +5113,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-3);
   margin-bottom: 14px;
+  overflow-wrap: anywhere;
 }
 
 .van-form-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .van-form-field label {
@@ -5141,6 +5147,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   gap: 6px;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .van-qty-input {
@@ -5176,12 +5183,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   gap: var(--space-3);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .van-details-split-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {
@@ -5797,6 +5806,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-5);
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .fdt-selector-row {
@@ -5814,6 +5824,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2-5);
   flex: 1;
   min-width: 260px;
+  overflow-wrap: anywhere;
 }
 
 .fdt-select {
@@ -5831,6 +5842,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .fdt-metric-pill {
@@ -5876,12 +5888,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .fdt-edit-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .fdt-edit-header h3 {
@@ -5896,6 +5910,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .fdt-form-group {

@@ -12502,7 +12502,22 @@ export const VISIBLE_TEXT_UR = {
   'Cumulative Cashflow': 'مجموعی نقد بہاؤ',
   'Wholesale Cost': 'تھوک لاگت',
   'Growth Scenario': 'ترقی صورت حال',
-  'Velocity Tier': 'رفتار درجہ'
+  'Velocity Tier': 'رفتار درجہ',
+  // CSS Phase 4 G22bq (content-words slice 63): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Customer Lifetime Value (LTV) Cohorts': 'گاہک کل قدر (LTV) گروہ',
+  'Subscribers Projection': 'صارفین پیش گوئی',
+  'Peak Bandwidth Demand': 'زیادہ سے زیادہ بینڈوڈتھ طلب',
+  'Recommended Upgrade': 'تجویز کردہ اپ گریڈ',
+  'Distribution Hubs by Area': 'علاقے کے مطابق تقسیم مراکز',
+  'All Hubs': 'تمام مراکز',
+  'Hub / Area': 'مرکز / علاقہ',
+  'Assigned / Total': 'تفویض شدہ / کل',
+  'Expansion Capacity Forecast': 'توسیع گنجائش پیش گوئی',
+  'Required Drops': 'درکار ڈراپس'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13009,7 +13024,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Automatic local backup': 'خودکار مقامی بیک اپ',
   'Safety snapshots': 'حفاظتی سنیپ شاٹس',
   'Review JSON backup': 'JSON بیک اپ جائزہ',
-  'Backup conflicts': 'بیک اپ تصادم'
+  'Backup conflicts': 'بیک اپ تصادم',
+  // CSS Phase 4 G22bq (content-words slice 63): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Delta merge from another device': 'دوسرے آلے سے ڈیلٹا انضمام',
+  'Delta merge record families': 'ڈیلٹا انضمام ریکارڈ اقسام',
+  'Void notices': 'منسوخ نوٹس',
+  'Saved data could not be read': 'محفوظ ڈیٹا پڑھا نہیں جا سکا',
+  'Recovery snapshots': 'بحالی سنیپ شاٹس',
+  'Export Encrypted Backup': 'خفیہ بیک اپ برآمد کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

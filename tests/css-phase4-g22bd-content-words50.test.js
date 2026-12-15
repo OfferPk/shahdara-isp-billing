@@ -77,8 +77,8 @@ test('G22bd: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred sixty-five visible entries before this slice,
   // ten added here; two hundred seventy aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 695); // G22bp slice 62 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 348); // G22bp slice 62 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 705); // G22bq slice 63 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 354); // G22bq slice 63 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bd: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Carrier Segment Routing Flexible Algorithm Multi Plane Routing Chart');
   const meterEl = ariaEl('Carrier DWDM Cascaded EDFA and DGE Telemetry Chart');
-  const otherEl = ariaEl('Delta merge from another device');
+  const otherEl = ariaEl('Review CSV Customer Import');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bd: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کیریئر سیگمنٹ روٹنگ لچکدار الگورتھم کثیر سطحی روٹنگ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ڈی ڈبلیو ڈی ایم سلسلہ وار ای ڈی ایف اے اور ڈی جی ای ٹیلی میٹری چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Delta merge from another device', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Review CSV Customer Import', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier DWDM Cascaded EDFA and DGE Telemetry Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Delta merge from another device');
+  assert.equal(otherEl.attrs['aria-label'], 'Review CSV Customer Import');
 });

@@ -41,6 +41,7 @@ test('G13em: bfa, sls, cleaning modals and pwa dialog wrap anywhere', () => {
 test('G13em: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13em census: modal/dialog container lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 358);
+  // G13er census: card/wrap/status container lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 373);
   assert.ok(!nav.includes('word-break: break-all'));
 });

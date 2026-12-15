@@ -1888,14 +1888,17 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
    curve — the .qc2-tier-high precedent), matching the icon chips. */
 .health-stat-card--network {
   box-shadow: inset 3px 0 0 var(--qc-mint-strong-text);
+  overflow-wrap: anywhere;
 }
 
 .health-stat-card--cache {
   box-shadow: inset 3px 0 0 var(--qc-blue-text);
+  overflow-wrap: anywhere;
 }
 
 .health-stat-card--storage {
   box-shadow: inset 3px 0 0 var(--qc-purple-text);
+  overflow-wrap: anywhere;
 }
 
 .health-stat-icon {
@@ -4297,6 +4300,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .work-order-search-group {
   flex: 2 1 220px;
+  overflow-wrap: anywhere;
 }
 
 .work-order-new-panel {
@@ -4902,6 +4906,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   margin-top: var(--space-2-5);
   background: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .optical-map-svg {
@@ -5233,6 +5238,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-form-field-full {
   grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 
 .van-text-input {
@@ -5437,6 +5443,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   overflow: hidden;
   border: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
 .aerial-sectors-table-card {
@@ -5550,6 +5557,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .opm-log-item {
   transition: background-color var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -5790,6 +5798,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow-x: auto;
   border-radius: var(--radius-xs);
   background: var(--color-neutral-900);
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-svg {
@@ -6009,6 +6018,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow: hidden;
   border: 1px solid var(--color-slate-700);
   background: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .fdt-enclosure-svg {
@@ -6401,10 +6411,12 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .text-pass {
   color: var(--ds-success) !important;
+  overflow-wrap: anywhere;
 }
 
 .text-fail {
   color: var(--ds-danger) !important;
+  overflow-wrap: anywhere;
 }
 
 .probe-remediation-box {
@@ -9276,6 +9288,7 @@ body {
 }
 .map-node-group {
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .otdr-empty-chart {
   padding: var(--space-6);
@@ -9506,6 +9519,7 @@ body {
 }
 .nav-history-empty--pad {
   padding: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .nav-history-item {
   display: flex;
@@ -9589,6 +9603,7 @@ body {
 }
 .nav-history-empty--center {
   text-align: center;
+  overflow-wrap: anywhere;
 }
 .vfl-log-item {
   padding: var(--space-2) var(--space-2-5);

@@ -34,7 +34,7 @@
 .qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .qc-one-screen-save { width: 100%; }
 
-#bulkCollectModal.bulk-collect-modal { width: min(680px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; }
+#bulkCollectModal.bulk-collect-modal { width: min(680px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; overflow-wrap: anywhere; }
 #bulkCollectModal .bulk-collect-card {
   display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
@@ -231,6 +231,7 @@
   font-size: var(--text-md); font-weight: 700;
   border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .bc-dup-flag { color: var(--amber); overflow-wrap: break-word; }
 .bc-remove-btn {

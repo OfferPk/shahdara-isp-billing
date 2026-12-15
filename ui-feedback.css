@@ -114,7 +114,7 @@ button.toast-action-btn:not([hidden]) {
 [data-theme="dark"] .tsx-stack > .tsx, [data-theme="dark"] .tsx-stack > #toast { background: var(--ds-nested); border-color: var(--color-ink-soft); }
 
 /* ---------- In-app confirm dialog ---------- */
-.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; }
+.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; overflow-wrap: anywhere; }
 .app-confirm-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
 .app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: 20px; background: var(--mint); overflow-wrap: anywhere; }
 .app-confirm[data-tone="danger"] .app-confirm-icon { background: var(--color-danger-bg); }
@@ -316,9 +316,9 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* The Customers screen has its own "+ Add Customer" button, so the floating + speed dial is hidden there. */
 body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #speedDialBackdrop { display: none; }
 /* The current bill now sits right under the name (above the fold); keep a little space before the actions. */
-.customer-profile-card > .profile-bill-first { margin: var(--space-3) 0 14px; }
+.customer-profile-card > .profile-bill-first { margin: var(--space-3) 0 14px; overflow-wrap: anywhere; }
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */
-#addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; }
+#addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 #addCustomerDialog .add-customer-actions {
   position: sticky; bottom: 0; z-index: 2;
   margin: var(--space-3) calc(-1 * var(--space-1)) 0; padding: var(--space-2-5) var(--space-1) calc(var(--space-2-5) + env(safe-area-inset-bottom, 0px));

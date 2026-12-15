@@ -72,7 +72,7 @@ test('G44a: load-bearing flags kept', () => {
   assert.ok(ui.includes(
     '.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }'));
   assert.ok(ui.includes('transform: scale(.98) !important;'));
-  assert.ok(ui.includes('.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; }'));
+  assert.ok(ui.includes('.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; overflow-wrap: anywhere; }')); // G13dw clip tail 33: confirm container wraps anywhere, flag kept
   assert.equal(ui.split('min-height: var(--btn-min-h-lg) !important;').length - 1, 5);
   assert.ok(ui.includes('.profile-delete-btn { border: 1px solid'));
   assert.ok(ui.includes('.payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important;'));

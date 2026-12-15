@@ -70,7 +70,8 @@ test('G13n: census and ellipsis treatment stay put', () => {
   // G13dx census: drawer/pending-promise/palette lines added anywhere.
   // G13eb census: modal-card/container lines added anywhere.
   // G13ee census: modal/dialog container lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 328);
+  // G13ei census: modal-card/section container lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 343);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');
   assert.ok(label.includes('min-width: 0'));

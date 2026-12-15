@@ -127,7 +127,7 @@
 @media (max-width: 620px) {
   .tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important; padding: 5px var(--space-1-5) 5px var(--space-2); grid-template-columns: 26px minmax(0, 1fr) auto 12px; }
   .tx-avatar { width: 26px; height: 26px; font-size: var(--text-xs); }
-  .tx-main .transaction-customer, .tx-sub { line-height: 17px; font-size: 13px; }
+  .tx-main .transaction-customer, .tx-sub { line-height: 17px; font-size: var(--text-tab); }
   .tx-side .transaction-amount { line-height: 17px; font-size: var(--text-sm); }
   .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: var(--text-xs); }
   .tx-side .tx-status-chip { line-height: 15px; }

@@ -49,8 +49,8 @@ test('G13j0: only off-token font sizes left in ui-feedback', () => {
 
 test('G13j0: small-lane font census after slice 1', () => {
   const all = lits('font-size');
-  assert.equal(all.length, 56); // G13j0 radius 1: 77 - 21 converted
-  assert.equal(all.filter((v) => TXT.has(v)).length, 35);
+  assert.equal(all.length, 39); // G13j4 font 2: 56 - 17 converted
+  assert.equal(all.filter((v) => TXT.has(v)).length, 18);
 });
 
 test('G13j0: radius literals have no exact token, hex stays 0', () => {

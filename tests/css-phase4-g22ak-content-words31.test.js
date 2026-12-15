@@ -76,8 +76,8 @@ test('G22ak: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred seventy-five visible entries before this slice,
   // ten added here; one hundred fifty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1015); // G22e1 slice 94 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 540); // G22e1 slice 94 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1025); // G22e2 slice 95 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 546); // G22e2 slice 95 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   const meterEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  const otherEl = ariaEl('Drop Retention Graphical Display');
+  const otherEl = ariaEl('Reference Power P_ref');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل ماڈیولیشن خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر پی ٹی پی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Reference Power P_ref', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display');
+  assert.equal(otherEl.attrs['aria-label'], 'Reference Power P_ref');
 });

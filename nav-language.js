@@ -12307,7 +12307,22 @@ export const VISIBLE_TEXT_UR = {
   'Delay reason': 'تاخیر کی وجہ',
   'Show delayed jobs': 'تاخیر شدہ کام دکھائیں',
   'Show returns': 'واپسیاں دکھائیں',
-  'Reconcile': 'ملان کریں'
+  'Reconcile': 'ملان کریں',
+  // CSS Phase 4 G22bd (content-words slice 50): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Show expenses': 'اخراجات دکھائیں',
+  'Ticket reference': 'ٹکٹ حوالہ',
+  'Claim status': 'دعویٰ حالت',
+  'Promise reference': 'وعدہ حوالہ',
+  'As of': 'بمطابق تاریخ',
+  'Incident id': 'واقعہ شناخت',
+  'Show trend': 'رجحان دکھائیں',
+  'Record conversation': 'گفتگو درج کریں',
+  'Record praise': 'تعریف درج کریں',
+  'From connection': 'کنکشن سے'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12684,7 +12699,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Brillouin Optical Time Domain Distributed Temperature and Strain Sensing Chart': 'بریلوئن آپٹیکل ٹائم ڈومین تقسیم شدہ درجہ حرارت اور کھچاؤ حس چارٹ',
   'Carrier Grade NAT Port Block Allocation and Session Concurrency Chart': 'کیریئر گریڈ نیٹ پورٹ بلاک تقسیم اور سیشن ہم وقتی چارٹ',
   'Optical OLT Chassis Line Card Slot Elevation and Splitter Link Budget Chart': 'آپٹیکل او ایل ٹی چیسس لائن کارڈ سلاٹ بلندی اور اسپلٹر لنک بجٹ چارٹ',
-  'Carrier Segment Routing over IPv6 Network Programming and Path MTU Chart': 'کیریئر سیگمنٹ روٹنگ بر آئی پی وی سکس نیٹ ورک پروگرامنگ اور راستہ ایم ٹی یو چارٹ'
+  'Carrier Segment Routing over IPv6 Network Programming and Path MTU Chart': 'کیریئر سیگمنٹ روٹنگ بر آئی پی وی سکس نیٹ ورک پروگرامنگ اور راستہ ایم ٹی یو چارٹ',
+  // CSS Phase 4 G22bd (content-words slice 50): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Chart': 'کیریئر سیگمنٹ روٹنگ لچکدار الگورتھم کثیر سطحی روٹنگ چارٹ',
+  'Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart': 'آپٹیکل فائبر ستارہ مجموعہ خطا ویکٹر مقدار اور انتشار میٹرکس چارٹ',
+  'Optical Transport Network ITU-T G.709 Framing and FEC Telemetry Chart': 'آپٹیکل ٹرانسپورٹ نیٹ ورک آئی ٹی یو ٹی جی سات صفر نو فریمنگ اور ایف ای سی ٹیلی میٹری چارٹ',
+  'Carrier MPLS-TP 1:1 Path Protection and Microsecond OAM Chart': 'کیریئر ایم پی ایل ایس ٹی پی ایک بہ ایک راستہ تحفظ اور مائیکرو سیکنڈ او اے ایم چارٹ',
+  'Carrier BGP/MPLS IP VPN Multi-VRF Routing and Isolation Chart': 'کیریئر بی جی پی ایم پی ایل ایس آئی پی وی پی این کثیر وی آر ایف روٹنگ اور علیحدگی چارٹ',
+  'Carrier DWDM Cascaded EDFA and DGE Telemetry Chart': 'کیریئر ڈی ڈبلیو ڈی ایم سلسلہ وار ای ڈی ایف اے اور ڈی جی ای ٹیلی میٹری چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -42,6 +42,6 @@ test('G13cm: fdt edit lines wrap anywhere', () => {
 test('G13cm: census put', () => {
   // G13cq clip23: +15 anywhere (fdt/ont/probe flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 148);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 163);
   assert.ok(!nav.includes('word-break: break-all'));
 });

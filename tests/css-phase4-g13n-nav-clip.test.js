@@ -59,7 +59,7 @@ test('G13n: census and ellipsis treatment stay put', () => {
   // G13cq clip23: +15 anywhere (fdt/ont/probe flex/grid lines).
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13aw palette/summary/metric/pwa/nav-inline label lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 148);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 163);
   assert.ok(!nav.includes('word-break: break-all'));
   const label = rule('.field-tools-btn-label');
   assert.ok(label.includes('min-width: 0'));

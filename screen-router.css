@@ -35,7 +35,7 @@
    steals the subtitle's line; the h1 keeps min-width: 0 so its ellipsis
    still works when the badge takes 36px + the gap. Purple tokens only —
    no new hex; the dark values come from the tokens themselves. */
-.sr-title-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.sr-title-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .sr-screen-badge {
   flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;

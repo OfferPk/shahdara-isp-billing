@@ -31,7 +31,7 @@
 #quickCollectUndoBtn { border-color: var(--color-overdue); color: var(--color-overdue); }
 .qc-head-charge-line { display: inline; }
 .qc-head-charges { margin-top: 6px; font-size: 0.85rem; overflow-wrap: break-word; }
-.qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .qc-one-screen-save { width: 100%; }
 
 #bulkCollectModal.bulk-collect-modal { width: min(680px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; }
@@ -284,7 +284,7 @@
 [data-theme="dark"] .bc-cal-day.is-selected { color: var(--dk-bg); }
 
 /* G45a: duplicate-dialog heading layout moved from inline styles in bulk-collect.js. */
-.bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
+.bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 #bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; overflow-wrap: break-word; }
 #bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: var(--ds-warning-border); }
 #bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); overflow-wrap: break-word; }
@@ -365,7 +365,7 @@
 .cs-select-all { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .cs-select-all input, .cs-row input { width: 22px; height: 22px; accent-color: var(--green); }
 .cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
-.cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); }
+.cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); overflow-wrap: anywhere; }
 .cs-row span { display: grid; min-width: 0; }
 .cs-row small { color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted); overflow-wrap: break-word; }

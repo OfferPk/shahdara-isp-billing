@@ -1,0 +1,69 @@
+// CSS Phase 4 G13be — components clip + text tail 18 (components.css only).
+// The qc late-fee waiver note, collection forecast zero/areas
+// titles and fcst area sub, expansion estimator and xest group
+// titles, xest source hint and note, mmx title/note/card-title
+// and zone sheet help prose lines had no overflow-wrap; they now
+// wrap between words (break-word, the earlier G13 sentence-line
+// treatment) so a long unbroken word cannot push the card
+// sideways at 360px. Pill/badge/amount nowrap and design-pinned
+// one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.qc-late-fee-waiver-note',
+  '.collection-forecast-zero-title',
+  '.collection-forecast-areas-title',
+  '.fcst-area-sub',
+  '.expansion-estimator-title',
+  '.xest-group-title',
+  '.xest-source-hint',
+  '.xest-note',
+  '.mmx-title',
+  '.mmx-note',
+  '.mmx-card-title',
+  '.zone-sheet-help',
+];
+
+test('G13be-1: qc/forecast/expansion/mmx prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13be-2: wrap census pinned after the twelve new lines', () => {
+  // G13be: +12 prose lines break-word (302 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 302);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13be-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13be-4: prose lines keep their size/colour, only wrap added', () => {
+  assert.match(ruleBody('.qc-late-fee-waiver-note'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.expansion-estimator-title'), /font-size:\s*var\(--text-lg\);/);
+  assert.match(ruleBody('.xest-source-hint'), /color:\s*var\(--green\);/);
+  assert.match(ruleBody('.zone-sheet-help'), /font-size:\s*var\(--text-sm\);/);
+});
+
+test('G13be-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

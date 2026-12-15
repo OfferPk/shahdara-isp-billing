@@ -1,3 +1,4 @@
+// G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // CSS Phase 4 G42x — styles hex tail 18, dark brand green
 // and ink fallback trio slice.
 // Census at base: the dark brand green literal rode the body
@@ -63,5 +64,5 @@ test('G42x: migrated dark sites stay border, text and background colours', () =>
 test('G42x: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 574, String(distinct.size));
+  assert.equal(distinct.size, 571, String(distinct.size));
 });

@@ -1,0 +1,64 @@
+// CSS Phase 4 G42y — styles hex tail 19, dead fallback trio.
+// Census at base: three hex literals rode styles.css only as
+// var fallbacks — the sunken-surface fallback at seven sites
+// (six on the sunken token, one on the alt token), the
+// alt-surface fallback at three sites, and the muted-text
+// fallback at three inline-bill sites. All three tokens are
+// defined in the tokens.css root block (the two surface
+// tokens also in both dark blocks) and tokens.css loads
+// before styles.css, so the fallbacks never fired and
+// dropping them changes nothing in either theme.
+// Skipped unsafe: the paid background and overdue literals
+// also sit in the minified head, the slate and pale base
+// families would flip unreadable in dark, one pale literal
+// also sits in an attribute selector matching inline
+// styles, and the chart offline swatch literal stays hex
+// by an earlier parent decision recorded beside it.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42y: dead fallback hex are gone from the whole sheet', () => {
+  assert.ok(!/#f0f5f2/i.test(raw), 'sunken fallback literal remains');
+  assert.ok(!/#f7fbf9/i.test(raw), 'alt fallback literal remains');
+  assert.ok(!/#57606a/i.test(raw), 'muted fallback literal remains');
+});
+
+test('G42y: every migrated site rides the bare tokens', () => {
+  assert.equal(raw.split('var(--surface-sunken)').length - 1, 6);
+  assert.equal(raw.split('var(--surface-alt)').length - 1, 4);
+  assert.equal(raw.split('var(--text-muted)').length - 1, 3);
+});
+
+test('G42y: tokens stay defined in root and dark blocks', () => {
+  assert.equal(tokens.split('--surface-sunken: #f0f5f2;').length - 1, 1);
+  assert.equal(tokens.split('--surface-sunken: #14241f;').length - 1, 2);
+  assert.equal(tokens.split('--surface-alt: #f7fbf9;').length - 1, 1);
+  assert.equal(tokens.split('--surface-alt: #192d27;').length - 1, 2);
+  assert.equal(tokens.split('--text-muted: var(--color-slate-500);').length - 1, 1);
+});
+
+test('G42y: migrated sites keep their surface and text roles', () => {
+  const body = strip(raw);
+  const hover = body.indexOf('.clear-filter-btn:hover');
+  assert.ok(hover >= 0 && /background: var\(--surface-alt\);/
+    .test(body.slice(hover, hover + 200)), 'clear-filter hover not on the alt token');
+  const controls = body.indexOf('.invoice-modal-controls');
+  assert.ok(controls >= 0 && /background: var\(--surface-sunken\);/
+    .test(body.slice(controls, controls + 400)), 'invoice controls not on the sunken token');
+  const hint = body.indexOf('.inline-bill-hint');
+  assert.ok(hint >= 0 && /color: var\(--text-muted\);/
+    .test(body.slice(hint, hint + 200)), 'inline-bill hint not on the muted token');
+});
+
+test('G42y: distinct hex count drops by three', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 571, String(distinct.size));
+});

@@ -45,6 +45,7 @@
   border-radius: var(--radius-sm);
   background: var(--qc-purple-bg);
   font-size: 20px; line-height: 1;
+  overflow-wrap: anywhere;
 }
 .sr-title-row .sr-screen-title { min-width: 0; flex: 1 1 auto; }
 .sr-screen-title {
@@ -467,6 +468,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .home-collapsible-summary .summary-arrow {
   transition: transform var(--motion-slow) ease;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .home-collapsible-section[open] .home-collapsible-summary .summary-arrow {
   transform: rotate(180deg);

@@ -116,7 +116,7 @@ button.toast-action-btn:not([hidden]) {
 /* ---------- In-app confirm dialog ---------- */
 .app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; }
 .app-confirm-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
-.app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: 20px; background: var(--mint); }
+.app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: 20px; background: var(--mint); overflow-wrap: anywhere; }
 .app-confirm[data-tone="danger"] .app-confirm-icon { background: var(--color-danger-bg); }
 .app-confirm[data-tone="warning"] .app-confirm-icon { background: var(--amber-bg); }
 .app-confirm-title { margin: 0; font: 800 18px/1.25 Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }

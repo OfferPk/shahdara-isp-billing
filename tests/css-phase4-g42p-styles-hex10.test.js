@@ -61,5 +61,5 @@ test('G42p: dk-surface rules stay dark-scoped', () => {
 test('G42p: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 557, String(distinct.size));
+  assert.equal(distinct.size, 554, String(distinct.size));
 });

@@ -60,5 +60,5 @@ test('G42t: migrated sites stay text, background or border colours', () => {
 test('G42t: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 557, String(distinct.size));
+  assert.equal(distinct.size, 554, String(distinct.size));
 });

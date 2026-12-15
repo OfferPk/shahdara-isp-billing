@@ -156,6 +156,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .filter-search-group {

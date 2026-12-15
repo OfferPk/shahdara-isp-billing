@@ -506,6 +506,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   margin-bottom: var(--space-4);
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .home-today-title-wrap {
   flex: 1 1 200px;

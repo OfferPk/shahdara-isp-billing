@@ -423,7 +423,7 @@ input[readonly], textarea[readonly] {
    anywhere. Selector list in tests/css-phase4-g13c-clip-components. */
 .shop-settlement-card h3 { margin: 0 0 var(--space-2); font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
 .shop-settlement-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.shop-settlement-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; }
+.shop-settlement-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .shop-settlement-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .shop-settlement-receipt-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .shop-settlement-receipt-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 13px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
@@ -530,7 +530,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-register-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .complaint-register-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); overflow-wrap: anywhere; }
-.complaint-register-head strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.complaint-register-head strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .complaint-status-badge { font-size: 12px; font-weight: 700; border-radius: var(--radius-pill); padding: 2px var(--space-2-5); border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
 .complaint-register-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .complaint-register-card p span { overflow-wrap: anywhere; }
@@ -572,7 +572,7 @@ input[readonly], textarea[readonly] {
 .profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .profile-complaints-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-complaints-list li strong { color: var(--ink); }
+.profile-complaints-list li strong { color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .complaint-register-filters { grid-template-columns: 1fr; }
   .complaint-register-list { grid-template-columns: 1fr; }
@@ -595,7 +595,7 @@ input[readonly], textarea[readonly] {
 .profile-downtime-section { margin-top: var(--space-4); }
 .profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-downtime-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-downtime-section p strong { color: var(--ink); }
+.profile-downtime-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-170: profile uptime certificate section + dialog (token-only;
    the dialog itself uses the shared .billing-modal shell →
    var(--modal-surface)). */
@@ -619,7 +619,7 @@ input[readonly], textarea[readonly] {
 .profile-referral-section { margin-top: var(--space-4); }
 .profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-referral-section p strong { color: var(--ink); }
+.profile-referral-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .profile-referral-list { margin: 6px 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-list li { margin: 3px 0; overflow-wrap: break-word; }
 /* SISP-158: shared-router contributor split card + profile-form editor.
@@ -649,7 +649,7 @@ input[readonly], textarea[readonly] {
 .upstream-sla-total-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .upstream-sla-total-card p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-total-card p strong { color: var(--ink); font-size: 16px; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
-.upstream-sla-total-card p small { color: var(--muted); }
+.upstream-sla-total-card p small { color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .upstream-sla-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .upstream-sla-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -669,8 +669,8 @@ input[readonly], textarea[readonly] {
 .pon-capacity-summary { display: grid; gap: 6px; margin-top: 6px; overflow-wrap: anywhere; }
 .pon-cap-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
 .pon-cap-row p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.pon-cap-row p strong { color: var(--ink); }
-.pon-cap-row p small { color: var(--muted); }
+.pon-cap-row p strong { color: var(--ink); overflow-wrap: anywhere; }
+.pon-cap-row p small { color: var(--muted); overflow-wrap: anywhere; }
 .pon-cap-label { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .pon-cap-row-amber { background: var(--color-pending-bg); border-color: var(--color-pending); }
 .pon-cap-row-red { border-color: var(--color-overdue); }
@@ -711,7 +711,7 @@ input[readonly], textarea[readonly] {
 .profile-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .profile-splitter-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-splitter-section p strong { color: var(--ink); }
+.profile-splitter-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .splitter-port-number { font-weight: 700; font-size: 13px; color: var(--ink); }
@@ -1794,7 +1794,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-outage-section { margin-top: var(--space-4); }
 .profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); }
 .profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-outage-section p strong { color: var(--ink); }
+.profile-outage-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .outage-impact-result-list { grid-template-columns: 1fr; }
   .outage-impact-card p strong { text-align: left; }
@@ -1845,7 +1845,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-day-card p, .saad-visits-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-day-card p strong, .saad-visits-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .saad-visits-payment-list p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.saad-visits-payment-list p strong { color: var(--ink); }
+.saad-visits-payment-list p strong { color: var(--ink); overflow-wrap: anywhere; }
 .saad-visits-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .saad-visits-form .form-input { width: 100%; }
 .saad-visits-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
@@ -2069,7 +2069,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .shop-scorecard-card-warn { border-left: 4px solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
 .shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; }
+.shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .shop-scorecard-card p.shop-scorecard-warn { justify-content: flex-start; color: var(--amber); font-weight: 700; }
 .shop-scorecard-note { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 @media (max-width: 480px) {

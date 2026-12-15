@@ -60,17 +60,17 @@ test('G13l1: font census drops by the 16px batch only', () => {
     }
   }
   // Was 98 font-size / 47 shorthand / 48 generic before.
-  assert.equal(fontSize, 74);
-  assert.equal(shorthand, 40);
-  assert.equal(generic, 17);
-  assert.equal(tab13, 33);
+  assert.equal(fontSize, 38); // G13l3: generic + tab families tokenised
+  assert.equal(shorthand, 27); // G13l3: 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
+  assert.equal(generic, 0); // G13l3: generic scale closed
+  assert.equal(tab13, 0); // G13l3: tab role tokenised
   assert.equal(semantic15, 9);
   assert.equal(tableHead11, 34);
 });
 
 test('G13l1: other families stay literal, CRLF and hex unchanged', () => {
-  assert.ok(css.includes('font-size: 14px;'));
-  assert.ok(css.includes('font-size: 13px;'));
+  assert.ok(css.includes('font-size: var(--text-sm);')); // G13l3: 14px family tokenised
+  assert.ok(css.includes('font-size: var(--text-tab);')); // G13l3: 13px tab family tokenised
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));
   assert.ok(hex.size <= 3, `nav hex census must not grow, got ${hex.size}`);

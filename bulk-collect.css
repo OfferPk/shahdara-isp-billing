@@ -9,7 +9,7 @@
 .bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
 
-.qc-all-collected h4 { color: var(--green-dark); overflow-wrap: break-word; }
+.qc-all-collected h4 { color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .qc-show-all-btn { margin-top: var(--space-2-5); min-height: 44px; overflow-wrap: anywhere; }
 .qc-clear-mohalla-btn { margin-top: var(--space-2-5); min-height: 44px; overflow-wrap: anywhere; }
 
@@ -41,7 +41,7 @@
   overflow-wrap: anywhere;
 }
 #bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); overflow-wrap: anywhere; }
-#bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
+#bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere; }
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
    unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06;
@@ -273,7 +273,7 @@
    Bulk's own. */
 .bc-date-chips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .bc-cal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); overflow-wrap: anywhere; }
-.bc-cal-title { font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
+.bc-cal-title { font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-cal-nav { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; overflow-wrap: anywhere; }
 .bc-cal-nav:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-week, .bc-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; overflow-wrap: anywhere; }
@@ -363,7 +363,7 @@
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; overflow-wrap: anywhere; }
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); overflow-wrap: anywhere; }
 #collectSetupModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); overflow-wrap: anywhere; }
-#collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
+#collectSetupModal h2 { margin: 2px 0 0; font: 700 1.2rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .cs-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -372,7 +372,7 @@
 .cs-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .cs-row { display: flex; align-items: center; gap: var(--space-2-5); min-height: 52px; content-visibility: auto; contain-intrinsic-size: auto 38px; padding: 6px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; background: var(--surface); overflow-wrap: anywhere; }
 .cs-row span { display: grid; min-width: 0; overflow-wrap: anywhere; }
-.cs-row small { color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; }
+.cs-row small { color: var(--muted); font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-empty { margin: 0; padding: var(--space-3); text-align: center; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .cs-apply { min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 .cs-apply:disabled { opacity: .5; cursor: not-allowed; }

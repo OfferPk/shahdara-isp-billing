@@ -546,7 +546,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: 18px;
   font-weight: 800;
   color: var(--ink);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .home-today-subtitle {
   margin: 2px 0 0;
@@ -597,7 +597,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-weight: 700;
   color: var(--muted);
   margin-bottom: var(--space-1);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .today-cell-val {
   overflow-wrap: break-word;

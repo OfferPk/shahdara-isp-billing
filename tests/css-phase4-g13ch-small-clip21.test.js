@@ -52,6 +52,6 @@ test('G13ch: wrap census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   assert.equal(total, 130); // G13ch clip tail 21: break-word census unmoved
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 335); // G13eq clip tail 38: +12 anywhere prose/empty lines
+  assert.equal(anywhere, 347); // G13et clip tail 39: +12 anywhere heading/label lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

@@ -357,9 +357,11 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // site (recordCustomerPromise + setLiveWaada, then save() + toast,
 // following the reminder-modal precedent). The intent pins — no caller
 // uses the return value, branches on it, or returns it — are unchanged.
-test('Sharafat 82: no other save() call site changed — 101 sites, none using the return value', () => {
+// Due-list block menu (2026-12-15): 101 → 104 — the block handler's
+// three save() sites (block, unblock, clear-all), none using the return.
+test('Sharafat 82: no other save() call site changed — 104 sites, none using the return value', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 101, `save() must still have 101 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 104, `save() must still have 104 call sites (found ${sites.length})`);
   assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');

@@ -246,6 +246,11 @@ export function readState(storage, key = STORAGE_KEY) {
       // as undefined (no key once persisted), never as invented data.
       preferredVisitWindow:sanitizePreferredVisitWindow(customer.preferredVisitWindow) ?? undefined,
       serviceStatusHistory:sanitizeServiceStatusHistory(customer.serviceStatusHistory),
+      // Due-list block (2026-12-15): a blocked customer carries the
+      // block kind + the day it was set; anything else (legacy saves,
+      // corrupt values) loads as not blocked, never invented.
+      blockState:['temporary','unpaid'].includes(customer.blockState) ? customer.blockState : null,
+      blockedAt:['temporary','unpaid'].includes(customer.blockState) ? validDateOrNull(customer.blockedAt) : null,
       packageSpeed:customer.packageSpeed ?? '',
       monthlyPurchaseCost:customer.monthlyPurchaseCost ?? null,
       monthlySellingAmount,
@@ -691,7 +696,7 @@ export function addCustomer(state, name, referenceDate = new Date(), options = {
   // SISP-153: a new record starts with no seasonal rate unless the
   // caller passes a complete valid triple (sanitized all-or-nothing).
   const seasonalFields = sanitizeSeasonalFields(options);
-  return { ...state, nextCustomerNumber, customers: [...state.customers, { id: makeId(), customerNumber, name: cleaned, addedOn:dateKey(referenceDate), mohalla, zone, address, phone, whatsappPhone, alternatePhone, cnic, ispProvider:'', serviceStatus:initialServiceStatus, serviceStatusHistory:initialStatusHistory, packageSpeed: '', monthlyPurchaseCost: null, monthlySellingAmount: null, monthlyPriceSchedule: [], billingStartMonth:null, connectionDate:null, connectionFee, routerModel, routerPrice, fiberMeters, mediaConverterCost, linemanInstallFee, fiberPerMeterRate, otherInstallCost, routerOwnership, mediaConverterOwnership, serialNumber, securityDeposit, residenceType, landlordOrGuarantorName, landlordPhone, depositSettlement:null, depositOffsets:[], hardwareRecovered:{ router:null, mediaConverter:null }, splitterBoxId, splitterPort, oltPonPort, lastRxDbm, onuConnectorType, customerConverterSide, gpsLat, gpsLng, poleNumber, boxLocationNote, dropWireCoreColor, installedByLineman, nameUrdu, fatherOrReferenceName, searchAliases, pppoeUsername, pppoePassword, staticIp, macAddress, wifiSsid, wifiPassword, routerAdminPort, routerAdminPassword, referredByCustomerId, ...(preferredVisitWindow ? { preferredVisitWindow } : {}), expiryDate:null, cancellationDate:null, packageHistory:[], relocationLog:[], isFreeConnection:options.isFreeConnection === true, connectionType:options.connectionType === 'commercial_vip' ? 'commercial_vip' : 'residential', prefersSms:prefersSmsForChannel(preferredReceiptChannel, options.prefersSms === true), preferredReceiptLang, preferredReceiptChannel, archived:false, archivedAt:null, disconnectReason:'', winBackEligible:false, disconnectNote:'', disconnectHistory:[], winBackOfferSentAt:null, paused:false, pauseStartDate:null, autoResumeDate:null, pauseSkippedMonths:[], doNotSuspendUntil, doNotSuspendReason, seasonalRatePKR:seasonalFields.seasonalRatePKR, seasonalUntilMonth:seasonalFields.seasonalUntilMonth, restorePackageRatePKR:seasonalFields.restorePackageRatePKR, bills: [], manualBaqaya: [], incidents: [], installmentPlans: [], subContributors: sanitizeSubContributors(options.subContributors) }] };}
+  return { ...state, nextCustomerNumber, customers: [...state.customers, { id: makeId(), customerNumber, name: cleaned, addedOn:dateKey(referenceDate), mohalla, zone, address, phone, whatsappPhone, alternatePhone, cnic, ispProvider:'', serviceStatus:initialServiceStatus, serviceStatusHistory:initialStatusHistory, packageSpeed: '', monthlyPurchaseCost: null, monthlySellingAmount: null, monthlyPriceSchedule: [], billingStartMonth:null, connectionDate:null, connectionFee, routerModel, routerPrice, fiberMeters, mediaConverterCost, linemanInstallFee, fiberPerMeterRate, otherInstallCost, routerOwnership, mediaConverterOwnership, serialNumber, securityDeposit, residenceType, landlordOrGuarantorName, landlordPhone, depositSettlement:null, depositOffsets:[], hardwareRecovered:{ router:null, mediaConverter:null }, splitterBoxId, splitterPort, oltPonPort, lastRxDbm, onuConnectorType, customerConverterSide, gpsLat, gpsLng, poleNumber, boxLocationNote, dropWireCoreColor, installedByLineman, nameUrdu, fatherOrReferenceName, searchAliases, pppoeUsername, pppoePassword, staticIp, macAddress, wifiSsid, wifiPassword, routerAdminPort, routerAdminPassword, referredByCustomerId, ...(preferredVisitWindow ? { preferredVisitWindow } : {}), expiryDate:null, cancellationDate:null, packageHistory:[], relocationLog:[], isFreeConnection:options.isFreeConnection === true, connectionType:options.connectionType === 'commercial_vip' ? 'commercial_vip' : 'residential', prefersSms:prefersSmsForChannel(preferredReceiptChannel, options.prefersSms === true), preferredReceiptLang, preferredReceiptChannel, archived:false, archivedAt:null, disconnectReason:'', blockState:null, blockedAt:null, winBackEligible:false, disconnectNote:'', disconnectHistory:[], winBackOfferSentAt:null, paused:false, pauseStartDate:null, autoResumeDate:null, pauseSkippedMonths:[], doNotSuspendUntil, doNotSuspendReason, seasonalRatePKR:seasonalFields.seasonalRatePKR, seasonalUntilMonth:seasonalFields.seasonalUntilMonth, restorePackageRatePKR:seasonalFields.restorePackageRatePKR, bills: [], manualBaqaya: [], incidents: [], installmentPlans: [], subContributors: sanitizeSubContributors(options.subContributors) }] };}
 // ---------------------------------------------------------------------------
 // SISP-74: network-identity conflict guard + identity search.
 //
@@ -2338,6 +2343,76 @@ export function setManualBaqayaOutstanding(state, customerId, fields, referenceD
     return { ...entry, adjustments: [...(entry.adjustments ?? []), adjustment] };
   });
   return replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries });
+}
+
+/**
+ * Due-list block (2026-12-15, owner request): from the due list the
+ * operator can mark a customer Temporary Blocked or Unpaid Blocked.
+ * The block kind rides the customer record (blockState + blockedAt)
+ * and the service goes 'offline' through the same status + history
+ * shape the profile editor writes — no parallel status, so every
+ * filter keeps working. The due itself is untouched: the customer
+ * stays in the due list, badged. Unblock (blockState null) restores
+ * 'active' and clears the stamp. Guards mirror the Add Amount path:
+ * FREE connections and archived profiles refuse.
+ */
+export function sanitizeCustomerBlock(customer) {
+  const blockState = ['temporary', 'unpaid'].includes(customer?.blockState) ? customer.blockState : null;
+  return { blockState, blockedAt: blockState ? validDateOrNull(customer?.blockedAt) : null };
+}
+
+export function setCustomerBlockState(state, customerId, blockState, referenceDate = new Date()) {
+  const customer = customerOrThrow(state, customerId);
+  if (customer.archived) throw new Error('Archived customers cannot be blocked. Unarchive the customer first.');
+  if (customer.isFreeConnection === true) throw new Error('Free connections never owe anything — they cannot be blocked from the due list.');
+  if (blockState !== null && !['temporary', 'unpaid'].includes(blockState)) throw new Error('Choose Temporary Blocked, Unpaid Blocked, or Unblock.');
+  const serviceStatus = blockState ? 'offline' : 'active';
+  let serviceStatusHistory = sanitizeServiceStatusHistory(customer.serviceStatusHistory);
+  if (serviceStatus !== (customer.serviceStatus ?? 'not-set')) {
+    serviceStatusHistory = [...serviceStatusHistory, { status: serviceStatus, at: localDateTimeValue(referenceDate) }]
+      .slice(-SERVICE_STATUS_HISTORY_LIMIT);
+  }
+  return replaceCustomer(state, customerId, {
+    ...customer,
+    blockState,
+    blockedAt: blockState ? dateKey(referenceDate) : null,
+    serviceStatus,
+    serviceStatusHistory
+  });
+}
+
+/**
+ * Due-list "Clear All Due" (2026-12-15): zero the customer's whole
+ * collectable due — open bill balances PLUS manual baqaya, the exact
+ * figure the due card shows — WITHOUT deleting or rewriting history
+ * and WITHOUT pretending a payment happened (no cash is recorded, so
+ * collection totals never inflate). Each open bill is cleared through
+ * the existing audited concession stamp (applyConcessionToBill: the
+ * bill amount itself is never rewritten, an amountHistory entry names
+ * the clear), raising any existing concession by exactly the bill's
+ * remaining balance; the manual baqaya is zeroed through
+ * setManualBaqayaOutstanding, whose owner adjustments carry the same
+ * note. The caller confirms first, showing the total.
+ */
+export const CLEAR_ALL_DUE_NOTE = 'Clear all due — owner cleared from due list';
+export function clearAllCustomerDue(state, customerId, referenceDate = new Date()) {
+  const customer = customerOrThrow(state, customerId);
+  if (customer.archived) throw new Error('Archived customers cannot clear dues from the due list. Unarchive the customer first.');
+  if (customer.isFreeConnection === true) throw new Error('Free connections never owe anything — there is no due to clear.');
+  const allocations = calculatePaymentAllocations(state);
+  let next = state;
+  for (const bill of customer.bills ?? []) {
+    const summary = allocations.forMonth?.(customerId, bill.month);
+    const balanceCents = summary?.balanceDueCents;
+    if (!Number.isFinite(balanceCents) || balanceCents <= 0) continue;
+    const existingCents = moneyCents(bill.concessionAmount || 0);
+    next = applyConcessionToBill(next, customerId, bill.month, {
+      amount: (existingCents + balanceCents) / 100,
+      reason: CLEAR_ALL_DUE_NOTE
+    }, referenceDate);
+  }
+  next = setManualBaqayaOutstanding(next, customerId, { amount: 0, note: CLEAR_ALL_DUE_NOTE }, referenceDate);
+  return next;
 }
 
 /** Removes a manual baqaya entry. Sharafat 17: remove keeps the old

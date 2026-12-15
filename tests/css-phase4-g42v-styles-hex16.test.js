@@ -1,3 +1,4 @@
+// G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // CSS Phase 4 G42v — styles hex tail 16, strip blue and
 // critical red pair slice.
 // Census at base: the strip blue literal rode the body at
@@ -50,5 +51,5 @@ test('G42v: migrated sites stay border, background or text colours', () => {
 test('G42v: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 580, String(distinct.size));
+  assert.equal(distinct.size, 577, String(distinct.size));
 });

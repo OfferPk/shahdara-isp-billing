@@ -1,3 +1,4 @@
+// G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
 // G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
@@ -51,5 +52,5 @@ test('G42j: token values match the literal in each theme', () => {
 test('G42j: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 580, String(distinct.size));
+  assert.equal(distinct.size, 577, String(distinct.size));
 });

@@ -211,7 +211,7 @@
 .bc-review-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .bc-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 1rem Manrope, system-ui, sans-serif; color: var(--ink); }
 .bc-count { margin-left: 6px; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; overflow-wrap: anywhere; }
-.bc-review-head .secondary-button { min-height: 44px; }
+.bc-review-head .secondary-button { min-height: 44px; overflow-wrap: anywhere; }
 .bc-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; }
 .bc-review-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-2); min-width: 0;
@@ -294,7 +294,7 @@
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bc-dup-warn { color: var(--muted); font-size: 0.78rem; overflow-wrap: break-word; }
 .bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-.bc-dup-actions button { min-height: 48px; border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; }
+.bc-dup-actions button { min-height: 48px; border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .bc-dup-confirm { border: 1px solid var(--color-danger); background: var(--color-danger); color: var(--surface); }
 
 /* Phones: settings wrap (date + method side by side, note full width); row entry goes under the name. */
@@ -353,7 +353,7 @@
 /* #248 empty state + "Set packages & monthly fee" dialog (collect-setup.js) */
 .qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; }
 .qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; }
-.qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; }
+.qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; overflow-wrap: anywhere; }
 .qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; }
 #collectSetupModal.collect-setup-modal { width: min(520px, calc(100vw - 16px)); padding: 0; }
 #collectSetupModal .collect-setup-card { display: flex; flex-direction: column; gap: var(--space-2-5); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); }

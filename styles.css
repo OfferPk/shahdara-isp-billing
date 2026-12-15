@@ -4186,7 +4186,7 @@ html, body {
 [data-theme="dark"] .expense-actions .delete-incident,
 [data-theme="dark"] .inventory-actions .delete-incident {
   background: rgb(42 27 26);
-  border-color: #4a2826;
+  border-color: rgb(74 40 38);
   color: var(--ds-danger-strong);
 }@media (hover: hover) {
 
@@ -4194,8 +4194,8 @@ html, body {
   [data-theme="dark"] .delete-payment:hover,
   [data-theme="dark"] .expense-actions .delete-incident:hover,
   [data-theme="dark"] .inventory-actions .delete-incident:hover {
-    background: #38201e;
-    border-color: #5c322f;
+    background: rgb(56 32 30);
+    border-color: rgb(92 50 47);
     color: var(--color-danger-light);
   }
 }
@@ -4240,24 +4240,24 @@ html, body {
 }
 
 [data-theme="dark"] .stock-status-pill.pill-danger {
-  background: #3b1d1d;
+  background: rgb(59 29 29);
   color: var(--color-danger-light);
-  border-color: #5c2828;
+  border-color: rgb(92 40 40);
 }
 [data-theme="dark"] .stock-status-pill.pill-warning {
-  background: #382a13;
+  background: rgb(56 42 19);
   color: rgb(252 211 77);
-  border-color: #59421a;
+  border-color: rgb(89 66 26);
 }
 [data-theme="dark"] .stock-status-pill.pill-success {
-  background: #143825;
-  color: #86efac;
-  border-color: #215337;
+  background: rgb(20 56 37);
+  color: rgb(134 239 172);
+  border-color: rgb(33 83 55);
 }
 [data-theme="dark"] .stock-status-pill.pill-muted {
-  background: #25352e;
-  color: #9ca3af;
-  border-color: #384e44;
+  background: rgb(37 53 46);
+  color: rgb(156 163 175);
+  border-color: rgb(56 78 68);
 }
 
 /* Gemini API Keys settings (Owner Assistant cloud brain): key rows and the
@@ -4449,19 +4449,19 @@ html, body {
 }
 
 [data-theme="dark"] .draft-restore-notice {
-  background: #2b2513;
-  border-color: #634f19;
+  background: rgb(43 37 19);
+  border-color: rgb(99 79 25);
   color: rgb(247 210 119);
 }
 
 [data-theme="dark"] .draft-discard-btn {
-  border-color: #8c7028;
+  border-color: rgb(140 112 40);
   color: rgb(247 210 119);
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .draft-discard-btn:hover {
-    background: #423617;
+    background: rgb(66 54 23);
   }
 }
 
@@ -4631,18 +4631,18 @@ html, body {
 }
 
 [data-theme="dark"] .batch-receipt-slips-container {
-  background: #101a16;
+  background: rgb(16 26 22);
   border-color: var(--ds-line);
 }
 
 [data-theme="dark"] .batch-receipt-slip {
-  background: #182a24;
+  background: rgb(24 42 36);
   border-color: rgb(59 86 75);
   color: rgb(230 237 234);
 }
 
 [data-theme="dark"] .batch-slip-stub {
-  background: #14221d;
+  background: rgb(20 34 29);
   border-color: rgb(59 86 75);
   color: rgb(154 180 170);
 }
@@ -4854,7 +4854,7 @@ html, body {
 }
 
 [data-theme="dark"] .customer-technical-grid {
-  background: #0b1411;
+  background: rgb(11 20 17);
   border-color: var(--ds-line);
 }
 
@@ -5277,15 +5277,15 @@ html, body {
 
 [data-theme="dark"] .thermal-receipt-button,
 [data-theme="dark"] .thermal58-receipt-button {
-  background: #1e382f;
-  border-color: #2b5245;
+  background: rgb(30 56 47);
+  border-color: rgb(43 82 69);
   color: var(--color-success-bg);
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .thermal-receipt-button:hover,
   [data-theme="dark"] .thermal58-receipt-button:hover {
-    background: #284c40;
+    background: rgb(40 76 64);
   }
 }
 
@@ -5406,7 +5406,7 @@ html, body {
 
 [data-theme="dark"] .opening-balance-row td {
   background: rgb(25 46 39);
-  color: #a8beaf;
+  color: rgb(168 190 175);
 }
 
 [data-theme="dark"] .statement-footer {
@@ -5415,7 +5415,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-block-title {
-  color: #7fd4bd;
+  color: rgb(127 212 189);
 }
 
 [data-theme="dark"] .statement-mini-table th {
@@ -5446,8 +5446,8 @@ html, body {
 
 [data-theme="dark"] .statement-overdue-badge {
   color: var(--color-danger-light);
-  background: #3b1212;
-  border-color: #5b2222;
+  background: rgb(59 18 18);
+  border-color: rgb(91 34 34);
 }
 
 [data-theme="dark"] .statement-detail-card {
@@ -6662,8 +6662,8 @@ html, body {
 }
 
 [data-theme="dark"] .audit-discrepancy-box.has-discrepancies {
-  background: #232219;
-  border-color: #5c4416;
+  background: rgb(35 34 25);
+  border-color: rgb(92 68 22);
 }
 
 [data-theme="dark"] .audit-table th {

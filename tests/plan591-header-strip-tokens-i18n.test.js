@@ -280,7 +280,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount('styles.css'), 494) /* G42aq dark10 */ /* G42m re-pin */; // G42l re-pin
+  assert.equal(hexCount('styles.css'), 465) /* G42ar dark11 */ /* G42m re-pin */; // G42l re-pin
   assert.equal(hexCount('dark-contrast.css'), 1); // G45a hex tail
   assert.equal(hexCount('components.css'), 0);
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):

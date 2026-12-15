@@ -73,16 +73,16 @@ test('G42aq: warm dark surfaces respelled, hex gone from dark', () => {
     assert.equal((dark.match(new RegExp(h, 'g')) || []).length, 0,
       'dark respelled hex remains: ' + h);
   }
-  assert.equal((dark.match(/border-color:\s*#4a2826/g) || []).length, 1,
+  assert.equal((dark.match(/border-color:\s*rgb\(74 40 38\)/g) || []).length, 1, // G42ar dark11 respelling
     'dark skipped one-site border hex count moved');
 });
 
 test('G42aq: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 66,
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 36, // G42ar: 30 more dark sites respelled to rgb()
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 494, String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 494,
+  assert.equal(new Set(hexes).size, 465, /* G42ar dark11 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 465, /* G42ar dark11 */
     'lowercasing distinct hex count moved');
 });

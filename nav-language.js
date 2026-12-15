@@ -12232,7 +12232,22 @@ export const VISIBLE_TEXT_UR = {
   'Record a replacement': 'تبدیلی درج کریں',
   'Date replaced': 'تبدیلی تاریخ',
   'Replaced by': 'تبدیل کنندہ',
-  'Record replacement': 'تبدیلی ریکارڈ کریں'
+  'Record replacement': 'تبدیلی ریکارڈ کریں',
+  // CSS Phase 4 G22ay (content-words slice 45): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Replacements for one customer': 'ایک گاہک کی تبدیلیاں',
+  'All replacements': 'تمام تبدیلیاں',
+  'Show replacements': 'تبدیلیاں دکھائیں',
+  'Customer (when occupied)': 'گاہک (جب بھرا ہو)',
+  'Cabinet reference': 'کیبنٹ حوالہ',
+  'Show openings': 'کھلنے دکھائیں',
+  'Referral': 'حوالہ کاری',
+  'Visit date': 'دورے کی تاریخ',
+  'Next step agreed': 'اگلا قدم طے',
+  'Received by': 'وصول کنندہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12559,7 +12574,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Microwave Backhaul Rain Fade and Link Budget Chart': 'مائیکروویو بیک ہال بارش مدھم اور لنک بجٹ چارٹ',
   'Aerial Fiber Splice Closure Tray Capacity and Micro-Bend Loss Chart': 'فضائی فائبر اسپلائس کلوزر ٹرے گنجائش اور خورد خم نقصان چارٹ',
   'OTDR Fiber Fault Locator and Break Distance Estimator Chart': 'او ٹی ڈی آر فائبر خرابی تلاش اور وقفہ فاصلہ اندازہ چارٹ',
-  'Solar Hybrid Inverter and Grid Load Shedding Chart': 'سولر ہائبرڈ انورٹر اور گرڈ لوڈ شیڈنگ چارٹ'
+  'Solar Hybrid Inverter and Grid Load Shedding Chart': 'سولر ہائبرڈ انورٹر اور گرڈ لوڈ شیڈنگ چارٹ',
+  // CSS Phase 4 G22ay (content-words slice 45): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart': 'زیر زمین ڈکٹ ہائیڈرالک دباؤ اور کیبل جیٹنگ رگڑ چارٹ',
+  'OLT PON Port Dynamic Bandwidth Allocation and Latency Queue Chart': 'او ایل ٹی پی او این پورٹ متحرک بینڈوتھ تقسیم اور تاخیر قطار چارٹ',
+  'Fusion Splicer Electrode Wear and Cleave Angle Chart': 'فیوژن اسپلائسر الیکٹروڈ گھساؤ اور کٹ زاویہ چارٹ',
+  'Core IP Backbone BGP Peering and Route Flap Damping Chart': 'کور آئی پی بیک بون بی جی پی پیرنگ اور راستہ اتار چڑھاؤ دبانا چارٹ',
+  'Downstream IPTV Multicast and Zapping Latency Chart': 'ڈاؤن اسٹریم آئی پی ٹی وی ملٹی کاسٹ اور چینل تبدیلی تاخیر چارٹ',
+  'Edge DNS Resolution and DNSSEC Validation Chart': 'ایج ڈی این ایس حل اور ڈی این ایس سیک تصدیق چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

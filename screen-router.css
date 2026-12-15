@@ -609,7 +609,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-variant-numeric: tabular-nums;
 }
 .today-cell-sub {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: var(--text-xs);
   color: var(--muted);
 }
@@ -630,7 +630,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .overdue-view-all-link {
   font-size: 12px;

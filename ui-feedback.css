@@ -120,7 +120,7 @@ button.toast-action-btn:not([hidden]) {
 .app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: 20px; background: var(--mint); overflow-wrap: anywhere; }
 .app-confirm[data-tone="danger"] .app-confirm-icon { background: var(--color-danger-bg); }
 .app-confirm[data-tone="warning"] .app-confirm-icon { background: var(--amber-bg); }
-.app-confirm-title { margin: 0; font: 800 18px/1.25 Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
+.app-confirm-title { margin: 0; font: 800 18px/1.25 Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-subject { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-2); font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
 .app-confirm-message { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14px; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: 18px; overflow-wrap: anywhere; }

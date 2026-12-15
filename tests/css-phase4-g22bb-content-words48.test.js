@@ -77,8 +77,8 @@ test('G22bb: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred forty-five visible entries before this slice,
   // ten added here; two hundred fifty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 985); // G22d8 slice 91 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 522); // G22d8 slice 91 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 995); // G22d9 slice 92 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 528); // G22d9 slice 92 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   const meterEl = ariaEl('Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  const otherEl = ariaEl('Wall Thickness');
+  const otherEl = ariaEl('Select Power Logger Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل فائبر کیر غیر خطی اثرات اور طیفی بین ماڈیولیشن چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset');
 });

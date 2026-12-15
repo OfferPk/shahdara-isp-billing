@@ -12442,7 +12442,22 @@ export const VISIBLE_TEXT_UR = {
   'Active Retention': 'فعال برقرار',
   'Payback': 'واپسی مدت',
   'Splitters': 'اسپلٹرز',
-  'Spare': 'اضافی'
+  'Spare': 'اضافی',
+  // CSS Phase 4 G22bm (content-words slice 59): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Package Tier Distribution': 'پیکیج درجہ تقسیم',
+  'Payment Settlement Channels': 'ادائیگی تصفیہ ذرائع',
+  'Outstanding Balances by Area': 'علاقے کے مطابق بقایا رقوم',
+  'Risk Indicators': 'خطرہ اشارے',
+  'Retail ARPU': 'خوردہ ARPU',
+  'Upstream Cost': 'اپ اسٹریم لاگت',
+  'Tenure Cohort': 'مدت گروہ',
+  'Average LTV': 'اوسط LTV',
+  'Lifetime Collections': 'کل وصولیاں',
+  'Total Incidents': 'کل واقعات'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12909,7 +12924,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter by inventory category': 'انوینٹری قسم سے چھانٹیں',
   'Filter by stock level': 'اسٹاک سطح سے چھانٹیں',
   'Inventory items as cards': 'انوینٹری اشیاء کارڈز کی صورت',
-  'Filter installations': 'تنصیبات چھانٹیں'
+  'Filter installations': 'تنصیبات چھانٹیں',
+  // CSS Phase 4 G22bm (content-words slice 59): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Filter by installation status': 'تنصیب حالت سے چھانٹیں',
+  'Expense sections': 'اخراجات حصے',
+  'Filter recorded expenses': 'درج اخراجات چھانٹیں',
+  'Filter by expense category': 'خرچ قسم سے چھانٹیں',
+  'Home Budget': 'گھریلو بجٹ',
+  'Home expense totals by month': 'مہینے کے مطابق گھریلو خرچ مجموعے'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

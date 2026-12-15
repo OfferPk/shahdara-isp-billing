@@ -2355,7 +2355,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-card-count { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); }
 .mohalla-card-users { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .mohalla-card-stat { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; font-size: var(--text-xs); color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
-.mohalla-card-stat strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.mohalla-card-stat strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .mohalla-card-collect { margin-top: auto; align-self: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; padding: 7px var(--space-2); cursor: pointer; min-height: 36px; }
 /* Collect Tab polish: Field Collect is the primary action (emerald
    tint + Bike icon) and Area view is the compact 32px secondary, so
@@ -2376,7 +2376,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .suspense-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.suspense-card p strong { color: var(--ink); text-align: right; }
+.suspense-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .suspense-card-claimed { opacity: 0.85; }
 .suspense-warn { color: var(--ink); font-size: 13px; display: block; overflow-wrap: break-word; }
 .suspense-claim-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
@@ -2403,7 +2403,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.power-card p strong { color: var(--ink); text-align: right; }
+.power-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .power-card-outage { border-color: var(--color-pending); }
 .power-card-depleted { border-color: var(--color-overdue); }
 .power-card .power-status-ok { color: var(--color-paid); }
@@ -2430,7 +2430,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .supplier-khata-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .supplier-khata-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .supplier-khata-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.supplier-khata-card p strong { color: var(--ink); text-align: right; }
+.supplier-khata-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .supplier-khata-card-settled { opacity: 0.85; }
 .supplier-khata-settled span { color: var(--green); font-weight: 600; }
 .supplier-khata-pay-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
@@ -2448,7 +2448,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .tool-custody-card-due { border-color: var(--color-overdue); }
 .tool-custody-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.tool-custody-card p strong { color: var(--ink); text-align: right; }
+.tool-custody-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .tool-custody-badge { color: var(--color-overdue); font-weight: 600; display: block; }
 .tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 .tool-custody-history { margin-top: var(--space-2-5); }
@@ -2511,7 +2511,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; overflow-wrap: anywhere; }
 .lineman-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: break-word; }
 .lineman-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.lineman-card p strong { color: var(--ink); text-align: right; }
+.lineman-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
 .lineman-card .lineman-sub { font-size: 12px; padding-inline-start: var(--space-3); overflow-wrap: break-word; }
 .lineman-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -3494,7 +3494,7 @@ button:not([hidden]).qc-shop-chip {
   font-size: var(--text-md);
 }
 .zone-sheet-month { margin: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
-.zone-sheet-month strong { color: var(--ink); }
+.zone-sheet-month strong { color: var(--ink); overflow-wrap: anywhere; }
 .zone-sheet-waada { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--ink); font-size: var(--text-sm); }
 .zone-sheet-waada input { width: 18px; height: 18px; accent-color: var(--green); }
 .zone-sheet-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -4260,12 +4260,12 @@ button.expense-roznamcha-badge {
 /* SISP-111: cross-customer credit transfers — theme tokens only. */
 .credit-transfer-list { list-style: none; margin: var(--space-2) 0 var(--space-3); padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .credit-transfer-list li { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.credit-transfer-list li strong { color: var(--ink); }
+.credit-transfer-list li strong { color: var(--ink); overflow-wrap: anywhere; }
 .credit-transfer-available { color: var(--ink); font-weight: 700; }
 .credit-transfer-due-note { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 .credit-transfer-error { color: var(--color-overdue); font-size: 13px; min-height: 1em; overflow-wrap: break-word; }
 .credit-transfer-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.credit-transfer-row strong { color: var(--ink); }
+.credit-transfer-row strong { color: var(--ink); overflow-wrap: anywhere; }
 .credit-transfer-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .credit-transfer-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 
@@ -4285,7 +4285,7 @@ button.expense-roznamcha-badge {
 .system-health-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .system-health-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .system-health-card p:last-child { margin-bottom: 0; }
-.system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); }
+.system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .system-health-card .system-health-note { display: block; text-align: left; }
 .system-health-card-alert { border-color: var(--color-overdue); }
 /* G44b: heavier selector (0,2,2) beats .system-health-card p strong
@@ -4494,7 +4494,7 @@ button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }
 .additional-pending-breakdown { font-size: 12px; color: var(--muted); font-variant-numeric: var(--numeric); min-width: 0; overflow-wrap: break-word; }
 .additional-pending-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
 .additional-pending-warning { margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--color-pending-bg); color: var(--color-overdue); font-size: 13px; overflow-wrap: break-word; }
-.manual-baqaya-stat strong { color: var(--color-overdue); }
+.manual-baqaya-stat strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 
 /* OWNER-HELP: per-feature ℹ️ guide buttons + shared popup body.
    Token-only (dark-mode safe). The button is an info control, never a
@@ -4859,7 +4859,7 @@ button:not([hidden]).help-info-btn {
    the meta line, so it reads as a continuation; the nowrap span
    inside it still keeps the icon + number from splitting. */
 .pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); overflow-wrap: break-word; }
-.pending-card-meta-line strong { color: var(--color-slate-900); }
+.pending-card-meta-line strong { color: var(--color-slate-900); overflow-wrap: anywhere; }
 .pending-add-phone-btn { font-size: var(--text-xs); padding: 3px var(--space-2); min-height: 30px; margin-left: var(--space-1); }
 .pending-card-actions { justify-content: flex-end; margin-top: 2px; }
 .pending-card-actions button, .pending-card-actions a { min-height: 36px; padding: 6px var(--space-2-5); }

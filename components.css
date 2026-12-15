@@ -2450,7 +2450,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    dark mode is covered); the viewfinder is a camera feed area. */
 .qr-scan-topbar-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--radius-xs); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex-shrink: 0; }
 .qr-scanner-modal .modal-body { display: grid; gap: var(--space-3); }
-.qr-scanner-hint { color: var(--muted); font-size: 13px; margin: 0; }
+.qr-scanner-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .qr-scanner-viewport { position: relative; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 4 / 3; background: black; border: 1px solid var(--line); border-radius: var(--ds-radius); overflow: hidden; }
 .qr-scanner-viewport video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .qr-scanner-frame { position: absolute; inset: 12%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: var(--ds-radius); pointer-events: none; }
@@ -2463,7 +2463,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    var(--modal-surface) from the shared billing-modal rule; only token
    colours here so both themes render correctly. */
 .receipt-verify-modal .modal-body { display: grid; gap: var(--space-3); }
-.receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; }
+.receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .receipt-verify-form { display: grid; gap: var(--space-2); }
 .receipt-verify-form label { color: var(--muted); font-size: 13px; }
 .receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
@@ -2493,14 +2493,14 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    amounts always fully visible) and pair up on wider screens. */
 .lineman-scorecard-modal .modal-body { display: grid; gap: var(--space-3); }
 .lineman-new-connections p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.lineman-new-connections .lineman-note { display: block; font-size: 12px; }
+.lineman-new-connections .lineman-note { display: block; font-size: 12px; overflow-wrap: break-word; }
 .lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; }
 .lineman-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
 .lineman-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-card p strong { color: var(--ink); text-align: right; }
-.lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); }
-.lineman-card .lineman-sub { font-size: 12px; padding-inline-start: var(--space-3); }
-.lineman-empty { color: var(--muted); font-size: 13px; }
+.lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
+.lineman-card .lineman-sub { font-size: 12px; padding-inline-start: var(--space-3); overflow-wrap: break-word; }
+.lineman-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (min-width: 700px) {
   .lineman-scorecard-list { grid-template-columns: 1fr 1fr; }
 }
@@ -2666,8 +2666,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--ink);
-}
+  color: var(--ink); overflow-wrap: break-word; }
 .morning-briefing-copy-btn {
   min-height: 38px;
   border: 1px solid var(--line);
@@ -2876,8 +2875,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .uptime-periods-heading {
   margin: 14px 0 0;
   font-size: 12px;
-  color: var(--ink);
-}
+  color: var(--ink); overflow-wrap: break-word; }
 .uptime-period-list {
   list-style: none;
   margin: var(--space-2) 0 0;
@@ -2944,8 +2942,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
-}
+  color: var(--muted); overflow-wrap: break-word; }
 .fleet-uptime-list {
   list-style: none;
   margin: 0;
@@ -3088,8 +3085,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin: 6px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--muted);
-}
+  color: var(--muted); overflow-wrap: break-word; }
 
 /* SISP-101: 1-click late-fee waiver toggle inside the Quick Collect
    payment step. Theme tokens only, so light and dark render alike;
@@ -3232,7 +3228,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-fields { display: grid; gap: 2px; font-size: 13px; color: var(--ink); overflow-wrap: break-word; min-width: 0; }
 .bci-fields > span { min-width: 0; }
 .bci-urdu { font-family: inherit; }
-.bci-detail { color: var(--muted); font-size: 12px; }
+.bci-detail { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
 .bci-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .bci-done-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--ink); }
 .bci-done-list li { overflow-wrap: break-word; }
@@ -3254,7 +3250,7 @@ button:not([hidden]).qc-shop-chip {
   padding: var(--space-4);
 }
 .collection-forecast-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.collection-forecast-title { margin: 0; font-size: var(--text-lg); color: var(--ink); }
+.collection-forecast-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
 .collection-forecast-pct { font-size: var(--text-2xl); font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); white-space: nowrap; }
 /* Home Dashboard overhaul: on a phone the large right-aligned PKR
    amount squeezed the title into 3–4 cramped vertical lines — the

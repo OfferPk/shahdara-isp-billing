@@ -76,8 +76,8 @@ test('G22ah: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred forty-five visible entries before this slice,
   // ten added here; one hundred thirty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 475); // G22at slice 40 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 216); // G22at slice 40 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 485); // G22au slice 41 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 222); // G22au slice 41 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('BGP Flowspec Architecture Diagram');
   const meterEl = ariaEl('Optical Kerr Spectrum and Intermodulation Diagram');
-  const otherEl = ariaEl('Pin Thermal Cycling QA to favorites');
+  const otherEl = ariaEl('Transaction history pagination');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ah: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بی جی پی فلوسپیک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل کیر خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin Thermal Cycling QA to favorites', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Transaction history pagination', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'BGP Flowspec Architecture Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Kerr Spectrum and Intermodulation Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin Thermal Cycling QA to favorites');
+  assert.equal(otherEl.attrs['aria-label'], 'Transaction history pagination');
 });

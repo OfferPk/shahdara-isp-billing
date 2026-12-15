@@ -93,6 +93,7 @@
   flex-direction: column;
   overflow: hidden;
   visibility: hidden;
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer.is-open {
@@ -896,6 +897,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   box-shadow: 0 18px 48px rgba(14, 30, 24, 0.22);
   overflow: hidden;
   padding: var(--space-6);
+  overflow-wrap: anywhere;
 }
 
 .shortcuts-grid {
@@ -941,6 +943,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 kbd {
@@ -1411,6 +1414,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .palette-item-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .palette-item-title {
@@ -1531,6 +1535,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font: 600 12px/1 Manrope, system-ui, sans-serif;
   pointer-events: none;
   transition: transform var(--motion-med) ease-out;
+  overflow-wrap: anywhere;
 }
 
 .pull-refresh-spinner {
@@ -1640,6 +1645,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   opacity: 0;
   visibility: hidden;
   transition: opacity calc(var(--motion-med) * 1.2) cubic-bezier(0.16, 1, 0.3, 1), transform calc(var(--motion-med) * 1.2) cubic-bezier(0.16, 1, 0.3, 1), visibility calc(var(--motion-med) * 1.2);
+  overflow-wrap: anywhere;
 }
 
 .swipe-nav-indicator.is-visible {
@@ -1989,6 +1995,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   align-items: center;
   justify-content: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .health-test-icon {
@@ -4009,6 +4016,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2);
   z-index: 20;
   min-width: 220px;
+  overflow-wrap: anywhere;
 }
 .route-footer-menu[hidden] {
   display: none;
@@ -5688,6 +5696,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .budget-kpi-badge-wrap {
   margin-inline-start: auto;
+  overflow-wrap: anywhere;
 }
 
 .budget-kpi-badge-wrap .badge {
@@ -6070,6 +6079,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 /* Dark mode styling */
@@ -7904,12 +7914,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .pending-promise-form .form-row-2col {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .pending-promise-form label {
@@ -7934,6 +7946,7 @@ body {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-list {
@@ -8097,6 +8110,7 @@ body {
   justify-content: center;
   gap: var(--space-1);
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 /* Compression: the phone icon + number never split across lines — the
@@ -8805,6 +8819,7 @@ body {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   text-align: start;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] #mobileMoreMenu #mobileActionSheetToggle {

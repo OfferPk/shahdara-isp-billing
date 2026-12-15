@@ -55,6 +55,7 @@ test('G13bx: census put', () => {
   // G13dn census: metrics-grid/modal-card lines added anywhere.
   // G13dq census: drawer/sheet/palette lines added anywhere.
   // G13dt census: health/speed-dial/field-tools lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 283);
+  // G13dx census: drawer/pending-promise/palette lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 298);
   assert.ok(!nav.includes('word-break: break-all'));
 });

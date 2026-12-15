@@ -1,5 +1,5 @@
 // CSS Phase 4 G13t — components clip + text tail 8 (components.css only).
-// G13dr: census 376/146 after clip33 (+12 anywhere; list/row flex-grid containers).
+// G13dv: census 376/158 after clip34 (+12 anywhere; head/row/list flex-grid containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The prelock / expense prose families and the following self-test
 // prose lines had no overflow-wrap; their help, summary, note and
@@ -73,7 +73,7 @@ test('G13t-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 146);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 158);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

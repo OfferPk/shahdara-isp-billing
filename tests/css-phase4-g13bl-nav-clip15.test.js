@@ -46,7 +46,8 @@ test('G13bl: flex rows and amount pill wrap anywhere, census put', () => {
   for (const sel of ['.shortcuts-list li', '.conflict-card-header', '.conflict-card-title-group', '.ont-log-row', '.conflict-amount-pill']) {
     assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
   }
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 166);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 39);
+  // G13bp clip16: +3 break-word, +12 anywhere (metric/status/wizard/pwa lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 169);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 51);
   assert.ok(!nav.includes('word-break: break-all'));
 });

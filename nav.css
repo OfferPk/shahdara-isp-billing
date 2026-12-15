@@ -704,6 +704,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   cursor: pointer;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
   touch-action: manipulation;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -3069,6 +3070,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2-5) var(--space-4);
   margin: var(--space-3) var(--space-4) 0;
   border-radius: 4px;
+  overflow-wrap: break-word;
 }
 
 .wizard-error-line {
@@ -3219,6 +3221,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-sm);
   padding: 14px;
   margin-bottom: 14px;
+  overflow-wrap: break-word;
 }
 
 .wizard-summary-header {
@@ -3555,6 +3558,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  overflow-wrap: anywhere;
 }
 
 .route-metric-label {
@@ -4123,6 +4127,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  overflow-wrap: anywhere;
 }
 
 .work-order-metric-label {
@@ -4501,6 +4506,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .conflict-metric-label {
@@ -5790,6 +5796,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   font-size: 11.5px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .fdt-metric-pill strong {
@@ -5835,6 +5842,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 14px;
   font-weight: 700;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .fdt-form-grid {
@@ -6132,6 +6140,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 4px;
   display: inline-block;
   width: fit-content;
+  overflow-wrap: anywhere;
 }
 
 .status-pass {
@@ -6556,6 +6565,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .olts-metric-label {
@@ -8413,6 +8423,7 @@ body {
   font-size: 11px;
   font-weight: 700;
   width: fit-content;
+  overflow-wrap: anywhere;
 }
 
 .pwa-badge.badge-success {
@@ -8480,6 +8491,7 @@ body {
   gap: var(--space-1);
   text-align: center;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -8523,6 +8535,7 @@ body {
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -8634,6 +8647,7 @@ body {
   font-size: 13px;
   line-height: 1.4;
   margin-bottom: var(--space-2-5);
+  overflow-wrap: break-word;
 }
 
 .qc-duplicate-actions {
@@ -9270,6 +9284,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 .vfl-log-core {
   font-weight: 700;

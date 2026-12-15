@@ -47,7 +47,8 @@ test('G13bg: flex rows, mono ticket and tag wrap anywhere, census put', () => {
     assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
   }
   // G13bl clip15: +10 break-word, +5 anywhere (conflict/audit/log/shortcuts lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 166);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 39);
+  // G13bp clip16: +3 break-word, +12 anywhere (metric/status/wizard/pwa lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 169);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 51);
   assert.ok(!nav.includes('word-break: break-all'));
 });

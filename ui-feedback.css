@@ -179,7 +179,7 @@ button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !impor
    photo confirm), so this only closes the tap path while a save is
    in flight — programmatic clicks still hit the JS guard. */
 button[aria-busy="true"] { pointer-events: none; }
-.profile-save-hint { font-size: 12px; color: var(--color-muted-soft); overflow-wrap: break-word; }
+.profile-save-hint { font-size: 12px; color: var(--color-muted-soft); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .profile-save-hint[data-state="dirty"] { color: var(--amber); font-weight: 700; overflow-wrap: anywhere; }
 /* G43i dark tail: the edit button fill flips to bright green in dark,
    where white text is 2.52:1; dark ink (the primary-button pairing)
@@ -201,12 +201,12 @@ button[aria-busy="true"] { pointer-events: none; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; overflow-wrap: anywhere; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
-.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; overflow-wrap: break-word; }
+.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .pf-error::before { content: '⚠ '; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline-color: var(--color-danger-bg); }
 
 /* Quick Collect inline Transaction ID error (#292) */
-.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; overflow-wrap: break-word; }
+.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .qc-field-error::before { content: '⚠ '; }
 .qc-field-error[hidden] { display: none; }
 #quickCollectTransactionIdInput[aria-invalid="true"] { border-color: var(--ds-danger) !important; }

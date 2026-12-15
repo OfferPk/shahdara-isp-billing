@@ -366,6 +366,32 @@
   --dash-accent-closing-dark: #a78bfa;
   --dash-accent-installation-dark: #6ee7b7;
 
+  /* Phase 4 G13l8: small-lane rgba hues named. The sixteen
+     remaining small-sheet rgba sites (inbox/router/search
+     green-tinted shadows, the frozen slate tint, dark
+     header/sheet surfaces, mint badges, pale border, bright
+     WhatsApp pair, material-green tint) already rendered at
+     these exact values; naming them here lets those sites
+     ride tokens via color-mix at identical alphas. Defined
+     in :root ONLY and never redefined in either dark block:
+     the slate scale flips in dark and the dark surfaces
+     exist only as dark-scoped tokens, so each token holds
+     one frozen value in both themes or the computed colour
+     would move. Six values are new distinct hex in this
+     file; the slate, router-shadow and dark-surface values
+     already exist above under other names whose dark values
+     differ or which are dark-scoped only. */
+  --small-shadow-inbox: #123026;
+  --small-shadow-router: #16342b;
+  --small-shadow-search: #18392d;
+  --small-slate-frozen: #64748b;
+  --small-dark-header: #14241f;
+  --small-dark-sheet: #182d27;
+  --small-mint-badge: #3fbf9f;
+  --small-pale-border: #dfe8e3;
+  --small-whatsapp-bright: #25d366;
+  --small-material-green: #2e7d32;
+
   /* Phase 4 G07 (4u-1/36-4/42-1): definitions for the 41 tokens root
      CSS referenced but defined nowhere (G01 checker baseline). Values
      are the dominant existing fallback at the use sites, aliased to

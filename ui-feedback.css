@@ -279,7 +279,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
-.search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgba(24,57,45,.08); }
+.search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--small-shadow-search) 8%, transparent); }
 .search-help .customer-list-search-help { font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .search-help .customer-list-search-help + .customer-list-search-help { margin-top: var(--space-1); }
 .pane-heading .pane-heading-actions:empty { display: none; }
@@ -327,7 +327,7 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
   border-top: 1px solid var(--line);
 }
 #addCustomerDialog .add-customer-actions > button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; }
-[data-theme="dark"] #addCustomerDialog .add-customer-actions { background: linear-gradient(to bottom, rgba(24,45,39,.85), var(--ds-card) 30%); border-top-color: var(--dk-line); }
+[data-theme="dark"] #addCustomerDialog .add-customer-actions { background: linear-gradient(to bottom, color-mix(in srgb, var(--small-dark-sheet) 85%, transparent), var(--ds-card) 30%); border-top-color: var(--dk-line); }
 /* Phase 4 G32 (33-2 reduced transparency): the sticky submit bar fades
    from translucent to solid; under reduced transparency it is solid
    card colour from the top edge, both themes via the token. */

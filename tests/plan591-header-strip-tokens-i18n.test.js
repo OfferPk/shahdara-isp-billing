@@ -314,7 +314,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // Phase 4 G13k8: tokens 136 -> 142 — six dashboard shadow/accent
   // hues named at their exact rendered values (the seventh,
   // installation-dark emerald, already existed as a chip border).
-  assert.equal(hexCount('tokens.css'), 142);
+  assert.equal(hexCount('tokens.css'), 148); // G13l8: six small-lane hues named
 });
 
 // ================= G3 — The labels in both languages =================

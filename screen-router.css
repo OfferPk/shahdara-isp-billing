@@ -17,7 +17,7 @@
   background: color-mix(in srgb, var(--color-neutral-0) 96%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: 0 6px 20px rgba(22, 52, 43, 0.08);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--small-shadow-router) 8%, transparent);
   overflow-wrap: anywhere;
 }
 .sr-back-button {
@@ -230,7 +230,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
   html { scroll-padding-bottom: calc(130px + env(safe-area-inset-bottom, 0px)); }
 }
 
-[data-theme="dark"] .sr-screen-header { background: rgba(20, 36, 31, 0.95); border-color: var(--ds-line); }
+[data-theme="dark"] .sr-screen-header { background: color-mix(in srgb, var(--small-dark-header) 95%, transparent); border-color: var(--ds-line); }
 
 /* Phase 4 G32 (33-2 reduced transparency, 4b-7 glass restraint): the
    sticky screen header is the only backdrop-blur surface in the small
@@ -430,7 +430,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  box-shadow: 0 2px 8px rgba(22, 52, 43, 0.04);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--small-shadow-router) 4%, transparent);
   overflow: hidden;
   overflow-wrap: anywhere;
 }
@@ -490,7 +490,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   background: color-mix(in srgb, var(--color-neutral-0) 4%, transparent);
 }
 [data-theme="dark"] .home-collapsible-summary .collapsible-badge {
-  background: rgba(63, 191, 159, 0.2);
+  background: color-mix(in srgb, var(--small-mint-badge) 20%, transparent);
   color: var(--dk-accent);
 }
 
@@ -504,7 +504,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border: 1px solid var(--line);
   border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: 0 4px 16px rgba(22, 52, 43, 0.06);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--small-shadow-router) 6%, transparent);
   overflow-wrap: anywhere;
 }
 .home-today-header {
@@ -587,7 +587,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   padding: var(--space-3) 14px;
   border-radius: var(--ds-radius);
   background: var(--surface-subtle);
-  border: 1px solid rgba(223, 232, 227, 0.6);
+  border: 1px solid color-mix(in srgb, var(--small-pale-border) 60%, transparent);
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
@@ -782,7 +782,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border-color: var(--ds-line);
 }
 [data-theme="dark"] .home-today-badge {
-  background: rgba(63, 191, 159, 0.2);
+  background: color-mix(in srgb, var(--small-mint-badge) 20%, transparent);
   color: var(--dk-accent);
 }
 [data-theme="dark"] .home-today-subtitle {
@@ -813,9 +813,9 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   color: var(--ds-danger);
 }
 [data-theme="dark"] .overdue-wa-link {
-  background: rgba(37, 211, 102, 0.15);
+  background: color-mix(in srgb, var(--small-whatsapp-bright) 15%, transparent);
   color: var(--dk-accent);
-  border-color: rgba(37, 211, 102, 0.3);
+  border-color: color-mix(in srgb, var(--small-whatsapp-bright) 30%, transparent);
 }
 [data-theme="dark"] .overdue-collect-link {
   background: var(--surface-soft);
@@ -823,7 +823,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border-color: var(--dk-line);
 }
 [data-theme="dark"] .overdue-empty-item {
-  background: rgba(46, 125, 50, 0.2);
+  background: color-mix(in srgb, var(--small-material-green) 20%, transparent);
   color: var(--dk-accent);
 }
 

@@ -315,7 +315,7 @@ test('B1: hex ratchets unchanged (styles 557 / nav 3 / dark 1 / comp 0 / tokens 
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 439, /* G42as dark12 */ nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 142, dashboard: 0 }, // G13k8: six dashboard hues named in tokens.css
+    { styles: 439, /* G42as dark12 */ nav: 3, /* G42g: nav 19 -> 3 */ dark: 1, comp: 0, tokens: 148, dashboard: 0 }, // G13l8: six small-lane hues named in tokens.css
     'a hex ratchet moved — the polish must be token-only');
 });
 

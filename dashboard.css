@@ -173,6 +173,7 @@
    risks wrapping the longest labels in the ~139px columns at 360px. */
 #dailyRoznamchaSection .daily-closing-actions {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .daily-slip-btn {
@@ -616,6 +617,7 @@
   padding: var(--space-0-5);
   gap: var(--space-0-5);
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .chart-range-btn {
@@ -924,6 +926,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-1-5);
+  overflow-wrap: anywhere;
 }
 .chart-card-health .health-filter-btn {
   min-width: 0;
@@ -1037,6 +1040,7 @@
   align-items: center;
   gap: var(--space-1-5);
   margin-bottom: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .briefing-brand-name {
@@ -1425,6 +1429,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .chart-card-margin {
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
 .seasonal-chart-svg,
@@ -4137,6 +4142,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   height: 56px;
   min-height: 56px;
   padding: 0 calc(var(--space-2-5) + var(--space-1));
+  overflow-wrap: anywhere;
 }
 
 /* Dark Theme Support */
@@ -4351,6 +4357,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   gap: var(--space-1-5);
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, box-shadow var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   min-height: 44px;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -4409,6 +4416,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-wrap: anywhere;
 }
 
 #worklistRulesPane {
@@ -4599,6 +4607,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   padding: var(--space-1-5) var(--space-2-5);
   min-height: 40px;
+  overflow-wrap: anywhere;
 }
 
 .worklist-mark-btn {
@@ -5317,6 +5326,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 #totalInstallationSection .total-install-value-row .home-kpi-val {
   min-width: 0;
@@ -6309,6 +6319,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   padding: calc(var(--space-0-5) + var(--space-0-25)) 0;
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .winback-analytics p strong {
   color: var(--ink);
@@ -6552,6 +6563,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   margin-bottom: var(--space-1-5);
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-month input {
   background: var(--surface);

@@ -56,8 +56,8 @@ test('G13h6: neither sheet has a convertible spacing literal left', () => {
 
 test('G13h6: small-lane spacing census', () => {
   const all = SMALL.flatMap(spacingPx);
-  assert.equal(all.length, 156); // G13h6 spacing 2: 184 - 28 converted
-  assert.equal(all.filter((v) => TOK.has(v)).length, 74);
+  assert.equal(all.length, 122); // G13i0 spacing 3: 156 - 34 converted
+  assert.equal(all.filter((v) => TOK.has(v)).length, 40);
 });
 
 test('G13h6: important census unchanged, load-bearing kept', () => {

@@ -1,10 +1,10 @@
 /* #298 Payments list: compact rows, day subtotals, tap-to-expand details. */
-#transactionsList { display: grid; gap: 6px; overflow-wrap: anywhere; }
+#transactionsList { display: grid; gap: var(--space-1-5); overflow-wrap: anywhere; }
 /* Collect Tab polish: the day header is now a <summary> inside a
    <details> day-group (not a direct <li> child of the list), so the
    selectors below use the descendant form. */
 #transactionsList .tx-day-header {
-  list-style: none; margin: var(--space-2-5) 2px 2px; padding: 0;
+  list-style: none; margin: var(--space-2-5) var(--space-0-5) var(--space-0-5); padding: 0;
   font: 700 13px/1.3 'DM Sans', system-ui, sans-serif; color: var(--color-ink-soft);
   overflow-wrap: break-word; overflow-wrap: anywhere;
 }
@@ -30,7 +30,7 @@
   display: block; font-weight: 700; font-size: var(--text-sm); color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tx-main .transaction-customer-number { color: var(--color-muted-soft); font-weight: 600; margin-right: 6px; overflow-wrap: anywhere; }
+.tx-main .transaction-customer-number { color: var(--color-muted-soft); font-weight: 600; margin-right: var(--space-1-5); overflow-wrap: anywhere; }
 /* FIX-TXN-NAME: the advance badge gets its own line inside .tx-main (it used
    to sit in the auto-width .tx-side, where the long "Advance · for <Month>"
    variant starved the name column into an ellipsis). As a grid item it must
@@ -40,12 +40,12 @@
 /* Sharafat 62: archived rows keep full readability (no opacity cut) —
    the tint is the only difference; the badge does the talking. */
 #transactionsList .transaction-card.archived-transaction { background: var(--surface-2); }
-.tx-sub { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }
+.tx-sub { display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }
 /* Transactions Screen Overhaul: the recorded time (or mohalla) never
    clips — it keeps its width while the method chip shrinks. */
 .tx-when { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx-method-chip {
-  display: inline-block; padding: 1px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700;
+  display: inline-block; padding: var(--space-0-25) var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 700;
   background: var(--surface-soft); color: var(--color-ink-soft); white-space: nowrap;
   /* Transactions Screen Overhaul: the chip shrinks with an ellipsis
      instead of squeezing the time out of the row — the long "Cash at
@@ -58,19 +58,19 @@
 .tx-method-bank-transfer, .tx-method-bank { background: var(--color-info-bg); color: var(--color-info-strong); }
 .tx-side { display: grid; justify-items: end; gap: 3px; overflow-wrap: anywhere; }
 .tx-side .transaction-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
-.tx-status-chip { font-size: var(--text-xs); padding: 1px var(--space-2); overflow-wrap: anywhere; }
+.tx-status-chip { font-size: var(--text-xs); padding: var(--space-0-25) var(--space-2); overflow-wrap: anywhere; }
 .tx-chevron { color: var(--color-muted-soft); font-size: var(--text-sm); transition: transform var(--motion-med) ease; overflow-wrap: anywhere; }
 .tx-compact.is-expanded .tx-chevron { transform: rotate(180deg); }
 .tx-details { padding: 0 var(--space-3) var(--space-3) 58px; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; overflow-wrap: anywhere; }
-.tx-details .transaction-actions { justify-content: flex-start; flex-wrap: wrap; gap: 6px; width: 100%; overflow-wrap: anywhere; }
+.tx-details .transaction-actions { justify-content: flex-start; flex-wrap: wrap; gap: var(--space-1-5); width: 100%; overflow-wrap: anywhere; }
 .tx-details .delete-payment { color: var(--color-danger); overflow-wrap: anywhere; }
 .tx-details .receipt-network-note { display: none; }
 @media (max-width: 480px) {
   .tx-details { padding-left: var(--space-3); }
 }
 .tx-filter-help-tip { grid-column: 1 / -1; justify-self: start; overflow-wrap: anywhere; }
-.tx-filter-help-tip > .transaction-filter-help { margin: 6px 0 0; max-width: 60ch; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.tx-filter-help-tip > .transaction-filter-help { margin: var(--space-1-5) 0 0; max-width: 60ch; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); overflow-wrap: anywhere; }
 .app-confirm-input input { min-height: 44px; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }
 
@@ -86,11 +86,11 @@
 [data-theme="dark"] .app-confirm-input input { background: var(--dk-surface); color: var(--dk-ink); border-color: var(--dk-line); }
 
 /* Tighter rows + header so 8+ payments fit on a phone screen. */
-.tx-compact > button.tx-row:not([hidden]) { content-visibility: auto; contain-intrinsic-size: auto 54px; min-height: 54px !important; padding: 6px var(--space-2) 6px var(--space-2-5); gap: var(--space-2); grid-template-columns: 30px minmax(0, 1fr) auto 14px; }
+.tx-compact > button.tx-row:not([hidden]) { content-visibility: auto; contain-intrinsic-size: auto 54px; min-height: 54px !important; padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-2-5); gap: var(--space-2); grid-template-columns: 30px minmax(0, 1fr) auto 14px; }
 .tx-avatar { width: 30px; height: 30px; font-size: var(--text-xs); }
-.tx-main { gap: 2px; }
+.tx-main { gap: var(--space-0-5); }
 #transactionsList { gap: var(--space-1); }
-.tx-side { gap: 2px; }
+.tx-side { gap: var(--space-0-5); }
 @media (max-width: 620px) {
   #transactionsView .transactions-heading .eyebrow { display: none; }
   #transactionsView .transactions-heading { margin-bottom: var(--space-1); }
@@ -99,14 +99,14 @@
 /* Filters: one compact row on desktop; the ⓘ opens the explanation as a small popover. */
 .tx-filter-help-tip { position: relative; }
 .tx-filter-help-tip[open] > .transaction-filter-help {
-  position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; width: min(420px, 80vw);
+  position: absolute; z-index: 6; top: calc(100% + var(--space-1-5)); left: 0; width: min(420px, 80vw);
   padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 24px rgba(0,0,0,.12);
 }
 [data-theme="dark"] .tx-filter-help-tip[open] > .transaction-filter-help { background: var(--dk-surface); border-color: var(--dk-line); }
 @media (min-width: 900px) {
   #transactionsView .transaction-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }
   #transactionsView .transaction-filters > label { flex: 1 1 150px; min-width: 0; margin: 0; }
-  #transactionsView .transaction-filter-actions { flex: 0 0 auto; display: flex; gap: 6px; margin: 0; overflow-wrap: anywhere; }
+  #transactionsView .transaction-filter-actions { flex: 0 0 auto; display: flex; gap: var(--space-1-5); margin: 0; overflow-wrap: anywhere; }
   #transactionsView .tx-filter-help-tip { order: 10; align-self: center; }
 }
 /* G22a (4x-3): short summary labels only replace the full labels on phones. */
@@ -116,7 +116,7 @@
   #transactionsView .transactions-pane { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); overflow-wrap: anywhere; }
   #transactionsView .transactions-pane > * { flex: 1 1 100%; min-width: 0; }
   #transactionsView .transactions-pane > .sr-filter-jump { flex: 0 0 auto; margin: 0; }
-  #transactionsView .transactions-pane > #transactionSummaryBar { flex: 1 1 0; margin: 0; padding: 6px var(--space-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
+  #transactionsView .transactions-pane > #transactionSummaryBar { flex: 1 1 0; margin: 0; padding: var(--space-1-5) var(--space-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
   #transactionsView .transactions-pane > #transactionsList { margin-top: var(--space-2); }
 }
 
@@ -125,18 +125,18 @@
 .tx-main .transaction-customer { line-height: 18px; }
 .tx-sub { line-height: 18px; }
 @media (max-width: 620px) {
-  .tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important; padding: 5px 6px 5px var(--space-2); grid-template-columns: 26px minmax(0, 1fr) auto 12px; }
+  .tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important; padding: 5px var(--space-1-5) 5px var(--space-2); grid-template-columns: 26px minmax(0, 1fr) auto 12px; }
   .tx-avatar { width: 26px; height: 26px; font-size: var(--text-xs); }
   .tx-main .transaction-customer, .tx-sub { line-height: 17px; font-size: 13px; }
   .tx-side .transaction-amount { line-height: 17px; font-size: var(--text-sm); }
   .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: var(--text-xs); }
   .tx-side .tx-status-chip { line-height: 15px; }
-  #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: 6px; overflow-wrap: anywhere; }
+  #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: var(--space-1-5); overflow-wrap: anywhere; }
   /* G22a (4x-3): short labels are real HTML spans (data-i18n), not CSS content. */
   #transactionSummaryBar .tx-summary-label-full { display: none; }
   #transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; overflow-wrap: anywhere; }
   /* #303: the two totals wrap onto a second line instead of running past the card (360-390 px). */
-  #transactionSummaryBar { flex-wrap: wrap; column-gap: var(--space-2-5); row-gap: 2px; white-space: normal; min-width: 0; overflow: hidden; }
+  #transactionSummaryBar { flex-wrap: wrap; column-gap: var(--space-2-5); row-gap: var(--space-0-5); white-space: normal; min-width: 0; overflow: hidden; }
   #transactionSummaryBar .tx-summary-item { white-space: nowrap; min-width: 0; }
 }
 
@@ -156,7 +156,7 @@
    the inner row <ul> carry no list styling of their own, and the
    <summary> header hides its native disclosure marker. */
 .tx-day-group { list-style: none; overflow-wrap: anywhere; }
-.tx-day-rows { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.tx-day-rows { display: grid; gap: var(--space-1-5); list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
 summary.tx-day-header { cursor: pointer; list-style: none; overflow-wrap: anywhere; }
 summary.tx-day-header::-webkit-details-marker { display: none; }
 summary.tx-day-header::marker { content: ''; }

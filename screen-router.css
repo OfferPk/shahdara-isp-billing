@@ -30,7 +30,7 @@
 @media (hover: hover) {
   .sr-back-button:hover { background: var(--mint); }
 }
-.sr-title-block { min-width: 0; }
+.sr-title-block { min-width: 0; overflow-wrap: anywhere; }
 /* Home Budget 5 polishes (D1): the 36px 🏠 badge beside the title. The
    title row is a flex line inside the title block so the badge never
    steals the subtitle's line; the h1 keeps min-width: 0 so its ellipsis
@@ -613,6 +613,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .home-today-overdue-wrap {
   border-top: 1px dashed var(--line);
   padding-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .home-today-overdue-header {
   display: flex;

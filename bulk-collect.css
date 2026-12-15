@@ -29,7 +29,7 @@
 .primary-button.qc-duplicate-proceed { background: var(--color-danger); font-size: var(--text-xs); padding: 6px var(--space-3); overflow-wrap: anywhere; }
 [data-theme="dark"] .primary-button.qc-duplicate-proceed { background: var(--color-danger-strong); }
 #quickCollectUndoBtn { border-color: var(--color-overdue); color: var(--color-overdue); }
-.qc-head-charge-line { display: inline; }
+.qc-head-charge-line { display: inline; overflow-wrap: anywhere; }
 .qc-head-charges { margin-top: 6px; font-size: 0.85rem; overflow-wrap: break-word; }
 .qc-one-screen-top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .qc-one-screen-save { width: 100%; }

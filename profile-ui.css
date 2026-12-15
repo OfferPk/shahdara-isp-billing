@@ -40,7 +40,7 @@
    the structure. Each category holds a 2-column 52px action-card grid;
    Record + Advance sit side-by-side first in Payments, and the
    back-dated entry is a full-width footer action row with a chevron. */
-.profile-more-actions { border: 0; }
+.profile-more-actions { border: 0; overflow-wrap: anywhere; }
 .profile-more-actions-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -236,6 +236,7 @@
    Save button, same as in the form. No colour here, so no new hex. */
 .profile-top-phone-row {
   margin-top: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .profile-top-phone-row .profile-field {
   display: block;

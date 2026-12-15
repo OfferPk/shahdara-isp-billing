@@ -12367,7 +12367,22 @@ export const VISIBLE_TEXT_UR = {
   'Certificate ID': 'سرٹیفکیٹ شناخت',
   'Anchor Hardware': 'اینکر ہارڈویئر',
   'Span Route': 'اسپین راستہ',
-  'Save anyway': 'پھر بھی محفوظ کریں'
+  'Save anyway': 'پھر بھی محفوظ کریں',
+  // CSS Phase 4 G22bh (content-words slice 54): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Month-end summary': 'مہینے کے اختتام کا خلاصہ',
+  'Other work': 'دیگر کام',
+  'Condition': 'حالت',
+  'Certified Compliant': 'تصدیق شدہ مطابق',
+  'Standard Pass': 'معیاری پاس',
+  'Conditional Pass': 'مشروط پاس',
+  'All mohallas': 'تمام محلے',
+  'Zone / Mohalla': 'زون / محلہ',
+  'Fiber Cut': 'فائبر کٹ',
+  'Pending Field Retrieval': 'زیر التوا فیلڈ واپسی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12784,7 +12799,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'How the hold expiry and resume queue works': 'روک میعاد ختم اور دوبارہ شروع قطار کیسے کام کرتی ہے',
   'How non-payment suspensions work': 'عدم ادائیگی معطلیاں کیسے کام کرتی ہیں',
   'How the hold fair-use guard works': 'روک منصفانہ استعمال حفاظتی نظام کیسے کام کرتا ہے',
-  'How the near-duplicate payment warning works': 'قریب نقل ادائیگی انتباہ کیسے کام کرتا ہے'
+  'How the near-duplicate payment warning works': 'قریب نقل ادائیگی انتباہ کیسے کام کرتا ہے',
+  // CSS Phase 4 G22bh (content-words slice 54): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Customer credit balance': 'گاہک کریڈٹ بیلنس',
+  'One-time charge instalment schedules': 'یک بار چارج قسط شیڈول',
+  'Mid-cycle pro-rata bill sheets': 'درمیانی دور متناسب بل شیٹس',
+  'Pre-issue bill exception report': 'جاری کرنے سے پہلے بل استثنا رپورٹ',
+  'Monthly billing run log': 'ماہانہ بلنگ رن لاگ',
+  'Billing error correction workflow': 'بلنگ غلطی تصحیح طریقہ کار'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

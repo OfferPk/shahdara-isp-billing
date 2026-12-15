@@ -77,8 +77,8 @@ test('G22bd: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred sixty-five visible entries before this slice,
   // ten added here; two hundred seventy aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 965); // G22d6 slice 89 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 510); // G22d6 slice 89 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 975); // G22d7 slice 90 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 516); // G22d7 slice 90 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bd: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Carrier Segment Routing Flexible Algorithm Multi Plane Routing Chart');
   const meterEl = ariaEl('Carrier DWDM Cascaded EDFA and DGE Telemetry Chart');
-  const otherEl = ariaEl('Optical Noise Floor dBm');
+  const otherEl = ariaEl('Select Slitter Tool');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bd: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کیریئر سیگمنٹ روٹنگ لچکدار الگورتھم کثیر سطحی روٹنگ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ڈی ڈبلیو ڈی ایم سلسلہ وار ای ڈی ایف اے اور ڈی جی ای ٹیلی میٹری چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier DWDM Cascaded EDFA and DGE Telemetry Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool');
 });

@@ -77,8 +77,8 @@ test('G22bb: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred forty-five visible entries before this slice,
   // ten added here; two hundred fifty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 965); // G22d6 slice 89 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 510); // G22d6 slice 89 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 975); // G22d7 slice 90 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 516); // G22d7 slice 90 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   const meterEl = ariaEl('Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  const otherEl = ariaEl('Optical Noise Floor dBm');
+  const otherEl = ariaEl('Select Slitter Tool');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل فائبر کیر غیر خطی اثرات اور طیفی بین ماڈیولیشن چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool');
 });

@@ -637,7 +637,7 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   assert.ok(styles.includes('[data-theme="dark"] .global-result-option[aria-selected="true"]'), 'dark selected rule present');
   assert.ok(styles.includes('background: #1c322b;'), 'dark selected background reuses the hover hex');
   assert.ok(styles.includes('border-color: #2dd4bf;'), 'dark selected border reuses the FCS dark hex');
-  assert.ok(styles.includes('box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.35);'), 'dark selected shadow reuses the FCS dark shadow');
+  assert.ok(styles.includes('box-shadow: 0 0 0 2px rgb(45 212 191 / 35%);'), 'dark selected shadow reuses the FCS dark shadow');
   // The Polish A ratchet, same method: comment-stripped distinct hex.
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);

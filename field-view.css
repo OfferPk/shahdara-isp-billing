@@ -33,6 +33,7 @@
   font-size: 26px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 /* Collection sheet: large customer name and high-contrast amount.

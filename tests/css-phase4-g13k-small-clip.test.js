@@ -68,6 +68,6 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 287); // G13dz clip tail 34: +12 anywhere container/label lines
+  assert.equal(anywhere, 299); // G13ef clip tail 35: +12 anywhere container/label lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

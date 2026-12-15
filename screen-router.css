@@ -305,6 +305,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+    overflow-wrap: anywhere;
   }
   .table-filter-toolbar > .table-filter-group > .table-filter-select { flex: 1 1 auto; width: 100%; }
   .table-filter-toolbar > .table-filter-group.search-group > .table-filter-input {
@@ -479,6 +480,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .home-collapsible-section > .dashboard-charts-region,
 .home-collapsible-section > .provider-cost-breakdown {
   padding: var(--space-3) 14px;
+  overflow-wrap: anywhere;
 }
 [data-theme="dark"] .home-collapsible-section {
   border-color: var(--ds-line);

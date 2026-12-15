@@ -761,6 +761,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
   .easypaisa-kpi-card .kpi-value {
     font-size: 18px;
+    overflow-wrap: anywhere;
   }
 
   .easypaisa-filter-toolbar {

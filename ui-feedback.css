@@ -157,7 +157,7 @@ button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !impor
   .profile-delete-btn:hover { background: var(--color-danger-bg) !important; }
 }
 #saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px; border-radius: var(--ds-radius); font-size: 14px; overflow-wrap: anywhere; }
-#saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: 6px; }
+#saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 /* Fixed 14px slot: the check and the busy spinner occupy the same
    width, so the button does not jump when saving starts. */
 #saveMohallaButton::before { content: '✓'; font-weight: 800; width: 14px; flex: none; text-align: center; }

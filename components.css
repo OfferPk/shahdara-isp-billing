@@ -1612,7 +1612,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-complaint-report-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .monthly-report-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .monthly-report-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.monthly-report-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.monthly-report-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .monthly-report-stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .monthly-report-stat-card strong { display: block; color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .monthly-report-stat-card span { color: var(--muted); font-size: 12px; }
@@ -1675,10 +1675,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-198: Daily Cash Closing note counter strip (theme tokens only). */
 .roznamcha-note-counter { display: flex; flex-direction: column; gap: 6px; }
 .roznamcha-note-toggle { align-self: flex-start; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; font-size: 13px; padding: 6px var(--space-2-5); }
-.roznamcha-note-body { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); }
+.roznamcha-note-body { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); overflow-wrap: anywhere; }
 .roznamcha-note-body[hidden] { display: none; }
 .roznamcha-note-help { color: var(--muted); font-size: 12px; margin: 0; overflow-wrap: break-word; }
-.roznamcha-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.roznamcha-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
 .roznamcha-note-row label { color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
 .roznamcha-note-input { max-width: 110px; text-align: right; font-variant-numeric: var(--numeric); }
 .roznamcha-note-line { color: var(--ink); font-size: 13px; font-weight: 600; margin: 0; font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
@@ -2065,7 +2065,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-169: shop scorecard cards inside Owner Khata (theme tokens only;
    warned shops use the amber alert family, same as complaint-chain). */
 .shop-scorecard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.shop-scorecard-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.shop-scorecard-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .shop-scorecard-card-warn { border-left: 4px solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
 .shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); }
@@ -2155,7 +2155,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .charity-reserve-control .phase3-note { flex-basis: 100%; margin: 0; }
 .partner-settlement-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
 .partner-settlement-whatsapp { text-decoration: none; display: inline-flex; align-items: center; }
-.partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); min-width: 0; }
+.partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-row:first-of-type { border-top: 0; }
 .partner-settlement-row span:first-child { min-width: 0; overflow-wrap: break-word; color: var(--muted); }
 .partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
@@ -2163,9 +2163,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-capex-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
 .partner-capex-toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
-.partner-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.partner-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-card h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: break-word; }
-.partner-settlement-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); }
+.partner-settlement-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .partner-settlement-cards { grid-template-columns: 1fr; }
   .partner-settlement-row strong { text-align: left; }
@@ -2196,10 +2196,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }
 .overheads-due-banner[hidden] { display: none; }
-.overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); }
+.overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
 .overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); overflow-wrap: anywhere; }
 .overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
-.overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); }
+.overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
 .overheads-posting-row small { color: var(--muted); }
 .overheads-stale { color: var(--color-overdue); }
 @media (max-width: 480px) {
@@ -2214,10 +2214,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-relocation-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: break-word; }
 .relocation-timeline-note, .relocation-timeline-empty, .relocation-intro, .relocation-no-bill-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .relocation-customer-name { color: var(--ink); font-size: 14px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.relocation-timeline-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); }
-.relocation-timeline-row { display: flex; gap: var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); min-width: 0; }
+.relocation-timeline-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.relocation-timeline-row { display: flex; gap: var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .relocation-timeline-date { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
-.relocation-timeline-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.relocation-timeline-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .relocation-timeline-body strong { color: var(--ink); font-size: 14px; overflow-wrap: break-word; }
 .relocation-timeline-body span { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .relocation-form { display: grid; gap: var(--space-1); }

@@ -117,6 +117,7 @@ body.sr-screen-mode[data-screen="customers"] .sr-screen-header {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  overflow-wrap: anywhere;
 }
 .shell-empty-title { margin: 0; font-weight: 800; font-size: 16px; color: var(--ink); overflow-wrap: break-word; }
 .shell-empty-message { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
@@ -497,6 +498,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 4px 16px rgba(22, 52, 43, 0.06);
+  overflow-wrap: anywhere;
 }
 .home-today-header {
   display: flex;
@@ -511,6 +513,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 }
 .home-today-title-wrap {
   flex: 1 1 200px;
+  overflow-wrap: anywhere;
 }
 .home-today-badge {
   overflow-wrap: anywhere;

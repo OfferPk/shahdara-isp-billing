@@ -39,5 +39,5 @@ test('G43k: tokens used stay defined and no new hex enters dashboard.css', () =>
   }
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
-  assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);
+  assert.deepEqual([...distinct].sort(), []); // G13k2: print ink respelled rgb()/black, dashboard hex census zero
 });

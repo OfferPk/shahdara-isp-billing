@@ -40,7 +40,7 @@ test('G13cg-2: no slate/white literal or border fallback remains', () => {
     'rgba(100, 116, 139', 'rgba(148, 163, 184', 'rgba(255, 255, 255',
     'var(--border, rgba(',
   ]) assert.ok(!css.includes(rgb), rgb);
-  // Daily-closing info pair stays: no dark twin overrides it.
+  // G13k2: daily-closing base rides the token; its dark twin carries this literal.
   assert.ok(css.includes('rgb(37 99 235 / 5%)')); // G13cp: modern alpha spelling, same value
 });
 
@@ -51,7 +51,7 @@ test('G13cg-3: all fifteen sites ride the tokens at the same percentages', () =>
   assert.deepEqual(pcts('--color-slate-500'), [12, 12, 20, 22, 25, 35]);
   assert.deepEqual(pcts('--color-slate-400'), [22]);
   assert.deepEqual(pcts('--color-neutral-0'), [8, 35]);
-  assert.deepEqual(pcts('--color-info-strong'), [4, 18]);
+  assert.deepEqual(pcts('--color-info-strong'), [4, 5, 18, 22]); // G13k2: daily-closing pair joins flip-safe, dark twin carries the literal
 });
 
 test('G13cg-4: dark twins that make the flip safe are present', () => {
@@ -74,5 +74,5 @@ test('G13cg-5: rgba census drops by the families and no new hex enters', () => {
   assert.equal(rgba.length, 0); // G13cp: last families respelled to modern rgb() alpha syntax, census zero // G13ck: black family migrated to color-mix, census drops again
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
-  assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);
+  assert.deepEqual([...distinct].sort(), []); // G13k2: print ink respelled rgb()/black, dashboard hex census zero
 });

@@ -34,5 +34,5 @@ test('G13dc: dark twins only recolour borders, never restyle them', () => {
 
 test('G13dc: remaining print flags stay load-bearing', () => {
   assert.equal((print.match(/display: none !important;/g) || []).length, 3);
-  assert.match(print, /\.briefing-slip \{[^}]*border: 1px solid #[0-9a-f]+ !important;[^}]*background: var\(--surface\) !important;[^}]*color: #[0-9a-f]+ !important;/);
+  assert.match(print, /\.briefing-slip \{[^}]*border: 1px solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
 });

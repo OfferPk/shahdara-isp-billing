@@ -18,7 +18,7 @@ const defined = new Set([...tokens.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])
 test('G42d: dashboard distinct hex is only the print slip pair', () => {
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
-  assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);
+  assert.deepEqual([...distinct].sort(), []); // G13k2: print ink respelled rgb()/black, dashboard hex census zero
 });
 
 test('G42d: navy family rides slate and border tokens', () => {
@@ -44,10 +44,10 @@ test('G42d: accent one-offs ride brand, dk and strip tokens', () => {
   }
 });
 
-test('G42d: print slip hex stays scoped to the briefing slip', () => {
-  const slip = css.slice(css.indexOf('#182e2a') - 200);
-  assert.ok(slip.slice(0, 400).includes('#182e2a'));
-  assert.ok(slip.slice(0, 400).includes('#000000'));
-  assert.equal((css.match(/#182e2a/g) || []).length, 1);
-  assert.equal((css.match(/#000000/g) || []).length, 1);
+test('G42d: print slip ink stays scoped to the briefing slip', () => {
+  // G13k2: same print values respelled rgb()/black, hex census zero.
+  const slip = css.slice(css.indexOf('rgb(24 46 42)') - 200);
+  assert.ok(slip.slice(0, 600).includes('rgb(24 46 42)'));
+  assert.ok(slip.slice(0, 600).includes('color: black !important;'));
+  assert.equal((css.match(/rgb\(24 46 42\)/g) || []).length, 1);
 });

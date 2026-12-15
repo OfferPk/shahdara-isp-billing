@@ -86,5 +86,5 @@ test('G14a fences: scoped selectors only, no page:, hex distinct stays 2 (G42d h
   // including comments is 86 on base and after this PR alike — the
   // G14a rules and comments add no hex at all.)
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2, `dashboard.css distinct hex stays 2 (G42d), got ${distinct.size}`); // G42d
+  assert.equal(distinct.size, 0, `dashboard.css distinct hex stays 0 (G13k2), got ${distinct.size}`); // G13k2: print ink respelled
 });

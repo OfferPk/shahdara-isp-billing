@@ -378,7 +378,7 @@ test('fences: dashboard.css distinct hex stays 2 (G42d) (no colour smuggled into
   // var(--surface-soft) — one distinct hex leaves, none added. The
   // fence's intent (no colour smuggled in) is preserved; the count
   // only decreases.
-  assert.equal(distinct.size, 2, `dashboard.css must stay at 2 distinct hex colours (G42d), got ${distinct.size}`); // G42d
+  assert.equal(distinct.size, 0, `dashboard.css must stay at 0 distinct hex colours (G13k2), got ${distinct.size}`); // G13k2: print ink respelled
 });
 
 test('fences: styles.css distinct hex stays 610 (the reminder display line adds no colour; 608 → 610 is the Customers List Cards polish)', () => {

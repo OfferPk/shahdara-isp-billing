@@ -341,7 +341,7 @@ test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + t
   // animation-delay — it restarts oddly on infinite), transform-only.
   assert.ok(dashboardCss.includes('animation: total-install-sheen 5s linear infinite;'), 'the sheen runs on a 5s cycle');
   assert.ok(dashboardCss.includes('20% { transform: translateX(420%); }'), 'the sweep lands in the first 20% then holds');
-  assert.ok(dashboardCss.includes('rgba(255, 255, 255, .35)'), 'the sheen is translucent white');
+  assert.ok(dashboardCss.includes('color-mix(in srgb, var(--color-neutral-0) 35%, transparent)'), 'the sheen is translucent white'); // G13cg: white literal rides the neutral-0 token
   assert.ok(dashboardCss.includes('pointer-events: none;'), 'the sheen never eats taps');
   // The bar fill: indigo → emerald token pair, 700ms to match the
   // count-up.

@@ -48,8 +48,8 @@ test('G13f7-2: partner/overheads/relocation lines now anywhere', () => {
 test('G13f7-3: wrap census pinned after the twelve new lines', () => {
   // G13f7: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13i8: +12 prose/container rows anywhere (362 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 362);
+  // G13j2: +12 prose/container rows anywhere (374 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 374);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

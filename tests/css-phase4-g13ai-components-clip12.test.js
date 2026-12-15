@@ -1,5 +1,5 @@
 // CSS Phase 4 G13ai — components clip + text tail 12 (components.css only).
-// G13i8: census 376/362 after clip51 (+12 anywhere; morning-briefing, uptime/fleet, qc-package, bci-row and collection-forecast containers).
+// G13j2: census 376/374 after clip52 (+12 anywhere; expansion-estimator, mmx, collection-velocity, field-dispatch and manual-baqaya containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The ds-kpi, complaint chain/upchain, root-cause, uptime-help,
 // contrib, pon-cap and optical-fault prose/label lines had no
@@ -72,7 +72,7 @@ test('G13ai-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 362);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 374);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

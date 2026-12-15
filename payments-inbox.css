@@ -98,6 +98,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-kpi-card {
@@ -109,6 +110,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-kpi-card.highlight-green {

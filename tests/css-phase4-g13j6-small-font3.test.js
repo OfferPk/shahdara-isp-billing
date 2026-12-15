@@ -66,7 +66,7 @@ test('G13j6: small-lane font + rgba census after slice 3', () => {
   assert.equal(all.filter((v) => TXT.has(v)).length, 5);
   const rgba = SMALL.reduce((n, f) =>
     n + (strip(read(f)).match(/rgba?\(/g) || []).length, 0);
-  assert.equal(rgba, 29); // 38 - 9 brand sites converted
+  assert.equal(rgba, 17); // G13j9 rgba 1: 29 - 12 white/black/emerald/whatsapp sites
 });
 
 test('G13j6: hex stays 0 across the small lane', () => {

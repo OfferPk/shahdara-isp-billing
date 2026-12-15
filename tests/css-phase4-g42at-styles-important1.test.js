@@ -21,7 +21,9 @@ const printBlocks = [...css.matchAll(/@media print \{\s*(#[^{}]+)\{([^{}]*)\}/g)
   .filter((m) => m[2].includes('background: var(--color-neutral-0)'));
 
 test('G42at: census drops from 644 to 630', () => {
-  assert.equal((css.match(/!important/g) || []).length, 630);
+  // G42au demoted fourteen more shadow flags in the class-scoped
+  // print resets, so the live census is now 616.
+  assert.equal((css.match(/!important/g) || []).length, 616);
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {

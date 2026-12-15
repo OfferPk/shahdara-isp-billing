@@ -53,8 +53,8 @@ test('G13bf: back, WhatsApp and overdue link lines wrap anywhere', () => {
 
 test('G13bf: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines
+  assert.equal(total, 122); // G13bi clip tail 14: +4 break-word badge/chip lines // G13bf clip tail 13: +6 break-word heading/error/date/link lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list)
+  assert.equal(anywhere, 55); // G13bi: +8 anywhere action-button lines // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

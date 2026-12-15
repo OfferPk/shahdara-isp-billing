@@ -66,7 +66,7 @@ test('G31a: status pass/fail colours are ds tokens (36-5)', () => {
   assert.match(ci, /\.ci-row\.is-ok \{ border-left-color: var\(--ds-success\); \}/);
   assert.match(ci, /\.ci-row\.is-warn \{ border-left-color: var\(--ds-warning\); \}/);
   assert.match(ci, /\.ci-row\.is-error \{ border-left-color: var\(--ds-danger-strong\); \}/);
-  assert.match(ci, /\.ci-chip-ok \{ background: var\(--ds-success-bg\); color: var\(--ds-success\); \}/);
+  assert.match(ci, /\.ci-chip-ok \{ background: var\(--ds-success-bg\); color: var\(--ds-success\); overflow-wrap: break-word; \}/); // G13bi clip tail 14
   assert.match(ui, /\.pf-error \{[^}]*color: var\(--ds-danger\);/);
   assert.match(ui, /\.qc-field-error \{[^}]*color: var\(--ds-danger\);/);
 });

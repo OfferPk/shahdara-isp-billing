@@ -307,6 +307,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .badge-received {
   background: var(--color-success-bg);
   color: var(--qc-mint-strong-text);
+  overflow-wrap: break-word;
 }
 
 .badge-sent {

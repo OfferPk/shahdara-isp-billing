@@ -75,8 +75,8 @@ test('G22bw: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred fifty-five visible entries before this slice,
   // ten added here; three hundred eighty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 995); // G22d9 slice 92 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 528); // G22d9 slice 92 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22bw: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Next customer in queue');
   const meterEl = ariaEl('Close offline queue modal');
-  const otherEl = ariaEl('Select Power Logger Preset');
+  const otherEl = ariaEl('Select Drop Retention Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22bw: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'قطار میں اگلا گاہک');
   assert.equal(meterEl.attrs['aria-label'], 'آف لائن قطار موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Next customer in queue');
   assert.equal(meterEl.attrs['aria-label'], 'Close offline queue modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
 });

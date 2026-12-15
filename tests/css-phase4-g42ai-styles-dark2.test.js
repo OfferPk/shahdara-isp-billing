@@ -32,7 +32,7 @@ test('G42ai: no legacy rgba remains in a dark rule', () => {
   const dark = darkDecls();
   assert.equal((dark.match(/rgba\(/g) || []).length, 0,
     'legacy rgba remains in a dark rule');
-  assert.equal((body.match(/rgba\(/g) || []).length, 145,
+  assert.equal((body.match(/rgba\(/g) || []).length, 144, // G22c: selected blue rgba gone
     'sheet rgba total moved beyond this slice');
 });
 

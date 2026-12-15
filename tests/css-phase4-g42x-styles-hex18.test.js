@@ -39,7 +39,7 @@ test('G42x: dark brand green and ink fallback hex are gone from the whole sheet'
 });
 
 test('G42x: every migrated site rides the tokens', () => {
-  assert.equal(raw.split('var(--green)').length - 1, 91); // G42ag: 3 dead green fallbacks dropped
+  assert.equal(raw.split('var(--green)').length - 1, 92 /* G22c: selected row border rides green */); // G42ag: 3 dead green fallbacks dropped
   assert.equal(raw.split('var(--ink)').length - 1, 205); // G42ad: 64 ink dead fallbacks dropped
   assert.ok(!/var\(--ink\s*,\s*#(?:12211c|1f2d28)\)/i.test(raw), 'an ink fallback literal remains');
 });

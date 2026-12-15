@@ -28,7 +28,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42ae: muted sites ride the bare token', () => {
-  assert.equal(body.split('var(--muted)').length - 1, 199);
+  assert.equal(body.split('var(--muted)').length - 1, 200 /* G22c: month-status empty rides muted */);
   assert.ok(!/var\(--muted\s*,\s*#/.test(raw),
     'dead muted fallback remains');
 });
@@ -69,5 +69,5 @@ test('G42ae: distinct hex count holds, fallback sites drop', () => {
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
-  assert.equal(fallbacks.length, 2, String(fallbacks.length)); // G42ag: last 65 dead fallbacks dropped, 2 live primary remain // G42af: line dead fallbacks dropped
+  assert.equal(fallbacks.length, 1, /* G22c: selected row drops its live primary fallback, 1 remains */ String(fallbacks.length)); // G42ag: last 65 dead fallbacks dropped, 2 live primary remain // G42af: line dead fallbacks dropped
 });

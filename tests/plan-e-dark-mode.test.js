@@ -160,7 +160,7 @@ test('receipt partial status stays dark amber on the paper sheet', () => {
 });
 
 test('dark gives batch receipt slips a dark surface (styles.css rule, dk-surface token)', () => {
-  assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-slip \{[^}]*background: #182a24/);
+  assert.match(styles, /\[data-theme="dark"\] \.batch-receipt-slip \{[^}]*background: rgb\(24 42 36\)/);
 });
 
 test('dark gives batch receipt controls a dark surface (styles.css rule, dk-surface token)', () => {

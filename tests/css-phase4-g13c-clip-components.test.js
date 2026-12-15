@@ -1,5 +1,5 @@
 // CSS Phase 4 G13c — clip family, components tail (components.css only).
-// G13df: census 377/109 after clip30 (+3 break-word, +9 anywhere; probe-caught flex lines).
+// G13dk: census 376/122 after clip31 (-1 break-word net, +13 anywhere; probe-caught chain children).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Selector-wise overflow-wrap audit (4b-6 + 4ad-3), following the G13a
 // dashboard method: name, label, note and sentence lines move
@@ -33,8 +33,6 @@ const BREAK_WORD_SELECTORS = [
   ".billing-cycle-success",
   ".month-end-wizard-step-body p",
   ".occupancy-risk-warning",
-  ".complaint-chain-list li strong",
-  ".complaint-chain-list li span",
   ".complaint-upchain-warning",
   ".complaint-register-card .complaint-material-line span",
   ".root-cause-body",
@@ -158,6 +156,10 @@ const ANYWHERE_SELECTORS = [
   ".uptime-stat strong",
   ".mmx-card-item p strong",
   ".mohalla-card-metrics strong",
+  // G13dk: chain row children are flex items; break-word overrode the
+  // inherited anywhere and clipped at 360px (probe-caught), so anywhere.
+  ".complaint-chain-list li strong",
+  ".complaint-chain-list li span",
 ];
 
 test('G13c-1: name/label/sentence lines wrap between words (break-word)', () => {
@@ -198,7 +200,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 377);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   // G13g: qr-khata-link break-all -> anywhere (38 total).
   // G13al: +2 flex prose lines anywhere (40 total).
   // G13bj: +2 grid label lines anywhere (42 total).
@@ -211,7 +213,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 109);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 122);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);
 });
 

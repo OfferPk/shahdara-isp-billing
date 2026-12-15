@@ -1,5 +1,5 @@
 // CSS Phase 4 G13aq — components clip + text tail 14 (components.css only).
-// G13df: census 377/109 after clip30 (+3 break-word, +9 anywhere; probe-caught flex lines).
+// G13dk: census 376/122 after clip31 (-1 break-word net, +13 anywhere; probe-caught chain children).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The profile-tickets warning, inventory/field-bag/fiber-drum/
 // saad-visits/install-tracker form labels, outage-impact message,
@@ -61,7 +61,7 @@ test('G13aq-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 377);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   // G13bj: +2 grid label lines anywhere (42 total).
   // G13bo: +3 flex label/row lines anywhere (45 total).
   // G13br: +3 flex label/title lines anywhere (48 total).
@@ -72,7 +72,7 @@ test('G13aq-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 109);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 122);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -17,7 +17,7 @@ test('G13k: bulk and import prose lines wrap', () => {
   const bulk = strip(read('bulk-collect.css'));
   assert.ok(bulk.includes('.bc-hint { margin: 0; font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13ej: hint upgraded to anywhere, fallback kept
   assert.ok(bulk.includes('.cs-empty {'));
-  assert.ok(bulk.includes('text-align: center; color: var(--muted); overflow-wrap: break-word; }'));
+  assert.ok(bulk.includes('text-align: center; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13en: empty line upgraded to anywhere, fallback kept
   const ci = strip(read('customer-import.css'));
   for (const sel of ['.ci-note', '.ci-empty', '.bog-hint', '.bog-empty']) {
     const i = ci.indexOf(sel + ' {');
@@ -68,6 +68,6 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 311); // G13ej clip tail 36: +12 anywhere status/hint lines
+  assert.equal(anywhere, 323); // G13en clip tail 37: +12 anywhere prose/empty lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

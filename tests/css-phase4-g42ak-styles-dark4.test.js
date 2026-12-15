@@ -59,8 +59,8 @@ test('G42ak: dark soft slate text rides the slate-700 step', () => {
 
 test('G42ak: skipped sites keep their hex spelling', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/color:\s*#0f172a/g) || []).length, 2,
-    'dark deep slate text hex count moved');
+  assert.equal((dark.match(/color:\s*rgb\(15 23 42\)/g) || []).length, 2, // G42ap dark9 respelling
+    'dark deep slate text rgb count moved');
   const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
   assert.ok(/--color-slate-50:\s*#0f172a;/.test(darkBlock), 'slate-50 dark value moved');
   assert.ok(/--color-slate-900:\s*#f8fafc;/.test(darkBlock), 'slate-900 dark value moved');
@@ -69,10 +69,10 @@ test('G42ak: skipped sites keep their hex spelling', () => {
 
 test('G42ak: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 126, // G42ao: 46 more dark sites respelled to rgb()
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 96, // G42ap: 30 more dark sites respelled to rgb()
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
+  assert.equal(new Set(hexes).size, 523, /* G42ap dark9 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 523, /* G42ap dark9 */
     'lowercasing distinct hex count moved');
 });

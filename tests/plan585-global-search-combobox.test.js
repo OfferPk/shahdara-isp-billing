@@ -636,7 +636,7 @@ test('G5: parity holds at 4,722/4,722 with equal key sets', () => {
 test('G5: the dark selected rule exists and adds no new hex', () => {
   assert.ok(styles.includes('[data-theme="dark"] .global-result-option[aria-selected="true"]'), 'dark selected rule present');
   assert.ok(styles.includes('background: rgb(28 50 43);'), 'dark selected background reuses the hover value'); // G42an dark7: same value, modern rgb spelling
-  assert.ok(styles.includes('border-color: #2dd4bf;'), 'dark selected border reuses the FCS dark hex');
+  assert.ok(styles.includes('border-color: rgb(45 212 191);'), 'dark selected border reuses the FCS dark colour'); // G42ap dark9 respelling
   assert.ok(styles.includes('box-shadow: 0 0 0 2px rgb(45 212 191 / 35%);'), 'dark selected shadow reuses the FCS dark shadow');
   // The Polish A ratchet, same method: comment-stripped distinct hex.
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -651,7 +651,7 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 537, /* G42ao dark8 */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 523, /* G42ap dark9 */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

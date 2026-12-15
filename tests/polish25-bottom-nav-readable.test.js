@@ -178,7 +178,7 @@ test('active light: green on the mint pill stays >= 6.5:1 and the pill is unchan
 
 test('active dark: #34d399 on #19382e stays >= 6.5:1 and the pill is unchanged', () => {
   const active = ruleBlock(stylesSrc, '[data-theme="dark"] .mobile-bottom-nav button[aria-current=page] {');
-  assert.ok(active.includes('background: #19382e'), 'dark active pill background must stay #19382e');
+  assert.ok(active.includes('background: rgb(25 56 46)'), 'dark active pill background must stay rgb(25 56 46)'); // G42ap dark9 respelling, same value
   const value = colorValue(active);
   assert.equal(value, 'var(--color-emerald-light)', 'dark active text rides the emerald-light token (G42f, same value)');
   const ratio = contrastRatio(resolveToHex(value, 'dark'), '#19382e');

@@ -3478,7 +3478,7 @@ button.theme-toggle:not(:disabled):active {
   [data-theme="dark"] .report-filter-button:hover {
     background: rgb(32 57 50);
     color: var(--color-neutral-0);
-    border-color: #386053;
+    border-color: rgb(56 96 83);
   }
 }
 
@@ -3602,7 +3602,7 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] .mobile-bottom-nav button[aria-current=page] {
-  background: #19382e;
+  background: rgb(25 56 46);
   color: var(--color-emerald-light);
 }
 
@@ -3637,13 +3637,13 @@ button.theme-toggle:not(:disabled):active {
 
 [data-theme="dark"] .mobile-more-menu button[aria-current="page"],
 [data-theme="dark"] .mobile-more-menu button.is-active {
-  background: #19382e;
+  background: rgb(25 56 46);
   color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .data-loss-warning {
   background: #2b210f;
-  border-color: #553e1a;
+  border-color: rgb(85 62 26);
   color: #fbd693;
 }
 
@@ -3655,7 +3655,7 @@ button.theme-toggle:not(:disabled):active {
 
 [data-theme="dark"] .duplicate-customer-review {
   background: #261c0b;
-  border-color: #553e1a;
+  border-color: rgb(85 62 26);
   color: rgb(252 211 77);
 }
 
@@ -3721,7 +3721,7 @@ button.theme-toggle:not(:disabled):active {
    already occur in this file, so the distinct-hex pin is unchanged. */
 [data-theme="dark"] .global-result-option[aria-selected="true"] {
   background: rgb(28 50 43);
-  border-color: #2dd4bf;
+  border-color: rgb(45 212 191);
   box-shadow: 0 0 0 2px rgb(45 212 191 / 35%);
 }
 
@@ -4157,7 +4157,7 @@ html, body {
 
   [data-theme="dark"] .print-receipt-button:hover {
     background: rgb(32 57 50);
-    border-color: #386053;
+    border-color: rgb(56 96 83);
     color: rgb(74 222 128);
   }
 }
@@ -4450,12 +4450,12 @@ html, body {
 [data-theme="dark"] .draft-restore-notice {
   background: #2b2513;
   border-color: #634f19;
-  color: #f7d277;
+  color: rgb(247 210 119);
 }
 
 [data-theme="dark"] .draft-discard-btn {
   border-color: #8c7028;
-  color: #f7d277;
+  color: rgb(247 210 119);
 }@media (hover: hover) {
 
 
@@ -4636,13 +4636,13 @@ html, body {
 
 [data-theme="dark"] .batch-receipt-slip {
   background: #182a24;
-  border-color: #3b564b;
+  border-color: rgb(59 86 75);
   color: rgb(230 237 234);
 }
 
 [data-theme="dark"] .batch-slip-stub {
   background: #14221d;
-  border-color: #3b564b;
+  border-color: rgb(59 86 75);
   color: rgb(154 180 170);
 }
 
@@ -5354,12 +5354,12 @@ html, body {
 
 [data-theme="dark"] .statement-modal-controls select {
   background: rgb(25 46 39);
-  border-color: #355348;
+  border-color: rgb(53 83 72);
 }
 
 [data-theme="dark"] .statement-modal-controls input[type="search"] {
   background: rgb(25 46 39);
-  border-color: #355348;
+  border-color: rgb(53 83 72);
   color: rgb(230 237 234);
 }
 
@@ -5389,7 +5389,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-summary-card {
-  background: #182c25;
+  background: rgb(24 44 37);
 }
 
 [data-theme="dark"] .statement-table th {
@@ -5429,17 +5429,17 @@ html, body {
 }
 
 [data-theme="dark"] .statement-trend-svg {
-  background: #182c25;
+  background: rgb(24 44 37);
   border-color: rgb(42 71 61);
 }
 [data-theme="dark"] .statement-row:focus td  {
-  background: #1d352c;
+  background: rgb(29 53 44);
 }
 @media (hover: hover) {
 
 
   [data-theme="dark"] .statement-row:hover td {
-    background: #1d352c;
+    background: rgb(29 53 44);
   }
 }
 
@@ -8300,7 +8300,7 @@ html, body {
 
 /* Dark mode styles */
 [data-theme="dark"] .splice-modal-card {
-  background: #111e19;
+  background: rgb(17 30 25);
   border-color: var(--ds-line);
   color: rgb(230 237 234);
 }
@@ -8506,7 +8506,7 @@ html, body {
 
 /* Dark mode styles for plan migration modal */
 [data-theme="dark"] .plan-migration-modal {
-  background: #111e19;
+  background: rgb(17 30 25);
   border-color: var(--ds-line);
   color: rgb(230 237 234);
 }
@@ -9482,7 +9482,7 @@ html, body {
 [data-theme="dark"] #mobileTubeShavingModal #shaveOutAlertBox {
   background: #2d2305 !important;
   border-color: #854d0e !important;
-  color: #fef08a !important;
+  color: rgb(254 240 138) !important;
 }
 
 [data-theme="dark"] #mobileTubeShavingModal thead[style*="background:#f8fafc"] {
@@ -10017,7 +10017,7 @@ html, body {
 #quickCollectModal .rqp-row .qc-cust-meta .qc-mohalla { color: var(--color-info-dark); }
 [data-theme="dark"] #quickCollectModal .npl-row .qc-cust-meta.qc-mohalla,
 [data-theme="dark"] #quickCollectModal .lfd-row .qc-cust-meta.qc-mohalla,
-[data-theme="dark"] #quickCollectModal .rqp-row .qc-cust-meta .qc-mohalla { color: #7dd3fc; }
+[data-theme="dark"] #quickCollectModal .rqp-row .qc-cust-meta .qc-mohalla { color: rgb(125 211 252); }
 #quickCollectModal .npl-row .qc-cust-name.qc-name-paid-up,
 #quickCollectModal .lfd-row .qc-cust-name.qc-name-paid-up { color: var(--ds-success); }
 #quickCollectModal .rqp-row .rqp-settled { color: var(--ds-success); }
@@ -11421,7 +11421,7 @@ button:not([hidden]).qc-date-chip {
 #quickCollectModal.qc-success-open .qc-success-heading-row { border: none; padding: 0; }
 .qc-success-heading-row { display: block; text-align: center; border: 2px solid var(--green, var(--color-brand-600)); border-radius: var(--ds-radius); padding: var(--space-1) var(--space-3); }
 .qc-success-heading-row .qc-success-check { margin-bottom: 0; flex-shrink: 0; vertical-align: middle; }
-[data-theme="dark"] .qc-success-heading-row { border-color: #2dd4bf; }
+[data-theme="dark"] .qc-success-heading-row { border-color: rgb(45 212 191); }
 
 /* Req 4 (amended) — Tappable contact icons beside the support number
    on the QC success screen: inline on the number's line, WhatsApp
@@ -12558,7 +12558,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 
   [data-theme="dark"] #quickCollectModal .qc-customer-card:hover {
     background: var(--roster-slate-800);
-    border-color: #60a5fa;
+    border-color: rgb(96 165 250);
   }
 }
 
@@ -14204,7 +14204,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-avatar {
   background: var(--roster-slate-800);
-  color: #60a5fa;
+  color: rgb(96 165 250);
 }
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-name {
@@ -14702,7 +14702,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .target-status-badge.badge-pending {
   background: rgb(2 132 199 / 20%);
-  color: #7dd3fc;
+  color: rgb(125 211 252);
 }
 
 @media (max-width: 640px) {
@@ -16541,7 +16541,7 @@ dialog.help-guide-modal.billing-modal {
   color: var(--color-slate-700);
 }
 [data-theme="dark"] .encrypted-hint-block {
-  color: #fef08a;
+  color: rgb(254 240 138);
   background: #713f12;
 }
 [data-theme="dark"] .threat-model-notice {
@@ -17746,7 +17746,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .payroll-to-expense-btn {
   background: var(--color-emerald);
   border-color: var(--color-emerald);
-  color: #0f172a;
+  color: rgb(15 23 42);
 }@media (hover: hover) {
 
 
@@ -18321,7 +18321,7 @@ dialog.modal-dialog-lg {
 }
 
 [data-theme="dark"] #expensesView #expensesEmpty .empty-primary {
-  color: #eef6f2;
+  color: rgb(238 246 242);
 }
 
 [data-theme="dark"] #expensesView #expensesEmpty .empty-secondary {
@@ -18526,7 +18526,7 @@ dialog.modal-dialog-lg {
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody th[scope="row"] {
-    color: #eef6f2;
+    color: rgb(238 246 242);
   }
 
   [data-theme="dark"] #expensesView .table-scroll tbody td:nth-child(3) {
@@ -20130,7 +20130,7 @@ soft amber when the total is partial (a component cost is missing). */
 .profile-info-group--install .profile-readonly-field--summary-emerald dt,.profile-info-group--install .profile-readonly-field--summary-emerald dd{color:#145b38}
 .profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:#e7c77e}
 .profile-info-group--install .profile-readonly-field--summary-amber dt,.profile-info-group--install .profile-readonly-field--summary-amber dd{color:#704600}
-[data-theme="dark"] .profile-info-group--install .profile-readonly-field dd{color:#0f172a}
+[data-theme="dark"] .profile-info-group--install .profile-readonly-field dd{color:rgb(15 23 42)}
 .profile-info-group--network .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2) var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff}
 .profile-info-group--network .profile-readonly-field dt{color:#174b87}
 .profile-info-group--network .profile-readonly-field dd{color:#174b87}

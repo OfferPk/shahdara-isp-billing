@@ -76,7 +76,7 @@ test('G42ai: migrated sites keep their colour roles', () => {
 
 test('G42ai: distinct hex count holds', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
+  assert.equal(new Set(hexes).size, 523, /* G42ap dark9 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 523, /* G42ap dark9 */
     'lowercasing ratchet must stay put');
 });

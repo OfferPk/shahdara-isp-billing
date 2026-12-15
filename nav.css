@@ -6470,6 +6470,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .macro-bend-svg-wrap {
@@ -6481,6 +6482,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .macro-bend-modal {
@@ -6505,6 +6507,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .attenuator-svg-wrap {
@@ -6540,6 +6543,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .orl-svg-wrap {
@@ -6575,6 +6579,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .cleaver-svg-wrap {
@@ -6611,6 +6616,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .olts-svg-wrap {
@@ -6630,12 +6636,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   background: var(--color-neutral-900);
+  overflow-wrap: anywhere;
 }
 
 .olts-metrics-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .olts-metric-card {
@@ -6671,6 +6679,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-olts-modal {
@@ -6889,6 +6898,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .fast-connector-svg-wrap {
@@ -6919,6 +6929,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .otdr-launch-svg-wrap {
@@ -6952,6 +6963,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .bfa-svg-wrap {
@@ -6997,6 +7009,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .sls-svg-wrap {
@@ -7042,6 +7055,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .talkset-svg-wrap {
@@ -7469,6 +7483,7 @@ body {
   display: flex;
   flex-direction: column;
   max-height: 88vh;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-header {

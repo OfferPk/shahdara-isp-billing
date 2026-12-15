@@ -41,6 +41,6 @@ test('G13cq: probe history and splitter lines wrap anywhere', () => {
 
 test('G13cq: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 148);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 163);
   assert.ok(!nav.includes('word-break: break-all'));
 });

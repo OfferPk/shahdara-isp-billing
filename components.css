@@ -1836,7 +1836,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Saad visit log: per-visit job record + month-end summary. Token-only. */
 .saad-visits-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .saad-visits-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
-.saad-visits-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.saad-visits-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .saad-visits-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .saad-visits-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .saad-visits-dates { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
@@ -1910,12 +1910,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Installation tracker: dashboard card + modal lists. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .install-tracker-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .install-tracker-month-summary { margin: var(--space-2) 0 var(--space-4); overflow-wrap: break-word; }
-.install-tracker-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.install-tracker-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .install-tracker-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .install-tracker-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .install-tracker-note { color: var(--muted); font-size: 12px; margin: 0 0 var(--space-4); overflow-wrap: break-word; }
-.install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.install-tracker-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.install-tracker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+.install-tracker-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .install-tracker-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .install-tracker-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .install-tracker-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
@@ -1975,17 +1975,17 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Pending works: owner notes & reminders. Theme tokens only — no hardcoded
    surfaces, so dark mode stays correct. Full text visible, no truncation. */
 .pending-works-intro, .pending-works-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.pending-works-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.pending-works-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .pending-works-summary-cards p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .pending-works-summary-cards p strong { color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .pending-works-due-line { color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
-.pending-works-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.pending-works-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.pending-works-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
+.pending-works-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .pending-works-card.pending-works-due { border-width: 2px; }
 .pending-works-card.pending-works-done { opacity: 0.85; }
 .pending-works-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .pending-works-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); }
+.pending-works-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .pending-works-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .pending-works-form .form-input { width: 100%; }
 .pending-works-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
@@ -2019,12 +2019,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); }
 .deposit-offset-modal input[type="number"] { width: 100%; box-sizing: border-box; }
-.hardware-recovery-list { display: grid; gap: var(--space-3); }
+.hardware-recovery-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
-.hardware-recovery-head { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.hardware-recovery-head { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .hardware-recovery-entry ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .hardware-recovery-entry li { margin: 6px 0; }
-.hardware-recovery-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.hardware-recovery-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .hardware-recovery-head { flex-direction: column; }
 }
@@ -2064,7 +2064,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-month-report-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 /* SISP-169: shop scorecard cards inside Owner Khata (theme tokens only;
    warned shops use the amber alert family, same as complaint-chain). */
-.shop-scorecard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; }
+.shop-scorecard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .shop-scorecard-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .shop-scorecard-card-warn { border-left: 4px solid var(--amber); }
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }

@@ -179,10 +179,15 @@ test('measured container widths at 360px / 320px (from the live CSS rules)', () 
   // repro used; the container is 286px at 360px, 246px at 320px.
   function pxPerSide(block, prop) {
     const m = block.match(new RegExp(`${prop}:\\s*([^;]+);`));
-    const parts = m[1].trim().split(/\s+/);
+    // G13cv: split respecting parentheses so a calc() scale sum
+    // stays one token, and resolve it from the token values.
+    const parts = m[1].trim().match(/calc\(var\([^)]*\) \+ var\([^)]*\)\)|\S+/g);
+    const spacePx = (name) => Number(tokensCss.match(new RegExp(`--space-${name}:\\s*(\\d+)px`))[1]);
     const num = (tok) => {
+      const cm = tok.match(/^calc\(var\(--space-(\S+?)\) \+ var\(--space-(\S+?)\)\)$/);
+      if (cm) return spacePx(cm[1]) + spacePx(cm[2]);
       const vm = tok.match(/^var\(--space-(\S+?)\)$/);
-      if (vm) return Number(tokensCss.match(new RegExp(`--space-${vm[1]}:\\s*(\\d+)px`))[1]);
+      if (vm) return spacePx(vm[1]);
       return Number(tok.replace('px', ''));
     };
     if (parts.length === 1) return [num(parts[0]), num(parts[0])];

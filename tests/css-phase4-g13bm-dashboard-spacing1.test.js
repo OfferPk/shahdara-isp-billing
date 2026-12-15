@@ -59,7 +59,7 @@ test('G13bm-3: migrated size sites ride the spacing scale', () => {
   ];
   for (const s of sites) assert.ok(bare.includes(s), s);
   // Fifteen new token rides in this slice.
-  assert.equal((bare.match(/var\(--space/g) || []).length, 334);
+  assert.equal((bare.match(/var\(--space/g) || []).length, 414); // G13cv: +80 (forty 14px sites now ride a two-token scale sum)
 });
 
 test('G13bm-4: no exact-scale size literal remains', () => {

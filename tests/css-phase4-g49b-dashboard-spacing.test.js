@@ -45,7 +45,7 @@ test('G49b: radius sites ride the ds radius token', () => {
 
 test('G49b: off-scale values and var fallbacks stay literal', () => {
   assert.ok(css.includes('padding: 9px var(--space-2-5);'));
-  assert.ok(css.includes('padding: var(--space-2-5) 14px;'));
+  assert.ok(css.includes('padding: var(--space-2-5) calc(var(--space-2-5) + var(--space-1));')); // G13cv: 14px rides the scale sum, value-identical
   assert.ok(css.includes('border-radius: 16px;'));
   assert.ok(css.includes('border-radius: 4px;'));
   // G49e removed the stale px fallbacks; tokens.css defines

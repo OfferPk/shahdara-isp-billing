@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // Unpaid Cards (user spec 2026-11-12 ~13:38 PKT, parts (1)–(4)):
 // G42n: slate-800 literal rides theme-stable token; pins assert token spelling / new ratchet.
 // (1) a green Clear dues button on each card under the "Unpaid This
@@ -99,7 +100,7 @@ test('unpaid cards: health value is coloured by score band (70+ green, 40–70 y
   assert.equal(healthScoreBandClass(undefined), '');
   assert.equal(healthScoreBandClass('abc'), '');
   assert.ok(app.includes('healthScoreBandClass(health?.score)'), 'card uses the band helper');
-  assert.match(styles, /\.health-score-high \{[^}]*background: #e8f5ed;[^}]*color: var\(--color-paid\);/s, 'high band reuses the health-good palette');
+  assert.match(styles, /\.health-score-high \{[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'high band reuses the health-good palette');
   assert.match(styles, /\.health-score-mid \{[^}]*background: #fff5df;[^}]*color: #9a5e06;/s, 'mid band reuses the health-risk palette');
   assert.match(styles, /\.health-score-low \{[^}]*background: #ffebea;[^}]*color: #a3342d;/s, 'low band reuses the health-critical palette');
 });
@@ -114,7 +115,7 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   // border-color — the regexes below match the shorthand.
   assert.ok(app.includes('customer-card-lifetime-pill'), 'lifetime pill carries its class');
   assert.ok(app.includes('customer-card-tenure-pill'), 'tenure pill carries its class');
-  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: #e8f5ed;[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green');
+  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green');
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid #adc9f1;[^}]*background: #e5efff;[^}]*color: #174b87;/s, 'tenure pill is the status-partial blue');
 });
 

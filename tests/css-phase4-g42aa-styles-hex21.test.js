@@ -1,0 +1,71 @@
+// CSS Phase 4 G42aa — styles hex tail 21, stable-token quintet.
+// Census at base: five hex literals in styles.css exactly equal
+// stable tokens defined once in the tokens.css root block with
+// no dark override — the paid background at nine sites, the
+// overdue red at six (two of them dead var fallbacks), the
+// neutral-100 page tint and neutral-200 border tint at two
+// sites each, and the paid green at one. Earlier slices left
+// these because some sites sit in the minified head; this
+// slice migrates every site, head included, without
+// reformatting anything. tokens.css loads before styles.css
+// and none of the five tokens flips in dark, so rendering is
+// identical in both themes. Skipped unsafe: the slate and
+// pale base families would flip unreadable in dark, one pale
+// literal sits in an attribute selector matching inline
+// styles, and the chart offline swatch literal stays hex by
+// an earlier parent decision recorded beside it. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42aa: migrated hex are gone from the whole sheet', () => {
+  for (const h of ['#e8f5ed', '#b33c33', '#f4f7f5',
+    '#dce6e1', '#19704e']) {
+    assert.ok(!new RegExp(h, 'i').test(raw), h + ' literal remains');
+  }
+});
+
+test('G42aa: every migrated site rides the bare tokens', () => {
+  assert.equal(raw.split('var(--color-paid-bg)').length - 1, 11);
+  assert.equal(raw.split('var(--color-overdue)').length - 1, 10);
+  assert.equal(raw.split('var(--color-neutral-100)').length - 1, 2);
+  assert.equal(raw.split('var(--color-neutral-200)').length - 1, 30);
+  assert.equal(raw.split('var(--color-paid)').length - 1, 13);
+});
+
+test('G42aa: tokens stay defined once, with no dark override', () => {
+  assert.equal(tokens.split('--color-paid: #19704e;').length - 1, 1);
+  assert.equal(tokens.split('--color-paid-bg: #e8f5ed;').length - 1, 1);
+  assert.equal(tokens.split('--color-overdue: #b33c33;').length - 1, 1);
+  assert.equal(tokens.split('--color-neutral-100: #f4f7f5;').length - 1, 1);
+  assert.equal(tokens.split('--color-neutral-200: #dce6e1;').length - 1, 1);
+});
+
+test('G42aa: migrated sites keep their colour roles', () => {
+  const body = strip(raw);
+  const received = body.indexOf('.status-received');
+  assert.ok(received >= 0
+    && /background:var\(--color-paid-bg\);color:var\(--color-paid\)/
+      .test(body.slice(received, received + 120)),
+    'received status not on the paid tokens');
+  const danger = body.indexOf('.danger{');
+  assert.ok(danger >= 0 && /color:var\(--color-overdue\)/
+    .test(body.slice(danger, danger + 60)),
+    'danger text not on the overdue token');
+  const secondary = body.indexOf('.secondary-button{');
+  assert.ok(secondary >= 0
+    && /border:1px solid var\(--color-neutral-200\)/
+      .test(body.slice(secondary, secondary + 80)),
+    'secondary button border not on the neutral token');
+});
+
+test('G42aa: distinct hex count drops by five', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 559, String(distinct.size));
+});

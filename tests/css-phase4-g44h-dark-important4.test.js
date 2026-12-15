@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // CSS Phase 4 G44h — dark-contrast important-flag tail, slice 4.
 // Census at base: dark-contrast.css carried 60 important
 // declarations after G44g. This slice demotes 27 more flags in
@@ -108,9 +109,9 @@ test('G44h: later sheets set no rival property on the demoted classes', () => {
 
 test('G44h: light rivals stay normal tier below the dark selectors', () => {
   const styles = strip(read('styles.css'));
-  assert.ok(styles.includes('.danger{color:#b33c33}'));
+  assert.ok(styles.includes('.danger{color:var(--color-overdue)}' /* G42aa */));
   assert.ok(styles.includes('.primary-button{border:1px solid var(--green);background:var(--green);color:white}'));
-  assert.ok(styles.includes('.status-received{background:#e8f5ed;color:#19704e}'));
+  assert.ok(styles.includes('.status-received{background:var(--color-paid-bg);color:var(--color-paid)}' /* G42aa */));
   // WhatsApp and QC pills stay flagged: their light rules are
   // themselves important tier.
   assert.ok(ruleBody(styles, '.whatsapp-button').includes('!important'));

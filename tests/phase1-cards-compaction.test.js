@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
@@ -514,7 +515,7 @@ test('p1 G3c: a Critical pill carries health-critical + the rose palette', () =>
   // what the browser computes, now immune to source order.
 });
 
-test('p1 G3d: the category rules use only hexes already in the 564-token set (no new hex beyond the two spec literals)', () => {
+test('p1 G3d: the category rules use only hexes already in the 559-token set (no new hex beyond the two spec literals)', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
   // two spec-literal name colours #1E3A5F (navy) + #9f1239 (rose-800).
@@ -524,7 +525,7 @@ test('p1 G3d: the category rules use only hexes already in the 564-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 564, 'styles.css stays at 564 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 559, 'styles.css stays at 559 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {
@@ -566,7 +567,7 @@ test('p1 G4c: the meta line wraps as a flex row (Customers-tab polish — the us
   assert.ok(!strip, 'the meta-line Lifetime strip rule is gone');
   const lifetime = cssRule(styles, '.customer-card-lifetime-pill');
   assert.ok(lifetime, 'the Lifetime pill base rule exists');
-  assert.match(lifetime, /background:\s*#e8f5ed/, 'the Lifetime pill keeps its green chrome');
+  assert.match(lifetime, /background:\s*var\(--color-paid-bg\)/ /* G42aa */, 'the Lifetime pill keeps its green chrome');
 });
 
 test('p1 G4d: pills stay >= 11px (D5 — no pill was shrunk to reach the name target)', () => {

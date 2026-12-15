@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
@@ -170,7 +171,7 @@ test('Polish E (21): the Wada banner rows are real pills with state borders', ()
   const rowRule = styles.match(/\.wada-banner-row\{[^}]*\}/);
   assert.ok(rowRule && rowRule[0].includes('border-radius:var(--radius-pill)'), 'banner rows are real pills');
   const onTrack = styles.match(/\.wada-banner-on-track\{[^}]*\}/);
-  assert.ok(onTrack && onTrack[0].includes('background:#e8f5ed') && onTrack[0].includes('border:1px solid #b7e1cd'), 'on-track keeps its green with a matching border');
+  assert.ok(onTrack && onTrack[0].includes('background:var(--color-paid-bg)') /* G42aa */ && onTrack[0].includes('border:1px solid #b7e1cd'), 'on-track keeps its green with a matching border');
   const overdue = styles.match(/\.wada-banner-overdue\{[^}]*\}/);
   assert.ok(overdue && overdue[0].includes('background:#fdeceb') && overdue[0].includes('border:1px solid #f0dbd8'), 'overdue keeps its red with a matching border');
 });
@@ -235,7 +236,7 @@ test('Polish E (21): the Dues by month rows are teal pills, the total and empty 
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish E ratchet: styles.css still 564 distinct hex (no new hard-coded colour)', () => {
+test('Polish E ratchet: styles.css still 559 distinct hex (no new hard-coded colour)', () => {
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
@@ -250,7 +251,7 @@ test('Polish E ratchet: styles.css still 564 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 564, 'styles.css must stay at 564 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 559, 'styles.css must stay at 559 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

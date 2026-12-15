@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
@@ -337,7 +338,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
 
 test('list-cards S2c: the Lifetime pill shows its chrome on the meta line (D5)', () => {
   assert.doesNotMatch(styles, /\.customer-card-meta-line \.customer-card-lifetime-pill \{/, 'the Round 2 strip rule is deleted');
-  assert.match(cssRule(styles, '.customer-card-lifetime-pill'), /background:\s*#e8f5ed/, 'the Lifetime pill keeps its own green chrome');
+  assert.match(cssRule(styles, '.customer-card-lifetime-pill'), /background:\s*var\(--color-paid-bg\)/ /* G42aa */, 'the Lifetime pill keeps its own green chrome');
   assert.match(cssRule(styles, '.customer-card-meta-line .customer-card-meta-chip--lifetime'), /padding:\s*3px 9px/, 'on the meta line it takes the 3px 9px chip padding');
   const { state, customer } = paidUpState();
   assert.match(metaLine(renderCard(customer, state)), /customer-card-lifetime-pill customer-card-meta-chip customer-card-meta-chip--lifetime/, 'the Lifetime segment keeps its class and gains the chip classes');
@@ -409,7 +410,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 564, 'styles.css distinct hex is 564 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 559, 'styles.css distinct hex is 559 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

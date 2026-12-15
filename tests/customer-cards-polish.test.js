@@ -1,3 +1,4 @@
+// G42aa: stable-token quintet migrated; ratchet re-pinned.
 // Customer Cards Compact (item B, user request 2026-11-14): this
 // file's pins moved with the card. The Customer N pill and the two
 // metrics boxes are GONE — the header is a [#N] badge + bold name,
@@ -84,11 +85,11 @@ test('polish: condensed pills replace the metrics boxes (same figures, pill geom
   assert.match(styles, /\.customer-card-pill-row \{[^}]*justify-content: flex-start;/s, 'pill rows are adjacent, never space-between');
   assert.ok(!styles.includes('.customer-card-meta-pill'), 'meta-pill rule is gone from styles.css (Round 2 D7/D8)');
   assert.match(styles, /\.customer-card-meta-line \{[^}]*color: var\(--color-slate-600\);/s, 'muted line uses the existing muted grey (G42k token)');
-  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*background: #e8f5ed;/s, 'lifetime pill reuses the received green');
+  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*background: var\(--color-paid-bg\);/s, 'lifetime pill reuses the received green');
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*background: #e5efff;/s, 'tenure pill reuses the status blue');
   assert.match(
     styles,
-    /\.customer-card-health-pill\.health-score-high \{[^}]*background: #e8f5ed;/s,
+    /\.customer-card-health-pill\.health-score-high \{[^}]*background: var\(--color-paid-bg\);/s,
     'health pill takes the score-band colours'
   );
 });

@@ -77,8 +77,8 @@ test('G22aw: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred ninety-five visible entries before this slice,
   // ten added here; two hundred twenty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 705); // G22bq slice 63 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 354); // G22bq slice 63 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 715); // G22br slice 64 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 360); // G22br slice 64 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22aw: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Smart dues recovery help');
   const meterEl = ariaEl('Hardware and optical bottleneck suspects');
-  const otherEl = ariaEl('Review CSV Customer Import');
+  const otherEl = ariaEl('Close connection health modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22aw: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بقایا وصولی مدد');
   assert.equal(meterEl.attrs['aria-label'], 'ہارڈویئر اور آپٹیکل رکاوٹ مشتبہ');
-  assert.equal(otherEl.attrs['aria-label'], 'Review CSV Customer Import', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close connection health modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Smart dues recovery help');
   assert.equal(meterEl.attrs['aria-label'], 'Hardware and optical bottleneck suspects');
-  assert.equal(otherEl.attrs['aria-label'], 'Review CSV Customer Import');
+  assert.equal(otherEl.attrs['aria-label'], 'Close connection health modal');
 });

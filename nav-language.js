@@ -12517,7 +12517,22 @@ export const VISIBLE_TEXT_UR = {
   'Hub / Area': 'مرکز / علاقہ',
   'Assigned / Total': 'تفویض شدہ / کل',
   'Expansion Capacity Forecast': 'توسیع گنجائش پیش گوئی',
-  'Required Drops': 'درکار ڈراپس'
+  'Required Drops': 'درکار ڈراپس',
+  // CSS Phase 4 G22br (content-words slice 64): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'MTTR (Hours)': 'اوسط مرمت وقت (گھنٹے)',
+  'Latency (Jitter)': 'تاخیر (جٹر)',
+  'Unit CAC': 'فی صارف حصول لاگت',
+  'Avg ARPU': 'اوسط ARPU',
+  'Realized Rev': 'حاصل شدہ آمدنی',
+  'Net ROI': 'خالص ROI',
+  'Objective': 'مقصد',
+  'Overdue Window': 'بقایا مدت',
+  'Overdue Dues': 'بقایا رقوم',
+  'Action Protocol': 'کارروائی طریقہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13034,7 +13049,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Void notices': 'منسوخ نوٹس',
   'Saved data could not be read': 'محفوظ ڈیٹا پڑھا نہیں جا سکا',
   'Recovery snapshots': 'بحالی سنیپ شاٹس',
-  'Export Encrypted Backup': 'خفیہ بیک اپ برآمد کریں'
+  'Export Encrypted Backup': 'خفیہ بیک اپ برآمد کریں',
+  // CSS Phase 4 G22br (content-words slice 64): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Review CSV Customer Import': 'CSV گاہک درآمد جائزہ',
+  'CSV import conflicts and errors': 'CSV درآمد تصادم اور غلطیاں',
+  'Add manual baqaya': 'دستی بقایا شامل کریں',
+  'Additional Pending': 'اضافی زیر التوا',
+  'Add a customer': 'گاہک شامل کریں',
+  'Possible matching customer records': 'ممکنہ مماثل گاہک ریکارڈ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

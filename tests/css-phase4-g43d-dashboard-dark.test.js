@@ -36,7 +36,7 @@ test('G43d: load-bearing dark twins kept', () => {
   assert.match(css, /\[data-theme="dark"\] \.chart-svg text \{/);
   // G43g added nine load-bearing dark twins for non-flipping
   // foregrounds dark-contrast section 8 does not cover.
-  assert.equal((css.match(/\[data-theme="dark"\]/g) || []).length, 196); // G43k: +6 dark twins (badge, slider, hover wash/borders).
+  assert.equal((css.match(/\[data-theme="dark"\]/g) || []).length, 197); // G13k2: +1 flip-safe daily-closing dark twin (literal pair).
 });
 
 test('G43d: exact-scale transition durations on motion tokens, no will-change', () => {

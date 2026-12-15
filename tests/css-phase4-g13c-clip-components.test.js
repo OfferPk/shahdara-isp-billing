@@ -1,5 +1,5 @@
 // CSS Phase 4 G13c — clip family, components tail (components.css only).
-// G13dr: census 376/146 after clip33 (+12 anywhere; list/row flex-grid containers).
+// G13dv: census 376/158 after clip34 (+12 anywhere; head/row/list flex-grid containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Selector-wise overflow-wrap audit (4b-6 + 4ad-3), following the G13a
 // dashboard method: name, label, note and sentence lines move
@@ -213,7 +213,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 146);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 158);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);
 });
 

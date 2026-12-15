@@ -76,8 +76,8 @@ test('G22af: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred twenty-five visible entries before this slice,
   // ten added here; one hundred twenty-six aria entries before, six
   // added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 965); // G22d6 slice 89 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 510); // G22d6 slice 89 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 975); // G22d7 slice 90 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 516); // G22d7 slice 90 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   const meterEl = ariaEl('DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  const otherEl = ariaEl('Optical Noise Floor dBm');
+  const otherEl = ariaEl('Select Slitter Tool');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22af: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'او ایل ٹی پی او این خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'OLT PON DBA Burst Schedule and Latency Distribution Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'DWDM Optical Link Budget and Cascaded OSNR Waterfall Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Noise Floor dBm');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool');
 });

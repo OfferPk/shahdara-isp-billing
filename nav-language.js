@@ -12931,7 +12931,22 @@ export const VISIBLE_TEXT_UR = {
   'Saved monthly closings': 'محفوظ ماہانہ بندشیں',
   'Compare two months': 'دو مہینوں کا موازنہ کریں',
   'Earlier / first month': 'پہلا / ابتدائی مہینہ',
-  'Later / second month': 'دوسرا / بعد والا مہینہ'
+  'Later / second month': 'دوسرا / بعد والا مہینہ',
+  // CSS Phase 4 G22d7 (content-words slice 90): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Direct Dark Fiber Core (No Splitter - 0.0 dB)': 'براہ راست ڈارک فائبر کور (کوئی اسپلٹر نہیں - 0.0 dB)',
+  'Power (dBm)': 'طاقت (dBm)',
+  'Grid Standard': 'گرڈ معیار',
+  'Ripple': 'لہر',
+  'Avg OSNR': 'اوسط OSNR',
+  'Longitudinal Dual-Blade Express Shaver Tool': 'طولانی دو دھاری ایکسپریس شیور آلہ',
+  'Cable Construction': 'کیبل ساخت',
+  'Cores Allocation': 'کورز کی تقسیم',
+  'Transients': 'عارضی جھٹکے',
+  'Flat Dielectric Drop Cable (2x5 mm Dual FRP)': 'چپٹی ڈائی الیکٹرک ڈراپ کیبل (2x5 mm دوہرا FRP)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13680,7 +13695,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Fiber Optic Talk Set Schematic': 'فائبر آپٹک ٹاک سیٹ خاکہ',
   'Close WDM Spectrum modal': 'WDM اسپیکٹرم بند کریں',
   'Select WDM Preset': 'WDM پری سیٹ منتخب کریں',
-  'Select Grid Standard': 'گرڈ معیار منتخب کریں'
+  'Select Grid Standard': 'گرڈ معیار منتخب کریں',
+  // CSS Phase 4 G22d7 (content-words slice 90): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Optical Noise Floor dBm': 'آپٹیکل شور کی سطح dBm',
+  'Resolution Bandwidth': 'ریزولوشن بینڈوڈتھ',
+  'WDM Spectrum Graphical Display': 'WDM اسپیکٹرم گرافک ڈسپلے',
+  'Close Mid-Span Access modal': 'درمیانی اسپین رسائی بند کریں',
+  'Select Mid-Span Preset': 'درمیانی اسپین پری سیٹ منتخب کریں',
+  'Select Cable Construction': 'کیبل ساخت منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

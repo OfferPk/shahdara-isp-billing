@@ -79,10 +79,10 @@
   font: 800 16px/1 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
-.tsx-body { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.tsx-body { display: grid; gap: var(--space-0-5); min-width: 0; overflow-wrap: anywhere; }
 .tsx-title { font: 700 14px/1.3 Manrope, system-ui, sans-serif; color: var(--white); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .tsx-message { color: var(--color-neutral-200); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.tsx-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; overflow-wrap: anywhere; }
+.tsx-actions { display: flex; gap: var(--space-1-5); flex-wrap: wrap; justify-content: flex-end; overflow-wrap: anywhere; }
 button.toast-action-btn:not([hidden]) {
   min-height: 44px; min-width: 64px; padding: 0 14px;
   border-radius: var(--radius-sm); border: 1px solid rgba(255,255,255,.35);
@@ -138,7 +138,7 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
 [data-theme="dark"] .app-confirm .warning-button { background: var(--ds-strip-amber); border-color: var(--ds-strip-amber); color: var(--color-warning-bg); }
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
-#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4); font-size: 14px; font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius); background: var(--green); color: var(--white); box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4); font-size: 14px; font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius); background: var(--green); color: var(--white); box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
 @media (hover: hover) {
   #editProfileButton.profile-edit-button:hover { background: var(--green-dark); border-color: var(--green-dark); }
 }
@@ -151,13 +151,13 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
    '✎' was deleted here — the button already carries the ds-icons
    Pencil SVG in its .ds-action-icon span, so the ::before rendered
    a second pencil beside it. Do not re-add it. */
-button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5); white-space: nowrap; border-radius: var(--ds-radius); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5); white-space: nowrap; border-radius: var(--ds-radius); font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); }
 .profile-delete-btn { border: 1px solid var(--ds-danger-border) !important; background: var(--ds-footer-bad) !important; color: var(--color-danger) !important; text-decoration: none !important; }
 @media (hover: hover) {
   .profile-delete-btn:hover { background: var(--color-danger-bg) !important; }
 }
 #saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px; border-radius: var(--ds-radius); font-size: 14px; overflow-wrap: anywhere; }
-#saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+#saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: var(--space-1-5); overflow-wrap: anywhere; }
 /* Fixed 14px slot: the check and the busy spinner occupy the same
    width, so the button does not jump when saving starts. */
 #saveMohallaButton::before { content: '✓'; font-weight: 800; width: 14px; flex: none; text-align: center; }
@@ -196,17 +196,17 @@ button[aria-busy="true"] { pointer-events: none; }
 
 /* ---------- Payment form ---------- */
 .payment-form .form-grid { gap: var(--space-2-5) var(--space-2-5); overflow-wrap: anywhere; }
-.payment-form .form-grid .field-label { margin: 6px 0 -2px; font-size: 12px; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.payment-form .form-grid .field-label { margin: var(--space-1-5) 0 -2px; font-size: 12px; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .payment-form input, .payment-form select { min-height: 48px; font-size: 16px; }
-.payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: 6px; overflow-wrap: anywhere; }
+.payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: 14px; border-radius: var(--ds-radius); margin-top: var(--space-1-5); overflow-wrap: anywhere; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
-.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 2px; color: var(--ds-danger); font-size: 12.5px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 var(--space-0-5); color: var(--ds-danger); font-size: 12.5px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .pf-error::before { content: '⚠ '; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline-color: var(--color-danger-bg); }
 
 /* Quick Collect inline Transaction ID error (#292) */
-.qc-field-error { margin: 6px 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.qc-field-error { margin: var(--space-1-5) 0 0; color: var(--ds-danger); font-size: 13px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .qc-field-error::before { content: '⚠ '; }
 .qc-field-error[hidden] { display: none; }
 #quickCollectTransactionIdInput[aria-invalid="true"] { border-color: var(--ds-danger) !important; }
@@ -218,7 +218,7 @@ button[aria-busy="true"] { pointer-events: none; }
    action (srPrimaryAction still clicks this same button); the header
    scrolls away on phones, so the in-ledger add entry is the one the
    operator sees while working the list. */
-.cust-add-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-wrap: anywhere; }
+.cust-add-actions { display: flex; align-items: center; gap: var(--space-1-5); flex-wrap: nowrap; overflow-wrap: anywhere; }
 /* Polish #26: the "> button" rule below died with the grouping — the
    buttons are no longer direct children of .pane-heading-actions (they
    live in .cust-action-row groups now), and each carries its own 44px
@@ -253,16 +253,16 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* Polish #26 D1: the header actions are two labelled groups, not one
    ragged row — ADD (daily) first, BULK TOOLS behind a closed disclosure
    second. Each group is its own full-width row. */
-.cust-action-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.cust-action-group { display: flex; flex-direction: column; gap: var(--space-1-5); flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .cust-action-group .eyebrow { margin: 0; overflow-wrap: anywhere; }
 .cust-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
 /* Polish #26 D2: the labelled primary — the same green button, now with
    a visible "＋ Add customer" label and its own 44px guarantee. */
-#customerPane #addCustomerButton { width: auto; height: auto; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font: 700 13px 'DM Sans', system-ui, sans-serif; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+#customerPane #addCustomerButton { width: auto; height: auto; min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: var(--space-1-5); font: 700 13px 'DM Sans', system-ui, sans-serif; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
 /* Polish #26 D1: the BULK TOOLS disclosure (Plan 492 More actions
    precedent): closed by default, the summary is the labelled row. */
 .cust-bulk-tools { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
-.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 2px; font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; overflow-wrap: anywhere; }
+.cust-bulk-tools-summary { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-0-5); font-size: 12px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; touch-action: manipulation; list-style: none; overflow-wrap: anywhere; }
 .cust-bulk-tools-summary::-webkit-details-marker { display: none; }
 .cust-bulk-tools-summary .eyebrow { margin: 0; overflow-wrap: anywhere; }
 .cust-bulk-tools-summary::after { content: '▾'; margin-left: auto; font-size: 14px; transition: transform var(--motion-slow) ease; }
@@ -279,7 +279,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
-.search-help .search-help-body { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgba(24,57,45,.08); }
+.search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px rgba(24,57,45,.08); }
 .search-help .customer-list-search-help { font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .search-help .customer-list-search-help + .customer-list-search-help { margin-top: var(--space-1); }
 .pane-heading .pane-heading-actions:empty { display: none; }
@@ -294,10 +294,10 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 @media (hover: hover) {
   .cust-compact .customer-item:hover { transform: none; }
 }
-.cust-compact .customer-select.customer-profile-card-open { padding: var(--space-2) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.cust-compact .customer-select.customer-profile-card-open { padding: var(--space-2) var(--space-2-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-0-5); }
 .cust-compact .customer-card-heading { gap: var(--space-1) var(--space-2-5); flex-wrap: wrap; overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .avatar { width: 34px; height: 34px; border-radius: var(--radius-sm); }
-.cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; }
+.cust-compact .customer-card-heading .customer-copy { flex: 1 1 calc(100% - 44px); flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-1-5); row-gap: 0; }
 /* The status pill wraps onto its own line under the name (indented to the
    text column), so it never competes with the name for width. */
 .cust-compact .customer-manual-state { margin-left: 44px; }
@@ -305,7 +305,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }
-.cust-compact .customer-card-controls { padding: 2px var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
+.cust-compact .customer-card-controls { padding: var(--space-0-5) var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: 12px; }
 .customer-manual-state.is-unset { display: none; }

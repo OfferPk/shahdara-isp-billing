@@ -146,7 +146,7 @@ test('delete sweep: one shared CSS rule — inline-flex + 6px gap, emoji 1em / l
   assert.ok(index.includes('id="deleteCustomerButton" class="secondary-button profile-action-btn profile-delete-btn"'),
     'the live profile Delete button carries profile-action-btn');
   assert.ok(uiCss.includes('button.profile-action-btn:not([hidden])') &&
-    uiCss.includes('display: inline-flex; align-items: center; justify-content: center; gap: 6px;'),
+    uiCss.includes('display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5);'), // G13i7: 6px rides the half-step token, same value,
     'ui-feedback.css gives profile-action-btn inline-flex + 6px gap (min-height 48px)');
   assert.ok(styles.includes('#receiptImageDeleteBtn, #campaignPlannerDeleteBtn, #jcDeleteBtn { display:inline-flex; align-items:center; justify-content:center; gap:6px; }'),
     'the three static buttons are id-scoped');

@@ -9,6 +9,7 @@
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--space-2-5);
   margin: calc(var(--space-2-5) + var(--space-1)) 0 var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .quick-action-tile {
@@ -499,6 +500,7 @@
      scrollbar under the 4 tabs — same shape as .profile-tabs /
      .reports-tabs, the bar stays swipeable. */
   scrollbar-width: none;
+  overflow-wrap: anywhere;
 }
 .dashboard-charts-tabs::-webkit-scrollbar { display: none; }
 
@@ -994,6 +996,7 @@
   gap: var(--space-2);
   margin: var(--space-3) 0 var(--space-4);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .briefing-action-btn {
@@ -3630,6 +3633,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
   margin: var(--space-2-5) 0 var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .home-kpi-card {
@@ -3855,6 +3859,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2-5);
   margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .home-primary-btn {
@@ -4311,6 +4316,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   /* Issue 381: in the modal's flex column the tab row must never give up
      height to the list — the list is the only shrinking/scrolling part. */
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .worklist-tab-btn {
@@ -4899,6 +4905,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .staff-perf-toolbar {
@@ -5382,6 +5389,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 /* Hisaab H5 (D3(a)): munafa text colour only — profit (≥ 0, zero counts
@@ -5709,6 +5717,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .power-outage-name {
   font-size: var(--text-tab);
@@ -6403,6 +6412,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .advance-holder-name {
   font-size: var(--text-tab);
@@ -6585,6 +6595,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2-5);
   margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .home-top-shortcuts-label {
@@ -6622,6 +6633,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-sm);
+  overflow-wrap: anywhere;
 }
 
 .qc6-insights-tile {

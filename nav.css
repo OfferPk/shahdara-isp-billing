@@ -283,6 +283,7 @@ body.drawer-open {
   align-items: center;
   gap: 6px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-status-dot {
@@ -402,6 +403,7 @@ body.drawer-open {
   font: 600 12px 'DM Sans', sans-serif;
   color: var(--muted);
   list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .drawer-technical-summary::-webkit-details-marker {
@@ -1431,6 +1433,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: var(--muted);
   opacity: 0;
   transition: opacity calc(var(--motion-slow) / 2) ease;
+  overflow-wrap: break-word;
 }
 
 .palette-item.is-selected .palette-enter-hint {
@@ -2243,6 +2246,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 .speed-action-label {
   letter-spacing: 0.2px;
+  overflow-wrap: break-word;
 }
 
 /* Grouped Field & Engineering Tools Modal Sheet */
@@ -2280,6 +2284,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font: 700 18px/1.2 Manrope, sans-serif;
   margin: 0;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .field-tools-subtitle {
@@ -3249,11 +3254,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
   text-transform: uppercase;
   letter-spacing: 0.03em;
   margin-bottom: 2px;
+  overflow-wrap: break-word;
 }
 
 .summary-v {
   font-size: var(--text-md); font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .wizard-highlight-plan,
@@ -4029,6 +4036,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: break-word;
 }
 
 .route-visit-history .route-filter-group {
@@ -6129,12 +6137,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: var(--text-xs);
   color: var(--muted);
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
 .metric-val {
   font-size: 14px;
   font-weight: 800;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .text-pass {
@@ -8293,6 +8303,7 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-brand-600);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .pwa-status-eyebrow {
@@ -8399,6 +8410,7 @@ body {
   font-weight: 700;
   color: var(--color-slate-700);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .pwa-shortcuts-title {
@@ -8579,6 +8591,7 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .qc-duplicate-msg {
@@ -8873,6 +8886,7 @@ body {
 .nav-inline-meta {
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 .nav-inline-role {
   font-size: var(--text-xs);
@@ -8980,6 +8994,7 @@ body {
 .nav-inline-strong-meta {
   font-size: var(--text-xs);
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 [data-theme="dark"] .role-badge[class*="route-outcome-"]:not(.route-outcome-paid) {
   color: var(--color-neutral-900);

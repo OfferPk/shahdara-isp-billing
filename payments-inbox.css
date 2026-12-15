@@ -252,6 +252,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .col-txnid .txnid-badge {
+  overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13px;
   font-weight: 700;
@@ -283,6 +284,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .col-party .phone-num {
+  overflow-wrap: break-word;
   font-size: var(--text-xs);
   color: var(--muted);
   font-family: ui-monospace, monospace;
@@ -290,6 +292,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 /* Badges */
 .badge {
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

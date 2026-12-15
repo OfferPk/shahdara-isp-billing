@@ -98,7 +98,7 @@
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface); border-top: 1px solid var(--line);
 }
-.nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; }
+.nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .nct-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
 #nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); }
 

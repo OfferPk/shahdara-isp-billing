@@ -51,8 +51,8 @@ test('G13av: KPI value, amount, matched badge and overdue amount wrap', () => {
 
 test('G13av: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 108);
+  assert.equal(total, 109); // G13ay clip tail 11: +1 break-word phone line
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 21); // G13av: +5 anywhere (badge/chip/grid review-main lines)
+  assert.equal(anywhere, 32); // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

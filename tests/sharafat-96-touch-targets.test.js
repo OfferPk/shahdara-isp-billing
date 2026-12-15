@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
@@ -338,7 +339,7 @@ test('D6 .view-nav-button base already carries 44px', () => {
 // Plan 588 D5(b) re-pins nav.css 164 -> 163: .btn-primary:hover #094338
 // (its only occurrence) is re-tokened to var(--color-brand-700).
 // Title + assert move together (Plan 586 rule).
-test('C1 hex pins hold (styles.css 590 / nav.css 162 / components.css 0, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
+test('C1 hex pins hold (styles.css 588 / nav.css 162 / components.css 0, no new hex)', () => {  // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
   // 608 → 610 with the Customers List Cards polish (D2): exactly the
@@ -348,7 +349,7 @@ test('C1 hex pins hold (styles.css 590 / nav.css 162 / components.css 0, no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 590, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 588, `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).

@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // CSS Phase 4 G42o — styles hex tail 9, dark surface/ink slice.
@@ -48,5 +49,5 @@ test('G42o: migrated rules stay dark-scoped', () => {
 test('G42o: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 590, String(distinct.size));
+  assert.equal(distinct.size, 588, String(distinct.size));
 });

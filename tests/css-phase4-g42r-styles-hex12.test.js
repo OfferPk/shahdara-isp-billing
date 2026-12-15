@@ -1,0 +1,54 @@
+// CSS Phase 4 G42r — styles hex tail 12, dues-zero pair slice.
+// Census at base: the dues-zero background literal rode the
+// body at fourteen sites (eleven pale success backgrounds
+// and three dark-scoped text colours) plus one comment, and
+// the dues-zero border literal at ten sites (eight borders
+// and two dark-scoped text colours). Both tokens are
+// defined once in the root token block with no dark
+// override, so they inherit unchanged into dark mode and
+// rendering is identical in both themes — no flip. The
+// slate and pale base families were skipped: their base
+// backgrounds would flip unreadable in dark, and one pale
+// literal also sits in an attribute selector matching
+// inline styles. The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42r: dues-zero pair hex are gone from the whole sheet', () => {
+  assert.ok(!/#ecfdf5/i.test(raw), 'dues-zero background literal remains');
+  assert.ok(!/#a7f3d0/i.test(raw), 'dues-zero border literal remains');
+});
+
+test('G42r: every migrated site rides the dues-zero tokens', () => {
+  // Sixteen background mentions: fourteen migrated body
+  // sites, one pre-existing pill site, and the picker comment.
+  assert.equal(raw.split('var(--phs-dues-zero-bg)').length - 1, 16);
+  // Eleven border mentions: ten migrated, one pre-existing.
+  assert.equal(raw.split('var(--phs-dues-zero-border)').length - 1, 11);
+});
+
+test('G42r: tokens hold the literal values with no dark override', () => {
+  assert.equal(tokens.split('--phs-dues-zero-bg: #ECFDF5;').length - 1, 1);
+  assert.equal(tokens.split('--phs-dues-zero-border: #A7F3D0;').length - 1, 1);
+});
+
+test('G42r: migrated sites stay backgrounds, borders, or dark text', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--phs-dues-zero-(?:bg|border)\)/g)) {
+    const before = body.slice(Math.max(0, m.index - 60), m.index);
+    assert.ok(/(background|border|border-color|color):\s*(1px solid\s*)?$/.test(before),
+      'dues-zero token outside background/border/color: ' + before.trim());
+  }
+});
+
+test('G42r: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 588, String(distinct.size));
+});

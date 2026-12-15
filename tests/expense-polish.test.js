@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
@@ -177,10 +178,10 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
 
   // Fix 5 — active sort highlight (desktop + mobile), scoped so the
   // shared .sortable-th class on other tables is untouched.
-  assert.match(css, /th\[data-sort-expense\]\[aria-sort="ascending"\],\s*th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: #ecfdf5;\s*border-color: #6ee7b7;\s*color: #065f46;\s*font-weight: 700;/s, 'active sort emerald (desktop)');
-  assert.match(css, /\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="ascending"\],\s*\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: #064e3b;\s*border-color: #065f46;[^}]*color: #ecfdf5 !important;/s, 'active sort emerald (desktop dark — color !important beats the giant dark label rule)');
-  assert.match(css, /#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: #ecfdf5;/s, 'active sort emerald (mobile)');
-  assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: #064e3b;[^}]*color: #ecfdf5 !important;/s, 'active sort emerald (mobile dark — color !important beats the giant dark label rule)');
+  assert.match(css, /th\[data-sort-expense\]\[aria-sort="ascending"\],\s*th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: var\(--phs-dues-zero-bg\);\s*border-color: #6ee7b7;\s*color: #065f46;\s*font-weight: 700;/s, 'active sort emerald (desktop)');
+  assert.match(css, /\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="ascending"\],\s*\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: #064e3b;\s*border-color: #065f46;[^}]*color: var\(--phs-dues-zero-bg\) !important;/s, 'active sort emerald (desktop dark — color !important beats the giant dark label rule)');
+  assert.match(css, /#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: var\(--phs-dues-zero-bg\);/s, 'active sort emerald (mobile)');
+  assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: #064e3b;[^}]*color: var\(--phs-dues-zero-bg\) !important;/s, 'active sort emerald (mobile dark — color !important beats the giant dark label rule)');
   assert.doesNotMatch(css, /^\.sortable-th\[aria-sort/m, 'no generic .sortable-th aria-sort rule');
 });
 

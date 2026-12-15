@@ -1,3 +1,4 @@
+// G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G42q: info pair literals ride color-info-dark/soft tokens; ratchet re-pinned.
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; ratchet re-pinned.
@@ -313,7 +314,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-size:\s*11px/, 'the chip is 11px');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-weight:\s*500/, 'the chip is 500 per the spec (status + Lifetime keep 700 via their own rules)');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /border-radius:\s*var\(--radius-pill\)/, 'the chip uses the pill radius token');
-  assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*#ecfdf5;\s*color:\s*var\(--color-emerald-dark\);\s*border-color:\s*#a7f3d0/, 'Active is the emerald triple');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*var\(--phs-dues-zero-bg\);\s*color:\s*var\(--color-emerald-dark\);\s*border-color:\s*var\(--phs-dues-zero-border\)/, 'Active is the emerald triple (dues-zero tokens, G42r)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*#fff1f0;\s*color:\s*#783631;\s*border-color:\s*#dfb4b1/, 'Offline reuses the existing offline palette (D6)');
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
   // the true red #a3342d on #ffebea, distinct from the Offline dusty rose next to it).
@@ -400,7 +401,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 590, 'styles.css distinct hex is 590 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 588, 'styles.css distinct hex is 588 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

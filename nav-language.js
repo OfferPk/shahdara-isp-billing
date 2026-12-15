@@ -12865,7 +12865,22 @@ export const VISIBLE_TEXT_UR = {
   'Asymmetric IRB (Centralized Trombone)': 'غیر متناسب IRB (مرکزی ٹرومبون)',
   'Ingress Head-End Replication (HER)': 'داخلی ہیڈ اینڈ نقل (HER)',
   'Underlay PIM Multicast Tree': 'انڈرلے PIM ملٹی کاسٹ درخت',
-  'Enable Host ARP Suppression': 'ہوسٹ ARP دباؤ فعال کریں'
+  'Enable Host ARP Suppression': 'ہوسٹ ARP دباؤ فعال کریں',
+  // CSS Phase 4 G22d3 (content-words slice 86): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Base (1.0x)': 'بنیاد (1.0x)',
+  'SBU (Solar-Battery-Utility)': 'SBU (شمسی-بیٹری-یوٹیلیٹی)',
+  'SUB (Solar-Utility-Battery Assist)': 'SUB (شمسی-یوٹیلیٹی-بیٹری مدد)',
+  'Island (Off-Grid Blackout Mode)': 'جزیرہ (گرڈ سے باہر بلیک آؤٹ موڈ)',
+  'Reach Horizon (Pressure)': 'رسائی حد (دباؤ)',
+  'Inject Primary Link Cut (Trigger FRR)': 'بنیادی لنک کٹ شامل کریں (FRR چلائیں)',
+  'Color-Aware (Inspect 802.1p/DEI)': 'رنگ آگاہ (802.1p/DEI جانچیں)',
+  'Color-Blind (Uncolored Ingress)': 'رنگ نابینا (بے رنگ داخلی)',
+  'None (All Spans Normal / Healthy)': 'کوئی نہیں (تمام اسپین معمول / صحت مند)',
+  'Enable Control Word (CW - 4B)': 'کنٹرول لفظ فعال کریں (CW - 4B)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13582,7 +13597,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close Fast Connector modal': 'فاسٹ کنیکٹر بند کریں',
   'Select Fast Connector Preset': 'فاسٹ کنیکٹر پری سیٹ منتخب کریں',
   'Select Gel Condition': 'جیل حالت منتخب کریں',
-  'Close OTDR Launch modal': 'OTDR لانچ بند کریں'
+  'Close OTDR Launch modal': 'OTDR لانچ بند کریں',
+  // CSS Phase 4 G22d3 (content-words slice 86): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select OTDR Launch Preset': 'OTDR لانچ پری سیٹ منتخب کریں',
+  'Select Pulse Width': 'پلس چوڑائی منتخب کریں',
+  'Select Fiber Type': 'فائبر قسم منتخب کریں',
+  'OTDR Launch Trace Waveform': 'OTDR لانچ ٹریس موج شکل',
+  'Close Bare Fiber Adapter modal': 'ننگا فائبر اڈاپٹر بند کریں',
+  'Select Bare Fiber Adapter Preset': 'ننگا فائبر اڈاپٹر پری سیٹ منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

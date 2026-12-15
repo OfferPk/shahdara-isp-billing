@@ -75,8 +75,8 @@ test('G22o: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22o: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred fifty-five visible entries before this slice, ten
   // added here; twenty-four aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 565); // G22bc slice 49 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 270); // G22bc slice 49 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 575); // G22bd slice 50 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 276); // G22bd slice 50 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22o: the switch-time pass translates the new aria-labels and restores Eng
   };
   const voiceEl = ariaEl('Voice payment');
   const syncEl = ariaEl('Sync Conflicts');
-  const otherEl = ariaEl('Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart');
+  const otherEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [voiceEl, syncEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22o: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(voiceEl.attrs['aria-label'], 'آواز سے ادائیگی');
   assert.equal(syncEl.attrs['aria-label'], 'ہم آہنگی کے تنازعات');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(voiceEl.attrs['aria-label'], 'Voice payment');
   assert.equal(syncEl.attrs['aria-label'], 'Sync Conflicts');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Constellation Error Vector Magnitude and Dispersion Matrix Chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Chart');
 });

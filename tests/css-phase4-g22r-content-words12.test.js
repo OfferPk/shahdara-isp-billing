@@ -75,8 +75,8 @@ test('G22r: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22r: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred eighty-five visible entries before this slice, ten
   // added here; forty-two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 925); // G22d2 slice 85 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 486); // G22d2 slice 85 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 935); // G22d3 slice 86 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 492); // G22d3 slice 86 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   };
   const installEl = ariaEl('Install date');
   const themeEl = ariaEl('Toggle sidebar rail');
-  const otherEl = ariaEl('Select OTDR Launch Preset');
+  const otherEl = ariaEl('Select Adapter Connector Type');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [installEl, themeEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(installEl.attrs['aria-label'], 'تنصیب کی تاریخ');
   assert.equal(themeEl.attrs['aria-label'], 'سائیڈ بار چھوٹا/بڑا کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(installEl.attrs['aria-label'], 'Install date');
   assert.equal(themeEl.attrs['aria-label'], 'Toggle sidebar rail');
-  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type');
 });

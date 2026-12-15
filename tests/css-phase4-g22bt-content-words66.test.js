@@ -77,8 +77,8 @@ test('G22bt: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred twenty-five visible entries before this slice,
   // ten added here; three hundred sixty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 925); // G22d2 slice 85 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 486); // G22d2 slice 85 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 935); // G22d3 slice 86 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 492); // G22d3 slice 86 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bt: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close quick actions');
   const meterEl = ariaEl('Search options');
-  const otherEl = ariaEl('Select OTDR Launch Preset');
+  const otherEl = ariaEl('Select Adapter Connector Type');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bt: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فوری کارروائیاں بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تلاش اختیارات');
-  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close quick actions');
   assert.equal(meterEl.attrs['aria-label'], 'Search options');
-  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Adapter Connector Type');
 });

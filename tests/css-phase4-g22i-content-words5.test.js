@@ -66,7 +66,7 @@ test('G22i: every migrated aria-label occurs in index.html and maps to Urdu', ()
   }
   // The G22k slice added six more unkeyed aria-labels on top of these,
   // and each later slice (G22l through G22ab) six more after that.
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 480); // G22d2 slice 85 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 486); // G22d3 slice 86 grew the map
 });
 
 test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
@@ -75,7 +75,7 @@ test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
   // the G22l slice ten more button/label words after that, and
   // the G22n slice ten more answer/section words after that, and
   // the G22o slice ten more census label/header words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 925); // G22d2 slice 85 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 935); // G22d3 slice 86 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   const closeBtn = ariaEl('Close dialog');
   const prevBtn = ariaEl('Previous transactions page');
   const keyedBtn = ariaEl('Close', true);
-  const otherBtn = ariaEl('Select OTDR Launch Preset');
+  const otherBtn = ariaEl('Select Adapter Connector Type');
   const ariaElements = [closeBtn, prevBtn, keyedBtn, otherBtn];
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? ariaElements : [])
@@ -105,11 +105,11 @@ test('G22i: the switch-time pass translates aria-labels, skips keyed ones, resto
   assert.equal(closeBtn.attrs['aria-label'], 'ڈائیلاگ بند کریں');
   assert.equal(prevBtn.attrs['aria-label'], 'پچھلا لین دین صفحہ');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close', 'keyed aria-label left to its translation key');
-  assert.equal(otherBtn.attrs['aria-label'], 'Select OTDR Launch Preset', 'unmapped aria-label untouched');
+  assert.equal(otherBtn.attrs['aria-label'], 'Select Adapter Connector Type', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeBtn.attrs['aria-label'], 'Close dialog');
   assert.equal(prevBtn.attrs['aria-label'], 'Previous transactions page');
   assert.equal(keyedBtn.attrs['aria-label'], 'Close');
-  assert.equal(otherBtn.attrs['aria-label'], 'Select OTDR Launch Preset');
+  assert.equal(otherBtn.attrs['aria-label'], 'Select Adapter Connector Type');
 });

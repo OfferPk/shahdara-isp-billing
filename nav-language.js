@@ -12187,7 +12187,22 @@ export const VISIBLE_TEXT_UR = {
   'Paid date': 'ادا شدہ تاریخ',
   'Refund reference': 'واپسی حوالہ',
   'Age as of date': 'تاریخ کے مطابق عمر',
-  'Date effective': 'مؤثر تاریخ'
+  'Date effective': 'مؤثر تاریخ',
+  // CSS Phase 4 G22av (content-words slice 42): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Filter customer': 'گاہک چھانٹیں',
+  'Unit': 'اکائی',
+  'Port number': 'پورٹ نمبر',
+  'Vehicle': 'گاڑی',
+  'Filter by vehicle': 'گاڑی کے مطابق چھانٹیں',
+  'Job': 'کام',
+  'Correction date': 'تصحیح تاریخ',
+  'Add correction': 'تصحیح شامل کریں',
+  'Reason for revisit': 'دوبارہ دورے کی وجہ',
+  'Authorised by': 'منظور کرنے والا'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12490,7 +12505,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Quick filters': 'فوری چھانٹ',
   'Recent receipts': 'حالیہ رسیدیں',
   'Sort transactions': 'لین دین ترتیب دیں',
-  'All recorded payments': 'تمام درج شدہ ادائیگیاں'
+  'All recorded payments': 'تمام درج شدہ ادائیگیاں',
+  // CSS Phase 4 G22av (content-words slice 42): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Transaction history pagination': 'لین دین تاریخ کے صفحات',
+  'Filter mohallas by dues': 'واجبات کے مطابق محلے چھانٹیں',
+  'Report sections': 'رپورٹ کے حصے',
+  'Collection by area help': 'علاقے کے مطابق وصولی مدد',
+  'Saved monthly closings guidance': 'محفوظ ماہانہ بندش رہنمائی',
+  'Mobile month comparison chart': 'موبائل ماہ موازنہ چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

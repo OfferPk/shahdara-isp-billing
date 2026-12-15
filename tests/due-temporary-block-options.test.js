@@ -113,6 +113,7 @@ test('menu markup, host wiring and i18n keys exist in both languages', () => {
   assert.equal(TRANSLATIONS.en.due_block_clear_all, 'Clear All Due');
   // Parity: nine new keys on the previous total (split digits so
   // this file stays out of the plan591 bare-digit sweep).
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5481 + 1);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5481 + 1);
+  // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5484 + 1);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5484 + 1);
 });

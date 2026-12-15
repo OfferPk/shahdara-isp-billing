@@ -54,18 +54,21 @@ test('G42al: smaller green-grey dark text respelled to modern rgb', () => {
 
 test('G42al: skipped families keep their hex spelling', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/color:\s*#f1f5f9/g) || []).length, 26,
+  // G42am respelled both skipped families to modern rgb at
+  // identical values, so their dark hex counts are now zero.
+  assert.equal((dark.match(/color:\s*#f1f5f9/g) || []).length, 0,
     'dark pale slate text hex count moved');
-  assert.equal((dark.match(/background:\s*#192e27/g) || []).length, 20,
+  assert.equal((dark.match(/background:\s*#192e27/g) || []).length, 0,
     'dark deep green surface hex count moved');
 });
 
 test('G42al: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 277,
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 219, // G42am respelled 58 more dark sites
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 554, String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 554,
+  // G42am: two distinct hex left the sheet.
+  assert.equal(new Set(hexes).size, 552, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 552, // G42am
     'lowercasing distinct hex count moved');
 });

@@ -71,7 +71,7 @@
 .ci-row.is-warn .ci-detail { color: var(--color-warning); }
 .ci-row.is-error .ci-detail { color: var(--color-danger-strong); font-weight: 700; }
 .ci-empty { padding: 14px; text-align: center; color: var(--muted); overflow-wrap: break-word; }
-.ci-footer { position: sticky; bottom: 0; display: grid; gap: 6px; padding-top: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 24px 0 0 var(--surface); /* covers the dialog padding below the sticky footer */ }
+.ci-footer { position: sticky; bottom: 0; display: grid; gap: 6px; padding-top: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 24px 0 0 var(--surface); /* covers the dialog padding below the sticky footer */ overflow-wrap: anywhere; }
 .ci-footer-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; }
 
 .ci-done { align-items: center; text-align: center; }
@@ -131,7 +131,7 @@
 .bog-empty { padding: 14px var(--space-2-5); text-align: center; font-size: 0.9rem; color: var(--muted); overflow-wrap: break-word; }
 .bog-status { margin: var(--space-2-5) 0 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; }
 .bog-status[data-kind="error"] { background: var(--ds-danger-bg); color: var(--ds-danger); }
-.bog-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.bog-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); overflow-wrap: anywhere; }
 /* G27: rare 560 breakpoint consolidated to the de-facto 620 step. */
 @media (max-width: 620px) { .bog-fields { grid-template-columns: minmax(0, 1fr); } }
 

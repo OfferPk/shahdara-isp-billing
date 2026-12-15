@@ -48,7 +48,7 @@ test('G13f4-2: containers stay flex or grid', () => {
 
 test('G13f4-3: exact dashboard overflow-wrap census after tail 9', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 209); // G13i1: twelve prose lines upgraded // G13h7: twelve prose lines upgraded // G13h3: twelve prose lines upgraded // G13g9: twelve prose lines upgraded // G13g5: twelve prose lines upgraded // G13f8: twelve prose lines upgraded // G13f4: twelve more containers joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 221); // G13i5: twelve prose lines upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

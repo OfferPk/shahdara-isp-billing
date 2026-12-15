@@ -17,9 +17,9 @@ const dashboardJs = fs.readdirSync(root)
   .filter((name) => /^dashboard.*\.js$/.test(name));
 
 test('G45j: meta class sits at the label floor step', () => {
-  assert.match(css, /\.dash-meta \{ font-size: var\(--text-xs\); overflow-wrap: break-word; \}/); // G13ah: meta line wraps between words
+  assert.match(css, /\.dash-meta \{ font-size: var\(--text-xs\); overflow-wrap: break-word;\s+overflow-wrap: anywhere; \}/); // G13i5: anywhere upgrade, break-word fallback kept
   assert.match(css, /\.dash-meta-block \{ display: block; \}/);
-  assert.match(css, /\.dash-meta-note \{ margin: var\(--space-1\) 0; overflow-wrap: break-word; \}/); // G13r: meta note wraps between words
+  assert.match(css, /\.dash-meta-note \{ margin: var\(--space-1\) 0; overflow-wrap: break-word;\s+overflow-wrap: anywhere; \}/); // G13i5: anywhere upgrade, break-word fallback kept
   assert.match(css, /\.dash-meta-muted \{ color: var\(--muted\); \}/);
 });
 

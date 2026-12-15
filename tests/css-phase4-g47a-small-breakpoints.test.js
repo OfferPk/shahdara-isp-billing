@@ -42,8 +42,8 @@ test('G47a: phone/desktop partition is exact, no gap or overlap', () => {
 test('G47a: new-customer-tag scroll containers contain overscroll', () => {
   const css = strip(read('new-customer-tag.css'));
   assert.ok(css.includes('overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);'));
-  assert.ok(css.includes('.nct-pick-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;'));
-  assert.ok(css.includes('.nct-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }')); // G13co clip tail 23: review list wraps anywhere
+  assert.ok(css.includes('.nct-pick-list { display: flex; flex-direction: column; gap: var(--space-1-5); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;'));
+  assert.ok(css.includes('.nct-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }')); // G13co clip tail 23: review list wraps anywhere
 });
 
 test('G47a: easypaisa table card contains horizontal overscroll', () => {

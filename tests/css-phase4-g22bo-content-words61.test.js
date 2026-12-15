@@ -77,8 +77,8 @@ test('G22bo: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred seventy-five visible entries before this slice,
   // ten added here; three hundred thirty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 995); // G22d9 slice 92 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 528); // G22d9 slice 92 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bo: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('WhatsApp Templates');
   const meterEl = ariaEl('Message language');
-  const otherEl = ariaEl('Select Power Logger Preset');
+  const otherEl = ariaEl('Select Drop Retention Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bo: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'واٹس ایپ سانچے');
   assert.equal(meterEl.attrs['aria-label'], 'پیغام زبان');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'WhatsApp Templates');
   assert.equal(meterEl.attrs['aria-label'], 'Message language');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
 });

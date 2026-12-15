@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  ARIA_LABEL_TEXT_UR,
+  TRANSLATIONS,
+  VISIBLE_TEXT_UR,
+  translateVisibleElements,
+  translateVisibleText
+} from '../nav-language.js';
+
+const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
+// CSS Phase 4 G22e0 (content-words slice 93): the next census words —
+// the highest-frequency label/header words still exact-match
+// untranslated join the visible-text map, and the next unkeyed
+// UI aria-labels join the exact-match aria
+// map applied by the same switch-time pass. Neither map is a
+// TRANSLATIONS key set, so i18n parity does not move (the en and ur
+// key counts stay equal, re-derived at base).
+const G22E0 = {
+  'DBA Algorithm Mode:': 'DBA الگورتھم موڈ:',
+  'Upstream Traffic Load:': 'اپ اسٹریم ٹریفک بوجھ:',
+  'Cycle Period:': 'سائیکل مدت:',
+  'Arc Discharge Count:': 'آرک ڈسچارج گنتی:',
+  'Flap Count (0-30):': 'فلیپ گنتی (0-30):',
+  'Suppress Thresh:': 'دبانے کی حد:',
+  'GOP Keyframe (sec):': 'GOP کی فریم (سیکنڈ):',
+  'Upstream Recursive Forwarder:': 'اپ اسٹریم ریکرسو فارورڈر:',
+  'Cache Hit Ratio:': 'کیش ہٹ تناسب:',
+  'DNSSEC Mode:': 'DNSSEC موڈ:'
+};
+
+const G22E0_ARIA = {
+  'Select Power Logger Preset': 'پاور لاگر پری سیٹ منتخب کریں',
+  'Sampling Interval': 'نمونہ وقفہ',
+  'Receiver Sensitivity dBm': 'رسیور حساسیت dBm',
+  'Telemetry Samples': 'ٹیلی میٹری نمونے',
+  'Power Oscillogram Graphical Display': 'پاور آسیلوگرام کی تصویری نمائش',
+  'Close Drop Retention modal': 'ڈراپ ریٹینشن موڈل بند کریں'
+};
+
+test('G22e0: every migrated census word has its Urdu exact-match entry', () => {
+  for (const [en, ur] of Object.entries(G22E0)) {
+    assert.equal(VISIBLE_TEXT_UR[en], ur, `visible Urdu for ${JSON.stringify(en)}`);
+    assert.equal(translateVisibleText(en), ur);
+    assert.ok(/[؀-ۿ]/.test(ur), `${JSON.stringify(en)} translation contains Urdu script`);
+  }
+});
+
+test('G22e0: each migrated English word really occurs in index.html', () => {
+  const html = read('index.html');
+  for (const en of Object.keys(G22E0)) {
+    const inHtml = html.includes(`>${en} <`) || html.includes(`>${en}<`);
+    assert.ok(inHtml,
+      `index.html renders ${JSON.stringify(en)} as visible text`);
+  }
+});
+
+test('G22e0: every migrated aria-label occurs unkeyed in index.html and maps to Urdu', () => {
+  const html = read('index.html');
+  for (const [en, ur] of Object.entries(G22E0_ARIA)) {
+    assert.equal(ARIA_LABEL_TEXT_UR[en], ur, `aria Urdu for ${JSON.stringify(en)}`);
+    assert.ok(/[؀-ۿ]/.test(ur), `${JSON.stringify(en)} aria translation contains Urdu script`);
+    const pattern = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '(?:&|&amp;)');
+    const tags = html.match(new RegExp(`<[^>]*aria-label="${pattern}"[^>]*>`, 'g')) || [];
+    assert.ok(tags.length > 0, `index.html carries aria-label ${JSON.stringify(en)}`);
+    assert.ok(tags.every(tag => !tag.includes('data-i18n-aria-label')),
+      `aria-label ${JSON.stringify(en)} is not already keyed`);
+  }
+});
+
+test('G22e0: maps grew by exactly the migrated groups, parity unmoved', () => {
+  // Nine hundred ninety-five visible entries before this slice,
+  // ten added here; five hundred twenty-eight aria entries
+  // before, six added here.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
+});
+
+test('G22e0: the switch-time pass translates the new aria-labels and restores English', () => {
+  const ariaEl = label => {
+    const attrs = { 'aria-label': label };
+    return {
+      dataset: {}, children: [], childNodes: [], textContent: '',
+      querySelectorAll: () => [],
+      getAttribute: name => (name in attrs ? attrs[name] : null),
+      setAttribute: (name, value) => { attrs[name] = value; },
+      hasAttribute: name => name in attrs,
+      attrs
+    };
+  };
+  const closeEl = ariaEl('Select Power Logger Preset');
+  const meterEl = ariaEl('Sampling Interval');
+  const otherEl = ariaEl('Select Drop Retention Preset');
+  const container = {
+    querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
+  };
+
+  translateVisibleElements('ur', container);
+  assert.equal(closeEl.attrs['aria-label'], 'پاور لاگر پری سیٹ منتخب کریں');
+  assert.equal(meterEl.attrs['aria-label'], 'نمونہ وقفہ');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
+
+  translateVisibleElements('en', container);
+  assert.equal(closeEl.attrs['aria-label'], 'Select Power Logger Preset');
+  assert.equal(meterEl.attrs['aria-label'], 'Sampling Interval');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
+});

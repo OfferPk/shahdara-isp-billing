@@ -12976,7 +12976,22 @@ export const VISIBLE_TEXT_UR = {
   'Precipitation Rain Rate:': 'بارش کی شرح:',
   'Monitored Splice Closure:': 'نگرانی شدہ اسپلائس کلوزر:',
   'Monitored Conduit Corridor:': 'نگرانی شدہ کنڈیوٹ راہداری:',
-  'Monitored PON Corridor:': 'نگرانی شدہ PON راہداری:'
+  'Monitored PON Corridor:': 'نگرانی شدہ PON راہداری:',
+  // CSS Phase 4 G22e0 (content-words slice 93): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'DBA Algorithm Mode:': 'DBA الگورتھم موڈ:',
+  'Upstream Traffic Load:': 'اپ اسٹریم ٹریفک بوجھ:',
+  'Cycle Period:': 'سائیکل مدت:',
+  'Arc Discharge Count:': 'آرک ڈسچارج گنتی:',
+  'Flap Count (0-30):': 'فلیپ گنتی (0-30):',
+  'Suppress Thresh:': 'دبانے کی حد:',
+  'GOP Keyframe (sec):': 'GOP کی فریم (سیکنڈ):',
+  'Upstream Recursive Forwarder:': 'اپ اسٹریم ریکرسو فارورڈر:',
+  'Cache Hit Ratio:': 'کیش ہٹ تناسب:',
+  'DNSSEC Mode:': 'DNSSEC موڈ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13749,7 +13764,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Slack Loop Radius': 'سلیک لوپ کا رداس',
   'Splicing Notes': 'اسپلائسنگ نوٹس',
   'Mid-Span Cable Shaving Graphical Display': 'درمیانی اسپین کیبل شیونگ کی تصویری نمائش',
-  'Close Power Logger modal': 'پاور لاگر موڈل بند کریں'
+  'Close Power Logger modal': 'پاور لاگر موڈل بند کریں',
+  // CSS Phase 4 G22e0 (content-words slice 93): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Power Logger Preset': 'پاور لاگر پری سیٹ منتخب کریں',
+  'Sampling Interval': 'نمونہ وقفہ',
+  'Receiver Sensitivity dBm': 'رسیور حساسیت dBm',
+  'Telemetry Samples': 'ٹیلی میٹری نمونے',
+  'Power Oscillogram Graphical Display': 'پاور آسیلوگرام کی تصویری نمائش',
+  'Close Drop Retention modal': 'ڈراپ ریٹینشن موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

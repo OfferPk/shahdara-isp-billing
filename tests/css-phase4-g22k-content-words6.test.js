@@ -74,8 +74,8 @@ test('G22k: maps grew by exactly the migrated groups, parity unmoved', () => {
   // slice added ten more visible words and six more aria-labels,
   // and the G22n slice ten and six more after that, and the G22o
   // slice ten and six more after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 995); // G22d9 slice 92 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 528); // G22d9 slice 92 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -93,7 +93,7 @@ test('G22k: the switch-time pass translates the new aria-labels and restores Eng
   };
   const zoneEl = ariaEl('Select Installation Zone');
   const qtyEl = ariaEl('Quantity');
-  const otherEl = ariaEl('Select Power Logger Preset');
+  const otherEl = ariaEl('Select Drop Retention Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [zoneEl, qtyEl, otherEl] : [])
   };
@@ -101,10 +101,10 @@ test('G22k: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(zoneEl.attrs['aria-label'], 'تنصیب کا زون منتخب کریں');
   assert.equal(qtyEl.attrs['aria-label'], 'مقدار');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(zoneEl.attrs['aria-label'], 'Select Installation Zone');
   assert.equal(qtyEl.attrs['aria-label'], 'Quantity');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Power Logger Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
 });

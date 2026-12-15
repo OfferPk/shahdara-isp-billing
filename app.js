@@ -9,7 +9,7 @@ import {
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
-  addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding,
+  addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
   whatsappPhoneFor
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
@@ -11946,6 +11946,44 @@ function openAdditionalPendingDialog(customerId) {
   $('#additionalPendingNote').value = '';
   refreshAdditionalPendingTotal();
   $('#additionalPendingDialog').showModal();
+}
+
+// Due-list block menu (2026-12-15): Temporary Blocked / Unpaid
+// Blocked stamp the block kind and take the service offline (due
+// remains, card stays listed badged); Unblock restores active;
+// Clear All Due confirms with the card's exact total first, then
+// zeroes bill + baqaya through the audited concession / owner
+// adjustment paths — no payment is recorded, nothing is deleted.
+async function onDueBlockAction(customerId, action, row) {
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (!customer) return;
+  try {
+    if (action === 'temporary' || action === 'unpaid') {
+      state = setCustomerBlockState(state, customerId, action);
+      save();
+      toast(t('due_block_done', null, { label: t(action === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary') }), { type: 'success' });
+    } else if (action === 'unblock') {
+      state = setCustomerBlockState(state, customerId, null);
+      save();
+      toast(t('due_block_unblocked'), { type: 'success' });
+    } else if (action === 'clear-all') {
+      const total = Number(row?.totalOutstanding) || 0;
+      if (!(total > 0)) return;
+      const confirmed = await appConfirm({ tone: 'danger', title: t('due_block_clear_all'), message: t('due_block_clear_confirm', null, { amount: formatAmount(total) }), confirmLabel: t('due_block_clear_all') });
+      if (!confirmed) return;
+      state = clearAllCustomerDue(state, customerId);
+      save();
+      recordAudit('concession_applied', { recordRef: `${customerId}/clear-all-due`, customerId, customerName: customer.name || '', detail: `Clear all due from due list: ${formatAmount(total)} owner-cleared, no payment recorded.` });
+      toast(t('due_block_cleared', null, { amount: formatAmount(total) }), { type: 'success' });
+    } else {
+      return;
+    }
+    topDefaultersModalController?.refresh();
+    renderCustomers();
+    renderDashboard();
+  } catch (error) {
+    toast(error.message, { type: 'error' });
+  }
 }
 
 async function removeManualBaqayaEntryFlow(customerId, entryId) {
@@ -49839,7 +49877,8 @@ if (typeof document !== 'undefined') {
     getWadaRecords: () => loadWadaRecords(),
     onWadaRecords: (next) => saveWadaRecords(next),
     onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
-    onAddAmount: (customerId) => openAdditionalPendingDialog(customerId)
+    onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
+    onDueBlockAction
   });
   zoneSheetDialogController = setupZoneSheetDialog(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
@@ -51621,7 +51660,8 @@ if (typeof document !== 'undefined') {
       getWadaRecords: () => loadWadaRecords(),
       onWadaRecords: (next) => saveWadaRecords(next),
       onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
-      onAddAmount: (customerId) => openAdditionalPendingDialog(customerId)
+      onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
+      onDueBlockAction
     });
   }
 

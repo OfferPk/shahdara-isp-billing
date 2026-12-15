@@ -3786,6 +3786,14 @@ button.expense-roznamcha-badge {
   margin-left: var(--space-1);
 }
 .defaulter-contact-picker[hidden] { display: none; }
+/* Due-list block menu (2026-12-15): option chips wrap under the
+   Temporary Block button; token-only, no new colour. */
+.defaulter-card-actions:has(.defaulter-block-menu:not([hidden])) { flex-wrap: wrap; }
+.defaulter-block-btn { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
+.defaulter-block-menu { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-1); }
+.defaulter-block-menu[hidden] { display: none; }
+.defaulter-block-option { min-height: 36px; }
+.due-block-badge { font-weight: 700; }
 .field-mode-contact-row { display: block; margin-top: 2px; }
 .field-mode-contact { margin-top: var(--space-3); }
 .field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }

@@ -20,7 +20,8 @@ import {
   formatPKR,
   monthsForHistory,
   whatsappPhoneFor,
-  manualBaqayaOutstandingCents
+  manualBaqayaOutstandingCents,
+  sanitizeCustomerBlock
 } from './core.js';
 import {
   formatWhatsAppUrl,
@@ -233,6 +234,11 @@ export function calculateTopDefaulters(state, {
         mohalla: canonicalMohalla(c.mohalla || '')?.label || '',
         address: c.address || '',
         serviceStatus: c.serviceStatus || 'active',
+        // Due-list block (2026-12-15): the card badge + menu read the
+        // sanitized block stamp; the due figure is untouched, so a
+        // blocked customer stays listed with the same total.
+        blockState: sanitizeCustomerBlock(c).blockState,
+        blockedAt: sanitizeCustomerBlock(c).blockedAt,
         package: c.packageSpeed || c.package || 'Standard',
         totalOutstanding,
         billOutstanding,
@@ -878,6 +884,7 @@ export function setupTopDefaultersModal(state, {
   onWaadaChange = null,
   onContactStamp = null,
   onAddAmount = null,
+  onDueBlockAction = null,
   // Sharafat 64: the Waada dialog mirrors through the single writer —
   // the host reads the record store and saves the mirrored list.
   getWadaRecords = null,
@@ -1077,6 +1084,21 @@ export function setupTopDefaultersModal(state, {
           // live customer record (empty unless contacted today).
           const contactBadge = contactBadgeHtml(custById.get(acc.id), new Date());
 
+          // Due-list block badge — words + tone, never colour alone.
+          const blockBadge = acc.blockState
+            ? `<span class="wada-badge due-block-badge">${escapeHtml(t(acc.blockState === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary'))}</span>`
+            : '';
+
+          // Due-list block menu: Temporary Blocked / Unpaid Blocked /
+          // Clear All Due (+ Unblock when already blocked, + Cancel).
+          const blockMenu = `<span class="defaulter-block-menu" data-block-menu-for="${escapeHtml(acc.id)}" hidden>
+                <button type="button" class="btn-xs defaulter-block-option" data-cust-id="${escapeHtml(acc.id)}" data-block-action="temporary">${escapeHtml(t('due_block_temporary'))}</button>
+                <button type="button" class="btn-xs defaulter-block-option" data-cust-id="${escapeHtml(acc.id)}" data-block-action="unpaid">${escapeHtml(t('due_block_unpaid'))}</button>
+                <button type="button" class="btn-xs defaulter-block-option" data-cust-id="${escapeHtml(acc.id)}" data-block-action="clear-all">${escapeHtml(t('due_block_clear_all'))}</button>
+                ${acc.blockState ? `<button type="button" class="btn-xs defaulter-block-option" data-cust-id="${escapeHtml(acc.id)}" data-block-action="unblock">${escapeHtml(t('due_block_unblock'))}</button>` : ''}
+                <button type="button" class="btn-xs defaulter-block-option" data-cust-id="${escapeHtml(acc.id)}" data-block-action="cancel">${escapeHtml(t('cancel'))}</button>
+              </span>`;
+
           // SISP-138: explicit Mark-contacted channel picker — the
           // honest route for call / SMS / visit contacts that have no
           // digital dispatch tap of their own.
@@ -1123,6 +1145,7 @@ export function setupTopDefaultersModal(state, {
                 ${vacationBadge}
                 ${shieldBadge}
                 ${contactBadge}
+                ${blockBadge}
               </div>
               <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-cust-id="${escapeHtml(acc.id)}" title="Open a polite WhatsApp reminder draft">
@@ -1144,6 +1167,12 @@ export function setupTopDefaultersModal(state, {
                 <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-btn" data-cust-id="${escapeHtml(acc.id)}" title="Send WhatsApp Reminder">
                   ${getAppLanguage() === 'ur' ? '💬 واٹس ایپ یاد دہانی بھیجیں' : '💬 Send WhatsApp Reminder'}
                 </button>
+              </div>
+              <div class="defaulter-card-actions">
+                <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('due_block_btn'))}">
+                  ${escapeHtml(t('due_block_btn'))}
+                </button>
+                ${blockMenu}
               </div>
               <div class="defaulter-card-actions-secondary">
                 <button type="button" class="btn-xs secondary-button defaulter-waada-btn" data-cust-id="${escapeHtml(acc.id)}" title="Set Waada promise (one-tap chips)">
@@ -1245,6 +1274,28 @@ export function setupTopDefaultersModal(state, {
       const whatsappReminderBtn = e.target.closest('.defaulter-whatsapp-reminder-btn');
       if (whatsappReminderBtn) {
         openOverdueReminder(whatsappReminderBtn.dataset.custId);
+        return;
+      }
+
+      const blockBtn = e.target.closest('.defaulter-block-btn');
+      if (blockBtn) {
+        const menu = blockBtn.closest('.defaulter-card')?.querySelector('.defaulter-block-menu');
+        if (menu) {
+          menu.hidden = !menu.hidden;
+          blockBtn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+        }
+        return;
+      }
+
+      const blockOption = e.target.closest('.defaulter-block-option');
+      if (blockOption) {
+        const action = blockOption.dataset.blockAction;
+        const menu = blockOption.closest('.defaulter-block-menu');
+        if (menu) menu.hidden = true;
+        if (action === 'cancel') return;
+        const row = currentData?.accounts.find(a => a.id === blockOption.dataset.custId) || null;
+        if (typeof onDueBlockAction === 'function') onDueBlockAction(blockOption.dataset.custId, action, row);
+        else onToast?.('Block options are not available.');
         return;
       }
 

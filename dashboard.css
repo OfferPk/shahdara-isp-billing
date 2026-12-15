@@ -1550,6 +1550,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: 15px;
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .sim-val-cost {
@@ -1677,6 +1678,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .ltv-kpi-val {
   font: 800 16px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .modal-section-title {
@@ -3269,6 +3271,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .srv6-stat-val {
   font: 800 15px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .srv6-stat-val.optimal {
@@ -3317,6 +3320,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .flex-algo-stat-val {
   font: 800 15px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .flex-algo-stat-val.optimal {
@@ -3356,6 +3360,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .optical-evm-stat-val {
   font: 800 15px/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .optical-evm-stat-val.optimal {
@@ -4463,6 +4468,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .worklist-item-actions {
@@ -4482,11 +4488,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-xs);
   color: var(--muted);
   text-transform: uppercase;
+  overflow-wrap: break-word;
 }
 
 .worklist-amount-col .amount-val {
   font-size: 15px;
   font-weight: 800;
+  overflow-wrap: break-word;
 }
 
 .amount-val-due {
@@ -4545,6 +4553,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   text-align: center;
   padding: 30px 15px;
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .worklist-empty-state .empty-icon {
@@ -4584,6 +4593,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .worklist-field input {
@@ -6541,6 +6551,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .qc6-insights-tile-label {
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: break-word;
 }
 
 .qc6-insights-tile-value {
@@ -6684,7 +6695,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    inline at a sub-floor size now rides classes at the label floor
    step. Print documents and dynamic colours stay inline. Token
    colours only, no new hex. */
-.dash-meta { font-size: var(--text-xs); }
+.dash-meta { font-size: var(--text-xs); overflow-wrap: break-word; }
 .dash-meta-block { display: block; }
 .dash-meta-note { margin: var(--space-1) 0; overflow-wrap: break-word; }
 .dash-meta-muted { color: var(--muted); }

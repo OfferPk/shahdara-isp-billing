@@ -12835,7 +12835,22 @@ export const VISIBLE_TEXT_UR = {
   'TRC Test Cords': 'TRC ٹیسٹ کورڈز',
   'Fiber VIP Microscope': 'فائبر VIP خوردبین',
   'OTDR Dead Zone': 'OTDR ڈیڈ زون',
-  'Tube Shaving Gauge': 'ٹیوب شیونگ گیج'
+  'Tube Shaving Gauge': 'ٹیوب شیونگ گیج',
+  // CSS Phase 4 G22d1 (content-words slice 84): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'SC/APC Green Clean (-65 dB)': 'SC/APC سبز صاف (-65 dB)',
+  'SC/UPC Blue Clean (-50 dB)': 'SC/UPC نیلا صاف (-50 dB)',
+  'Dust / Grease Contaminated (-26 dB)': 'گرد / چکنائی آلودہ (-26 dB)',
+  'APC in UPC Mismatch (-18 dB)': 'UPC میں APC بے میل (-18 dB)',
+  'Uncapped Open End (-14.7 dB)': 'بغیر ڈھکن کھلا سرا (-14.7 dB)',
+  'SC/UPC (Ultra Physical Contact - Blue)': 'SC/UPC (انتہائی جسمانی رابطہ - نیلا)',
+  'FC/UPC (Screw-Threaded Metallic)': 'FC/UPC (پیچ دار دھاتی)',
+  'SC/UPC (Blue)': 'SC/UPC (نیلا)',
+  'SC/APC (Green)': 'SC/APC (سبز)',
+  'Remove version id': 'نسخہ شناخت ہٹائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13536,7 +13551,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Clamp Head': 'کلیمپ ہیڈ منتخب کریں',
   'Select Signal Mode': 'سگنل موڈ منتخب کریں',
   'Select Direction': 'سمت منتخب کریں',
-  'Select Wavelength Window': 'طول موج ونڈو منتخب کریں'
+  'Select Wavelength Window': 'طول موج ونڈو منتخب کریں',
+  // CSS Phase 4 G22d1 (content-words slice 84): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Live Fiber Identifier Schematic and LCD': 'لائیو فائبر شناخت خاکہ اور LCD',
+  'Close MPO modal': 'MPO بند کریں',
+  'Select MPO Topology Preset': 'MPO ساخت پری سیٹ منتخب کریں',
+  'Select Polarity Method': 'قطبیت طریقہ منتخب کریں',
+  'Select Fiber Count': 'فائبر تعداد منتخب کریں',
+  'Select End A Gender': 'سرا A قسم منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

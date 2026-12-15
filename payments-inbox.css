@@ -408,7 +408,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 /* Empty State */
 .easypaisa-empty-state {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   padding: 48px var(--space-4);
   text-align: center;
   background: var(--surface);
@@ -438,7 +438,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-empty-state h3 {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: 18px;
   font-weight: 800;
   color: var(--ink);
@@ -449,7 +449,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-sm);
   color: var(--muted);
   margin: 0 0 var(--space-5);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .easypaisa-empty-state .empty-actions {
@@ -503,7 +503,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-xs);
   color: var(--muted);
   line-height: 1.4;
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .easypaisa-import-content {
@@ -632,7 +632,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   margin: 2px 0 0;
   font-size: var(--text-xs);
   color: var(--muted);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 .wallet-review-group {
@@ -720,14 +720,14 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-dup p {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0 0 6px;
   font-size: 13px;
   color: var(--ink);
 }
 
 .wallet-review-dup ul {
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0 0 6px;
   padding-left: 18px;
   font-size: 13px;
@@ -737,7 +737,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-note {
   font-size: var(--text-xs);
   color: var(--muted);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .wallet-review-dup {

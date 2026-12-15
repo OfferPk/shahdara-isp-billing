@@ -49,8 +49,8 @@ test('G13eg-2: field-bag/fiber/outage/storm list lines now anywhere', () => {
 test('G13eg-3: wrap census pinned after the twelve new lines', () => {
   // G13eg: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13f7: +12 container lines anywhere (278 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 278);
+  // G13g1: +12 container lines anywhere (290 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 290);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

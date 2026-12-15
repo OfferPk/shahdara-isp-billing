@@ -12457,7 +12457,22 @@ export const VISIBLE_TEXT_UR = {
   'Tenure Cohort': 'مدت گروہ',
   'Average LTV': 'اوسط LTV',
   'Lifetime Collections': 'کل وصولیاں',
-  'Total Incidents': 'کل واقعات'
+  'Total Incidents': 'کل واقعات',
+  // CSS Phase 4 G22bn (content-words slice 60): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Rejected / Action Due': 'مسترد / کارروائی واجب',
+  'Sender Name (as on wallet)': 'بھیجنے والے کا نام (جیسا بٹوے پر ہے)',
+  'Sender Account Last 4 Digits': 'بھیجنے والے کھاتے کے آخری 4 ہندسے',
+  'Fiber Splice Loss': 'فائبر جوڑ نقصان',
+  'Customer not available': 'گاہک دستیاب نہیں',
+  'Weather / area issue': 'موسم / علاقہ مسئلہ',
+  'Other (type below)': 'دیگر (نیچے لکھیں)',
+  'Show More (100 per page)': 'مزید دکھائیں (100 فی صفحہ)',
+  'CPE Fleet Audit': 'CPE فلیٹ آڈٹ',
+  'Power Fleet Audit': 'Power فلیٹ آڈٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12934,7 +12949,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter recorded expenses': 'درج اخراجات چھانٹیں',
   'Filter by expense category': 'خرچ قسم سے چھانٹیں',
   'Home Budget': 'گھریلو بجٹ',
-  'Home expense totals by month': 'مہینے کے مطابق گھریلو خرچ مجموعے'
+  'Home expense totals by month': 'مہینے کے مطابق گھریلو خرچ مجموعے',
+  // CSS Phase 4 G22bn (content-words slice 60): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Top spending categories': 'سب سے زیادہ خرچ اقسام',
+  'Filter home expenses': 'گھریلو اخراجات چھانٹیں',
+  'Home expense entries': 'گھریلو خرچ اندراجات',
+  'Matching customers': 'ملتے جلتے گاہک',
+  'Filter loan accounts': 'قرض کھاتے چھانٹیں',
+  'Filter by direction': 'سمت سے چھانٹیں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

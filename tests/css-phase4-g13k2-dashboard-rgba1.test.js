@@ -55,8 +55,10 @@ test('G13k2-3: print slip ink respelled at the same values', () => {
 });
 
 test('G13k2-4: alpha census unchanged, hues without a token stay', () => {
+  // G13k8: shadow/accent hues named in tokens.css; only the dark
+  // daily-closing info twin still spells its literal pair.
   const sites = [...css.matchAll(/rgb\((\d+) (\d+) (\d+) \/ (\d+(?:\.\d+)?)%\)/g)];
-  assert.equal(sites.length, 22);
+  assert.equal(sites.length, 2);
   const byHue = {};
   for (const m of sites) {
     const hue = `${m[1]},${m[2]},${m[3]}`;
@@ -64,24 +66,17 @@ test('G13k2-4: alpha census unchanged, hues without a token stay', () => {
   }
   for (const k of Object.keys(byHue)) byHue[k].sort((a, b) => a - b);
   assert.deepEqual(byHue, {
-    '22,52,43': [4, 4, 4, 4, 5, 6, 8],
     '37,99,235': [5, 22],
-    '77,166,134': [15, 18, 30],
-    '13,110,163': [12, 30],
-    '13,148,136': [12, 30],
-    '56,189,248': [18, 30],
-    '167,139,250': [18, 30],
-    '110,231,183': [18, 30],
   });
   assert.ok(!css.includes('rgba('));
 });
 
 test('G13k2-5: no token names the remaining hues exactly', () => {
-  // Shadow/accent hues have no exact token value in tokens.css;
-  // naming them is a tokens.css decision outside this lane.
+  // G13k8 took the tokens.css decision: the shadow/accent hues
+  // are now named there at their exact rendered values.
   for (const hex of ['#16342b', '#4da686', '#0d6ea3', '#0d9488',
     '#38bdf8', '#a78bfa']) {
-    assert.ok(!tokens.toLowerCase().includes(hex), hex);
+    assert.ok(tokens.toLowerCase().includes(hex), hex);
   }
   // The emerald accent hue matches only a light chip-border
   // token whose dark value differs, so the dark-scoped rules

@@ -311,7 +311,10 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
-  assert.equal(hexCount('tokens.css'), 136);
+  // Phase 4 G13k8: tokens 136 -> 142 — six dashboard shadow/accent
+  // hues named at their exact rendered values (the seventh,
+  // installation-dark emerald, already existed as a chip border).
+  assert.equal(hexCount('tokens.css'), 142);
 });
 
 // ================= G3 — The labels in both languages =================

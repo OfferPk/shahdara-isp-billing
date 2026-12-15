@@ -344,6 +344,25 @@
   --td-risk-moderate: #F59E0B;
   --td-risk-moderate-deep: #D97706;
 
+  /* Phase 4 G13k8: dashboard shadow/accent hues named. These seven
+     values already rendered in dashboard.css as rgb() triples (the
+     deep-green card shadow and the primary-action tile accents,
+     light and dark); naming them here lets those sites ride tokens
+     via color-mix at identical alphas. Defined in :root ONLY and
+     never redefined in either dark block — the dark-scoped accent
+     rules already carry their own dark hues, so each token must
+     hold one frozen value in both themes or the computed colour
+     would move. Six values are new distinct hex in this file; the
+     installation-dark emerald already exists above as a chip
+     border whose dark value differs, so it cannot be ridden. */
+  --dash-shadow: #16342b;
+  --dash-accent-customer: #0d6ea3;
+  --dash-accent-installation: #0d9488;
+  --dash-accent-collect-dark: #4da686;
+  --dash-accent-customer-dark: #38bdf8;
+  --dash-accent-closing-dark: #a78bfa;
+  --dash-accent-installation-dark: #6ee7b7;
+
   /* Phase 4 G07 (4u-1/36-4/42-1): definitions for the 41 tokens root
      CSS referenced but defined nowhere (G01 checker baseline). Values
      are the dominant existing fallback at the use sites, aliased to

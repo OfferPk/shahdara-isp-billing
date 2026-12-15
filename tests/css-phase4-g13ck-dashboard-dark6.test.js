@@ -26,7 +26,7 @@ test('G13ck-1: black keyword color-mix is the established codebase spelling', ()
 test('G13ck-2: no black rgba literal remains in dashboard.css', () => {
   assert.ok(!css.includes('rgba(0, 0, 0'));
   // Families with no stable token stay literal, disclosed.
-  assert.ok(css.includes('rgb(22 52 43 / 4%)')); // G13cp: modern alpha spelling, same value
+  assert.ok(css.includes('color-mix(in srgb, var(--dash-shadow) 4%, transparent)')); // G13k8: hue named in tokens.css, same value
   assert.ok(css.includes('rgb(37 99 235 / 5%)')); // G13cp: modern alpha spelling, same value
 });
 

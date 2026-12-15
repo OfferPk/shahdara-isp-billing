@@ -4009,6 +4009,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 30px var(--space-4);
   text-align: center;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-empty-title {
@@ -4025,6 +4026,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-modal-actions {
@@ -4195,6 +4197,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-history {
@@ -4211,6 +4214,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   cursor: pointer;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-history .route-filter-group {
@@ -4241,22 +4245,26 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-name {
   font-weight: 700;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-outcome {
   font-weight: 700;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-note {
   color: var(--muted);
   font-style: italic;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================
@@ -4295,6 +4303,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   letter-spacing: 0.04em;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-metric-value {
@@ -4302,6 +4311,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-controls-toolbar {
@@ -4372,6 +4382,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 0;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .work-order-form-grid {
@@ -4486,6 +4497,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-subscriber {
@@ -4499,12 +4511,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 14px;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-user {
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-meta {
@@ -4525,6 +4539,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 6px;
   margin-top: 2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wo-card-res-notes {

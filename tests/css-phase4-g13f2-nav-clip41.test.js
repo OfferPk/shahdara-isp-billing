@@ -43,6 +43,7 @@ test('G13f2: route card prose wraps anywhere', () => {
 test('G13f2: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 418);
+  // G13f6 census: route/work-order prose lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 433);
   assert.ok(!nav.includes('word-break: break-all'));
 });

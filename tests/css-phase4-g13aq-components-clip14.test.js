@@ -1,5 +1,5 @@
 // CSS Phase 4 G13aq — components clip + text tail 14 (components.css only).
-// G13g1: census 376/290 after clip45 (+12 anywhere; group-billing/mohalla/suspense/power/supplier-khata/tool-custody/lineman/billing-register containers).
+// G13g4: census 376/302 after clip46 (+12 anywhere; checkin/ticket/profile-tickets/field-bag/fiber-drum/outage/storm/install-tracker/pending-works/shop-scorecard/pole-registry/mmx prose rows).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The profile-tickets warning, inventory/field-bag/fiber-drum/
 // saad-visits/install-tracker form labels, outage-impact message,
@@ -46,10 +46,10 @@ test('G13aq-1: ticket/form-label/note prose lines now break-word', () => {
 });
 
 test('G13aq-2: wrap census pinned after the twelve new lines', () => {
-  // G13aq: +12 prose lines break-word (290 total).
-  // G13at: +12 more prose lines break-word (290 total).
-  // G13ba: +12 more prose lines break-word (290 total).
-  // G13bb: +12 more prose lines break-word (290 total).
+  // G13aq: +12 prose lines break-word (302 total).
+  // G13at: +12 more prose lines break-word (302 total).
+  // G13ba: +12 more prose lines break-word (302 total).
+  // G13bb: +12 more prose lines break-word (302 total).
   // G13be: +12 more prose lines break-word (302 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
@@ -72,7 +72,7 @@ test('G13aq-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 290);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 302);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

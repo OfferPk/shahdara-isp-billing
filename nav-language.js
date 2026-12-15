@@ -12946,7 +12946,22 @@ export const VISIBLE_TEXT_UR = {
   'Cable Construction': 'کیبل ساخت',
   'Cores Allocation': 'کورز کی تقسیم',
   'Transients': 'عارضی جھٹکے',
-  'Flat Dielectric Drop Cable (2x5 mm Dual FRP)': 'چپٹی ڈائی الیکٹرک ڈراپ کیبل (2x5 mm دوہرا FRP)'
+  'Flat Dielectric Drop Cable (2x5 mm Dual FRP)': 'چپٹی ڈائی الیکٹرک ڈراپ کیبل (2x5 mm دوہرا FRP)',
+  // CSS Phase 4 G22d8 (content-words slice 91): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Monthly Net Additions:': 'ماہانہ خالص اضافے:',
+  'Additional 1:8 Splitters': 'اضافی 1:8 اسپلٹرز',
+  'Simulate Cut Distance:': 'کٹ فاصلہ آزمائیں:',
+  'Inverter Operating Mode:': 'انورٹر آپریٹنگ موڈ:',
+  'Solar Irradiance:': 'شمسی شعاعیں:',
+  'Wind Gust Speed:': 'ہوا کے جھونکے کی رفتار:',
+  'Ambient Temperature:': 'ماحولی درجہ حرارت:',
+  'Frequency Band:': 'فریکوئنسی بینڈ:',
+  'Tray Bend Radius:': 'ٹرے موڑ کا رداس:',
+  'Compressor Gauge Pressure:': 'کمپریسر گیج دباؤ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13703,7 +13718,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'WDM Spectrum Graphical Display': 'WDM اسپیکٹرم گرافک ڈسپلے',
   'Close Mid-Span Access modal': 'درمیانی اسپین رسائی بند کریں',
   'Select Mid-Span Preset': 'درمیانی اسپین پری سیٹ منتخب کریں',
-  'Select Cable Construction': 'کیبل ساخت منتخب کریں'
+  'Select Cable Construction': 'کیبل ساخت منتخب کریں',
+  // CSS Phase 4 G22d8 (content-words slice 91): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Slitter Tool': 'سلٹر آلہ منتخب کریں',
+  'Total Cores': 'کل کورز',
+  'Total Tubes': 'کل ٹیوبز',
+  'Tapped Tube Index': 'ٹیپ شدہ ٹیوب نمبر',
+  'Tapped Core Count': 'ٹیپ شدہ کورز کی تعداد',
+  'Tube Outer Diameter': 'ٹیوب کا بیرونی قطر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -77,8 +77,8 @@ test('G22ax: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred five visible entries before this slice,
   // ten added here; two hundred thirty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 975); // G22d7 slice 90 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 516); // G22d7 slice 90 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 985); // G22d8 slice 91 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 522); // G22d8 slice 91 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22ax: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Find a saved image by receipt number or customer name');
   const meterEl = ariaEl('Solar Hybrid Inverter and Grid Load Shedding Chart');
-  const otherEl = ariaEl('Select Slitter Tool');
+  const otherEl = ariaEl('Wall Thickness');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22ax: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'رسید نمبر یا گاہک نام سے محفوظ تصویر تلاش کریں');
   assert.equal(meterEl.attrs['aria-label'], 'سولر ہائبرڈ انورٹر اور گرڈ لوڈ شیڈنگ چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Find a saved image by receipt number or customer name');
   assert.equal(meterEl.attrs['aria-label'], 'Solar Hybrid Inverter and Grid Load Shedding Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Slitter Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Wall Thickness');
 });

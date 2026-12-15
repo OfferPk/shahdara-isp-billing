@@ -1,0 +1,56 @@
+// CSS Phase 4 G42c0 — styles important tail 18. Census at base:
+// 377 flagged declarations (comments excluded). Fourteen flags
+// demote across audited families: the phone dialog card
+// containment block (dialog-scoped card selectors at (0,1,1),
+// above the base card rules at (0,1,0) in styles/nav/components;
+// the one heavier rival, the bulk-collect quick-collect card
+// max-width cap, sits above the phone dialog content box so it
+// never binds at phone widths), the phone modal title-group
+// flex pair (no competing flex rule for the heading groups; the
+// Quick Collect heading display rules set display only), the
+// phone Quick Collect list width trio (same specificity as the
+// base list rules, later in the sheet), and the partner-share
+// loss/profit colours (no competing colour rule, no other sheet
+// targets them). Kept load-bearing, disclosed: the phone dialog
+// shell and sticky header/footer blocks, the heading clamp and
+// its overflow/margin companions (the dashboard header title
+// margin and overflow-wrap twins load after styles.css at equal
+// specificity), the wada broken value and business-health next
+// step colours (heavier dark/factor colour rules would win),
+// print visibility/display guards, modal sizing, statement-58
+// displays, button floor, hidden guards, focus baseline,
+// reduced motion, health-pill hardening, the window-toggle
+// active flags and the dark active-month flag (both beat inline
+// styles), the WhatsApp button flags (an inline-styled instance
+// exists), the cert print card background/colour/width flags
+// (dark twins and the flagged phone shell), and the non-print
+// families not audited here. 363 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('G42c0: census drops from 377 to 363', () => {
+  assert.equal((css.match(/!important/g) || []).length, 363);
+});
+
+test('G42c0: phone card containment demotes', () => {
+  assert.match(css, /dialog \.pwa-status-card \{\s*width: 100%;\s*max-width: 100%;\s*min-width: 0;\s*box-sizing: border-box;\s*margin: 0;\s*padding-left: 0;\s*padding-right: 0;\s*\}/);
+});
+
+test('G42c0: phone title-group flex pair demotes', () => {
+  assert.match(css, /\.billing-modal-title-group \{\s*flex: 1 1 auto;\s*min-width: 0;\s*\}/);
+});
+
+test('G42c0: phone Quick Collect list width trio demotes', () => {
+  assert.match(css, /\.qc-filter-pills \{\s*width: 100%;\s*max-width: 100%;\s*box-sizing: border-box;\s*\}/);
+});
+
+test('G42c0: partner-share colours demote, audited colour flags stay', () => {
+  assert.match(css, /\.partner-share-loss\{color:var\(--color-overdue\)\}/);
+  assert.match(css, /\.partner-share-profit\{color:var\(--color-paid\)\}/);
+  assert.match(css, /\.wada-broken-val \{\s*color: #dc2626 !important;\s*\}/);
+  assert.match(css, /\.business-health-next-step\{color:var\(--green\) !important;font-weight:600\}/);
+});

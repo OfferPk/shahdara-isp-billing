@@ -15,7 +15,8 @@
 // min-height flags stay load-bearing: the 44px button floor is
 // itself flagged. 434 stayed; G42b6 then demoted thirteen
 // dark-surface flags, so 421 stayed; G42b7 then demoted fourteen
-// cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stay.
+// cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stayed; G42c0 then demoted fourteen audited
+// flags, so 363 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,8 +30,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b5: census drops from 457 to 434, then G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377', () => {
-  assert.equal((css.match(/!important/g) || []).length, 377);
+test('G42b5: census drops from 457 to 434, then G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363', () => {
+  assert.equal((css.match(/!important/g) || []).length, 363);
 });
 
 test('G42b5: network-health close demotes nine flags, min-height stays', () => {

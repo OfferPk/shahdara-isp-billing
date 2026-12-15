@@ -18156,13 +18156,13 @@ dialog.modal-dialog-lg {
   dialog .bulk-duplicate-card,
   dialog .command-palette-box,
   dialog .pwa-status-card {
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-    margin: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding-left: 0;
+    padding-right: 0;
   }
 
   /* Sticky header with wrapping title and right-aligned close button */
@@ -18197,8 +18197,8 @@ dialog.modal-dialog-lg {
   .dashboard-modal-header > div,
   .billing-modal-header > div,
   .billing-modal-title-group {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .modal-heading h2,
@@ -18257,9 +18257,9 @@ dialog.modal-dialog-lg {
   .qc-search-box,
   .qsf-status-filter-row,
   .qc-filter-pills {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
   }
 
   /* Polish 17 (Req 2) — success-only compact fit on mobile. H2: the
@@ -19847,8 +19847,8 @@ button:not([hidden]).quick-method-chip.bwb-big {
 .expense-tab-button[aria-selected=true]{border-color:var(--color-brand-700);background:var(--color-brand-700);color:var(--color-neutral-0);box-shadow:0 2px 7px rgba(9,67,56,.15)}
 .expense-tab-button:focus-visible{outline:3px solid #397b5c;outline-offset:2px}
 .partner-share-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2-5)}
-.partner-share-loss{color:var(--color-overdue)!important}
-.partner-share-profit{color:var(--color-paid)!important}
+.partner-share-loss{color:var(--color-overdue)}
+.partner-share-profit{color:var(--color-paid)}
 .partner-share-row{display:flex;justify-content:space-between;gap:var(--space-2-5);padding:var(--space-2) 0;border-top:1px solid var(--line);min-width:0}
 .partner-share-row:first-of-type{border-top:0}
 .partner-share-row span:first-child{min-width:0;overflow-wrap:anywhere}

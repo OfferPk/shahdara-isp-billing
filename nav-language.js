@@ -12991,7 +12991,22 @@ export const VISIBLE_TEXT_UR = {
   'GOP Keyframe (sec):': 'GOP کی فریم (سیکنڈ):',
   'Upstream Recursive Forwarder:': 'اپ اسٹریم ریکرسو فارورڈر:',
   'Cache Hit Ratio:': 'کیش ہٹ تناسب:',
-  'DNSSEC Mode:': 'DNSSEC موڈ:'
+  'DNSSEC Mode:': 'DNSSEC موڈ:',
+  // CSS Phase 4 G22e1 (content-words slice 94): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Clock Drift:': 'گھڑی کا بہاؤ:',
+  'Fiber Loss (dB/km):': 'فائبر نقصان (dB/km):',
+  'EDFA NF:': 'EDFA شور عدد:',
+  'Spans:': 'اسپین:',
+  'Supervisory Optical Link:': 'نگرانی آپٹیکل لنک:',
+  'Diagnostic Loopback Mode:': 'تشخیصی لوپ بیک موڈ:',
+  'Carrier Trunk Group (LAG):': 'کیریئر ٹرنک گروپ (LAG):',
+  'Simulate Failed Member Link:': 'ناکام ممبر لنک کی نقل:',
+  'Load Balancing Hash Algorithm:': 'لوڈ بیلنسنگ ہیش الگورتھم:',
+  'Monitored Clock Node:': 'نگرانی شدہ گھڑی نوڈ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13772,7 +13787,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Receiver Sensitivity dBm': 'رسیور حساسیت dBm',
   'Telemetry Samples': 'ٹیلی میٹری نمونے',
   'Power Oscillogram Graphical Display': 'پاور آسیلوگرام کی تصویری نمائش',
-  'Close Drop Retention modal': 'ڈراپ ریٹینشن موڈل بند کریں'
+  'Close Drop Retention modal': 'ڈراپ ریٹینشن موڈل بند کریں',
+  // CSS Phase 4 G22e1 (content-words slice 94): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Drop Retention Preset': 'ڈراپ ریٹینشن پری سیٹ منتخب کریں',
+  'Select Cable Type': 'کیبل قسم منتخب کریں',
+  'Select Clamp Type': 'کلیمپ قسم منتخب کریں',
+  'Span Length Meters': 'اسپین لمبائی میٹر',
+  'Mid-Span Sag Meters': 'درمیانی اسپین جھکاؤ میٹر',
+  'Wind Speed km/h': 'ہوا کی رفتار km/h'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

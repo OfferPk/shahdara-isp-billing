@@ -78,8 +78,8 @@ test('G22am: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred ninety-five visible entries before this slice,
   // ten added here; one hundred sixty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1015); // G22e1 slice 94 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 540); // G22e1 slice 94 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Interactive Outdoor FAT Enclosure Diagram');
   const meterEl = ariaEl('OTDR Dead Zone Trace Diagram');
-  const otherEl = ariaEl('Select Drop Retention Preset');
+  const otherEl = ariaEl('Drop Retention Graphical Display');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بیرونی ایف اے ٹی انکلوژر خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Interactive Outdoor FAT Enclosure Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'OTDR Dead Zone Trace Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display');
 });

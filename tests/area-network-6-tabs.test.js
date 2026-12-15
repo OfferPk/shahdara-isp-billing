@@ -1,3 +1,4 @@
+// G42ad: ink dead fallbacks dropped; pins re-pinned.
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // G35e: exact gap pins follow the space-token form (same values).
@@ -116,7 +117,7 @@ test('breakdown CSS: 3-column metrics, 11px labels, 12.5px values — the compac
   assert.ok(styles.includes('.area-breakdown-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin:0 0 var(--space-2)}'), 'the header is one row');
   assert.ok(styles.includes('.area-breakdown-badge{flex:0 0 auto;font-size:11px;font-weight:700;'), 'the badge sits at the 11px floor');
   assert.ok(styles.includes('.area-breakdown-metrics span{font-size:11px;'), 'labels stay 11px');
-  assert.ok(styles.includes('.area-breakdown-metrics strong{color:var(--ink,#263f34);font-size:12.5px;'), 'values stay 12.5px');
+  assert.ok(styles.includes('.area-breakdown-metrics strong{color:var(--ink);font-size:12.5px;' /* G42ad: dead ink fallback dropped */), 'values stay 12.5px');
   // Height model (360px viewport, 328px content): 24 padding + 19.5 header
   // + 8 gap + one metrics row (15.4 label + 2 gap + 18.75 value) + 2
   // border — under the 108px target, half the 217px baseline.

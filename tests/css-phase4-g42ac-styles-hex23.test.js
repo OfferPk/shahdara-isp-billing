@@ -1,3 +1,4 @@
+// G42ad: ink dead fallbacks dropped; pins re-pinned.
 // CSS Phase 4 G42ac — styles hex tail 23, border-color dead
 // fallbacks plus case normalisation. Census at base: the
 // stable-token route is exhausted — the only remaining exact
@@ -70,5 +71,5 @@ test('G42ac: distinct hex count holds, fallback sites drop', () => {
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
-  assert.equal(fallbacks.length, 297, String(fallbacks.length));
+  assert.equal(fallbacks.length, 233, String(fallbacks.length)); // G42ad: ink dead fallbacks dropped
 });

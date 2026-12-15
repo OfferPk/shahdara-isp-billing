@@ -1,3 +1,4 @@
+// G42ad: ink dead fallbacks dropped; pins re-pinned.
 // G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
@@ -39,7 +40,7 @@ test('G42x: dark brand green and ink fallback hex are gone from the whole sheet'
 
 test('G42x: every migrated site rides the tokens', () => {
   assert.equal(raw.split('var(--green)').length - 1, 88);
-  assert.equal(raw.split('var(--ink)').length - 1, 141);
+  assert.equal(raw.split('var(--ink)').length - 1, 205); // G42ad: 64 ink dead fallbacks dropped
   assert.ok(!/var\(--ink\s*,\s*#(?:12211c|1f2d28)\)/i.test(raw), 'an ink fallback literal remains');
 });
 

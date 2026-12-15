@@ -1,0 +1,75 @@
+// CSS Phase 4 G42ad — styles hex tail 24, ink dead fallbacks.
+// Census at base: the stable-token route is exhausted — the
+// only remaining exact stable match is the chart offline
+// swatch amber, kept as hex by an earlier parent decision
+// recorded beside it, so it stays untouched. This slice drops
+// the sixty-four dead hex fallbacks on the ink token: it is
+// defined in the tokens.css root block through the neutral
+// scale and redefined in both dark blocks, tokens.css loads
+// before styles.css, so the fallbacks never fired in either
+// theme. There are no nested token fallbacks on this name.
+// The distinct count is unmoved because every fallback hex
+// also occurs outside fallbacks; the fallback-site count
+// drops instead. Rendering is identical in both themes.
+// Skipped unsafe: the slate and pale base families would flip
+// unreadable in dark, one pale literal sits in an attribute
+// selector matching inline styles, the chart offline swatch
+// stays hex, and the primary-token fallbacks are live because
+// that token has no root definition. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const body = strip(raw);
+const tokens = strip(read('tokens.css'));
+
+test('G42ad: ink sites ride the bare token', () => {
+  assert.equal(body.split('var(--ink)').length - 1, 204);
+  assert.ok(!/var\(--ink\s*,\s*#/.test(raw),
+    'dead ink fallback remains');
+  assert.ok(!/var\(--ink\s*,\s*var\(/.test(raw),
+    'nested ink fallback appeared');
+});
+
+test('G42ad: ink token chain stays defined', () => {
+  assert.equal(tokens.split('--ink: var(--color-neutral-900);').length - 1, 1,
+    'ink root definition moved');
+  assert.equal(tokens.split('--ink: #e8f3ee;').length - 1, 2,
+    'ink dark definitions moved');
+});
+
+test('G42ad: migrated sites keep their colour roles', () => {
+  const amount = body.indexOf('budget-item-amount');
+  assert.ok(amount >= 0
+    && /color:var\(--ink\)/.test(body.slice(amount, amount + 120)),
+    'budget amount ink role lost');
+  const metrics = body.indexOf('.area-breakdown-metrics strong');
+  assert.ok(metrics >= 0
+    && /color:var\(--ink\)/.test(body.slice(metrics, metrics + 80)),
+    'area metrics ink role lost');
+  const swatch = body.indexOf('.chart-legend-swatch--offline');
+  assert.ok(swatch >= 0
+    && /background:#f59e0b/.test(body.slice(swatch, swatch + 80)),
+    'offline swatch must stay hex by parent decision');
+});
+
+test('G42ad: fallback hexes still occur outside fallbacks', () => {
+  for (const hex of ['#182e2a', '#263f34', '#244a3e',
+    '#29493c', '#14211e', '#166534']) {
+    assert.ok(body.toLowerCase().includes(hex),
+      hex + ' vanished; distinct count would move');
+  }
+});
+
+test('G42ad: distinct hex count holds, fallback sites drop', () => {
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 557, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 557,
+    'lowercasing ratchet must stay put');
+  const fallbacks = body.match(
+    /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
+  assert.equal(fallbacks.length, 233, String(fallbacks.length));
+});

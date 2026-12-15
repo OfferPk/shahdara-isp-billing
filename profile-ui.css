@@ -150,6 +150,7 @@
   background: var(--surface);
   cursor: pointer;
   line-height: 0;
+  overflow-wrap: anywhere;
 }
 .payment-proof-thumb {
   width: 40px;
@@ -264,7 +265,7 @@
    grid width so its fields keep the two-column layout inside; the heading
    reuses the view's group treatment (.profile-info-group h4, styles.css),
    so no new colour is introduced here. */
-.profile-form-group{grid-column:1/-1;min-width:0}
+.profile-form-group{grid-column:1/-1;min-width:0; overflow-wrap: anywhere; }
 
 /* Plan 499 — the one-line note under the form actions: per-field saves
    are immediate, leaving the form only discards changes not saved yet.

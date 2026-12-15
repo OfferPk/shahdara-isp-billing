@@ -11,7 +11,7 @@
 .ci-form-link { margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); background: var(--mint); font-size: 0.82rem; color: var(--ink); overflow-wrap: break-word; }
 .ci-form-link .text-button { min-height: 36px; font-weight: 700; overflow-wrap: anywhere; }
 
-#customerImportModal.customer-import-modal { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; }
+#customerImportModal.customer-import-modal { width: min(820px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow-wrap: anywhere; }
 #customerImportModal .ci-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 #customerImportModal .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2-5); overflow-wrap: anywhere; }
 #customerImportModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
@@ -109,7 +109,7 @@
    Theme tokens only (with light fallbacks, like the ci- styles above), so
    the dialog follows dark mode through the shared modal surface. */
 .bog-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-#bulkSetupModal.bulk-setup-modal { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; }
+#bulkSetupModal.bulk-setup-modal { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow-wrap: anywhere; }
 .bog-hint { margin: 0 0 var(--space-2-5); font-size: 0.85rem; color: var(--muted); overflow-wrap: break-word; }
 .bog-mohalla-select { width: 100%; min-height: 44px; margin: 2px 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .bog-count { margin: 0 0 var(--space-2); font-size: 0.9rem; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }

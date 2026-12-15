@@ -59,6 +59,7 @@
   /* Dues Recovery Overhaul: the subtitle wraps to two lines instead
      of truncating ("Smart recovery triage and WhatsAp..."). */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .sr-primary-action {
   min-height: 44px; padding: 0 18px;
@@ -168,7 +169,7 @@ body.sr-screen-mode[data-screen="customers"] .customer-pane .pane-heading { marg
 /* Inventory / Expenses: the list (with its filters) comes before the long add/edit form.
    "+ Add Item" / "+ Add Expense" in the header still jumps straight to the form. */
 body.sr-screen-mode[data-screen="inventory"] #inventoryView .table-card:has(#inventoryItemForm),
-body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) { display: flex; flex-direction: column; }
+body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 body.sr-screen-mode[data-screen="inventory"] #inventoryView .table-card:has(#inventoryItemForm) > .table-heading,
 body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expenseForm) > .table-heading { order: 0; }
 body.sr-screen-mode[data-screen="inventory"] #inventoryView .table-card:has(#inventoryItemForm) > .table-filter-toolbar,

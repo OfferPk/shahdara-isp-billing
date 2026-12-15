@@ -39,7 +39,9 @@ const footers = [
 ];
 
 test('G42aw: census drops from 601 to 584', () => {
-  assert.equal((css.match(/!important/g) || []).length, 584);
+  // G42ax demoted fifteen thermal inner spacing/justify flags, so
+  // the live census is now 569.
+  assert.equal((css.match(/!important/g) || []).length, 569);
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {
@@ -48,9 +50,11 @@ test('G42aw: thermal head and fields demote border and alignment flags', () => {
     assert.match(body, /text-align: center;/, sel);
     assert.match(body, /border-bottom: 1px dashed #000;/, sel);
     assert.doesNotMatch(body, /(text-align|border-bottom):[^;]*!important/, sel);
-    // Spacing flags stay load-bearing this slice.
-    assert.match(body, /padding-bottom: [^;]*!important;/, sel);
-    assert.match(body, /margin-bottom: [^;]*!important;/, sel);
+    // G42ax demoted the inner spacing flags after audit; the
+    // thermal selectors outrank every competing spacing rule.
+    assert.match(body, /padding-bottom: [^;]*;/, sel);
+    assert.match(body, /margin-bottom: [^;]*;/, sel);
+    assert.doesNotMatch(body, /(padding|margin)-bottom:[^;]*!important/, sel);
   }
   for (const sel of fields) {
     const body = blockFor(sel);

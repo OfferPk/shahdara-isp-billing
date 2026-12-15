@@ -5705,19 +5705,19 @@ html, body {
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-head {
     text-align: center;
     border-bottom: 1px dashed #000;
-    padding-bottom: var(--space-1) !important;
-    margin-bottom: 6px !important;
+    padding-bottom: var(--space-1);
+    margin-bottom: 6px;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-fields,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-fields {
     border-bottom: 1px dashed #000;
-    padding-bottom: 6px !important;
-    margin-bottom: 6px !important;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-field,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-field {
     display: flex !important;
-    justify-content: space-between !important;
+    justify-content: space-between;
     font-size: 11px;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-reminder,
@@ -5731,8 +5731,8 @@ html, body {
     font-size: 9px;
     text-align: center;
     border-top: 1px dashed #000;
-    padding-top: var(--space-1) !important;
-    margin-top: var(--space-1) !important;
+    padding-top: var(--space-1);
+    margin-top: var(--space-1);
   }
 
   /* Thermal POS 58mm Mobile Bluetooth Print Mode */
@@ -5757,8 +5757,8 @@ html, body {
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head {
     text-align: center;
     border-bottom: 1px dashed #000;
-    padding-bottom: 3px !important;
-    margin-bottom: var(--space-1) !important;
+    padding-bottom: 3px;
+    margin-bottom: var(--space-1);
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head .receipt-brand {
     font-size: 11px;
@@ -5769,14 +5769,14 @@ html, body {
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-fields {
     border-bottom: 1px dashed #000;
-    padding-bottom: var(--space-1) !important;
-    margin-bottom: var(--space-1) !important;
+    padding-bottom: var(--space-1);
+    margin-bottom: var(--space-1);
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-field {
     display: flex !important;
-    justify-content: space-between !important;
+    justify-content: space-between;
     font-size: 9px;
-    margin-bottom: 1px !important;
+    margin-bottom: 1px;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-reminder,
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-terms,
@@ -5785,8 +5785,8 @@ html, body {
     font-size: 8px;
     text-align: center;
     border-top: 1px dashed #000;
-    padding-top: 3px !important;
-    margin-top: 3px !important;
+    padding-top: 3px;
+    margin-top: 3px;
   }
 }
 

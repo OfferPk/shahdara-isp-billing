@@ -1,4 +1,5 @@
 // CSS Phase 4 G13cn — components clip + text tail 26 (components.css only).
+// G13df: census 377/109 after clip30 (+3 break-word, +9 anywhere; probe-caught flex lines).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The ds stat label/meta, shop/billing/complaint form label and
 // complaint/root-cause banner lines (filters label is a flex item, anywhere below) had no overflow-wrap; they now
@@ -56,11 +57,11 @@ test('G13cn-3: wrap census pinned after the twelve new lines', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 374);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 377);
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 100);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 109);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

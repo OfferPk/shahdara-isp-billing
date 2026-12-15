@@ -12850,7 +12850,22 @@ export const VISIBLE_TEXT_UR = {
   'FC/UPC (Screw-Threaded Metallic)': 'FC/UPC (پیچ دار دھاتی)',
   'SC/UPC (Blue)': 'SC/UPC (نیلا)',
   'SC/APC (Green)': 'SC/APC (سبز)',
-  'Remove version id': 'نسخہ شناخت ہٹائیں'
+  'Remove version id': 'نسخہ شناخت ہٹائیں',
+  // CSS Phase 4 G22d2 (content-words slice 85): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Remove approval id': 'منظوری شناخت ہٹائیں',
+  'Remove plan id': 'منصوبہ شناخت ہٹائیں',
+  'Export format versions CSV': 'فارمیٹ نسخے CSV برآمد کریں',
+  'Morning queue': 'صبح کی قطار',
+  'Strict (RFC 4035)': 'سخت (RFC 4035)',
+  'Permissive (Log Only)': 'نرم (صرف لاگ)',
+  'Asymmetric IRB (Centralized Trombone)': 'غیر متناسب IRB (مرکزی ٹرومبون)',
+  'Ingress Head-End Replication (HER)': 'داخلی ہیڈ اینڈ نقل (HER)',
+  'Underlay PIM Multicast Tree': 'انڈرلے PIM ملٹی کاسٹ درخت',
+  'Enable Host ARP Suppression': 'ہوسٹ ARP دباؤ فعال کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13559,7 +13574,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select MPO Topology Preset': 'MPO ساخت پری سیٹ منتخب کریں',
   'Select Polarity Method': 'قطبیت طریقہ منتخب کریں',
   'Select Fiber Count': 'فائبر تعداد منتخب کریں',
-  'Select End A Gender': 'سرا A قسم منتخب کریں'
+  'Select End A Gender': 'سرا A قسم منتخب کریں',
+  // CSS Phase 4 G22d2 (content-words slice 85): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select End B Gender': 'سرا B قسم منتخب کریں',
+  'MPO Polarity & Pinning Schematic': 'MPO قطبیت اور پننگ خاکہ',
+  'Close Fast Connector modal': 'فاسٹ کنیکٹر بند کریں',
+  'Select Fast Connector Preset': 'فاسٹ کنیکٹر پری سیٹ منتخب کریں',
+  'Select Gel Condition': 'جیل حالت منتخب کریں',
+  'Close OTDR Launch modal': 'OTDR لانچ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

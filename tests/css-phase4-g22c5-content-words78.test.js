@@ -75,8 +75,8 @@ test('G22c5: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred forty-five visible entries before this slice,
   // ten added here; four hundred thirty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 915); // G22d1 slice 84 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 480); // G22d1 slice 84 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 925); // G22d2 slice 85 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 486); // G22d2 slice 85 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c5: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close attenuator modal');
   const meterEl = ariaEl('Bend Geometry and Optical Parameters');
-  const otherEl = ariaEl('Select End B Gender');
+  const otherEl = ariaEl('Select OTDR Launch Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c5: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'اٹینیویٹر بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'بینڈ جیومیٹری اور آپٹیکل پیرامیٹرز');
-  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close attenuator modal');
   assert.equal(meterEl.attrs['aria-label'], 'Bend Geometry and Optical Parameters');
-  assert.equal(otherEl.attrs['aria-label'], 'Select End B Gender');
+  assert.equal(otherEl.attrs['aria-label'], 'Select OTDR Launch Preset');
 });

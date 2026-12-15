@@ -74,7 +74,7 @@
 .ci-footer { position: sticky; bottom: 0; display: grid; gap: 6px; padding-top: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 24px 0 0 var(--surface); /* covers the dialog padding below the sticky footer */ overflow-wrap: anywhere; }
 .ci-footer-note { margin: 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: break-word; }
 
-.ci-done { align-items: center; text-align: center; }
+.ci-done { align-items: center; text-align: center; overflow-wrap: anywhere; }
 .ci-done-icon { font-size: 2.2rem; overflow-wrap: anywhere; }
 .ci-done-title { margin: 0; font: 800 1.3rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
 .ci-done-detail { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: break-word; }

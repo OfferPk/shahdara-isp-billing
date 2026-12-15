@@ -430,6 +430,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   background: var(--surface);
   box-shadow: 0 2px 8px rgba(22, 52, 43, 0.04);
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .home-collapsible-summary {
   overflow-wrap: anywhere;
@@ -493,6 +494,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 /* #231 & #278: Home Aaj ka hisaab card & Top 5 overdue accounts */
 .home-today-section {
   margin: var(--space-4) 0;
+  overflow-wrap: anywhere;
 }
 .home-today-card {
   padding: var(--space-4);

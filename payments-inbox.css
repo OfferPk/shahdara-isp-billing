@@ -35,6 +35,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   margin: 0 auto;
   padding: 0 var(--space-4) var(--space-8);
   box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-inbox-shell {
@@ -711,6 +712,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
   background: var(--color-warning-bg);
+  overflow-wrap: anywhere;
 }
 
 .wallet-review-dup p {

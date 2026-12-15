@@ -69,7 +69,7 @@
 @media (max-width: 480px) {
   .tx-details { padding-left: var(--space-3); }
 }
-.tx-filter-help-tip { grid-column: 1 / -1; justify-self: start; }
+.tx-filter-help-tip { grid-column: 1 / -1; justify-self: start; overflow-wrap: anywhere; }
 .tx-filter-help-tip > .transaction-filter-help { margin: 6px 0 0; max-width: 60ch; overflow-wrap: break-word; }
 .app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); overflow-wrap: anywhere; }
 .app-confirm-input input { min-height: 44px; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }

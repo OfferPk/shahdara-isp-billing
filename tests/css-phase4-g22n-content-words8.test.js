@@ -75,8 +75,8 @@ test('G22n: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred forty-five visible entries before this slice, ten
   // added here; eighteen aria entries before, six added here. The
   // G22o slice added ten more visible words and six more aria-labels.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 635); // G22bj slice 56 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 312); // G22bj slice 56 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 645); // G22bk slice 57 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 318); // G22bk slice 57 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22n: the switch-time pass translates the new aria-labels and restores Eng
   };
   const auditEl = ariaEl('Audit Notes');
   const searchEl = ariaEl('Search customers');
-  const otherEl = ariaEl('Area analytics sections');
+  const otherEl = ariaEl('Inventory sections');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [auditEl, searchEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22n: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(auditEl.attrs['aria-label'], 'آڈٹ نوٹس');
   assert.equal(searchEl.attrs['aria-label'], 'گاہک تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Area analytics sections', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(auditEl.attrs['aria-label'], 'Audit Notes');
   assert.equal(searchEl.attrs['aria-label'], 'Search customers');
-  assert.equal(otherEl.attrs['aria-label'], 'Area analytics sections');
+  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections');
 });

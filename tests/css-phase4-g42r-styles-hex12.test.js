@@ -1,3 +1,4 @@
+// G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // CSS Phase 4 G42r — styles hex tail 12, dues-zero pair slice.
 // Census at base: the dues-zero background literal rode the
@@ -51,5 +52,5 @@ test('G42r: migrated sites stay backgrounds, borders, or dark text', () => {
 test('G42r: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 586, String(distinct.size));
+  assert.equal(distinct.size, 584, String(distinct.size));
 });

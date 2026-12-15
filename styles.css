@@ -5703,14 +5703,14 @@ html, body {
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-head,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-head {
-    text-align: center !important;
-    border-bottom: 1px dashed #000 !important;
+    text-align: center;
+    border-bottom: 1px dashed #000;
     padding-bottom: var(--space-1) !important;
     margin-bottom: 6px !important;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-fields,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-fields {
-    border-bottom: 1px dashed #000 !important;
+    border-bottom: 1px dashed #000;
     padding-bottom: 6px !important;
     margin-bottom: 6px !important;
   }
@@ -5718,7 +5718,7 @@ html, body {
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-field {
     display: flex !important;
     justify-content: space-between !important;
-    font-size: 11px !important;
+    font-size: 11px;
   }
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-reminder,
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-terms,
@@ -5728,9 +5728,9 @@ html, body {
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-urdu-notice,
   body.printing-thermal .receipt-sheet.thermal-receipt .receipt-reprint-stamp,
   body.printing-thermal-80 .receipt-sheet.thermal-receipt .receipt-reprint-stamp {
-    font-size: 9px !important;
-    text-align: center !important;
-    border-top: 1px dashed #000 !important;
+    font-size: 9px;
+    text-align: center;
+    border-top: 1px dashed #000;
     padding-top: var(--space-1) !important;
     margin-top: var(--space-1) !important;
   }
@@ -5755,36 +5755,36 @@ html, body {
     color: #000 !important;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head {
-    text-align: center !important;
-    border-bottom: 1px dashed #000 !important;
+    text-align: center;
+    border-bottom: 1px dashed #000;
     padding-bottom: 3px !important;
     margin-bottom: var(--space-1) !important;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head .receipt-brand {
-    font-size: 11px !important;
-    font-weight: 800 !important;
+    font-size: 11px;
+    font-weight: 800;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-head .receipt-subbrand {
-    font-size: 9px !important;
+    font-size: 9px;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-fields {
-    border-bottom: 1px dashed #000 !important;
+    border-bottom: 1px dashed #000;
     padding-bottom: var(--space-1) !important;
     margin-bottom: var(--space-1) !important;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-field {
     display: flex !important;
     justify-content: space-between !important;
-    font-size: 9px !important;
+    font-size: 9px;
     margin-bottom: 1px !important;
   }
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-reminder,
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-terms,
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-urdu-notice,
   body.printing-thermal-58 .receipt-sheet.thermal-receipt .receipt-reprint-stamp {
-    font-size: 8px !important;
-    text-align: center !important;
-    border-top: 1px dashed #000 !important;
+    font-size: 8px;
+    text-align: center;
+    border-top: 1px dashed #000;
     padding-top: 3px !important;
     margin-top: 3px !important;
   }

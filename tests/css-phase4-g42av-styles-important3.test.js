@@ -32,7 +32,9 @@ const modals = [
 ];
 
 test('G42av: census drops from 616 to 601', () => {
-  assert.equal((css.match(/!important/g) || []).length, 601);
+  // G42aw demoted seventeen thermal-receipt print flags, so the
+  // live census is now 584.
+  assert.equal((css.match(/!important/g) || []).length, 584);
 });
 
 test('G42av: five flow modal resets demote border and shadow flags', () => {

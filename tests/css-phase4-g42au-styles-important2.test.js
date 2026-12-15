@@ -36,7 +36,9 @@ const blockFor = (name) => {
 test('G42au: census drops from 630 to 616', () => {
   // G42av demoted fifteen more print border/shadow flags (the
   // body.printing flow resets), so the live census is now 601.
-  assert.equal((css.match(/!important/g) || []).length, 601);
+  // G42aw demoted seventeen thermal-receipt print flags, so the
+  // live census is now 584.
+  assert.equal((css.match(/!important/g) || []).length, 584);
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {

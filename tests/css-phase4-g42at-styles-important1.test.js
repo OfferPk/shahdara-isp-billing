@@ -22,8 +22,9 @@ const printBlocks = [...css.matchAll(/@media print \{\s*(#[^{}]+)\{([^{}]*)\}/g)
 
 test('G42at: census drops from 644 to 630', () => {
   // G42au demoted fourteen more shadow flags in the class-scoped
-  // print resets, so the live census is now 616.
-  assert.equal((css.match(/!important/g) || []).length, 616);
+  // print resets, so the live census was then 616; G42av demoted
+  // fifteen more print border/shadow flags, so it is now 601.
+  assert.equal((css.match(/!important/g) || []).length, 601);
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {

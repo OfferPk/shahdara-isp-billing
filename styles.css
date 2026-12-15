@@ -4699,8 +4699,8 @@ html, body {
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: transparent !important;
   }
   body.printing-batch .batch-receipt-controls,
@@ -4716,7 +4716,7 @@ html, body {
     overflow: visible !important;
     max-height: none !important;
     background: none !important;
-    border: none !important;
+    border: none;
     padding: 0 !important;
     display: block !important;
   }
@@ -5596,8 +5596,8 @@ html, body {
     max-height: none !important;
     margin: 0 !important;
     padding: 0 !important;
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
   }
   body.printing-statement .statement-modal-controls,
@@ -5605,7 +5605,7 @@ html, body {
     display: none !important;
   }
   body.printing-statement .statement-preview-container {
-    border: none !important;
+    border: none;
     padding: 0 !important;
     background: transparent !important;
   }
@@ -6417,8 +6417,8 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     background: var(--color-neutral-0) !important;
-    box-shadow: none !important;
-    border: none !important;
+    box-shadow: none;
+    border: none;
   }
   body.printing-invoice .modal-heading,
   body.printing-invoice .invoice-modal-controls {
@@ -6428,12 +6428,12 @@ html, body {
     padding: 0 !important;
     margin: 0 !important;
     background: var(--color-neutral-0) !important;
-    border: none !important;
+    border: none;
     overflow: visible !important;
     max-height: none !important;
   }
   body.printing-invoice .bill-invoice-sheet {
-    box-shadow: none !important;
+    box-shadow: none;
     padding: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
@@ -6698,8 +6698,8 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     background: var(--color-neutral-0) !important;
-    box-shadow: none !important;
-    border: none !important;
+    box-shadow: none;
+    border: none;
   }
   body.printing-audit .modal-heading,
   body.printing-audit .audit-modal-actions {
@@ -6708,7 +6708,7 @@ html, body {
   body.printing-audit .audit-table-wrap {
     max-height: none !important;
     overflow: visible !important;
-    border: none !important;
+    border: none;
   }
 }
 
@@ -7073,8 +7073,8 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     background: var(--color-neutral-0) !important;
-    box-shadow: none !important;
-    border: none !important;
+    box-shadow: none;
+    border: none;
   }
   body.printing-daily-register .modal-heading,
   body.printing-daily-register .register-modal-actions,

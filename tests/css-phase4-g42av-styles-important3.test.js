@@ -1,0 +1,97 @@
+// CSS Phase 4 G42av — styles important tail 3. Census at base: 616
+// flagged declarations (comments excluded). The five print flows
+// (batch, statement, invoice, audit, daily register) reset their
+// modal border and shadow, and five inner containers/sheet reset
+// border or shadow. Those fifteen flags demote: the flow selectors
+// carry an ID or a body class (specificity above the generic modal
+// rule, each modal base rule and every dark border-color twin), so
+// the unflagged print declarations still win in both themes, and no
+// later sheet sets a competing border or shadow on these elements.
+// Position, size, margin, padding, background and visibility flags
+// in the same blocks stay load-bearing (phone dialog shell and
+// dark twins compete there). 601 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' print reset exists');
+  return m[1];
+};
+
+const modals = [
+  'body\\.printing-batch #batchReceiptModal',
+  'body\\.printing-statement #accountStatementModal',
+  'body\\.printing-invoice #customerBillInvoiceModal',
+  'body\\.printing-audit #customerLedgerAuditModal',
+  'body\\.printing-register #dailyCashRegisterModal',
+];
+
+test('G42av: census drops from 616 to 601', () => {
+  assert.equal((css.match(/!important/g) || []).length, 601);
+});
+
+test('G42av: five flow modal resets demote border and shadow flags', () => {
+  assert.equal(modals.length, 5);
+  for (const sel of modals) {
+    const body = blockFor(sel);
+    assert.match(body, /border: none;/, sel);
+    assert.match(body, /box-shadow: none;/, sel);
+    assert.doesNotMatch(body, /border:[^;]*!important/, sel);
+    assert.doesNotMatch(body, /box-shadow:[^;]*!important/, sel);
+  }
+});
+
+test('G42av: five inner container resets demote their flag', () => {
+  const inners = [
+    ['body\\.printing-batch \\.batch-receipt-preview-container', /border: none;/],
+    ['body\\.printing-statement \\.statement-preview-container', /border: none;/],
+    ['body\\.printing-invoice \\.bill-invoice-preview-container', /border: none;/],
+    ['body\\.printing-invoice \\.bill-invoice-sheet', /box-shadow: none;/],
+    ['body\\.printing-audit \\.audit-table-wrap', /border: none;/],
+  ];
+  assert.equal(inners.length, 5);
+  for (const [sel, decl] of inners) {
+    const body = blockFor(sel);
+    assert.match(body, decl, sel);
+    assert.doesNotMatch(body, /(border|box-shadow):[^;]*!important/, sel);
+  }
+});
+
+test('G42av: competing rules sit below the flow selectors', () => {
+  // Generic modal and dark twin the ID selectors outrank.
+  assert.match(css, /\.modal\{[^}]*border:1px solid var\(--line\);[^}]*box-shadow:/);
+  assert.match(css, /\[data-theme="dark"\] \.modal,[^{]*\{[^}]*border-color:/);
+  assert.match(css, /\[data-theme="dark"\] \.register-modal \{[^}]*border-color:/);
+  // Dark container twins the body-class selectors outrank.
+  for (const c of ['batch-receipt-slips-container',
+    'statement-preview-container', 'bill-invoice-preview-container']) {
+    assert.match(css, new RegExp(
+      '\\[data-theme="dark"\\] \\.' + c + ' \\{[^}]*border-color:'), c);
+  }
+});
+
+test('G42av: load-bearing flags in the same blocks stay', () => {
+  for (const sel of modals) {
+    const body = blockFor(sel);
+    assert.match(body, /position: absolute !important;/, sel);
+    assert.match(body, /width: 100% !important;/, sel);
+    assert.match(body, /margin: 0 !important;/, sel);
+    assert.match(body, /padding: 0 !important;/, sel);
+    assert.match(body, /background: [^;]*!important;/, sel);
+  }
+  // No later sheet borders or shadows these flow elements.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'dark-contrast.css', 'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    // Descendant rules in dark-contrast are fine; no later sheet
+    // targets a flow modal element itself.
+    assert.doesNotMatch(other,
+      /#(batchReceiptModal|accountStatementModal|customerBillInvoiceModal|customerLedgerAuditModal|dailyCashRegisterModal)\s*\{/,
+      f);
+  }
+});

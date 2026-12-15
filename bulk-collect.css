@@ -100,7 +100,7 @@
 /* Search */
 .bc-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .bc-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; }
-.bc-search-box { position: relative; }
+.bc-search-box { position: relative; overflow-wrap: anywhere; }
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; overflow-wrap: anywhere; }
 #bulkCollectSearch.bc-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
@@ -281,7 +281,7 @@
 .bc-cal-day:disabled { opacity: 0.35; cursor: default; }
 .bc-cal-day.is-today { border: 2px solid var(--qc-mint-strong-text); }
 .bc-cal-day.is-selected { background: var(--qc-mint-strong-text); color: var(--white); font-weight: 800; }
-.bc-cal-blank { min-height: 44px; }
+.bc-cal-blank { min-height: 44px; overflow-wrap: anywhere; }
 [data-theme="dark"] .bc-cal-day.is-today { border-color: var(--color-emerald); }
 /* G43i dark tail: the selected-day fill flips to a pale mint in dark,
    so its white numeral drops to about 1.6:1; dark ink restores it. */

@@ -93,7 +93,8 @@ test('upstream redesign 5: fit at 360px — title wraps to 2 lines, card derives
   const titleRule = componentsCss.slice(componentsCss.indexOf('.overheads-due-title {'), componentsCss.indexOf('}', componentsCss.indexOf('.overheads-due-title {')) + 1);
   assert.ok(titleRule.includes('min-width: 0'), 'title can shrink so it wraps');
   assert.ok(!titleRule.includes('white-space: nowrap'), 'title is not forced onto one line');
-  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top-row gap is 10px');
+  // G13i2: clip50 adds overflow-wrap anywhere to the top row; gap/layout pin unchanged.
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }'), 'top-row gap is 10px');
   // Derived height: row = max(chip 32, 2-line title 2 x 14 x 1.4 = 39.2,
   // pill ~17, button ~30) = 39.2; + subtitle margin-top 8 + 2 lines
   // 2 x 12 x 1.4 = 33.6 + padding 24 + border 2 = 106.8, recorded as

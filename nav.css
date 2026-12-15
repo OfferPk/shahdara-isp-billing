@@ -5140,6 +5140,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   margin-top: 2px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-customer-actions {
@@ -5249,6 +5250,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   letter-spacing: 0.05em;
   color: var(--muted);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-kpi-val {
@@ -5256,6 +5258,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-section-heading {
@@ -5264,6 +5267,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: 0 0 var(--space-2-5) 0;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .van-rack-visualizer-container {
@@ -5804,6 +5808,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   letter-spacing: 0.4px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .budget-kpi-val {
@@ -5812,6 +5817,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .budget-kpi-badge-wrap {
@@ -5858,6 +5864,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   margin: 0 0 var(--space-2);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-chart-section {
@@ -5921,6 +5928,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   margin: var(--space-2) 0 0;
   line-height: 1.4;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-actions {
@@ -6475,6 +6483,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--muted);
   font-weight: 600;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .metric-val {
@@ -6482,6 +6491,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .text-pass {
@@ -6903,6 +6913,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text-muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .olts-metric-val {
@@ -6911,6 +6922,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .olts-advisory-panel {
@@ -7001,6 +7013,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text-muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .identifier-metric-val {
@@ -7009,6 +7022,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .identifier-advisory-panel {
@@ -7017,6 +7031,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-identifier-modal {

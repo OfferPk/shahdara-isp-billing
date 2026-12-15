@@ -47,7 +47,7 @@ test('G13ee: census put', () => {
   // G13ev census: prose label/meta lines upgraded to anywhere.
   // G13ey census: prose label/meta lines upgraded to anywhere.
   // G13f2 census: summary/diag/route prose lines upgraded to anywhere.
-  // G13g0 census: work-order/conflict/optical prose lines upgraded to anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 448);
+  // G13g3 census: optical/van/budget/metric prose lines upgraded to anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 463);
   assert.ok(!nav.includes('word-break: break-all'));
 });

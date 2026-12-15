@@ -529,7 +529,7 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font: 700 12px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-xs) Manrope, system-ui, sans-serif;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1053,7 +1053,7 @@
 }
 
 .briefing-brand-name {
-  font: 800 13px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-tab)/1.2 Manrope, system-ui, sans-serif;
   letter-spacing: 0.05em;
   color: var(--green); overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -1740,14 +1740,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .ltv-kpi-val {
-  font: 800 16px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-md)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
 
 .modal-section-title {
-  font: 700 13px/1.3 Manrope, system-ui, sans-serif;
+  font: 700 var(--text-tab)/1.3 Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: var(--space-2-5) 0 var(--space-1);
   letter-spacing: -0.01em;
@@ -5516,7 +5516,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-pill);
   background: none;
   color: var(--muted);
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   cursor: pointer;
 }
 .hisaab-view-toggle-btn.is-active {
@@ -5588,7 +5588,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: none;
   border: none;
   padding: var(--space-1) var(--space-0-5);
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--green);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -5830,7 +5830,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .power-outage-remaining {
-  font: 700 13px 'DM Sans', system-ui, sans-serif;
+  font: 700 var(--text-tab) 'DM Sans', system-ui, sans-serif;
   color: var(--color-pending);
   white-space: nowrap;
   flex-shrink: 0;
@@ -5872,7 +5872,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .expired-holds-count {
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--muted);
   flex-shrink: 0;
 }
@@ -6065,7 +6065,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   width: 100%;
   margin-top: var(--space-2-5);
   margin-bottom: calc(var(--space-2) + var(--space-0-25));
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   border-radius: var(--radius-xs);
   padding: var(--space-2) var(--space-2-5);
   text-decoration: none;
@@ -6109,7 +6109,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .partner-digest-copy {
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--green);
   background: none;
   border: 1px solid var(--line);
@@ -6157,7 +6157,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .hwaudit-count {
-  font: 700 12px 'DM Sans', system-ui, sans-serif;
+  font: 700 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--color-overdue);
   white-space: nowrap;
   flex-shrink: 0;
@@ -6452,7 +6452,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .winback-offer-btn {
   flex-shrink: 0;
-  font: 600 12px 'DM Sans', system-ui, sans-serif;
+  font: 600 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--green);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -6623,7 +6623,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .fuel-efficiency-cost {
-  font: 700 12px 'DM Sans', system-ui, sans-serif;
+  font: 700 var(--text-xs) 'DM Sans', system-ui, sans-serif;
   color: var(--green);
   white-space: nowrap;
   flex-shrink: 0;

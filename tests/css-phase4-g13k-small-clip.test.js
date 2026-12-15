@@ -50,11 +50,11 @@ test('G13k: break-word census across the small lane', () => {
     // G13s: note/hint/detail prose tail adds twelve break-word sites.
   // G13w: status/home prose tail adds twelve break-word sites.
   // G13aa: label/title/sub prose tail adds twelve break-word sites.
-  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
+  assert.equal(total, 122); // G13bi clip tail 14: +4 break-word badge/chip lines // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines // G13af clip tail 6: +9 break-word prose lines
   // G13s: import detail/footer/done/bog notes join the census.
   // G13w: import status lines join the census.
   // G13aa: import done title joins the census.
-  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 19) // G13as import title/attn // G13an ci-line/done span // G13ak form-link/counts/bog lines;
+  assert.equal(count('customer-import.css', 'overflow-wrap: break-word'), 20) // G13bi ok chip // G13as import title/attn // G13an ci-line/done span // G13ak form-link/counts/bog lines;
   // G13s: shell empty title joins the census.
   // G13w: home today/overdue prose lines join the census.
   // G13aa: home/overdue sub lines join the census.
@@ -68,6 +68,6 @@ test('G13k: anywhere and ellipsis treatments stay put', () => {
   // G13m: grid confirm label takes anywhere (break-word cannot shrink
   // a grid item's min-content), so the anywhere census moves by one.
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list) // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
+  assert.equal(anywhere, 55); // G13bi: +8 anywhere action-button lines // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list) // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines) // G13ay: +11 anywhere (flex total/head/summary + badge/button lines) // G13av: +5 anywhere (badge/chip/grid review-main lines) // G13as: +2 anywhere (flex open-button smalls) // G13an: +1 anywhere (flex profile counter) // G13ak: +2 anywhere (flex list captions) // G13af: +3 anywhere (import code, flex review heads)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

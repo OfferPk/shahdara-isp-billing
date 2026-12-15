@@ -41,6 +41,7 @@ test('G13dl: pwa status lines wrap anywhere', () => {
 test('G13dl: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13dl census: identifier/svg-wrap/pending lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 238);
+  // G13dn census: metrics-grid/modal-card lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 253);
   assert.ok(!nav.includes('word-break: break-all'));
 });

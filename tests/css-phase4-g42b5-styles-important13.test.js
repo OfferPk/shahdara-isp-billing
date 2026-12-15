@@ -1,0 +1,70 @@
+// CSS Phase 4 G42b5 — styles important tail 13. Census at base:
+// 457 flagged declarations (comments excluded). The three remaining
+// ID-scoped close buttons demote twenty-three flags: network-health
+// (width, height, min-width, background, border-color, colour,
+// font-size, border-radius, flex-shrink), mobile customer search
+// (width, height, min-width, border, background, colour) and top
+// defaulters (width, height, min-width, border-radius, background,
+// colour, font-size, flex-shrink). Their selectors carry two IDs
+// (2,0,0), one ID (1,0,0) and two IDs plus a class (2,1,0), so the
+// demoted declarations still outrank the shared close-button rule in
+// components.css (0,1,0), its hover/active twins (0,2,0) and the
+// styles.css close sizing rule (0,1,0) — none of them flagged. No
+// other sheet targets these buttons, and the dark-contrast flagged
+// groups do not include the close classes they carry. The
+// min-height flags stay load-bearing: the 44px button floor is
+// itself flagged. 434 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel.replace(/[.#]/g, '\\$&') + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' rule exists');
+  return m[1];
+};
+
+test('G42b5: census drops from 457 to 434', () => {
+  assert.equal((css.match(/!important/g) || []).length, 434);
+});
+
+test('G42b5: network-health close demotes nine flags, min-height stays', () => {
+  const b = blockFor('#networkHealthModal #networkHealthModalClose');
+  for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
+    /background: var\(--color-slate-100\);/, /border-color: transparent;/,
+    /color: var\(--color-slate-700\);/, /font-size: 16px;/,
+    /border-radius: 50%;/, /flex-shrink: 0;/]) assert.match(b, d);
+  assert.match(b, /min-height: 34px !important;/);
+  assert.equal((b.match(/!important/g) || []).length, 1);
+});
+
+test('G42b5: mobile-search close demotes six flags, min-height stays', () => {
+  const b = blockFor('#closeMobileCustomerSearchModalBtn');
+  for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
+    /border: 1px solid var\(--ds-line\);/,
+    /background: var\(--color-slate-100\);/,
+    /color: var\(--color-slate-700\);/]) assert.match(b, d);
+  assert.match(b, /min-height: 34px !important;/);
+  assert.equal((b.match(/!important/g) || []).length, 1);
+});
+
+test('G42b5: top-defaulters close demotes eight flags, min-height stays', () => {
+  const b = blockFor('#topDefaultersModal #closeTopDefaultersModalBtn.td-close-btn');
+  for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
+    /border-radius: 50%;/, /background: var\(--color-slate-100\);/,
+    /color: var\(--color-slate-700\);/, /font-size: 16px;/,
+    /flex-shrink: 0;/]) assert.match(b, d);
+  assert.match(b, /min-height: 34px !important;/);
+  assert.equal((b.match(/!important/g) || []).length, 1);
+});
+
+test('G42b5: shared close rules stay unflagged below the ID selectors', () => {
+  const comp = read('components.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const m = comp.match(/\.close-button,\s*\.modal-close-btn,[^{]*\{([^{}]*)\}/);
+  assert.ok(m, 'shared close rule exists');
+  assert.doesNotMatch(m[1], /!important/);
+  assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
+});

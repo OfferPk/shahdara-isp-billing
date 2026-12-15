@@ -13,7 +13,8 @@
 // important tier at narrow widths. 505 stayed; G42b2 then
 // demoted twenty print inner-container flags, so 485 stayed; G42b3 then
 // demoted thirteen reminder print flags, so 472 stayed; G42b4 then
-// demoted fifteen QC close-button flags, so 457 stay.
+// demoted fifteen QC close-button flags, so 457 stayed; G42b5 then
+// demoted twenty-three ID close-button flags, so 434 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,8 +41,8 @@ const flows = [
     /background: var\(--color-neutral-0\);/],
 ];
 
-test('G42b1: census drops from 525 to 505, then G42b2 to 485, G42b3 to 472 and G42b4 to 457', () => {
-  assert.equal((css.match(/!important/g) || []).length, 457);
+test('G42b1: census drops from 525 to 505, then G42b2 to 485, G42b3 to 472 G42b4 to 457 and G42b5 to 434', () => {
+  assert.equal((css.match(/!important/g) || []).length, 434);
 });
 
 test('G42b1: print-flow position demotes in all five flows', () => {

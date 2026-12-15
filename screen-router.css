@@ -74,7 +74,7 @@
    screen, and the shell loading bar (also in index.html) can never
    freeze: it only shows while .is-loading is set, and the router's
    watchdog always clears that class. Token-only: no new hex values. */
-.sr-header-actions { display: flex; align-items: center; gap: var(--space-2); }
+.sr-header-actions { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 /* Customers header polish (2026-11-22): the shared ← Home back control is
    hidden on the Customers screen only (Home is already in the bottom nav)
    and the title + '+ Add' pill share one row. The grid rule applies at all
@@ -638,6 +638,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .home-overdue-item {
   content-visibility: auto;

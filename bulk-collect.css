@@ -241,6 +241,7 @@
 .bc-footer {
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); /* G03 (35-1): unary-minus var() is invalid and the whole margin was dropped; calc() negation is the valid form */ padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: 6px;
   background: var(--surface); border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 .bc-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
 .bc-total-line strong { font: 800 1.25rem Manrope, system-ui, sans-serif; color: var(--ink); overflow-wrap: break-word; }
@@ -295,7 +296,7 @@
 .bc-dup-grid dt { font-size: var(--text-xs); font-weight: 700; color: var(--color-warning); overflow-wrap: break-word; }
 .bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bc-dup-warn { color: var(--muted); font-size: 0.78rem; overflow-wrap: break-word; }
-.bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.bc-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); overflow-wrap: anywhere; }
 .bc-dup-actions button { min-height: 48px; border-radius: var(--radius-sm); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .bc-dup-confirm { border: 1px solid var(--color-danger); background: var(--color-danger); color: var(--surface); }
 

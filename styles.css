@@ -7088,6 +7088,83 @@ html, body {
   }
 }
 
+/* G14b print pass A, styles part: statement, invoice, audit and
+   register flows only. Receipt, batch, reminder and thermal flows
+   are deliberately absent — their paper output is unchanged. */
+@media print {
+  /* G14b (batch 30-3, styles part): status colour must reach
+     paper. Browsers drop backgrounds when printing unless the
+     element opts into exact colour adjustment, so status badges
+     and pills inside these four flows printed washed out. Exact
+     adjustment is scoped to those status-coloured pieces only;
+     the rest keeps the browser ink-saving default. */
+  body.printing-statement .safety-badge,
+  body.printing-statement .badge-warning,
+  body.printing-statement .badge-critical,
+  body.printing-statement .badge-info,
+  body.printing-invoice .safety-badge,
+  body.printing-invoice .badge-warning,
+  body.printing-invoice .badge-critical,
+  body.printing-invoice .badge-info,
+  body.printing-audit .audit-status-badge,
+  body.printing-audit .safety-badge,
+  body.printing-daily-register .closing-badge,
+  body.printing-register .closing-badge {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  /* G14b (batch 35-4, styles part): a heading must not be
+     stranded at the foot of a printed page, and body text keeps
+     at least two lines on each side of a page break. Scoped per
+     print flow so receipt and thermal output inherits nothing. */
+  body.printing-statement h2,
+  body.printing-statement h3,
+  body.printing-statement h4,
+  body.printing-invoice h2,
+  body.printing-invoice h3,
+  body.printing-invoice h4,
+  body.printing-audit h2,
+  body.printing-audit h3,
+  body.printing-audit h4,
+  body.printing-daily-register h2,
+  body.printing-daily-register h3,
+  body.printing-daily-register h4,
+  body.printing-register h2,
+  body.printing-register h3,
+  body.printing-register h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  body.printing-statement p,
+  body.printing-statement li,
+  body.printing-invoice p,
+  body.printing-invoice li,
+  body.printing-audit p,
+  body.printing-audit li,
+  body.printing-daily-register p,
+  body.printing-daily-register li,
+  body.printing-register p,
+  body.printing-register li {
+    orphans: 2;
+    widows: 2;
+  }
+  /* G14b (batch 4h-2, styles part): table rows and summary
+     cards in these flows must not split across pages. A row or
+     card taller than one page still breaks — the browser ignores
+     avoid when the box cannot fit — so long tables degrade to
+     the old behaviour instead of clipping. */
+  body.printing-statement tr,
+  body.printing-invoice tr,
+  body.printing-audit tr,
+  body.printing-daily-register tr,
+  body.printing-register tr,
+  body.printing-statement .statement-info-box,
+  body.printing-statement .statement-summary-strip {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
 /* ==========================================================================
    CUSTOMER ACCOUNT ADJUSTMENT & OUTAGE VOUCHER MODAL
    ========================================================================== */

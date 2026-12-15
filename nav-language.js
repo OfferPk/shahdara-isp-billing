@@ -12577,7 +12577,22 @@ export const VISIBLE_TEXT_UR = {
   'Tension': 'کھچاؤ',
   'Mechanical Status': 'مکینیکل حالت',
   'Backhaul Link': 'بیک ہال لنک',
-  'Rain Loss': 'بارش نقصان'
+  'Rain Loss': 'بارش نقصان',
+  // CSS Phase 4 G22bv (content-words slice 68): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Est. Rx Power': 'متوقع آر ایکس پاور',
+  'Recovery Prob.': 'وصولی امکان',
+  'Hub / POP': 'حب / پی او پی',
+  'Delinquent Stops': 'نادہندہ اسٹاپس',
+  'Yield / Stop': 'حاصل / اسٹاپ',
+  'Cluster Density': 'کلسٹر کثافت',
+  'Collector Crew': 'وصولی عملہ',
+  'Physical Landmark / Pole': 'جسمانی نشان / پول',
+  'POP Hub': 'پی او پی حب',
+  'Span (m)': 'فاصلہ (میٹر)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13134,7 +13149,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Commands and customers': 'کمانڈز اور گاہک',
   'Close statement modal': 'اسٹیٹمنٹ موڈل بند کریں',
   'Customer statement preview': 'گاہک اسٹیٹمنٹ پیش نظارہ',
-  'Close entry detail': 'اندراج تفصیل بند کریں'
+  'Close entry detail': 'اندراج تفصیل بند کریں',
+  // CSS Phase 4 G22bv (content-words slice 68): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Close billing slips modal': 'بلنگ سلپس موڈل بند کریں',
+  'Slips preview': 'سلپس پیش نظارہ',
+  'Close reminder modal': 'یاددہانی موڈل بند کریں',
+  'Reminder queue controls': 'یاددہانی قطار کنٹرولز',
+  'Previous customer in queue': 'قطار میں پچھلا گاہک',
+  'Skip current customer': 'موجودہ گاہک چھوڑیں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

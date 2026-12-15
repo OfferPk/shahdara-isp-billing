@@ -231,7 +231,7 @@ test('feed accordion: Yesterday collapsed, Today open, header text unchanged', (
   assert.ok(app.includes('dayHeaderText(date, dayGroups.get(date) || [], todayKey)'), 'header text source unchanged');
   const css = read('payments-list.css');
   assert.equal(css.includes('#transactionsList >'), false, 'no direct-child selector may survive the accordion wrapper');
-  assert.ok(css.includes('.tx-day-group { list-style: none; }'), 'group wrapper must not bullet');
+  assert.ok(css.includes('.tx-day-group { list-style: none; overflow-wrap: anywhere; }'), 'group wrapper must not bullet'); // G13du: anywhere added, list-style intent kept
   assert.ok(css.includes('summary.tx-day-header::-webkit-details-marker { display: none; }'), 'summary marker must hide');
 });
 

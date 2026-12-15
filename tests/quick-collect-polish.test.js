@@ -328,7 +328,7 @@ test('G6 header: the identity truncates with an ellipsis, full name in the title
 test('G6 header: the charge line is inline, so the footer is one line', () => {
   // The rule lives in bulk-collect.css, not styles.css — a styles.css
   // scan reads nothing. D11 changes display: block → inline.
-  assert.match(bulk, /\.qc-head-charge-line \{\s*display:\s*inline;\s*\}/);
+  assert.match(bulk, /\.qc-head-charge-line \{\s*display:\s*inline;\s*overflow-wrap:\s*anywhere;\s*\}/); // G13du: anywhere added, inline intent kept
 });
 
 // ---- G7: amount — whole numbers, words only for decimals ------------

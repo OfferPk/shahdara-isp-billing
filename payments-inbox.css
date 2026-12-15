@@ -187,6 +187,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .filter-selects-group select {
@@ -209,6 +210,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   overflow-x: auto;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
+  overflow-wrap: anywhere;
 }
 
 .easypaisa-table {

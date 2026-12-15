@@ -1,5 +1,5 @@
 // CSS Phase 4 G13ba — components clip + text tail 16 (components.css only).
-// G13g8: census 376/314 after clip47 (+12 anywhere; profile-outage/saad-visits/profile-custody/checklist/deposit-settlement/deposit-offset/offset-entries/hardware-recovery/router-cred/group-billing-members/power-history/pole-assets prose rows).
+// G13h2: census 376/326 after clip48 (+12 anywhere; downtime/roznamcha/inventory/saad-visits/owner-khata/owner-month/wallet prose rows + qr-khata/payment-reassign/deposit-modal/roznamcha-note/owner-month containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The group-billing intro/count note and empty line, mohalla
 // dashboard heading, suspense intro/count note, warn, suggest
@@ -45,9 +45,9 @@ test('G13ba-1: group/suspense/power/supplier prose lines now break-word', () => 
 });
 
 test('G13ba-2: wrap census pinned after the twelve new lines', () => {
-  // G13ba: +12 prose lines break-word (314 total).
-  // G13bb: +12 more prose lines break-word (314 total).
-  // G13be: +12 more prose lines break-word (314 total).
+  // G13ba: +12 prose lines break-word (326 total).
+  // G13bb: +12 more prose lines break-word (326 total).
+  // G13be: +12 more prose lines break-word (326 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
   // G13br: +9 more prose lines break-word (330 total).
@@ -69,7 +69,7 @@ test('G13ba-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 314);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 326);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

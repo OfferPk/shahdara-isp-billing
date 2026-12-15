@@ -23,6 +23,7 @@
 .field-mode-view.field-view-big .field-mode-customer-btn {
   min-height: 68px;
   padding: var(--space-3) 14px;
+  overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-customer-main strong {
   font-size: 19px;
@@ -68,6 +69,7 @@
   min-height: 56px;
   font-size: 17px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-search {
   min-height: 56px;
@@ -76,6 +78,7 @@
 .field-mode-view.field-view-big .field-mode-zone-chip {
   min-height: 48px;
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 /* --- Route sheet outcome buttons: always big-touch --- */

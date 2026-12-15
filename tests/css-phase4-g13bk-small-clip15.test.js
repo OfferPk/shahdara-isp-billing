@@ -52,6 +52,6 @@ test('G13bk: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   assert.equal(total, 130); // G13bk clip tail 15: +8 break-word badge/chip/label lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 59); // G13bk: +4 anywhere untag/remove/empty-months lines
+  assert.equal(anywhere, 71); // G13bn clip tail 16: +12 anywhere action-button lines // G13bk: +4 anywhere untag/remove/empty-months lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

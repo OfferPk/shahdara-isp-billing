@@ -428,7 +428,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-receipt-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .shop-settlement-receipt-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 13px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .shop-settlement-receipt-list li small { color: var(--muted); overflow-wrap: break-word; }
-.shop-settlement-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
+.shop-settlement-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .shop-settlement-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .shop-settlement-gross-line { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .shop-settlement-gross-line strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -436,12 +436,12 @@ input[readonly], textarea[readonly] {
 .shop-settlement-split-hint.is-invalid { color: var(--color-overdue); }
 .shop-settlement-receipt-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; color: var(--ink); }
 .shop-passbook-section { margin-top: var(--space-5); border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
-.shop-passbook-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); }
+.shop-passbook-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .shop-passbook-controls label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .shop-passbook-rows { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .shop-passbook-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 13px; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .shop-passbook-rows li small { color: var(--muted); overflow-wrap: break-word; }
-.shop-passbook-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); }
+.shop-passbook-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .shop-settlement-cards { grid-template-columns: 1fr; }
   .shop-settlement-card p strong { text-align: left; }
@@ -481,9 +481,9 @@ input[readonly], textarea[readonly] {
 .billing-cycle-summary p small { color: var(--muted); }
 .billing-cycle-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .billing-cycle-last-run { color: var(--ink); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.billing-cycle-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
+.billing-cycle-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .billing-cycle-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.billing-cycle-totals { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); }
+.billing-cycle-totals { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .billing-cycle-totals p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-totals p strong { font-size: var(--text-md); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .billing-cycle-table { min-width: 0; width: 100%; }
@@ -522,9 +522,9 @@ input[readonly], textarea[readonly] {
 .complaint-register-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .complaint-register-summary p small { color: var(--muted); }
 .complaint-register-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
-.complaint-register-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
+.complaint-register-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-register-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.complaint-register-filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
+.complaint-register-filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .complaint-register-filters label { font-size: 13px; font-weight: 600; color: var(--ink); align-self: center; overflow-wrap: anywhere; }
 .complaint-register-summary-line { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .complaint-register-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -538,7 +538,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-card .complaint-inline-input { min-width: 0; flex: 1 1 160px; }
 .complaint-downtime-wrap { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; }
 .complaint-downtime-wrap .complaint-downtime-input { flex: 1 1 100px; }
-.complaint-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); }
+.complaint-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .complaint-register-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-49: daisy-chain alert banner on complaint cards. Theme tokens only (amber alert tint), so dark mode stays correct. */
 .complaint-chain-banner { background: var(--amber-bg); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
@@ -558,7 +558,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-card .complaint-upchain-body { display: block; color: var(--ink); }
 .complaint-register-card .complaint-upchain-warning { display: block; }
 /* SISP-177: bulk-assign bar above the register filters + material badge line on synced cards. Theme tokens only. */
-.complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); }
+.complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-bulk-bar[hidden] { display: none; }
 .complaint-bulk-count { font-size: 13px; font-weight: 600; color: var(--ink); }
 .complaint-bulk-input { flex: 1 1 160px; min-width: 0; }
@@ -604,7 +604,7 @@ input[readonly], textarea[readonly] {
 .profile-uptime-cert-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .uptime-certificate-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .uptime-certificate-customer { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
-.uptime-certificate-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.uptime-certificate-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .uptime-certificate-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
 .uptime-certificate-month {
   min-height: 42px;
@@ -692,8 +692,8 @@ input[readonly], textarea[readonly] {
 .jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .jc-core-name { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .jc-core-name strong { color: var(--ink); }
-.jc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
-.jc-add-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); }
+.jc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); overflow-wrap: anywhere; }
+.jc-add-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .jc-core-row { grid-template-columns: 22px 1fr; }
 }

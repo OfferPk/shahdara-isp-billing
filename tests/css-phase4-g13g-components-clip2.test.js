@@ -1,5 +1,5 @@
 // CSS Phase 4 G13g — components clip + text tail 2 (components.css only).
-// G13eu: census 376/242 after clip41 (+12 anywhere; letterhead/pole-registry/credit-transfer/system-health/speed-entry/bulk-tariff containers).
+// G13ez: census 376/254 after clip42 (+12 anywhere; shop/billing-cycle/complaint-register/uptime/jc containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Next prose/meta lines that had no overflow-wrap now wrap between
 // words (break-word, the G13c/G13e sentence-line treatment); the
@@ -61,7 +61,7 @@ test('G13g-4: wrap census pinned, design ellipsis kept', () => {
   // G13t: +12 more prose lines break-word (184 total).
   // G13ae: +12 more prose lines break-word (220 total).
   // G13ai: +12 more prose lines break-word (232 total).
-  // G13al: +10 prose lines break-word, +2 flex lines anywhere (242 total).
+  // G13al: +10 prose lines break-word, +2 flex lines anywhere (254 total).
   // G13aq: +12 more prose lines break-word (254 total).
   // G13at: +12 more prose lines break-word (266 total).
   // G13ba: +12 more prose lines break-word (278 total).
@@ -89,7 +89,7 @@ test('G13g-4: wrap census pinned, design ellipsis kept', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 242);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 254);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
 });

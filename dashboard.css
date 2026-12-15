@@ -320,6 +320,7 @@
   grid-template-columns: 1.5fr 1fr 1.2fr;
   gap: var(--space-4);
   align-items: stretch;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-chart-card {
@@ -369,6 +370,7 @@
   align-items: stretch;
   justify-content: flex-start;
   min-height: 190px;
+  overflow-wrap: anywhere;
 }
 
 .chart-svg-container .chart-top-bar { width: 100%; }
@@ -1071,6 +1073,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-1-5) var(--space-4);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .briefing-stat-row {
@@ -1737,6 +1740,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(3, 1fr);
   gap: var(--space-3);
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .badge-expansion {
@@ -1824,6 +1828,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-2);
   width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .acquisition-roi-row {
@@ -3278,6 +3283,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-2-5);
   margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
 }
 
 .srv6-stat-card {
@@ -3288,6 +3294,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .srv6-stat-label {
@@ -4172,6 +4179,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-md);
   padding: var(--space-4);
   box-shadow: 0 1px 3px color-mix(in srgb, black 4%, transparent);
+  overflow-wrap: anywhere;
 }
 
 .worklists-card-header {
@@ -4203,6 +4211,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-2-5);
   margin: var(--space-1) 0;
+  overflow-wrap: anywhere;
 }
 
 .worklists-card-kpi {
@@ -4213,6 +4222,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: calc(var(--space-0-5) + var(--space-0-25));
+  overflow-wrap: anywhere;
 }
 
 .worklists-card-kpi-label {
@@ -4263,6 +4273,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   max-height: 90dvh;
+  overflow-wrap: anywhere;
 }
 
 .worklist-modal-header {
@@ -4420,6 +4431,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 .worklist-item {

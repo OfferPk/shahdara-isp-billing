@@ -1060,7 +1060,7 @@
 }
 
 .briefing-slip-title {
-  font: 800 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   letter-spacing: 0.03em;
   margin: var(--space-1) 0 var(--space-0-5);
   color: var(--ink);
@@ -3357,7 +3357,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .srv6-stat-val {
-  font: 800 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -3407,7 +3407,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .flex-algo-stat-val {
-  font: 800 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -3448,7 +3448,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .optical-evm-stat-val {
-  font: 800 15px/1.2 Manrope, system-ui, sans-serif;
+  font: 800 var(--text-card-name)/1.2 Manrope, system-ui, sans-serif;
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -5578,7 +5578,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .recent-payments-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -5788,7 +5788,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .power-outage-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -5865,7 +5865,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .expired-holds-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -5966,7 +5966,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .upsell-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -6103,7 +6103,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .partner-digest-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -6151,7 +6151,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .hwaudit-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -6257,7 +6257,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .revleak-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -6368,7 +6368,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .winback-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -6617,7 +6617,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .fuel-efficiency-title {
-  font: 700 15px Manrope, system-ui, sans-serif;
+  font: 700 var(--text-card-name) Manrope, system-ui, sans-serif;
   color: var(--ink);
   margin: 0; overflow-wrap: break-word;
   overflow-wrap: anywhere;

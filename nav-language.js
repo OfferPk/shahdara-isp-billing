@@ -12790,7 +12790,22 @@ export const VISIBLE_TEXT_UR = {
   'OTDR Fiber Trace': 'OTDR فائبر ٹریس',
   'Tech GPS Radar': 'ٹیک GPS ریڈار',
   'Optical Power Meter': 'آپٹیکل پاور میٹر',
-  'Fusion Splice Audit': 'فیوژن اسپلائس آڈٹ'
+  'Fusion Splice Audit': 'فیوژن اسپلائس آڈٹ',
+  // CSS Phase 4 G22c8 (content-words slice 81): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Optional': 'اختیاری',
+  'Declined': 'مسترد',
+  'Shop': 'دکان',
+  'In person': 'بالمشافہ',
+  'Ready': 'تیار',
+  'Available units only': 'صرف دستیاب یونٹ',
+  'Bank transfer': 'بینک منتقلی',
+  'By message': 'پیغام کے ذریعے',
+  'Checking...': 'جانچ ہو رہی ہے...',
+  'Choose category': 'زمرہ منتخب کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13467,7 +13482,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'ODN Span and Connector Interface Parameters': 'ODN اسپین اور کنیکٹر انٹرفیس پیرامیٹرز',
   'ORL Inspection Metadata': 'ORL معائنہ میٹا ڈیٹا',
   'Recent optical return loss field audits': 'حالیہ آپٹیکل ریٹرن لاس فیلڈ آڈٹ',
-  'Close Cleaver modal': 'کلیور بند کریں'
+  'Close Cleaver modal': 'کلیور بند کریں',
+  // CSS Phase 4 G22c8 (content-words slice 81): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Cleaver Model': 'کلیور ماڈل منتخب کریں',
+  'Select Carriage Height': 'کیریج اونچائی منتخب کریں',
+  'Fiber Cleaver Rotary Blade Dial Visualizer': 'فائبر کلیور روٹری بلیڈ ڈائل ویژولائزر',
+  'Cleaver Rotary Controls and End-Face Metrics': 'کلیور روٹری کنٹرول اور اینڈ فیس میٹرکس',
+  'Cleaver Maintenance Metadata': 'کلیور دیکھ بھال میٹا ڈیٹا',
+  'Recent fiber cleaver blade audits': 'حالیہ فائبر کلیور بلیڈ آڈٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

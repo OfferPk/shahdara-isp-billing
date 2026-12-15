@@ -77,8 +77,8 @@ test('G22bp: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred eighty-five visible entries before this slice,
   // ten added here; three hundred forty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 875); // G22c7 slice 80 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 456); // G22c7 slice 80 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 885); // G22c8 slice 81 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 462); // G22c8 slice 81 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bp: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Payments Inbox');
   const meterEl = ariaEl('Backup conflicts');
-  const otherEl = ariaEl('Select Cleaver Model');
+  const otherEl = ariaEl('Close OLTS modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bp: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ادائیگی ان باکس');
   assert.equal(meterEl.attrs['aria-label'], 'بیک اپ تصادم');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Cleaver Model', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close OLTS modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Payments Inbox');
   assert.equal(meterEl.attrs['aria-label'], 'Backup conflicts');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Cleaver Model');
+  assert.equal(otherEl.attrs['aria-label'], 'Close OLTS modal');
 });

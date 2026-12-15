@@ -76,8 +76,8 @@ test('G22aj: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred sixty-five visible entries before this slice,
   // ten added here; one hundred fifty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 505); // G22aw slice 43 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 234); // G22aw slice 43 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 515); // G22ax slice 44 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 240); // G22ax slice 44 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22aj: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
   const meterEl = ariaEl('Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram');
-  const otherEl = ariaEl('Find a saved image by receipt number or customer name');
+  const otherEl = ariaEl('Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22aj: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کیریئر وی پی ایل ایس خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر سیگمنٹ روٹنگ خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Find a saved image by receipt number or customer name', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Carrier VPLS Full-Mesh Architecture and MAC Dynamics');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier Segment Routing Flexible Algorithm Multi Plane Routing Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Find a saved image by receipt number or customer name');
+  assert.equal(otherEl.attrs['aria-label'], 'Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
 });

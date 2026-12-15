@@ -1,0 +1,55 @@
+// CSS Phase 4 G42u — styles hex tail 15, dark amber and
+// deep amber pair slice.
+// Census at base: the dark amber literal rode the body at
+// eight sites, every one a text colour inside a dark-scoped
+// rule, and the deep amber literal at six sites (two text
+// colours, two backgrounds, one border, one gradient stop). The pending token holds
+// the dark amber as its dark value in both dark token
+// blocks, and the deep amber token is defined once in the
+// root token block with no dark override, so rendering is
+// identical in both themes — no flip. The slate and pale
+// base families were skipped: their base backgrounds would
+// flip unreadable in dark, one pale literal also sits in an
+// attribute selector matching inline styles, and the
+// paid-background literal also sits in the minified head.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42u: dark amber and deep amber hex are gone from the whole sheet', () => {
+  assert.ok(!/#fbbf24/i.test(raw), 'dark amber literal remains');
+  assert.ok(!/#d97706/i.test(raw), 'deep amber literal remains');
+});
+
+test('G42u: every migrated site rides the two tokens', () => {
+  // Twelve pending mentions: eight migrated sites plus the
+  // four that already rode the token.
+  assert.equal(raw.split('var(--color-pending)').length - 1, 12);
+  assert.equal(raw.split('var(--td-risk-moderate-deep)').length - 1, 6);
+});
+
+test('G42u: tokens hold the literal values unchanged across themes', () => {
+  assert.equal(tokens.split('--color-pending: #fbbf24;').length - 1, 2);
+  assert.equal(tokens.split('--td-risk-moderate-deep: #D97706;').length - 1, 1);
+});
+
+test('G42u: migrated sites stay text, background, border or gradient colours', () => {
+  const body = strip(raw);
+  for (const m of body.matchAll(/var\(--(?:color-pending|td-risk-moderate-deep)\)/g)) {
+    const before = body.slice(Math.max(0, m.index - 60), m.index);
+    assert.ok(/(background|color|border[^:;{}]*):[^;{}]*$/.test(before),
+      'migrated token outside color/background/border/gradient: ' + before.trim());
+  }
+});
+
+test('G42u: distinct hex count drops by two', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 582, String(distinct.size));
+});

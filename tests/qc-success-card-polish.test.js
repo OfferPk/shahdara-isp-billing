@@ -1,3 +1,4 @@
+// G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -209,12 +210,12 @@ test('customer: number badge CSS — solid orange fill, white digit, no new hex'
   // call-centres numbered-badge look (solid orange square, white
   // digit) with the billing app's own already-counted literals.
   const badge = ruleBlock(stylesSrc, '.qc-num-badge {');
-  assert.ok(badge.includes('background: #d97706'), 'badge fill must be the existing amber literal (theme-stable)');
+  assert.ok(badge.includes('background: var(--td-risk-moderate-deep)'), 'badge fill rides the deep-amber token (G42u, same value, theme-stable)');
   assert.ok(badge.includes('color: var(--color-neutral-0)'), 'badge digit must be white');
   assert.ok(badge.includes('font-weight: 800'), 'badge digit must be weight 800 like the call-centres reference');
   assert.ok(badge.includes('border-radius: 6px'), 'badge must be a 6px-radius square like the reference');
   const hexes = badge.match(/#[0-9a-fA-F]{3,8}/g) || [];
-  assert.deepEqual(hexes.sort(), ['#d97706'], 'badge rule must carry no hex beyond the already-counted amber (G42i: white digit rides the neutral token)');
+  assert.deepEqual(hexes.sort(), [], 'badge rule must carry no hex (G42u: amber fill rides the deep-amber token; G42i: white digit rides the neutral token)');
   const stack = ruleBlock(stylesSrc, '.qc-cust-left {');
   assert.ok(stack.includes('flex-direction: column'), 'badge + label must stack vertically');
   assert.ok(stack.includes('align-items: flex-start'), 'stack must be left-aligned');

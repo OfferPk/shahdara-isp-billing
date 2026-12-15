@@ -45,8 +45,8 @@ test('G13ak: wallet duplicate prose and payment error wrap', () => {
 
 test('G13ak: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 80);
+  assert.equal(total, 91); // G13an clip tail 8: +11 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 13);
+  assert.equal(anywhere, 14); // G13an: +1 anywhere (flex profile counter)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

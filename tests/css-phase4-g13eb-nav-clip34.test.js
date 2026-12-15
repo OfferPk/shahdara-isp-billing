@@ -42,6 +42,7 @@ test('G13eb: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13eb census: modal-card/container lines added anywhere.
   // G13ee census: modal/dialog container lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 328);
+  // G13ei census: modal-card/section container lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 343);
   assert.ok(!nav.includes('word-break: break-all'));
 });

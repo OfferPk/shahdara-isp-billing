@@ -401,6 +401,7 @@ body.drawer-open {
   border-radius: 9px;
   background: var(--surface-2);
   border: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
 .drawer-technical-summary {
@@ -3195,6 +3196,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Form inputs inside wizard */
 .wizard-form-group {
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .wizard-form-row {
@@ -3261,6 +3263,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-checkbox-row {
   margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
 }
 
 .wizard-checkbox-label {
@@ -4302,6 +4305,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 14px var(--space-4);
   margin-bottom: 14px;
   animation: navFadeIn var(--motion-slow) ease-out;
+  overflow-wrap: anywhere;
 }
 
 .work-order-panel-header {
@@ -5332,6 +5336,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 0;
   max-height: 240px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .van-inventory-modal {
@@ -5433,6 +5438,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .aerial-sectors-table-card {
   margin-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .aerial-catenary-svg {
@@ -5531,6 +5537,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .opm-testing-modal-card {
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .opm-gauge-svg {
@@ -5565,6 +5572,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .vfl-modal-card {
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .vfl-laser-svg {
@@ -5606,6 +5614,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fusion-splice-modal-card {
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .fusion-splice-svg {
@@ -5633,6 +5642,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wifi-survey-modal-card {
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .wifi-survey-svg {
@@ -5765,6 +5775,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
   padding: 14px;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-chart-wrap {
@@ -5787,6 +5798,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--ds-radius);
   padding: 14px;
   background: var(--surface);
+  overflow-wrap: anywhere;
 }
 
 .optical-breakdown-table {
@@ -5853,6 +5865,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-budget-history-section {
   border-top: 1px solid var(--line);
   padding-top: 14px;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-history-list {
@@ -8480,6 +8493,7 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-banner-desc {
@@ -9252,6 +9266,7 @@ body {
   padding: var(--space-6);
   text-align: center;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .qc-proof-img {
   max-height: 80px;

@@ -43,8 +43,9 @@ test('G42aw: census drops from 601 to 584', () => {
   // the live census was then 569; G42ay demoted fifteen
   // statement-58 print flags, so it was then 554; G42az demoted sixteen
   // thermal print sizing flags; G42b0 then demoted the thermal
-  // background, type, colour and field-display flags, so it is now 525.
-  assert.equal((css.match(/!important/g) || []).length, 525);
+  // background, type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
+  // position and background flags, so it is now 505.
+  assert.equal((css.match(/!important/g) || []).length, 505);
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {

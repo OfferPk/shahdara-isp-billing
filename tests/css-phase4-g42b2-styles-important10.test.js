@@ -10,7 +10,8 @@
 // and the visibility/display print guards stay load-bearing.
 // 485 stayed; G42b3 then demoted thirteen reminder print
 // flags, so 472 stayed; G42b4 then demoted fifteen QC close-
-// button flags, so 457 stay.
+// button flags, so 457 stayed; G42b5 then demoted twenty-three ID
+// close-button flags, so 434 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,8 +25,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b2: census drops from 505 to 485, then G42b3 to 472 and G42b4 to 457', () => {
-  assert.equal((css.match(/!important/g) || []).length, 457);
+test('G42b2: census drops from 505 to 485, then G42b3 to 472 G42b4 to 457 and G42b5 to 434', () => {
+  assert.equal((css.match(/!important/g) || []).length, 434);
 });
 
 test('G42b2: batch inner containers demote five flags', () => {

@@ -15,7 +15,8 @@
 // targets this button, and the dark-contrast flagged groups do
 // not include the close classes it carries. The min-height flags
 // stay load-bearing: the button floor and the close-button floor
-// are themselves flagged. 457 stay.
+// are themselves flagged. 457 stayed; G42b5 then demoted
+// twenty-three ID close-button flags, so 434 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,8 +31,8 @@ const blocksFor = (sel) => {
   return out;
 };
 
-test('G42b4: census drops from 472 to 457', () => {
-  assert.equal((css.match(/!important/g) || []).length, 457);
+test('G42b4: census drops from 472 to 457, then G42b5 to 434', () => {
+  assert.equal((css.match(/!important/g) || []).length, 434);
 });
 
 test('G42b4: superseded 32px close rule demotes seven flags', () => {

@@ -27,12 +27,14 @@ test('connection-health polish: close is a 34px soft-slate SVG X, shared rule is
   const styles = read('styles.css');
   const defeater = styles.match(/#networkHealthModal #networkHealthModalClose \{[^}]*\}/s);
   assert.ok(defeater, 'id-scoped close defeater exists in styles.css');
-  assert.match(defeater[0], /width: 34px !important;/, 'close is 34px wide');
-  assert.match(defeater[0], /height: 34px !important;/, 'close is 34px tall');
+  // G42b5 demoted the ID close flags (two-ID selector outranks the
+  // shared rule); values unchanged, only min-height keeps its flag.
+  assert.match(defeater[0], /width: 34px;/, 'close is 34px wide');
+  assert.match(defeater[0], /height: 34px;/, 'close is 34px tall');
   assert.match(defeater[0], /min-height: 34px !important;/, 'close defeats the 44px floor');
-  assert.match(defeater[0], /background: var\(--color-slate-100\) !important;/, 'close bg is the soft-slate token');
-  assert.match(defeater[0], /color: var\(--color-slate-700\) !important;/, 'close text is the slate token');
-  assert.match(defeater[0], /font-size: 16px !important;/, 'close glyph is 16px');
+  assert.match(defeater[0], /background: var\(--color-slate-100\);/, 'close bg is the soft-slate token');
+  assert.match(defeater[0], /color: var\(--color-slate-700\);/, 'close text is the slate token');
+  assert.match(defeater[0], /font-size: 16px;/, 'close glyph is 16px');
   // Global close-button sweep (2026-12-06, rebased 2026-12-10): the shared
   // rule IS touched — retargeted from overdue-red to the sweep slate.
   // The SISP-87 audit pin is superseded; the close stays 34px soft-slate.

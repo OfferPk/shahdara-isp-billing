@@ -75,8 +75,8 @@ test('G22w: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22w: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred thirty-five visible entries before this slice, ten
   // added here; seventy-two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1005); // G22e0 slice 93 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 534); // G22e0 slice 93 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1015); // G22e1 slice 94 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 540); // G22e1 slice 94 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22w: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Pending Actions Center');
   const meterEl = ariaEl('Search customers for field collection');
-  const otherEl = ariaEl('Select Drop Retention Preset');
+  const otherEl = ariaEl('Drop Retention Graphical Display');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22w: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'زیر التوا کاموں کا مرکز');
   assert.equal(meterEl.attrs['aria-label'], 'فیلڈ وصولی کے لیے گاہک تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pending Actions Center');
   assert.equal(meterEl.attrs['aria-label'], 'Search customers for field collection');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Drop Retention Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Drop Retention Graphical Display');
 });

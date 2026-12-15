@@ -1,5 +1,5 @@
 // CSS Phase 4 G13e — components clip + text tail (components.css only).
-// G13ed: census 376/194 after clip37 (+12 anywhere; analytics-grid/banner/jc/field-mode containers).
+// G13eg: census 376/206 after clip38 (+12 anywhere; ticket/field-bag/fiber/outage/storm containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Remaining prose/meta lines that had no overflow-wrap at all now wrap
 // between words (break-word, the G13c sentence-line treatment); the
@@ -94,7 +94,7 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 194);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 206);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

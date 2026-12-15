@@ -29,8 +29,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b3: census drops from 485 to 472', () => {
-  assert.equal((css.match(/!important/g) || []).length, 472);
+test('G42b3: census drops from 485 to 472, then G42b4 to 457', () => {
+  assert.equal((css.match(/!important/g) || []).length, 457);
 });
 
 test('G42b3: reminder print area demotes nine flags', () => {

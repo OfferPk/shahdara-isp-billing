@@ -505,7 +505,9 @@ test('redesign: touch targets — (i) 36px / (X) 34px; Change pills 22px visual 
   assert.ok(info.includes('min-height: 36px'), '(i) button min-height must be 36px');
   // P3-9: the duplicated one-line 34px rule was removed; pin the
   // governing 34px block (with background/color) by its full text.
-  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {\n  width: 34px !important;\n  height: 34px !important;\n  min-width: 34px !important;\n  min-height: 34px !important;\n  background: var(--color-slate-100) !important;'), '(X) button must be 34x34');
+  // G42b4: sizing/background demoted from the important tier
+  // (ID selector wins); min-height stays flagged vs the button floor.
+  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {\n  width: 34px;\n  height: 34px;\n  min-width: 34px;\n  min-height: 34px !important;\n  background: var(--color-slate-100);'), '(X) button must be 34x34');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
   assert.ok(pill.includes('height: 22px'), 'Change pill visual height must be 22px');
   assert.ok(pill.includes('-webkit-tap-highlight-color: transparent'), 'Change pill must suppress the tap highlight');

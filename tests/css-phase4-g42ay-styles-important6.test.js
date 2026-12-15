@@ -33,8 +33,9 @@ test('G42ay: census drops from 569 to 554', () => {
   // type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
   // position and background flags, so it was then 505; G42b2
   // demoted twenty print inner-container flags, so it was then 485; G42b3
-  // demoted thirteen reminder print flags, so it is now 472.
-  assert.equal((css.match(/!important/g) || []).length, 472);
+  // demoted thirteen reminder print flags, so it was then 472; G42b4
+  // demoted fifteen QC close-button flags, so it is now 457.
+  assert.equal((css.match(/!important/g) || []).length, 457);
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

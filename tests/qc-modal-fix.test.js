@@ -271,9 +271,11 @@ test('(9) the High filter pill is rose and the counts are counter badges', () =>
   // and the SUCCESS header close is 34px too (global close-button
   // sweep, 2026-12-06 — the unscoped rule was 36px before the sweep).
   assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) \.help-info-btn\s*\{[^}]*width:\s*34px/, 'picker header info button must be 34px');
-  assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px !important/, 'picker header close button must be 34px');
+  // G42b4: width demoted from the important tier — the ID
+  // selectors outrank every competing close rule, 34px unchanged.
+  assert.match(styles, /#quickCollectModal:not\(\.qc-success-open\) #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px;/, 'picker header close button must be 34px');
   assert.match(styles, /#quickCollectModal \.help-info-btn\s*\{[^}]*width:\s*40px/, 'success header info button must stay 40px');
-  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px !important/, 'success header close button is 34px (sweep-unified, was 36px)');
+  assert.match(styles, /#quickCollectModal #closeQuickCollectModalBtn\s*\{[^}]*width:\s*34px;/, 'success header close button is 34px (sweep-unified, was 36px)');
 });
 
 test('(10) Day Summary is a borderless mint button and the footer is a slate segmented bar', () => {

@@ -1,0 +1,100 @@
+// CSS Phase 4 G42b4 — styles important tail 12. Census at base:
+// 472 flagged declarations (comments excluded). The Quick Collect
+// close button demotes fifteen flags across its three rules: the
+// superseded 32px rule (width, min-width, border-radius,
+// background, colour, font-size, flex-shrink), the picker-state
+// rule (width, height, min-width) and the governing unscoped rule
+// (width, height, min-width, background, colour). Every selector
+// carries two IDs (2,0,0), the picker rule (2,1,0) with :not, so
+// demoted declarations still outrank the shared close-button rule
+// in components.css (0,1,0), its hover/active twins (0,2,0), the
+// dashboard close rule (0,1,0) and the styles.css close sizing
+// rule (0,1,0) — none of them flagged. The later governing rule
+// still beats the superseded 32px values at equal specificity by
+// position, exactly as flagged-vs-flagged did. No other sheet
+// targets this button, and the dark-contrast flagged groups do
+// not include the close classes it carries. The min-height flags
+// stay load-bearing: the button floor and the close-button floor
+// are themselves flagged. 457 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blocksFor = (sel) => {
+  const out = [...css.matchAll(new RegExp(sel + ' \\{([^{}]*)\\}', 'g'))]
+    .map((m) => m[1]);
+  assert.ok(out.length > 0, sel + ' rule exists');
+  return out;
+};
+
+test('G42b4: census drops from 472 to 457', () => {
+  assert.equal((css.match(/!important/g) || []).length, 457);
+});
+
+test('G42b4: superseded 32px close rule demotes seven flags', () => {
+  const [first] = blocksFor('#quickCollectModal #closeQuickCollectModalBtn');
+  for (const d of [/width: 32px;/, /min-width: 32px;/,
+    /border-radius: 50%;/, /background: var\(--color-neutral-100\);/,
+    /color: var\(--ink\);/, /font-size: 16px;/, /flex-shrink: 0;/]) {
+    assert.match(first, d);
+  }
+  assert.doesNotMatch(first, /!important/);
+});
+
+test('G42b4: picker and governing close rules demote sizing/surface', () => {
+  const [picker] = blocksFor(
+    '#quickCollectModal:not\\(\\.qc-success-open\\) #closeQuickCollectModalBtn');
+  for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/]) {
+    assert.match(picker, d);
+  }
+  assert.doesNotMatch(picker, /(?<![-\w])(width|height|min-width):[^;]*!important/);
+  const blocks = blocksFor('#quickCollectModal #closeQuickCollectModalBtn');
+  const governing = blocks[blocks.length - 1];
+  for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
+    /background: var\(--color-slate-100\);/,
+    /color: var\(--color-slate-700\);/]) {
+    assert.match(governing, d);
+  }
+  assert.doesNotMatch(governing,
+    /(?<![-\w])(width|height|min-width|background|color):[^;]*!important/);
+});
+
+test('G42b4: competitors sit below the demoted rules, unflagged', () => {
+  // Shared close rule + hover twin in components.css, dashboard
+  // close rule: single-class selectors, no flags on these props.
+  const components = read('components.css')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(components, /\.close-button,\s*\.modal-close-btn,/);
+  assert.match(components, /\.close-button:hover,/);
+  assert.doesNotMatch(components,
+    /\.close-button[^{]*\{[^}]*!important/);
+  const dashboard = read('dashboard.css')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  // (Its print display flag does not reach this button, which
+  // carries close-button/modal-close, not modal-close-btn.)
+  assert.doesNotMatch(dashboard,
+    /\.modal-close-btn \{[^}]*(width|height|background|color|font-size|border-radius)[^;]*!important/);
+  // No other sheet targets this button at all.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'dark-contrast.css', 'field-view.css', 'ui-feedback.css',
+    'screen-router.css', 'bulk-collect.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other, /closeQuickCollectModalBtn/, f);
+  }
+});
+
+test('G42b4: min-height flags stay load-bearing vs the floors', () => {
+  const [picker] = blocksFor(
+    '#quickCollectModal:not\\(\\.qc-success-open\\) #closeQuickCollectModalBtn');
+  assert.match(picker, /min-height: 34px !important;/);
+  const blocks = blocksFor('#quickCollectModal #closeQuickCollectModalBtn');
+  assert.match(blocks[blocks.length - 1],
+    /min-height: 34px !important;/);
+  // The rival floors are themselves flagged.
+  assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
+  assert.match(css,
+    /button:not\(\[hidden\]\)\.close-button,[^}]*min-height: 34px !important;/);
+});

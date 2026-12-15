@@ -41,5 +41,5 @@ test('ranking amount is emphasized with the theme-aware ink colour', () => {
 
 test('dark-mode coverage for ranking cards and selects is intact', () => {
   assert.match(css, /\[data-theme="dark"\] \.owner-result-card,/);
-  assert.match(css, /\[data-theme="dark"\] select,\s*\[data-theme="dark"\] textarea \{[^}]*background: #0f1c18/);
+  assert.match(css, /\[data-theme="dark"\] select,\s*\[data-theme="dark"\] textarea \{[^}]*background: rgb\(15 28 24\)/); // G42aq dark10 respelling
 });

@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
@@ -67,5 +68,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 571, String(distinct.size));
+  assert.equal(distinct.size, 564, String(distinct.size));
 });

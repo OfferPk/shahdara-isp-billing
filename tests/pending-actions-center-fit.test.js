@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
@@ -359,7 +360,7 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(stylesSrc), 571, 'styles.css must stay at 571 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(hexCount(stylesSrc), 564, 'styles.css must stay at 564 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   // nav.css 162 -> 164: the two new hex are the fallbacks the spec
   // itself mandates — var(--ds-brand, #0F5338) on .pending-wa-btn and
   // var(--color-neutral-100, #f0f4f2) on the close override. Both values

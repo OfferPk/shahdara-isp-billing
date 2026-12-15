@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // CSS Phase 4 G42w — styles hex tail 17, info blue, due
@@ -38,7 +39,7 @@ test('G42w: every migrated site rides the tokens', () => {
   assert.equal(raw.split('var(--color-info)').length - 1, 10);
   assert.equal(raw.split('var(--primary-dark)').length - 1, 2);
   assert.equal(raw.split('var(--td-risk-high)').length - 1, 1);
-  assert.equal(raw.split('var(--muted)').length - 1, 128);
+  assert.equal(raw.split('var(--muted)').length - 1, 129 /* G42z: expenses notes fallback dropped */);
 });
 
 test('G42w: tokens hold the literal values unchanged across themes', () => {
@@ -68,5 +69,5 @@ test('G42w: migrated sites stay background or fill colours', () => {
 test('G42w: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 571, String(distinct.size));
+  assert.equal(distinct.size, 564, String(distinct.size));
 });

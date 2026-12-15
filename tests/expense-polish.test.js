@@ -1,3 +1,4 @@
+// G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
@@ -159,7 +160,8 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
 
   // Fix 3 — double dividers gone; note rides in a subtle strip; empty
   // note is a minimal muted "(No note)" (same literal #1679 uses).
-  assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(5\) \{\s*grid-area: notes;\s*font-size: 12px;\s*color: var\(--muted, #556b62\);\s*text-align: start;\s*\}/s, 'notes cell has no divider');
+  // G42z: dead muted fallback dropped; pin updated.
+  assert.match(css, /#expensesView \.table-scroll tbody td:nth-child\(5\) \{\s*grid-area: notes;\s*font-size: 12px;\s*color: var\(--muted\);\s*text-align: start;\s*\}/s, 'notes cell has no divider');
   assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td\.expense-actions \{[^}]*border-top:/s, 'actions cell has no divider');
   assert.match(css, /td:nth-child\(5\) \.expense-note-text \{\s*display: inline-block;\s*background: var\(--color-slate-50\);\s*border-radius: var\(--radius-xs\);\s*padding: 6px var\(--space-2-5\);\s*font-size: 12\.5px;/s, 'note strip');
   assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(5\) \.expense-note-text \{\s*background: var\(--color-slate-100\);/s, 'note strip dark');

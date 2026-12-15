@@ -1,0 +1,56 @@
+// CSS Phase 4 G42b9 — styles important tail 17. Census at base:
+// 391 flagged declarations (comments excluded). Fourteen flags
+// demote across audited families: the Quick Collect non-success
+// eyebrow hide (ID-scoped, no competing display rule for the
+// eyebrow), the Quick Collect success capturing/print control hides
+// (ID-scoped selector lists; no other sheet sets display on those
+// controls), the mobile expenses table width pair (ID-scoped, above
+// the table-scroll base and its 740px phone min-width), the
+// end-of-day dismiss min-width pair (the heavier button rule
+// governs the same element; both min-height flags stay against the
+// flagged 44px button floor), the Quick Collect search and filter
+// 36px height pairs (ID/class-scoped, above the form-grid 44px
+// input floor), and the top-defaulters title border reset (no h2
+// border rule anywhere; its font-size flag stays against the
+// flagged phone heading clamp, and the header padding/margin/top
+// flags stay against the flagged sticky-header block). Kept
+// load-bearing, disclosed: print visibility/display guards, modal
+// sizing, statement-58 displays, phone dialog shell, button floor,
+// hidden guards, focus baseline, reduced motion, health-pill
+// hardening, the window-toggle active flags and the dark active
+// month flag (both beat inline styles), the WhatsApp button flags
+// (an inline-styled instance exists), the cert print card
+// background/colour/width flags (dark twins and the flagged phone
+// shell), and the non-print families not audited here. 377 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('G42b9: census drops from 391 to 377', () => {
+  assert.equal((css.match(/!important/g) || []).length, 377);
+});
+
+test('G42b9: QC eyebrow and success control hides demote', () => {
+  assert.match(css, /#quickCollectModal:not\(\.qc-success-open\) \.modal-heading \.eyebrow \{\s*display: none;\s*\}/);
+  assert.match(css, /#quickCollectModal\.qc-success-open\.is-capturing \.modal-close \{ display: none; \}/);
+  assert.match(css, /#quickCollectModal\.qc-success-open \.modal-close \{ display: none; \}/);
+});
+
+test('G42b9: expenses table width pair demotes', () => {
+  assert.match(css, /#expensesView \.table-scroll table \{\s*min-width: 100%;\s*width: 100%;\s*display: block;\s*\}/);
+});
+
+test('G42b9: dismiss min-width demotes, min-height floor flags stay', () => {
+  assert.match(css, /\.eds-panel-dismiss \{\s*position: absolute;[\s\S]*?min-width: 28px;\s*min-height: 28px !important;/);
+  assert.match(css, /button:not\(\[hidden\]\)\.eds-panel-dismiss \{\s*width: 28px;\s*height: 28px;\s*min-width: 28px;\s*min-height: 28px !important;/);
+});
+
+test('G42b9: QC 36px heights and defaulters title border demote, clamp flag stays', () => {
+  assert.match(css, /#quickCollectModal \.qc-search-input \{[\s\S]*?height: 36px;\s*min-height: 36px;/);
+  assert.match(css, /\.qc-filter-row-2col \.qc-input \{[\s\S]*?height: 36px;\s*min-height: 36px;/);
+  assert.match(css, /\.top-defaulters-modal \.billing-modal-header h2 \{\s*font-size: 16px !important;\s*border: 0;\s*border-inline-start: 0;\s*padding-inline-start: 0;\s*\}/);
+  assert.match(css, /\.top-defaulters-modal \.billing-modal-header \{\s*padding-top: var\(--space-4\) !important;/);
+});

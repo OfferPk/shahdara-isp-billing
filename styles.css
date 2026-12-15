@@ -9702,8 +9702,8 @@ html, body {
   /* QC list polish (2026-12-05, item 1, parent D1): 36px search —
      a modal-local density exception to the 44px floor. padding-block
      6px so the 1rem text is not clipped in the 36px box. */
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 36px;
+  min-height: 36px;
   padding-block: 6px;
 }
 
@@ -11517,7 +11517,7 @@ button:not([hidden]).qc-date-chip {
   gap: var(--space-2);
 }
 #quickCollectModal:not(.qc-success-open) .modal-heading .eyebrow {
-  display: none !important;
+  display: none;
 }
 #quickCollectModal:not(.qc-success-open) #quickCollectTitle {
   font-size: 16px !important;
@@ -11606,8 +11606,8 @@ button:not([hidden]).qc-date-chip {
   font-size: 16px;
   /* QC list polish (2026-12-05, item 1, parent D1): 36px controls —
      a modal-local density exception to the 44px floor. */
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 36px;
+  min-height: 36px;
   /* QC list view 3 glitches (2026-12-05, parent G3): the 10px
      vertical padding left a 14px content box for a ~15.6px line
      box, so the descender of the 'g' in 'Highest dues' clipped.
@@ -11718,7 +11718,7 @@ button:not([hidden]).qc-date-chip {
   inset-inline-end: 6px;
   width: 28px;
   height: 28px;
-  min-width: 28px !important;
+  min-width: 28px;
   min-height: 28px !important;
   padding: 0;
   border-radius: 50%;
@@ -11737,7 +11737,7 @@ button:not([hidden]).qc-date-chip {
 button:not([hidden]).eds-panel-dismiss {
   width: 28px;
   height: 28px;
-  min-width: 28px !important;
+  min-width: 28px;
   min-height: 28px !important;
   flex-shrink: 0;
   border-radius: 9999px;
@@ -12517,12 +12517,12 @@ dialog .modal-heading[hidden] { display: none !important; }
 #quickCollectModal.qc-success-open.is-capturing .change-btn,
 #quickCollectModal.qc-success-open.is-capturing .copy-btn,
 #quickCollectModal.qc-success-open.is-capturing .info-btn,
-#quickCollectModal.qc-success-open.is-capturing .modal-close { display: none !important; }
+#quickCollectModal.qc-success-open.is-capturing .modal-close { display: none; }
 @media print {
   #quickCollectModal.qc-success-open .change-btn,
   #quickCollectModal.qc-success-open .copy-btn,
   #quickCollectModal.qc-success-open .info-btn,
-  #quickCollectModal.qc-success-open .modal-close { display: none !important; }
+  #quickCollectModal.qc-success-open .modal-close { display: none; }
 }
 /* I28c: reduced motion kills the 0.22s enter animation (the global rule at
    styles.css:11 kills transitions only, not animations — the modal's own
@@ -15829,9 +15829,9 @@ dialog.help-guide-modal.billing-modal {
    deploy. */
 .top-defaulters-modal .billing-modal-header h2 {
   font-size: 16px !important;
-  border: 0 !important;
-  border-inline-start: 0 !important;
-  padding-inline-start: 0 !important;
+  border: 0;
+  border-inline-start: 0;
+  padding-inline-start: 0;
 }
 
 .top-defaulters-modal .urdu-subtitle {
@@ -18338,8 +18338,8 @@ dialog.modal-dialog-lg {
   }
 
   #expensesView .table-scroll table {
-    min-width: 100% !important;
-    width: 100% !important;
+    min-width: 100%;
+    width: 100%;
     display: block;
   }
 

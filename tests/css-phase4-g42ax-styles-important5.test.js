@@ -31,7 +31,7 @@ const sel = (mode, cls) =>
   'body\\.printing-thermal-' + mode +
   ' \\.receipt-sheet\\.thermal-receipt \\.' + cls;
 
-test('G42ax: census drops from 584 to 569, then G42b8 to 391', () => {
+test('G42ax: census drops from 584 to 569, then G42b8 to 391, then G42b9 to 377', () => {
   // G42ay demoted fifteen statement-58 print flags, so the live
   // census was then 554; G42az demoted sixteen thermal
   // print sizing flags; G42b0 then demoted the thermal background,
@@ -43,7 +43,7 @@ test('G42ax: census drops from 584 to 569, then G42b8 to 391', () => {
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 391);
+  assert.equal((css.match(/!important/g) || []).length, 377);
 });
 
 test('G42ax: thermal head and fields demote spacing flags', () => {

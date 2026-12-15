@@ -16,7 +16,7 @@
 // demoted fifteen QC close-button flags, so 457 stayed; G42b5 then
 // demoted twenty-three ID close-button flags, so 434 stayed; G42b6 then demoted
 // thirteen dark-surface flags, so 421 stayed; G42b7 then demoted fourteen
-// cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stay.
+// cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,8 +43,8 @@ const flows = [
     /background: var\(--color-neutral-0\);/],
 ];
 
-test('G42b1: census drops from 525 to 505, then G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391', () => {
-  assert.equal((css.match(/!important/g) || []).length, 391);
+test('G42b1: census drops from 525 to 505, then G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377', () => {
+  assert.equal((css.match(/!important/g) || []).length, 377);
 });
 
 test('G42b1: print-flow position demotes in all five flows', () => {

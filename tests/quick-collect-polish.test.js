@@ -244,7 +244,9 @@ test('G4 dismiss: the base rule is 28px on every side', () => {
   const rule = baseRule(styles, '.eds-panel-dismiss');
   assert.equal(decl(rule, 'width'), '28px');
   assert.equal(decl(rule, 'height'), '28px');
-  assert.equal(decl(rule, 'min-width'), '28px !important');
+  // G42b9: min-width demoted from the important tier (the heavier
+  // button rule below governs the same element); value unchanged.
+  assert.equal(decl(rule, 'min-width'), '28px');
   assert.equal(decl(rule, 'min-height'), '28px !important');
 });
 
@@ -257,7 +259,8 @@ test('G4 dismiss: a heavier defeater beats the 44px floor', () => {
   const at = styles.indexOf('button:not([hidden]).eds-panel-dismiss {');
   const rule = styles.slice(at, styles.indexOf('}', at));
   assert.match(rule, /min-height:\s*28px\s*!important/);
-  assert.match(rule, /min-width:\s*28px\s*!important/);
+  // G42b9: min-width demoted; (0,2,1) still beats any base min-width.
+  assert.match(rule, /min-width:\s*28px;/);
 });
 
 test('G4 dismiss: the floor itself is untouched (the defeater is the exception, not a floor change)', () => {

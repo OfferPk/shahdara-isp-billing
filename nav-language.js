@@ -12532,7 +12532,22 @@ export const VISIBLE_TEXT_UR = {
   'Objective': 'مقصد',
   'Overdue Window': 'بقایا مدت',
   'Overdue Dues': 'بقایا رقوم',
-  'Action Protocol': 'کارروائی طریقہ'
+  'Action Protocol': 'کارروائی طریقہ',
+  // CSS Phase 4 G22bs (content-words slice 65): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Days Overdue': 'بقایا دن',
+  'Model': 'ماڈل',
+  'Deployed': 'تعینات',
+  'Dormant': 'غیر فعال',
+  'Unit Cost': 'فی یونٹ لاگت',
+  'Total Value': 'کل قدر',
+  'ONU Model': 'ONU ماڈل',
+  'Days Offline': 'آف لائن دن',
+  'Dues': 'بقایا جات',
+  'Power Source': 'بجلی کا ذریعہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13059,7 +13074,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Add manual baqaya': 'دستی بقایا شامل کریں',
   'Additional Pending': 'اضافی زیر التوا',
   'Add a customer': 'گاہک شامل کریں',
-  'Possible matching customer records': 'ممکنہ مماثل گاہک ریکارڈ'
+  'Possible matching customer records': 'ممکنہ مماثل گاہک ریکارڈ',
+  // CSS Phase 4 G22bs (content-words slice 65): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Close connection health modal': 'کنکشن صحت ونڈو بند کریں',
+  'Printable payment receipt': 'قابل اشاعت ادائیگی رسید',
+  'Scroll to top of page': 'صفحے کے اوپر جائیں',
+  'Close shortcuts modal': 'شارٹ کٹ ونڈو بند کریں',
+  'Quick Actions': 'فوری کارروائیاں',
+  'Clear active customer context': 'موجودہ گاہک سیاق صاف کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

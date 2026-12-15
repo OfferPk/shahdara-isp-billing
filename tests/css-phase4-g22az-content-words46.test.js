@@ -77,8 +77,8 @@ test('G22az: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred twenty-five visible entries before this slice,
   // ten added here; two hundred forty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 715); // G22br slice 64 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 360); // G22br slice 64 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 725); // G22bs slice 65 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 366); // G22bs slice 65 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('DWDM Optical Channel Transponder OSNR Budget Chart');
   const meterEl = ariaEl('SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  const otherEl = ariaEl('Close connection health modal');
+  const otherEl = ariaEl('Close quick actions');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم آپٹیکل چینل ٹرانسپونڈر او ایس این آر بجٹ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Close connection health modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'DWDM Optical Channel Transponder OSNR Budget Chart');
   assert.equal(meterEl.attrs['aria-label'], 'SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Close connection health modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions');
 });

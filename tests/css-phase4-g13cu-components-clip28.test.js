@@ -1,5 +1,5 @@
 // CSS Phase 4 G13cu — components clip + text tail 28 (components.css only).
-// G13j7: census 376/386 after clip53 (+12 anywhere; shop-settlement, billing-cycle, complaint-register, downtime-analytics, upstream-sla and roznamcha summary label/note lines).
+// G13k0: census 376/398 after clip54 (+12 anywhere; summary value lines, splitter-map and monthly-complaint summary lines, inventory-low-note span and ds-note-text--md).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The budget alerts, credit error, help-guide body, calculation
 // caption and visits/install month-summary lines had no overflow-wrap;
@@ -60,7 +60,7 @@ test('G13cu-3: wrap census pinned after the twelve new lines', () => {
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 386);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 398);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

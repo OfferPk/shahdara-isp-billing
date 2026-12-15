@@ -580,6 +580,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border: 1px solid rgba(223, 232, 227, 0.6);
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
 .today-cell-label {
   font-size: var(--text-xs);
@@ -660,6 +661,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   gap: var(--space-2);
   min-width: 0;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .overdue-item-badge {
   overflow-wrap: anywhere;

@@ -1,0 +1,91 @@
+// CSS Phase 4 G42ah — styles dark tail 1. Census at base:
+// the sheet carries hundreds of explicit dark rules; inside
+// them, eighty legacy rgba literals remained, and forty-nine
+// of those are the four semantic tint families (emerald,
+// red, amber, sky) behind dark badges, pills and selected
+// rows. This slice respells those forty-nine in the modern
+// space-slash form, value-identical in both themes — the
+// same move the dashboard dark tail closed with. No token
+// flip is taken: the only exact stable tokens for these
+// hues are risk-scale names that would mislabel badge
+// roles, and the sky hue has no stable token at all (its
+// nearest token flips in dark), so a token route would
+// either misname or flip. Skipped, disclosed: the other
+// thirty-one dark rgba literals (slate, deep-green and
+// black shadow families) and the dark hex families stay
+// for later slices; the slate and pale base families
+// still need flip-safe treatment. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const body = strip(read('styles.css'));
+
+const darkDecls = () => {
+  const out = [];
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].includes('[data-theme="dark"]')) out.push(m[2]);
+  }
+  return out.join('\n');
+};
+
+test('G42ah: semantic dark tints ride the modern spelling', () => {
+  const dark = darkDecls();
+  const modern = {
+    'rgb(16 185 129 /': 17, 'rgb(239 68 68 /': 14,
+    'rgb(245 158 11 /': 13, 'rgb(2 132 199 /': 5,
+  };
+  for (const [spelling, count] of Object.entries(modern)) {
+    assert.equal(dark.split(spelling).length - 1, count,
+      spelling + ' dark count moved');
+  }
+  assert.ok(!/rgba\(\s*(16,\s*185,\s*129|239,\s*68,\s*68|245,\s*158,\s*11|2,\s*132,\s*199)\s*,/.test(dark),
+    'legacy semantic rgba remains in a dark rule');
+});
+
+test('G42ah: alpha steps are preserved per family', () => {
+  const dark = darkDecls();
+  for (const spelling of [
+    'rgb(16 185 129 / 25%)', 'rgb(16 185 129 / 50%)',
+    'rgb(245 158 11 / 20%)', 'rgb(245 158 11 / 40%)',
+    'rgb(239 68 68 / 15%)', 'rgb(239 68 68 / 30%)',
+    'rgb(2 132 199 / 18%)', 'rgb(2 132 199 / 25%)',
+  ]) {
+    assert.ok(dark.includes(spelling), spelling + ' alpha step lost');
+  }
+});
+
+test('G42ah: migrated sites keep their colour roles', () => {
+  const healthy = body.indexOf('[data-theme="dark"] .safety-badge.badge-healthy');
+  assert.ok(healthy >= 0
+    && body.slice(healthy, healthy + 160)
+      .includes('background:rgb(16 185 129 / 25%)'),
+    'healthy badge tint role lost');
+  const critical = body.indexOf('[data-theme="dark"] .aging-pill-critical');
+  assert.ok(critical >= 0
+    && /background: rgb\(239 68 68 \/ 20%\)/
+      .test(body.slice(critical, critical + 200)),
+    'critical pill tint role lost');
+  const selected = body.indexOf('[data-theme="dark"] .customer-table-row.is-selected');
+  assert.ok(selected >= 0
+    && /background: rgb\(2 132 199 \/ 25%\)/
+      .test(body.slice(selected, selected + 160)),
+    'selected row tint role lost');
+});
+
+test('G42ah: remaining dark rgba tail stays untouched', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/rgba\(/g) || []).length, 31,
+    'dark rgba tail moved; later slices own it');
+  assert.equal((body.match(/rgba\(/g) || []).length, 176,
+    'sheet rgba total moved beyond this slice');
+});
+
+test('G42ah: distinct hex count holds', () => {
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 557, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 557,
+    'lowercasing ratchet must stay put');
+});

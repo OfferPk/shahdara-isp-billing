@@ -2223,9 +2223,9 @@ is only ~300px wide. */
 .safety-badge.badge-neutral{background:rgba(100,116,139,0.12);color:var(--color-slate-600);border:1px solid rgba(100,116,139,0.25)}
 
 
-[data-theme="dark"] .safety-badge.badge-healthy{background:rgba(16,185,129,0.25);color:var(--color-emerald-light);border-color:rgba(16,185,129,0.5)}
-[data-theme="dark"] .safety-badge.badge-warning{background:rgba(245,158,11,0.25);color:var(--color-pending);border-color:rgba(245,158,11,0.5)}
-[data-theme="dark"] .safety-badge.badge-danger{background:rgba(239,68,68,0.25);color:var(--ds-danger-strong);border-color:rgba(239,68,68,0.5)}
+[data-theme="dark"] .safety-badge.badge-healthy{background:rgb(16 185 129 / 25%);color:var(--color-emerald-light);border-color:rgb(16 185 129 / 50%)}
+[data-theme="dark"] .safety-badge.badge-warning{background:rgb(245 158 11 / 25%);color:var(--color-pending);border-color:rgb(245 158 11 / 50%)}
+[data-theme="dark"] .safety-badge.badge-danger{background:rgb(239 68 68 / 25%);color:var(--ds-danger-strong);border-color:rgb(239 68 68 / 50%)}
 [data-theme="dark"] .safety-badge.badge-neutral{background:rgba(148,163,184,0.18);color:var(--color-slate-600);border-color:rgba(148,163,184,0.3)}
 
 
@@ -9367,12 +9367,12 @@ html, body {
 }
 
 [data-theme="dark"] .otdr-dz-recommendation-box.optimal {
-  background: rgba(16, 185, 129, 0.18);
+  background: rgb(16 185 129 / 18%);
   color: var(--color-emerald-light);
 }
 
 [data-theme="dark"] .otdr-dz-recommendation-box.critical {
-  background: rgba(239, 68, 68, 0.18);
+  background: rgb(239 68 68 / 18%);
   color: var(--ds-danger-strong);
 }
 
@@ -14354,12 +14354,12 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .badge-critical {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgb(239 68 68 / 20%);
   color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .badge-warning {
-  background: rgba(245, 158, 11, 0.2);
+  background: rgb(245 158 11 / 20%);
   color: #fde68a;
 }
 
@@ -14614,17 +14614,17 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .target-status-badge.badge-hit {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgb(16 185 129 / 20%);
   color: #6ee7b7;
 }
 
 [data-theme="dark"] .target-status-badge.badge-missed {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgb(239 68 68 / 20%);
   color: var(--color-danger-light);
 }
 
 [data-theme="dark"] .target-status-badge.badge-pending {
-  background: rgba(2, 132, 199, 0.2);
+  background: rgb(2 132 199 / 20%);
   color: #7dd3fc;
 }
 
@@ -15010,20 +15010,20 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .mqp-balance-hero.is-settled {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.3);
+  background: rgb(16 185 129 / 15%);
+  border-color: rgb(16 185 129 / 30%);
   color: #6ee7b7;
 }
 
 [data-theme="dark"] .mqp-balance-hero.is-partial {
-  background: rgba(245, 158, 11, 0.15);
-  border-color: rgba(245, 158, 11, 0.3);
+  background: rgb(245 158 11 / 15%);
+  border-color: rgb(245 158 11 / 30%);
   color: #fcd34d;
 }
 
 [data-theme="dark"] .mqp-balance-hero.is-overdue {
-  background: rgba(239, 68, 68, 0.15);
-  border-color: rgba(239, 68, 68, 0.3);
+  background: rgb(239 68 68 / 15%);
+  border-color: rgb(239 68 68 / 30%);
   color: var(--color-danger-light);
 }
 
@@ -15032,9 +15032,9 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .badge-receipt-shared {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgb(16 185 129 / 20%);
   color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.3);
+  border-color: rgb(16 185 129 / 30%);
 }
 
 [data-theme="dark"] .badge-receipt-unshared {
@@ -15398,15 +15398,15 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .aging-pill-mild {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgb(16 185 129 / 20%);
   color: var(--color-emerald-light);
-  border-color: rgba(16, 185, 129, 0.4);
+  border-color: rgb(16 185 129 / 40%);
 }
 
 [data-theme="dark"] .aging-pill-moderate {
-  background: rgba(245, 158, 11, 0.2);
+  background: rgb(245 158 11 / 20%);
   color: var(--color-pending);
-  border-color: rgba(245, 158, 11, 0.4);
+  border-color: rgb(245 158 11 / 40%);
 }
 
 [data-theme="dark"] .aging-pill-severe {
@@ -15416,9 +15416,9 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .aging-pill-critical {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgb(239 68 68 / 20%);
   color: var(--ds-danger-strong);
-  border-color: rgba(239, 68, 68, 0.4);
+  border-color: rgb(239 68 68 / 40%);
 }
 
 /* Late Fee & Discounts Policy Management */
@@ -15553,20 +15553,20 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .late-fee-badge-applied {
-  background: rgba(245, 158, 11, 0.2);
+  background: rgb(245 158 11 / 20%);
   color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.4);
+  border-color: rgb(245 158 11 / 40%);
 }
 
 [data-theme="dark"] .discount-badge-applied {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgb(16 185 129 / 20%);
   color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.4);
+  border-color: rgb(16 185 129 / 40%);
 }@media (hover: hover) {
 
 
   [data-theme="dark"] .waive-late-fee-btn:hover {
-    background: rgba(239, 68, 68, 0.15);
+    background: rgb(239 68 68 / 15%);
   }
 }
 
@@ -16118,15 +16118,15 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .defaulter-reminder-polite {
-  background: rgba(16, 185, 129, 0.25);
+  background: rgb(16 185 129 / 25%);
   color: var(--color-emerald-light);
-  border-color: rgba(16, 185, 129, 0.5);
+  border-color: rgb(16 185 129 / 50%);
 }
 
 [data-theme="dark"] .defaulter-reminder-final {
-  background: rgba(245, 158, 11, 0.25);
+  background: rgb(245 158 11 / 25%);
   color: var(--color-pending);
-  border-color: rgba(245, 158, 11, 0.5);
+  border-color: rgb(245 158 11 / 50%);
 }
 
 /* Dark Mode Overrides */
@@ -17034,7 +17034,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .customer-roster-table thead th[data-sort-cust]:hover {
-    background: rgba(2, 132, 199, 0.2);
+    background: rgb(2 132 199 / 20%);
   }
 }
 
@@ -17050,7 +17050,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .customer-table-row.is-selected {
-  background: rgba(2, 132, 199, 0.25);
+  background: rgb(2 132 199 / 25%);
 }
 
 [data-theme="dark"] .customer-name-text {
@@ -17058,7 +17058,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .table-plan-badge {
-  background: rgba(2, 132, 199, 0.25);
+  background: rgb(2 132 199 / 25%);
   color: #38bdf8;
 }
 
@@ -17233,7 +17233,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   [data-theme="dark"] .customer-roster-table tbody tr:hover {
-    background: rgba(2, 132, 199, 0.18);
+    background: rgb(2 132 199 / 18%);
   }
 }
 
@@ -17585,7 +17585,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .daily-closing-receipts-toolbar input[type="search"]:focus {
   border-color: var(--color-emerald);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 0 0 2px rgb(16 185 129 / 25%);
 }@media (hover: hover) {
 
 
@@ -19109,19 +19109,19 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border: 1px solid var(--color-danger-light);
 }
 [data-theme="dark"] .escalation-grace {
-  background: rgba(16, 185, 129, 0.25);
+  background: rgb(16 185 129 / 25%);
   color: var(--color-emerald-light);
-  border-color: rgba(16, 185, 129, 0.5);
+  border-color: rgb(16 185 129 / 50%);
 }
 [data-theme="dark"] .escalation-final {
-  background: rgba(245, 158, 11, 0.25);
+  background: rgb(245 158 11 / 25%);
   color: var(--color-pending);
-  border-color: rgba(245, 158, 11, 0.5);
+  border-color: rgb(245 158 11 / 50%);
 }
 [data-theme="dark"] .escalation-lock {
-  background: rgba(239, 68, 68, 0.25);
+  background: rgb(239 68 68 / 25%);
   color: var(--ds-danger-strong);
-  border-color: rgba(239, 68, 68, 0.5);
+  border-color: rgb(239 68 68 / 50%);
 }
 /* SISP-47: vacation-hold badge on defaulter rows — reuses the calm
    grace palette already in this file (no new hex colours; the #230
@@ -19144,9 +19144,9 @@ button:not([hidden]).quick-method-chip.bwb-big {
   border-color: var(--color-danger-light);
 }
 [data-theme="dark"] .lock-due-toggle.is-active {
-  background: rgba(239, 68, 68, 0.25);
+  background: rgb(239 68 68 / 25%);
   color: var(--ds-danger-strong);
-  border-color: rgba(239, 68, 68, 0.5);
+  border-color: rgb(239 68 68 / 50%);
 }
 /* SISP-3: Waada chip rows (defaulter dialog + customer profile). */
 .waada-chip-body {

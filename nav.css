@@ -7114,6 +7114,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text-muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .mpo-metric-val {
@@ -7122,6 +7123,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .mpo-advisory-panel {
@@ -7130,6 +7132,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-mpo-modal {
@@ -7804,6 +7807,7 @@ body {
   flex: 1;
   min-width: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-header-info .eyebrow {
@@ -8245,6 +8249,7 @@ body {
   border-radius: 6px;
   border-inline-start: 3px solid var(--qc-low-text);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pending-card-actions {
@@ -8393,6 +8398,7 @@ body {
   font-size: 1.1rem;
   color: var(--text-color);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   min-width: 0;
   max-width: 100%;
 }
@@ -8403,6 +8409,7 @@ body {
   color: var(--text-muted);
   max-width: 360px;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pending-actions-footer {
@@ -8586,6 +8593,7 @@ body {
   gap: 2px;
   min-width: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .pwa-banner-title {
@@ -8595,6 +8603,7 @@ body {
   margin: 0;
   line-height: 1.25;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-banner-title {
@@ -8766,6 +8775,7 @@ body {
   font-weight: 800;
   color: var(--text);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-status-title {
@@ -8807,6 +8817,7 @@ body {
   color: var(--text-muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 
@@ -8815,6 +8826,7 @@ body {
   font-weight: 700;
   color: var(--roster-slate-800);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-metric-value {
@@ -8865,6 +8877,7 @@ body {
   color: var(--color-slate-700);
   margin: 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .pwa-shortcuts-title {
@@ -9028,6 +9041,7 @@ body {
   cursor: pointer;
   padding: var(--space-1) 0;
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qc-duplicate-card {
@@ -9061,6 +9075,7 @@ body {
   line-height: 1.4;
   margin-bottom: var(--space-2-5);
   overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .qc-duplicate-actions {

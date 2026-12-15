@@ -294,7 +294,7 @@ test('home dashboard polish (A1): KPI cards are columnar — 28px tile header ro
   const head = dashboardCss.slice(dashboardCss.indexOf('.home-kpi-head {'), dashboardCss.indexOf('.home-kpi-head {') + 200);
   assert.ok(head.includes('display: flex'), 'header row is a flex row');
   const tile = dashboardCss.slice(dashboardCss.indexOf('.home-kpi-card .ds-icon-tile {'), dashboardCss.indexOf('.home-kpi-card .ds-icon-tile {') + 200);
-  assert.ok(tile.includes('width: 28px') && tile.includes('height: 28px'), 'scoped tile is 28x28');
+  assert.ok(tile.includes('width: var(--space-7)') && tile.includes('height: var(--space-7)'), 'scoped tile is 28x28'); // G13bm: 28px rides --space-7
   // Per-card tints mirror the old modifiers (dues stays red-scanable).
   assert.ok(dashboardCss.includes('.home-kpi-card.ds-stat--overdue .ds-icon-tile'), 'overdue card keeps its red tile');
   // The value is a full-width sibling of the head, not sharing a row

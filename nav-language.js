@@ -12712,7 +12712,22 @@ export const VISIBLE_TEXT_UR = {
   'Reset Flowspec State': 'Flowspec حالت ری سیٹ کریں',
   'Rule ID': 'اصول شناخت',
   'Match Specification': 'میچ تفصیل',
-  'Action Policy': 'عمل پالیسی'
+  'Action Policy': 'عمل پالیسی',
+  // CSS Phase 4 G22c4 (content-words slice 77): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'TCAM Entries': 'TCAM اندراجات',
+  'Reset Raman State': 'Raman حالت ری سیٹ کریں',
+  'On-Off Gain': 'آن آف گین',
+  'OSNR Boost': 'OSNR اضافہ',
+  'Reset SR State': 'SR حالت ری سیٹ کریں',
+  'LSP ID': 'LSP شناخت',
+  'Path Identifier': 'راستے کی شناخت',
+  'Path Endpoints': 'راستے کے اختتامی نقاط',
+  'Segment SIDs': 'سیگمنٹ SIDs',
+  'Latency': 'تاخیر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13357,7 +13372,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Cascade Preset': 'کیسکیڈ پری سیٹ منتخب کریں',
   'Select ODN Class': 'ODN درجہ منتخب کریں',
   'Interactive Cascaded Optical Splitter Tree': 'انٹرایکٹو کیسکیڈڈ آپٹیکل اسپلٹر ٹری',
-  'Cascaded Network Topology Parameters': 'کیسکیڈڈ نیٹ ورک ٹوپولوجی پیرامیٹرز'
+  'Cascaded Network Topology Parameters': 'کیسکیڈڈ نیٹ ورک ٹوپولوجی پیرامیٹرز',
+  // CSS Phase 4 G22c4 (content-words slice 77): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Field Route Metadata': 'فیلڈ راستے کا میٹا ڈیٹا',
+  'Recent splitter tree audits': 'حالیہ اسپلٹر ٹری آڈٹ',
+  'Close macro-bend modal': 'میکرو بینڈ بند کریں',
+  'Select Macro-Bend Preset': 'میکرو بینڈ پری سیٹ منتخب کریں',
+  'Select Fiber Standard': 'فائبر معیار منتخب کریں',
+  'Interactive Optical Macro-Bend Wave Leakage Visualizer': 'انٹرایکٹو آپٹیکل میکرو بینڈ ویو لیکیج ویژولائزر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

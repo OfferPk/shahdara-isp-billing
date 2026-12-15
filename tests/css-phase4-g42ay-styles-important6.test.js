@@ -36,8 +36,9 @@ test('G42ay: census drops from 569 to 554', () => {
   // demoted thirteen reminder print flags, so it was then 472; G42b4
   // demoted fifteen QC close-button flags, so it was then 457; G42b5
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
-  // demoted thirteen dark-surface flags, so it is now 421.
-  assert.equal((css.match(/!important/g) || []).length, 421);
+  // demoted thirteen dark-surface flags, so it was then 421; G42b7
+  // demoted fourteen cert-print border flags, so it is now 407.
+  assert.equal((css.match(/!important/g) || []).length, 407);
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

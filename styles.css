@@ -8545,7 +8545,7 @@ html, body {
 @media print {
   .plan-migration-modal,
   .plan-migration-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8587,7 +8587,7 @@ html, body {
 @media print {
   .optical-acceptance-modal,
   .optical-acceptance-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8629,7 +8629,7 @@ html, body {
 @media print {
   .drop-safety-modal,
   .drop-safety-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8664,7 +8664,7 @@ html, body {
 @media print {
   .ethernet-cert-modal,
   .ethernet-cert-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8701,7 +8701,7 @@ html, body {
 @media print {
   .orl-cert-modal,
   .orl-cert-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8740,7 +8740,7 @@ html, body {
 @media print {
   .ddmi-cert-modal,
   .ddmi-cert-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8775,7 +8775,7 @@ html, body {
 @media print {
   .dispersion-cert-modal,
   .dispersion-cert-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8815,7 +8815,7 @@ html, body {
 @media print {
   .bend-loss-cert-modal,
   .bend-loss-cert-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8855,7 +8855,7 @@ html, body {
 @media print {
   .bidirectional-otdr-modal,
   .bidirectional-otdr-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8896,7 +8896,7 @@ html, body {
 @media print {
   .otdr-deadzone-modal,
   .otdr-deadzone-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -8966,7 +8966,7 @@ html, body {
 @media print {
   .splitter-qa-modal,
   .splitter-qa-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -9007,7 +9007,7 @@ html, body {
 @media print {
   .ferrule-geometry-modal,
   .ferrule-geometry-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -9048,7 +9048,7 @@ html, body {
 @media print {
   .fusion-arc-qa-modal,
   .fusion-arc-qa-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
@@ -9089,7 +9089,7 @@ html, body {
 @media print {
   .strip-force-qa-modal,
   .strip-force-qa-modal-card {
-    border: none !important;
+    border: none;
     box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;

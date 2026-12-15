@@ -28,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b0: census drops from 538 to 525, then G42b1 to 505, G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 and G42b6 to 421', () => {
-  assert.equal((css.match(/!important/g) || []).length, 421);
+test('G42b0: census drops from 538 to 525, then G42b1 to 505, G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407', () => {
+  assert.equal((css.match(/!important/g) || []).length, 407);
 });
 
 test('G42b0: print-area background demotes in both modes', () => {

@@ -17,7 +17,8 @@
 // clear button flags beat inline styles in the markup and script,
 // the receipts-toolbar align flag beats its inline align, and the
 // sort-header colour flags beat the flagged giant dark label rule.
-// 421 stay.
+// 421 stayed; G42b7 then demoted sixteen cert-print/dark-estimate
+// flags, so 407 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,8 +26,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b6: census drops from 434 to 421', () => {
-  assert.equal((css.match(/!important/g) || []).length, 421);
+test('G42b6: census drops from 434 to 421, then G42b7 to 407', () => {
+  assert.equal((css.match(/!important/g) || []).length, 407);
 });
 
 test('G42b6: dark topbar and bottom-nav demote, reduced-transparency twin last', () => {

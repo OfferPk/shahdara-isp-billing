@@ -47,8 +47,9 @@ test('G42au: census drops from 630 to 616', () => {
   // demoted thirteen reminder print flags, so it was then 472; G42b4
   // demoted fifteen QC close-button flags, so it was then 457; G42b5
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
-  // demoted thirteen dark-surface flags, so it is now 421.
-  assert.equal((css.match(/!important/g) || []).length, 421);
+  // demoted thirteen dark-surface flags, so it was then 421; G42b7
+  // demoted fourteen cert-print border flags, so it is now 407.
+  assert.equal((css.match(/!important/g) || []).length, 407);
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {
@@ -57,19 +58,21 @@ test('G42au: fourteen class print resets demote the shadow flag', () => {
     const body = blockFor(name);
     assert.match(body, /box-shadow: none;/, name);
     assert.doesNotMatch(body, /box-shadow:[^;]*!important/, name);
-    assert.equal((body.match(/!important/g) || []).length, 5, name);
+    // G42b7 demoted the border flag too, so four flags remain.
+    assert.equal((body.match(/!important/g) || []).length, 4, name);
   }
 });
 
-test('G42au: border, background, color and width flags stay', () => {
+test('G42au: background, color and width flags stay, border demoted by G42b7', () => {
   for (const name of demoted) {
     const body = blockFor(name);
-    assert.match(body, /border: none !important;/, name);
+    assert.match(body, /border: none;/, name);
+    assert.doesNotMatch(body, /border:[^;]*!important/, name);
     assert.match(body, /background: var\(--color-neutral-0\) !important;/, name);
     assert.match(body, /width: 100% !important;/, name);
     assert.match(body, /max-width: 100% !important;/, name);
   }
-  // The dark twins that make the border flag load-bearing.
+  // The dark border-colour twins cannot revive border-style none.
   assert.match(css, /\[data-theme="dark"\] \.optical-acceptance-modal-card \{[^}]*border-color:/);
   assert.match(css, /\[data-theme="dark"\] \.kyc-modal-card \{[^}]*border-color:/);
 });

@@ -35,8 +35,9 @@ test('G42at: census drops from 644 to 630', () => {
   // demoted thirteen reminder print flags, so it was then 472; G42b4
   // demoted fifteen QC close-button flags, so it was then 457; G42b5
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
-  // demoted thirteen dark-surface flags, so it is now 421.
-  assert.equal((css.match(/!important/g) || []).length, 421);
+  // demoted thirteen dark-surface flags, so it was then 421; G42b7
+  // demoted fourteen cert-print border flags, so it is now 407.
+  assert.equal((css.match(/!important/g) || []).length, 407);
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {
@@ -67,6 +68,8 @@ test('G42at: no competing important rule for the demoted properties', () => {
 });
 
 test('G42at: class-scoped print resets keep their flags for now', () => {
+  // G42b7 demoted fourteen cert print borders; only the splice print
+  // border stays flagged (dashboard-modal-card border loads later).
   const classBlocks = [...css.matchAll(/@media print \{\s*(\.[^{}]+)\{\s*border: none !important;/g)];
-  assert.ok(classBlocks.length >= 10, 'class print resets untouched this slice');
+  assert.equal(classBlocks.length, 1, 'only splice class print reset stays flagged');
 });

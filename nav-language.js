@@ -12427,7 +12427,22 @@ export const VISIBLE_TEXT_UR = {
   'Morning Briefing': 'صبح کی بریفنگ',
   'Print Day Sheet': 'دن کی شیٹ چھاپیں',
   'Revenue': 'آمدنی',
-  'Network': 'نیٹ ورک'
+  'Network': 'نیٹ ورک',
+  // CSS Phase 4 G22bl (content-words slice 58): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Monthly Bills': 'ماہانہ بل',
+  'Total Installation': 'کل تنصیب',
+  'Forecast': 'پیش گوئی',
+  'Service Status': 'سروس حالت',
+  'Risk Tier': 'خطرہ درجہ',
+  'Gross Profit': 'مجموعی منافع',
+  'Active Retention': 'فعال برقرار',
+  'Payback': 'واپسی مدت',
+  'Splitters': 'اسپلٹرز',
+  'Spare': 'اضافی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12884,7 +12899,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Search area or zone': 'علاقہ یا زون تلاش کریں',
   'Area intelligence as cards': 'علاقہ معلومات کارڈز کی صورت',
   'Area and zone service summary as cards': 'علاقہ اور زون سروس خلاصہ کارڈز کی صورت',
-  'Area, zone and package breakdowns': 'علاقہ، زون اور پیکیج تفصیلات'
+  'Area, zone and package breakdowns': 'علاقہ، زون اور پیکیج تفصیلات',
+  // CSS Phase 4 G22bl (content-words slice 58): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Inventory sections': 'انوینٹری حصے',
+  'Filter inventory items': 'انوینٹری اشیاء چھانٹیں',
+  'Filter by inventory category': 'انوینٹری قسم سے چھانٹیں',
+  'Filter by stock level': 'اسٹاک سطح سے چھانٹیں',
+  'Inventory items as cards': 'انوینٹری اشیاء کارڈز کی صورت',
+  'Filter installations': 'تنصیبات چھانٹیں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -76,8 +76,8 @@ test('G22ai: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred fifty-five visible entries before this slice,
   // ten added here; one hundred forty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 645); // G22bk slice 57 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 318); // G22bk slice 57 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 655); // G22bl slice 58 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 324); // G22bl slice 58 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   const meterEl = ariaEl('Carrier BFD Peer Architecture and Timing Diagram');
-  const otherEl = ariaEl('Inventory sections');
+  const otherEl = ariaEl('Filter by installation status');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ایم پی ایل ایس ٹریفک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر بی ایف ڈی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter by installation status', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier BFD Peer Architecture and Timing Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter by installation status');
 });

@@ -75,8 +75,8 @@ test('G22s: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22s: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred ninety-five visible entries before this slice, ten
   // added here; forty-eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 645); // G22bk slice 57 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 318); // G22bk slice 57 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 655); // G22bl slice 58 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 324); // G22bl slice 58 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22s: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Close navigation menu');
   const meterEl = ariaEl('Optical Power Meter');
-  const otherEl = ariaEl('Inventory sections');
+  const otherEl = ariaEl('Filter by installation status');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22s: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'نیویگیشن مینو بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل پاور میٹر');
-  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter by installation status', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close navigation menu');
   assert.equal(meterEl.attrs['aria-label'], 'Optical Power Meter');
-  assert.equal(otherEl.attrs['aria-label'], 'Inventory sections');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter by installation status');
 });

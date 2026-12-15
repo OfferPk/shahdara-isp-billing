@@ -39,8 +39,9 @@ test('G42av: census drops from 616 to 601', () => {
   // thermal print sizing flags; G42b0 then demoted the thermal
   // background, type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
   // position and background flags, so it was then 505; G42b2
-  // demoted twenty print inner-container flags, so it is now 485.
-  assert.equal((css.match(/!important/g) || []).length, 485);
+  // demoted twenty print inner-container flags, so it was then 485; G42b3
+  // demoted thirteen reminder print flags, so it is now 472.
+  assert.equal((css.match(/!important/g) || []).length, 472);
 });
 
 test('G42av: five flow modal resets demote border and shadow flags', () => {

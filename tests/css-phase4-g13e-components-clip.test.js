@@ -1,5 +1,5 @@
 // CSS Phase 4 G13e — components clip + text tail (components.css only).
-// G13h2: census 376/326 after clip48 (+12 anywhere; downtime/roznamcha/inventory/saad-visits/owner-khata/owner-month/wallet prose rows + qr-khata/payment-reassign/deposit-modal/roznamcha-note/owner-month containers).
+// G13h8: census 376/338 after clip49 (+12 anywhere; complaint upchain/root-cause, downtime cards, inventory/saad lists+cards, branch-guard/qr/welcome lines, wallet-ledger containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // Remaining prose/meta lines that had no overflow-wrap at all now wrap
 // between words (break-word, the G13c sentence-line treatment); the
@@ -65,12 +65,12 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13t: +12 more prose lines break-word (184 total).
   // G13ae: +12 more prose lines break-word (220 total).
   // G13ai: +12 more prose lines break-word (232 total).
-  // G13al: +10 prose lines break-word, +2 flex lines anywhere (326 total).
-  // G13aq: +12 more prose lines break-word (326 total).
-  // G13at: +12 more prose lines break-word (326 total).
-  // G13ba: +12 more prose lines break-word (326 total).
-  // G13bb: +12 more prose lines break-word (326 total).
-  // G13be: +12 more prose lines break-word (326 total).
+  // G13al: +10 prose lines break-word, +2 flex lines anywhere (338 total).
+  // G13aq: +12 more prose lines break-word (338 total).
+  // G13at: +12 more prose lines break-word (338 total).
+  // G13ba: +12 more prose lines break-word (338 total).
+  // G13bb: +12 more prose lines break-word (338 total).
+  // G13be: +12 more prose lines break-word (338 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
   // G13br: +9 more prose lines break-word (330 total).
@@ -94,7 +94,7 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 326);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 338);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

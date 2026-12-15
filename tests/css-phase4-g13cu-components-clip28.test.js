@@ -1,5 +1,5 @@
 // CSS Phase 4 G13cu — components clip + text tail 28 (components.css only).
-// G13h2: census 376/326 after clip48 (+12 anywhere; downtime/roznamcha/inventory/saad-visits/owner-khata/owner-month/wallet prose rows + qr-khata/payment-reassign/deposit-modal/roznamcha-note/owner-month containers).
+// G13h8: census 376/338 after clip49 (+12 anywhere; complaint upchain/root-cause, downtime cards, inventory/saad lists+cards, branch-guard/qr/welcome lines, wallet-ledger containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The budget alerts, credit error, help-guide body, calculation
 // caption and visits/install month-summary lines had no overflow-wrap;
@@ -60,7 +60,7 @@ test('G13cu-3: wrap census pinned after the twelve new lines', () => {
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 326);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 338);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

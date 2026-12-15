@@ -1,0 +1,65 @@
+// CSS Phase 4 G42aj — styles dark tail 3. Census at base:
+// dark rules carried 466 hex literals; the largest family
+// was the slate border hex at 64 sites, 56 of them as
+// border-color. The border token's dark value is exactly
+// that hex (tokens.css dark blocks), and these rules only
+// apply under the dark attribute, so riding the token is
+// value-identical in dark and absent in light. The eight
+// background sites keep the hex: a border token would
+// misname a background role. Skipped, disclosed: the
+// remaining dark hex families (deep slate surfaces, pale
+// text, green surfaces) have no role-named dark token;
+// slate scale names would mislabel their dark values.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const body = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+
+const darkDecls = () => {
+  const out = [];
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].includes('[data-theme="dark"]')) out.push(m[2]);
+  }
+  return out.join('\n');
+};
+
+test('G42aj: dark border colour rides the border token', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/border-color:\s*var\(--border\)/g) || []).length, 56,
+    'dark border token count moved');
+  assert.equal((dark.match(/border-color:\s*#334155/g) || []).length, 0,
+    'dark border hex remains');
+});
+
+test('G42aj: important border sites keep their flag', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/border-color:\s*var\(--border\) !important/g) || []).length, 4,
+    'important dark border count moved');
+});
+
+test('G42aj: background sites keep the hex spelling', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*#334155/g) || []).length, 8,
+    'dark background hex count moved');
+});
+
+test('G42aj: token dark value is the migrated hex', () => {
+  const darkBlock = tokens.slice(tokens.indexOf('[data-theme="dark"]'));
+  assert.ok(/--border:\s*#334155;/.test(darkBlock),
+    'border token dark value moved');
+});
+
+test('G42aj: dark hex census and distinct count hold', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 410,
+    'dark hex census moved beyond this slice');
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 557, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 557,
+    'lowercasing distinct hex count moved');
+});

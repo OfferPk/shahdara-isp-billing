@@ -58,7 +58,8 @@ test('G45h: class values match inline declarations, tokens defined, hex-free', (
     '.ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }',
     '.table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }',
     '.ds-compact-table--collapse { border-collapse: collapse; }',
-    '.ds-note-text--md { font-size: 13px; }',
+    // G13k0: clip54 added overflow-wrap anywhere to this note line; size unchanged.
+    '.ds-note-text--md { font-size: 13px; overflow-wrap: anywhere; }',
     '.ds-stack-item { margin-bottom: var(--space-2-5); overflow-wrap: break-word; }',
     '.ds-stack-block { margin: var(--space-2-5) 0; overflow-wrap: break-word; }',
     '.ds-tight-list { margin: var(--space-1) 0; overflow-wrap: break-word; }',

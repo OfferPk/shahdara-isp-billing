@@ -42,8 +42,10 @@ test('G13ai-1: ds-kpi/complaint/root-cause/contrib prose lines now break-word', 
 
 test('G13ai-2: wrap census pinned after the twelve new lines', () => {
   // G13ai: +12 more prose lines break-word (232 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 232);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 38);
+  // G13al: +10 prose lines break-word, +2 flex lines anywhere (242 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 242);
+  // G13al: +2 flex prose lines anywhere (40 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

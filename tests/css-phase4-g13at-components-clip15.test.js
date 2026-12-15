@@ -1,4 +1,5 @@
 // CSS Phase 4 G13at — components clip + text tail 15 (components.css only).
+// G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The pending-works intro/count note and form label, profile router
 // credential note, owner-khata summary/footnote, owner month report
 // help/summary/footnote, shop scorecard note, mac-oui hint,
@@ -58,7 +59,7 @@ test('G13at-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +7 stat/label/banner lines break-word (360 total).
   // G13cr: +6 banner/error/title/label lines break-word (366 total).
   // G13cu: +6 alert/note/error/summary lines break-word (372 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 372);
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 374);
   // G13bj: +2 grid label lines anywhere (42 total).
   // G13bo: +3 flex label/row lines anywhere (45 total).
   // G13br: +3 flex label/title lines anywhere (48 total).
@@ -69,7 +70,7 @@ test('G13at-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 90);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 100);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

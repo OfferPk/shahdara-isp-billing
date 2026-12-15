@@ -4365,6 +4365,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .worklist-svg-container {
@@ -4397,6 +4398,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   gap: var(--space-2-5);
   flex-wrap: wrap;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .worklist-search-wrap {
@@ -4634,6 +4636,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: calc(var(--space-2-5) + var(--space-1));
   margin: var(--space-2-5) 0;
+  overflow-wrap: anywhere;
 }
 
 .worklist-field {
@@ -4875,6 +4878,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: flex;
   flex-direction: column;
   max-height: 90dvh;
+  overflow-wrap: anywhere;
 }
 
 .staff-perf-modal-header {
@@ -4930,6 +4934,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .staff-perf-kpi-tile {
@@ -5165,6 +5170,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin: var(--space-1-5) 0 var(--space-3);
+  overflow-wrap: anywhere;
 }
 .hisaab-metric-grid .ds-stat {
   min-width: 0;
@@ -5624,6 +5630,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Home Dashboard polish (§3): the strong is the customer NAME now —
    the receipt ref left the row (reachable from the receipt actions);
@@ -5794,6 +5801,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .expired-hold-name {
   font-size: var(--text-tab);
@@ -5899,6 +5907,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Reports → Compare polish: the name and the package/reason lines must
    never break mid-word again — overflow-wrap:anywhere shredded
@@ -6076,6 +6085,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .hwaudit-name {
   font-size: var(--text-tab);
@@ -6171,6 +6181,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .revleak-name {
   font-size: var(--text-tab);
@@ -6297,6 +6308,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-direction: column;
   gap: var(--space-0-25);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .winback-name {
   font-size: var(--text-tab);

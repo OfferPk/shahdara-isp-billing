@@ -91,8 +91,8 @@
 }
 
 .summary-month-revenue {
-  background: linear-gradient(155deg, rgba(16, 185, 129, 0.04), var(--surface));
-  border-color: rgba(16, 185, 129, 0.2);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--color-emerald) 4%, transparent), var(--surface));
+  border-color: color-mix(in srgb, var(--color-emerald) 20%, transparent);
 }
 
 .summary-month-collection {
@@ -854,8 +854,8 @@
 
 [data-theme="dark"] .chart-action-link,
 [data-theme="dark"] .action-btn-sm {
-  background: rgba(52, 211, 153, 0.1);
-  border-color: rgba(52, 211, 153, 0.25);
+  background: color-mix(in srgb, var(--color-emerald-light) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-emerald-light) 25%, transparent);
   color: var(--color-emerald-light);
 }
 
@@ -883,8 +883,8 @@
 }
 
 [data-theme="dark"] .summary-velocity {
-  background: linear-gradient(155deg, rgba(52, 211, 153, 0.06), var(--dk-surface));
-  border-color: rgba(52, 211, 153, 0.22);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--color-emerald-light) 6%, transparent), var(--dk-surface));
+  border-color: color-mix(in srgb, var(--color-emerald-light) 22%, transparent);
 }
 
 [data-theme="dark"] .velocity-progress-bar {
@@ -930,14 +930,14 @@
 }
 
 .health-btn-good {
-  background: rgba(16, 185, 129, 0.12);
+  background: color-mix(in srgb, var(--color-emerald) 12%, transparent);
   color: var(--roster-all-active);
-  border-color: rgba(16, 185, 129, 0.25);
+  border-color: color-mix(in srgb, var(--color-emerald) 25%, transparent);
 }
 
 @media (hover: hover) {
   .health-btn-good:hover {
-    background: rgba(16, 185, 129, 0.22);
+    background: color-mix(in srgb, var(--color-emerald) 22%, transparent);
   }
 }
 
@@ -1164,9 +1164,9 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 /* Dark mode briefing styles */
 [data-theme="dark"] .health-btn-good {
-  background: rgba(16, 185, 129, 0.2);
+  background: color-mix(in srgb, var(--color-emerald) 20%, transparent);
   color: var(--color-emerald-light);
-  border-color: rgba(16, 185, 129, 0.35);
+  border-color: color-mix(in srgb, var(--color-emerald) 35%, transparent);
 }
 
 [data-theme="dark"] .health-btn-watch {
@@ -1596,7 +1596,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .delta-positive {
-  background: rgba(16, 185, 129, 0.15);
+  background: color-mix(in srgb, var(--color-emerald) 15%, transparent);
   color: var(--color-emerald-dark);
 }
 
@@ -1643,7 +1643,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 [data-theme="dark"] .delta-positive {
-  background: rgba(16, 185, 129, 0.25);
+  background: color-mix(in srgb, var(--color-emerald) 25%, transparent);
   color: var(--dk-accent);
 }
 
@@ -1770,7 +1770,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .role-primary {
-  background: rgba(16, 185, 129, 0.15);
+  background: color-mix(in srgb, var(--color-emerald) 15%, transparent);
   color: var(--color-emerald-dark);
 }
 
@@ -1785,7 +1785,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 [data-theme="dark"] .role-primary {
-  background: rgba(16, 185, 129, 0.25);
+  background: color-mix(in srgb, var(--color-emerald) 25%, transparent);
   color: var(--color-emerald-light);
 }
 
@@ -2190,7 +2190,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 [data-theme="dark"] .otdr-val-pill {
-  background: rgba(16, 185, 129, 0.2);
+  background: color-mix(in srgb, var(--color-emerald) 20%, transparent);
   color: var(--color-emerald-light);
 }
 
@@ -2687,7 +2687,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .fs-action-dscp_remark {
-  background: rgba(16, 185, 129, 0.15);
+  background: color-mix(in srgb, var(--color-emerald) 15%, transparent);
   color: var(--color-emerald);
 }
 

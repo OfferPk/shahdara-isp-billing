@@ -47,7 +47,7 @@ test('G13bq-4: migrated selectors keep their declarations', () => {
 
 test('G13bq-5: rgba census drops by the family and no new hex enters', () => {
   const rgba = css.match(/rgba\(/g) || [];
-  assert.equal(rgba.length, 98);
+  assert.equal(rgba.length, 81); // G13bt: emerald family migrated, census drops again
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
   assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);

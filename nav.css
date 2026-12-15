@@ -119,6 +119,7 @@ body.drawer-open {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-brand {
@@ -127,6 +128,7 @@ body.drawer-open {
   gap: var(--space-2-5);
   text-decoration: none;
   color: inherit;
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-title {
@@ -182,6 +184,7 @@ body.drawer-open {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-group-title {
@@ -200,6 +203,7 @@ body.drawer-open {
   padding: 0;
   display: grid;
   gap: 3px;
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-item button {
@@ -219,6 +223,7 @@ body.drawer-open {
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -277,6 +282,7 @@ body.drawer-open {
   font-size: var(--text-xs);
   color: var(--muted);
   box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .nav-drawer-status {
@@ -977,6 +983,7 @@ kbd {
   touch-action: manipulation;
   padding: var(--space-1) 6px;
   border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
 }
 
 .mobile-action-plus {
@@ -1106,6 +1113,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease;
   touch-action: manipulation;
   min-height: 48px;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -1176,6 +1184,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   cursor: pointer;
   padding: var(--space-1) var(--space-2);
   border-radius: 6px;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -1469,6 +1478,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border-top: 1px solid var(--line);
   font-size: var(--text-xs);
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .palette-footer-keys {
@@ -1729,7 +1739,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
     font-size: 11px;
     min-height: 38px;
     padding: 2px var(--space-1);
-  }
+      overflow-wrap: anywhere;
+}
 
   /* DS-0: landscape keeps labels only — a 22px icon + label does not
      fit the 38px compact button, so the icon hook stays hidden here. */
@@ -2378,6 +2389,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   min-height: 48px;
   touch-action: manipulation;
   transition: background var(--motion-med) ease, border-color var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
+  overflow-wrap: anywhere;
 }
 
 .field-tools-btn:focus-visible {
@@ -2696,6 +2708,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   padding: 5px var(--space-2);
   border-radius: 6px;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -7236,6 +7249,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   z-index: 9999;
   font-weight: 700;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .skip-link:focus {
@@ -8668,6 +8682,7 @@ body {
   background: var(--ds-footer-bad);
   border: 1px solid var(--qc-rose-border);
   color: var(--color-danger);
+  overflow-wrap: break-word;
 }
 
 [data-theme="dark"] .qc-duplicate-card {

@@ -12727,7 +12727,22 @@ export const VISIBLE_TEXT_UR = {
   'Path Identifier': 'راستے کی شناخت',
   'Path Endpoints': 'راستے کے اختتامی نقاط',
   'Segment SIDs': 'سیگمنٹ SIDs',
-  'Latency': 'تاخیر'
+  'Latency': 'تاخیر',
+  // CSS Phase 4 G22c5 (content-words slice 78): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Load / Capacity': 'لوڈ / گنجائش',
+  'Reset PMD State': 'PMD حالت ری سیٹ کریں',
+  'Trunk Route Description': 'ٹرنک راستے کی تفصیل',
+  'PMD Coeff': 'PMD عدد',
+  'Mean DGD': 'اوسط DGD',
+  'Reset Baseline': 'بیس لائن ری سیٹ کریں',
+  'Default Link Format': 'طے شدہ لنک فارمیٹ',
+  'Default Trunk Profile': 'طے شدہ ٹرنک پروفائل',
+  'Default Configured Protocol': 'طے شدہ ترتیب شدہ پروٹوکول',
+  'Monthly report': 'ماہانہ رپورٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13380,7 +13395,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close macro-bend modal': 'میکرو بینڈ بند کریں',
   'Select Macro-Bend Preset': 'میکرو بینڈ پری سیٹ منتخب کریں',
   'Select Fiber Standard': 'فائبر معیار منتخب کریں',
-  'Interactive Optical Macro-Bend Wave Leakage Visualizer': 'انٹرایکٹو آپٹیکل میکرو بینڈ ویو لیکیج ویژولائزر'
+  'Interactive Optical Macro-Bend Wave Leakage Visualizer': 'انٹرایکٹو آپٹیکل میکرو بینڈ ویو لیکیج ویژولائزر',
+  // CSS Phase 4 G22c5 (content-words slice 78): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Bend Geometry and Optical Parameters': 'بینڈ جیومیٹری اور آپٹیکل پیرامیٹرز',
+  'Field Inspection Metadata': 'فیلڈ معائنے کا میٹا ڈیٹا',
+  'Recent macro-bend field audits': 'حالیہ میکرو بینڈ فیلڈ آڈٹ',
+  'Close attenuator modal': 'اٹینیویٹر بند کریں',
+  'Select Attenuator Preset': 'اٹینیویٹر پری سیٹ منتخب کریں',
+  'Select ONU Receiver Class': 'ONU ریسیور کلاس منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

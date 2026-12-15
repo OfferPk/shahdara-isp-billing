@@ -69,7 +69,8 @@ test('upstream redesign 4: banner CSS is the warm gradient card with the strip, 
   assert.ok(componentsCss.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
   assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px strip in the strong amber token');
   assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
-  assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; }'), 'title is 14px bold and wraps');
+  // G13cr: title also break-word so a long word wraps, never clips.
+  assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }'), 'title is 14px bold and wraps');
   assert.ok(componentsCss.includes('.overheads-due-month { flex: 0 0 auto; font-size: var(--text-xs); white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: var(--radius-pill); padding: 2px 6px; }'), 'month pill is 11px with the warning tokens');
   assert.ok(componentsCss.includes('.overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }'), 'Post is a solid amber 12px/600 button that opts out of the 44px floor');
   // Button text reuses --ds-card, which flips white-to-dark: #ffffff in

@@ -132,7 +132,7 @@ body.sr-screen-mode #main > .global-search-region,
 body.sr-screen-mode #billingDashboard {
   height: 0 !important; min-height: 0 !important; max-height: 0 !important;
   margin: 0 !important; padding: 0 !important; border: 0 !important;
-  overflow: hidden !important; box-shadow: none !important;
+  overflow: hidden !important; box-shadow: var(--elevation-0) !important;
   position: relative !important; /* clip absolutely positioned descendants too */
 }
 body.sr-screen-mode #main { padding-top: var(--space-3); }
@@ -204,7 +204,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
     border: 1px solid var(--line);
     background: var(--white);
     color: var(--ink);
-    box-shadow: none;
+    box-shadow: var(--elevation-0);
   }
   /* Reports → Compare polish: the Monthly Report header is one row
      ("title action") with a compact pill action — mirrors the Area

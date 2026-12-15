@@ -152,7 +152,7 @@ input[readonly], textarea[readonly] {
 
 .ds-kpi { display: flex; flex-direction: column; gap: var(--space-1); }
 .ds-kpi__label { font-size: var(--text-xs); font-weight: 700; letter-spacing: 1.1px; color: var(--muted); text-transform: uppercase; overflow-wrap: break-word; }
-.ds-kpi__value { font-size: var(--text-xl); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.ds-kpi__value { font-size: var(--text-xl); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .ds-kpi__hint { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 
 .ds-row {
@@ -560,7 +560,7 @@ input[readonly], textarea[readonly] {
 /* SISP-177: bulk-assign bar above the register filters + material badge line on synced cards. Theme tokens only. */
 .complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-bulk-bar[hidden] { display: none; }
-.complaint-bulk-count { font-size: 13px; font-weight: 600; color: var(--ink); }
+.complaint-bulk-count { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .complaint-bulk-input { flex: 1 1 160px; min-width: 0; }
 .complaint-register-card .complaint-material-line span { color: var(--ink); font-weight: 600; overflow-wrap: break-word; }
 .root-cause-banner { background: var(--amber-bg); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
@@ -715,7 +715,7 @@ input[readonly], textarea[readonly] {
 .splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .splitter-port-number { font-weight: 700; font-size: 13px; color: var(--ink); }
-.splitter-port-state { font-size: 12px; color: var(--muted); }
+.splitter-port-state { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-port-customer { font-size: 12px; color: var(--ink); overflow-wrap: break-word; }
 .splitter-port-rx { font-size: 12px; color: var(--muted); }
 .splitter-port-weak { border-width: 2px; }
@@ -746,7 +746,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-card p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-card p strong { color: var(--ink); overflow-wrap: break-word; }
 .splitter-sim-message { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.splitter-sim-no-phone { font-size: 12px; color: var(--muted); }
+.splitter-sim-no-phone { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); }
 .splitter-map-technician { margin: var(--space-1) 0 var(--space-2); }
 .splitter-att-btn { margin-top: var(--space-2); }
@@ -816,7 +816,7 @@ input[readonly], textarea[readonly] {
 .area-signal-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .area-signal-name { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .area-signal-average { font-size: 20px; color: var(--ink); }
-.area-signal-average-none { font-size: 14px; color: var(--muted); }
+.area-signal-average-none { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-summary small { color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-rows { list-style: none; margin: var(--space-2-5) 0 2px; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .area-signal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
@@ -1632,12 +1632,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .post-repair-checkin-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); align-items: baseline; overflow-wrap: anywhere; }
 .post-repair-checkin-head strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
-.post-repair-checkin-age { color: var(--muted); font-size: 12px; }
+.post-repair-checkin-age { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .post-repair-checkin-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .post-repair-checkin-card p span { overflow-wrap: break-word; }
 .post-repair-checkin-card p strong { color: var(--ink); overflow-wrap: anywhere; }
 .post-repair-checkin-actions { margin-top: var(--space-2); }
-.post-repair-checkin-nomobile { color: var(--muted); font-size: 12px; }
+.post-repair-checkin-nomobile { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .post-repair-checkin-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
   /* G15b (38-4): thead stays reachable for screen readers at card width
@@ -1693,7 +1693,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .ticket-card p span:first-child { color: var(--muted); overflow-wrap: anywhere; }
-.ticket-card p strong { text-align: right; }
+.ticket-card p strong { text-align: right; overflow-wrap: anywhere; }
 /* G22b: ticket status/warning badges migrated onto .ds-status (top of
    file); priority badges keep their own geometry + colours here. */
 .ticket-priority-badge { font-size: var(--text-xs); font-weight: 700; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2); }
@@ -2488,7 +2488,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-headline { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .receipt-verify-facts { margin: 0; display: grid; gap: 6px; }
 .receipt-verify-facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
-.receipt-verify-facts dt { color: var(--muted); font-size: 13px; }
+.receipt-verify-facts dt { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-facts dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .qr-scanner-manual-row { display: flex; gap: var(--space-2); }
 .qr-scanner-manual-row .form-input { flex: 1 1 auto; min-width: 0; }
@@ -2548,7 +2548,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    G22e: migrated onto .ds-status--paid (top of file); row margin +
    alignment stay here. */
 .register-advance-badge { margin-left: 6px; vertical-align: middle; }
-.register-reference { font-size: var(--text-xs); font-weight: 700; letter-spacing: .2px; color: var(--green); }
+.register-reference { font-size: var(--text-xs); font-weight: 700; letter-spacing: .2px; color: var(--green); overflow-wrap: anywhere; }
 .register-customer-sub { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 /* Reports Register & audit polish: the Period + Print size selects and
    the two action buttons each share one 2-column grid row on phones.
@@ -3531,8 +3531,8 @@ button:not([hidden]).qc-shop-chip {
 .prelock-row-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .prelock-row-sub { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .prelock-row-due { text-align: end; font-variant-numeric: var(--numeric); }
-.prelock-row-due strong { display: block; color: var(--color-overdue); font-size: var(--text-md); }
-.prelock-row-due span { color: var(--muted); font-size: var(--text-xs); }
+.prelock-row-due strong { display: block; color: var(--color-overdue); font-size: var(--text-md); overflow-wrap: anywhere; }
+.prelock-row-due span { color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .prelock-row .prelock-send-btn { min-height: 38px; }
 .prelock-row-note { flex-basis: 100%; margin: 0; color: var(--color-pending); font-size: var(--text-xs); overflow-wrap: break-word; }
 .prelock-progress { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); margin-inline-end: auto; overflow-wrap: break-word; }

@@ -14,7 +14,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G46a: faded rows meet the floor, disabled states untouched', () => {
-  assert.ok(strip(read('bulk-collect.css')).includes('.bc-optional { font-weight: 500; opacity: .85; overflow-wrap: break-word; }')); // G13av clip tail 10
+  assert.ok(strip(read('bulk-collect.css')).includes('.bc-optional { font-weight: 500; opacity: .85; overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13av clip tail 10; G13ex clip tail 40 anywhere upgrade, fallback kept
   assert.ok(strip(read('customer-import.css')).includes('.ci-row:not(.is-included) .ci-fields { opacity: .85; }'));
   assert.ok(strip(read('new-customer-tag.css')).includes('.nct-row.is-untaggable { opacity: 0.85;'));
 });

@@ -1,0 +1,78 @@
+// CSS Phase 4 G13bo — components clip + text tail 20 (components.css only).
+// The install gate summary, row label and note, expense budget
+// editor and alerts titles and alert line, pole registry card
+// head and system health totals and heading prose lines had no
+// overflow-wrap; they now wrap between words (break-word, the
+// earlier G13 sentence-line treatment) so a long unbroken word
+// cannot push the card sideways at 360px. The expense budget
+// name (flex row head child), letterhead field label and pole
+// registry summary flex row gain anywhere, since break-word
+// cannot shrink a flex item's min-content. Pill/badge/amount
+// nowrap and design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.install-gate-summary',
+  '.install-gate-row-label',
+  '.install-gate-note',
+  '.expense-budget-editor-title',
+  '.expense-budget-alerts-title',
+  '.expense-budget-alert-line',
+  '.pole-registry-card-head',
+  '.system-health-totals',
+  '.system-health-heading',
+];
+
+const ANYWHERE_SELECTORS = [
+  '.expense-budget-name',
+  '.letterhead-field',
+  '.pole-registry-summary p',
+];
+
+test('G13bo-1: install-gate/budget/pole/health prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13bo-2: flex name/field/summary lines now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13bo-3: wrap census pinned after the twelve new lines', () => {
+  // G13bo: +9 prose lines break-word (321 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 321);
+  // G13bo: +3 flex label/row lines anywhere (45 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 45);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13bo-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13bo-5: prose lines keep their size/colour, only wrap added; no hex', () => {
+  assert.match(ruleBody('.install-gate-note'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.expense-budget-editor-title'), /font-size:\s*var\(--text-md\);/);
+  assert.match(ruleBody('.system-health-heading'), /color:\s*var\(--ink\);/);
+  assert.match(ruleBody('.letterhead-field'), /color:\s*var\(--muted\);/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

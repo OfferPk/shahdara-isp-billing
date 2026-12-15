@@ -3793,13 +3793,13 @@ button.expense-roznamcha-badge {
    overflow at 390px. */
 .install-gate-customer { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
 .install-gate-intro { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.install-gate-summary { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.install-gate-summary { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .install-gate-rows { display: flex; flex-direction: column; gap: var(--space-2); }
 .install-gate-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .install-gate-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.install-gate-row-label { font-weight: 700; color: var(--ink); font-size: var(--text-sm); }
+.install-gate-row-label { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-row-detail { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.install-gate-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.install-gate-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 /* SISP-136: roster 1-tap financial/status filter pills (token-only).
    Customers stat cards (2026-11-21): each pill carries its own soft
@@ -4159,7 +4159,7 @@ button.expense-roznamcha-badge {
 .expense-budget-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .expense-budget-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
 .expense-budget-row-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
-.expense-budget-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); }
+.expense-budget-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .expense-budget-figures { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
 .expense-budget-track { height: 8px; margin-top: var(--space-1); border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
 .expense-budget-fill { height: 100%; border-radius: var(--radius-pill); }
@@ -4171,7 +4171,7 @@ button.expense-roznamcha-badge {
 .expense-budget-level--warn { color: var(--amber); }
 .expense-budget-level--over { color: var(--color-overdue); }
 .expense-budget-editor { margin-top: var(--space-3); }
-.expense-budget-editor-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); }
+.expense-budget-editor-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .expense-budget-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .expense-budget-editor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink); }
 .expense-budget-editor-input {
@@ -4186,8 +4186,8 @@ button.expense-roznamcha-badge {
   font-variant-numeric: var(--numeric);
 }
 .expense-budget-alerts { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--amber); border-radius: var(--radius-md); background: var(--amber-bg); }
-.expense-budget-alerts-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); }
-.expense-budget-alert-line { margin: var(--space-1) 0 0; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
+.expense-budget-alerts-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
+.expense-budget-alert-line { margin: var(--space-1) 0 0; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .expense-budget-editor-grid { grid-template-columns: 1fr; }
   .expense-budget-row-head { flex-direction: column; align-items: flex-start; }
@@ -4195,7 +4195,7 @@ button.expense-roznamcha-badge {
 /* /SISP-134 */
 .letterhead-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .letterhead-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
-.letterhead-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 160px; flex: 1 1 160px; }
+.letterhead-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 160px; flex: 1 1 160px; overflow-wrap: anywhere; }
 .letterhead-input {
   min-height: 42px;
   padding: var(--space-2) var(--space-3);
@@ -4207,12 +4207,12 @@ button.expense-roznamcha-badge {
 }
 
 /* SISP-122: street pole asset registry (tokens only, dark-mode safe) */
-.pole-registry-summary p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; }
+.pole-registry-summary p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; }
 .pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); }
 .pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); }
 .pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); }
-.pole-registry-card-head { font-size: 1.02rem; }
+.pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
 .pole-registry-assets { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 6px; }
 .pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); }
 .pole-registry-attach { display: grid; gap: 6px; margin-top: var(--space-2); }
@@ -4241,8 +4241,8 @@ button.expense-roznamcha-badge {
    uses the shared .billing-modal shell → var(--modal-surface)). */
 .system-health-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .system-health-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-4); }
-.system-health-totals { font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: 0 0 var(--space-3); }
-.system-health-heading { color: var(--ink); font-size: 15px; margin: var(--space-4) 0 var(--space-2); }
+.system-health-totals { font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: 0 0 var(--space-3); overflow-wrap: break-word; }
+.system-health-heading { color: var(--ink); font-size: 15px; margin: var(--space-4) 0 var(--space-2); overflow-wrap: break-word; }
 .system-health-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .system-health-integrity-summary { color: var(--ink); font-size: 13px; font-weight: 700; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .system-health-findings { margin: 0 0 var(--space-2); padding-inline-start: var(--space-5); color: var(--ink); font-size: 13px; display: grid; gap: 6px; }

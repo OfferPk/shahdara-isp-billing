@@ -129,7 +129,7 @@ test('P3-4f: no :active/:focus rule inside any hover guard; press + focus outlin
   );
   assert.ok(press, 'profile-edit :active press rule still present');
   assert.equal(isGuarded(press), false, 'profile-edit :active press rule is unguarded');
-  assert.equal(press.body, 'transform: translateY(1px); box-shadow: 0 2px 6px rgba(14, 91, 77, 0.28);');
+  assert.equal(press.body, 'transform: translateY(1px); box-shadow: 0 2px 6px color-mix(in srgb, var(--color-brand-600) 28%, transparent);'); // G13j6: brand rgba -> color-mix, same value
   const focus = uiFeedback.rules.find(
     (r) => r.selector === '.tsx .toast-action-btn:focus-visible, .tsx-close:focus-visible',
   );

@@ -138,11 +138,11 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
 [data-theme="dark"] .app-confirm .warning-button { background: var(--ds-strip-amber); border-color: var(--ds-strip-amber); color: var(--color-warning-bg); }
 
 /* ---------- Customer profile actions: Edit / Archive / Delete / Save ---------- */
-#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4); font-size: var(--text-sm); font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius); background: var(--green); color: var(--white); box-shadow: 0 4px 12px rgba(14, 91, 77, 0.28); display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
+#editProfileButton.profile-edit-button:not([hidden]) { min-height: var(--btn-min-h-lg) !important; min-width: 48px; padding: 0 var(--space-4); font-size: var(--text-sm); font-weight: 700; border: 1px solid var(--green); border-radius: var(--ds-radius); background: var(--green); color: var(--white); box-shadow: 0 4px 12px color-mix(in srgb, var(--color-brand-600) 28%, transparent); display: inline-flex; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
 @media (hover: hover) {
   #editProfileButton.profile-edit-button:hover { background: var(--green-dark); border-color: var(--green-dark); }
 }
-#editProfileButton.profile-edit-button:active { transform: translateY(1px); box-shadow: 0 2px 6px rgba(14, 91, 77, 0.28); }
+#editProfileButton.profile-edit-button:active { transform: translateY(1px); box-shadow: 0 2px 6px color-mix(in srgb, var(--color-brand-600) 28%, transparent); }
 /* Customer information card polish (2026-11-22): the nowrap rule that
    kept each tile label on one line is DELETED — it is the proven cause
    of 'Welcome Slip' overflowing its tile at 360px. The labels now wrap

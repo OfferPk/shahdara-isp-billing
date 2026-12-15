@@ -117,7 +117,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-kpi-card.highlight-green {
   border-left: 5px solid var(--green);
-  background: linear-gradient(135deg, rgba(14, 91, 77, 0.04) 0%, var(--surface) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-brand-600) 4%, transparent) 0%, var(--surface) 100%);
 }
 
 /* More Tab polish (Nov 2026): the blue "info" accent becomes DS-0
@@ -242,7 +242,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 @media (hover: hover) {
   .easypaisa-row:hover {
-    background: rgba(14, 91, 77, 0.02);
+    background: color-mix(in srgb, var(--color-brand-600) 2%, transparent);
   }
 }
 
@@ -270,7 +270,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: 6px;
-  background: rgba(14, 91, 77, 0.08);
+  background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   color: var(--ink);
 }
 

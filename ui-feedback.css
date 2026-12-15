@@ -20,6 +20,7 @@
   flex-direction: column;
   gap: var(--space-2);
   pointer-events: none;
+  overflow-wrap: anywhere;
 }
 @media (min-width: 900px) { .tsx-stack, .tsx-stack[popover] { bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px)); } }
 /* #296: in an open dialog the toast sits at the top, clear of the dialog's bottom action bar
@@ -274,7 +275,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
    now a compact 20px (i) next to the label, not a full-width "How search
    works" row — the summary is icon-only, and the body drops down as a
    card over the search box (the filter-help tooltip pattern). */
-.customer-list-search .search-help { display: inline-flex; position: relative; }
+.customer-list-search .search-help { display: inline-flex; position: relative; overflow-wrap: anywhere; }
 .search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }

@@ -74,6 +74,7 @@
 .field-mode-view.field-view-big .field-mode-search {
   min-height: 56px;
   font-size: 17px;
+  overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-zone-chip {
   min-height: 48px;

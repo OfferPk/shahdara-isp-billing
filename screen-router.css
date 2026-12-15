@@ -254,7 +254,7 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
 /* Inventory / Expenses screens: put the main list card right under the title, before the
    tall metric cards, so the list is what you see first (same idea as Customers/Transactions). */
 body.sr-screen-mode[data-screen="inventory"] #inventoryView > .phase3-pane,
-body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane { display: flex; flex-direction: column; }
+body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane { display: flex; flex-direction: column; overflow-wrap: anywhere; }
 body.sr-screen-mode[data-screen="inventory"] #inventoryView > .phase3-pane > *,
 body.sr-screen-mode[data-screen="expenses"] #expensesView > .phase3-pane > * { order: 2; }
 body.sr-screen-mode[data-screen="inventory"] #inventoryView > .phase3-pane > .phase3-heading,

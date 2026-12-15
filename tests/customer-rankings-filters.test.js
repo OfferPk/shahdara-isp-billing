@@ -25,7 +25,8 @@ test('rankings filters: Ranking + Month share a 2-column row at ≤700px, scoped
 
 test('desktop filter grids are untouched', () => {
   assert.match(css, /\.owner-filter-grid\{display:grid;grid-template-columns:repeat\(5,minmax\(130px,1fr\)\)/);
-  assert.match(css, /@media\(max-width:900px\)\{\.owner-filter-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  // G25: width < 900 range form — the min-width 900 rules keep exactly 900.
+  assert.match(css, /@media \(width < 900px\)\{\.owner-filter-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
   assert.match(css, /\.owner-filter-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:var\(--space-2\)\}/);
 });
 

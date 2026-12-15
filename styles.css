@@ -55,7 +55,7 @@ body{font-family:var(--font-sans)}
 @media(max-width:800px){.summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-@media(min-width:1151px){.summary-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media (width > 1150px){.summary-grid{grid-template-columns:repeat(8,minmax(0,1fr))}}
 .dashboard-actions{display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3);min-width:0}.quick-payment-button{min-height:46px;white-space:nowrap;padding:0 18px;font-size:13px}.global-search-control>button{min-height:44px;min-width:64px}
 @media(max-width:620px){.dashboard-actions{width:100%;justify-content:space-between;gap:var(--space-2)}.dashboard-units{flex:1;line-height:1.4}.quick-payment-button{min-height:48px;min-width:128px;padding:0 14px}.summary-current-due{order:1}.summary-total-due{order:2}.summary-today-collection{order:3}.summary-customer-count{order:4}.summary-total-collection{order:5}.summary-credit{order:6}.summary-previous-collection{order:7}.summary-profit{order:8}.global-search-control input{height:44px}.global-search-control>button{min-height:44px}.view-nav-button{min-height:44px}.form-grid .primary-button,.report-filter-button,.incident-add-button{min-height:44px}.payment-actions .edit-payment,.payment-actions .delete-payment,.payment-actions .void-payment,.transaction-actions .edit-payment,.transaction-actions .delete-payment,.transaction-actions .void-payment,.incident-actions .secondary-button,.incident-actions .delete-incident{min-height:44px;min-width:58px}.add-button{width:44px;height:44px}.summary-value{font-size:clamp(17px,5vw,20px)}}
 @media(max-width:360px){.quick-payment-button{min-width:116px;padding:0 var(--space-2-5)}.summary-value{font-size:16px}.summary-grid{gap:6px}}
@@ -2862,7 +2862,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 .customer-health-summary ul{padding-inline-start:18px}
 .customer-health-summary{margin:var(--space-2-5) 0;padding:11px 13px;background:#f7faf8;border:1px solid #e7eeea;border-radius:var(--radius-sm);font-size:12px;line-height:1.5}
 .customer-health-summary details{margin-top:6px;color:var(--muted);font-size:var(--text-xs)}
-@media(max-width:900px){.owner-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.comparison-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.closing-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (width < 900px){.owner-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.comparison-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.closing-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){
   .view-nav{display:none}
   .mobile-bottom-nav{position:fixed!important;z-index:1050;left:0;right:0;bottom:0;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-height:64px;padding:var(--space-1) var(--space-1) calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ds-line);background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);box-shadow:0 -4px 18px rgba(22,52,43,.08)}
@@ -17259,7 +17259,7 @@ dialog.help-guide-modal.billing-modal {
   border-inline-start-color: var(--color-slate-300);
 }
 
-@media (min-width: 801px) {
+@media (width > 800px) {
   .app-shell.roster-table-expanded {
     grid-template-columns: 1fr;
   }
@@ -19073,7 +19073,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 /* Four across only where the shared grid is 3+ columns: at phone
    widths the shared grid's own 2-col (<=700px) / 1-col (<=360px)
    rules apply, so the labels never squeeze into 70px cards. */
-@media (min-width: 701px) {
+@media (width > 700px) {
   #wadaView .wada-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 #wadaView .wada-customer-results { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -19104,7 +19104,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 /* Three across only where the shared grid is 3+ columns: at phone
    widths the shared grid's own 2-col (<=700px) / 1-col (<=360px)
    rules apply, so the KPI values never squeeze. */
-@media (min-width: 701px) {
+@media (width > 700px) {
   #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 #installationsView .phase3-metric strong { font-variant-numeric: tabular-nums; }
@@ -20617,7 +20617,7 @@ the same row; the dd becomes a flex row so the button never stretches. */
 .pay-optional-details summary::after { content: '⌄'; font-size: 18px; color: #85948e; margin-inline-start: auto; transition: transform .15s; }
 .pay-optional-details[open ] summary::after { transform: rotate(180deg); }
 .pay-optional-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-@media (min-width: 701px) { .pay-optional-body { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width > 700px) { .pay-optional-body { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* §1.1 + §1.3: the filter bar — Advanced Filters details + Reset
    All Filters side by side; the type/date/connection hosts stay
@@ -21148,7 +21148,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 .report-credit-chip summary::-webkit-details-marker{display:none}
 .report-credit-chip-label{font-size:12px;font-weight:700;color:var(--ds-muted)}
 .report-credit-chip .report-credit-value{display:block;margin-top:var(--space-1)}
-@media (min-width: 1151px) {
+@media (width > 1150px) {
   /* (C) the status cell left the row, so the monthly-report grid drops
    * its last track — desktop only, so the shared ≤1150px / ≤620px
    * layouts and the sales-tax rows (.report-row.stx-row) keep theirs. */

@@ -1,0 +1,102 @@
+// CSS Phase 4 G42ay — styles important tail 6. Census at base: 569
+// flagged declarations (comments excluded). The statement-58 print
+// sizing audit: fifteen flags demote — the statement sheet width,
+// max-width, margin, padding, font-size and line-height, the
+// summary strip flex-wrap and gap, the statement table width and
+// font-size, its cell padding, white-space and word-break, and the
+// mini-table font-size and cell padding. Every selector is
+// body.printing-statement-58 .statement-* (specificity 0,2,1; cells
+// 0,2,2), above the base statement rules (0,1,0; cells 0,1,1), the
+// phone-band cell padding (0,1,1) and the nowrap number column
+// (0,2,0), and no other sheet targets these statement elements.
+// The display flags stay: a hidden-attribute guard in the flagged
+// tier must keep winning, and the dropped column, signature block
+// and trend must stay dropped. The modal width flags stay with the
+// phone dialog shell competing there. 554 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const blockFor = (sel) => {
+  const m = css.match(new RegExp(sel + ' \\{([^{}]*)\\}'));
+  assert.ok(m, sel + ' statement-58 rule exists');
+  return m[1];
+};
+const sel = (cls) => 'body\\.printing-statement-58 \\.' + cls;
+
+test('G42ay: census drops from 569 to 554', () => {
+  assert.equal((css.match(/!important/g) || []).length, 554);
+});
+
+test('G42ay: statement sheet demotes sizing flags', () => {
+  const body = blockFor(sel('customer-account-statement'));
+  for (const prop of ['width', 'max-width', 'margin', 'padding',
+    'font-size', 'line-height']) {
+    assert.match(body, new RegExp(prop + ': [^;]*;'), prop);
+    assert.doesNotMatch(body,
+      new RegExp(prop + ':[^;]*!important'), prop);
+  }
+});
+
+test('G42ay: summary strip demotes wrap and gap, keeps display flag', () => {
+  const body = blockFor(sel('statement-summary-strip'));
+  assert.match(body, /flex-wrap: wrap;/);
+  assert.match(body, /gap: 2mm;/);
+  assert.doesNotMatch(body, /(flex-wrap|gap):[^;]*!important/);
+  // The hidden guard must keep winning over the flex row.
+  assert.match(body, /display: flex !important;/);
+  assert.match(blockFor(sel('statement-info-box')),
+    /display: block !important;/);
+});
+
+test('G42ay: statement and mini tables demote sizing flags', () => {
+  const table = blockFor(sel('statement-table'));
+  assert.match(table, /width: 100%;/);
+  assert.match(table, /font-size: 8\.5px;/);
+  assert.doesNotMatch(table, /!important/);
+  const cells = blockFor(
+    sel('statement-table') + ' th,\\s*' + sel('statement-table') + ' td');
+  assert.match(cells, /padding: 1mm;/);
+  assert.match(cells, /white-space: normal;/);
+  assert.match(cells, /word-break: break-word;/);
+  assert.doesNotMatch(cells, /!important/);
+  assert.match(blockFor(sel('statement-mini-table')),
+    /font-size: 8\.5px;/);
+  const miniCells = blockFor(
+    sel('statement-mini-table') + ' th,\\s*' +
+    sel('statement-mini-table') + ' td');
+  assert.match(miniCells, /padding: 1mm;/);
+  assert.doesNotMatch(miniCells, /!important/);
+});
+
+test('G42ay: competitors sit below, display and modal flags stay', () => {
+  // Base rules the statement-58 selectors outrank on specificity
+  // (0,2,1 over 0,1,0; cells 0,2,2 over 0,1,1 and the 0,2,0
+  // nowrap number column).
+  assert.match(css, /\.customer-account-statement \{[^}]*max-width: 820px;/);
+  assert.match(css, /\.statement-summary-strip \{[^}]*gap:/);
+  assert.match(css, /\.statement-table \{[^}]*font-size: 12px;/);
+  assert.match(css, /\.statement-table td \{[^}]*padding:/);
+  assert.match(css, /\.statement-table \.num-col,[^}]*white-space: nowrap;/);
+  assert.match(css, /\.statement-mini-table \{[^}]*font-size: 13px;/);
+  // Dropped pieces and the modal shell keep their flags.
+  assert.match(blockFor(sel('statement-sign-block')),
+    /display: none !important;/);
+  assert.match(blockFor(sel('statement-trend')),
+    /display: none !important;/);
+  assert.match(css,
+    /body\.printing-statement-58 #accountStatementModal \{[^}]*width: 58mm !important;/);
+  // dark-contrast print rules touch statement table cells for ink
+  // colour/background only, never the demoted sizing properties,
+  // so it is excluded from the no-target check below.
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'field-view.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other,
+      /\.(customer-account-statement|statement-summary-strip)\s*[,{]/,
+      f);
+  }
+});

@@ -40,8 +40,9 @@ const footers = [
 
 test('G42aw: census drops from 601 to 584', () => {
   // G42ax demoted fifteen thermal inner spacing/justify flags, so
-  // the live census is now 569.
-  assert.equal((css.match(/!important/g) || []).length, 569);
+  // the live census was then 569; G42ay demoted fifteen
+  // statement-58 print flags, so it is now 554.
+  assert.equal((css.match(/!important/g) || []).length, 554);
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {

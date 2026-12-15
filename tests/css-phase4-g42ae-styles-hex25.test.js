@@ -34,7 +34,7 @@ test('G42ae: muted sites ride the bare token', () => {
 });
 
 test('G42ae: muted token chain stays defined', () => {
-  assert.equal(tokens.split('--muted: var(--color-neutral-500);').length - 1, 1,
+  assert.equal(tokens.split('--muted: var(--color-neutral-500);').length - 1, 2, // G15a: print ink reset repeats the light value
     'muted root definition moved');
   assert.equal(tokens.split('--muted: #8ca39a;').length - 1, 2,
     'muted dark definitions moved');

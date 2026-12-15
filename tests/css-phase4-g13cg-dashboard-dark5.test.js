@@ -29,8 +29,8 @@ test('G13cg-1: token values make every migrated site value-identical', () => {
   assert.deepEqual(defsOf('--color-neutral-0'), ['#ffffff']);
   // Root value is the base literal; dark value is the dark-twin
   // literal each dark-scoped rule carried.
-  assert.deepEqual(defsOf('--color-slate-500'), ['#64748b', '#94a3b8', '#94a3b8']);
-  assert.deepEqual(defsOf('--color-slate-400'), ['#94a3b8', '#64748b', '#64748b']);
+  assert.deepEqual(defsOf('--color-slate-500'), ['#64748b', '#94a3b8', '#94a3b8', '#64748b']); // G15a: print ink reset repeats the light value
+  assert.deepEqual(defsOf('--color-slate-400'), ['#94a3b8', '#64748b', '#64748b', '#94a3b8']); // G15a: print ink reset repeats the light value
   assert.equal(defsOf('--color-info-strong')[0], '#2563eb');
   assert.ok(defsOf('--border').length >= 1);
 });

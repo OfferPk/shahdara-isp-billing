@@ -727,3 +727,124 @@
 @media (max-width: 380px) {
   :root { --topbar-height: 56px; }
 }
+
+/* G15a print ink reset (batch 38-3): the statement, invoice, audit
+   and register print flows force a white modal background in
+   styles.css, but in dark theme every flipped token below still
+   resolves to its dark value inside the modal — light ink on white
+   paper once the browser drops backgrounds. Reset the flipped
+   tokens to their light values on the four flow roots, in print
+   only. Values are the light values already defined in the root
+   block above (no new hex); aliases are reset explicitly because
+   an alias computed on the root element does not re-resolve when
+   its target is reset on a descendant. Receipt, batch, reminder
+   and thermal flows are deliberately absent — unchanged. */
+@media print {
+  body.printing-statement #accountStatementModal,
+  body.printing-invoice #customerBillInvoiceModal,
+  body.printing-audit #customerLedgerAuditModal,
+  body.printing-daily-register #dailyCashRegisterModal,
+  body.printing-register #dailyCashRegisterModal {
+    --color-brand-500: #145b4b;
+    --color-brand-dark: #0c463a;
+    --color-brand-soft: #e6f3ee;
+    --color-pending: #9a5e06;
+    --color-pending-bg: #fff5df;
+    --color-danger: #b42318;
+    --color-danger-bg: #fdecea;
+    --color-warning: #92400e;
+    --color-warning-bg: #fef3c7;
+    --color-info-bg: #dbeafe;
+    --color-info-strong: #2563eb;
+    --color-slate-50: #f8fafc;
+    --color-slate-100: #f1f5f9;
+    --color-slate-300: #cbd5e1;
+    --color-slate-400: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-900: #0f172a;
+    --green: #145b4b;
+    --green-dark: #0c463a;
+    --mint: #e6f3ee;
+    --ink: var(--color-neutral-900);
+    --muted: var(--color-neutral-500);
+    --line: var(--color-neutral-200);
+    --surface: var(--color-neutral-0);
+    --surface-soft: var(--color-neutral-50);
+    --modal-surface: var(--color-neutral-0);
+    --amber: #9a5e06;
+    --amber-bg: #fff5df;
+    --amber-strong: #9a5e06;
+    --shadow: none;
+    --elevation-1: none;
+    --dk-bg: var(--color-neutral-0);
+    --dk-surface: var(--color-neutral-50);
+    --dk-surface-2: var(--color-neutral-100);
+    --dk-line: var(--color-neutral-200);
+    --dk-ink: var(--color-neutral-900);
+    --dk-muted: var(--color-neutral-500);
+    --dk-subtle: var(--color-neutral-500);
+    --dk-accent: var(--color-brand-600);
+    --ds-brand: #0f5338;
+    --ds-brand-hover: #0a3d28;
+    --ds-brand-soft: #e8f5ee;
+    --ds-success: #15803d;
+    --ds-success-bg: #dcfce7;
+    --ds-success-border: #86efac;
+    --ds-warning: #b45309;
+    --ds-warning-bg: #fef3c7;
+    --ds-warning-border: #fde68a;
+    --ds-danger: #b91c1c;
+    --ds-danger-bg: #fee2e2;
+    --ds-danger-border: #fca5a5;
+    --ds-danger-strong: #dc2626;
+    --ds-line: #e2e8f0;
+    --ds-border: #cbd5e1;
+    --ds-canvas: #f4f7f5;
+    --ds-card: var(--color-neutral-0);
+    --ds-nested: #f8fafc;
+    --ds-tabs-bg: #eef2f0;
+    --ds-input-border: #cbd5e1;
+    --ds-label: #475569;
+    --ds-divider: #f1f5f9;
+    --ds-footer-good: #f0fdf4;
+    --ds-footer-bad: #fef2f2;
+    --ds-muted: #475569;
+    --ds-surface: var(--color-neutral-0);
+    --ds-tab-active-bg: #e8f5ee;
+    --ds-tab-active-text: #0f5338;
+    --accent: var(--color-brand-600);
+    --badge-bg: #f1f5f9;
+    --bg: #f8fafc;
+    --bg-card: var(--color-neutral-0);
+    --bg-card-subtle: #f8fafc;
+    --bg-hover: rgba(0, 0, 0, 0.05);
+    --bg-muted: #f8fafc;
+    --bg-soft: #f4f8f6;
+    --bg-subtle: #f8fafc;
+    --bg-surface: var(--color-neutral-0);
+    --border: rgba(0, 0, 0, 0.1);
+    --border-color: #e2e8f0;
+    --card-bg: var(--color-neutral-0);
+    --color-partial: #9a5e06;
+    --input-bg: var(--color-neutral-0);
+    --line-strong: #c8ded4;
+    --primary-dark: var(--color-info);
+    --primary-light: var(--color-info-soft);
+    --surface-2: #f3f7f5;
+    --surface-alt: #f7fbf9;
+    --surface-bg: #f8fafc;
+    --surface-bg-subtle: #f6f8fa;
+    --surface-muted: #f7faf8;
+    --surface-secondary: #f8fafc;
+    --surface-subtle: #f8faf9;
+    --surface-sunken: #f0f5f2;
+    --text: #0f172a;
+    --text-color: #0f172a;
+    --text-main: #0f172a;
+    --text-muted: #64748b;
+    --text-primary: #0f172a;
+    color: var(--ink);
+  }
+}

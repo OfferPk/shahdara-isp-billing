@@ -55,7 +55,7 @@ test('G42ag: token chains stay defined, primary stays live', () => {
     'mint root definition moved');
   assert.equal(tokens.split('--bg-subtle: var(--color-slate-50);').length - 1, 1,
     'bg-subtle root definition moved');
-  assert.equal(tokens.split('--surface-subtle: #f8faf9;').length - 1, 1,
+  assert.equal(tokens.split('--surface-subtle: #f8faf9;').length - 1, 2, // G15a: print ink reset repeats the light value
     'surface-subtle root definition moved');
   assert.equal(tokens.split('--surface-subtle: #192d27;').length - 1, 2,
     'surface-subtle dark definitions moved');

@@ -25,7 +25,7 @@
   width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--color-brand-soft); color: var(--color-brand-600); font: 700 12px 'DM Sans', sans-serif;
 }
-.tx-main { min-width: 0; display: grid; gap: 3px; }
+.tx-main { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
 .tx-main .transaction-customer {
   display: block; font-weight: 700; font-size: var(--text-sm); color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

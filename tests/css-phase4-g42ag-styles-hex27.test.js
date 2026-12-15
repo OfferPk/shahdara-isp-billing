@@ -33,10 +33,10 @@ const tokens = strip(read('tokens.css'));
 
 test('G42ag: migrated sites ride the bare tokens', () => {
   const bare = {
-    '--mint': 16, '--bg-subtle': 8, '--surface-subtle': 7,
+    '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 7,
     '--bg-surface': 7, '--surface-muted': 4, '--accent': 5,
-    '--green': 87, '--bg-soft': 4, '--surface-secondary': 3,
-    '--surface-sunken': 9, '--surface-soft': 25, '--border': 58, // G42aj: +56 dark border sites ride the token
+    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 4, '--surface-secondary': 3,
+    '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 58, // G42aj: +56 dark border sites ride the token
     '--color-neutral-100': 4, '--bg-card-subtle': 2,
     '--badge-bg': 2, '--surface-alt': 5, '--bg': 1,
     '--surface-bg': 2, '--bg-card': 1, '--text-primary': 1,
@@ -65,7 +65,7 @@ test('G42ag: token chains stay defined, primary stays live', () => {
     'bg-surface dark definitions moved');
   assert.ok(!/(^|[{\s;])--primary\s*:/.test(tokens),
     'primary gained a root definition; its fallbacks would be dead');
-  assert.equal(body.split('var(--primary, #0284c7)').length - 1, 2,
+  assert.equal(body.split('var(--primary, #0284c7)').length - 1, 1, // G22c: selected row primary fallback gone
     'live primary fallbacks must stay');
 });
 
@@ -104,5 +104,5 @@ test('G42ag: distinct hex count holds, fallback sites drop', () => {
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];
-  assert.equal(fallbacks.length, 2, String(fallbacks.length));
+  assert.equal(fallbacks.length, 1, /* G22c: selected row drops its live primary fallback, 1 remains */ String(fallbacks.length));
 });

@@ -628,8 +628,8 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   // legitimate use of the same token, not a recolour. Total is 152.
   // G43b deleted 8 redundant dark var(--text) twins in nav.css and G42c
   // migrated 2 dashboard --primary uses to --accent: 160 - 8 - 2 = 150.
-  assert.equal(total, 151, /* G42g: +1 var(--text) */ 'uses of the five variables remain (160 before G43b nav dark twins and G42c dashboard migration)');
-  assert.deepEqual(perFile, { 'nav.css': 41, /* G42g */ 'styles.css': 102, 'dashboard.css': 8 }, 'per-file counts: nav.css 41 (48 - 8 G43b dark twins + 1 G42g), styles.css 102, dashboard.css 8 (G42c)');
+  assert.equal(total, 150, /* G22c: selected row drops var(--primary) */ 'uses of the five variables remain (160 before G43b nav dark twins and G42c dashboard migration)');
+  assert.deepEqual(perFile, { 'nav.css': 41, /* G42g */ 'styles.css': 101, /* G22c: selected row drops var(--primary) */ 'dashboard.css': 8 }, 'per-file counts: nav.css 41 (48 - 8 G43b dark twins + 1 G42g), styles.css 101, dashboard.css 8 (G42c)');
   // Every use except the 8 nested dashboard ones carries a fallback.
   let withFallback = 0;
   let nestedNoFallback = 0;
@@ -642,7 +642,7 @@ test('G5: all 152 repo-wide uses of the five variables remain; four now resolve 
   }
   assert.equal(nestedNoFallback, 47, // G42ac: 30 border-color dead fallbacks dropped, 30 more bare uses (G42z: inline-bill, 1 more)
      'exactly the 8 nested no-fallback uses exist, all in dashboard.css');
-  assert.equal(withFallback, 49, 'uses carry a fallback (G42ac dropped the 30 border-color dead fallbacks; G42ab dropped the 23 text/text-color dead fallbacks; G42z dropped the inline-bill border-color fallback)');
+  assert.equal(withFallback, 48, /* G22c: selected row primary fallback gone */ 'uses carry a fallback (G42ac dropped the 30 border-color dead fallbacks; G42ab dropped the 23 text/text-color dead fallbacks; G42z dropped the inline-bill border-color fallback)');
   // The nested fallback never evaluates: --line is defined.
   assert.equal(resolveToken('--line', 'light'), '#dce6e1', '--line is defined, so var(--line, var(--border-color)) resolves to #dce6e1');
   assert.ok(dashboardCss.includes('var(--line, var(--border-color))'), 'the nested calls still spell var(--line, var(--border-color))');

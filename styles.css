@@ -1045,7 +1045,7 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
   max-width: 100%;
   min-height: 28px;
   padding: var(--space-1) 9px;
-  border: 1px solid #cbd4d0;
+  border: 1px solid var(--ds-border);
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 700;
@@ -1056,27 +1056,27 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
 }
 .customer-billing-badge.status-received, .month-status.status-received,
 .report-status-paid, .incident-resolved {
-  background: #e1f3e8;
-  color: #155b3b;
-  border-color: #a8d6ba;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
+  border-color: var(--ds-success-border);
 }
 .customer-billing-badge.status-pending, .month-status.status-pending,
 .report-status-pending, .report-status-unpaid, .incident-open {
-  background: #fff1cf;
-  color: #704600;
-  border-color: #e7c77e;
+  background: var(--ds-warning-bg);
+  color: var(--ds-warning);
+  border-color: var(--ds-warning-border);
 }
 .customer-billing-badge.status-partial, .month-status.status-partial,
 .report-status-partial {
-  background: #e5efff;
-  color: #174b87;
-  border-color: #adc9f1;
+  background: var(--color-info-bg);
+  color: var(--color-info-strong);
+  border-color: var(--color-info);
 }
 .customer-billing-badge.status-empty, .month-status.status-empty,
 .report-status-not-set, .archive-state-badge {
-  background: #eef1f0;
-  color: #465650;
-  border-color: #cbd4d0;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--ds-border);
 }
 .service-choice { min-height: 44px !important; border-radius: 9px; font-size: 12px; }
 .service-choice-active { background: #e1f3e8; color: #155b3b; border-color: #a8d6ba; }
@@ -2137,8 +2137,8 @@ is only ~300px wide. */
 .profile-form-actions .secondary-button{min-height:40px}
 
 /* Stronger emerald Paid/Active and red-orange Pending/Unpaid states retain explicit labels. */
-.status-received,.report-status-paid,.customer-billing-badge.status-received,.month-status.status-received,.incident-resolved{background:#d9f2e2;color:#145b38;border-color:#5fa876}
-.status-pending,.report-status-pending,.report-status-unpaid,.customer-billing-badge.status-pending,.month-status.status-pending,.incident-open{background:#fff0e8;color:#8a2b12;border-color:#dc9478}
+.status-received,.report-status-paid,.customer-billing-badge.status-received,.month-status.status-received,.incident-resolved{background:var(--ds-success-bg);color:var(--ds-success);border-color:var(--ds-success-border)}
+.status-pending,.report-status-pending,.report-status-unpaid,.customer-billing-badge.status-pending,.month-status.status-pending,.incident-open{background:var(--ds-warning-bg);color:var(--ds-warning);border-color:var(--ds-warning-border)}
 .service-choice-active{border-color:#5fa876;background:#d9f2e2;color:#145b38}
 .service-choice-offline{border-color:#dc9478;background:#fff0e8;color:#8a2b12}
 .customer-filter-button[data-customer-service-filter=active]{color:#145b38}
@@ -16966,8 +16966,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .customer-table-row.is-selected {
-  background: rgba(2, 132, 199, 0.12);
-  border-inline-start: 4px solid var(--primary, #0284c7);
+  background: var(--mint);
+  border-inline-start: 4px solid var(--green);
 }
 
 /* Sharafat 36, shape (b): the name cell is plain text now, not a button —
@@ -17124,10 +17124,6 @@ dialog.help-guide-modal.billing-modal {
   [data-theme="dark"] .customer-table-row:hover {
     background: var(--roster-slate-800);
   }
-}
-
-[data-theme="dark"] .customer-table-row.is-selected {
-  background: rgb(2 132 199 / 25%);
 }
 
 [data-theme="dark"] .customer-name-text {

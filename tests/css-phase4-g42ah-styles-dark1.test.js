@@ -35,7 +35,7 @@ test('G42ah: semantic dark tints ride the modern spelling', () => {
   const dark = darkDecls();
   const modern = {
     'rgb(16 185 129 /': 17, 'rgb(239 68 68 /': 14,
-    'rgb(245 158 11 /': 13, 'rgb(2 132 199 /': 5,
+    'rgb(245 158 11 /': 13, 'rgb(2 132 199 /': 4, // G22c: selected row dark blue twin removed
   };
   for (const [spelling, count] of Object.entries(modern)) {
     assert.equal(dark.split(spelling).length - 1, count,
@@ -68,10 +68,8 @@ test('G42ah: migrated sites keep their colour roles', () => {
     && /background: rgb\(239 68 68 \/ 20%\)/
       .test(body.slice(critical, critical + 200)),
     'critical pill tint role lost');
-  const selected = body.indexOf('[data-theme="dark"] .customer-table-row.is-selected');
-  assert.ok(selected >= 0
-    && /background: rgb\(2 132 199 \/ 25%\)/
-      .test(body.slice(selected, selected + 160)),
+  // G22c: selected row is mint/green in both themes, dark twin gone.
+  assert.ok(body.includes('.customer-table-row.is-selected {\n  background: var(--mint);'),
     'selected row tint role lost');
 });
 
@@ -79,7 +77,7 @@ test('G42ah: remaining dark rgba tail stays untouched', () => {
   const dark = darkDecls();
   assert.equal((dark.match(/rgba\(/g) || []).length, 0, // G42ai respelled the last dark rgba
     'dark rgba tail moved; later slices own it');
-  assert.equal((body.match(/rgba\(/g) || []).length, 145, // G42ai: 176-31
+  assert.equal((body.match(/rgba\(/g) || []).length, 144, // G42ai: 176-31; G22c: selected blue rgba gone
     'sheet rgba total moved beyond this slice');
 });
 

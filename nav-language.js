@@ -12277,7 +12277,22 @@ export const VISIBLE_TEXT_UR = {
   'Date adopted': 'اختیار کرنے کی تاریخ',
   'Correction reference': 'تصحیح حوالہ',
   'Overdue reviews': 'تاخیر شدہ جائزے',
-  'Medium id': 'ذریعہ شناخت'
+  'Medium id': 'ذریعہ شناخت',
+  // CSS Phase 4 G22bb (content-words slice 48): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Format': 'فارمیٹ',
+  'Note reference': 'نوٹ حوالہ',
+  'Show order': 'ترتیب دکھائیں',
+  'Save checklist': 'چیک لسٹ محفوظ کریں',
+  'Step number': 'مرحلہ نمبر',
+  'Tick step done': 'مرحلہ مکمل نشان لگائیں',
+  'App version': 'ایپ ورژن',
+  'Look up': 'تلاش کریں',
+  'KPI name': 'کے پی آئی نام',
+  'Record reference': 'ریکارڈ حوالہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12634,7 +12649,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Optical Fiber Raman Distributed Gain Chart': 'آپٹیکل فائبر رامن تقسیم شدہ فائدہ چارٹ',
   'Carrier Segment Routing SR-MPLS Topology Chart': 'کیریئر سیگمنٹ روٹنگ ایس آر ایم پی ایل ایس خاکہ چارٹ',
   'DWDM Optical PMD Maxwellian Distribution Chart': 'ڈی ڈبلیو ڈی ایم آپٹیکل پی ایم ڈی میکسویل تقسیم چارٹ',
-  'Carrier MP-BGP EVPN VXLAN Overlay Chart': 'کیریئر ایم پی بی جی پی ای وی پی این وی ایکس لین اوورلے چارٹ'
+  'Carrier MP-BGP EVPN VXLAN Overlay Chart': 'کیریئر ایم پی بی جی پی ای وی پی این وی ایکس لین اوورلے چارٹ',
+  // CSS Phase 4 G22bb (content-words slice 48): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart': 'آپٹیکل فائبر کیر غیر خطی اثرات اور طیفی بین ماڈیولیشن چارٹ',
+  'Core MPLS-TE Topology and Bandwidth Headroom Chart': 'کور ایم پی ایل ایس ٹی ای خاکہ اور بینڈوتھ گنجائش چارٹ',
+  'Carrier Ethernet Bandwidth Profile and Token Bucket Chart': 'کیریئر ایتھرنیٹ بینڈوتھ پروفائل اور ٹوکن بکٹ چارٹ',
+  'Metro Ethernet Ring Protection Topology and Switching Chart': 'میٹرو ایتھرنیٹ رنگ تحفظ خاکہ اور سوئچنگ چارٹ',
+  'Carrier Ethernet OAM and Performance Monitoring Chart': 'کیریئر ایتھرنیٹ او اے ایم اور کارکردگی نگرانی چارٹ',
+  'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart': 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

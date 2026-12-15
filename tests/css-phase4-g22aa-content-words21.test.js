@@ -75,8 +75,8 @@ test('G22aa: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22aa: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred seventy-five visible entries before this slice, ten
   // added here; ninety-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 545); // G22ba slice 47 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 258); // G22ba slice 47 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 555); // G22bb slice 48 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 264); // G22bb slice 48 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22aa: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Select payment methods filter');
   const meterEl = ariaEl('Filter areas by collection recovery');
-  const otherEl = ariaEl('Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
+  const otherEl = ariaEl('Carrier BFD Protocol Heartbeat and Failover Chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22aa: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ادائیگی کے طریقوں کا فلٹر منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'وصولی کی بحالی کے حساب سے علاقے منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier BFD Protocol Heartbeat and Failover Chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Select payment methods filter');
   assert.equal(meterEl.attrs['aria-label'], 'Filter areas by collection recovery');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Carrier BFD Protocol Heartbeat and Failover Chart');
 });

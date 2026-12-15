@@ -27,7 +27,7 @@
 }
 .field-mode-view.field-view-big .field-mode-customer-main strong {
   font-size: 19px;
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-customer-due {
   font-size: 26px;
@@ -61,7 +61,7 @@
   font-size: 24px;
   font-weight: 800;
   color: var(--ink);
-  overflow-wrap: break-word;
+  overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 
 /* Primary actions (record payment, advance, speak due, next customer,

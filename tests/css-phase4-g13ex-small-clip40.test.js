@@ -49,6 +49,6 @@ test('G13ex: wrap census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   assert.equal(total, 130); // G13ex clip tail 40: break-word fallback kept
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 419); // G13g6 clip tail 45: +12 anywhere tag/profile/expenses lines
+  assert.equal(anywhere, 427); // G13h0 clip tail 46: +8 anywhere final small lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

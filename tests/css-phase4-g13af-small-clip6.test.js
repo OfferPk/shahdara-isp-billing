@@ -42,13 +42,13 @@ test('G13af: review heads and duplicate body wrap', () => {
 test('G13af: field label and summary label wrap', () => {
   assert.ok(wraps(strip(read('ui-feedback.css')), '.payment-form .form-grid .field-label'));
   const pl = strip(read('payments-list.css'));
-  assert.ok(pl.includes('#transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; }'));
+  assert.ok(pl.includes('#transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13h0: anywhere upgrade, fallback kept
 });
 
 test('G13af: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
   assert.equal(total, 130); // G13bk clip tail 15: +8 break-word badge/chip/label lines // G13bi clip tail 14: +4 break-word badge/chip lines // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines // G13ay clip tail 11: +1 break-word phone line // G13av clip tail 10: +7 break-word prose lines // G13as clip tail 9: +10 break-word prose lines // G13an clip tail 8: +11 break-word prose lines // G13ak clip tail 7: +10 break-word prose lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 419); // G13g6 clip tail 45: +12 anywhere tag/profile/expenses lines
+  assert.equal(anywhere, 427); // G13h0 clip tail 46: +8 anywhere final small lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

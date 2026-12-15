@@ -41,5 +41,5 @@ test('G49e: radius and text sites ride bare tokens', () => {
 test('G49e: off-scale spacing stays literal', () => {
   assert.ok(css.includes('padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));')) // G13dj sum spelling, same 13px; // G13cv: 14px rides the scale sum; 13px stays literal (no half-step token)
   assert.ok(css.includes('gap: var(--space-1-5);')); // G13dg: 6px half-step token, same value
-  assert.ok(css.includes('border-radius: 16px;'));
+  assert.ok(css.includes('border-radius: var(--radius-16);')); // G13l5: exact value named, site rides it
 });

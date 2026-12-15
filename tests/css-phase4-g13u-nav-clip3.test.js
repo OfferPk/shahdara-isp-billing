@@ -67,6 +67,7 @@ test('G13u: census stays put', () => {
   // G13dt census: health/speed-dial/field-tools lines added anywhere.
   // G13dx census: drawer/pending-promise/palette lines added anywhere.
   // G13eb census: modal-card/container lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 313);
+  // G13ee census: modal/dialog container lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 328);
   assert.ok(!nav.includes('word-break: break-all'));
 });

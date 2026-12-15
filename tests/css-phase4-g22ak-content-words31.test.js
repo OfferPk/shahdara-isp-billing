@@ -76,8 +76,8 @@ test('G22ak: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred seventy-five visible entries before this slice,
   // ten added here; one hundred fifty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 415); // G22an slice 34 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 180); // G22an slice 34 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 425); // G22ao slice 35 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 186); // G22ao slice 35 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   const meterEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  const otherEl = ariaEl('Backup and local storage guidance');
+  const otherEl = ariaEl('Customer profile card');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل ماڈیولیشن خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر پی ٹی پی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Backup and local storage guidance', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Backup and local storage guidance');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card');
 });

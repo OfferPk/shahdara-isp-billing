@@ -402,12 +402,12 @@ input[readonly], textarea[readonly] {
 .ds-table-card tr:last-child td { border-bottom: 0; }
 
 /* SISP-1: Shop settlement — theme tokens only, no hardcoded surfaces. */
-.shop-settlement-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+.shop-settlement-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .shop-settlement-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-settlement-summary p span { color: var(--ink); font-weight: 600; }
 .shop-settlement-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .shop-settlement-summary p small { color: var(--muted); }
-.shop-settlement-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.shop-settlement-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .shop-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 /* G13c clip audit: name/label/sentence lines use break-word so long
    names wrap between words; amount/value/table-cell/code sites keep
@@ -464,7 +464,7 @@ input[readonly], textarea[readonly] {
 .commission-posted { color: var(--green); font-weight: 600; font-size: 13px; margin: 6px 0 0; overflow-wrap: break-word; }
 .commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; }
 /* SISP-2: monthly billing cycle card + modal. Theme tokens only. */
-.billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+.billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .billing-cycle-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-summary p span { color: var(--ink); font-weight: 600; }
@@ -507,7 +507,7 @@ input[readonly], textarea[readonly] {
   .billing-cycle-totals p strong { text-align: left; }
 }
 /* SISP-15: centralized monthly complaint register + resolution timeline. Theme tokens only. */
-.complaint-register-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+.complaint-register-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .complaint-register-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .complaint-register-summary p span { color: var(--ink); font-weight: 600; }
 .complaint-register-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -518,7 +518,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
 .complaint-register-filters label { font-size: 13px; font-weight: 600; color: var(--ink); align-self: center; overflow-wrap: anywhere; }
 .complaint-register-summary-line { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.complaint-register-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.complaint-register-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-register-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .complaint-register-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); }
 .complaint-register-head strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -571,14 +571,14 @@ input[readonly], textarea[readonly] {
 }
 
 /* SISP-16: downtime hours analytics. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
-.downtime-analytics-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+.downtime-analytics-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .downtime-analytics-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-analytics-summary p span { color: var(--ink); font-weight: 600; }
 .downtime-analytics-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .downtime-analytics-summary p small { color: var(--muted); }
 .downtime-analytics-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .downtime-cause-card, .downtime-customer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -629,7 +629,7 @@ input[readonly], textarea[readonly] {
 .contrib-field input { width: 100%; min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font-size: 16px; }
 .contrib-remove-btn { flex: 0 0 auto; }
 /* SISP-117: upstream SLA & rebate claim log. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
-.upstream-sla-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); }
+.upstream-sla-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .upstream-sla-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-summary p span { color: var(--ink); font-weight: 600; }
 .upstream-sla-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -641,7 +641,7 @@ input[readonly], textarea[readonly] {
 .upstream-sla-total-card p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-total-card p strong { color: var(--ink); font-size: 16px; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .upstream-sla-total-card p small { color: var(--muted); }
-.upstream-sla-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.upstream-sla-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .upstream-sla-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .upstream-sla-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -724,7 +724,7 @@ input[readonly], textarea[readonly] {
 .port-swap-lock-option { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 13px; color: var(--ink); }
 .port-swap-error { color: var(--color-overdue); font-size: 13px; margin: var(--space-2) 0; overflow-wrap: break-word; }
 .port-swap-actions { margin-top: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.splitter-map-weak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.splitter-map-weak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-weak-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .splitter-weak-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-weak-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
@@ -732,7 +732,7 @@ input[readonly], textarea[readonly] {
    only, so the section follows dark mode like the rest of the modal. */
 .splitter-sim-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; }
 .splitter-sim-script { display: inline-flex; gap: var(--space-1); align-items: center; font-size: 13px; color: var(--muted); }
-.splitter-sim-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; }
+.splitter-sim-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .splitter-sim-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .splitter-sim-card p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-card p strong { color: var(--ink); overflow-wrap: break-word; }
@@ -768,7 +768,7 @@ input[readonly], textarea[readonly] {
 .dfib-add-row .form-input { flex: 1 1 200px; min-width: 0; }
 .dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .dfib-spares-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); margin: var(--space-2) 0; }
-.dfib-cable-list { display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
+.dfib-cable-list { display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .dfib-cable-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
 .dfib-cable-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); color: var(--ink); }
 .dfib-cable-meta { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }

@@ -649,6 +649,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   border-radius: var(--radius-sm);
   background: var(--ds-nested);
   border: 1px solid var(--ds-tabs-bg);
+  overflow-wrap: anywhere;
 }
 .overdue-item-info {
   display: flex;

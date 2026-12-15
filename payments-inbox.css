@@ -50,6 +50,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 /* More Tab & Wallet Inbox Polish (Nov 2026): the toolbar stays on ONE
@@ -687,6 +688,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   gap: 6px;
   flex: 0 0 auto;
   margin-left: auto;
+  overflow-wrap: anywhere;
 }
 
 .wallet-review-side .secondary-button {

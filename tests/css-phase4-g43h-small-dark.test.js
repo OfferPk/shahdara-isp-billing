@@ -31,7 +31,7 @@ test('G43h: inbox success label flips to ds-success in dark', () => {
 
 test('G43h: backdated-payment link flips to dk-accent in dark', () => {
   assert.ok(feedback.includes('[data-theme="dark"] .backdated-payment-link { color: var(--dk-accent); }'));
-  assert.ok(feedback.includes('.backdated-payment-link { justify-self: start; font-size: 13px; color: var(--color-brand-600);'));
+  assert.ok(feedback.includes('.backdated-payment-link { justify-self: start; font-size: var(--text-tab); color: var(--color-brand-600);')); // G13j0: 13px via --text-tab
 });
 
 test('G43h: analytics header pill rides surface-soft and ink in dark', () => {

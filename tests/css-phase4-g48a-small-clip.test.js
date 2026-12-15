@@ -53,6 +53,6 @@ test('G48a: prose meta clips with break-word, not anywhere', () => {
 
 test('G48a: anywhere kept for unbroken values', () => {
   assert.ok(strip(read('bulk-collect.css')).includes('.bc-dup-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }'));
-  assert.ok(strip(read('ui-feedback.css')).includes('.tsx-message { color: var(--color-neutral-200); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }'));
+  assert.ok(strip(read('ui-feedback.css')).includes('.tsx-message { color: var(--color-neutral-200); font-size: var(--text-tab); line-height: 1.4; overflow-wrap: anywhere; }')); // G13j0: 13px via --text-tab;
   assert.ok(strip(read('profile-ui.css')).includes('.detail-identity-line'));
 });

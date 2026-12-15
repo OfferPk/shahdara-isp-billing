@@ -35,7 +35,7 @@ test('profile Edit button keeps its thumb-sized target and single pencil icon', 
   // target cannot silently shrink.
   assert.match(body, /min-height: var\(--btn-min-h-lg\) !important/);
   assert.match(read('tokens.css'), /--btn-min-h-lg: 48px/);
-  assert.match(body, /font-size: 14px/);
+  assert.match(body, /font-size: var\(--text-sm\)/ /* G13j0: 14px via --text-sm */);
   assert.match(body, /padding: 0 var\(--space-4\)/); // G38a: 16px on the spacing token
   // Live visual bugs (Nov 2026): the button rendered TWO pencils — the
   // old .profile-edit-button::before '✎' plus the ds-icons Pencil SVG

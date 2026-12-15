@@ -148,13 +148,15 @@ test('combined case: every component lands exactly once', () => {
   const proj = projectNextMonthInvoice(c, { ...CTX, referralQueued: 500 });
   assert.equal(proj.basePackage, 3000);
   assert.equal(proj.kist, 500);
-  assert.equal(proj.previousArrears, 1000);
-  assert.equal(proj.advanceWallet, 500);
+  // December-paid bug fix: October's 500 excess settles September
+  // arrears first, so arrears read 500 and no wallet credit waits.
+  assert.equal(proj.previousArrears, 500);
+  assert.equal(proj.advanceWallet, 0);
   assert.equal(proj.prepayCoverage, 0);
   assert.equal(proj.referralCredit, 500);
   assert.equal(proj.pendingCredits, 500);
-  assert.equal(proj.advanceCredit, 500);
-  // 3000 + 500 + 1000 − 500 (wallet) − 500 (referral) = 3500, and the
+  assert.equal(proj.advanceCredit, 0);
+  // 3000 + 500 + 500 − 500 (referral) = 3500, and the
   // total is the cycle planner's own net due — nothing counted twice.
   assert.equal(proj.projectedDue, 3500);
   assert.equal(proj.projectedDue, planCustomerCycleLine(c, '2026-11', 500).netDue);

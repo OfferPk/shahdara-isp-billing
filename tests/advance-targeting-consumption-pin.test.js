@@ -167,16 +167,21 @@ test('void of an ordinary payment on the consuming bill restores the exact pre-p
 
   // An ordinary Rs 3,000 payment is ALSO recorded on December's bill.
   // Credit applies before same-month money in the engine, so the
-  // advance still serves December and the payment becomes pure excess.
+  // advance still serves December and the payment becomes excess.
+  // December-paid bug fix: that untargeted excess now settles the
+  // earlier unpaid November bill (arrears first) instead of waiting
+  // as phantom advance while November stood due.
   state = addPayment(state, ID, '2026-12', { date: '2026-12-10', amount: '3000', method: 'Cash' }, DEC_10);
   const extra = state.customers[0].bills.find(b => b.month === '2026-12').payments[0];
   let allocations = calculatePaymentAllocations(state);
   assert.deepEqual(monthFigures(allocations, '2026-12'), creditMonth(advId, 300000, 0));
   const extraLedger = allocations.byPaymentId.get(extra.id);
-  assert.deepEqual(extraLedger.allocations, []);
+  assert.deepEqual(extraLedger.allocations, [
+    { month: '2026-11', amountCents: 300000, kind: 'carry-forward' }
+  ]);
   assert.equal(extraLedger.excessCents, 300000);
-  assert.equal(extraLedger.unappliedCreditCents, 300000);
-  assert.equal(advanceBalanceCents(state, ID), 750000);
+  assert.equal(extraLedger.unappliedCreditCents, 0);
+  assert.equal(advanceBalanceCents(state, ID), 450000);
 
   // Voiding that payment releases its excess exactly once: the whole
   // derivation — every month, the advance's own ledger, the held

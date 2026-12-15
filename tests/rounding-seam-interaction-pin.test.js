@@ -349,6 +349,11 @@ test('FIFO split (as shipped): gross-bucket view — its remainder on a concessi
   assert.equal(engineBalance(s2, '2026-11'), 0, 'the engine settles November in full: 2,750 cash + 250 stamped concession');
   assert.equal(fifo.remaining.package * 100 - engineBalance(s2, '2026-11'), novBill.concessionAmount * 100,
     'the identity holds in the shown shape too: the only difference is the stamped concession itself');
-  assert.equal(arrearsAndAdvance(cust2, '2026-11').previousArrears, BILL, 'October arrears are gross in both views — October has no concession');
-  assert.equal(engineBalance(s2, MONTH), 300000);
+  // December-paid bug fix: the combined collection's excess now
+  // settles October arrears in the full engine too (FIFO
+  // oldest-first). arrearsAndAdvance stays scoped to bills before
+  // November (the payment sits on November's bill), so its
+  // previousArrears figure is unchanged by design.
+  assert.equal(arrearsAndAdvance(cust2, '2026-11').previousArrears, BILL, 'scoped arrears view unchanged');
+  assert.equal(engineBalance(s2, MONTH), 0);
 });

@@ -117,16 +117,17 @@ test('status colours: precedence pinned from engine figures (due > advance > pai
   assert.deepEqual(fieldModeCustomerStatus(advState, 'c-adv'),
     { key: 'advance', totalDues: 0, advanceCredit: 2000 });
 
-  // BOTH at once: October unpaid, November overpaid. The engine never
-  // flows credit backward, so dues AND waiting credit genuinely coexist;
-  // the card is RED (money is owed) and the credit stays visible as text.
+  // BOTH at once: October unpaid, November overpaid. December-paid bug
+  // fix: the untargeted excess settles October's arrears first, so
+  // only the remaining due stands and no credit waits; the card is
+  // RED (money is still owed).
   const bothState = { customers: [customer('c-both', 56, 'BOTH CASE', {
     bills: [bill('2026-10'), paidBill('2026-11', 5000)]
   })] };
   const both = fieldModeCustomerStatus(bothState, 'c-both');
   assert.equal(both.key, 'due');
-  assert.equal(both.totalDues, 3000);
-  assert.equal(both.advanceCredit, 2000);
+  assert.equal(both.totalDues, 1000);
+  assert.equal(both.advanceCredit, 0);
 });
 
 test('owner flow pin: search paid customer -> advance record -> stored kind advance + balance reflects it', () => {

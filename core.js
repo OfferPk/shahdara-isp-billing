@@ -3876,11 +3876,52 @@ function calculatePaymentAllocationsCompute(state) {
       }
     };
     const bills = [...(customer.bills ?? [])].sort((a,b) => a.month.localeCompare(b.month));
+    // December-paid bug fix: untargeted excess credit settles EARLIER
+    // unpaid bills (oldest first) before it may flow forward as advance.
+    // A late collection recorded against a later month was minting
+    // phantom advance that marked the current month Paid (balance 0,
+    // no receipt) while older arrears still stood — the customer then
+    // vanished from the current-month due list although the money was
+    // arrears money, not advance. Targeted advance credit (targetMonth
+    // set) is exempt: the operator reserved it for its month, so it
+    // still never reaches backward (SISP-61 pin). Genuine advance —
+    // excess with no earlier arrears — flows forward exactly as before.
+    const priorSummaries = [];
+    const seenPaymentIds = new Set();
+    const queueExcessCredit = (entry) => {
+      if (!entry.targetMonth) {
+        for (const prior of priorSummaries) {
+          if (entry.remainingCents <= 0) break;
+          if (prior.balanceDueCents === null || prior.balanceDueCents === undefined || prior.balanceDueCents <= 0) continue;
+          const appliedCents = Math.min(entry.remainingCents, prior.balanceDueCents);
+          entry.remainingCents -= appliedCents;
+          prior.balanceDueCents -= appliedCents;
+          prior.creditAppliedCents += appliedCents;
+          entry.sourceSummary.creditForwardedCents += appliedCents;
+          entry.paymentLedger.allocations.push({ month:prior.month, amountCents:appliedCents, kind:'carry-forward' });
+          prior.creditSources.push({ paymentId:entry.paymentLedger.paymentId, originMonth:entry.paymentLedger.originMonth, paymentDate:entry.paymentLedger.date, method:entry.paymentLedger.method, receiptAmount:entry.paymentLedger.amount, amountCents:appliedCents });
+        }
+      }
+      if (entry.remainingCents > 0) pendingCredits.push(entry);
+    };
     for (const bill of bills) {
       const key = monthAllocationKey(customer.id, bill.month);
       const summary = { customerId:customer.id, month:bill.month, billAmountCents:null, baseAmountCents:null, lateFeeCents:0, shiftingFeeCents:0, actualReceiptsCents:0, discountAppliedCents:0, sameMonthAppliedCents:0, creditAppliedCents:0, creditSources:[], balanceDueCents:null, excessGeneratedCents:0, creditForwardedCents:0, pendingCreditCents:0 };
       byCustomerMonth.set(key, summary);
-      const payments = [...(bill.payments ?? [])].filter((p) => p?.voided !== true).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+      // December-paid bug fix (same phantom-credit family): one payment
+      // copied onto two bills (same id, amount and date) was counted
+      // twice, minting credit from money received once — count an exact
+      // copy once. A reused id with different amount/date is a distinct
+      // record (legacy fixtures/imports) and still counts.
+      const payments = [...(bill.payments ?? [])].filter((p) => {
+        if (p?.voided === true) return false;
+        if (typeof p?.id === 'string' && p.id) {
+          const copyKey = `${p.id}|${p.amount}|${p.date}`;
+          if (seenPaymentIds.has(copyKey)) return false;
+          seenPaymentIds.add(copyKey);
+        }
+        return true;
+      }).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
       summary.actualReceiptsCents = payments.reduce((sum,payment) => sum + safeCents(payment.amount), 0);
       const amount = bill.dueAmount;
       // Sharafat 18: a flagged zero bill takes the priced path below
@@ -3917,10 +3958,11 @@ function calculatePaymentAllocationsCompute(state) {
           byPaymentId.set(payment.id, paymentLedger);
           if (creditCents > 0) {
             summary.excessGeneratedCents += creditCents;
-            pendingCredits.push({ paymentLedger, sourceSummary:summary, remainingCents:creditCents, targetMonth:paymentLedger.targetMonth });
+            queueExcessCredit({ paymentLedger, sourceSummary:summary, remainingCents:creditCents, targetMonth:paymentLedger.targetMonth });
           }
         }
         applyCreditTransferOutStamps(bill, summary);
+        priorSummaries.push(summary);
         continue;
       }
 
@@ -4072,11 +4114,15 @@ function calculatePaymentAllocationsCompute(state) {
         if (forwardedCents > 0) {
           paymentLedger.excessCents = excessCents;
           summary.excessGeneratedCents += forwardedCents;
-          pendingCredits.push({ paymentLedger, sourceSummary:summary, remainingCents:forwardedCents, targetMonth:paymentLedger.targetMonth });
+          // A prepay's discount portion is targeted coverage by
+          // construction (prepayTermsOf needs a targetMonth), so the
+          // arrears-first queue exempts it via the targetMonth check.
+          queueExcessCredit({ paymentLedger, sourceSummary:summary, remainingCents:forwardedCents, targetMonth:paymentLedger.targetMonth });
         }
       }
       applyCreditTransferOutStamps(bill, summary);
       summary.balanceDueCents = Math.max(0, dueRemainingCents);
+      priorSummaries.push(summary);
     }
     for (const credit of pendingCredits) {
       if (credit.remainingCents <= 0) continue;

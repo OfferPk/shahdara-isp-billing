@@ -1,3 +1,4 @@
+// G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
 // G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
@@ -57,7 +58,7 @@ function fBlock() {
 
 // ------------------------------------------------------------ ratchets
 
-test('Polish F: styles.css stays at exactly 584 distinct hex colours — no new hex anywhere', () => {
+test('Polish F: styles.css stays at exactly 582 distinct hex colours — no new hex anywhere', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   // 614 → 613 with Customers Cards Compact (item B): deleting the
   // card's health-reasons rule removed its unique hex #62766d.
@@ -71,7 +72,7 @@ test('Polish F: styles.css stays at exactly 584 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 584, `styles.css has ${distinct.size} distinct hex colours, expected exactly 584`);
+  assert.equal(distinct.size, 582, `styles.css has ${distinct.size} distinct hex colours, expected exactly 582`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {

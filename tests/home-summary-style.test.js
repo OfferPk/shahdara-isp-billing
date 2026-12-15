@@ -9,7 +9,7 @@ const block = css.slice(css.indexOf('Home summary cards'));
 
 test('summary cards share the khulasa card geometry (radius + shadow)', () => {
   assert.ok(block.includes('border-radius: 16px'), 'radius matches .home-today-card');
-  assert.ok(block.includes('box-shadow: 0 4px 16px rgba(22, 52, 43, 0.06)'), 'light shadow matches .home-today-card');
+  assert.ok(block.includes('box-shadow: 0 4px 16px rgb(22 52 43 / 6%)'), 'light shadow matches .home-today-card');
   assert.ok(block.includes('[data-theme="dark"] .summary-card'), 'dark variant present');
   assert.ok(block.includes('box-shadow: 0 4px 16px color-mix(in srgb, black 25%, transparent)'), 'dark shadow matches .home-today-card dark'); // G13ck: black shadow rides color-mix at the same alpha
 });

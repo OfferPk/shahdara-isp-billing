@@ -49,7 +49,7 @@ test('G13by-4: migrated selectors keep their declarations', () => {
 
 test('G13by-5: rgba census drops by the families and no new hex enters', () => {
   const rgba = css.match(/rgba\(/g) || [];
-  assert.equal(rgba.length, 22); // G13ck: black family migrated to color-mix, census drops again // G13cg: slate/white/info/border families migrated, census drops again // G13cc: five stable families migrated, census drops again
+  assert.equal(rgba.length, 0); // G13cp: last families respelled to modern rgb() alpha syntax, census zero // G13ck: black family migrated to color-mix, census drops again // G13cg: slate/white/info/border families migrated, census drops again // G13cc: five stable families migrated, census drops again
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));
   assert.deepEqual([...distinct].sort(), ['#000000', '#182e2a']);

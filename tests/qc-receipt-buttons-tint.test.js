@@ -215,7 +215,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 465, /* G42ar dark11 */ `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
+  assert.equal(distinctHex(styles).size, 439, /* G42as dark12 */ `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,

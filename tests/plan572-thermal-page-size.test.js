@@ -219,7 +219,7 @@ test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css he
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 465, /* G42ar dark11 */ `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 439, /* G42as dark12 */ `styles.css hex count moved (${hexCount(styles)})`);
   // The added lines are ONLY the Plan 572 comment + the two @page rules
   // + the two `page:` lines — slice them precisely (the rest of the
   // thermal block legitimately carries #fff / #000 in its own rules).

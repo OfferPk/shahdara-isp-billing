@@ -48,7 +48,7 @@ test('G13ar-2: header rows stay space-between flex rows', () => {
 
 test('G13ar-3: exact dashboard overflow-wrap census after tail 9', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 18); // G13ar: twelve header rows joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 30); // G13ar: twelve header rows joined // G13ax: twelve modal/item flex rows joined
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

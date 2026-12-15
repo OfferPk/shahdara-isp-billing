@@ -41,7 +41,7 @@ test('dashboard polish 1: search label is sr-only (kept, not deleted) and the ca
   // and would swallow a background icon).
   assert.ok(page.includes('class="global-search-icon"'), 'inline search icon exists inside the input');
   assert.ok(styles.includes('.global-search-icon{position:absolute;'), 'icon is absolutely positioned inside the control');
-  assert.ok(styles.includes('padding-inline-start:36px'), 'input leaves 36px for the icon (icon ends at 26px)');
+  assert.ok(styles.includes('padding:0 36px 0 11px'), 'input leaves 36px on the right for the icon (user 2026-12-15: icon right, icon ends 26px from right)');
 });
 
 test('dashboard polish 1: Clear shows only when the input has text (JS sync, no new listener)', () => {

@@ -5615,6 +5615,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-4);
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-kpis {
@@ -5626,6 +5627,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--mint);
   border: 1px solid var(--line);
   border-radius: var(--ds-radius);
+  overflow-wrap: anywhere;
 }
 
 .budget-kpi-item {
@@ -5633,6 +5635,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-direction: column;
   gap: 2px;
   flex: 1 1 100px;
+  overflow-wrap: anywhere;
 }
 
 .budget-kpi-label {
@@ -5668,12 +5671,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .budget-field-group {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .budget-field-group label {
@@ -5759,12 +5764,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 .budget-notes-wrap {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .budget-notes-wrap label {
@@ -5780,6 +5787,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-history-section {
@@ -5793,6 +5801,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2);
   max-height: 180px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .optical-budget-history-card {
@@ -6222,6 +6231,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .probe-zone-grid {
@@ -6490,6 +6500,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 /* Dark mode styling for splitter tree */
@@ -6564,6 +6575,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .attenuator-modal {
@@ -6600,6 +6612,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .orl-modal {
@@ -6636,6 +6649,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .mobile-cleaver-modal {
@@ -6673,6 +6687,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 
 .olts-ref-wrap {

@@ -42,6 +42,7 @@ test('G13de: customer action and aerial lines wrap anywhere', () => {
 test('G13de: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13de census: conflict/optical lines added anywhere.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 208);
+  // G13di census: optical-budget/svg-wrap lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 223);
   assert.ok(!nav.includes('word-break: break-all'));
 });

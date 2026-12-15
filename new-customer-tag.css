@@ -17,14 +17,14 @@
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
 #nctTagModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); }
-#nctTagModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
+#nctTagModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
 .nct-tag-intro { margin: 0; font-size: 0.85rem; color: var(--muted); overflow-wrap: break-word; }
 
 /* View toggle: Tag / Tagged. */
 .nct-view-toggle { display: flex; gap: var(--space-2); }
 .nct-view-btn { flex: 1; min-height: 44px; }
 .nct-view-btn.is-active { border-color: var(--green); color: var(--green-dark); background: var(--mint); }
-.nct-count { margin-left: 6px; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; }
+.nct-count { margin-left: 6px; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font: 700 0.75rem 'DM Sans', system-ui, sans-serif; overflow-wrap: anywhere; }
 
 /* Search */
 .nct-search { display: grid; gap: var(--space-1); }

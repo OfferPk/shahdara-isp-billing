@@ -1,0 +1,58 @@
+// CSS Phase 4 G13bc — small sheets clip tail 12. The remaining
+// settings/home summary, count pill, field-label and modal
+// heading lines across the small lane gain wrapping so a long
+// unbroken word wraps inside its card instead of pushing it
+// wide. Flex summary/button/list lines and count pills take
+// anywhere so min-content shrinks; headings take break-word. Ellipsis/nowrap name and chip lines stay
+// one-line by design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13bc: bulk-collect summary, picker buttons and count pill wrap anywhere', () => {
+  const bc = strip(read('bulk-collect.css'));
+  assert.ok(wraps(bc, '.bc-settings-summary', 'anywhere'));
+  assert.ok(wraps(bc, '.bc-date-btn, .bc-batch-method-btn', 'anywhere'));
+  assert.ok(wraps(bc, '.bc-count', 'anywhere'));
+});
+
+test('G13bc: bulk-collect grid field label wraps anywhere, setup heading break-word', () => {
+  const bc = strip(read('bulk-collect.css'));
+  assert.ok(wraps(bc, '.bc-field', 'anywhere'));
+  assert.ok(wraps(bc, '#collectSetupModal h2'));
+});
+
+test('G13bc: import field labels wrap and done list wraps anywhere', () => {
+  const ci = strip(read('customer-import.css'));
+  assert.ok(wraps(ci, '.ci-f', 'anywhere'));
+  assert.ok(wraps(ci, '.bog-f', 'anywhere'));
+  assert.ok(wraps(ci, '.ci-done-list li', 'anywhere'));
+});
+
+test('G13bc: tag heading/count and home summary/expenses heading wrap', () => {
+  const nct = strip(read('new-customer-tag.css'));
+  assert.ok(wraps(nct, '#nctTagModal h2'));
+  assert.ok(wraps(nct, '.nct-count', 'anywhere'));
+  const sr = strip(read('screen-router.css'));
+  assert.ok(wraps(sr, '.home-collapsible-summary', 'anywhere'));
+  assert.ok(wraps(sr, '> .expenses-recorded-heading'));
+});
+
+test('G13bc: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 112); // G13bc clip tail 12: +3 break-word heading lines
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 41); // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines)
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

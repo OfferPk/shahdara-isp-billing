@@ -55,9 +55,11 @@ test('G13bo-2: flex name/field/summary lines now anywhere', () => {
 
 test('G13bo-3: wrap census pinned after the twelve new lines', () => {
   // G13bo: +9 prose lines break-word (321 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 321);
+  // G13br: +9 more prose lines break-word (330 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 330);
   // G13bo: +3 flex label/row lines anywhere (45 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 45);
+  // G13br: +3 flex label/title lines anywhere (48 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 48);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

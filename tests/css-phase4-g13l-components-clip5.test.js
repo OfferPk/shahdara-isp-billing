@@ -1,5 +1,5 @@
 // CSS Phase 4 G13l — components clip + text tail 5 (components.css only).
-// G13h8: census 376/338 after clip49 (+12 anywhere; complaint upchain/root-cause, downtime cards, inventory/saad lists+cards, branch-guard/qr/welcome lines, wallet-ledger containers).
+// G13i2: census 376/350 after clip50 (+12 anywhere; overheads/mohalla/receipt/register rows, bci lists, forecast line, install-gate and field-dispatch containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The roznamcha / inventory-book / field-bag / fiber-drum prose
 // families named as the G13j tail had no overflow-wrap; their intro,
@@ -48,16 +48,16 @@ test('G13l-2: wrap census pinned after the twelve new lines', () => {
   // G13t: +12 more prose lines break-word (184 total).
   // G13ae: +12 more prose lines break-word (220 total).
   // G13ai: +12 more prose lines break-word (232 total).
-  // G13al: +10 prose lines break-word, +2 flex lines anywhere (338 total).
-  // G13aq: +12 more prose lines break-word (338 total).
-  // G13at: +12 more prose lines break-word (338 total).
-  // G13ba: +12 more prose lines break-word (338 total).
-  // G13bb: +12 more prose lines break-word (338 total).
-  // G13be: +12 more prose lines break-word (338 total).
+  // G13al: +10 prose lines break-word, +2 flex lines anywhere (350 total).
+  // G13aq: +12 more prose lines break-word (350 total).
+  // G13at: +12 more prose lines break-word (350 total).
+  // G13ba: +12 more prose lines break-word (350 total).
+  // G13bb: +12 more prose lines break-word (350 total).
+  // G13be: +12 more prose lines break-word (350 total).
   // G13bj: +10 more prose lines break-word (312 total).
   // G13bo: +9 more prose lines break-word (321 total).
   // G13br: +9 more prose lines break-word (330 total).
-  // G13bw: +8 more prose lines break-word (338 total).
+  // G13bw: +8 more prose lines break-word (350 total).
   // G13ca: +4 more prose lines break-word (342 total).
   // G13ce: +2 status prose lines break-word (344 total).
   // G13ci: +9 ds stack/list/card container lines break-word (353 total).
@@ -76,7 +76,7 @@ test('G13l-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 338);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 350);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

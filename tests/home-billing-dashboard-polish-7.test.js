@@ -136,7 +136,8 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
   assert.ok(banner.includes('margin: 0 0 var(--space-2-5)'), 'banner margin is the 10px gap');
   assert.ok(!banner.includes('border-left'), 'border-left is replaced by the ::before strip');
   assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px ::before strip in the strong amber token');
-  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top row is a 10px-gap flex row');
+  // G13i2: clip50 adds overflow-wrap anywhere to the top row; gap/layout pin unchanged.
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }'), 'top row is a 10px-gap flex row');
   assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');
   // G13cr: title also break-word so a long word wraps, never clips.
   assert.ok(componentsCss.includes('.overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }'), 'title is 14px bold and wraps (never clipped)');
@@ -163,7 +164,7 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
 test('dashboard polish 5: inter-block gaps are 10px (chip + banner)', () => {
   assert.ok(styles.includes('.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);'), 'chip gap is 10px');
   assert.ok(componentsCss.includes('margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden;'), 'banner margin is the 10px gap');
-  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }'), 'top-row gap is 10px');
+  assert.ok(componentsCss.includes('.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }'), 'top-row gap is 10px');
 });
 
 // --- Item 6: one-line KPI labels --------------------------------------------

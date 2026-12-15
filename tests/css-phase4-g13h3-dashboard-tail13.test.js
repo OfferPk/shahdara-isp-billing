@@ -50,7 +50,7 @@ test('G13h3-2: break-word fallback kept before anywhere', () => {
 
 test('G13h3-3: exact dashboard overflow-wrap census after tail 13', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 185);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 197); // G13h7: twelve prose lines upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

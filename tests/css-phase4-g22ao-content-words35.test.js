@@ -78,8 +78,8 @@ test('G22ao: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred fifteen visible entries before this slice,
   // ten added here; one hundred eighty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 725); // G22bs slice 65 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 366); // G22bs slice 65 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 735); // G22bt slice 66 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 372); // G22bt slice 66 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22ao: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Backup and local storage guidance');
   const meterEl = ariaEl('Customer billing details');
-  const otherEl = ariaEl('Close quick actions');
+  const otherEl = ariaEl('Close Field Tools modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22ao: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بیک اپ اور مقامی ذخیرہ رہنمائی');
   assert.equal(meterEl.attrs['aria-label'], 'گاہک بلنگ تفصیلات');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Backup and local storage guidance');
   assert.equal(meterEl.attrs['aria-label'], 'Customer billing details');
-  assert.equal(otherEl.attrs['aria-label'], 'Close quick actions');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Field Tools modal');
 });

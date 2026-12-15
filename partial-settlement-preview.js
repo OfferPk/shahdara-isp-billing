@@ -5,10 +5,11 @@
 // hears, before paying, exactly which months this money settles.
 //
 // The preview is computed from the allocation rules (Plan 102):
-// the payment lands on the target bill first, and whatever is left
-// flows forward to later bills in month order. Bills before the
-// target month are never touched by this payment — the engine never
-// applies a payment backwards — so they never appear in the preview.
+// the payment lands on the target bill first; untargeted leftover
+// then settles earlier unpaid arrears oldest-first before flowing
+// forward to later bills in month order (December-paid bug fix —
+// arrears money must not masquerade as advance and mark a later
+// month Paid while older bills stand).
 // An advance-tagged payment reserves its leftover for the advance
 // target month instead: after the target bill, the leftover only
 // reaches bills at or after that month, exactly as the engine holds
@@ -187,12 +188,18 @@ export function settlementPreview(input) {
   }
 
   // The order the money reaches the bills: the target bill first,
-  // then later bills in month order. An advance-tagged payment holds
-  // its leftover back until the advance target month, so later bills
-  // before that month never see it.
+  // then (untargeted only) earlier arrears oldest-first, then later
+  // bills in month order. An advance-tagged payment holds its
+  // leftover back until the advance target month, so arrears and
+  // later bills before that month never see it.
   const ordered = [];
   const target = open.find((bill) => bill.month === targetMonth);
   if (target) ordered.push(target);
+  if (!advanceTargetMonth) {
+    for (const bill of open) {
+      if (bill.month < targetMonth) ordered.push(bill);
+    }
+  }
   for (const bill of open) {
     if (bill.month <= targetMonth) continue;
     if (advanceTargetMonth && bill.month < advanceTargetMonth) continue;

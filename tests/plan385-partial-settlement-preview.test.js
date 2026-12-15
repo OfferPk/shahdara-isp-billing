@@ -4,9 +4,9 @@
 // amount settles in full, which partly, and what remains on each.
 //
 // The preview is computed from the allocation rules (Plan 102): the
-// payment lands on the target bill first and whatever is left flows
-// forward to later bills in month order; bills before the target
-// month are never touched; an advance-tagged payment reserves its
+// payment lands on the target bill first; untargeted leftover then
+// settles earlier arrears oldest-first before flowing forward
+// (December-paid bug fix); an advance-tagged payment reserves its
 // leftover for the advance target month. The preview only reads —
 // it settles nothing and changes no record by itself.
 import test from 'node:test';
@@ -61,10 +61,12 @@ test('Plan 385: month label refuses anything that is not strict YYYY-MM', () => 
 });
 
 test('Plan 385: part-payment settles the target bill in full and the next bill partly', () => {
+  // December-paid bug fix: the leftover settles September's arrears
+  // before November, so the partial line is September, not November.
   const preview = settlementPreview({ bills: threeOpenBills(), targetMonth: '2026-10', amountCents: 450000 });
   assert.deepEqual(preview.lines, [
     { month: '2026-10', balanceDueCents: 300000, appliedCents: 300000, remainingCents: 0, status: 'settled' },
-    { month: '2026-11', balanceDueCents: 300000, appliedCents: 150000, remainingCents: 150000, status: 'partial' },
+    { month: '2026-09', balanceDueCents: 300000, appliedCents: 150000, remainingCents: 150000, status: 'partial' },
   ]);
   assert.equal(preview.leftoverCents, 0);
   assert.equal(preview.totalAppliedCents, 450000);
@@ -96,9 +98,11 @@ test('Plan 385: an amount larger than all dues settles every open bill and repor
 });
 
 test('Plan 385: bills before the target month are never touched', () => {
+  // December-paid bug fix: earlier arrears ARE reached by untargeted
+  // excess (after the target bill), before later bills.
   const preview = settlementPreview({ bills: threeOpenBills(), targetMonth: '2026-10', amountCents: 900000 });
-  assert.deepEqual(preview.lines.map((line) => line.month), ['2026-10', '2026-11']);
-  assert.equal(preview.leftoverCents, 300000);
+  assert.deepEqual(preview.lines.map((line) => line.month), ['2026-10', '2026-09', '2026-11']);
+  assert.equal(preview.leftoverCents, 0);
 });
 
 test('Plan 385: a target month with no bill flows straight to later bills', () => {
@@ -108,9 +112,10 @@ test('Plan 385: a target month with no bill flows straight to later bills', () =
   ];
   const preview = settlementPreview({ bills, targetMonth: '2026-10', amountCents: 450000 });
   assert.deepEqual(preview.lines, [
-    { month: '2026-11', balanceDueCents: 300000, appliedCents: 300000, remainingCents: 0, status: 'settled' },
+    { month: '2026-09', balanceDueCents: 300000, appliedCents: 300000, remainingCents: 0, status: 'settled' },
+    { month: '2026-11', balanceDueCents: 300000, appliedCents: 150000, remainingCents: 150000, status: 'partial' },
   ]);
-  assert.equal(preview.leftoverCents, 150000);
+  assert.equal(preview.leftoverCents, 0);
 });
 
 test('Plan 385: an advance-tagged payment holds its leftover back until the advance target month', () => {
@@ -296,10 +301,12 @@ test('Plan 385: acceptance — preview matches the saved allocation (part-paymen
 });
 
 test('Plan 385: acceptance — preview matches the saved allocation and the earlier bill stays untouched', () => {
+  // December-paid bug fix: untargeted excess now settles earlier
+  // arrears before flowing forward, so September DOES appear (after
+  // the target bill) and November is not reached by this payment.
   let state = stateWithBills(NOV_6);
   const preview = settlementPreview({ bills: previewBills(state), targetMonth: '2026-10', amountCents: 400000 });
-  assert.deepEqual(preview.lines.map((line) => line.month), ['2026-10', '2026-11']);
-  assert.ok(!preview.lines.some((line) => line.month === '2026-09'), 'September must not appear in the preview');
+  assert.deepEqual(preview.lines.map((line) => line.month), ['2026-10', '2026-09']);
 
   const beforeIds = allPaymentIds(state);
   const saved = pay(state, '2026-10', '4000', '2026-11-05', NOV_6);
@@ -309,8 +316,10 @@ test('Plan 385: acceptance — preview matches the saved allocation and the earl
     ledger.map((entry) => [entry.month, entry.amountCents]),
     preview.lines.map((line) => [line.month, line.appliedCents]),
   );
-  // September still owes its full PKR 3,000 after the save.
-  assert.equal(calculatePaymentAllocations(saved).forMonth('seed-001', '2026-09').balanceDueCents, 300000);
+  // September's arrears took the PKR 1,000 excess: PKR 2,000 remains,
+  // and November was never reached by phantom advance.
+  assert.equal(calculatePaymentAllocations(saved).forMonth('seed-001', '2026-09').balanceDueCents, 200000);
+  assert.equal(calculatePaymentAllocations(saved).forMonth('seed-001', '2026-11').balanceDueCents, 300000);
 });
 
 test('Plan 385: acceptance — advance preview matches the saved allocation (reserved credit reaches December)', () => {

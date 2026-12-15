@@ -76,6 +76,7 @@
   display: grid; place-items: center;
   background: var(--tsx-accent, var(--color-emerald-light)); color: var(--color-neutral-900);
   font: 800 16px/1 system-ui, sans-serif;
+  overflow-wrap: anywhere;
 }
 .tsx-body { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .tsx-title { font: 700 14px/1.3 Manrope, system-ui, sans-serif; color: var(--white); overflow-wrap: break-word; }
@@ -178,7 +179,7 @@ button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !impor
    in flight — programmatic clicks still hit the JS guard. */
 button[aria-busy="true"] { pointer-events: none; }
 .profile-save-hint { font-size: 12px; color: var(--color-muted-soft); overflow-wrap: break-word; }
-.profile-save-hint[data-state="dirty"] { color: var(--amber); font-weight: 700; }
+.profile-save-hint[data-state="dirty"] { color: var(--amber); font-weight: 700; overflow-wrap: anywhere; }
 /* G43i dark tail: the edit button fill flips to bright green in dark,
    where white text is 2.52:1; dark ink (the primary-button pairing)
    reads 6.41:1, and the hover fill lifts to the accent to match. */
@@ -299,7 +300,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* The status pill wraps onto its own line under the name (indented to the
    text column), so it never competes with the name for width. */
 .cust-compact .customer-manual-state { margin-left: 44px; }
-.cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); }
+.cust-compact .customer-card-heading .customer-number-line { order: 2; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }

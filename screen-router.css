@@ -706,6 +706,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 }
 .overdue-item-sub .overdue-item-amount {
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 .overdue-item-sub .pkr-note-chips {
   justify-content: flex-start;

@@ -211,14 +211,14 @@
 [data-theme="dark"] .quick-action-tile {
   background: var(--dk-bg);
   border-color: var(--line);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 14px color-mix(in srgb, black 25%, transparent);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .quick-action-tile:hover {
     background: var(--surface-soft);
     border-color: var(--color-brand-500);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 6px 18px color-mix(in srgb, black 35%, transparent);
   }
 }
 
@@ -411,7 +411,7 @@
 [data-theme="dark"] .dashboard-charts-region {
   background: var(--dk-bg);
   border-color: var(--line);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 20px color-mix(in srgb, black 30%, transparent);
 }
 
 [data-theme="dark"] .dashboard-charts-header h3 {
@@ -714,7 +714,7 @@
   background: transparent;
   max-width: 680px;
   width: 92vw;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 20px 48px color-mix(in srgb, black 24%, transparent);
 }
 
 .dashboard-modal-card {
@@ -747,7 +747,7 @@
   line-height: 1;
   padding: 6px var(--space-2-5);
   border-radius: var(--radius-xs);
-  background: rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, black 5%, transparent);
   border: none;
   cursor: pointer;
 }
@@ -1011,7 +1011,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-5) 22px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 14px color-mix(in srgb, black 4%, transparent);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
 }
@@ -1349,7 +1349,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .heatmap-filter-btn.is-active {
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 8%, transparent);
 }
 
 .heatmap-btn-high.is-active {
@@ -2141,7 +2141,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 @media (hover: hover) {
   .otdr-reset-btn:hover {
-    background: rgba(0, 0, 0, 0.05);
+    background: color-mix(in srgb, black 5%, transparent);
     color: var(--ink);
   }
 }
@@ -4155,7 +4155,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-4);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 4%, transparent);
 }
 
 .worklists-card-header {
@@ -4238,7 +4238,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: 16px;
   border: 1px solid var(--line);
   background: var(--surface);
-  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 20px 45px color-mix(in srgb, black 20%, transparent);
   color: var(--ink);
   overflow: hidden;
 }
@@ -4305,7 +4305,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 @media (hover: hover) {
   .worklist-tab-btn:hover {
-    background: rgba(0, 0, 0, 0.04);
+    background: color-mix(in srgb, black 4%, transparent);
     color: var(--ink);
   }
 }
@@ -4313,7 +4313,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .worklist-tab-btn.active {
   background: var(--surface);
   color: var(--accent);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 1px 3px color-mix(in srgb, black 6%, transparent);
 }
 
 .worklist-tab-badge {
@@ -5416,7 +5416,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 [data-theme="dark"] .summary-card {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 16px color-mix(in srgb, black 25%, transparent);
 }
 
 /* Owner feature 2026-10-29: Dashboard Recent Payments card — the last 5

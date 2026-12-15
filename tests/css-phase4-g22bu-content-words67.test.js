@@ -75,8 +75,8 @@ test('G22bu: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Seven hundred thirty-five visible entries before this slice,
   // ten added here; three hundred seventy-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 855); // G22c5 slice 78 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 444); // G22c5 slice 78 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 865); // G22c6 slice 79 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 450); // G22c6 slice 79 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22bu: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close Field Tools modal');
   const meterEl = ariaEl('Close command palette');
-  const otherEl = ariaEl('Interactive Optical Attenuator Schematic Visualizer');
+  const otherEl = ariaEl('Interactive Optical Return Loss Wave Schematic Visualizer');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22bu: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فیلڈ ٹولز موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'کمانڈ پیلیٹ بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Attenuator Schematic Visualizer', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Return Loss Wave Schematic Visualizer', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close Field Tools modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close command palette');
-  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Attenuator Schematic Visualizer');
+  assert.equal(otherEl.attrs['aria-label'], 'Interactive Optical Return Loss Wave Schematic Visualizer');
 });

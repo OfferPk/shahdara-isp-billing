@@ -57,10 +57,12 @@ test('G13bw-2: flex/grid heading/row/drawer/small lines now anywhere', () => {
 test('G13bw-3: wrap census pinned after the twelve new lines', () => {
   // G13bw: +8 prose lines break-word (338 total).
   // G13ca: +4 more prose lines break-word (342 total).
-  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 342);
+  // G13ce: +2 status prose lines break-word (344 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 344);
   // G13bw: +4 flex/grid heading/row/drawer/small lines anywhere (52 total).
   // G13ca: +8 flex row/summary/head lines anywhere (60 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 60);
+  // G13ce: +10 flex control/chip/action lines anywhere (70 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 70);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

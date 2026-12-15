@@ -4887,9 +4887,9 @@ button:not([hidden]).help-info-btn {
 .analytics-panel input[type="month"],
 .analytics-panel select,
 .analytics-panel textarea { border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
-.shift-weekday-field { display: inline-flex; flex-direction: column; gap: var(--space-1); font-size: 12px; }
+.shift-weekday-field { display: inline-flex; flex-direction: column; gap: var(--space-1); font-size: 12px; overflow-wrap: anywhere; }
 .shift-weekday-label { font-size: 12px; overflow-wrap: break-word; }
-.shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .shift-weekday-pill { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 6px var(--space-2-5); font-size: 12px; cursor: pointer; min-height: 0; }
 .shift-weekday-pill.is-on { background: var(--color-success); border-color: var(--color-success); color: var(--white); font-weight: 700; }
 
@@ -4899,8 +4899,8 @@ button:not([hidden]).help-info-btn {
    .mohalla-card rule is untouched (Reports cards use it too).
    Tokens only, both themes. */
 #areaAnalyticsModule [role="tabpanel"] { margin-top: 14px; }
-.area-analytics-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: center; justify-content: space-between; margin-top: var(--space-3); }
-.area-analytics-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.area-analytics-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: center; justify-content: space-between; margin-top: var(--space-3); overflow-wrap: anywhere; }
+.area-analytics-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .area-analytics-tabs { display: flex; gap: var(--space-2); margin-top: var(--space-3); overflow-x: auto; overscroll-behavior-x: contain; }
 .area-analytics-tab { flex: 1 0 auto; justify-content: center; white-space: nowrap; }
 .area-analytics-chip .ds-action-icon svg,
@@ -4908,7 +4908,7 @@ button:not([hidden]).help-info-btn {
 .area-analytics-toggle .ds-action-icon svg { width: 14px; height: 14px; flex: none; }
 .area-analytics-jump { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .area-analytics-jump-select { min-width: 0; max-width: 180px; padding: 7px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font: inherit; }
-.area-analytics-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--space-2-5); padding: 7px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; }
+.area-analytics-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--space-2-5); padding: 7px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
 .area-analytics-toggle[hidden] { display: none; }
 .area-analytics-toggle.is-expanded .ds-action-icon svg { transform: rotate(180deg); }
 #areaAnalyticsModule .xest-group + .xest-group { margin-top: 14px; }
@@ -4919,11 +4919,11 @@ button:not([hidden]).help-info-btn {
    instead of stacking. The Unpaid stat and the Free line are
    unchanged. */
 #areaAnalyticsModule .mohalla-card-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; align-self: stretch; max-width: 100%; }
-#areaAnalyticsModule .mohalla-card-headline { display: flex; align-items: baseline; gap: 6px; width: 100%; flex-wrap: wrap; }
+#areaAnalyticsModule .mohalla-card-headline { display: flex; align-items: baseline; gap: 6px; width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
 #areaAnalyticsModule .mohalla-card-headline-sep { color: var(--muted); }
 #areaAnalyticsModule .mohalla-card-paid { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 #areaAnalyticsModule .mohalla-card-paid strong { color: var(--ink); }
-#areaAnalyticsModule .mohalla-card-actions { display: flex; gap: var(--space-2); margin-top: auto; width: 100%; }
+#areaAnalyticsModule .mohalla-card-actions { display: flex; gap: var(--space-2); margin-top: auto; width: 100%; overflow-wrap: anywhere; }
 #areaAnalyticsModule .mohalla-card-collect { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 0; min-width: 0; min-height: 36px; }
 #areaAnalyticsModule .mohalla-card-collect--primary { flex: 1.4; background: var(--ds-brand); border-color: transparent; color: var(--white); }
 #areaAnalyticsModule .mohalla-card-collect--compact { flex: 1; font-size: var(--text-xs); padding: 7px 6px; }
@@ -5146,14 +5146,14 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    ride the ds-success/ds-danger pair, so dark mode flips with the theme
    instead of staying on the light hex. Dynamic slice colours stay
    inline in JS. */
-.ds-pie-wrap { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+.ds-pie-wrap { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .ds-pie { width: 140px; height: 140px; border-radius: 50%; flex: none; }
 .ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; overflow-wrap: break-word; }
 .ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 .ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: break-word; }
-.ds-status-good { color: var(--ds-success); font-weight: 700; }
-.ds-status-bad { color: var(--ds-danger); font-weight: 700; }
+.ds-status-good { color: var(--ds-success); font-weight: 700; overflow-wrap: break-word; }
+.ds-status-bad { color: var(--ds-danger); font-weight: 700; overflow-wrap: break-word; }
 
 /* G45h components inline 3: the annual-summary KPI grid/table and
    balance-reply pre-wrap paragraph (the G45f tail), plus the same
@@ -5182,9 +5182,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    mode flips the id colour instead of staying on the light grey.
    Dynamic width/colour inline styles and print documents stay. */
 .ds-flush { margin: 0; }
-.ds-chip-pair { display: flex; align-items: center; gap: 2px; }
+.ds-chip-pair { display: flex; align-items: center; gap: 2px; overflow-wrap: anywhere; }
 .ds-muted-text { color: var(--muted); overflow-wrap: break-word; }
-.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
+.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }
 
 /* G47b components breakpoint + container tail: the lone off-set

@@ -45,10 +45,11 @@ test('G45k: class values match inline declarations, tokens defined, hex-free', (
   const css = strip(read('components.css'));
   for (const rule of [
     '.ds-flush { margin: 0; }',
-    '.ds-chip-pair { display: flex; align-items: center; gap: 2px; }',
+    // G13ce: exact rules now also carry the clip-tail overflow-wrap.
+    '.ds-chip-pair { display: flex; align-items: center; gap: 2px; overflow-wrap: anywhere; }',
     // G13ca: muted text also wraps long words (clip tail 23).
     '.ds-muted-text { color: var(--muted); overflow-wrap: break-word; }',
-    '.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }',
+    '.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }',
     '.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }',
   ]) assert.ok(css.includes(rule), rule);
   const tokens = strip(read('tokens.css'));

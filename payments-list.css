@@ -100,7 +100,7 @@
 .tx-filter-help-tip { position: relative; }
 .tx-filter-help-tip[open] > .transaction-filter-help {
   position: absolute; z-index: 6; top: calc(100% + var(--space-1-5)); left: 0; width: min(420px, 80vw);
-  padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 24px rgba(0,0,0,.12);
+  padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 24px color-mix(in srgb, black 12%, transparent);
 }
 [data-theme="dark"] .tx-filter-help-tip[open] > .transaction-filter-help { background: var(--dk-surface); border-color: var(--dk-line); }
 @media (min-width: 900px) {

@@ -247,7 +247,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-row.row-recorded {
-  background: rgba(16, 185, 129, 0.03);
+  background: color-mix(in srgb, var(--color-emerald) 3%, transparent);
 }
 
 .col-date .date-primary {

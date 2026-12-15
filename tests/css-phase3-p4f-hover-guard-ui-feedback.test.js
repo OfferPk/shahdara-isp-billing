@@ -145,7 +145,7 @@ test('P3-4f: no hover body reveals anything (touch-reachability)', () => {
 
 test('P3-4f: all 4 hover rules are guarded with bodies intact, order preserved', () => {
   const expected = [
-    ['.tsx-close:hover', 'background: rgba(255,255,255,.08); color: var(--white);'], // G42b
+    ['.tsx-close:hover', 'background: color-mix(in srgb, var(--color-neutral-0) 8%, transparent); color: var(--white);'], // G42b; G13j9 white rgba to neutral-0 color-mix, same value
     ['#editProfileButton.profile-edit-button:hover', 'background: var(--green-dark); border-color: var(--green-dark);'],
     ['.profile-delete-btn:hover', 'background: var(--color-danger-bg) !important;'],
     ['.cust-compact .customer-item:hover', 'transform: none;'],

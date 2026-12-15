@@ -75,8 +75,8 @@ test('G22q: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22q: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred seventy-five visible entries before this slice, ten
   // added here; thirty-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 425); // G22ao slice 35 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 186); // G22ao slice 35 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 435); // G22ap slice 36 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 192); // G22ap slice 36 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22q: the switch-time pass translates the new aria-labels and restores Eng
   };
   const splitEl = ariaEl('Splitter box');
   const fiberEl = ariaEl('Fiber meters used');
-  const otherEl = ariaEl('Customer profile card');
+  const otherEl = ariaEl('Pin LAN Cable QA to favorites');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [splitEl, fiberEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22q: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(splitEl.attrs['aria-label'], 'اسپلٹر باکس');
   assert.equal(fiberEl.attrs['aria-label'], 'استعمال شدہ فائبر میٹر');
-  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(splitEl.attrs['aria-label'], 'Splitter box');
   assert.equal(fiberEl.attrs['aria-label'], 'Fiber meters used');
-  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites');
 });

@@ -75,8 +75,8 @@ test('G22aa: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22aa: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred seventy-five visible entries before this slice, ten
   // added here; ninety-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 425); // G22ao slice 35 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 186); // G22ao slice 35 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 435); // G22ap slice 36 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 192); // G22ap slice 36 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22aa: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Select payment methods filter');
   const meterEl = ariaEl('Filter areas by collection recovery');
-  const otherEl = ariaEl('Customer profile card');
+  const otherEl = ariaEl('Pin LAN Cable QA to favorites');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22aa: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ادائیگی کے طریقوں کا فلٹر منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'وصولی کی بحالی کے حساب سے علاقے منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Select payment methods filter');
   assert.equal(meterEl.attrs['aria-label'], 'Filter areas by collection recovery');
-  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites');
 });

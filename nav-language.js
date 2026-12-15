@@ -12097,7 +12097,22 @@ export const VISIBLE_TEXT_UR = {
   'Date charged': 'چارج تاریخ',
   'Basis': 'بنیاد',
   'Record id': 'ریکارڈ شناخت',
-  'Record reissue': 'دوبارہ اجراء درج کریں'
+  'Record reissue': 'دوبارہ اجراء درج کریں',
+  // CSS Phase 4 G22ap (content-words slice 36): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Mark cleared': 'کلیئر نشان زد کریں',
+  'Explanation': 'وضاحت',
+  'Intended date': 'مطلوبہ تاریخ',
+  'Original due date': 'اصل مقررہ تاریخ',
+  'Signed by': 'دستخط کنندہ',
+  'Receipt number': 'رسید نمبر',
+  'Mark missed': 'چھوٹا ہوا نشان زد کریں',
+  'New date': 'نئی تاریخ',
+  'Part': 'حصہ',
+  'Segment page': 'سیگمنٹ صفحہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12352,7 +12367,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Private roster file': 'نجی فہرست فائل',
   'Archived Customer Roster Table': 'آرکائیو شدہ گاہک فہرست جدول',
   'Archived customer list pagination': 'آرکائیو شدہ گاہک فہرست صفحہ بندی',
-  'Customer billing details': 'گاہک بلنگ تفصیلات'
+  'Customer billing details': 'گاہک بلنگ تفصیلات',
+  // CSS Phase 4 G22ap (content-words slice 36): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Customer profile card': 'گاہک پروفائل کارڈ',
+  'Manual service status: Not chosen; not monitored': 'دستی سروس حالت: منتخب نہیں؛ نگرانی نہیں',
+  'Pin Splicing QA to favorites': 'اسپلیسنگ QA پسندیدہ میں پن کریں',
+  'Pin Plan Migration to favorites': 'پلان منتقلی QA پسندیدہ میں پن کریں',
+  'Pin Optical QA to favorites': 'آپٹیکل QA پسندیدہ میں پن کریں',
+  'Pin Drop Safety QA to favorites': 'ڈراپ حفاظت QA پسندیدہ میں پن کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

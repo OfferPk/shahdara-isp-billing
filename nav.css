@@ -1759,15 +1759,18 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   .summary-value {
     font-size: 16px;
-  }
+      overflow-wrap: break-word;
+}
 
   .summary-label {
     font-size: var(--text-xs);
-  }
+      overflow-wrap: break-word;
+}
 
   .summary-period {
     font-size: var(--text-xs);
-  }
+      overflow-wrap: break-word;
+}
 
   /* Table density on landscape */
   .table-scroll {
@@ -2549,6 +2552,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   background: var(--surface-sunken);
   border: 1px solid var(--line);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .queue-badge {
@@ -3266,6 +3270,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-summary-item {
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
 .summary-k {
@@ -3311,6 +3316,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-4);
   font-size: 13px;
   min-width: 90px;
+  overflow-wrap: anywhere;
 }
 
 .btn-complete-enrollment {
@@ -3329,6 +3335,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1) var(--space-2-5);
   cursor: pointer;
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -3688,6 +3695,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   justify-content: center;
   transition: background-color var(--motion-slow) ease, border-color var(--motion-slow) ease, color var(--motion-slow) ease, box-shadow var(--motion-slow) ease, transform var(--motion-slow) ease, filter var(--motion-slow) ease;
+  overflow-wrap: anywhere;
 }
 
 @media (hover: hover) {
@@ -3966,6 +3974,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow-wrap: anywhere;
 }
 .route-view-tab.is-active {
   background: var(--color-emerald-dark);
@@ -6060,6 +6069,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: 6px;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 /* Dark mode styling */
@@ -6171,12 +6181,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   padding: var(--space-2-5);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .probe-metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .metric-label {
@@ -6212,6 +6224,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: 12px;
   color: var(--ds-success);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .remediation-icon {
@@ -9046,6 +9059,7 @@ body {
   justify-content: space-between;
   align-items: center;
   font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 .macro-history-title {
   font-weight: 700;
@@ -9266,6 +9280,7 @@ body {
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 /* G45q: wdm-spectrum / vfl-tracer / splitter-tree / ribbon-separator

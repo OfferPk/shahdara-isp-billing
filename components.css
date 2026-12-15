@@ -4399,20 +4399,20 @@ button.field-dispatch-item { cursor: pointer; }
 /* Owner feature (2026-10-29): Manual Baqaya (Loan) — profile section,
    summary stat and Customers-card badge. Theme tokens only. */
 .manual-baqaya-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; }
-.manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
-.manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); }
+.manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .manual-baqaya-list { list-style: none; margin: var(--space-2-5) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); }
 .manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); }
-.manual-baqaya-main small { color: var(--muted); }
+.manual-baqaya-main small { color: var(--muted); overflow-wrap: anywhere; }
 .manual-baqaya-note { color: var(--ink); overflow-wrap: break-word; }
 .manual-baqaya-side { display: grid; gap: 2px; justify-items: end; text-align: end; color: var(--ink); font-variant-numeric: var(--numeric); }
 .manual-baqaya-status { border-radius: var(--radius-pill); padding: 1px var(--space-2); font-size: 12px; font-weight: 700; }
 .manual-baqaya-status-pending { background: var(--color-pending-bg); color: var(--color-overdue); }
 .manual-baqaya-status-partial { background: var(--amber-bg); color: var(--amber); }
 .manual-baqaya-status-paid { background: var(--color-paid-bg); color: var(--color-paid); }
-.manual-baqaya-settled { color: var(--muted); }
+.manual-baqaya-settled { color: var(--muted); overflow-wrap: break-word; }
 .manual-baqaya-locked { font-size: 12px; color: var(--muted); max-width: 260px; overflow-wrap: break-word; }
 .manual-baqaya-actions { display: inline-flex; gap: var(--space-2-5); }
 .manual-baqaya-empty { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: break-word; }
@@ -4528,8 +4528,7 @@ button:not([hidden]).help-info-btn {
   color: var(--ink);
   font-size: var(--text-md);
   line-height: 1.65;
-  margin: 0;
-}
+  margin: 0; overflow-wrap: break-word; }
 /* QC Modal Fix (item 14): the guide popup's body text is 0.95rem
    at line-height 1.5 — the stationary overlay's readable measure.
    Token-only, no hex. */
@@ -4545,8 +4544,7 @@ button:not([hidden]).help-info-btn {
 .archive-customer-subject {
   font-weight: 700;
   color: var(--ink);
-  margin: 0 0 var(--space-1);
-}
+  margin: 0 0 var(--space-1); overflow-wrap: break-word; }
 .archive-customer-message {
   font-size: var(--text-sm);
   color: var(--muted);
@@ -4561,15 +4559,13 @@ button:not([hidden]).help-info-btn {
 .archive-customer-form label {
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--ink);
-}
+  color: var(--ink); overflow-wrap: break-word; }
 .archive-eligible-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   padding: 6px 0;
-  cursor: pointer;
-}
+  cursor: pointer; overflow-wrap: anywhere; }
 .archive-eligible-row input[type="checkbox"] {
   width: 20px;
   height: 20px;
@@ -4588,12 +4584,12 @@ button:not([hidden]).help-info-btn {
 }
 
 /* SISP-155: lineman monthly payout settlement dialog (tokens only). */
-.lineman-payout-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); }
+.lineman-payout-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .lineman-payout-form .form-input { width: 100%; }
 .lineman-payout-intro { color: var(--muted); font-size: var(--text-md); overflow-wrap: break-word; }
 .lineman-payout-hint { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
-.lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); }
-.lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; }
+.lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); overflow-wrap: anywhere; }
+.lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; overflow-wrap: break-word; }
 .lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .lineman-payout-list { display: grid; gap: var(--space-2); }
 .lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); }
@@ -4604,7 +4600,7 @@ button:not([hidden]).help-info-btn {
    uses the shared .billing-modal shell → var(--modal-surface)).
    Mobile-first: fields wrap and never overflow at 390px. */
 .runbook-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.runbook-section-heading { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: var(--text-md); }
+.runbook-section-heading { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
 .runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
 .runbook-contact-name { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 140px; flex: 1 1 140px; }

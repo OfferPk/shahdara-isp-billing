@@ -12262,7 +12262,22 @@ export const VISIBLE_TEXT_UR = {
   'Visitor name': 'مہمان کا نام',
   'Show overdue': 'تاخیر شدہ دکھائیں',
   'Show targets': 'اہداف دکھائیں',
-  'Notes for one staff member': 'ایک عملے کے رکن کے نوٹس'
+  'Notes for one staff member': 'ایک عملے کے رکن کے نوٹس',
+  // CSS Phase 4 G22ba (content-words slice 47): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Item or area': 'چیز یا علاقہ',
+  'Competitor': 'حریف',
+  'Asset': 'اثاثہ',
+  'Record claim': 'دعویٰ درج کریں',
+  'Record a monthly figure': 'ماہانہ عدد درج کریں',
+  'Record monthly figure': 'ماہانہ عدد ریکارڈ کریں',
+  'Date adopted': 'اختیار کرنے کی تاریخ',
+  'Correction reference': 'تصحیح حوالہ',
+  'Overdue reviews': 'تاخیر شدہ جائزے',
+  'Medium id': 'ذریعہ شناخت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12609,7 +12624,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Metro Ethernet QinQ and LACP Trunk Saturation Chart': 'میٹرو ایتھرنیٹ کیو ان کیو اور ایل اے سی پی ٹرنک بھراؤ چارٹ',
   'Carrier SyncE and IEEE 1588v2 PTP Clock Synchronization Chart': 'کیریئر سنک ای اور آئی ای ای ای پی ٹی پی گھڑی ہم آہنگی چارٹ',
   'ROADM Flex-Grid WSS Dynamic Rerouting Chart': 'آر او اے ڈی ایم فلیکس گرڈ ڈبلیو ایس ایس متحرک راستہ تبدیلی چارٹ',
-  'SFP Micro-OTDR Optical Reflectometry Trace Chart': 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ'
+  'SFP Micro-OTDR Optical Reflectometry Trace Chart': 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ',
+  // CSS Phase 4 G22ba (content-words slice 47): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'MC-LAG Dual-Chassis Redundancy Architecture Chart': 'ایم سی لیگ دوہرا چیسس فالتو نظام چارٹ',
+  'BGP Flowspec Edge Mitigation Architecture Chart': 'بی جی پی فلو اسپیک کنارہ تخفیف نظام چارٹ',
+  'Optical Fiber Raman Distributed Gain Chart': 'آپٹیکل فائبر رامن تقسیم شدہ فائدہ چارٹ',
+  'Carrier Segment Routing SR-MPLS Topology Chart': 'کیریئر سیگمنٹ روٹنگ ایس آر ایم پی ایل ایس خاکہ چارٹ',
+  'DWDM Optical PMD Maxwellian Distribution Chart': 'ڈی ڈبلیو ڈی ایم آپٹیکل پی ایم ڈی میکسویل تقسیم چارٹ',
+  'Carrier MP-BGP EVPN VXLAN Overlay Chart': 'کیریئر ایم پی بی جی پی ای وی پی این وی ایکس لین اوورلے چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

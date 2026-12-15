@@ -134,8 +134,8 @@ test('cards polish: rank circle and ID pill rules use tokens', () => {
   assert.ok(pill, 'no .defaulter-card-id-pill rule');
   assert.ok(/padding:\s*2px var\(--space-2\)/.test(pill), 'ID pill must use padding 2px 8px');
   assert.ok(/border-radius:\s*var\(--radius-pill\)/.test(pill), 'ID pill must use the pill radius');
-  assert.ok(/background:\s*var\(--badge-bg,\s*#f1f5f9\)/.test(pill),
-    'ID pill background must be var(--badge-bg, #f1f5f9), as in .unpaid-month-tag');
+  assert.ok(/background:\s*var\(--badge-bg\)/.test(pill), /* G42ag: dead fallback dropped */
+    'ID pill background must ride the bare --badge-bg token, as in .unpaid-month-tag');
 });
 
 test('cards polish: list has bottom padding clearing the measured sticky footer', () => {

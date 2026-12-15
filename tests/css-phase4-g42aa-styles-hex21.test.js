@@ -34,7 +34,7 @@ test('G42aa: migrated hex are gone from the whole sheet', () => {
 test('G42aa: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--color-paid-bg)').length - 1, 11);
   assert.equal(raw.split('var(--color-overdue)').length - 1, 10);
-  assert.equal(raw.split('var(--color-neutral-100)').length - 1, 2);
+  assert.equal(raw.split('var(--color-neutral-100)').length - 1, 4); // G42ag: 2 dead fallbacks dropped
   assert.equal(raw.split('var(--color-neutral-200)').length - 1, 30);
   assert.equal(raw.split('var(--color-paid)').length - 1, 13);
 });

@@ -138,7 +138,7 @@ test('network issues: 2-column grid at 360px, only months above zero highlighted
   assert.ok(render, 'the network issues render exists');
   assert.ok(render[1].includes('has-incidents'), 'the render marks months with incidents');
   assert.ok(render[1].includes('row.count>0'), 'only months with a count above zero are marked');
-  assert.ok(styles.includes('.network-issues-list li.has-incidents{border-color:var(--green,#1e654b);background:#f6faf8}'), 'the highlight reuses existing colours');
+  assert.ok(styles.includes('.network-issues-list li.has-incidents{border-color:var(--green);background:#f6faf8}') /* G42ag: dead green fallback dropped */, 'the highlight reuses existing colours');
 });
 
 test('ops headers: the five title-repeat buttons are gone; each header is a tappable button with the opener id and a chevron', () => {

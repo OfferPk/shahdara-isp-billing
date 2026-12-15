@@ -180,7 +180,7 @@ test('chip rules keep their old sizes and colours', () => {
   for (const [selector, expected] of [
     ['.quick-amount-chip', ['#334155', '#f1f5f9']], // G42l: dark chip text rides slate token
     ['.qab-amount-chip', ['#334155', '#f1f5f9']],
-    ['.quick-collect-filter-chip', ['#f8fafc']] // G42k/G42l: chip text rides slate tokens,
+    ['.quick-collect-filter-chip', []] // G42k/G42l: chip text rides slate tokens; G42ag: dead bg-surface fallback dropped, no hex left,
   ]) {
     const rule = baseRule(styles, selector);
     const hexes = new Set(rule.match(/#[0-9a-fA-F]{3,8}\b/g) || []);

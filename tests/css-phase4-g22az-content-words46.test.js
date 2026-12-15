@@ -77,8 +77,8 @@ test('G22az: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred twenty-five visible entries before this slice,
   // ten added here; two hundred forty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 755); // G22bv slice 68 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 384); // G22bv slice 68 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 765); // G22bw slice 69 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 390); // G22bw slice 69 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('DWDM Optical Channel Transponder OSNR Budget Chart');
   const meterEl = ariaEl('SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  const otherEl = ariaEl('Next customer in queue');
+  const otherEl = ariaEl('Enrollment progress');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22az: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ڈی ڈبلیو ڈی ایم آپٹیکل چینل ٹرانسپونڈر او ایس این آر بجٹ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'ایس ایف پی مائیکرو او ٹی ڈی آر آپٹیکل عکاسی پیمائش نقش چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Next customer in queue', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Enrollment progress', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'DWDM Optical Channel Transponder OSNR Budget Chart');
   assert.equal(meterEl.attrs['aria-label'], 'SFP Micro-OTDR Optical Reflectometry Trace Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Next customer in queue');
+  assert.equal(otherEl.attrs['aria-label'], 'Enrollment progress');
 });

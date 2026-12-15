@@ -12592,7 +12592,22 @@ export const VISIBLE_TEXT_UR = {
   'Collector Crew': 'وصولی عملہ',
   'Physical Landmark / Pole': 'جسمانی نشان / پول',
   'POP Hub': 'پی او پی حب',
-  'Span (m)': 'فاصلہ (میٹر)'
+  'Span (m)': 'فاصلہ (میٹر)',
+  // CSS Phase 4 G22bw (content-words slice 69): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Router / Wi-Fi Config': 'راؤٹر / وائی فائی ترتیب',
+  'CAT6 / Connector Fault': 'CAT6 / کنیکٹر خرابی',
+  'WAPDA / Power Outage': 'واپڈا / بجلی بندش',
+  'Media Converter / Charger Off': 'میڈیا کنورٹر / چارجر بند',
+  'Female (Unpinned with Guide Holes)': 'فیمیل (گائیڈ سوراخوں کے ساتھ بغیر پن)',
+  'Male (Pinned with Guide Pins)': 'میل (گائیڈ پنوں کے ساتھ پن شدہ)',
+  'Link Health': 'لنک صحت',
+  'Top Delinquent Subscriber Accounts': 'سرفہرست نادہندہ صارف کھاتے',
+  'Dormant Equipment Recovery Candidates': 'غیر فعال آلات واپسی امیدوار',
+  'Inspect Route Subscribers': 'روٹ صارفین کا جائزہ لیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13159,7 +13174,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close reminder modal': 'یاددہانی موڈل بند کریں',
   'Reminder queue controls': 'یاددہانی قطار کنٹرولز',
   'Previous customer in queue': 'قطار میں پچھلا گاہک',
-  'Skip current customer': 'موجودہ گاہک چھوڑیں'
+  'Skip current customer': 'موجودہ گاہک چھوڑیں',
+  // CSS Phase 4 G22bw (content-words slice 69): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Next customer in queue': 'قطار میں اگلا گاہک',
+  'Customer summary': 'گاہک خلاصہ',
+  'Close offline queue modal': 'آف لائن قطار موڈل بند کریں',
+  'Queue Filter': 'قطار فلٹر',
+  'Close enrollment wizard': 'اندراج وزرڈ بند کریں',
+  'Enrollment Steps': 'اندراج مراحل'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

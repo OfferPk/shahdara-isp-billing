@@ -31,7 +31,7 @@ const modals = [
   'body\\.printing-register #dailyCashRegisterModal',
 ];
 
-test('G42av: census drops from 616 to 601', () => {
+test('G42av: census drops from 616 to 601, then G42b8 to 391', () => {
   // G42aw demoted seventeen thermal-receipt print flags, so the
   // live census was then 584; G42ax demoted fifteen thermal inner
   // spacing/justify flags, so it was then 569; G42ay demoted
@@ -45,7 +45,7 @@ test('G42av: census drops from 616 to 601', () => {
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 407);
+  assert.equal((css.match(/!important/g) || []).length, 391);
 });
 
 test('G42av: five flow modal resets demote border and shadow flags', () => {

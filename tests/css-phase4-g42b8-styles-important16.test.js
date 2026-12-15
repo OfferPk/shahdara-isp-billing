@@ -1,0 +1,61 @@
+// CSS Phase 4 G42b8 — styles important tail 16. Census at base:
+// 407 flagged declarations (comments excluded). Sixteen flags
+// demote across audited families: the form-wide grid column (base
+// only; the inventory and phase3 phone flags stay, they must beat
+// the later unflagged wide rule at narrow widths), the owner result
+// estimate colour/size (its only rule), the more-menu highlight
+// margin (no competing margin; its background/border/radius/weight
+// flags stay, the menu button rule outranks the class), the report
+// filter touch size (latest equal-specificity rule), the reminder
+// queue button padding/size/radius (late rule over the primary and
+// secondary button bases; its min-height flag stays against the
+// flagged button floor), the integrity fix border/colour and its
+// disabled pair (late equal/higher specificity; the enabled
+// background flag stays, the primary hover rule outranks the class),
+// the two Quick Collect success pill backgrounds (ID selectors above
+// the tint rules), the Quick Collect heading row display flags (the
+// flagged hidden guards now win outright; the header actions flex
+// flag stays against the flagged heading-cell flex), and the roster
+// expanded detail-pane display (no competing display rule). Kept
+// load-bearing, disclosed: print visibility/display guards, modal
+// sizing, statement-58 displays, phone dialog shell, button floor,
+// hidden guards, focus baseline, reduced motion, health-pill
+// hardening, the window-toggle active flags and the dark active
+// month flag (both beat inline styles), and the non-print families
+// not audited here. 391 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('G42b8: census drops from 407 to 391', () => {
+  assert.equal((css.match(/!important/g) || []).length, 391);
+});
+
+test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {
+  assert.match(css, /\.form-wide\{grid-column:1\/-1\}/);
+  assert.match(css, /#inventoryItemForm \.form-wide \{ grid-column: 1 \/ -1 !important; \}/);
+  assert.match(css, /\.phase3-form \.form-wide\{grid-column:auto!important\}/);
+  assert.match(css, /\.owner-result-estimate\{color:#60736b;font-size:11px;/);
+});
+
+test('G42b8: menu margin, report size and queue button demote', () => {
+  assert.match(css, /\.more-menu-highlight-btn\{font-weight:700!important;background:rgba\(14,91,77,0\.06\)!important;border:1px solid rgba\(14,91,77,0\.18\)!important;border-radius:var\(--radius-sm\)!important;margin:var\(--space-1\) 0\}/);
+  assert.match(css, /\.report-filter-button \{\s*font-size: 12px;\s*\}/);
+  assert.match(css, /\.queue-nav-btn \{\s*padding: var\(--space-1\) var\(--space-2-5\);\s*font-size: 12px;\s*min-height: 40px !important;\s*border-radius: 6px;\s*\}/);
+});
+
+test('G42b8: integrity border colours demote, background/colour stay', () => {
+  assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\) !important;\s*\}/);
+  assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;\s*border-color: var\(--color-slate-300\);/);
+});
+
+test('G42b8: QC pill/heading display and roster pane demote', () => {
+  assert.match(css, /#quickCollectModal\.qc-success-open \.qc-success-pills-row \.sow-still-owes \{ background: var\(--color-neutral-0\);/);
+  assert.match(css, /#quickCollectModal\.qc-success-open \.qc-success-pills-row \.osb-saved-badge \{ background: var\(--color-neutral-0\);/);
+  assert.equal((css.match(/\.modal-heading > div \{\s*display: flex;/g) || []).length, 2);
+  assert.match(css, /#quickCollectModal \.modal-heading \.qc-header-actions \{\s*flex: none !important;\s*display: flex;/);
+  assert.match(css, /\.app-shell\.roster-table-expanded \.detail-pane \{\s*display: none;\s*\}/);
+});

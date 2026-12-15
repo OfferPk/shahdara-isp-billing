@@ -1,5 +1,5 @@
 // CSS Phase 4 G13db — components clip + text tail 29 (components.css only).
-// G13eg: census 376/206 after clip38 (+12 anywhere; ticket/field-bag/fiber/outage/storm containers).
+// G13el: census 376/218 after clip39 (+12 anywhere; saad-visits/install/pending/hardware/shop-scorecard containers).
 // The xest/roznamcha labels, field-mode not-available note and
 // overheads template small line had no overflow-wrap; they now wrap
 // between words (break-word, the earlier G13 sentence-line treatment)
@@ -59,7 +59,7 @@ test('G13db-3: wrap census pinned after the twelve new lines', () => {
   // G13db: +2 label/note lines break-word (374 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   // G13db: +10 summary/label/banner flex-grid lines anywhere (100 total);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 206);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 218);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

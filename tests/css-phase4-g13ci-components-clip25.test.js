@@ -1,5 +1,5 @@
 // CSS Phase 4 G13ci — components clip + text tail 25 (components.css only).
-// G13eg: census 376/206 after clip38 (+12 anywhere; ticket/field-bag/fiber/outage/storm containers).
+// G13el: census 376/218 after clip39 (+12 anywhere; saad-visits/install/pending/hardware/shop-scorecard containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The ds plain-list, stack item/block, tight-list, note-title, flush and lineman/complaint/inventory card container
 // lines had no overflow-wrap; they now wrap between words
@@ -63,7 +63,7 @@ test('G13ci-3: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 206);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 218);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

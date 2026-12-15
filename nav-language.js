@@ -12397,7 +12397,22 @@ export const VISIBLE_TEXT_UR = {
   'New connection install': 'نیا کنکشن تنصیب',
   'Cert ID / Date': 'سرٹیفکیٹ شناخت / تاریخ',
   'Customer / Location': 'گاہک / مقام',
-  'Span Ref': 'اسپین حوالہ'
+  'Span Ref': 'اسپین حوالہ',
+  // CSS Phase 4 G22bj (content-words slice 56): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Urdu script': 'اردو رسم الخط',
+  'Total Collections': 'کل وصولیاں',
+  'Gross Margin': 'مجموعی مارجن',
+  'Cost as entered': 'درج شدہ لاگت',
+  'Record a format version': 'فارمیٹ ورژن درج کریں',
+  'Area / mohalla / zone': 'علاقہ / محلہ / زون',
+  'Excluded from ARPU': 'ARPU سے خارج',
+  'All roznamcha categories': 'تمام روزنامچہ اقسام',
+  'Choose a preset...': 'پیش سیٹ منتخب کریں...',
+  'Package Plan': 'پیکیج منصوبہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12834,7 +12849,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Reconnection fee record': 'دوبارہ کنکشن فیس ریکارڈ',
   'Downgrade and unused-days credit record': 'ڈاؤن گریڈ اور غیر استعمال دن کریڈٹ ریکارڈ',
   'Security deposit interest and adjustment notes': 'ضمانت جمع سود اور ایڈجسٹمنٹ نوٹس',
-  'Arrears write-off record (not deletion)': 'بقایا ختم ریکارڈ (حذف نہیں)'
+  'Arrears write-off record (not deletion)': 'بقایا ختم ریکارڈ (حذف نہیں)',
+  // CSS Phase 4 G22bj (content-words slice 56): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Bill total rounding and paisa remainder rule': 'بل کل راؤنڈنگ اور پیسہ باقی اصول',
+  'Refund record': 'واپسی ریکارڈ',
+  'Dispute follow-up and escalation queue': 'تنازع پیروی اور آگے بھیجنے کی قطار',
+  'Closed weekdays': 'بند ہفتہ دن',
+  'Segment health diary': 'سیگمنٹ صحت ڈائری',
+  'ISP insights: collection, overdue trend and customer movement': 'ISP بصیرت: وصولی، بقایا رجحان اور گاہک حرکت'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

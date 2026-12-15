@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
@@ -207,7 +208,7 @@ test('plan572 G4 braces balanced in styles.css (sharafat-95 C7 shape)', () => {
     'styles.css brace mismatch — the added rules must keep braces balanced');
 });
 
-test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css hex count is 559 after the Customers List Cards polish (T12)', () => {
+test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css hex count is 557 after the Customers List Cards polish (T12)', () => {
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845
   // re-tokened to var(--green). Five distinct hex leave, none added.
@@ -218,7 +219,7 @@ test('plan572 G4 no new hex: the added lines carry no hex, and the styles.css he
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 559, `styles.css hex count moved (${hexCount(styles)})`);
+  assert.equal(hexCount(styles), 557, `styles.css hex count moved (${hexCount(styles)})`);
   // The added lines are ONLY the Plan 572 comment + the two @page rules
   // + the two `page:` lines — slice them precisely (the rest of the
   // thermal block legitimately carries #fff / #000 in its own rules).

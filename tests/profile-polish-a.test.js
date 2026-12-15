@@ -1,3 +1,4 @@
+// G42ab: text dead fallbacks dropped + case normalised; ratchet re-pinned.
 // G42aa: stable-token quintet migrated; ratchet re-pinned.
 // G42z: dead fallback septet dropped; ratchet re-pinned.
 // G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
@@ -168,7 +169,7 @@ test('Polish A (9): the received stat renders only when receipts exist', () => {
 
 // ------------------------------------------------------------ ratchet
 
-test('Polish A ratchet: styles.css still 559 distinct hex (no new hard-coded colour)', () => {
+test('Polish A ratchet: styles.css still 557 distinct hex (no new hard-coded colour)', () => {
   const styles = read('styles.css');
   const stripped = styles.replace(/\/\*[\s\S]*?\*\//g, '');
   const distinct = new Set(stripped.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
@@ -188,7 +189,7 @@ test('Polish A ratchet: styles.css still 559 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 559, 'styles.css must stay at 559 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 557, 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish A: no real customer names or phone numbers in this test', () => {

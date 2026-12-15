@@ -143,7 +143,7 @@ test('CSS: scoped article reset + single-card button + strip + bands + pills + t
   assert.ok(css.includes('.mohalla-analytics .table-heading { display: flex;'), 'heading flex override for the phone');
   assert.ok(css.includes('.mohalla-analytics .table-heading { display: flex; align-items: center; position: relative; }'), 'heading is the tooltip anchor');
   assert.ok(css.includes('.mohalla-analytics .help-tip { position: static; }'), 'tooltip anchors to the heading, not the moved (i) — otherwise ~100px clips off the left edge');
-  assert.ok(css.includes('.mohalla-analytics-title-row { display: flex; align-items: center; gap: var(--space-2); }'), 'title row flex, gap 8px');
+  assert.ok(css.includes('.mohalla-analytics-title-row { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }') /* G13ca: title row also wraps long words (clip tail 23) */, 'title row flex, gap 8px');
 });
 
 test('heading: (i) sits inside the title row next to the h3; Sort pill follows it', () => {

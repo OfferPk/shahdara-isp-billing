@@ -1,3 +1,4 @@
+// G42y: dead surface/muted fallback literals dropped; ratchet re-pinned.
 // G42x: dark brand green + ink fallback literals ride tokens; ratchet re-pinned.
 // G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
@@ -58,5 +59,5 @@ test('G42l: token values match the literal in each theme', () => {
 test('G42l: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 574, String(distinct.size));
+  assert.equal(distinct.size, 571, String(distinct.size));
 });

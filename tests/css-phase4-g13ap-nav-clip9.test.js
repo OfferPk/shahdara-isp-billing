@@ -1,0 +1,49 @@
+// CSS Phase 4 G13ap — nav clip tail 9. The probe meta,
+// work-order form and van form label lines named as the
+// G13am tail, plus their route/conflict/fdt/ont neighbours,
+// gain break-word so a long unbroken word wraps inside its
+// card instead of pushing it wide. Flex rows take anywhere.
+// No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13ap: route and work-order label lines wrap', () => {
+  for (const sel of ['.route-empty-state', '.work-order-filter-group label', '.work-order-form-field label', '.work-order-empty-state']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ap: conflict and van label lines wrap', () => {
+  for (const sel of ['.conflict-metric-label', '.conflict-metric-val', '.van-form-field label', '.van-stock-table th', '.van-stock-table td']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ap: fdt, ont and probe form labels wrap', () => {
+  for (const sel of ['.fdt-form-group label', '.ont-form-group label', '.probe-meta-group label']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13ap: flex rows wrap anywhere', () => {
+  // Flex rows: break-word cannot shrink min-content.
+  for (const sel of ['.route-stop-toggle-label', '.conflict-card-meta', '.probe-history-card']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+});
+
+test('G13ap: census stays put', () => {
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 100);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 15);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

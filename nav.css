@@ -902,6 +902,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   margin: 0 0 var(--space-2-5);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
 }
 
 .shortcuts-list {
@@ -920,6 +921,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   gap: var(--space-3);
   font-size: 13px;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .key-combo {
@@ -953,6 +955,7 @@ kbd {
   font-size: var(--text-xs);
   color: var(--muted);
   margin: 0;
+  overflow-wrap: break-word;
 }
 
 /* ==========================================================================
@@ -4549,6 +4552,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: flex-start;
   gap: var(--space-3);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .conflict-card-title-group {
@@ -4556,6 +4560,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .conflict-title {
@@ -4602,6 +4607,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: 2px var(--space-2);
   border-radius: 6px;
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .conflict-diff-grid {
@@ -9042,9 +9048,11 @@ body {
 .nav-audit-row {
   border-bottom: 1px solid var(--line);
   font-size: var(--text-xs);
+  overflow-wrap: break-word;
 }
 .nav-audit-cell {
   padding: 6px var(--space-2);
+  overflow-wrap: break-word;
 }
 .nav-audit-strong {
   font-weight: 700;
@@ -9052,6 +9060,7 @@ body {
 }
 .nav-audit-verdict {
   font-weight: 700;
+  overflow-wrap: break-word;
 }
 .nav-audit-verdict-pass {
   color: var(--ds-success);
@@ -9075,6 +9084,7 @@ body {
   font-size: var(--text-xs);
   padding: 6px var(--space-2-5);
   margin: 0;
+  overflow-wrap: break-word;
 }
 .nav-log-alert-gap {
   margin-bottom: var(--space-1);
@@ -9138,6 +9148,7 @@ body {
   font-size: var(--text-xs);
   color: var(--muted);
   margin-top: 2px;
+  overflow-wrap: break-word;
 }
 .clean-audit-risk-critical {
   color: var(--ds-danger-strong);
@@ -9263,6 +9274,7 @@ body {
 .vfl-log-core {
   font-weight: 700;
   color: var(--qc-low-text);
+  overflow-wrap: break-word;
 }
 .nav-history-sub {
   font-size: var(--text-xs);
@@ -9282,6 +9294,7 @@ body {
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);
+  overflow-wrap: break-word;
 }
 .ribbon-log-head {
   display: flex;
@@ -9313,6 +9326,7 @@ body {
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);
+  overflow-wrap: break-word;
 }
 .nav-log-head {
   display: flex;
@@ -9331,6 +9345,7 @@ body {
   justify-content: space-between;
   width: 100%;
   align-items: center;
+  overflow-wrap: anywhere;
 }
 .ont-score-badge {
   background: var(--roster-slate-800);

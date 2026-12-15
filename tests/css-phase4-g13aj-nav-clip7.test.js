@@ -46,7 +46,8 @@ test('G13aj: census stays put', () => {
   // G13az clip12: +10 break-word, +5 anywhere (pending/queue/nav-inline lines).
   // G13bd clip13: +10 break-word, +5 anywhere (badge/tag/audit lines).
   // G13bg clip14: +10 break-word, +5 anywhere (route/work-order/diff/diag lines).
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 156);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 34);
+  // G13bl clip15: +10 break-word, +5 anywhere (conflict/audit/log/shortcuts lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 166);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 39);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -82,9 +82,11 @@ test('G13k1: spacing census drops to off-scale only, font census pinned', () => 
       if (px) { shorthand += 1; tally(Number(px[1])); }
     }
   }
-  assert.equal(fontSize, 144);
-  assert.equal(shorthand, 58);
-  assert.equal(generic, 105);
+  // G13k5 took the 12px family (46 font-size + 11 shorthand)
+  // onto --text-xs, so the font census drops by that batch.
+  assert.equal(fontSize, 98);
+  assert.equal(shorthand, 47);
+  assert.equal(generic, 48);
   assert.equal(tab13, 33);
   assert.equal(semantic15, 9);
   assert.equal(tableHead11, 34);

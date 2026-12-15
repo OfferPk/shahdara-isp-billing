@@ -21,7 +21,8 @@ test('G44b: flagged declarations drop from thirty-five to sixteen', () => {
 });
 
 test('G44b: heavier selectors carry shop-aging and health alert', () => {
-  assert.ok(code.includes('.shop-settlement-card p.shop-aging-line { justify-content: flex-start; }'));
+  // G13l6: shop-aging line also carries overflow-wrap anywhere (clip tail 60); justify intent unchanged.
+  assert.ok(code.includes('.shop-settlement-card p.shop-aging-line { justify-content: flex-start; overflow-wrap: anywhere; }'));
   assert.ok(code.includes('.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); }'));
 });
 

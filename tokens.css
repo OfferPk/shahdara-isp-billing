@@ -76,9 +76,14 @@
   /* Radius */
   /* Plan A: --radius-xs (8px) was used across dashboard/payment screens
      without a token. */
+  /* G13l0: exact small-lane radius values named, no visual change. */
+  --radius-5: 5px;
+  --radius-6: 6px;
   --radius-xs: 8px;
+  --radius-9: 9px;
   --radius-sm: 10px;
   --radius-md: 14px;
+  --radius-16: 16px;
   --radius-lg: 18px;
   --radius-pill: 999px;
 

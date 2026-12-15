@@ -14,7 +14,7 @@ const SMALL = ['bulk-collect.css', 'customer-import.css', 'dark-contrast.css',
   'field-view.css', 'new-customer-tag.css', 'payments-inbox.css',
   'payments-list.css', 'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
 const SPACE = new Set(['4', '8', '10', '12', '16', '20', '24', '28', '32']);
-const RADIUS = new Set(['8', '10', '12', '14', '18', '24', '999']);
+const RADIUS = new Set(['5', '6', '8', '9', '10', '12', '14', '16', '18', '24', '999']); // G13l0: 5/6/9/16 named as radius tokens
 
 test('G49a: no exact-scale spacing or radius literal remains in the small lane', () => {
   const decl = /(padding|margin|gap|row-gap|column-gap|border-radius|border-(?:top|bottom)-(?:left|right)-radius)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?\s*:\s*([^;{}]+)/g;
@@ -56,6 +56,6 @@ test('G49a: field-view and ui-feedback sites ride tokens', () => {
 
 test('G49a: off-scale values stay literal', () => {
   assert.ok(strip(read('new-customer-tag.css')).includes('padding: 0 14px 0 42px;')); // G13h6: 6px gaps now ride --space-1-5; 14px has no exact token and stays literal
-  assert.ok(strip(read('payments-inbox.css')).includes('border-radius: 16px;'));
+  assert.ok(strip(read('payments-inbox.css')).includes('border-radius: var(--radius-16);')); // G13l0: named token, same 16px value
   assert.ok(strip(read('field-view.css')).includes('padding: var(--space-3) 14px;'));
 });

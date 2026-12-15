@@ -106,7 +106,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-kpi-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: var(--space-4);
   box-shadow: 0 2px 8px rgba(18, 48, 38, 0.04);
   display: flex;
@@ -205,7 +205,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-table-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   box-shadow: 0 4px 16px rgba(18, 48, 38, 0.05);
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -269,7 +269,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   font-size: var(--text-tab);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   color: var(--ink);
 }
@@ -413,7 +413,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   text-align: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
 }
 
 /* More Tab polish (Nov 2026): the 📥 emoji becomes a 40px DS-0 Inbox
@@ -603,7 +603,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   /* More Tab polish (Nov 2026): the blue left border becomes DS-0
      Emerald — the review card is the action surface. */
   border-left: 5px solid var(--ds-brand);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: var(--space-4);
   display: flex;
   flex-direction: column;

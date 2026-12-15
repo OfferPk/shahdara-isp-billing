@@ -18,7 +18,7 @@
 .ci-step { display: flex; flex-direction: column; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }
 .ci-step[hidden] { display: none; }
 .ci-note { margin: 0; font-size: 0.82rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.ci-note code { overflow-wrap: anywhere; font-size: 0.8rem; padding: var(--space-0-25) 5px; border-radius: 5px; background: var(--surface-soft); color: var(--ink); }
+.ci-note code { overflow-wrap: anywhere; font-size: 0.8rem; padding: var(--space-0-25) 5px; border-radius: var(--radius-5); background: var(--surface-soft); color: var(--ink); }
 .ci-text {
   width: 100%; min-height: 170px; padding: var(--space-2-5) var(--space-3); box-sizing: border-box; resize: vertical;
   font: 500 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
@@ -63,7 +63,7 @@
 .ci-remove { min-width: 44px; min-height: 44px; border: 1px solid var(--ds-danger-border); border-radius: var(--radius-sm); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
 .ci-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: var(--space-1-5); overflow-wrap: anywhere; }
 .ci-f { display: grid; gap: var(--space-0-5); min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
-.ci-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.ci-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .ci-f input:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
   .ci-f input:focus { outline: 3px solid var(--green); }
@@ -112,7 +112,7 @@
 .bog-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 #bulkSetupModal.bulk-setup-modal { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow-wrap: anywhere; }
 .bog-hint { margin: 0 0 var(--space-2-5); font-size: 0.85rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.bog-mohalla-select { width: 100%; min-height: 44px; margin: var(--space-0-5) 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.bog-mohalla-select { width: 100%; min-height: 44px; margin: var(--space-0-5) 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .bog-count { margin: 0 0 var(--space-2); font-size: 0.9rem; font-weight: 700; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bog-rows { list-style: none; margin: 0; padding: var(--space-0-5); display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bog-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 92px; min-width: 0; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
@@ -122,7 +122,7 @@
 .bog-chip-free { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bog-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .bog-f { display: grid; gap: var(--space-0-5); min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
-.bog-f select, .bog-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.bog-f select, .bog-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .bog-f select:disabled { background: var(--surface-soft); color: var(--muted); }
 .bog-f select:focus, .bog-f input:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {

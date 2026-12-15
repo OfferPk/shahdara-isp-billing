@@ -13,7 +13,7 @@
   margin: 0 0 14px;
   padding: var(--space-3) 14px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: color-mix(in srgb, var(--color-neutral-0) 96%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -502,7 +502,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 .home-today-card {
   padding: var(--space-4);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 4px 16px rgba(22, 52, 43, 0.06);
   overflow-wrap: anywhere;
@@ -528,7 +528,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   align-items: center;
   gap: var(--space-1);
   padding: 3px var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
@@ -680,7 +680,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   font-size: var(--text-xs);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--ds-tabs-bg);
   color: var(--color-ink-soft);
 }
@@ -830,10 +830,10 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 /* Profile UI polish: PKR banknote chips under the overdue amount (dark-mode
    checked via theme tokens; wraps instead of widening the row). */
 .pkr-note-chips{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-end;max-width:150px;overflow-wrap: anywhere}
-.pkr-note-chip{display:inline-flex;align-items:center;padding:var(--space-0-25) var(--space-1-5);border-radius:6px;background:var(--mint);border:1px solid var(--line);color:var(--green-dark);font-size:var(--text-xs);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pkr-note-chip{display:inline-flex;align-items:center;padding:var(--space-0-25) var(--space-1-5);border-radius:var(--radius-6);background:var(--mint);border:1px solid var(--line);color:var(--green-dark);font-size:var(--text-xs);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* G43a missing dark: mint chip text. */
 [data-theme="dark"] .pkr-note-chip { color: var(--dk-accent); }
-.pkr-note-remainder{display:inline-flex;align-items:center;padding:var(--space-0-25) var(--space-1-5);border-radius:6px;background:var(--amber-bg);border:1px solid var(--line);color:var(--amber);font-size:var(--text-xs);font-weight:700;white-space:nowrap}
+.pkr-note-remainder{display:inline-flex;align-items:center;padding:var(--space-0-25) var(--space-1-5);border-radius:var(--radius-6);background:var(--amber-bg);border:1px solid var(--line);color:var(--amber);font-size:var(--text-xs);font-weight:700;white-space:nowrap}
 
 /* Transactions & Recent Receipts Polish §1 (D1): the recovery-screen
    hide rule that used to sit here is deleted — the Subscriber Count &

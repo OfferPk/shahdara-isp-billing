@@ -55,7 +55,9 @@ test('G13j0: small-lane font census after slice 1', () => {
 
 test('G13j0: radius literals have no exact token, hex stays 0', () => {
   const all = lits('border-radius');
-  assert.equal(all.length, 17);
+  // G13l0: 16 literal sites now ride named radius tokens; the one
+  // remaining px is the derived calc(var(--radius-sm) - 2px).
+  assert.deepEqual(all, [2]);
   assert.equal(all.filter((v) => RAD.has(v)).length, 0);
   for (const f of SMALL) {
     assert.equal(strip(read(f)).match(/#[0-9a-fA-F]{3,8}\b/g), null, f);

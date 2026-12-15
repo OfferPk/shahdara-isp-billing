@@ -71,7 +71,7 @@ test('G38a: migrated census present, non-scale values stay literal', () => {
   const radiusUses = [...all.matchAll(/border-radius\s*:[^;{}]*var\(--(?:radius|ds-radius)/g)].length;
   assert.ok(spaceUses >= 150, `expected migrated spacing census, got ${spaceUses}`);
   assert.ok(radiusUses >= 40, `expected migrated radius census, got ${radiusUses}`);
-  assert.match(all, /border-radius:\s*9px/, 'non-scale 9px radius stays literal');
+  assert.match(all, /border-radius:\s*var\(--radius-9\)/, 'G13l0: 9px radius now rides its named token, same value');
 });
 
 test('G38a: dark-contrast.css carries no spacing/radius declarations to migrate', () => {

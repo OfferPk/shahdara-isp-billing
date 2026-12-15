@@ -6,10 +6,10 @@
   background: var(--mint); color: var(--green-dark);
   font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer;
 }
-.bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); }
+.bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
 
-.qc-all-collected h4 { color: var(--green-dark); }
+.qc-all-collected h4 { color: var(--green-dark); overflow-wrap: break-word; }
 .qc-show-all-btn { margin-top: var(--space-2-5); min-height: 44px; }
 .qc-clear-mohalla-btn { margin-top: var(--space-2-5); min-height: 44px; }
 
@@ -40,7 +40,7 @@
   max-height: calc(100dvh - 24px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: var(--space-4);
 }
 #bulkCollectModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); }
-#bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; }
+#bulkCollectModal h2 { margin: 2px 0 0; font: 700 1.25rem Manrope, system-ui, sans-serif; overflow-wrap: break-word; }
 
 /* Item 5: a clean neutral close, scoped to THIS button only — now the
    unified 34px soft-slate SVG X (global close-button sweep, 2026-12-06;
@@ -181,7 +181,7 @@
 .bc-row.is-in-batch { border-style: dashed; opacity: .85; }
 .bc-row-info { display: grid; gap: 2px; min-width: 0; }
 .bc-row-name { font-weight: 800; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bc-row-num { color: var(--muted); font-weight: 700; }
+.bc-row-num { color: var(--muted); font-weight: 700; overflow-wrap: break-word; }
 .bc-row-meta { font-size: var(--text-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bc-badge { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; }
@@ -229,7 +229,7 @@
   border: 1px solid var(--line); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--ink);
 }
-.bc-dup-flag { color: var(--amber); }
+.bc-dup-flag { color: var(--amber); overflow-wrap: break-word; }
 .bc-remove-btn {
   min-height: 44px; min-width: 44px; padding: 0 var(--space-2-5); border-radius: 9px; cursor: pointer;
   border: 1px solid var(--ds-danger-border); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 700; font-size: 0.78rem;

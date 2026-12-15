@@ -9130,8 +9130,8 @@ html, body {
 @media print {
   #spliceMfdOffsetModal,
   #spliceMfdOffsetModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9171,8 +9171,8 @@ html, body {
 @media print {
   #spliceSleeveCureModal,
   #spliceSleeveCureModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9212,8 +9212,8 @@ html, body {
 @media print {
   #fiberCleaveQualityModal,
   #fiberCleaveQualityModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9253,8 +9253,8 @@ html, body {
 @media print {
   #otdrGhostArtifactModal,
   #otdrGhostArtifactModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9296,8 +9296,8 @@ html, body {
 @media print {
   #ribbonSpliceQaModal,
   #ribbonSpliceQaModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9337,8 +9337,8 @@ html, body {
 @media print {
   #fastConnectorQaModal,
   #fastConnectorQaModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;
@@ -9404,8 +9404,8 @@ html, body {
   #foscSealModal .dashboard-modal-card,
   #thermalCyclingModal,
   #thermalCyclingModal .dashboard-modal-card {
-    border: none !important;
-    box-shadow: none !important;
+    border: none;
+    box-shadow: none;
     background: var(--color-neutral-0) !important;
     color: #000 !important;
     width: 100% !important;

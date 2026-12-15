@@ -1,0 +1,57 @@
+// CSS Phase 4 G42at — styles important tail 1. Census at base: 644
+// flagged declarations (comments excluded). The seven ID-scoped print
+// modal resets lose two flags each: the ID selector already beats the
+// base card rule, the later dashboard sheet, and generic dialog rules
+// for border and box-shadow, and no competing important declaration
+// exists for those properties. Background and color flags stay: the
+// dark twins carry an extra attribute selector and would win those
+// two without the flag. Width and max-width flags also stay: the
+// phone dialog shell sets both in the important tier and the probe
+// showed the print width shrinking without them. 630 stay; the rest of the
+// tail (button floor, hidden guards, focus baseline, reduced motion,
+// class-scoped print resets) is load-bearing until audited per family.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+const printBlocks = [...css.matchAll(/@media print \{\s*(#[^{}]+)\{([^{}]*)\}/g)]
+  .filter((m) => m[2].includes('background: var(--color-neutral-0)'));
+
+test('G42at: census drops from 644 to 630', () => {
+  assert.equal((css.match(/!important/g) || []).length, 630);
+});
+
+test('G42at: seven ID print resets demote border/shadow flags', () => {
+  assert.equal(printBlocks.length, 7);
+  for (const [, , body] of printBlocks) {
+    assert.match(body, /border: none;/);
+    assert.match(body, /box-shadow: none;/);
+    assert.doesNotMatch(body, /(border|box-shadow):[^;]*!important/);
+  }
+});
+
+test('G42at: background, color and width flags stay load-bearing', () => {
+  for (const [, , body] of printBlocks) {
+    assert.match(body, /background: var\(--color-neutral-0\) !important;/);
+    assert.match(body, /color: #[0-9a-f]+ !important;/);
+    assert.match(body, /width: 100% !important;/);
+    assert.match(body, /max-width: 100% !important;/);
+    assert.equal((body.match(/!important/g) || []).length, 4);
+  }
+  assert.match(css, /\[data-theme="dark"\] #spliceMfdOffsetModal \.dashboard-modal-card \{[^}]*background:/);
+});
+
+test('G42at: no competing important rule for the demoted properties', () => {
+  for (const f of ['dashboard.css', 'components.css', 'dark-contrast.css', 'nav.css']) {
+    const other = read(f).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(other, /dashboard-modal-card[^{}]*\{[^}]*(border|box-shadow):[^}]*!important/);
+  }
+});
+
+test('G42at: class-scoped print resets keep their flags for now', () => {
+  const classBlocks = [...css.matchAll(/@media print \{\s*(\.[^{}]+)\{\s*border: none !important;/g)];
+  assert.ok(classBlocks.length >= 10, 'class print resets untouched this slice');
+});

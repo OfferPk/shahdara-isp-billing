@@ -35,18 +35,18 @@ test('G13dg-2: no 2px/6px literal remains in dashboard spacing', () => {
 
 test('G13dg-3: all 95 sites ride the half-step tokens (47 + 48)', () => {
   const count = (re) => spacing.flatMap(([, v]) => v.match(re) || []).length;
-  assert.equal(count(/var\(--space-0-5\)/g), 47);
-  assert.equal(count(/var\(--space-1-5\)/g), 48);
+  assert.equal(count(/var\(--space-0-5\)/g), 59); // G13dj: +12 inside 3/15px sums
+  assert.equal(count(/var\(--space-1-5\)/g), 56); // G13dj: +8 inside 7px sums
 });
 
 test('G13dg-4: remaining off-scale tail stays named', () => {
   const px = spacing.flatMap(([, v]) => v.match(/(?<![\w.-])\d+(?:\.\d+)?px/g) || []);
   const count = (x) => px.filter((v) => v === x).length;
-  assert.equal(count('1px'), 13);
-  assert.equal(count('3px'), 11);
-  assert.equal(count('9px'), 11);
-  assert.equal(count('13px'), 9);
-  assert.equal(count('7px'), 8);
+  assert.equal(count('1px'), 0); // G13dj: quarter-step sums landed
+  assert.equal(count('3px'), 0); // G13dj: quarter-step sums landed
+  assert.equal(count('9px'), 0); // G13dj: quarter-step sums landed
+  assert.equal(count('13px'), 0); // G13dj: quarter-step sums landed
+  assert.equal(count('7px'), 0); // G13dj: quarter-step sums landed
 });
 
 test('G13dg-5: no new hex (dashboard distinct fence 2)', () => {

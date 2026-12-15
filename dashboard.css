@@ -3071,7 +3071,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
      background flag stays: the dark twin would win it. */
   .briefing-modal-card {
     border: none;
-    box-shadow: none;
+    /* G13k6: elevation-0 is exactly none, defined once. */
+    box-shadow: var(--elevation-0);
     max-width: 100%;
     padding: 0;
     background: transparent !important;
@@ -3086,7 +3087,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     /* G13k2: print ink respelled as an rgb() triple, same value,
        so the dashboard hex census reaches zero. */
     border: 1px solid rgb(24 46 42) !important;
-    box-shadow: none;
+    box-shadow: var(--elevation-0);
     padding: var(--space-6);
     max-width: 480px;
     margin: var(--space-5) auto;

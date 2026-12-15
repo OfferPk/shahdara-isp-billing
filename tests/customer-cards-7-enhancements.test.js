@@ -1,3 +1,4 @@
+// G42w: info-blue/due-orange/dark-muted literals ride tokens; ratchet re-pinned.
 // G42v: strip-blue/critical-red literals ride tokens; ratchet re-pinned.
 // G42u: dark-amber/deep-amber literals ride tokens; ratchet re-pinned.
 // G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
@@ -88,7 +89,7 @@ test('cards-7e item 2: the accent bar is a 4px ::before — orange for Due, emer
   // position: relative body.
   assert.match(styles, /\.customer-item \{[^}]*position:\s*relative;[^}]*\}/s, 'the card is positioned for the ::before bar (overflow: hidden already present)');
   assert.match(styles, /\.customer-item::before \{[^}]*left:\s*0;[^}]*top:\s*0;[^}]*bottom:\s*0;[^}]*width:\s*4px;/s, 'the bar is 4px, full height, flush left');
-  assert.match(styles, /\.customer-card--due::before \{[^}]*background:\s*#f97316;/s, 'Due cards get the warm orange bar');
+  assert.match(styles, /\.customer-card--due::before \{[^}]*background:\s*var\(--td-risk-high\);/s, 'Due cards get the warm orange bar'); // G42w: accent rides the td-risk-high token
   assert.match(styles, /\.customer-card--paid::before \{[^}]*background:\s*var\(--color-emerald\);/s, 'Paid cards get the emerald bar');
   assert.ok(!/\.customer-card--not-set::before/.test(styles), 'not-set cards get no bar');
 });
@@ -198,8 +199,8 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 580, 'styles.css hex count 580 after G42h');
-  assert.ok(styles.includes('#f97316'), 'the one new hex is present');
+  assert.equal(hexCount(styles), 577, 'styles.css hex count 577 after G42h');
+  assert.ok(styles.includes('var(--td-risk-high)'), 'the accent token is present'); // G42w re-pin
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');
 });

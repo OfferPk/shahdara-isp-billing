@@ -1,0 +1,70 @@
+// CSS Phase 4 G42w — styles hex tail 17, info blue, due
+// orange and dark muted trio slice.
+// Census at base: the info blue literal rode the body at
+// four sites (three backgrounds, one of them dark-scoped,
+// plus one token fallback), the due orange literal at one
+// accent-bar background, and the dark muted literal at one
+// dark-scoped chart-label fill. The info blue and due
+// orange tokens are each defined once in the root token
+// block with no dark override, the primary-dark token
+// resolves to the info blue token, and both dark token
+// blocks hold the muted literal, so rendering is identical
+// in both themes — no flip. Skipped unsafe: the paid
+// background and overdue literals also sit in the minified
+// head, the slate and pale base families would flip
+// unreadable in dark, one pale literal also sits in an
+// attribute selector matching inline styles, and the
+// chart offline swatch literal stays hex by an earlier
+// parent decision recorded beside it.
+// The minified head is untouched. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const raw = read('styles.css');
+const tokens = strip(read('tokens.css'));
+
+test('G42w: info blue, due orange and dark muted hex are gone from the whole sheet', () => {
+  assert.ok(!/#0270a8/i.test(raw), 'info blue literal remains');
+  assert.ok(!/#f97316/i.test(raw), 'due orange literal remains');
+  assert.ok(!/#8ca39a/i.test(raw), 'dark muted literal remains');
+});
+
+test('G42w: every migrated site rides the tokens', () => {
+  assert.equal(raw.split('var(--color-info)').length - 1, 10);
+  assert.equal(raw.split('var(--primary-dark)').length - 1, 2);
+  assert.equal(raw.split('var(--td-risk-high)').length - 1, 1);
+  assert.equal(raw.split('var(--muted)').length - 1, 128);
+});
+
+test('G42w: tokens hold the literal values unchanged across themes', () => {
+  assert.equal(tokens.split('--color-info: #0270a8;').length - 1, 1);
+  assert.equal(tokens.split('--primary-dark: var(--color-info);').length - 1, 1);
+  assert.equal(tokens.split('--td-risk-high: #F97316;').length - 1, 1);
+  assert.equal(tokens.split('--muted: #8ca39a;').length - 1, 2);
+});
+
+test('G42w: migrated sites stay background or fill colours', () => {
+  const body = strip(raw);
+  for (const sel of ['.mqp-avatar', '.mqp-btn-call',
+    '.customer-view-btn.is-active', '.customer-card--due::before']) {
+    const at = body.indexOf(sel);
+    assert.ok(at >= 0, sel + ' missing');
+    assert.ok(/background(-color)?: var\(--(color-info|primary-dark|td-risk-high)\);/
+      .test(body.slice(at, at + 400)), sel + ' not on a migrated token');
+  }
+  const dark = body.indexOf('[data-theme="dark"] .customer-view-btn.is-active');
+  assert.ok(/background: var\(--color-info\);/.test(body.slice(dark, dark + 200)),
+    'dark active view button not on the info token');
+  const label = body.indexOf('[data-theme="dark"] .chart-axis-label');
+  assert.ok(label >= 0 && /fill: var\(--muted\);/.test(body.slice(label, label + 200)),
+    'dark chart label not on the muted token');
+});
+
+test('G42w: distinct hex count drops by three', () => {
+  const distinct = new Set((strip(raw)
+    .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
+  assert.equal(distinct.size, 577, String(distinct.size));
+});

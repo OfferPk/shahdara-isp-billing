@@ -4,7 +4,7 @@
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
   border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint); color: var(--green-dark);
-  font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer;
+  font: 700 0.95rem 'DM Sans', system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere;
 }
 .bc-open-btn small { font-weight: 500; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .bc-open-btn:focus-visible { outline: 3px solid var(--color-info-strong); outline-offset: 2px; }
@@ -287,7 +287,7 @@
 .bc-dup-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
 #bulkDuplicateDialog .bc-dup-heading h2 { margin: 0; overflow-wrap: break-word; }
 #bulkDuplicateDialog.bulk-duplicate-modal { width: min(400px, calc(100vw - 28px)); padding: 18px; border-color: var(--ds-warning-border); }
-#bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); }
+#bulkDuplicateDialog h2 { margin: 0 0 var(--space-2); font: 800 1.15rem Manrope, system-ui, sans-serif; color: var(--amber); overflow-wrap: break-word; }
 .bc-dup-body p { margin: 0 0 var(--space-2-5); font-size: 0.88rem; overflow-wrap: break-word; }
 .bc-dup-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px var(--space-3); margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--amber-bg); }
 .bc-dup-grid dt { font-size: var(--text-xs); font-weight: 700; color: var(--color-warning); overflow-wrap: break-word; }
@@ -351,7 +351,7 @@
 #quickCollectModal .qc-customer-card { min-width: 0; }
 
 /* #248 empty state + "Set packages & monthly fee" dialog (collect-setup.js) */
-.qc-needs-setup p strong { color: var(--ink); }
+.qc-needs-setup p strong { color: var(--ink); overflow-wrap: break-word; }
 .qc-setup-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 320px; margin: var(--space-2-5) auto 0; }
 .qc-setup-actions button { min-height: 48px; width: 100%; font-size: 0.9rem; }
 .qc-generate-result { margin: var(--space-2-5) 0 0; font-size: 0.82rem; font-weight: 600; color: var(--amber); overflow-wrap: break-word; }

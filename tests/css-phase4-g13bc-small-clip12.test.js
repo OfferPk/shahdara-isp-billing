@@ -51,8 +51,8 @@ test('G13bc: tag heading/count and home summary/expenses heading wrap', () => {
 
 test('G13bc: break-word census across the small lane', () => {
   const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
-  assert.equal(total, 112); // G13bc clip tail 12: +3 break-word heading lines
+  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines // G13bc clip tail 12: +3 break-word heading lines
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
-  assert.equal(anywhere, 41); // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines)
+  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list) // G13bc: +9 anywhere (flex/grid summary/button/list/field-label + count pill lines)
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
 });

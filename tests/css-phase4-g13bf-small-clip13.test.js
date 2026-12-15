@@ -1,0 +1,60 @@
+// CSS Phase 4 G13bf — small sheets clip tail 13. The remaining
+// open-button, back/WhatsApp button, overdue link, complaints
+// list, heading, error, date and link lines across the small
+// lane gain wrapping so a long unbroken word wraps inside its
+// card instead of pushing it wide. Flex button/link/list lines
+// take anywhere so min-content shrinks; heading/error/date/
+// link lines take break-word. Ellipsis/nowrap name and chip
+// lines stay one-line by design. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const SMALL = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
+  'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
+  'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];
+const count = (f, needle) => strip(read(f)).split(needle).length - 1;
+const wraps = (css, sel, kind = 'break-word') => {
+  const i = css.indexOf(sel + ' {');
+  return i >= 0 && css.slice(i, css.indexOf('}', i)).includes('overflow-wrap: ' + kind);
+};
+
+test('G13bf: open buttons wrap anywhere, duplicate heading and setup strong break-word', () => {
+  const bc = strip(read('bulk-collect.css'));
+  assert.ok(wraps(bc, '.bc-open-btn', 'anywhere'));
+  assert.ok(wraps(bc, '#bulkDuplicateDialog h2'));
+  assert.ok(wraps(bc, '.qc-needs-setup p strong'));
+  const nct = strip(read('new-customer-tag.css'));
+  assert.ok(wraps(nct, '.nct-open-btn', 'anywhere'));
+});
+
+test('G13bf: profile error lines break-word, complaints list anywhere', () => {
+  const pu = strip(read('profile-ui.css'));
+  assert.ok(wraps(pu, '.profile-form-error:not([hidden])'));
+  assert.ok(wraps(pu, '.contrib-warn.contrib-warn-error'));
+  assert.ok(wraps(pu, '.profile-complaints-list li', 'anywhere'));
+});
+
+test('G13bf: date primary and backdated link break-word', () => {
+  const pi = strip(read('payments-inbox.css'));
+  assert.ok(wraps(pi, '.col-date .date-primary'));
+  const uf = strip(read('ui-feedback.css'));
+  assert.ok(wraps(uf, '.backdated-payment-link'));
+});
+
+test('G13bf: back, WhatsApp and overdue link lines wrap anywhere', () => {
+  const sr = strip(read('screen-router.css'));
+  assert.ok(wraps(sr, '.sr-back-button', 'anywhere'));
+  assert.ok(wraps(sr, '.home-today-wa-btn', 'anywhere'));
+  assert.ok(wraps(sr, '.overdue-wa-link,\n.overdue-collect-link', 'anywhere'));
+});
+
+test('G13bf: break-word census across the small lane', () => {
+  const total = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: break-word'), 0);
+  assert.equal(total, 118); // G13bf clip tail 13: +6 break-word heading/error/date/link lines
+  const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
+  assert.equal(anywhere, 47); // G13bf: +6 anywhere (flex open/back/wa buttons, overdue links, complaints list)
+  for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
+});

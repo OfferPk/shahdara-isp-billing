@@ -307,7 +307,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: 12px; }
 .customer-manual-state.is-unset { display: none; }
 
-.backdated-payment-link { justify-self: start; font-size: 13px; color: var(--color-brand-600); text-decoration: none; }
+.backdated-payment-link { justify-self: start; font-size: 13px; color: var(--color-brand-600); text-decoration: none; overflow-wrap: break-word; }
 [data-theme="dark"] .cust-density-toggle { background: var(--ds-nested); color: var(--ink); border-color: var(--dk-line); }
 
 /* ---------- #293 follow-up ---------- */

@@ -242,6 +242,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .col-date .date-primary {
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .col-date .date-secondary {

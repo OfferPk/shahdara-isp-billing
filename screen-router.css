@@ -24,7 +24,7 @@
   min-height: 44px; padding: 0 14px;
   border: 1px solid var(--line); border-radius: var(--ds-radius);
   background: var(--ds-canvas); color: var(--ink);
-  font: 700 14px 'DM Sans', system-ui, sans-serif; cursor: pointer;
+  font: 700 14px 'DM Sans', system-ui, sans-serif; cursor: pointer; overflow-wrap: anywhere;
 }
 @media (hover: hover) {
   .sr-back-button:hover { background: var(--mint); }
@@ -542,6 +542,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
   overflow-wrap: break-word;
 }
 .home-today-wa-btn {
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -716,6 +717,7 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
 }
 .overdue-wa-link,
 .overdue-collect-link {
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   padding: var(--space-1) var(--space-2);

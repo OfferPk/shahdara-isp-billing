@@ -1,0 +1,51 @@
+// CSS Phase 4 G13bd — nav clip tail 13. Badge, tag, audit and
+// history label lines gain break-word so a long unbroken word
+// wraps inside its card instead of pushing it wide. The mono
+// cell and flex rows take anywhere. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = strip(read('nav.css'));
+const rule = (sel) => {
+  const i = nav.indexOf(sel + ' {');
+  assert.ok(i >= 0, sel);
+  return nav.slice(i, nav.indexOf('}', i));
+};
+
+test('G13bd: queue badge and tab count lines wrap', () => {
+  for (const sel of ['.queue-badge', '.tab-count-pill']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13bd: audit and history label lines wrap', () => {
+  for (const sel of ['.clean-audit-time', '.nav-history-badge']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13bd: muted, stock and cell label lines wrap', () => {
+  for (const sel of ['.nav-muted-text', '.van-stock-badge', '.nav-cell-semibold']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13bd: menu badge and tag lines wrap', () => {
+  for (const sel of ['.nav-drawer-badge', '.palette-type-tag', '.optional-tag']) {
+    assert.ok(rule(sel).includes('overflow-wrap: break-word'), sel);
+  }
+});
+
+test('G13bd: mono cell and flex rows wrap anywhere, census put', () => {
+  // Mono IDs, flex rows and shrink-to-fit badges: break-word
+  // cannot shrink min-content, anywhere can (probe-caught).
+  for (const sel of ['.nav-inline-mono-cell', '.clean-audit-item', '.nav-history-item', '.clean-audit-badge', '.more-menu-badge']) {
+    assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
+  }
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 146);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 29);
+  assert.ok(!nav.includes('word-break: break-all'));
+});

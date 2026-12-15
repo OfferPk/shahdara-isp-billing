@@ -44,7 +44,8 @@ test('G13az: flex rows wrap anywhere and census stays put', () => {
   for (const sel of ['.queue-item-info', '.optical-customer-info', '.pending-card-header']) {
     assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
   }
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 136);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 24);
+  // G13bd clip13: +10 break-word, +5 anywhere (badge/tag/audit lines).
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 146);
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 29);
   assert.ok(!nav.includes('word-break: break-all'));
 });

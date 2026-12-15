@@ -77,8 +77,8 @@ test('G22br: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred ninety-five visible entries before this slice,
   // ten added here; three hundred forty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 885); // G22c8 slice 81 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 462); // G22c8 slice 81 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 895); // G22c9 slice 82 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 468); // G22c9 slice 82 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22br: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Review CSV Customer Import');
   const meterEl = ariaEl('Add a customer');
-  const otherEl = ariaEl('Close OLTS modal');
+  const otherEl = ariaEl('Close Fiber Identifier modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22br: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'CSV گاہک درآمد جائزہ');
   assert.equal(meterEl.attrs['aria-label'], 'گاہک شامل کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close OLTS modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Fiber Identifier modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Review CSV Customer Import');
   assert.equal(meterEl.attrs['aria-label'], 'Add a customer');
-  assert.equal(otherEl.attrs['aria-label'], 'Close OLTS modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Fiber Identifier modal');
 });

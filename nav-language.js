@@ -12805,7 +12805,22 @@ export const VISIBLE_TEXT_UR = {
   'Bank transfer': 'بینک منتقلی',
   'By message': 'پیغام کے ذریعے',
   'Checking...': 'جانچ ہو رہی ہے...',
-  'Choose category': 'زمرہ منتخب کریں'
+  'Choose category': 'زمرہ منتخب کریں',
+  // CSS Phase 4 G22c9 (content-words slice 82): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Wi-Fi Survey': 'وائی فائی سروے',
+  'Optical Link Budget': 'آپٹیکل لنک بجٹ',
+  'FAT Port Matrix': 'FAT پورٹ میٹرکس',
+  'Fiber Cleaver Blade': 'فائبر کلیور بلیڈ',
+  'Live Fiber Identifier': 'لائیو فائبر شناخت کنندہ',
+  'Mechanical Splice': 'مکینیکل اسپلائس',
+  'Connector Cleaning': 'کنیکٹر صفائی',
+  'Ribbon Separator': 'ربن الگ کرنے والا',
+  'OTDR Launch Cable': 'OTDR لانچ کیبل',
+  'Bare Fiber Adapter': 'ننگی فائبر اڈاپٹر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13490,7 +13505,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Fiber Cleaver Rotary Blade Dial Visualizer': 'فائبر کلیور روٹری بلیڈ ڈائل ویژولائزر',
   'Cleaver Rotary Controls and End-Face Metrics': 'کلیور روٹری کنٹرول اور اینڈ فیس میٹرکس',
   'Cleaver Maintenance Metadata': 'کلیور دیکھ بھال میٹا ڈیٹا',
-  'Recent fiber cleaver blade audits': 'حالیہ فائبر کلیور بلیڈ آڈٹ'
+  'Recent fiber cleaver blade audits': 'حالیہ فائبر کلیور بلیڈ آڈٹ',
+  // CSS Phase 4 G22c9 (content-words slice 82): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close OLTS modal': 'OLTS بند کریں',
+  'Select Span Topology Preset': 'اسپین ٹوپولوجی پری سیٹ منتخب کریں',
+  'Select Reference Method': 'حوالہ طریقہ منتخب کریں',
+  'Select Splice Type': 'اسپلائس قسم منتخب کریں',
+  'OLTS Bi-directional Certification Schematic': 'OLTS دو طرفہ تصدیق خاکہ',
+  'Reference Method Calibration Guide': 'حوالہ طریقہ کیلیبریشن رہنما'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -426,7 +426,7 @@ test('installations: the mobile More menu dispatches to the screen', () => {
 
 test('installations: KPI grid is 3 across on desktop, stacked by the shared rules on phones', () => {
   assert.ok(styles.includes('#installationsView .installations-kpi-grid'), 'the grid is scoped to the screen');
-  assert.ok(styles.includes('@media (min-width: 701px) {\n  #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }'),
+  assert.ok(styles.includes('@media (width > 700px) {\n  #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }'),
     'three columns where the shared grid is 3+');
   assert.ok(styles.includes('#installationsView .installations-kpi--fees strong { color: var(--qc-emerald-text); }'),
     'fees read emerald');

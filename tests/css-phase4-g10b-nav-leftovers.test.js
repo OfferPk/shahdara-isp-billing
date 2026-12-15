@@ -72,9 +72,10 @@ test('G10b-nav: van split-grid breakpoint 768 consolidated to 800', () => {
 test('G10b-nav: every nav media width is de-facto or the drawer pair', () => {
   const widths = [...noComments.matchAll(/@media[^{]*/g)].flatMap((m) =>
     [...m[0].matchAll(/(?:max|min)-width:\s*(\d+)px/g)].map((w) => Number(w[1])));
-  const allowed = new Set([380, 480, 620, 640, 700, 800, 900, 1150, 1023, 1024]);
+  const allowed = new Set([380, 480, 620, 640, 700, 800, 900, 1150, 1024]);
   assert.deepEqual(widths.filter((w) => !allowed.has(w)), []);
-  // Drawer desktop switch stays a complementary pair.
-  assert.deepEqual(widths.filter((w) => w === 1023), [1023]);
+  // Drawer desktop switch stays a complementary pair; G25 closed
+  // the fractional gap with the range form below 1024.
+  assert.ok(noComments.includes('@media (width < 1024px)'));
   assert.deepEqual(widths.filter((w) => w === 1024), [1024]);
 });

@@ -12082,7 +12082,22 @@ export const VISIBLE_TEXT_UR = {
   'Instalments': 'اقساط',
   'Record schedule': 'شیڈول درج کریں',
   'Record sheet': 'شیٹ درج کریں',
-  'Issue date': 'اجراء تاریخ'
+  'Issue date': 'اجراء تاریخ',
+  // CSS Phase 4 G22ao (content-words slice 35): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Deposit id': 'جمع شناخت',
+  'Job id': 'کام شناخت',
+  'Record acknowledgement': 'اعتراف درج کریں',
+  'Note date': 'نوٹ تاریخ',
+  'Record waiver': 'رعایت درج کریں',
+  'Bill id': 'بل شناخت',
+  'Date charged': 'چارج تاریخ',
+  'Basis': 'بنیاد',
+  'Record id': 'ریکارڈ شناخت',
+  'Record reissue': 'دوبارہ اجراء درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12329,7 +12344,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter recent payments by method': 'حالیہ ادائیگیاں طریقے کے مطابق چھانٹیں',
   'Billing sections': 'بلنگ حصے',
   'Main mobile navigation': 'مرکزی موبائل نیویگیشن',
-  'Quick Actions Sheet': 'فوری اعمال شیٹ'
+  'Quick Actions Sheet': 'فوری اعمال شیٹ',
+  // CSS Phase 4 G22ao (content-words slice 35): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Backup and local storage guidance': 'بیک اپ اور مقامی ذخیرہ رہنمائی',
+  'Operations and intelligence tools': 'کارروائیاں اور ذہانت اوزار',
+  'Private roster file': 'نجی فہرست فائل',
+  'Archived Customer Roster Table': 'آرکائیو شدہ گاہک فہرست جدول',
+  'Archived customer list pagination': 'آرکائیو شدہ گاہک فہرست صفحہ بندی',
+  'Customer billing details': 'گاہک بلنگ تفصیلات'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

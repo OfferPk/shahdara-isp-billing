@@ -75,8 +75,8 @@ test('G22x: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22x: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred forty-five visible entries before this slice, ten
   // added here; seventy-eight aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 415); // G22an slice 34 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 180); // G22an slice 34 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 425); // G22ao slice 35 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 186); // G22ao slice 35 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22x: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Filter by area or zone');
   const meterEl = ariaEl('First-run business setup');
-  const otherEl = ariaEl('Backup and local storage guidance');
+  const otherEl = ariaEl('Customer profile card');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22x: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'علاقے یا زون سے منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'پہلی بار کاروبار ترتیب');
-  assert.equal(otherEl.attrs['aria-label'], 'Backup and local storage guidance', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Filter by area or zone');
   assert.equal(meterEl.attrs['aria-label'], 'First-run business setup');
-  assert.equal(otherEl.attrs['aria-label'], 'Backup and local storage guidance');
+  assert.equal(otherEl.attrs['aria-label'], 'Customer profile card');
 });

@@ -62,5 +62,5 @@ test('G42l: token values match the literal in each theme', () => {
 test('G42l: distinct hex count drops by one', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 554, String(distinct.size));
+  assert.equal(distinct.size, 552, /* G42am dark6 */ String(distinct.size));
 });

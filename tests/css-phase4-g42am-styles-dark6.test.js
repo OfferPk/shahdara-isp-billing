@@ -1,0 +1,74 @@
+// CSS Phase 4 G42am — styles dark tail 6. Census at base:
+// dark rules carried 277 hex literals. The pale slate text
+// family and the two largest deep surface families have no
+// exact role token (the nearest dark ink/surface tokens are
+// different values, so a token route would change
+// rendering), so their 58 dark sites are respelled from hex
+// to modern rgb() at identical values, the G42ah/G42ai/
+// G42al dark respelling precedent: pale slate text (26
+// color sites), deep green surface (20 background sites)
+// and deep navy surface (12 background sites). Dark hex
+// drops and two distinct hex leave the sheet; the pale
+// slate hex survives at non-dark sites. Skipped, disclosed:
+// the remaining dark border/surface families still have no
+// exact role token, and the border-token hex on background
+// sites would misname the role. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const body = strip(read('styles.css'));
+
+const darkDecls = () => {
+  const out = [];
+  for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].includes('[data-theme="dark"]')) out.push(m[2]);
+  }
+  return out.join('\n');
+};
+
+test('G42am: pale slate dark text respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/color:\s*rgb\(241 245 249\)/g) || []).length, 26,
+    'dark pale slate text rgb count moved');
+  assert.equal((dark.match(/color:\s*#f1f5f9/g) || []).length, 0,
+    'dark pale slate text hex remains');
+});
+
+test('G42am: deep green dark surface respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*rgb\(25 46 39\)/g) || []).length, 20,
+    'dark deep green surface rgb count moved');
+  assert.equal((dark.match(/background:\s*#192e27/g) || []).length, 0,
+    'dark deep green surface hex remains');
+});
+
+test('G42am: deep navy dark surface respelled to modern rgb', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/background:\s*rgb\(17 26 46\)/g) || []).length, 12,
+    'dark deep navy surface rgb count moved');
+  assert.equal((dark.match(/background:\s*#111a2e/g) || []).length, 0,
+    'dark deep navy surface hex remains');
+});
+
+test('G42am: skipped families keep their hex spelling', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/border-color:\s*#28443b/g) || []).length, 9,
+    'dark green border hex count moved');
+  assert.equal((dark.match(/background:\s*#14241e/g) || []).length, 8,
+    'dark deep surface hex count moved');
+  assert.equal((dark.match(/background:\s*#334155/g) || []).length, 8,
+    'dark border-token background hex count moved');
+});
+
+test('G42am: dark hex census and distinct count hold', () => {
+  const dark = darkDecls();
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 219,
+    'dark hex census moved beyond this slice');
+  const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
+  assert.equal(new Set(hexes).size, 552, String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 552,
+    'lowercasing distinct hex count moved');
+});

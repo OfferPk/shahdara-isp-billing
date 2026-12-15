@@ -210,7 +210,7 @@ body{font-family:var(--font-sans)}
 .expense-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line);background:var(--surface,var(--color-neutral-0));color:var(--ink);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
 .expense-picker-trigger-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .expense-picker-trigger-chevron{flex-shrink:0}
-[data-theme="dark"] .expense-picker-trigger{background:#192e27;color:rgb(230 237 234);border-color:var(--ds-line)}
+[data-theme="dark"] .expense-picker-trigger{background:rgb(25 46 39);color:rgb(230 237 234);border-color:var(--ds-line)}
 @media(max-width:1050px){.phase3-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.inventory-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.phase3-view{padding-left:var(--space-4);padding-right:var(--space-4)}.view-nav{padding-left:var(--space-4);padding-right:var(--space-4)}}
 @media(max-width:700px){.phase3-view{padding:var(--space-2) var(--space-3) 22px}.view-nav{padding-left:var(--space-3);padding-right:var(--space-3);gap:6px}.view-nav-button{min-height:42px;padding:0 var(--space-3);font-size:11px}.phase3-pane{gap:var(--space-3)}.phase3-heading{flex-direction:column;gap:var(--space-2)}.phase3-heading h2{font-size:21px}.local-only-badge{margin:0}.phase3-metric-grid,.inventory-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.phase3-metric{min-height:98px;padding:11px var(--space-2-5)}.phase3-metric strong{font-size:19px}.phase3-chart-grid{grid-template-columns:1fr;gap:9px}.chart-card,.table-card{padding:var(--space-3);border-radius:var(--ds-radius)}.chart-host{min-height:96px}.phase3-chart-svg{min-height:110px}.table-heading{display:block}.table-heading .chart-caption{text-align:start}.phase3-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);padding:var(--space-2-5)}.phase3-form label{font-size: var(--text-xs)}.phase3-form input,.phase3-form select,.phase3-form textarea{font-size:16px}.network-issues-list{grid-template-columns:repeat(2,minmax(0,1fr))}.online-snapshot-values strong{width:100%;margin-inline-start:0}.package-history-section{padding:var(--space-3)}.package-history-list{font-size:10px}.table-scroll table{min-width:720px}}
 @media(max-width:360px){.phase3-metric-grid,.inventory-metric-grid{grid-template-columns:1fr}.phase3-metric{min-height:85px}.phase3-form{grid-template-columns:1fr}.phase3-form .form-wide{grid-column:auto!important}.chart-axis-label,.chart-month-label{font-size: var(--text-xs)}}
@@ -3149,7 +3149,7 @@ button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border
 .home-budget-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-xs);border:1px solid var(--line);background:var(--surface,var(--color-neutral-0));color:var(--ink);font-size:13px;font-family:inherit;text-align:start;cursor:pointer;box-sizing:border-box}
 .home-budget-picker-trigger-label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .home-budget-picker-trigger-chevron{flex-shrink:0}
-[data-theme="dark"] .home-budget-picker-trigger{background:#192e27;color:rgb(230 237 234);border-color:var(--ds-line)}
+[data-theme="dark"] .home-budget-picker-trigger{background:rgb(25 46 39);color:rgb(230 237 234);border-color:var(--ds-line)}
 .chart-bar-negative{fill:#cf685b}.category-chart-svg{min-height:130px}
 /* Loan ledger person cards: one card per person, always a single-column
    list (card internals reuse the theme-token .area-intel-card classes, so
@@ -4679,7 +4679,7 @@ html, body {
 }
 
 [data-theme="dark"] .batch-slip-actions {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #2a473d;
 }
 
@@ -5353,12 +5353,12 @@ html, body {
 }
 
 [data-theme="dark"] .statement-modal-controls select {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #355348;
 }
 
 [data-theme="dark"] .statement-modal-controls input[type="search"] {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #355348;
   color: rgb(230 237 234);
 }
@@ -5379,7 +5379,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-info-box {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #2a473d;
   color: rgb(230 237 234);
 }
@@ -5393,7 +5393,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-table th {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #2a473d;
   color: rgb(230 237 234);
 }
@@ -5404,7 +5404,7 @@ html, body {
 }
 
 [data-theme="dark"] .opening-balance-row td {
-  background: #192e27;
+  background: rgb(25 46 39);
   color: #a8beaf;
 }
 
@@ -5418,7 +5418,7 @@ html, body {
 }
 
 [data-theme="dark"] .statement-mini-table th {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: #2a473d;
   color: rgb(230 237 234);
 }
@@ -5945,7 +5945,7 @@ html, body {
 }
 
 [data-theme="dark"] .reminder-customer-summary {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -5964,7 +5964,7 @@ html, body {
 
 [data-theme="dark"] .reminder-template-selector select,
 [data-theme="dark"] .reminder-textarea {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
   color: rgb(230 237 234);
 }
@@ -6379,7 +6379,7 @@ html, body {
 }
 
 [data-theme="dark"] .invoice-modal-controls {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -6647,7 +6647,7 @@ html, body {
 }
 
 [data-theme="dark"] .audit-kpi-card {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -6656,7 +6656,7 @@ html, body {
 }
 
 [data-theme="dark"] .audit-discrepancy-box {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -6666,7 +6666,7 @@ html, body {
 }
 
 [data-theme="dark"] .audit-table th {
-  background: #192e27;
+  background: rgb(25 46 39);
   color: #9ab3a8;
 }
 
@@ -7018,7 +7018,7 @@ html, body {
 [data-theme="dark"] .register-denominations-card,
 [data-theme="dark"] .reg-table-head-row,
 [data-theme="dark"] .reg-table-el th {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
   color: var(--dk-ink);
 }
@@ -7476,7 +7476,7 @@ html, body {
 }
 
 [data-theme="dark"] .adj-history-badge {
-  background: #192e27;
+  background: rgb(25 46 39);
   color: var(--color-slate-500);
 }
 
@@ -7959,7 +7959,7 @@ html, body {
 }
 
 [data-theme="dark"] .kyc-metric-pill {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -7969,7 +7969,7 @@ html, body {
 
 [data-theme="dark"] .kyc-select,
 [data-theme="dark"] .kyc-input {
-  background: #192e27;
+  background: rgb(25 46 39);
   color: rgb(230 237 234);
   border-color: var(--ds-line);
 }
@@ -8119,7 +8119,7 @@ html, body {
 [data-theme="dark"] .retrieval-metric-pill,
 [data-theme="dark"] .retrieval-new-panel,
 [data-theme="dark"] .retrieval-settlement-box {
-  background: #192e27;
+  background: rgb(25 46 39);
   border-color: var(--ds-line);
 }
 
@@ -8846,9 +8846,9 @@ html, body {
 }
 
 [data-theme="dark"] .bidirectional-otdr-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -8887,9 +8887,9 @@ html, body {
 }
 
 [data-theme="dark"] .otdr-deadzone-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -8957,9 +8957,9 @@ html, body {
 }
 
 [data-theme="dark"] .splitter-qa-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -8998,9 +8998,9 @@ html, body {
 }
 
 [data-theme="dark"] .ferrule-geometry-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9039,9 +9039,9 @@ html, body {
 }
 
 [data-theme="dark"] .fusion-arc-qa-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9080,9 +9080,9 @@ html, body {
 }
 
 [data-theme="dark"] .strip-force-qa-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9121,9 +9121,9 @@ html, body {
 }
 
 [data-theme="dark"] #spliceMfdOffsetModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9162,9 +9162,9 @@ html, body {
 }
 
 [data-theme="dark"] #spliceSleeveCureModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9203,9 +9203,9 @@ html, body {
 }
 
 [data-theme="dark"] #fiberCleaveQualityModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9244,9 +9244,9 @@ html, body {
 }
 
 [data-theme="dark"] #otdrGhostArtifactModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9287,9 +9287,9 @@ html, body {
 }
 
 [data-theme="dark"] #ribbonSpliceQaModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9328,9 +9328,9 @@ html, body {
 }
 
 [data-theme="dark"] #fastConnectorQaModal .dashboard-modal-card {
-  background: #111a2e;
+  background: rgb(17 26 46);
   border-color: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media print {
@@ -9461,7 +9461,7 @@ html, body {
 
 [data-theme="dark"] #mobileTubeShavingModal .cleaning-modal-card {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] #mobileTubeShavingModal input,
@@ -12540,7 +12540,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 [data-theme="dark"] #quickCollectModal .quick-collect-card {
   --modal-surface: var(--roster-slate-800);
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] #quickCollectModal .qc-search-input,
@@ -14177,7 +14177,7 @@ dialog.help-guide-modal.billing-modal {
 /* Dark mode for Fast Customer Search */
 [data-theme="dark"] #mobileCustomerSearchModal .fast-customer-search-card {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] #mobileCustomerSearchModal .fcs-search-input {
@@ -15626,7 +15626,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .late-fee-policy-grid input[type="text"] {
   background: var(--color-slate-50);
   border-color: var(--color-slate-300);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] .late-fee-badge-applied {
@@ -16225,7 +16225,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .defaulter-waada-select {
   background: var(--color-slate-50);
   border-color: var(--color-slate-300);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] .unpaid-month-tag {
@@ -16265,7 +16265,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .defaulter-level-select {
   background: var(--color-slate-50);
   border-color: var(--color-slate-300);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 /* ==========================================================================
@@ -16303,7 +16303,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .package-revenue-table th {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
   border-color: var(--border);
 }
 
@@ -16404,7 +16404,7 @@ dialog.help-guide-modal.billing-modal {
 }
 [data-theme="dark"] .csv-preview-table th {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
   border-color: var(--border);
 }
 [data-theme="dark"] .csv-preview-table td {
@@ -16650,7 +16650,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .pnl-table th {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
   border-color: var(--border);
 }
 
@@ -16743,7 +16743,7 @@ dialog.help-guide-modal.billing-modal {
 
 [data-theme="dark"] .mom-growth-table th {
   background: var(--roster-slate-800);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
   border-color: var(--border);
 }
 
@@ -17081,7 +17081,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] #transactionSortSelect {
   background: var(--roster-slate-800);
   border-color: var(--color-slate-300);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 [data-theme="dark"] .customer-view-toggle {
@@ -17242,7 +17242,7 @@ dialog.help-guide-modal.billing-modal {
 [data-theme="dark"] .export-roster-btn {
   background: var(--roster-slate-800);
   border-color: var(--color-slate-300);
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }@media (hover: hover) {
 
 
@@ -17569,7 +17569,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .daily-closing-receipts-wrap td {
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 
 @media (max-width: 640px) {
@@ -19662,7 +19662,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   color: #064e3b;
 }
 [data-theme="dark"] .reminder-queue-empty-state .reminder-empty-title {
-  color: #f1f5f9;
+  color: rgb(241 245 249);
 }
 [data-theme="dark"] .reminder-queue-empty-state .reminder-empty-desc {
   color: var(--color-slate-500);

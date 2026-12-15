@@ -385,7 +385,7 @@ test('expense form polish: picker triggers mirror the Field Work Orders triggers
 
   assert.match(styles, /\.expense-picker-trigger\{[^}]*min-height:44px;[^}]*padding:var\(--space-2\) var\(--space-3\);[^}]*border-radius:var\(--radius-xs\);/);
   assert.match(styles, /\.expense-picker-trigger-label\{[^}]*white-space:nowrap;[^}]*text-overflow:ellipsis;?\}/);
-  assert.match(styles, /\[data-theme="dark"\] \.expense-picker-trigger\{[^}]*background:#192e27;/);
+  assert.match(styles, /\[data-theme="dark"\] \.expense-picker-trigger\{[^}]*background:rgb\(25 46 39\);/); // G42am: same value, modern rgb spelling
 });
 
 // ---------------------------------------------------------------------------

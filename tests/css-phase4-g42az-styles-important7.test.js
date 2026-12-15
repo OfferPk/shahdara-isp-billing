@@ -12,9 +12,9 @@
 // (0,1,0) and the body.printing-receipt sheet rule (0,2,1), and
 // no other sheet targets these elements for the demoted
 // properties. The background, font-size, line-height and colour
-// flags stay for the next audit; the font-family flags stay
+// flags stayed for the next audit (G42b0 demoted them); font-family stays
 // load-bearing because the body * font-family rule is itself
-// flagged and would win at normal tier. 538 stay.
+// flagged and would win at normal tier. 525 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42az: census drops from 554 to 538', () => {
-  assert.equal((css.match(/!important/g) || []).length, 538);
+test('G42az: census drops from 554 to 538, then G42b0 to 525', () => {
+  assert.equal((css.match(/!important/g) || []).length, 525);
 });
 
 test('G42az: 80mm area and sheet demote sizing flags', () => {
@@ -67,14 +67,14 @@ test('G42az: 58mm area and sheet demote sizing flags', () => {
   assert.doesNotMatch(sheet, /(width|max-width|padding|margin):[^;]*!important/);
 });
 
-test('G42az: background and type flags stay in both modes', () => {
+test('G42az: background and type flags demoted by G42b0 audit', () => {
   for (const sel of [
     'body\\.printing-thermal #receiptPrintArea,\\s*' +
       'body\\.printing-thermal-80 #receiptPrintArea',
     'body\\.printing-thermal-58 #receiptPrintArea',
   ]) {
     assert.match(blockFor(sel),
-      /background: var\(--color-neutral-0\) !important;/);
+      /background: var\(--color-neutral-0\);/);
   }
   for (const sel of [
     'body\\.printing-thermal \\.receipt-sheet\\.thermal-receipt,\\s*' +
@@ -83,11 +83,13 @@ test('G42az: background and type flags stay in both modes', () => {
   ]) {
     const sheet = blockFor(sel);
     // The body * font-family rule is flagged, so this flag is
-    // load-bearing; the rest await their own audit.
+    // load-bearing; G42b0 audited and demoted the rest.
     assert.match(sheet, /font-family: 'Courier New'[^;]*!important;/);
-    assert.match(sheet, /font-size: [^;]*!important;/);
-    assert.match(sheet, /line-height: [^;]*!important;/);
-    assert.match(sheet, /color: #000 !important;/);
+    assert.match(sheet, /font-size: [^;]*;/);
+    assert.doesNotMatch(sheet, /font-size: [^;]*!important/);
+    assert.match(sheet, /line-height: [^;]*;/);
+    assert.doesNotMatch(sheet, /line-height: [^;]*!important/);
+    assert.match(sheet, /color: #000;/);
   }
   assert.match(css,
     /body, body \* \{ font-family: var\(--font-sans\) !important; \}/);

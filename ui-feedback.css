@@ -250,7 +250,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 /* Polish #26 D1: the header actions are two labelled groups, not one
    ragged row — ADD (daily) first, BULK TOOLS behind a closed disclosure
    second. Each group is its own full-width row. */
-.cust-action-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.cust-action-group { display: flex; flex-direction: column; gap: 6px; flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .cust-action-group .eyebrow { margin: 0; }
 .cust-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
 /* Polish #26 D2: the labelled primary — the same green button, now with
@@ -302,7 +302,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .cust-compact .customer-card-heading .customer-name { order: 1; font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cust-compact .customer-card-package { margin: 0 0 0 44px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cust-compact :is(.customer-card-stats, .customer-health-badge, .customer-card-open-hint, .service-choice-group) { display: none; }
-.cust-compact .customer-card-controls { padding: 2px var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; }
+.cust-compact .customer-card-controls { padding: 2px var(--space-2-5) var(--space-2) 54px; border: 0; margin: 0; background: transparent; display: flex; overflow-wrap: anywhere; }
 .cust-compact .customer-billing-badge[data-short] { font-size: 0; white-space: nowrap; }
 .cust-compact .customer-billing-badge[data-short]::after { content: attr(data-short); font-size: 12px; }
 .customer-manual-state.is-unset { display: none; }

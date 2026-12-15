@@ -431,7 +431,7 @@ input[readonly], textarea[readonly] {
 .shop-settlement-form { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .shop-settlement-form label { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .shop-settlement-gross-line { margin: var(--space-1) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.shop-settlement-gross-line strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.shop-settlement-gross-line strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .shop-settlement-split-hint { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1em; overflow-wrap: break-word; }
 .shop-settlement-split-hint.is-invalid { color: var(--color-overdue); }
 .shop-settlement-receipt-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; color: var(--ink); }
@@ -495,10 +495,10 @@ input[readonly], textarea[readonly] {
 /* SISP-130: month-end pre-flight closing wizard. Theme tokens only. */
 .month-end-wizard-modal .modal-card { background: var(--modal-surface); }
 .month-end-wizard-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.month-end-wizard-intro strong { color: var(--ink); }
+.month-end-wizard-intro strong { color: var(--ink); overflow-wrap: anywhere; }
 .month-end-wizard-step { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--surface); }
 .month-end-wizard-step-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); overflow-wrap: anywhere; }
-.month-end-wizard-step-head strong { color: var(--ink); font-size: 14px; }
+.month-end-wizard-step-head strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 /* G22e: wizard status migrated onto .ds-status base / --paid /
    --baqaya (top of file); borders stay here. */
 .month-end-wizard-status { border: 1px solid var(--line); }
@@ -691,7 +691,7 @@ input[readonly], textarea[readonly] {
 .jc-core-row { display: grid; grid-template-columns: 22px minmax(86px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.4fr); align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .jc-core-name { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.jc-core-name strong { color: var(--ink); }
+.jc-core-name strong { color: var(--ink); overflow-wrap: anywhere; }
 .jc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); overflow-wrap: anywhere; }
 .jc-add-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -806,7 +806,7 @@ input[readonly], textarea[readonly] {
 .signal-history-empty { color: var(--muted); font-size: 13px; margin: 6px 0; overflow-wrap: break-word; }
 .signal-history-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .signal-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
-.signal-history-row strong { color: var(--ink); margin-left: auto; }
+.signal-history-row strong { color: var(--ink); margin-left: auto; overflow-wrap: anywhere; }
 .signal-record-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .signal-record-row .form-input { max-width: 160px; }
 .area-signal-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
@@ -820,8 +820,8 @@ input[readonly], textarea[readonly] {
 .area-signal-summary small { color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-rows { list-style: none; margin: var(--space-2-5) 0 2px; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .area-signal-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
-.area-signal-row strong { color: var(--ink); margin-left: auto; }
-.area-signal-row small { color: var(--muted); }
+.area-signal-row strong { color: var(--ink); margin-left: auto; overflow-wrap: anywhere; }
+.area-signal-row small { color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-norows { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 2px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .signal-record-row .form-input { max-width: none; flex: 1 1 120px; }
@@ -1440,7 +1440,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   color: var(--muted);
   overflow-wrap: break-word;
 }
-.field-mode-due-line strong { color: var(--ink); }
+.field-mode-due-line strong { color: var(--ink); overflow-wrap: anywhere; }
 .field-mode-action-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1597,7 +1597,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   color: var(--muted);
   overflow-wrap: break-word;
 }
-.field-mode-receipt p strong { color: var(--ink); }
+.field-mode-receipt p strong { color: var(--ink); overflow-wrap: anywhere; }
 .field-mode-receipt .field-mode-action-btn { margin-top: var(--space-2-5); }
 .field-mode-empty {
   margin: 0;
@@ -1615,7 +1615,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .monthly-report-stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .monthly-report-stat-card strong { display: block; color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
-.monthly-report-stat-card span { color: var(--muted); font-size: 12px; }
+.monthly-report-stat-card span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .monthly-report-table-wrap { margin: var(--space-2) 0 var(--space-4); min-width: 0; }
 .monthly-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .monthly-report-table th, .monthly-report-table td { border: 1px solid var(--line); padding: var(--space-2) var(--space-2-5); text-align: left; color: var(--ink); overflow-wrap: anywhere; }
@@ -1631,7 +1631,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .post-repair-checkin-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .post-repair-checkin-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); align-items: baseline; overflow-wrap: anywhere; }
-.post-repair-checkin-head strong { color: var(--ink); font-size: 14px; }
+.post-repair-checkin-head strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 .post-repair-checkin-age { color: var(--muted); font-size: 12px; }
 .post-repair-checkin-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .post-repair-checkin-card p span { overflow-wrap: break-word; }
@@ -1732,7 +1732,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
-.inventory-stock-card.inventory-low p strong { color: var(--color-overdue); }
+.inventory-stock-card.inventory-low p strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 .inventory-low-note span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 .inventory-book-form label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: break-word; }
 .inventory-book-form .form-input { width: 100%; }

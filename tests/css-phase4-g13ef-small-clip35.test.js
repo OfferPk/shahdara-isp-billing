@@ -36,7 +36,7 @@ test('G13ef: transaction filters/meta/day-header wrap anywhere', () => {
   assert.ok(wraps(pl, '#transactionsView .transaction-filters'));
   assert.ok(wraps(pl, '#transactionsView .transaction-filter-actions'));
   assert.ok(pl.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; overflow-wrap: anywhere; }'));
-  assert.ok(pl.includes('#transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: 6px; overflow-wrap: anywhere; }'));
+  assert.ok(pl.includes('#transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: var(--space-1-5); overflow-wrap: anywhere; }'));
 });
 
 test('G13ef: detail title/save/home regions wrap anywhere', () => {

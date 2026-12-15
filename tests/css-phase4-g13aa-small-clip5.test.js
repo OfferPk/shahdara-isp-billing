@@ -37,7 +37,7 @@ test('G13aa: inbox kpi and empty prose wrap', () => {
 });
 
 test('G13aa: transaction sub, profile name and home sub prose wrap', () => {
-  assert.ok(strip(read('payments-list.css')).includes('.tx-sub { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }'));
+  assert.ok(strip(read('payments-list.css')).includes('.tx-sub { display: flex; align-items: center; gap: var(--space-1-5); font-size: var(--text-xs); color: var(--color-muted-soft); min-width: 0; overflow-wrap: anywhere; }'));
   assert.ok(wraps(strip(read('profile-ui.css')), '.profile-name-row h2'));
   const sr = strip(read('screen-router.css'));
   assert.ok(wraps(sr, '.today-cell-sub')); assert.ok(sr.slice(sr.indexOf('.overdue-item-sub {'), sr.indexOf('}', sr.indexOf('.overdue-item-sub {'))).includes('overflow-wrap: anywhere'));

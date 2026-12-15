@@ -44,13 +44,14 @@ test('G45k: dynamic and print inline styles stay by design', () => {
 test('G45k: class values match inline declarations, tokens defined, hex-free', () => {
   const css = strip(read('components.css'));
   for (const rule of [
-    '.ds-flush { margin: 0; }',
+    // G13ci: ds-flush break-word, ds-done-btn anywhere now; values unchanged.
+    '.ds-flush { margin: 0; overflow-wrap: break-word; }',
     // G13ce: exact rules now also carry the clip-tail overflow-wrap.
     '.ds-chip-pair { display: flex; align-items: center; gap: 2px; overflow-wrap: anywhere; }',
     // G13ca: muted text also wraps long words (clip tail 23).
     '.ds-muted-text { color: var(--muted); overflow-wrap: break-word; }',
     '.ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }',
-    '.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }',
+    '.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); overflow-wrap: anywhere; }',
   ]) assert.ok(css.includes(rule), rule);
   const tokens = strip(read('tokens.css'));
   for (const t of ['--space-2', '--muted', '--color-success']) {

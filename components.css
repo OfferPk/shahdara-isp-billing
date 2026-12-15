@@ -521,7 +521,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-filters label { font-size: 13px; font-weight: 600; color: var(--ink); align-self: center; }
 .complaint-register-summary-line { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .complaint-register-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.complaint-register-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.complaint-register-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .complaint-register-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); }
 .complaint-register-head strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .complaint-status-badge { font-size: 12px; font-weight: 700; border-radius: var(--radius-pill); padding: 2px var(--space-2-5); border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
@@ -1714,7 +1714,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-book-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .inventory-book-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .inventory-book-stock-list, .inventory-book-log-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.inventory-stock-card, .inventory-log-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.inventory-stock-card, .inventory-log-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: break-word; }
 .inventory-stock-card p, .inventory-log-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); }
 .inventory-stock-card p strong, .inventory-log-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .inventory-stock-card.inventory-low { border-color: var(--color-overdue); }
@@ -2495,7 +2495,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .lineman-new-connections p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-new-connections .lineman-note { display: block; font-size: 12px; overflow-wrap: break-word; }
 .lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; }
-.lineman-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.lineman-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: break-word; }
 .lineman-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-card p strong { color: var(--ink); text-align: right; }
 .lineman-card .lineman-card-name { font-size: 15px; color: var(--ink); overflow-wrap: break-word; }
@@ -2513,7 +2513,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .billing-register-controls .report-filters { margin: 0; }
 .billing-register-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-2) 0 var(--space-2-5); }
 .billing-register-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.register-row { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(90px, .8fr)) minmax(86px, .6fr); gap: var(--space-3); align-items: center; border: 1px solid var(--line); border-radius: 11px; padding: var(--space-3) 14px; }
+.register-row { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(90px, .8fr)) minmax(86px, .6fr); gap: var(--space-3); align-items: center; border: 1px solid var(--line); border-radius: 11px; padding: var(--space-3) 14px; overflow-wrap: anywhere; }
 .register-customer { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* Reports Register & audit polish: the card is one header row + one
    3-column figures row (+ an optional ticket row) at every width, so
@@ -5133,7 +5133,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    Values are identical to the inline declarations they replace. */
 .ds-note-text { font-size: var(--text-xs); overflow-wrap: break-word; }
 .ds-note-text--prewrap { white-space: pre-wrap; }
-.ds-note-text--title { margin: var(--space-2) 0 2px; }
+.ds-note-text--title { margin: var(--space-2) 0 2px; overflow-wrap: break-word; }
 .ds-subhead { font-size: 13px; margin: var(--space-2) 0 var(--space-1); overflow-wrap: break-word; }
 .ds-subhead--roomy { margin-top: var(--space-2-5); }
 
@@ -5150,7 +5150,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-pie { width: 140px; height: 140px; border-radius: 50%; flex: none; }
 .ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; overflow-wrap: break-word; }
 .ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
-.ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; overflow-wrap: break-word; }
 .ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: break-word; }
 .ds-status-good { color: var(--ds-success); font-weight: 700; overflow-wrap: break-word; }
 .ds-status-bad { color: var(--ds-danger); font-weight: 700; overflow-wrap: break-word; }
@@ -5161,16 +5161,16 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    inline styles across the neighbouring panels. Values match the
    inline declarations they replace; the churn meta rides the stat-box
    meta size (the 12px label floor) instead of its old 11px inline. */
-.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
+.ds-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .ds-stat-box__meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; }
 /* .table-scroll table in styles.css sets 13px; the extra class
    keeps the compact 12px the inline style used to win with. */
 .table-scroll table.ds-compact-table, table.ds-compact-table { font-size: var(--text-xs); }
 .ds-compact-table--collapse { border-collapse: collapse; }
 .ds-note-text--md { font-size: 13px; }
-.ds-stack-item { margin-bottom: var(--space-2-5); }
-.ds-stack-block { margin: var(--space-2-5) 0; }
-.ds-tight-list { margin: var(--space-1) 0; }
+.ds-stack-item { margin-bottom: var(--space-2-5); overflow-wrap: break-word; }
+.ds-stack-block { margin: var(--space-2-5) 0; overflow-wrap: break-word; }
+.ds-tight-list { margin: var(--space-1) 0; overflow-wrap: break-word; }
 .ds-total-row { font-weight: 700; overflow-wrap: break-word; }
 
 /* G45k components inline 4: the last static inline styles in the
@@ -5181,11 +5181,11 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    the done button rides the exact --color-success token, so dark
    mode flips the id colour instead of staying on the light grey.
    Dynamic width/colour inline styles and print documents stay. */
-.ds-flush { margin: 0; }
+.ds-flush { margin: 0; overflow-wrap: break-word; }
 .ds-chip-pair { display: flex; align-items: center; gap: 2px; overflow-wrap: anywhere; }
 .ds-muted-text { color: var(--muted); overflow-wrap: break-word; }
 .ds-action-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); }
+.ds-done-btn { background: var(--color-success); margin-top: var(--space-2); overflow-wrap: anywhere; }
 
 /* G47b components breakpoint + container tail: the lone off-set
    breakpoints are gone — the narrow field-mode padding block was

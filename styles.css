@@ -11482,15 +11482,15 @@ button:not([hidden]).qc-date-chip {
    set the effective close to the unified 34px soft-slate SVG X, so the
    32px values below are dead). Recorded in the PR body. */
 #quickCollectModal #closeQuickCollectModalBtn {
-  width: 32px !important;
+  width: 32px;
   /* P3-9: height/min-height 32px !important removed — dead under the
      later governing 34px rules (both modal states measure 34px). */
-  min-width: 32px !important;
-  border-radius: 50% !important;
-  background: var(--color-neutral-100) !important;
-  color: var(--ink) !important;
-  font-size: 16px !important;
-  flex-shrink: 0 !important;
+  min-width: 32px;
+  border-radius: 50%;
+  background: var(--color-neutral-100);
+  color: var(--ink);
+  font-size: 16px;
+  flex-shrink: 0;
 }
 
 /* QC Cash Modal Overhaul — the picker steps get the same compact
@@ -11567,9 +11567,9 @@ button:not([hidden]).qc-date-chip {
   min-height: 34px !important;
 }
 #quickCollectModal:not(.qc-success-open) #closeQuickCollectModalBtn {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   min-height: 34px !important;
 }
 /* The right-side action group: flex-none so the phone media rule's
@@ -12842,12 +12842,12 @@ dialog .modal-heading[hidden] { display: none !important; }
   color: var(--color-slate-700);
 }
 #quickCollectModal #closeQuickCollectModalBtn {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   min-height: 34px !important;
-  background: var(--color-slate-100) !important;
-  color: var(--color-slate-700) !important;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
 }
 
 /* Connection & Storage Health modal polish (user, 2026-12-06): the header

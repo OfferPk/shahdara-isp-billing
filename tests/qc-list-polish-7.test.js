@@ -37,7 +37,9 @@ test('item 2: picker header is 12px 16px with top: 0; (i) and (X) are 34px group
   assert.ok(info.includes('width: 34px'), '(i) must be 34px on the picker');
   assert.ok(info.includes('height: 34px'), '(i) must be 34px tall');
   const close = ruleBlock(styles, '#quickCollectModal:not(.qc-success-open) #closeQuickCollectModalBtn {');
-  assert.ok(close.includes('width: 34px !important'), '(X) must be 34px on the picker');
+  // G42b4: width demoted from the important tier (ID selector
+  // wins); the 34px picker size is unchanged.
+  assert.ok(close.includes('width: 34px;'), '(X) must be 34px on the picker');
   assert.ok(close.includes('height: 34px'), '(X) must be 34px tall');
   // Rebase onto 9dd6fa16: #1646's redesign already groups (i)+(X) as
   // .qc-header-actions, so the rule targets that class — same group,

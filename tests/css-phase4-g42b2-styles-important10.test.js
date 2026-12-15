@@ -9,7 +9,8 @@
 // rules reach only deeper inner content. The modal sizing flags
 // and the visibility/display print guards stay load-bearing.
 // 485 stayed; G42b3 then demoted thirteen reminder print
-// flags, so 472 stay.
+// flags, so 472 stayed; G42b4 then demoted fifteen QC close-
+// button flags, so 457 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +24,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b2: census drops from 505 to 485, then G42b3 to 472', () => {
-  assert.equal((css.match(/!important/g) || []).length, 472);
+test('G42b2: census drops from 505 to 485, then G42b3 to 472 and G42b4 to 457', () => {
+  assert.equal((css.match(/!important/g) || []).length, 457);
 });
 
 test('G42b2: batch inner containers demote five flags', () => {

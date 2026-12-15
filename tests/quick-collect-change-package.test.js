@@ -165,6 +165,9 @@ test('already paid in full at the old price: change to 2,000 leaves exactly 1,00
 });
 
 test('downgrade after partial payment: bill drops to 1,000 and the overpaid 500 stays as pending credit', () => {
+  // December-paid bug fix: September's generated bill stands unpaid,
+  // so the 500 excess settles arrears first instead of waiting as
+  // pending credit — September's balance drops by exactly 500.
   let state = createInitialState(['Downgrade Tester']);
   state = updateCustomerProfile(state, 'seed-001', {
     packageSpeed: '5Mbps / 200GB', monthlySellingAmount: 2000
@@ -178,12 +181,13 @@ test('downgrade after partial payment: bill drops to 1,000 and the overpaid 500 
   assert.equal(res.balanceDue, 0);
 
   // Engine truth: the 1,500 receipt applied 1,000 to the smaller bill,
-  // and the remaining 500 is unapplied pending credit — not lost, not
-  // double-counted.
+  // and the remaining 500 settled September arrears — not lost, not
+  // double-counted, and no longer waiting as pending credit.
   const allocations = calculatePaymentAllocations(res.nextState);
   const payment = billOf(res.nextState, '2026-10').payments[0];
   const ledger = allocations.byPaymentId.get(payment.id);
-  assert.equal(ledger.unappliedCreditCents, 50000);
+  assert.equal(ledger.unappliedCreditCents, 0);
+  assert.equal(balanceOf(res.nextState, '2026-09'), 1500);
   assert.equal(derivedBillStatus(res.nextState.customers[0], billOf(res.nextState, '2026-10')), 'paid');
 });
 

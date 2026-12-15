@@ -3909,14 +3909,16 @@ function calculatePaymentAllocationsCompute(state) {
       const summary = { customerId:customer.id, month:bill.month, billAmountCents:null, baseAmountCents:null, lateFeeCents:0, shiftingFeeCents:0, actualReceiptsCents:0, discountAppliedCents:0, sameMonthAppliedCents:0, creditAppliedCents:0, creditSources:[], balanceDueCents:null, excessGeneratedCents:0, creditForwardedCents:0, pendingCreditCents:0 };
       byCustomerMonth.set(key, summary);
       // December-paid bug fix (same phantom-credit family): one payment
-      // id copied onto two bills was counted twice, minting credit from
-      // money received once. Payment ids are unique by construction, so
-      // a repeat id is a copy, never a second receipt — count it once.
+      // copied onto two bills (same id, amount and date) was counted
+      // twice, minting credit from money received once — count an exact
+      // copy once. A reused id with different amount/date is a distinct
+      // record (legacy fixtures/imports) and still counts.
       const payments = [...(bill.payments ?? [])].filter((p) => {
         if (p?.voided === true) return false;
         if (typeof p?.id === 'string' && p.id) {
-          if (seenPaymentIds.has(p.id)) return false;
-          seenPaymentIds.add(p.id);
+          const copyKey = `${p.id}|${p.amount}|${p.date}`;
+          if (seenPaymentIds.has(copyKey)) return false;
+          seenPaymentIds.add(copyKey);
         }
         return true;
       }).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

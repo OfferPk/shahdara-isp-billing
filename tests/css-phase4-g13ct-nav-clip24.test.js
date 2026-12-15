@@ -41,6 +41,7 @@ test('G13ct: talkset pending and svg lines wrap anywhere', () => {
 
 test('G13ct: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 163);
+  // G13cx census: route/work-order lines added anywhere.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 178);
   assert.ok(!nav.includes('word-break: break-all'));
 });

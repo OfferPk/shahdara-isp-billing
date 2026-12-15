@@ -3582,6 +3582,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
   margin-top: 14px;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
@@ -3622,6 +3623,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .route-progress-header {
@@ -3654,6 +3656,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-2-5);
   margin-top: 14px;
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 640px) {
@@ -3666,6 +3669,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  overflow-wrap: anywhere;
 }
 
 .route-filter-group label {
@@ -3762,6 +3766,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 /* Field Collection Route 5 fixes (D4): the card is a column at ALL
@@ -3777,6 +3782,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: stretch;
   gap: var(--space-2-5);
   transition: border-color var(--motion-slow), background-color var(--motion-slow);
+  overflow-wrap: anywhere;
 }
 
 .route-card.is-collected {
@@ -3790,6 +3796,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: 5px;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .route-card-header {
@@ -3797,6 +3804,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .route-card-stop-num {
@@ -3849,6 +3857,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: 6px;
   margin-top: 2px;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Field Collection Route 5 fixes (D4): contact links are 36px, no
@@ -3869,6 +3878,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 .route-action-buttons-row {
   display: flex;
@@ -3876,6 +3886,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-1);
   align-items: center;
   justify-content: flex-start;
+  overflow-wrap: anywhere;
 }
 
 .route-stop-toggle-label {
@@ -3922,6 +3933,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: flex-end;
   gap: var(--space-2-5);
   margin-top: 14px;
+  overflow-wrap: anywhere;
 }
 
 /* Field Collection Route 5 fixes (D1): the footer is ONE row —
@@ -3985,6 +3997,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .route-view-tab {
   flex: 1;
@@ -4109,6 +4122,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .route-visit-row {
@@ -4159,6 +4173,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-template-columns: repeat(4, 1fr);
   gap: var(--space-2-5);
   margin: 14px 0 var(--space-4) 0;
+  overflow-wrap: anywhere;
 }
 
 .work-order-metric-pill {

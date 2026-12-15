@@ -49,7 +49,7 @@ test('G13ek-2: containers stay flex or grid', () => {
 
 test('G13ek-3: exact dashboard overflow-wrap census after tail 4', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 89); // G13eo: twelve more containers joined // G13ek: twelve more containers joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 101); // G13es: twelve more containers joined // G13eo: twelve more containers joined // G13ek: twelve more containers joined
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

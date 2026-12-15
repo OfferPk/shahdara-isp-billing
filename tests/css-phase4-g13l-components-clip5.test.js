@@ -1,5 +1,5 @@
 // CSS Phase 4 G13l — components clip + text tail 5 (components.css only).
-// G13ep: census 376/230 after clip40 (+12 anywhere; expansion/xest/prelock/self-test/install-gate/expense-budget containers).
+// G13eu: census 376/242 after clip41 (+12 anywhere; letterhead/pole-registry/credit-transfer/system-health/speed-entry/bulk-tariff containers).
 // G13db: census 374/100 after clip29 (+2 break-word, +10 anywhere).
 // The roznamcha / inventory-book / field-bag / fiber-drum prose
 // families named as the G13j tail had no overflow-wrap; their intro,
@@ -76,7 +76,7 @@ test('G13l-2: wrap census pinned after the twelve new lines', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 230);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 242);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -4206,7 +4206,7 @@ button.expense-roznamcha-badge {
 }
 /* /SISP-134 */
 .letterhead-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.letterhead-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.letterhead-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .letterhead-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 160px; flex: 1 1 160px; overflow-wrap: anywhere; }
 .letterhead-input {
   min-height: 42px;
@@ -4222,20 +4222,20 @@ button.expense-roznamcha-badge {
 .pole-registry-summary p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; }
 .pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); }
-.pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); }
+.pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
 .pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); }
 .pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
 .pole-registry-assets { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 6px; }
 .pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); }
 .pole-registry-attach { display: grid; gap: 6px; margin-top: var(--space-2); }
-.pole-registry-card-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
+.pole-registry-card-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .pole-registry-empty { color: var(--ink); overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .pole-registry-card p { flex-wrap: wrap; }
   .pole-registry-assets li { flex-wrap: wrap; }
 }
 /* SISP-111: cross-customer credit transfers — theme tokens only. */
-.credit-transfer-list { list-style: none; margin: var(--space-2) 0 var(--space-3); padding: 0; display: grid; gap: 6px; }
+.credit-transfer-list { list-style: none; margin: var(--space-2) 0 var(--space-3); padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .credit-transfer-list li { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .credit-transfer-list li strong { color: var(--ink); }
 .credit-transfer-available { color: var(--ink); font-weight: 700; }
@@ -4244,7 +4244,7 @@ button.expense-roznamcha-badge {
 .credit-transfer-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .credit-transfer-row strong { color: var(--ink); }
 .credit-transfer-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.credit-transfer-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.credit-transfer-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 
 /* SISP-102: delta merge conflict rows (theme tokens / inherited colours only) */
 .delta-merge-conflict { margin-bottom: var(--space-2-5); }
@@ -4252,14 +4252,14 @@ button.expense-roznamcha-badge {
 /* SISP-100: System Health Center dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)). */
 .system-health-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.system-health-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-4); }
+.system-health-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .system-health-totals { font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .system-health-heading { color: var(--ink); font-size: 15px; margin: var(--space-4) 0 var(--space-2); overflow-wrap: break-word; }
 .system-health-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .system-health-integrity-summary { color: var(--ink); font-size: 13px; font-weight: 700; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .system-health-findings { margin: 0 0 var(--space-2); padding-inline-start: var(--space-5); color: var(--ink); font-size: 13px; display: grid; gap: 6px; }
-.system-health-list { display: grid; gap: var(--space-3); }
-.system-health-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.system-health-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.system-health-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .system-health-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .system-health-card p:last-child { margin-bottom: 0; }
 .system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); }
@@ -4282,7 +4282,7 @@ button.expense-roznamcha-badge {
 .speed-entry-legend { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-head, .speed-entry-row { display: grid; grid-template-columns: 2rem minmax(9rem, 1.4fr) minmax(5.5rem, .6fr) 3.2rem minmax(6.5rem, .8fr) minmax(8rem, 1fr); gap: var(--space-2); align-items: center; }
 .speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); }
-.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; }
+.speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; overflow-wrap: anywhere; }
 .speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 40px; }
 .speed-entry-row-recorded { border-color: var(--green); background: var(--color-paid-bg); }
 .speed-entry-rownum { color: var(--muted); font-size: var(--text-sm); text-align: right; font-variant-numeric: var(--numeric); }
@@ -4297,7 +4297,7 @@ button.expense-roznamcha-badge {
 @media (hover: hover) {
   .speed-entry-pick:hover { border-color: var(--green); }
 }
-.speed-entry-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.speed-entry-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .speed-entry-totals { margin: 0 0 0 auto; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
 @media (max-width: 700px) {
   .speed-entry-head { display: none; }
@@ -4331,8 +4331,8 @@ button.expense-roznamcha-badge {
 .bulk-tariff-hint { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .bulk-tariff-error { margin: var(--space-3) 0 0; color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
 .bulk-tariff-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.bulk-tariff-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.bulk-tariff-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.bulk-tariff-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
+.bulk-tariff-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
 .bulk-tariff-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bulk-tariff-meta { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }

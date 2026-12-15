@@ -5744,6 +5744,9 @@ export const TRANSLATIONS = {
     mcr_resolved_datetime: 'Resolved date/time',
     mcr_hours_off: 'Hours off',
     mcr_resolution_note: 'Resolution note',
+    mcr_caption_customers: 'Complaints by customer',
+    mcr_caption_causes: 'Outages by issue cause',
+    mcr_caption_log: 'Complaint log',
     // Content words moved out of CSS (G22a)
     tx_summary_total_short: 'Total',
     tx_summary_avg_short: 'Avg',
@@ -11393,6 +11396,9 @@ export const TRANSLATIONS = {
     mcr_resolved_datetime: 'حل کی تاریخ / وقت',
     mcr_hours_off: 'بند گھنٹے',
     mcr_resolution_note: 'حل کا نوٹ',
+    mcr_caption_customers: 'گاہک کے حساب سے شکایات',
+    mcr_caption_causes: 'مسئلے کی وجہ کے حساب سے بندش',
+    mcr_caption_log: 'شکایات کا ریکارڈ',
     // Content words moved out of CSS (G22a)
     tx_summary_total_short: 'کل',
     tx_summary_avg_short: 'اوسط',

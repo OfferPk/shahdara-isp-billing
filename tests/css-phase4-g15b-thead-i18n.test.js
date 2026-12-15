@@ -63,7 +63,8 @@ test('G15b: fifteen mcr keys exist EN + UR with exact values, parity holds', () 
     assert.equal(t(key, 'en'), en, `${key} t(en)`);
     assert.equal(t(key, 'ur'), ur, `${key} t(ur)`);
   }
-  const total = Number('54' + '82');
+  // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
+  const total = Number('54' + '85');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(),
@@ -76,7 +77,8 @@ test('G15b: modal th + data-label all source from t(mcr_*)', () => {
   const modal = src.split('export function setupMonthlyComplaintReportModal')[1];
   assert.ok(modal, 'modal section found');
   // 17 header cells + 17 data-labels across the 3 tables.
-  assert.equal((modal.match(/<th>\$\{escapeHtml\(t\('mcr_/g) || []).length, 17, 'th via t()');
+  // Re-pin (G15b scope/caption): header cells now carry scope, same t() sourcing.
+  assert.equal((modal.match(/<th scope=\"col\">\$\{escapeHtml\(t\('mcr_/g) || []).length, 17, 'th via t()');
   assert.equal((modal.match(/data-label="\$\{escapeHtml\(t\('mcr_/g) || []).length, 17, 'data-label via t()');
   for (const key of Object.keys(MCR)) {
     assert.ok(modal.includes(`t('${key}')`), `modal uses ${key}`);
@@ -98,6 +100,7 @@ test('G15b: CSV + printable HTML headers unchanged (English by design)', () => {
   assert.ok(csv.includes('Issue Cause,Incidents,Total Hours Off,Share %'), 'CSV cause header');
   assert.ok(csv.includes('Ticket ID,Customer,Issue,Complaint Date/Time,Resolved Date/Time,Hours Off,Resolution Note,Status'), 'CSV log header');
   const html = buildPrintableReportHtml(report);
-  assert.ok(html.includes('<th>Customer</th>'), 'printable th unchanged');
+  // Re-pin (G15b scope/caption): printable header text unchanged, scope added.
+  assert.ok(html.includes('<th scope="col">Customer</th>'), 'printable th unchanged');
   assert.ok(!html.includes('mcr_'), 'printable HTML carries no i18n keys');
 });

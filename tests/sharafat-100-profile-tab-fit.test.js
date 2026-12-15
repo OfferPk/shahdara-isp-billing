@@ -329,8 +329,9 @@ test('G1: EN/UR parity stays 4,669/4,669 — the count keys changed values, not 
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5482, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5482, 'UR key count moved');  const enKeys = new Set(Object.keys(TRANSLATIONS.en));
+  // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5485, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5485, 'UR key count moved');  const enKeys = new Set(Object.keys(TRANSLATIONS.en));
   const urKeys = new Set(Object.keys(TRANSLATIONS.ur));
   assert.deepEqual([...enKeys].filter((k) => !urKeys.has(k)), [], 'no EN-only keys');
   assert.deepEqual([...urKeys].filter((k) => !enKeys.has(k)), [], 'no UR-only keys');

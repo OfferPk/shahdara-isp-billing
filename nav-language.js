@@ -12127,7 +12127,22 @@ export const VISIBLE_TEXT_UR = {
   'Check date': 'چیک تاریخ',
   'Record check': 'چیک درج کریں',
   'Remove visit id': 'دورہ شناخت حذف کریں',
-  'Remove visit': 'دورہ حذف کریں'
+  'Remove visit': 'دورہ حذف کریں',
+  // CSS Phase 4 G22ar (content-words slice 38): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Filter by segment': 'سیگمنٹ کے مطابق چھانٹیں',
+  'Filter by area': 'علاقے کے مطابق چھانٹیں',
+  'Filter by unit': 'اکائی کے مطابق چھانٹیں',
+  'Issued to': 'جاری کردہ برائے',
+  'Remove check id': 'چیک شناخت حذف کریں',
+  'Short code': 'مختصر کوڈ',
+  'Catalogue': 'کیٹلاگ',
+  'Notes before a visit': 'دورے سے پہلے نوٹس',
+  'Filter by location': 'مقام کے مطابق چھانٹیں',
+  'Route-day date': 'راستہ دن تاریخ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12398,7 +12413,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pin DDMI Telemetry QA to favorites': 'DDMI ٹیلی میٹری QA پسندیدہ میں پن کریں',
   'Pin Dispersion QA to favorites': 'انتشار QA پسندیدہ میں پن کریں',
   'Pin Bend Loss QA to favorites': 'موڑ نقصان QA پسندیدہ میں پن کریں',
-  'Pin OTDR Bidirectional QA to favorites': 'OTDR دو طرفہ QA پسندیدہ میں پن کریں'
+  'Pin OTDR Bidirectional QA to favorites': 'OTDR دو طرفہ QA پسندیدہ میں پن کریں',
+  // CSS Phase 4 G22ar (content-words slice 38): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Pin OTDR Dead Zone QA to favorites': 'OTDR ڈیڈ زون QA پسندیدہ میں پن کریں',
+  'Pin Splitter QA to favorites': 'اسپلٹر QA پسندیدہ میں پن کریں',
+  'Pin Ferrule Geometry QA to favorites': 'فیرول جیومیٹری QA پسندیدہ میں پن کریں',
+  'Pin Fusion Arc QA to favorites': 'فیوژن آرک QA پسندیدہ میں پن کریں',
+  'Pin Strip Force QA to favorites': 'اسٹرپ فورس QA پسندیدہ میں پن کریں',
+  'Pin Splice Core & MFD QA to favorites': 'اسپلائس کور اور MFD QA پسندیدہ میں پن کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

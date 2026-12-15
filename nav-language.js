@@ -12157,7 +12157,22 @@ export const VISIBLE_TEXT_UR = {
   'Order': 'ترتیب',
   'Record step': 'مرحلہ درج کریں',
   'Done date': 'مکمل تاریخ',
-  'Audit id': 'آڈٹ شناخت'
+  'Audit id': 'آڈٹ شناخت',
+  // CSS Phase 4 G22at (content-words slice 40): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels above them stay skipped: the money-format rule bars
+  // their currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Line id': 'لائن شناخت',
+  'Variance note': 'فرق نوٹ',
+  'Decided by': 'فیصلہ کرنے والا',
+  'Renewal note': 'تجدید نوٹ',
+  'Purchase date': 'خریداری تاریخ',
+  'Record milestone': 'سنگ میل درج کریں',
+  'Set status': 'حالت مقرر کریں',
+  'Checklists': 'چیک لسٹیں',
+  'Record issue': 'مسئلہ درج کریں',
+  'Review note': 'جائزہ نوٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12444,7 +12459,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pin OTDR Ghost QA to favorites': 'OTDR گھوسٹ QA پسندیدہ میں پن کریں',
   'Pin Ribbon Fusion QA to favorites': 'ربن فیوژن QA پسندیدہ میں پن کریں',
   'Pin Fast Connector QA to favorites': 'فاسٹ کنیکٹر QA پسندیدہ میں پن کریں',
-  'Pin ADSS Sag QA to favorites': 'ADSS جھکاؤ QA پسندیدہ میں پن کریں'
+  'Pin ADSS Sag QA to favorites': 'ADSS جھکاؤ QA پسندیدہ میں پن کریں',
+  // CSS Phase 4 G22at (content-words slice 40): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Pin Armored Cable QA to favorites': 'آرمرڈ کیبل QA پسندیدہ میں پن کریں',
+  'Pin Cable Jetting QA to favorites': 'کیبل جیٹنگ QA پسندیدہ میں پن کریں',
+  'Pin Tube Slitting QA to favorites': 'ٹیوب سلٹنگ QA پسندیدہ میں پن کریں',
+  'Pin Conduit Pulling QA to favorites': 'کنڈیوٹ پلنگ QA پسندیدہ میں پن کریں',
+  'Pin Spectral Water-Peak QA to favorites': 'اسپیکٹرل واٹر پیک QA پسندیدہ میں پن کریں',
+  'Pin FOSC Seal QA to favorites': 'FOSC سیل QA پسندیدہ میں پن کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

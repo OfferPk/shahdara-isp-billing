@@ -37,7 +37,7 @@ test('G13m: field-view toggle and outcome labels wrap', () => {
 test('G13m: payments-list prose lines wrap', () => {
   const css = strip(read('payments-list.css'));
   assert.ok(wraps(css, '#transactionsList .tx-day-header'));
-  assert.ok(css.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; }'));
+  assert.ok(css.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13ef clip35: anywhere upgrade, break-word fallback kept
   assert.ok(wraps(css, '.tx-filter-help-tip > .transaction-filter-help'));
   assert.ok(css.includes('.app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); overflow-wrap: anywhere; }'));
 });
@@ -56,7 +56,7 @@ test('G13m: break-word census across the small lane', () => {
 test('G13m: anywhere, break-all and ellipsis treatments stay put', () => {
   const anywhere = SMALL.reduce((n, f) => n + count(f, 'overflow-wrap: anywhere'), 0);
   // G13aa: flex prose lines take anywhere so min-content shrinks.
-  assert.equal(anywhere, 287); // G13dz clip tail 34: +12 anywhere container/label lines
+  assert.equal(anywhere, 299); // G13ef clip tail 35: +12 anywhere container/label lines
   for (const f of SMALL) assert.ok(!strip(read(f)).includes('word-break: break-all'), f);
   const css = strip(read('payments-list.css'));
   assert.ok(css.includes('white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'));

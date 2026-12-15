@@ -77,8 +77,8 @@ test('G22bc: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred fifty-five visible entries before this slice,
   // ten added here; two hundred sixty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 825); // G22c2 slice 75 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 426); // G22c2 slice 75 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 835); // G22c3 slice 76 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 432); // G22c3 slice 76 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bc: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Carrier BFD Protocol Heartbeat and Failover Chart');
   const meterEl = ariaEl('Carrier Segment Routing over IPv6 Network Programming and Path MTU Chart');
-  const otherEl = ariaEl('Recent probe audits');
+  const otherEl = ariaEl('Field Route Metadata');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bc: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کیریئر بی ایف ڈی پروٹوکول دھڑکن اور فیل اوور چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر سیگمنٹ روٹنگ بر آئی پی وی سکس نیٹ ورک پروگرامنگ اور راستہ ایم ٹی یو چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Carrier BFD Protocol Heartbeat and Failover Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier Segment Routing over IPv6 Network Programming and Path MTU Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Recent probe audits');
+  assert.equal(otherEl.attrs['aria-label'], 'Field Route Metadata');
 });

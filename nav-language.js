@@ -12697,7 +12697,22 @@ export const VISIBLE_TEXT_UR = {
   'Carrier Service': 'کیریئر سروس',
   'Slot Width': 'سلاٹ چوڑائی',
   'Output Power': 'آؤٹ پٹ طاقت',
-  'Insertion Loss': 'انسرشن نقصان'
+  'Insertion Loss': 'انسرشن نقصان',
+  // CSS Phase 4 G22c3 (content-words slice 76): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'OSNR (0.1nm)': 'OSNR (0.1nm) تناسب',
+  'FEC Margin': 'FEC مارجن',
+  'Path Status': 'راستے کی حالت',
+  'Reset Micro-OTDR State': 'Micro-OTDR حالت ری سیٹ کریں',
+  'Reset MC-LAG State': 'MC-LAG حالت ری سیٹ کریں',
+  'LACP Partner State': 'LACP پارٹنر حالت',
+  'Reset Flowspec State': 'Flowspec حالت ری سیٹ کریں',
+  'Rule ID': 'اصول شناخت',
+  'Match Specification': 'میچ تفصیل',
+  'Action Policy': 'عمل پالیسی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13334,7 +13349,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Microscope Magnification': 'مائیکروسکوپ بڑھاؤ منتخب کریں',
   'Fiber Optic Connector End-Face Visual Microscope': 'فائبر آپٹک کنیکٹر اینڈ فیس بصری مائیکروسکوپ',
   'IEC 61300-3-35 Zone Analysis': 'IEC 61300-3-35 زون تجزیہ',
-  'Field Location & Technician': 'فیلڈ مقام اور ٹیکنیشن'
+  'Field Location & Technician': 'فیلڈ مقام اور ٹیکنیشن',
+  // CSS Phase 4 G22c3 (content-words slice 76): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Recent probe audits': 'حالیہ پروب آڈٹ',
+  'Close splitter tree modal': 'اسپلٹر ٹری بند کریں',
+  'Select Cascade Preset': 'کیسکیڈ پری سیٹ منتخب کریں',
+  'Select ODN Class': 'ODN درجہ منتخب کریں',
+  'Interactive Cascaded Optical Splitter Tree': 'انٹرایکٹو کیسکیڈڈ آپٹیکل اسپلٹر ٹری',
+  'Cascaded Network Topology Parameters': 'کیسکیڈڈ نیٹ ورک ٹوپولوجی پیرامیٹرز'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

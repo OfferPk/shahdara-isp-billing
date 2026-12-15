@@ -43,8 +43,8 @@ test('G13p: census stays put', () => {
   // G13u added twelve title/name break-word lines; census moved on.
   // G13y added twelve label/meta break-word lines; census moved on.
   // G13ac added ten label/meta break-word lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 100);
-  // G13ap route/work-order/conflict/van/fdt/ont/probe label lines; census moved on.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 15);
+  assert.equal(nav.split('overflow-wrap: break-word').length - 1, 112);
+  // G13au metric/pending/pwa/qc label lines; census moved on.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 18);
   assert.ok(!nav.includes('word-break: break-all'));
 });

@@ -2189,7 +2189,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
  * No new hex anywhere in this item. */
 .overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: 1px solid var(--ds-warning-border); border-radius: var(--radius-md); padding: var(--space-3) 14px; margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); overflow-wrap: anywhere; }
 .overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }
-.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }
+.overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }
 .overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }
 .overheads-due-title { font-size: 14px; line-height: 1.4; font-weight: 700; min-width: 0; overflow-wrap: break-word; }
 .overheads-due-month { flex: 0 0 auto; font-size: var(--text-xs); white-space: nowrap; background: var(--ds-warning-bg); color: var(--ds-warning); border-radius: var(--radius-pill); padding: 2px 6px; }
@@ -2353,8 +2353,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-card-main:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .mohalla-card-name { display: block; width: 100%; font-size: 14px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mohalla-card-count { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); }
-.mohalla-card-users { font-size: var(--text-xs); color: var(--muted); }
-.mohalla-card-stat { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; font-size: var(--text-xs); color: var(--muted); margin-top: 2px; }
+.mohalla-card-users { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
+.mohalla-card-stat { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; font-size: var(--text-xs); color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .mohalla-card-stat strong { color: var(--ink); font-variant-numeric: var(--numeric); }
 .mohalla-card-collect { margin-top: auto; align-self: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; padding: 7px var(--space-2); cursor: pointer; min-height: 36px; }
 /* Collect Tab polish: Field Collect is the primary action (emerald
@@ -2480,7 +2480,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .receipt-verify-form { display: grid; gap: var(--space-2); }
 .receipt-verify-form label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-.receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .receipt-verify-row .form-input { flex: 1 1 180px; text-transform: uppercase; }
 .receipt-verify-result { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); display: grid; gap: var(--space-2); }
 .receipt-verify-result--verified { border-color: var(--color-paid); }
@@ -2541,7 +2541,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .register-customer-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .register-customer-top .report-status { margin-inline-start: auto; }
 .register-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
-.register-ticket-row { display: flex; align-items: baseline; gap: 6px; }
+.register-ticket-row { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .register-ticket-row .report-cell-label { display: inline; margin-bottom: 0; }
 /* SISP-194: 💎 Advance Adjusted badge on register rows whose bill was
    settled (partly or wholly) by advance credit. Tokens only.
@@ -3225,7 +3225,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-primary { width: 100%; }
 .bci-counts { color: var(--muted); font-size: 13px; margin: 0; }
 .bci-attn { color: var(--color-overdue); font-weight: 700; }
-.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; }
+.bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .bci-row.is-warn { border-color: var(--amber); }
 .bci-row.is-error { border-color: var(--color-overdue); }
@@ -3241,7 +3241,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-urdu { font-family: inherit; }
 .bci-detail { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
 .bci-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.bci-done-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--ink); }
+.bci-done-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .bci-done-list li { overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .bulk-import-modal .modal-card { padding: 14px; }
@@ -3346,7 +3346,7 @@ button:not([hidden]).qc-shop-chip {
 .mvc-diff-pill--less { background: var(--qc-rose-bg); color: var(--qc-rose-text); border: 1px solid var(--qc-rose-border); }
 .mvc-diff-pill--more { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border: 1px solid var(--qc-mint-border); }
 .mvc-diff-pill--same { background: transparent; color: var(--muted); border: 1px solid var(--line); }
-.collection-forecast-line { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
+.collection-forecast-line { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .collection-forecast-areas-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .collection-forecast-areas { display: grid; gap: var(--space-3); }
 /* Collect Tab polish: 12px above the first Dues by mohalla row, so
@@ -3814,9 +3814,9 @@ button.expense-roznamcha-badge {
 .install-gate-customer { margin: 0 0 var(--space-2); font-weight: 700; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
 .install-gate-intro { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-summary { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.install-gate-rows { display: flex; flex-direction: column; gap: var(--space-2); }
+.install-gate-rows { display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .install-gate-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
-.install-gate-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.install-gate-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .install-gate-row-label { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-row-detail { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .install-gate-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -4379,7 +4379,7 @@ button.expense-roznamcha-badge {
 .field-dispatch-total { font-weight: 700; color: var(--ds-success); font-size: var(--text-md); font-variant-numeric: var(--numeric); white-space: nowrap; background: var(--ds-success-bg); border: 1px solid var(--ds-success-border); border-radius: var(--radius-pill); padding: 2px var(--space-2); }
 .field-dispatch-total:empty { display: none; }
 .field-dispatch-sub { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.field-dispatch-list { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.field-dispatch-list { display: grid; gap: var(--space-3); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .field-dispatch-empty { margin: 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .field-dispatch-zone {
   background: var(--surface-soft);
@@ -4392,7 +4392,7 @@ button.expense-roznamcha-badge {
 .field-dispatch-zone-name { font-weight: 800; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
 .field-dispatch-zone-count { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .field-dispatch-counts { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.field-dispatch-items { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.field-dispatch-items { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .field-dispatch-item {
   display: flex; align-items: baseline; gap: var(--space-2);
   font-size: var(--text-sm); color: var(--ink);

@@ -74,7 +74,7 @@ test('G13f-4: exact dashboard overflow-wrap census after tail', () => {
   // anywhere amount value and three normal rules are unchanged.
   // G13r: twelve prose/meta lines joined break-word.
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106); // G13ao: eight more heading/meta lines joined (four flex rows took anywhere)
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 221); // G13i5: twelve prose lines upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 225); // G13j1: last four stat/table/subtitle lines upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

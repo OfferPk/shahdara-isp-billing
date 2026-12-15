@@ -13,7 +13,7 @@ test('G45q: wdm table classes carry the old values', () => {
   assert.match(nav, /\.nav-cell-semibold \{\s*font-weight: 600;/);
   assert.match(nav, /\.wdm-input-wide \{\s*width: 90px;\s*padding: 3px;/);
   assert.match(nav, /\.wdm-input-narrow \{\s*width: 75px;\s*padding: 3px;/);
-  assert.match(nav, /\.wdm-remove-btn \{\s*font-size: var\(--text-sm\);\s*padding: 2px 6px;/);
+  assert.match(nav, /\.wdm-remove-btn \{\s*font-size: var\(--text-sm\);\s*padding: var\(--space-0-5\) var\(--space-1-5\);/); // G13j3: 2px and 6px padding ride half-step tokens
   const wdm = read('nav-wdm-spectrum.js');
   assert.match(wdm, /class="fdt-input wdm-input-wide"/);
   assert.match(wdm, /class="fdt-input wdm-input-narrow"/);

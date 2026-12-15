@@ -75,8 +75,8 @@ test('G22r: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22r: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One hundred eighty-five visible entries before this slice, ten
   // added here; forty-two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 585); // G22be slice 51 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 282); // G22be slice 51 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 595); // G22bf slice 52 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 288); // G22bf slice 52 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   };
   const installEl = ariaEl('Install date');
   const themeEl = ariaEl('Toggle sidebar rail');
-  const otherEl = ariaEl('About the inbound enquiry log');
+  const otherEl = ariaEl('How vacation and seasonal holds work');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [installEl, themeEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22r: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(installEl.attrs['aria-label'], 'تنصیب کی تاریخ');
   assert.equal(themeEl.attrs['aria-label'], 'سائیڈ بار چھوٹا/بڑا کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(installEl.attrs['aria-label'], 'Install date');
   assert.equal(themeEl.attrs['aria-label'], 'Toggle sidebar rail');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work');
 });

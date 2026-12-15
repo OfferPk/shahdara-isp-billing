@@ -78,8 +78,8 @@ test('G22an: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred five visible entries before this slice,
   // ten added here; one hundred seventy-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 585); // G22be slice 51 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 282); // G22be slice 51 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 595); // G22bf slice 52 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 288); // G22bf slice 52 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22an: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Install Shahdara ISP Billing app');
   const meterEl = ariaEl('Quick Actions Sheet');
-  const otherEl = ariaEl('About the inbound enquiry log');
+  const otherEl = ariaEl('How vacation and seasonal holds work');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22an: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'شاہدرہ آئی ایس پی بلنگ ایپ انسٹال کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فوری اعمال شیٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Install Shahdara ISP Billing app');
   assert.equal(meterEl.attrs['aria-label'], 'Quick Actions Sheet');
-  assert.equal(otherEl.attrs['aria-label'], 'About the inbound enquiry log');
+  assert.equal(otherEl.attrs['aria-label'], 'How vacation and seasonal holds work');
 });

@@ -64,8 +64,8 @@ test('G42ae: fallback hexes still occur outside fallbacks', () => {
 
 test('G42ae: distinct hex count holds, fallback sites drop', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 547, /* G42an dark7 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 547, /* G42an dark7 */
+  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

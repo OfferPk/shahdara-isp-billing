@@ -63,20 +63,20 @@ test('G42an: border-token-value dark background respelled to modern rgb', () => 
 
 test('G42an: skipped families keep their hex spelling', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/color:\s*#fcd34d/g) || []).length, 5,
+  assert.equal((dark.match(/color:\s*rgb\(252 211 77\)/g) || []).length, 5, // G42ao dark8 respelling
     'dark amber text hex count moved');
-  assert.equal((dark.match(/border-color:\s*#2a473d/g) || []).length, 5,
+  assert.equal((dark.match(/border-color:\s*rgb\(42 71 61\)/g) || []).length, 5, // G42ao dark8 respelling
     'dark green border hex count moved');
-  assert.equal((dark.match(/color:\s*#6ee7b7/g) || []).length, 5,
+  assert.equal((dark.match(/color:\s*rgb\(110 231 183\)/g) || []).length, 5, // G42ao dark8 respelling
     'dark mint text hex count moved');
 });
 
 test('G42an: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 172,
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 126, // G42ao: 46 more dark sites respelled to rgb()
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 547, String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 547,
+  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
     'lowercasing distinct hex count moved');
 });

@@ -57,10 +57,10 @@ test('G42aj: token dark value is the migrated hex', () => {
 test('G42aj: dark hex census and distinct count hold', () => {
   const dark = darkDecls();
   // G42ak: dark hex 410 -> 336 (74 slate-step sites ride tokens).
-  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 172, // G42an: 47 more dark sites respelled to rgb()
+  assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 126, // G42ao: 46 more dark sites respelled to rgb()
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 547, /* G42an dark7 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 547, /* G42an dark7 */
+  assert.equal(new Set(hexes).size, 537, /* G42ao dark8 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 537, /* G42ao dark8 */
     'lowercasing distinct hex count moved');
 });

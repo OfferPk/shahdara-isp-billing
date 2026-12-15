@@ -507,7 +507,7 @@ input[readonly], textarea[readonly] {
 .month-end-wizard-step-body p { color: var(--muted); font-size: 13px; margin: 0 0 6px; overflow-wrap: break-word; }
 .month-end-wizard-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .month-end-wizard-rows p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
-.month-end-wizard-rows p.month-end-wizard-sub { justify-content: flex-end; font-size: 12px; margin: 0 0 var(--space-2); }
+.month-end-wizard-rows p.month-end-wizard-sub { justify-content: flex-end; font-size: 12px; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .month-end-wizard-note { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-3); overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .month-end-wizard-rows p strong { text-align: left; }
@@ -1692,7 +1692,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .ticket-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-4); display: grid; gap: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 53px; overflow-wrap: anywhere; }
 .ticket-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card p { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
-.ticket-card p span:first-child { color: var(--muted); }
+.ticket-card p span:first-child { color: var(--muted); overflow-wrap: anywhere; }
 .ticket-card p strong { text-align: right; }
 /* G22b: ticket status/warning badges migrated onto .ds-status (top of
    file); priority badges keep their own geometry + colours here. */
@@ -1740,7 +1740,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-162: WDM converter A/B matcher — token-only, inside the Stock Book modal. */
 .wdm-matcher-panel { margin: var(--space-2) 0 var(--space-4); }
 .wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; }
-.wdm-matcher-warning span { color: var(--color-overdue); font-weight: 700; }
+.wdm-matcher-warning span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .wdm-matcher-card p strong { text-align: left; }
 }
@@ -2040,8 +2040,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-khata-body .owner-khata-section { margin-bottom: var(--space-4); }
 .owner-khata-body .owner-khata-section h3 { font-size: 14px; margin: 0 0 var(--space-2); }
 .owner-khata-body .owner-khata-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; overflow-wrap: anywhere; }
-.owner-khata-body .owner-khata-section p span { color: var(--muted); }
-.owner-khata-body .owner-khata-section p small { color: var(--muted); }
+.owner-khata-body .owner-khata-section p span { color: var(--muted); overflow-wrap: anywhere; }
+.owner-khata-body .owner-khata-section p small { color: var(--muted); overflow-wrap: anywhere; }
 .owner-khata-footnote { color: var(--muted); font-size: 12px; margin-top: var(--space-3); overflow-wrap: break-word; }
 @media (max-width: 700px) {
   .owner-khata-body .owner-khata-section p strong { text-align: left; }
@@ -2057,9 +2057,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-month-report-body .owner-month-report-section { margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .owner-month-report-body .owner-month-report-section h3 { font-size: 14px; margin: 0 0 var(--space-2); color: var(--ink); }
 .owner-month-report-body .owner-month-report-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; overflow-wrap: anywhere; }
-.owner-month-report-body .owner-month-report-section p span { color: var(--muted); }
-.owner-month-report-body .owner-month-report-section p small { color: var(--muted); }
-.owner-month-report-body .owner-month-report-section p strong { color: var(--ink); font-variant-numeric: var(--numeric); }
+.owner-month-report-body .owner-month-report-section p span { color: var(--muted); overflow-wrap: anywhere; }
+.owner-month-report-body .owner-month-report-section p small { color: var(--muted); overflow-wrap: anywhere; }
+.owner-month-report-body .owner-month-report-section p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .owner-month-report-footnote { color: var(--muted); font-size: 12px; margin-top: var(--space-3); overflow-wrap: break-word; }
 .owner-month-report-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 /* SISP-169: shop scorecard cards inside Owner Khata (theme tokens only;
@@ -2070,7 +2070,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .shop-scorecard-card h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: break-word; }
 .shop-scorecard-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-scorecard-card p strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
-.shop-scorecard-card p.shop-scorecard-warn { justify-content: flex-start; color: var(--amber); font-weight: 700; }
+.shop-scorecard-card p.shop-scorecard-warn { justify-content: flex-start; color: var(--amber); font-weight: 700; overflow-wrap: anywhere; }
 .shop-scorecard-note { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .shop-scorecard-cards { grid-template-columns: 1fr; }
@@ -2159,7 +2159,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-settlement-row:first-of-type { border-top: 0; }
 .partner-settlement-row span:first-child { min-width: 0; overflow-wrap: break-word; color: var(--muted); }
 .partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
-.partner-settlement-receivable strong { color: var(--color-overdue); }
+.partner-settlement-receivable strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 .partner-capex-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
 .partner-capex-toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
@@ -2200,7 +2200,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); overflow-wrap: anywhere; }
 .overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
-.overheads-posting-row small { color: var(--muted); }
+.overheads-posting-row small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-stale { color: var(--color-overdue); }
 @media (max-width: 480px) {
   .overheads-template-row { flex-direction: column; align-items: stretch; }
@@ -2322,7 +2322,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.group-billing-card p strong { color: var(--ink); text-align: right; }
+.group-billing-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .group-billing-members p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }

@@ -62,7 +62,8 @@ test('G03 32-1: new-customer-tag search outline has a token fallback', () => {
 
 test('G03 32-2: profile overflow hidden fallback precedes clip (sticky preserved)', () => {
   for (const sel of ['.detail-pane', '.month-card', '.customer-profile-card']) {
-    const hidden = profile.indexOf(`${sel} { overflow: hidden; }`);
+    // G13dz clip tail 34: detail/month hidden rules also carry overflow-wrap
+    const hidden = Math.max(profile.indexOf(`${sel} { overflow: hidden; }`), profile.indexOf(`${sel} { overflow: hidden; overflow-wrap: anywhere; }`));
     const clip = profile.indexOf(`${sel} { overflow: clip; }`);
     assert.ok(hidden !== -1, `${sel} hidden fallback present`);
     assert.ok(clip !== -1, `${sel} clip rule present`);

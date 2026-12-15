@@ -23,6 +23,7 @@
   width: 100%; min-height: 170px; padding: var(--space-2-5) var(--space-3); box-sizing: border-box; resize: vertical;
   font: 500 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
+  overflow-wrap: anywhere;
 }
 .ci-text:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
 /* G03 (32-1): browsers without color-mix drop the outline above;

@@ -307,9 +307,9 @@
    corner clipping there (sticky stays disabled on those browsers,
    exactly as with the styles.css base rule). Where clip is
    supported the later clip rule wins, so sticky keeps working. */
-.detail-pane { overflow: hidden; }
+.detail-pane { overflow: hidden; overflow-wrap: anywhere; }
 .detail-pane { overflow: clip; }
-.month-card { overflow: hidden; }
+.month-card { overflow: hidden; overflow-wrap: anywhere; }
 .month-card { overflow: clip; }
 
 /* Billing history: empty 'Not set' months collapse into one drawer
@@ -317,7 +317,7 @@
  * Custom target, instead of 20+ full month cards. Token colours only;
  * the Paid pill reuses the .status-received tint. Rows run ~60px tall:
  * the Sharafat 96 44px button floor sets the height, not the padding. */
-.empty-months { border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); overflow: hidden; overflow: clip; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
+.empty-months { border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); overflow: hidden; overflow: clip; overflow-wrap: anywhere; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
 .empty-months summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-3) 15px; overflow-wrap: anywhere; }
 .empty-months summary::-webkit-details-marker { display: none; }
 .empty-months summary::after { content: '⌄'; font-size: 18px; color: var(--muted); margin-inline-start: auto; transition: transform var(--motion-med); }

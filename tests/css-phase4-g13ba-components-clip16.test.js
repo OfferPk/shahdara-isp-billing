@@ -1,0 +1,69 @@
+// CSS Phase 4 G13ba — components clip + text tail 16 (components.css only).
+// The group-billing intro/count note and empty line, mohalla
+// dashboard heading, suspense intro/count note, warn, suggest
+// label and empty line, power zones label and history title, and
+// supplier-khata intro/summary/empty prose lines had no
+// overflow-wrap; they now wrap between words (break-word, the
+// earlier G13 sentence-line treatment) so a long unbroken word
+// cannot push the card sideways at 360px. Pill/badge/amount
+// nowrap and design-pinned one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.group-billing-intro',
+  '.group-billing-empty',
+  '.mohalla-dashboard-heading h3',
+  '.suspense-intro',
+  '.suspense-warn',
+  '.suspense-suggest-label',
+  '.suspense-empty',
+  '.power-zones-label',
+  '.power-history-title',
+  '.supplier-khata-intro',
+  '.supplier-khata-summary-line',
+  '.supplier-khata-empty',
+];
+
+test('G13ba-1: group/suspense/power/supplier prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13ba-2: wrap census pinned after the twelve new lines', () => {
+  // G13ba: +12 prose lines break-word (278 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 278);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13ba-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13ba-4: prose lines keep their size/colour, only wrap added', () => {
+  assert.match(ruleBody('.group-billing-intro'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.mohalla-dashboard-heading h3'), /font-size:\s*17px;/);
+  assert.match(ruleBody('.power-history-title'), /font-weight:\s*700;/);
+  assert.match(ruleBody('.supplier-khata-summary-line'), /font-weight:\s*600;/);
+});
+
+test('G13ba-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

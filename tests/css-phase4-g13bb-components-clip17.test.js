@@ -1,0 +1,69 @@
+// CSS Phase 4 G13bb — components clip + text tail 17 (components.css only).
+// The qr-scanner and receipt-verify hints, lineman
+// note/name/sub/empty lines, morning briefing title, uptime
+// periods and fleet lowest headings, qc package note, bci
+// detail and collection forecast title prose lines had no overflow-wrap; they now
+// wrap between words (break-word, the earlier G13 sentence-line
+// treatment) so a long unbroken word cannot push the card
+// sideways at 360px. Pill/badge/amount nowrap and design-pinned
+// one-line ellipsis stay. No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = bare.match(new RegExp(`(?:^|[},])\\s*${esc}[^{]*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`);
+  return m[1];
+}
+
+const WRAP_SELECTORS = [
+  '.qr-scanner-hint',
+  '.bci-detail',
+  '.receipt-verify-hint',
+  '.collection-forecast-title',
+  '.lineman-new-connections .lineman-note',
+  '.lineman-card .lineman-card-name',
+  '.lineman-card .lineman-sub',
+  '.lineman-empty',
+  '.morning-briefing-title',
+  '.uptime-periods-heading',
+  '.fleet-uptime-lowest-heading',
+  '.qc-package-note',
+];
+
+test('G13bb-1: qr/receipt/lineman/briefing prose lines now break-word', () => {
+  for (const sel of WRAP_SELECTORS) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*break-word;/, sel);
+  }
+});
+
+test('G13bb-2: wrap census pinned after the twelve new lines', () => {
+  // G13bb: +12 prose lines break-word (290 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 290);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 40);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13bb-3: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13bb-4: prose lines keep their size/colour, only wrap added', () => {
+  assert.match(ruleBody('.qr-scanner-hint'), /color:\s*var\(--muted\);/);
+  assert.match(ruleBody('.lineman-card .lineman-card-name'), /font-size:\s*15px;/);
+  assert.match(ruleBody('.morning-briefing-title'), /font-weight:\s*700;/);
+  assert.match(ruleBody('.qc-package-note'), /line-height:\s*1\.5;/);
+});
+
+test('G13bb-5: no hard-coded hex outside comments in components.css', () => {
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

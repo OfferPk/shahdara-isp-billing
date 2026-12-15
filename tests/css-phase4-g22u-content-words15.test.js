@@ -75,8 +75,8 @@ test('G22u: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22u: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred fifteen visible entries before this slice, ten
   // added here; sixty aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 445); // G22aq slice 37 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 198); // G22aq slice 37 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 455); // G22ar slice 38 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 204); // G22ar slice 38 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22u: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Fiber Probe Scope');
   const meterEl = ariaEl('PWA and Offline Health');
-  const otherEl = ariaEl('Pin OTDR Dead Zone QA to favorites');
+  const otherEl = ariaEl('Pin Sleeve Cure QA to favorites');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22u: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فائبر پروب اسکوپ');
   assert.equal(meterEl.attrs['aria-label'], 'پی ڈبلیو اے اور آف لائن صحت');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin OTDR Dead Zone QA to favorites', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin Sleeve Cure QA to favorites', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Fiber Probe Scope');
   assert.equal(meterEl.attrs['aria-label'], 'PWA and Offline Health');
-  assert.equal(otherEl.attrs['aria-label'], 'Pin OTDR Dead Zone QA to favorites');
+  assert.equal(otherEl.attrs['aria-label'], 'Pin Sleeve Cure QA to favorites');
 });

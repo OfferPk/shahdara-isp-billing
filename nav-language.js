@@ -12487,7 +12487,22 @@ export const VISIBLE_TEXT_UR = {
   'Gross Billed': 'مجموعی بل شدہ',
   'Provider Gateway': 'فراہم کنندہ گیٹ وے',
   'Failover Role': 'متبادل کردار',
-  'Acquisition Channel': 'حصول ذریعہ'
+  'Acquisition Channel': 'حصول ذریعہ',
+  // CSS Phase 4 G22bp (content-words slice 62): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Tenure Cohorts Matrix': 'مدت گروہ جدول',
+  'Top Lifetime Value Accounts': 'اعلیٰ کل قدر کھاتے',
+  'Area Outage Correlation Matrix': 'علاقہ بندش تعلق جدول',
+  'High-Incident Accounts Roster': 'زیادہ واقعات کھاتے فہرست',
+  'Incident History': 'واقعات تاریخ',
+  'Churn Drag': 'صارف چھوڑنے کا بوجھ',
+  'Cumulative Cashflow': 'مجموعی نقد بہاؤ',
+  'Wholesale Cost': 'تھوک لاگت',
+  'Growth Scenario': 'ترقی صورت حال',
+  'Velocity Tier': 'رفتار درجہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -12984,7 +12999,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter campaign queue': 'مہم قطار چھانٹیں',
   'Filter by Waada tier': 'وعدہ درجے سے چھانٹیں',
   'Message template': 'پیغام سانچہ',
-  'Message language': 'پیغام زبان'
+  'Message language': 'پیغام زبان',
+  // CSS Phase 4 G22bp (content-words slice 62): the next unkeyed
+  // UI aria-labels from the census, exact-match. Diagram labels
+  // spelled with an encoded ampersand in the markup were checked
+  // in decoded form and are already mapped, so they stay skipped.
+  'Payments Inbox': 'ادائیگی ان باکس',
+  'Show backup and restore controls': 'بیک اپ اور بحالی کنٹرول دکھائیں',
+  'Automatic local backup': 'خودکار مقامی بیک اپ',
+  'Safety snapshots': 'حفاظتی سنیپ شاٹس',
+  'Review JSON backup': 'JSON بیک اپ جائزہ',
+  'Backup conflicts': 'بیک اپ تصادم'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -40,7 +40,7 @@ test('G13z-1: title/label lines wrap between words', () => {
 
 test('G13z-2: exact dashboard overflow-wrap census after tail 5', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106); // G13ao: eight more heading/meta lines joined (four flex rows took anywhere)
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 65); // G13eh: twelve more containers joined // G13ec: twelve flex/grid containers joined // G13ao: four more flex rows joined // G13ar: twelve card header flex rows joined // G13ax: twelve modal/item flex rows joined // G13bh: eleven remaining space-between flex rows joined
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 77); // G13ek: twelve more containers joined // G13eh: twelve more containers joined // G13ec: twelve flex/grid containers joined // G13ao: four more flex rows joined // G13ar: twelve card header flex rows joined // G13ax: twelve modal/item flex rows joined // G13bh: eleven remaining space-between flex rows joined
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

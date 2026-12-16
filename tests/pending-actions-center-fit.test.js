@@ -378,7 +378,7 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // Title + assert move together (Plan 586 rule).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
-  assert.equal(hexCount(navSrc), 2, /* G42g: nav 19 -> 3; G33g: 3 -> 2 */ 'nav.css is 162 distinct hex (163 - the close fallback, dropped by this item)');
+  assert.equal(hexCount(navSrc), 0 /* G42g: 19 -> 3; G33g: 3 -> 2; G13s0: sky tokens, 2 -> 0 */, /* G42g: nav 19 -> 3; G33g: 3 -> 2 */ 'nav.css is 162 distinct hex (163 - the close fallback, dropped by this item)');
   assert.ok(!navSrc.includes('var(--ds-brand, #0F5338)'), 'G42a dropped the --ds-brand hex fallback (token defined)');
   assert.ok(!navSrc.includes('#f0f4f2'), 'the old close fallback is gone — the close uses the sweep token --color-slate-100 with no literal fallback');
   assert.equal(hexCount(compSrc), 0, 'components.css stays hex-free');

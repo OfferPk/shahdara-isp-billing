@@ -1611,7 +1611,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 [data-theme="dark"] .tag-page {
   background: rgba(59, 130, 246, 0.2);
-  color: #93c5fd;
+  color: var(--nav-sky-tag-dark);
 }
 
 [data-theme="dark"] .tag-action {
@@ -8505,7 +8505,7 @@ body {
 
 [data-theme="dark"] .pending-promise-note {
   background: var(--color-slate-100);
-  color: #7dd3fc;
+  color: var(--nav-sky-promise-dark);
   border-inline-start-color: var(--ds-strip-blue);
 }
 

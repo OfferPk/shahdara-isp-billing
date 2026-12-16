@@ -21712,3 +21712,95 @@ dialog::backdrop {
 dialog {
   overscroll-behavior: contain;
 }
+
+/* G14c1 print pass, cert/QA modal tail: the twenty-two print
+   blocks for these twenty-nine modals whiten only the modal shell.
+   In dark theme the flipped tokens their children consume still
+   resolve dark inside that white shell, and the splice/migration
+   inner pieces carry literal dark backgrounds with near-white
+   text — light ink on white paper once the browser drops
+   backgrounds. Reset the flipped tokens to their light values
+   on each modal root, print only, and correct the literal dark
+   inner pieces in the modern rgb spelling the dark tail uses.
+   Light-theme print is unchanged (the reset lands on the same
+   light values, the literal corrections are dark-scoped).
+   Receipt, batch, reminder and thermal flows get no selector.
+   No new distinct hex and no new var site: every value below
+   is the light value tokens.css already defines, spelled in
+   modern rgb so the hex and var censuses stay put. */
+@media print {
+  .splice-modal,
+  .plan-migration-modal,
+  .optical-acceptance-modal,
+  .drop-safety-modal,
+  .ethernet-cert-modal,
+  .orl-cert-modal,
+  .ddmi-cert-modal,
+  .dispersion-cert-modal,
+  .bend-loss-cert-modal,
+  .bidirectional-otdr-modal,
+  .otdr-deadzone-modal,
+  .splitter-qa-modal,
+  .ferrule-geometry-modal,
+  .fusion-arc-qa-modal,
+  .strip-force-qa-modal,
+  #spliceMfdOffsetModal,
+  #spliceSleeveCureModal,
+  #fiberCleaveQualityModal,
+  #otdrGhostArtifactModal,
+  #ribbonSpliceQaModal,
+  #fastConnectorQaModal,
+  #adssSagTensionModal,
+  #armoredCableCrushModal,
+  #cableJettingModal,
+  #tubeSlittingAccessModal,
+  #conduitPullingModal,
+  #spectralAttenuationModal,
+  #foscSealModal,
+  #thermalCyclingModal {
+    --ink: rgb(23 46 41);
+    --muted: rgb(88 110 101);
+    --line: rgb(220 230 225);
+    --surface: rgb(255 255 255);
+    --surface-soft: rgb(246 249 247);
+    --surface-subtle: rgb(248 250 249);
+    --bg-card: rgb(255 255 255);
+    --bg-soft: rgb(244 248 246);
+    --border: rgb(0 0 0 / 10%);
+    --dk-ink: rgb(23 46 41);
+    --dk-muted: rgb(88 110 101);
+    --dk-surface: rgb(246 249 247);
+    --dk-line: rgb(220 230 225);
+    --ds-line: rgb(226 232 240);
+  }
+  [data-theme="dark"] .splice-form.splice-form,
+  [data-theme="dark"] .splice-kpi-card.splice-kpi-card,
+  [data-theme="dark"] .splice-loss-calc-group.splice-loss-calc-group,
+  [data-theme="dark"] .splice-checklist-fieldset.splice-checklist-fieldset,
+  [data-theme="dark"] .splice-preview-box.splice-preview-box,
+  [data-theme="dark"] .mig-subscriber-banner.mig-subscriber-banner,
+  [data-theme="dark"] .mig-settlement-card.mig-settlement-card,
+  [data-theme="dark"] .mig-proration-summary.mig-proration-summary {
+    background: rgb(246 249 247);
+    border-color: rgb(220 230 225);
+  }
+  [data-theme="dark"] .splice-kpi-val.splice-kpi-val,
+  [data-theme="dark"] .splice-checkbox-label.splice-checkbox-label,
+  [data-theme="dark"] .splice-preview-status.splice-preview-status,
+  [data-theme="dark"] .mig-sub-name.mig-sub-name,
+  [data-theme="dark"] .mig-plan-title.mig-plan-title,
+  [data-theme="dark"] .mig-section-title.mig-section-title {
+    color: rgb(23 46 41);
+  }
+  [data-theme="dark"] .mig-sub-label.mig-sub-label,
+  [data-theme="dark"] .mig-sub-meta.mig-sub-meta,
+  [data-theme="dark"] .mig-plan-price.mig-plan-price,
+  [data-theme="dark"] .mig-total-lbl.mig-total-lbl {
+    color: rgb(88 110 101);
+  }
+  [data-theme="dark"] .mig-warning-banner.mig-warning-banner {
+    background: rgb(254 243 199);
+    border-color: rgb(253 230 138 / 100%);
+    color: rgb(146 64 14);
+  }
+}

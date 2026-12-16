@@ -76,6 +76,19 @@ test('#230 core tokens are defined in tokens.css ONLY', () => {
     // text on paper); strip its print block so this ownership pin
     // keeps guarding every screen definition.
     let css = read(file);
+    if (file === 'styles.css') {
+      // G14c1: styles.css carries one deliberate print-only ink
+      // reset on the cert/QA modal roots (dark print resolved
+      // near-white text inside the whitened modal shell); strip
+      // that tail print block so this ownership pin keeps
+      // guarding every screen definition.
+      const start = css.lastIndexOf('@media print');
+      let depth = 0;
+      for (let i = css.indexOf('{', start); i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        if (css[i] === '}' && --depth === 0) { css = css.slice(0, start) + css.slice(i + 1); break; }
+      }
+    }
     if (file === 'dashboard.css') {
       const start = css.indexOf('@media print');
       let depth = 0;

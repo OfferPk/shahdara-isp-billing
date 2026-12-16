@@ -14068,7 +14068,23 @@ export const VISIBLE_TEXT_UR = {
   'RFC 2439 Score': 'آر ایف سی 2439 اسکور',
   'Best-path Pacing': 'بہترین راستہ رفتار بندی',
   'MULTICAST VIDEO · DOWNSTREAM GPON OLT': 'ملٹی کاسٹ ویڈیو · ڈاؤن اسٹریم جی پون او ایل ٹی',
-  'Channel Stream': 'چینل اسٹریم'
+  'Channel Stream': 'چینل اسٹریم',
+  // CSS Phase 4 G22l0 (content-words slice 163): the wider
+  // census continues with the multicast and DNS words,
+  // exact-match like the entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'Multicast Stream': 'ملٹی کاسٹ اسٹریم',
+  'Channel Change Time': 'چینل تبدیلی کا وقت',
+  'Live Set-Top Boxes': 'لائیو سیٹ ٹاپ باکس',
+  'EDGE CACHE · DNSSEC VALIDATION': 'ایج کیش · ڈی این ایس سیک توثیق',
+  'Active Node': 'فعال نوڈ',
+  'Edge DNS Cache': 'ایج ڈی این ایس کیش',
+  'Weighted Response': 'وزنی جواب',
+  'Chain Verification': 'زنجیر کی تصدیق',
+  'Cache Hit %': 'کیش ہٹ %',
+  'DNSSEC Valid %': 'ڈی این ایس سیک درست %'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

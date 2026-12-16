@@ -49,7 +49,9 @@ test('G04-3: briefing isolation prints only the slip while the dialog is open', 
   assert.match(bare, /body:has\(#dashboardBriefingModal\[open\]\) main > \*:not\(#billingDashboard\)/);
   assert.match(bare, /body:has\(#dashboardBriefingModal\[open\]\) #billingDashboard > \*:not\(#dashboardBriefingModal\)/);
   // DOM ancestry the selectors rely on (read from index.html, not assumed):
-  const mainOpen = page.indexOf('<main id="main">');
+  // SK1 boot skeleton: <main> carries aria-busy until first render;
+  // the ancestry intent is unchanged, only the opening tag spelling.
+  const mainOpen = page.indexOf('<main id="main" aria-busy="true">');
   const billing = page.indexOf('id="billingDashboard"');
   const dialog = page.indexOf('id="dashboardBriefingModal"');
   assert.ok(mainOpen > -1 && billing > mainOpen && dialog > billing, 'dialog sits in #billingDashboard inside main');

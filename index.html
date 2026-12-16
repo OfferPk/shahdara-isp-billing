@@ -26,6 +26,18 @@
   <link rel="stylesheet" href="./payments-inbox.css?v=1.11.0">
   <link rel="stylesheet" href="./components.css?v=1.11.0">
   <link rel="stylesheet" href="./field-view.css?v=1.11.0">
+  <!-- SK1 boot skeleton: paints with the head sheets while the app
+       bundle parses; app.js removes it on first render and the inline
+       watchdog below hides it if the bundle never runs. Fixed overlay,
+       so the static dashboard beneath keeps its layout (no CLS). -->
+  <style>
+    .boot-skeleton{position:fixed;inset:0;z-index:1040;background:var(--bg,var(--surface));padding:76px 16px 16px;box-sizing:border-box}
+    .boot-skeleton-bar{height:18px;max-width:1200px;margin:0 auto 14px}
+    .boot-skeleton-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:1200px;margin:0 auto}
+    .boot-skeleton .ds-skeleton{min-height:54px}
+    @media (max-width:800px){.boot-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.boot-skeleton .ds-skeleton{min-height:44px}.boot-skeleton .ds-skeleton:last-child{grid-column:1/-1}}
+    @media print{.boot-skeleton{display:none}}
+  </style>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to billing workspace</a>
@@ -255,8 +267,19 @@
     </button>
     <ol id="breadcrumbList" class="breadcrumb-list" role="list"></ol>
   </nav>
-  <main id="main">
+  <main id="main" aria-busy="true">
     <div id="shellLoadingBar" class="sr-loading-bar" aria-hidden="true"></div>
+    <div id="bootSkeleton" class="boot-skeleton" aria-hidden="true">
+      <div class="ds-skeleton boot-skeleton-bar"></div>
+      <div class="boot-skeleton-grid">
+        <div class="ds-skeleton"></div>
+        <div class="ds-skeleton"></div>
+        <div class="ds-skeleton"></div>
+        <div class="ds-skeleton"></div>
+        <div class="ds-skeleton"></div>
+      </div>
+    </div>
+    <script>window.__bootSkeletonTimer=setTimeout(function(){var s=document.getElementById('bootSkeleton');if(s)s.remove();var m=document.getElementById('main');if(m)m.removeAttribute('aria-busy');},8000);</script>
     <section class="global-search-region" aria-label="Global customer and ledger search" data-i18n-aria-label="global_search_region_aria">
       <div class="global-search-main">
         <label class="global-search-label sr-only" for="globalCustomerSearch" data-i18n="global_search_label">Search customers and ledger by name, phone, ID, status, amount, date or method</label>

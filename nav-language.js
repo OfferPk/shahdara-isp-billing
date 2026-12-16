@@ -14036,7 +14036,23 @@ export const VISIBLE_TEXT_UR = {
   'FULL CAPACITY': 'مکمل گنجائش',
   'Aerial Distribution Node': 'فضائی تقسیم کا نوڈ',
   'Sleeve Fill Factor': 'سلیو بھرنے کا تناسب',
-  'Macro-Bend Insertion Loss': 'بڑے موڑ کا اندراج نقصان'
+  'Macro-Bend Insertion Loss': 'بڑے موڑ کا اندراج نقصان',
+  // CSS Phase 4 G22k8 (content-words slice 161): the wider
+  // census continues with the splice-closure and cable-
+  // jetting words, exact-match like the entries above.
+  // Proper names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The aria
+  // lane is closed, so visible words only.
+  'CAUTION': 'احتیاط',
+  'Civil Conduit Path': 'سول نالی راستہ',
+  'Max Achievable Horizon': 'زیادہ سے زیادہ قابل حصول حد',
+  'Euler Column Thrust': 'آئلر ستون کا دباؤ',
+  'OPTICAL ACCESS NETWORK · TDMA SCHEDULING': 'آپٹیکل رسائی نیٹ ورک · ٹی ڈی ایم اے شیڈولنگ',
+  'OLT PON Port': 'او ایل ٹی پون پورٹ',
+  'Optical Feeder Span': 'آپٹیکل فیڈر اسپین',
+  'Propagation + Queueing': 'پھیلاؤ + قطار بندی',
+  'Burst Variance Horizon': 'برسٹ تغیر کی حد',
+  'FIELD HARDWARE · OPTICAL SPLICING KITS': 'فیلڈ ہارڈویئر · آپٹیکل اسپلائسنگ کٹس'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

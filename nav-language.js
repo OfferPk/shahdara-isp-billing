@@ -13171,7 +13171,22 @@ export const VISIBLE_TEXT_UR = {
   'Cleaver Equipment Model:': 'کلیور آلات ماڈل:',
   'Blade Carriage Height:': 'بلیڈ کیریج اونچائی:',
   'Span Topology Preset:': 'اسپین ٹوپولوجی پری سیٹ:',
-  'Optical Link Name:': 'آپٹیکل لنک نام:'
+  'Optical Link Name:': 'آپٹیکل لنک نام:',
+  // CSS Phase 4 G22f3 (content-words slice 106): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Technician / Splicer:': 'ٹیکنیشن / سپلائسر:',
+  'Location / Route:': 'مقام / راستہ:',
+  'Physical Length (km):': 'طبیعی لمبائی (km):',
+  'Reference Method:': 'حوالہ طریقہ:',
+  'Connector Mated Pairs:': 'کنیکٹر جوڑے:',
+  'Connector Type:': 'کنیکٹر قسم:',
+  'Splice Joints:': 'سپلائس جوڑ:',
+  'Splice Type:': 'سپلائس قسم:',
+  'Detection Scenario Preset:': 'شناخت منظرنامہ پری سیٹ:',
+  'Fiber Core / Span Identifier:': 'فائبر کور / اسپین شناخت:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14048,7 +14063,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close ledger audit modal': 'لیجر آڈٹ موڈل بند کریں',
   'Audited monthly ledger table': 'آڈٹ شدہ ماہانہ لیجر جدول',
   'Close daily register modal': 'روزانہ رجسٹر موڈل بند کریں',
-  'Select register date': 'رجسٹر تاریخ منتخب کریں'
+  'Select register date': 'رجسٹر تاریخ منتخب کریں',
+  // CSS Phase 4 G22f3 (content-words slice 106): the next unkeyed
+  // UI aria-labels from the census, exact-match. The opening
+  // cash float amount label stays skipped with the amount labels.
+  'Daily cash flow summary metrics': 'روزانہ نقد بہاؤ خلاصہ پیمائش',
+  'Collections on this date': 'اس تاریخ کی وصولیاں',
+  'Expenses on this date': 'اس تاریخ کے اخراجات',
+  'Close adjustment modal': 'ایڈجسٹمنٹ موڈل بند کریں',
+  'Customer adjustment vouchers history': 'کسٹمر ایڈجسٹمنٹ واؤچر تاریخ',
+  'Close agreement dialog': 'معاہدہ ڈائیلاگ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -70,6 +70,6 @@ test('G13j5-4: no font-size px literal remains', () => {
 });
 
 test('G13j5-5: clip census unmoved by the font slice', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 309); // G13x2: eleven modal cards + charts region upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 321); // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
 });

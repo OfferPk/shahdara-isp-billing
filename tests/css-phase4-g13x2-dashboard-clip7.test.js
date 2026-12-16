@@ -64,7 +64,7 @@ test('G13x2-2: modal cards keep their sizing', () => {
 
 test('G13x2-3: exact dashboard overflow-wrap census after clip slice 7', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 309);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 321); // G13x5: nine sections + three home cards upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

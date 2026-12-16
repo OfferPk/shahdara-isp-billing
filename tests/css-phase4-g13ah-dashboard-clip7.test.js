@@ -44,7 +44,7 @@ test('G13ah-2: worklist flex meta row wraps anywhere', () => {
 });
 test('G13ah-3: exact dashboard overflow-wrap census after tail 7', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106); // G13ao: eight more heading/meta lines joined (four flex rows took anywhere)
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 309); // G13x2: eleven modal cards + charts region upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 321); // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

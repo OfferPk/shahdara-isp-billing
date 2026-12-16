@@ -13988,7 +13988,23 @@ export const VISIBLE_TEXT_UR = {
   'Across all sectors': 'تمام شعبوں میں',
   'Gross unpaid ledger': 'کل غیر ادا شدہ کھاتہ',
   'Healthy Pacing': 'صحت مند رفتار',
-  'Total Fleet Units': 'فلیٹ کی کل اکائیاں'
+  'Total Fleet Units': 'فلیٹ کی کل اکائیاں',
+  // CSS Phase 4 G22k5 (content-words slice 158): the wider
+  // census continues with the fleet and power words,
+  // exact-match like the entries above. Proper names,
+  // emoji labels, short codes, units, value placeholders
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'Hardware replacement value': 'ہارڈویئر کی تبدیلی کی مالیت',
+  'Equipment in offline homes': 'آف لائن گھروں میں سامان',
+  'Optimal Efficiency': 'بہترین کارکردگی',
+  'Telecom Battery Energy': 'ٹیلی کام بیٹری کی توانائی',
+  'Runway before POP shutdown': 'پی او پی بند ہونے سے پہلے کا وقت',
+  'Grid Resilient': 'گرڈ سے مضبوط',
+  'Total Delinquent Stops': 'کل نادہندہ اسٹاپس',
+  'Household collection visits': 'گھروں میں وصولی کے دورے',
+  'Total recoverable dues': 'کل قابلِ وصول بقایا جات',
+  'Optimal Route Density': 'راستے کی بہترین کثافت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -13304,7 +13304,22 @@ export const VISIBLE_TEXT_UR = {
   'Max Theoretical Download:': 'زیادہ سے زیادہ نظریاتی ڈاؤن لوڈ:',
   'Peak Hour CIR Floor:': 'پیک آور CIR حد:',
   'Gateway Ping Latency:': 'گیٹ وے پنگ تاخیر:',
-  'Inspecting Unit:': 'زیر معائنہ یونٹ:'
+  'Inspecting Unit:': 'زیر معائنہ یونٹ:',
+  // CSS Phase 4 G22g0 (content-words slice 113): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Aerial Corridor:': 'فضائی راہداری:',
+  'Weather Presets:': 'موسم پیش سیٹ:',
+  'Wind Speed:': 'ہوا کی رفتار:',
+  'Core Offset:': 'کور آفسیٹ:',
+  'CALCULATED ARC LOSS:': 'حسابی آرک نقصان:',
+  'Distance from Router:': 'راؤٹر سے فاصلہ:',
+  'CALCULATED SIGNAL RSSI:': 'حسابی سگنل RSSI:',
+  'Cleaning Remediation:': 'صفائی اصلاح:',
+  'Bend Radius:': 'موڑ رداس:',
+  'VOA Precision Dial:': 'VOA درستگی ڈائل:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14239,7 +14254,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close Tube Slitting QA Modal': 'ٹیوب سلٹنگ QA موڈل بند کریں',
   'Close search sheet': 'تلاش شیٹ بند کریں',
   'Clear search text': 'تلاش متن صاف کریں',
-  'Filter subscribers by billing status': 'بلنگ حالت کے مطابق صارفین فلٹر کریں'
+  'Filter subscribers by billing status': 'بلنگ حالت کے مطابق صارفین فلٹر کریں',
+  // CSS Phase 4 G22g0 (content-words slice 113): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Filter subscribers by account status': 'اکاؤنٹ حالت کے مطابق صارفین فلٹر کریں',
+  'Filter subscribers by dues band': 'بقایا درجے کے مطابق صارفین فلٹر کریں',
+  'Name for the saved filter': 'محفوظ فلٹر کا نام',
+  'Share list draft': 'فہرست مسودہ شیئر کریں',
+  'Recent searches': 'حالیہ تلاشیں',
+  'Saved filters': 'محفوظ فلٹرز'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

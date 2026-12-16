@@ -1,0 +1,58 @@
+// CSS Phase 4 G13m7 — nav leading. The 25 longhand line-height
+// literals in nav.css whose values exactly match the existing
+// --leading-* scale (named in G13m2) now ride those tokens at
+// identical values. The two unmatched longhands (1.1, 1.35) and
+// the font-shorthand slash leadings stay literal for their own
+// slices; no token is added or redefined here.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const raw = fs.readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+
+test('G13m7: nav longhand leading rides tokens, two unmatched stay', () => {
+  const longhands = css.match(/line-height:\s*[^;]+;/g) || [];
+  assert.equal(longhands.length, 27);
+  assert.equal(longhands.filter((d) => d.includes('var(--leading-')).length, 25);
+  // No exact-scale literal longhand remains.
+  assert.doesNotMatch(css, /line-height:\s*(0|1|1\.25|1\.3|1\.4);/);
+  // Unmatched values have no token yet and stay literal.
+  assert.match(css, /line-height:\s*1\.1;/);
+  assert.match(css, /line-height:\s*1\.35;/);
+});
+
+test('G13m7: per-token site counts match the old literal census', () => {
+  const count = (name) => (css.match(new RegExp(`line-height: var\\(--${name}\\);`, 'g')) || []).length;
+  assert.equal(count('leading-0'), 1);
+  assert.equal(count('leading-1'), 14);
+  assert.equal(count('leading-1-25'), 1);
+  assert.equal(count('leading-1-3'), 3);
+  assert.equal(count('leading-1-4'), 6);
+});
+
+test('G13m7: tokens hold the exact former literal values', () => {
+  // Defined once in tokens.css, never redefined for dark, so the
+  // rendered leading is identical in both themes.
+  for (const [name, value] of [
+    ['leading-0', '0'], ['leading-1', '1'], ['leading-1-25', '1.25'],
+    ['leading-1-3', '1.3'], ['leading-1-4', '1.4'],
+  ]) {
+    const defs = tokens.match(new RegExp(`--${name}:\\s*${value.replace('.', '\\.')};`, 'g')) || [];
+    assert.equal(defs.length, 1, `--${name} defined once at ${value}`);
+  }
+});
+
+test('G13m7: shorthand slash leadings untouched this slice', () => {
+  // 54 slash leadings (53 unitless + one 18px) stay for the
+  // shorthand slice; spot-check the flagged toggle shorthand.
+  const slash = css.match(/font:[^;]*?\/[0-9.]+(?:px)?\s/g) || [];
+  assert.equal(slash.length, 54);
+  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/);
+});
+
+test('G13m7: CRLF line endings and nav census preserved', () => {
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+  assert.equal((css.match(/!important/g) || []).length, 21);
+});

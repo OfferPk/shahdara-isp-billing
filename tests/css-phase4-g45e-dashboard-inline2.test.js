@@ -42,13 +42,13 @@ test('G45e: migrated cell inline styles are gone from dashboard JS', () => {
 
 test('G45e: alignment classes carry the physical values', () => {
   assert.match(css, /table td\.text-right,\s*table th\.text-right \{ text-align: right; \}/);
-  assert.match(css, /table td\.text-center,\s*table th\.text-center \{ text-align: center; \}/);
+  assert.match(css, /table td\.text-center,\s*table th\.text-center \{ text-align: center; overflow-wrap: anywhere; \}/); // G13y9: centred cells wrap long words
   assert.match(css, /table td\.text-left,\s*table th\.text-left \{ text-align: left; overflow-wrap: anywhere; \}/); // G13y3: descendant prose cells wrap);
 });
 
 test('G45e: padding classes carry the migrated cell padding', () => {
-  assert.match(css, /table td\.dash-cell-pad,\s*table th\.dash-cell-pad \{ padding: var\(--space-2\); \}/);
-  assert.match(css, /table td\.dash-cell-pad-lg,\s*table th\.dash-cell-pad-lg \{ padding: var\(--space-2-5\) var\(--space-3\); \}/);
+  assert.match(css, /table td\.dash-cell-pad,\s*table th\.dash-cell-pad \{ padding: var\(--space-2\); overflow-wrap: anywhere; \}/); // G13y9: padded cells wrap long words
+  assert.match(css, /table td\.dash-cell-pad-lg,\s*table th\.dash-cell-pad-lg \{ padding: var\(--space-2-5\) var\(--space-3\); overflow-wrap: anywhere; \}/); // G13y9: padded cells wrap long words
 });
 
 test('G45e: migrated cells use the classes in the nine files', () => {

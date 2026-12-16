@@ -27,7 +27,7 @@ test('G49b: no exact-scale spacing or radius literal remains in dashboard.css', 
 });
 
 test('G49b: padding sites ride tokens', () => {
-  assert.ok(css.includes('table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); }'));
+  assert.ok(css.includes('table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }')); // G13y9: padded cells wrap long words
   assert.ok(css.includes('padding: var(--space-1) var(--space-2-5);'));
   assert.ok(css.includes('padding: 0 var(--space-3);'));
 });

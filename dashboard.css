@@ -722,7 +722,7 @@
    card only — the base grid/flex rules stay shared. */
 .chart-card-delinquency { min-width: 0; }
 .chart-card-delinquency .chart-with-topbar,
-.chart-card-delinquency .chart-svg-container { min-width: 0; }
+.chart-card-delinquency .chart-svg-container { min-width: 0; overflow-wrap: anywhere; }
 .chart-actions-scroll {
   display: flex;
   flex-wrap: nowrap;
@@ -1204,13 +1204,13 @@
 table td.text-right,
 table th.text-right { text-align: right; }
 table td.text-center,
-table th.text-center { text-align: center; }
+table th.text-center { text-align: center; overflow-wrap: anywhere; }
 table td.text-left,
 table th.text-left { text-align: left; overflow-wrap: anywhere; }
 table td.dash-cell-pad,
-table th.dash-cell-pad { padding: var(--space-2); }
+table th.dash-cell-pad { padding: var(--space-2); overflow-wrap: anywhere; }
 table td.dash-cell-pad-lg,
-table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); }
+table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }
 /* G45g: non-cell alignment / empty-state family migrated from inline
    styles in dashboard JS. Bordered cells left inline: every bordered
    td/th in dashboard JS sits in a print slip/A4 document, which does
@@ -1221,7 +1221,7 @@ table td.dash-empty-cell { text-align: center; padding: var(--space-4); color: v
   overflow-wrap: anywhere; }
 table td.dash-empty-cell-muted { color: var(--text-muted); overflow-wrap: anywhere; }
 table td.dash-empty-cell-pad-lg { padding: var(--space-6); overflow-wrap: anywhere; }
-table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
+table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overflow-wrap: anywhere; }
 
 /* Dark mode briefing styles */
 [data-theme="dark"] .health-btn-good {
@@ -3161,6 +3161,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   }
   #billingDashboard .briefing-brand-name {
     color: var(--color-brand-600);
+    overflow-wrap: anywhere;
   }
   /* G44c: flags kept only where a flagged or higher-specificity rule
      competes — the styles.css phone dialog shell (width, max-width,
@@ -3223,6 +3224,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   .briefing-slip {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+    overflow-wrap: anywhere;
   }
   /* G14a (batch 35-4, dashboard part): a heading must not be
      stranded at the foot of a printed page, and body text keeps
@@ -3234,11 +3236,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   #billingDashboard h4 {
     break-after: avoid;
     page-break-after: avoid;
+    overflow-wrap: anywhere;
   }
   #billingDashboard p,
   #billingDashboard li {
     orphans: 2;
     widows: 2;
+    overflow-wrap: anywhere;
   }
   /* G14a (batch 4h-2, dashboard part): cards that survive a
      plain print (the hide list above already strips summary,
@@ -5427,6 +5431,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .hisaab-metric-grid .ds-stat {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .hisaab-metric {
   display: flex;
@@ -5463,6 +5468,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 /* Total Installation animated card (2026-12-05): vibrant fintech
@@ -5891,6 +5897,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   /* The global summary/button floor is 44px (styles.css) — lifted
      here so the toggle stays a compact one-line pill. */
   min-height: var(--space-7);
+  overflow-wrap: anywhere;
 }
 .recent-payment-actions-menu > summary::-webkit-details-marker {
   display: none;

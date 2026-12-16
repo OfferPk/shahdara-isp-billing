@@ -33,7 +33,7 @@ function printBlock() {
 const print = printBlock();
 
 test('G14a-1: briefing slip and KPI tiles print with exact colour adjustment', () => {
-  const m = print.match(/([^{}]*)\{\s*print-color-adjust:\s*exact;\s*-webkit-print-color-adjust:\s*exact;\s*\}/);
+  const m = print.match(/([^{}]*)\{\s*print-color-adjust:\s*exact;\s*-webkit-print-color-adjust:\s*exact;\s*overflow-wrap:\s*anywhere;\s*\}/); // G13y9: print slip group also wraps long words
   assert.ok(m, 'exact colour rule with webkit twin exists in print block');
   for (const sel of [
     '.briefing-slip',
@@ -51,8 +51,8 @@ test('G14a-1: briefing slip and KPI tiles print with exact colour adjustment', (
 });
 
 test('G14a-2: dashboard headings are not stranded; text keeps 2-line orphans/widows', () => {
-  assert.match(print, /#billingDashboard h2,\s*#billingDashboard h3,\s*#billingDashboard h4\s*\{\s*break-after:\s*avoid;\s*page-break-after:\s*avoid;\s*\}/);
-  assert.match(print, /#billingDashboard p,\s*#billingDashboard li\s*\{\s*orphans:\s*2;\s*widows:\s*2;\s*\}/);
+  assert.match(print, /#billingDashboard h2,\s*#billingDashboard h3,\s*#billingDashboard h4\s*\{\s*break-after:\s*avoid;\s*page-break-after:\s*avoid;\s*overflow-wrap:\s*anywhere;\s*\}/); // G13y9: print headings wrap long words
+  assert.match(print, /#billingDashboard p,\s*#billingDashboard li\s*\{\s*orphans:\s*2;\s*widows:\s*2;\s*overflow-wrap:\s*anywhere;\s*\}/); // G13y9: print body text wraps long words
 });
 
 test('G14a-3: printing dashboard cards do not split across pages', () => {

@@ -34,7 +34,7 @@ test('G45g: empty-cell classes carry alignment, padding and colour', () => {
   assert.match(css, /table td\.dash-empty-cell \{ text-align: center; padding: var\(--space-4\); color: var\(--muted\); overflow-wrap: break-word;\s+overflow-wrap: anywhere; \}/); // G13f8: anywhere upgrade, fallback kept
   assert.match(css, /table td\.dash-empty-cell-muted \{ color: var\(--text-muted\); overflow-wrap: anywhere; \}/); // G13y3: descendant empty cell wraps);
   assert.match(css, /table td\.dash-empty-cell-pad-lg \{ padding: var\(--space-6\); overflow-wrap: anywhere; \}/); // G13y3: descendant empty cell wraps);
-  assert.match(css, /table td\.dash-empty-cell-pad-xl \{ padding: var\(--space-8\) var\(--space-4\); \}/);
+  assert.match(css, /table td\.dash-empty-cell-pad-xl \{ padding: var\(--space-8\) var\(--space-4\); overflow-wrap: anywhere; \}/); // G13y9: descendant empty cell wraps
 });
 
 test('G45g: migrated empty cells and alignment div use the classes', () => {

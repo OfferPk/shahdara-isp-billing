@@ -28,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42az: census drops from 554 to 538, then G42b0 to 525, G42b1 to 505, G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
-  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
+test('G42az: census drops from 554 to 538, then G42b0 to 525, G42b1 to 505, G42b2 to 485, G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291', () => {
+  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
 });
 
 test('G42az: 80mm area and sheet demote sizing flags', () => {

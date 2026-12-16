@@ -13924,7 +13924,23 @@ export const VISIBLE_TEXT_UR = {
   'Stress Test (-15% Rec, 6% Churn)': 'دباؤ کا امتحان (-15% Rec, 6% Churn)',
   '6-Mo Projected Cashflow': '6 ماہ کا متوقع نقد بہاؤ',
   'Calculating forward scenarios...': 'آئندہ منظرناموں کا حساب ہو رہا ہے...',
-  'Primary Gateway': 'بنیادی گیٹ وے'
+  'Primary Gateway': 'بنیادی گیٹ وے',
+  // CSS Phase 4 G22k1 (content-words slice 154): the wider
+  // census continues with the gateway, acquisition and
+  // bandwidth words, exact-match like the entries above.
+  // Proper names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The
+  // aria lane is closed, so visible words only.
+  'Evaluating upstream ISP gateways...': 'اپ اسٹریم ISP گیٹ ویز کا جائزہ لیا جا رہا ہے...',
+  'Total CAC Invested': 'کل CAC سرمایہ کاری',
+  'Portfolio acquisition cost': 'پورٹ فولیو حصول کی لاگت',
+  'Total collections': 'کل وصولیاں',
+  'Net marketing return': 'خالص مارکیٹنگ منافع',
+  'Weighted breakeven': 'وزنی بریک ایون',
+  'Quickest capital recovery': 'سرمایہ کی تیز ترین واپسی',
+  'High (+20%)': 'زیادہ (+20%)',
+  'Evaluating subscriber acquisition channels...': 'صارفین کے حصول کے ذرائع کا جائزہ لیا جا رہا ہے...',
+  'Provisioned Bandwidth': 'فراہم کردہ بینڈوڈتھ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -44,10 +44,13 @@ const kinds = (defs) => {
 test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // Root, the two dark paths, the two topbar-height media
   // steps and the print reset — nothing else.
+  // G14d0 re-pin: --radius-2/7/11 named in :root, so the
+  // root block, sheet total and distinct-name census
+  // each grow by three.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [354, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 698);
-  assert.equal(names.length, 362);
+    [357, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 701);
+  assert.equal(names.length, 365);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -62,12 +65,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
     const c = allDefs.filter(([x]) => x === n).length;
     counts[c] = (counts[c] || 0) + 1;
   }
-  assert.deepEqual(counts, { 1: 211, 2: 29, 3: 59, 4: 63 });
+  assert.deepEqual(counts, { 1: 214, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 15, numeric: 121, hex: 138, rgb: 19,
+    other: 15, numeric: 124, hex: 138, rgb: 19,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -80,7 +83,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 17, numeric: 123, hex: 258, rgb: 29,
+    other: 17, numeric: 126, hex: 258, rgb: 29,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -120,10 +123,13 @@ test('G14c3-4: root duplicate values are closed by category', () => {
     byValue.get(v).push(n);
   }
   const dups = [...byValue.entries()].filter(([, ns]) => ns.length > 1);
-  assert.equal(dups.length, 37);
-  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 97);
+  // G14d0 re-pin: --radius-2 joins the cross-scale 2px
+  // group and --radius-11 pairs with the 11px text step
+  // (37 -> 38 groups, 97 -> 100 members).
+  assert.equal(dups.length, 38);
+  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 100);
   // Eleven hex groups (G14c2: flipping/frozen pairs),
-  // nineteen numeric groups (cross-scale steps sharing a
+  // twenty numeric groups (cross-scale steps sharing a
   // length, kept un-aliased so scales move independently)
   // and seven alias groups (semantic names for one target).
   const cats = {};
@@ -134,8 +140,8 @@ test('G14c3-4: root duplicate values are closed by category', () => {
     cats[c] = (cats[c] || 0) + 1;
     members[c] = (members[c] || 0) + ns.length;
   }
-  assert.deepEqual(cats, { hex: 11, numeric: 19, alias: 7 });
-  assert.deepEqual(members, { hex: 25, numeric: 47, alias: 25 });
+  assert.deepEqual(cats, { hex: 11, numeric: 20, alias: 7 });
+  assert.deepEqual(members, { hex: 25, numeric: 50, alias: 25 });
 });
 
 test('G14c3-5: consumer census closes the sheet', () => {
@@ -154,16 +160,18 @@ test('G14c3-5: consumer census closes the sheet', () => {
   const selfUsed = new Set(
     [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
   // 349 names have an external consumer, one is read only
-  // by other tokens, and the twelve unused names are
+  // by other tokens, and the unused names are the closed
+  // G13z6 registry/scale list plus the G14d0 radius steps
+  // awaiting their components consumer slice.
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so the used census grew by one and it leaves the list.
-  // the closed G13z6 registry/scale list.
   assert.equal(names.filter((n) => used.has(n)).length, 349);
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial', '--radius-11', '--radius-2',
+    '--radius-7', '--radius-xl', '--z-sticky',
   ]);
 });

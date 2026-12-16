@@ -45,7 +45,10 @@ const selfUsed = new Set(
 const unused = names.filter((n) => !used.has(n) && !selfUsed.has(n));
 
 test('G13z6-1: unused census is the registry plus four scale steps', () => {
-  assert.equal(names.length, 362);
+  // G14d0 re-pin: --radius-2/7/11 named in :root
+  // (362 -> 365 names); they join the unused list below
+  // until the components consumer slice rides them.
+  assert.equal(names.length, 365);
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so one more name has a consumer and the unused list
   // below drops it.
@@ -57,7 +60,8 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   assert.deepEqual(unused, [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial', '--radius-11', '--radius-2',
+    '--radius-7', '--radius-xl', '--z-sticky',
   ]);
 });
 
@@ -136,6 +140,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
     assert.equal(tokens.split(marker).length - 1, 1, marker);
   }
   // Comment-only slice: definition census unmoved.
+  // G14d0 re-pin: --radius-2/7/11 named in :root grow
+  // the root block by three (354 -> 357).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [354, 121, 121, 1, 1, 100]);
+    [357, 121, 121, 1, 1, 100]);
 });

@@ -49,7 +49,7 @@ test('G13f0-2: containers stay flex or grid', () => {
 
 test('G13f0-3: exact dashboard overflow-wrap census after tail 7', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 297); // G13x0: twelve more modal cards upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 309); // G13x2: eleven modal cards + charts region upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

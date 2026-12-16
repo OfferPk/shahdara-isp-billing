@@ -53,5 +53,5 @@ test('G13s2-5: census otherwise unmoved', () => {
     .map((h) => h.toLowerCase()));
   assert.deepEqual([...distinct].sort(), []);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap:\s*anywhere;/g) || []).length, 297); // G13x0: twelve more modal cards upgraded
+  assert.equal((css.match(/overflow-wrap:\s*anywhere;/g) || []).length, 309); // G13x2: eleven modal cards + charts region upgraded
 });

@@ -55,12 +55,12 @@ test('G13o2: px font census drops to the blocked/unmatched tail', () => {
     if (m && /-?[\d.]+px/.test(m[1].replace(/var\([^()]*\)/g, ''))) shorthand += 1;
   }
   // Was 14 font-size / 9 shorthand before G13o2.
-  assert.equal(fontSize, 4); // 15px x2 semantic-blocked, 11.5px, 13.5px
+  assert.equal(fontSize, 2); // G13t1: 15px x2 ride --text-px-15; 11.5px, 13.5px stay
   assert.equal(shorthand, 3); // 11.5px x3 unmatched
 });
 
 test('G13o2: blocked/unmatched literals stay, CRLF and hex unchanged', () => {
-  assert.equal((css.match(/font-size: 15px;/g) || []).length, 2);
+  assert.equal((css.match(/font-size: var\(--text-px-15\);/g) || []).length, 2); // G13t1
   assert.equal((css.match(/11\.5px/g) || []).length, 4);
   assert.equal((css.match(/13\.5px/g) || []).length, 1);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);

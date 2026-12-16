@@ -41,9 +41,8 @@ test('G13o5: tokens hold the exact former literal values', () => {
 
 test('G13o5: unmatched rem literals stay literal, never approximated', () => {
   const literals = css.match(/font-size:\s*[0-9.]+rem;/g) || [];
-  assert.equal(literals.length, 16);
-  for (const value of ['0.7', '0.72', '0.78', '0.8', '0.82',
-    '0.84', '0.86', '0.88', '1.1', '1.8']) {
+  assert.equal(literals.length, 8); // G13t1: 0.78/0.8/0.82/0.88 sites ride exact tokens
+  for (const value of ['0.7', '0.72', '0.84', '0.86', '1.1', '1.8']) { // G13t1
     assert.ok(
       literals.some((d) => d.includes(`${value}rem`)),
       `${value}rem still literal`);

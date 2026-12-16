@@ -30,12 +30,12 @@ const navCss = read('nav.css');
 const html = read('index.html');
 
 test('G42c9: census drops from 277 to 273', () => {
-  assert.equal((css.match(/!important/g) || []).length, 199); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42c9: print background and reports display demote', () => {
   assert.ok(css.includes('html:root{min-width:0;min-height:0;background:var(--color-neutral-0)}body{min-width:0;min-height:0;background:var(--color-neutral-0)}')); // G42d1: html:root demotes, beats the root background
-  assert.match(css, /\[data-theme="dark"\] body \{[^}]*!important/);
+  assert.match(css, /\[data-theme="dark"\] body \{\s*background: radial-gradient\(ellipse at 86% -10%, rgb\(23 54 44\) 0, transparent 40%\), rgb\(12 21 18\);/); // G42d7: dark body demotes
   assert.match(css, /#billingReportsView\[data-report-screen="bills"\] #reportsTabStatus > #smartAlertsPanel \{\s*display: none;\s*\}/);
 });
 

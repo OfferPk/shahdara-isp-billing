@@ -24,7 +24,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const html = read('index.html');
 
 test('G42c8: census drops from 283 to 277, then G42c9 to 273', () => {
-  assert.equal((css.match(/!important/g) || []).length, 199); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42c8: duplicate close minima demote under the generic flagged rule', () => {
@@ -46,7 +46,7 @@ test('G42c8: phone modal-heading background demotes, neighbours stay flagged', (
 });
 
 test('G42c8: splice print border and shadow stay flagged', () => {
-  assert.match(css, /\.splice-modal,\s*\.splice-modal-card \{\s*border: none !important;\s*box-shadow: none !important;/);
+  assert.match(css, /\.splice-modal\.splice-modal\.splice-modal,\s*\.splice-modal-card\.splice-modal-card\.splice-modal-card \{\s*border: none;\s*box-shadow: none;/); // G42d7 re-pin
   assert.match(html, /class="dashboard-modal splice-modal"/);
   assert.match(html, /class="dashboard-modal-card splice-modal-card"/);
 });

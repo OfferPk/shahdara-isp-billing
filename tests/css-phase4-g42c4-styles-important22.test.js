@@ -32,7 +32,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c4: census drops from 323 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 199); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42c4: duplicate early flags demote under their later flagged twins', () => {
@@ -58,7 +58,7 @@ test('G42c4: phone shell subset and QC singles demote', () => {
   assert.ok(css.includes(
     '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px;'));
   assert.match(css, /\.qc-wa-icon \{[^}]*min-height: 28px;/);
-  assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\) !important;\s*\}/);
+  assert.match(css, /#applyDataIntegrityFixesBtn#applyDataIntegrityFixesBtn\.integrity-fix-btn \{\s*background: var\(--color-emerald\);\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\);\s*\}/); // G42d7 re-pin
 });
 
 test('G42c4: load-bearing neighbours stay flagged', () => {
@@ -68,5 +68,5 @@ test('G42c4: load-bearing neighbours stay flagged', () => {
   // More-menu highlight: heavier button rival keeps its flags.
   assert.match(css, /#mobileMoreFieldToolsBtn\.more-menu-highlight-btn\{font-weight:700;/); // G42d1: ID-scoped demotion
   // Integrity backgrounds stay flagged (G42c3 probe lesson).
-  assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;/);
+  assert.match(css, /#applyDataIntegrityFixesBtn#applyDataIntegrityFixesBtn\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\);/);
 });

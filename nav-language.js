@@ -13803,7 +13803,21 @@ export const VISIBLE_TEXT_UR = {
   'Span Route / Pole IDs:': 'اسپین راستہ / پول شناخت:',
   'Lineworker / Rigger Name:': 'لائن ورکر / رگر نام:',
   'Environmental Loading State:': 'ماحولی بوجھ حالت:',
-  'Right-of-Way Crossing Authority:': 'راستہ حق کراسنگ اتھارٹی:'
+  'Right-of-Way Crossing Authority:': 'راستہ حق کراسنگ اتھارٹی:',
+  // CSS Phase 4 G22j3 (content-words slice 146): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped, and keyed labels stay with their own
+  // translation keys.
+  'Pole Attachment Height (meters):': 'پول منسلک اونچائی (میٹر):',
+  'Inspector / Lineworker:': 'معائنہ کار / لائن ورکر:',
+  'Impact Tup Mass (kg):': 'اثر ٹپ وزن (kg):',
+  'Trench Burial Depth (meters):': 'خندق دفن گہرائی (میٹر):',
+  'Jetting Technician / Lineworker:': 'جیٹنگ ٹیکنیشن / لائن ورکر:',
+  'Air Compressor Pressure (Bar):': 'ہوا کمپریسر دباؤ (Bar):',
+  'Push Blowing Speed (m/min):': 'دھکیل پھونک رفتار (m/min):',
+  'Subscriber / Trunk Feeder:': 'صارف / ٹرنک فیڈر:',
+  'Lead Splicer / Inspector:': 'سربراہ اسپلائسر / معائنہ کار:',
+  'Shave Window Length (mm):': 'شیو کھڑکی لمبائی (mm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -15022,7 +15036,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Opening cash float amount': 'ابتدائی نقد فلوٹ رقم',
   'Cash received at': 'نقد وصولی مقام',
   'Payment amount': 'ادائیگی رقم',
-  'Amount paid': 'ادا شدہ رقم'
+  'Amount paid': 'ادا شدہ رقم',
+  // CSS Phase 4 G22j3 (content-words slice 146): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'PKR 5000 notes': 'PKR 5000 کے نوٹ',
+  'PKR 1000 notes': 'PKR 1000 کے نوٹ',
+  'PKR 500 notes': 'PKR 500 کے نوٹ',
+  'PKR 100 notes': 'PKR 100 کے نوٹ',
+  'PKR 50 notes': 'PKR 50 کے نوٹ',
+  'Total bill in rupees': 'کل بل روپوں میں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

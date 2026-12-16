@@ -594,7 +594,7 @@ test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (
   // (modal-scoped) are BELOW the 44px floor — recorded deviations, the
   // user's explicit decision. (The FCS 34px close is a fourth 34px
   // defeater in the codebase; see the Field Mode note above.)
-  assert.match(styles, /#closeMobileCustomerSearchModalBtn \{[^}]*min-height: 34px !important;/s, '34px FCS close defeater present (user decision 2026-12-06)');
+  assert.match(styles, /#closeMobileCustomerSearchModalBtn \{[^}]*min-height: 34px;/s, '34px FCS close present; generic flagged close defeater governs (G42c8)');
   assert.match(styles, /#mobileCustomerSearchModal \.fcs-action-btn \{[^}]*min-height: 38px !important;/s, '38px FCS action defeater present (user decision 2026-12-06)');
   // Bottom-sheet picker (2026-12-06): the generic picker sheet's 34px ✕
   // close sits below the 44px floor — a class-only defeater measured
@@ -607,7 +607,7 @@ test('r2 R6c: the 44px floor is intact and the defeaters are the recorded ones (
   // defeater below the 44px floor (recorded deviation, mirroring the QC
   // close precedent). It is the sixth 34px defeater in the codebase
   // (see the Field Mode note above).
-  assert.match(styles, /#networkHealthModal #networkHealthModalClose \{[^}]*min-height: 34px !important;/s, '34px network-health close defeater present (user decision 2026-12-06)');
+  assert.match(styles, /#networkHealthModal #networkHealthModalClose \{[^}]*min-height: 34px;/s, '34px network-health close present; generic flagged close defeater governs (G42c8)');
   // Global close-button sweep (2026-12-06, user decision): the unified
   // 34px close sits below the 44px floor, so the sweep adds a
   // class-scoped defeater (0,2,1) — without it a close renders 34x44

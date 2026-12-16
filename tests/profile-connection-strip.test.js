@@ -1,3 +1,4 @@
+// G42c8: duplicate close minimum / splice print flags demoted; generic flagged close rule and later print rule still govern.
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G42j: slate muted literal rides the flipping slate tokens; pins assert token spelling / new ratchet.
 // G38c re-pin: 12/16/20 padding/margin in space-token form (value-identical).
@@ -153,7 +154,7 @@ test('sheet: the close is a 34px circle with a 16px SVG X; restore puts the X ba
   assert.equal(button[1], CLOSE_SVG, 'the static close shows the 16px SVG X, not a bare ✕ glyph');
   const rule = styles.match(/\.profile-section-sheet:not\(\.profile-delete-centered\) #profileSectionSheetClose \{[^}]*\}/);
   assert.ok(rule, 'the id-scoped close override must exist');
-  for (const part of ['width: 34px', 'height: 34px', 'min-width: 34px', 'min-height: 34px !important', 'border-radius: 50%', 'background: #f1f5f9', 'color: #334155', 'border: 1px solid #e2e8f0']) {
+  for (const part of ['width: 34px', 'height: 34px', 'min-width: 34px', 'min-height: 34px;', 'border-radius: 50%', 'background: #f1f5f9', 'color: #334155', 'border: 1px solid #e2e8f0']) {
     assert.ok(rule[0].includes(part), `the close rule must carry ${part}`);
   }
   assert.ok(!rule[0].includes('width: 44px'), 'the close is no longer the 44px square');

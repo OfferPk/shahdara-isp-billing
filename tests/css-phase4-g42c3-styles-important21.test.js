@@ -32,8 +32,8 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const nav = read('nav.css');
 
-test('G42c3: census drops from 334 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283', () => {
-  assert.equal((css.match(/!important/g) || []).length, 283); // G42c6: fourteen more demote; G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
+test('G42c3: census drops from 334 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
+  assert.equal((css.match(/!important/g) || []).length, 277); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
 });
 
 test('G42c3: class [hidden] guards demote under the nav bare guard', () => {

@@ -37,8 +37,8 @@ const ID_ARM = [
   'ribbonSpliceQaModal', 'fastConnectorQaModal', 'thermalCyclingModal',
 ];
 
-test('G42c7: census drops from 291 to 283', () => {
-  assert.equal((css.match(/!important/g) || []).length, 283);
+test('G42c7: census drops from 291 to 283, then G42c8 to 277', () => {
+  assert.equal((css.match(/!important/g) || []).length, 277); // G42c8: six more demote
 });
 
 test('G42c7: four class-arm QA print width pairs demote', () => {

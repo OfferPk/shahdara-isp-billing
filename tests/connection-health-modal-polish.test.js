@@ -31,7 +31,7 @@ test('connection-health polish: close is a 34px soft-slate SVG X, shared rule is
   // shared rule); values unchanged, only min-height keeps its flag.
   assert.match(defeater[0], /width: 34px;/, 'close is 34px wide');
   assert.match(defeater[0], /height: 34px;/, 'close is 34px tall');
-  assert.match(defeater[0], /min-height: 34px !important;/, 'close defeats the 44px floor');
+  assert.match(defeater[0], /min-height: 34px;/, 'close 34px; generic flagged close defeater beats the floor (G42c8)');
   assert.match(defeater[0], /background: var\(--color-slate-100\);/, 'close bg is the soft-slate token');
   assert.match(defeater[0], /color: var\(--color-slate-700\);/, 'close text is the slate token');
   assert.match(defeater[0], /font-size: 16px;/, 'close glyph is 16px');

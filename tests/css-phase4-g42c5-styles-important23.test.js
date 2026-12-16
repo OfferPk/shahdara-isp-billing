@@ -23,8 +23,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c5: census drops from 312 to 305, then G42c6 to 291, then G42c7 to 283', () => {
-  assert.equal((css.match(/!important/g) || []).length, 283); // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width)
+test('G42c5: census drops from 312 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
+  assert.equal((css.match(/!important/g) || []).length, 277); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width)
 });
 
 test('G42c5: duplicate min-height defeaters demote under flagged twins', () => {
@@ -36,7 +36,7 @@ test('G42c5: duplicate min-height defeaters demote under flagged twins', () => {
 
 test('G42c5: QC non-success close demotes under the general close flag', () => {
   assert.match(css, /#quickCollectModal:not\(\.qc-success-open\) #closeQuickCollectModalBtn \{[^}]*min-height: 34px;\s*\}/);
-  assert.match(css, /#quickCollectModal #closeQuickCollectModalBtn \{[^}]*min-height: 34px !important;/);
+  assert.match(css, /#quickCollectModal #closeQuickCollectModalBtn \{[^}]*min-height: 34px;/); // G42c8: generic flagged close rule governs
 });
 
 test('G42c5: print display rules demote with no flagged rival', () => {

@@ -1,3 +1,4 @@
+// G42c8: duplicate close minimum / splice print flags demoted; generic flagged close rule and later print rule still govern.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -184,7 +185,7 @@ test('install sheet: the close button is a 34px soft-slate circle with a 16px SV
   const rule = styles.match(/\.profile-section-sheet:not\(\.profile-delete-centered\) #profileSectionSheetClose \{[^}]*\}/);
   assert.ok(rule, 'the id-scoped close override must exist');
   assert.ok(rule[0].includes('width: 34px') && rule[0].includes('height: 34px'), 'the close is a 34px tap target');
-  assert.ok(rule[0].includes('min-height: 34px !important'), 'the 34px minimum beats the 44px !important floor (the probe measured 34×44 before the !important)');
+  assert.ok(rule[0].includes('min-height: 34px;'), 'the 34px minimum beats the 44px !important floor (the probe measured 34×44 before the !important)');
   assert.ok(rule[0].includes('border-radius: 50%'), 'the close is a circle');
   assert.ok(rule[0].includes('background: #f1f5f9'), 'the close background is soft slate, not overdue-red');
   assert.ok(rule[0].includes('color: #334155'), 'the close icon is slate');

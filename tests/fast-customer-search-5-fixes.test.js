@@ -123,7 +123,7 @@ test('FCS 5 fixes D2: the close is a 34px soft-slate ✕ (shared X SVG), a confo
   assert.ok(closeRule, 'id-scoped close rule exists');
   // G42b5 demoted the ID close flags; value unchanged.
   assert.ok(closeRule[0].includes('width: 34px;'), 'close is 34px wide');
-  assert.ok(closeRule[0].includes('min-height: 34px !important;'), 'close defeats the 44px floor');
+  assert.ok(closeRule[0].includes('min-height: 34px;'), 'close 34px; generic flagged close defeater beats floor (G42c8)');
   assert.ok(closeRule[0].includes('background: var(--color-slate-100)'), 'soft-slate background (token, dark-safe)');
   assert.ok(closeRule[0].includes('color: var(--color-slate-700)'), 'soft-slate glyph colour (token, dark-safe)');
 

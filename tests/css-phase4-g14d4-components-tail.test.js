@@ -38,9 +38,11 @@ test('G14d4-1: two rgba sites ride exact color-mix', () => {
 });
 
 test('G14d4-2: the one remaining rgba is the overheads shadow', () => {
-  assert.equal(count(/rgba\(/g), 1);
+  // G14d9 re-pin: the frozen --qc-amber-shadow-2-8 token
+  // (named G14d7) is now ridden, so no rgba remains.
+  assert.equal(count(/rgba\(/g), 0);
   assert.ok(css.includes(
-    'box-shadow: 0 2px 8px rgba(217,119,6,0.08);'));
+    'box-shadow: var(--qc-amber-shadow-2-8);'));
   // Its same-hue token is redefined for dark, so it is not
   // a frozen exact ride: root plus both dark blocks.
   assert.equal(
@@ -51,10 +53,11 @@ test('G14d4-3: sole literal z sits between nav and modal', () => {
   assert.deepEqual(
     [...css.matchAll(/z-index\s*:\s*([^;]+);/g)]
       .map((m) => m[1].trim()),
-    ['1055']);
+    // G14d9 re-pin: the site rides --z-1055 (named G14d7).
+    ['var(--z-1055)']);
   const fieldMode = css.slice(css.indexOf('.field-mode-view {'));
   assert.ok(fieldMode.slice(0, fieldMode.indexOf('}'))
-    .includes('z-index: 1055;'));
+    .includes('z-index: var(--z-1055);'));
   // Field mode covers the bottom nav but stays under
   // modals; no exact step token existed for it yet.
   // G14d7 re-pin: the tokens lane named --z-1055 at the
@@ -65,8 +68,9 @@ test('G14d4-3: sole literal z sits between nav and modal', () => {
 });
 
 test('G14d4-4: three mono stacks, exact and accounted for', () => {
-  const stack =
-    'font-family: ui-monospace, SFMono-Regular, Menlo, monospace;';
+  // G14d9 re-pin: the three sites ride --font-mono
+  // (named G14d7 at the exact stack).
+  const stack = 'font-family: var(--font-mono);';
   assert.equal(count(new RegExp(
     stack.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')), 3);
   for (const sel of ['.field-mode-id-chip {',

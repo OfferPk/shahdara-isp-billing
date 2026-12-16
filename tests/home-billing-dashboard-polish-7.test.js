@@ -133,7 +133,8 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
   // G13y5: width rides var(--border-width), still exactly 1px.
   assert.ok(banner.includes('border: var(--border-width) solid var(--ds-warning-border)'), 'banner border is the amber token');
   assert.ok(banner.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
-  assert.ok(banner.includes('box-shadow: 0 2px 8px rgba(217,119,6,0.08)'), 'banner shadow is the one literal rgba (no token exists)');
+  // G14d9: shadow rides the frozen --qc-amber-shadow-2-8 token (exact geometry/hue/alpha).
+  assert.ok(banner.includes('box-shadow: var(--qc-amber-shadow-2-8)'), 'banner shadow rides the frozen amber token');
   assert.ok(banner.includes('margin: 0 0 var(--space-2-5)'), 'banner margin is the 10px gap');
   assert.ok(!banner.includes('border-left'), 'border-left is replaced by the ::before strip');
   assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px ::before strip in the strong amber token');

@@ -37,7 +37,9 @@ test('G14c4-2: colour census final — hex zero, one rgba stays', () => {
   // onto exact color-mix (black 35% / white 85%); only the
   // overheads banner shadow stays rgba — its amber has no
   // frozen exact token (the qc amber flips in dark).
-  assert.equal(count(/rgba\(/g), 1);
+  // G14d9 re-pin: that frozen token was named (G14d7) and
+  // is now ridden, so no rgba remains in the sheet.
+  assert.equal(count(/rgba\(/g), 0);
   assert.equal(count(/hsla?\(/g), 0);
 });
 
@@ -82,13 +84,16 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   // G14d3 rode the last four on --radius-2/7/11, closing it).
   assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 176);
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
-  // One literal stacking step between nav and modal.
+  // One stacking step between nav and modal.
+  // G14d9 re-pin: it rides --z-1055 (named G14d7).
   assert.deepEqual(
     [...css.matchAll(/z-index\s*:\s*([^;]+);/g)].map((m) => m[1].trim()),
-    ['1055']);
+    ['var(--z-1055)']);
   // Fonts: token stacks plus the mono stack and inherit.
+  // G14d9 re-pin: mono rides --font-mono (named G14d7).
   assert.equal(count(/font-family\s*:\s*var\(--font-sans\);/g), 7);
   assert.equal(count(/font-family\s*:\s*var\(--font-urdu\);/g), 1);
-  assert.equal(count(/font-family\s*:\s*ui-monospace/g), 3);
+  assert.equal(count(/font-family\s*:\s*var\(--font-mono\);/g), 3);
+  assert.equal(count(/font-family\s*:\s*ui-monospace/g), 0);
   assert.equal(count(/font-family\s*:\s*inherit;/g), 3);
 });

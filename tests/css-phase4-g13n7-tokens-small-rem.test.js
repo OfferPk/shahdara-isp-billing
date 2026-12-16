@@ -3,8 +3,8 @@
 // (16 sites in bulk-collect, customer-import and
 // new-customer-tag) are named in tokens.css as --text-rem-*
 // at their identical values, so nothing renders differently
-// in either theme. The rem longhand family stays literal for
-// its own bounded slice. No new hex, parity untouched.
+// in either theme. The rem longhand family rode the same
+// tokens in G13o3. No new hex, parity untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,10 +79,12 @@ test('G13n7-4: weights and family spellings are untouched', () => {
   }
 });
 
-test('G13n7-5: rem longhand family stays literal for its own slice', () => {
+test('G13n7-5: rem longhand family rode tokens in G13o3', () => {
+  // G13o3: the 52 rem longhand sites now ride --text-rem-*
+  // at identical values; no rem longhand literal remains.
   let longhand = 0;
   for (const f of SMALL) {
     longhand += [...strip(read(f)).matchAll(/font-size:\s*[\d.]+rem/g)].length;
   }
-  assert.equal(longhand, 52);
+  assert.equal(longhand, 0);
 });

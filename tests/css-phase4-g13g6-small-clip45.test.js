@@ -42,8 +42,8 @@ test('G13g6: tag review/total lines wrap anywhere', () => {
     '.nct-total-line strong'])
     assert.ok(wraps(nct, sel), sel);
   // G48a fence: row meta stays break-word only.
-  assert.ok(nct.includes('.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word;'));
-  assert.ok(!nct.includes('.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere;'));
+  assert.ok(nct.includes('.nct-row-meta { font-size: var(--text-rem-0-78); color: var(--muted); overflow-wrap: break-word;')); // G13o3: 0.78rem rides --text-rem-0-78
+  assert.ok(!nct.includes('.nct-row-meta { font-size: var(--text-rem-0-78); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere;'));
 });
 
 test('G13g6: profile action and expenses heading lines wrap anywhere', () => {

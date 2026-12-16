@@ -70,7 +70,10 @@ test('G39a: migrated census is present and non-scale values stay literal', () =>
   assert.ok(spaceUses >= 220, `expected migrated padding/margin census, got ${spaceUses}`);
   assert.ok(radiusUses >= 110, `expected migrated radius census, got ${radiusUses}`);
   assert.match(css, /padding:\s*14px/, 'non-scale 14px padding stays literal');
-  assert.match(css, /border-radius:\s*16px/, 'non-scale 16px radius stays literal');
+  // G14d6: 16px is an exact named step now (--radius-16) and
+  // fully token-ridden; 20px has no token and stays literal.
+  assert.match(css, /border-radius:\s*20px/, 'non-scale 20px radius stays literal');
+  assert.doesNotMatch(css, /border-radius:\s*16px;/);
 });
 
 test('G39a: nav.css CRLF endings preserved', () => {

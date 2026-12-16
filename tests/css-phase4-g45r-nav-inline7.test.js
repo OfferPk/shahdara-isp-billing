@@ -11,7 +11,8 @@ const nav = read('nav.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G45r: shared log classes carry the old values', () => {
   assert.match(nav, /\.nav-log-empty \{\s*padding: var\(--space-2-5\);\s*color: var\(--muted\);\s*font-size: var\(--text-tab\);\s*text-align: center;/);
-  assert.match(nav, /\.nav-log-item \{\s*border: var\(--border-width\) solid var\(--line\);\s*border-radius: 6px;\s*padding: var\(--space-2\) var\(--space-3\);/);
+  // G14d6: the 6px radius rides --radius-6 (exact).
+  assert.match(nav, /\.nav-log-item \{\s*border: var\(--border-width\) solid var\(--line\);\s*border-radius: var\(--radius-6\);\s*padding: var\(--space-2\) var\(--space-3\);/);
   assert.match(nav, /\.nav-log-head \{\s*display: flex;\s*justify-content: space-between;\s*font-weight: 700;/);
   assert.match(nav, /\.nav-log-meta \{\s*color: var\(--muted\);\s*font-size: var\(--text-tab\);/);
 });

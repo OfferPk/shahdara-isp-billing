@@ -42,7 +42,7 @@
   border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 11px;
+  border-radius: var(--radius-11);
   cursor: pointer;
   margin-inline-end: var(--space-1);
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
@@ -6897,7 +6897,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-olts-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 760px;
@@ -7006,7 +7006,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-identifier-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 760px;
@@ -7107,7 +7107,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-mpo-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 760px;
@@ -7300,7 +7300,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-bfa-modal {
   max-width: 860px;
   width: 95%;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   overflow-wrap: anywhere;
 }
 
@@ -7348,7 +7348,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-sls-modal {
   max-width: 860px;
   width: 95%;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   overflow-wrap: anywhere;
 }
 
@@ -7406,7 +7406,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-cleaning-modal {
   max-width: 860px;
   width: 95%;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   overflow-wrap: anywhere;
 }
 
@@ -7791,7 +7791,7 @@ body {
 .pending-actions-modal {
   width: 95%;
   max-width: 580px;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   border: var(--border-width) solid var(--border-color);
   background: var(--bg-surface);
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
@@ -8267,7 +8267,7 @@ body {
   font-size: var(--text-rem-0-75);
   background: var(--bg-muted);
   padding: var(--space-0-25) var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: var(--text-muted);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -8289,7 +8289,7 @@ body {
 .method-tag {
   background: var(--ds-divider);
   padding: var(--space-0-25) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   font-weight: 600;
   text-transform: capitalize;
   overflow-wrap: break-word;
@@ -8302,7 +8302,7 @@ body {
   color: var(--color-info-dark);
   background: var(--qc-low-bg);
   padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border-inline-start: 3px solid var(--qc-low-text);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -8771,7 +8771,7 @@ body {
 /* PWA Status Modal */
 .pwa-status-dialog {
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: 0;
   max-width: 540px;
   width: 92vw;
@@ -9465,7 +9465,7 @@ body {
 }
 .qc-proof-img {
   max-height: 80px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   margin-top: var(--space-1);
   display: block;
 }
@@ -9654,7 +9654,7 @@ body {
 .clean-audit-badge {
   display: inline-block;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-neutral-0);
@@ -9728,7 +9728,7 @@ body {
   font-weight: 700;
   font-size: var(--text-xs);
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -9797,7 +9797,7 @@ body {
 .vfl-log-item {
   padding: var(--space-2) var(--space-2-5);
   background: rgba(15, 23, 42, 0.4);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: var(--border-width) solid var(--border);
   font-size: var(--text-xs);
   display: flex;
@@ -9827,7 +9827,7 @@ body {
 }
 .ribbon-log-item {
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);
@@ -9862,7 +9862,7 @@ body {
 }
 .nav-log-item {
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   font-size: var(--text-tab);

@@ -21,9 +21,9 @@ const count = (re) => (css.match(re) || []).length;
 
 test('G14d1-1: first 24 exact sites ride their radius tokens', () => {
   assert.equal(count(/border-radius:\s*var\(--radius-9\);/g), 3);
-  assert.equal(count(/border-radius:\s*var\(--radius-16\);/g), 13); // G14d2 +8
-  assert.equal(count(/border-radius:\s*var\(--radius-6\);/g), 26); // G14d2 +14
-  assert.equal(count(/border-radius:\s*var\(--radius-4\);/g), 6); // G14d2 +2
+  assert.equal(count(/border-radius:\s*var\(--radius-16\);/g), 21); // G14d2 +8, G14d6 +8
+  assert.equal(count(/border-radius:\s*var\(--radius-6\);/g), 32); // G14d2 +14, G14d6 +6
+  assert.equal(count(/border-radius:\s*var\(--radius-4\);/g), 9); // G14d2 +2, G14d6 +3
   // The 9px step is exhausted in this sheet.
   assert.equal(count(/border-radius:\s*9px;/g), 0);
 });
@@ -44,9 +44,9 @@ test('G14d1-3: remaining literal radius census pinned exact', () => {
   const by = {};
   for (const v of vals) by[v] = (by[v] || 0) + 1;
   assert.deepEqual(by, {
-    // G14d2 tail after the second 24-site slice.
-    '6px': 6, '16px': 8, '50%': 12, '4px': 3, '20px': 4,
-    '20px 20px 0 0': 2, '11px': 1, '9999px': 1, '30px': 1,
+    // G14d6 close: only no-token geometry remains literal.
+    '50%': 12, '20px': 4,
+    '20px 20px 0 0': 2, '9999px': 1, '30px': 1,
   });
 });
 

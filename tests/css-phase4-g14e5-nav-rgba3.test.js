@@ -1,0 +1,64 @@
+// CSS Phase 4 G14e5 — nav rgba 3 (nav.css only).
+// The next 24 pure black/white rgba sites in file order
+// ride color-mix at the identical alpha (the G14d4 /
+// G14e0 / G14e3 pattern): the macro-bend, attenuator,
+// ORL, cleaver, OLTS, identifier and MPO modal shadows
+// with their svg-wrap shadows, the fast-connector,
+// OTDR-launch, BFA, SLS and talkset svg-wrap shadows,
+// the topbar pending hover and badge, and the pending-
+// actions modal double shadow. Coloured rgba and the
+// later black/white sites stay for later bounded
+// slices. CRLF endings preserved. No new hex/token,
+// no visual change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (css.match(re) || []).length;
+
+test('G14e5-1: rgba census falls by the 24 ridden sites', () => {
+  assert.equal(count(/\brgba\(/g), 93);
+  assert.equal(count(
+    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 72);
+  assert.equal(count(/color-mix\(/g), 81);
+});
+
+test('G14e5-2: no black/white rgba ahead of the tab-count pill', () => {
+  // The pending-actions modal double shadow holds the
+  // 23rd and 24th ridden sites in this slice; the
+  // tab-count pill background is the next black/white
+  // rgba in file order and stays for slice 4.
+  const cut = css.indexOf('.tab-count-pill {');
+  assert.ok(cut > 0);
+  assert.equal((css.slice(0, cut)
+    .match(/rgba\((?:0, 0, 0|255, 255, 255),/g) || []).length, 0);
+  assert.match(css.slice(cut),
+    /\.tab-count-pill \{[^}]*background: rgba\(0, 0, 0, 0\.08\);/);
+});
+
+test('G14e5-3: ridden sites keep their exact alpha', () => {
+  assert.match(css, /\.macro-bend-modal \{[^}]*box-shadow: 0 25px 50px -12px color-mix\(in srgb, black 25%, transparent\);/);
+  assert.match(css, /\.macro-bend-svg-wrap \{[^}]*box-shadow: 0 4px 12px color-mix\(in srgb, black 15%, transparent\);/);
+  assert.match(css, /\.olts-ref-wrap \{[^}]*box-shadow: 0 2px 8px color-mix\(in srgb, black 10%, transparent\);/);
+  assert.match(css, /\.talkset-svg-wrap \{[^}]*box-shadow: 0 4px 12px color-mix\(in srgb, black 15%, transparent\);/);
+  assert.match(css, /\.pending-actions-modal \{[^}]*box-shadow: 0 20px 25px -5px color-mix\(in srgb, black 20%, transparent\), 0 10px 10px -5px color-mix\(in srgb, black 10%, transparent\);/);
+});
+
+test('G14e5-4: remaining rgba are coloured or later black/white', () => {
+  const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
+    .map((m) => m.slice(1, 4).join(','));
+  assert.equal(rgba.length, 93);
+  assert.equal(rgba.filter((c) => c === '0,0,0').length, 11);
+  assert.equal(rgba.filter((c) => c === '255,255,255').length, 9);
+});
+
+test('G14e5-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal(count(/var\(--/g), 2847);
+  assert.equal(count(/overflow-wrap: anywhere/g), 562);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+});

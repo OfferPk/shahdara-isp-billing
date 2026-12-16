@@ -19,22 +19,21 @@ const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const count = (re) => (css.match(re) || []).length;
 
 test('G14e3-1: rgba census falls by the 24 ridden sites', () => {
-  assert.equal(count(/\brgba\(/g), 117);
+  assert.equal(count(/\brgba\(/g), 93); // G14e5 re-pin: next 24 ride too
   assert.equal(count(
-    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 48);
-  assert.equal(count(/color-mix\(/g), 57);
+    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 72);
+  assert.equal(count(/color-mix\(/g), 81);
 });
 
 test('G14e3-2: no black/white rgba ahead of the macro-bend modal', () => {
-  // The splitter-tree svg wrap is the 24th ridden site in
-  // this slice; the macro-bend modal shadow is the next
-  // black/white rgba in file order and stays for slice 3.
-  const cut = css.indexOf('.macro-bend-modal {');
+  // G14e5 re-pin: slice 3 rides the macro-bend modal onward;
+  // the tab-count pill is the next black/white rgba in order.
+  const cut = css.indexOf('.tab-count-pill {');
   assert.ok(cut > 0);
   assert.equal((css.slice(0, cut)
     .match(/rgba\((?:0, 0, 0|255, 255, 255),/g) || []).length, 0);
   assert.match(css.slice(cut),
-    /\.macro-bend-modal \{[^}]*box-shadow: 0 25px 50px -12px rgba\(0, 0, 0, 0\.25\);/);
+    /\.tab-count-pill \{[^}]*background: rgba\(0, 0, 0, 0\.08\);/);
 });
 
 test('G14e3-3: ridden sites keep their exact alpha', () => {
@@ -49,8 +48,8 @@ test('G14e3-3: ridden sites keep their exact alpha', () => {
 test('G14e3-4: remaining rgba are coloured or later black/white', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 117);
-  assert.equal(rgba.filter((c) => c === '0,0,0').length, 35);
+  assert.equal(rgba.length, 93);
+  assert.equal(rgba.filter((c) => c === '0,0,0').length, 11);
   assert.equal(rgba.filter((c) => c === '255,255,255').length, 9);
 });
 

@@ -103,9 +103,9 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
   assert.equal(count(/forced-colors/g), 1);
   assert.deepEqual([...new Set(values('font-weight'))].sort(),
     ['300', '400', '500', '600', '700', '800']);
-  // G14e0+G14e3 re-pin: 48 black/white rgba ride color-mix.
-  assert.equal(count(/\brgba\(/g), 117);
-  assert.equal(count(/color-mix\(/g), 57);
+  // G14e0+G14e3+G14e5 re-pin: 72 black/white rgba ride color-mix.
+  assert.equal(count(/\brgba\(/g), 93);
+  assert.equal(count(/color-mix\(/g), 81);
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
   assert.equal(values('left').length + values('right').length, 14);

@@ -114,10 +114,13 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   }
   const selfUsed = new Set(
     [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
-  assert.equal(names.filter((n) => used.has(n)).length, 346);
+  // G22h4 slice 127 re-pin: a consumer merged after the
+  // audit now reads one more name, so the used census
+  // moved by one and the alias-only list shrank.
+  assert.equal(names.filter((n) => used.has(n)).length, 347);
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
-    ['--color-neutral-50', '--dash-shadow']);
+    ['--dash-shadow']);
   // No consumer anywhere in CSS or the shell: the nine
   // breakpoint registry steps (media queries cannot read
   // custom properties, so the registry is documentation

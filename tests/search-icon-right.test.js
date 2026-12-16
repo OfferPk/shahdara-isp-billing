@@ -29,7 +29,9 @@ test('search icon right: input text clears the icon on the right', () => {
 });
 
 test('search icon right: 360px rule keeps the right clearance', () => {
-  const small = styles.slice(styles.indexOf('@media (max-width: 380px)'));
+  // G13v8: the 360 topbar block aligned to 380, so anchor on the
+  // DS-0 380 block that carries the search rule, not the first 380.
+  const small = styles.slice(styles.indexOf('@media (max-width: 380px) {\n  .topbar { padding: 0 6px;'));
   const rule = small.match(/\.global-search-control input \{([^}]*)\}/)[1];
   assert.match(rule, /padding-right: 36px;/);
   assert.ok(!rule.includes('padding-inline:'), 'no shorthand reset that cuts words under the icon');

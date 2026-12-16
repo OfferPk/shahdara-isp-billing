@@ -59,10 +59,9 @@ test('G13u7: the styles rare tail is pinned at its census', () => {
   const rare = Object.fromEntries(
     [...styles].filter(([value]) => !SCALE.includes(value))
       .sort((a, b) => a[0] - b[0]));
-  assert.deepEqual(rare, {
-    320: 1, 360: 8, 420: 1, 500: 1, 720: 1,
-    768: 1, 860: 1, 960: 1, 1050: 2, 1100: 1,
-  });
+  // G13v8: the styles lane aligned the tail onto the scale;
+  // only the held 320 site remains for its final slice.
+  assert.deepEqual(rare, { 320: 1 });
 });
 
 test('G13u7: every scale step is in live use somewhere', () => {

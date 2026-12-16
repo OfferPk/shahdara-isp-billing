@@ -297,16 +297,16 @@ const CARD_MAIN_GAP_PX = 12;
 const CARD_LEFT_MIN_PX = 44; // number badge (~34px) + its 10px gap
 
 test('QC-7 fix 3: a 360px media rule makes the picker card row wrap', () => {
-  const blocks = mediaBlocks(styles, '@media (max-width: 360px)');
+  const blocks = mediaBlocks(styles, '@media (max-width: 380px)');
   const cardRows = blocks.filter((block) => block.includes('.qc3-card-main'));
-  assert.equal(cardRows.length, 1, 'exactly one 360px media rule must carry .qc3-card-main');
+  assert.equal(cardRows.length, 1, 'exactly one 380px media rule must carry .qc3-card-main (G13v8)');
   assert.ok(cardRows[0].includes('flex-wrap: wrap'), 'card row must carry flex-wrap: wrap');
 });
 
 test('QC-7 fix 3: the wrapped figures stay right-aligned on their own line', () => {
-  const blocks = mediaBlocks(styles, '@media (max-width: 360px)');
+  const blocks = mediaBlocks(styles, '@media (max-width: 380px)');
   const figures = blocks.filter((block) => block.includes('.qc3-figures'));
-  assert.equal(figures.length, 1, 'exactly one 360px media rule must carry .qc3-figures');
+  assert.equal(figures.length, 1, 'exactly one 380px media rule must carry .qc3-figures (G13v8)');
   // Sharafat 95: the figures' spacer is a logical margin now
   // (margin-inline-start: auto) so they stay right-aligned in Urdu mode.
   assert.ok(figures[0].includes('margin-inline-start: auto'), 'figures must carry margin-inline-start: auto');

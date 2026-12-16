@@ -32,7 +32,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c4: census drops from 323 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 251); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
+  assert.equal((css.match(/!important/g) || []).length, 241); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
 });
 
 test('G42c4: duplicate early flags demote under their later flagged twins', () => {

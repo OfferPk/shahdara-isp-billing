@@ -26,7 +26,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42d2: census drops from 260 to 251', () => {
-  assert.equal((css.match(/!important/g) || []).length, 251);
+  assert.equal((css.match(/!important/g) || []).length, 241); // G42d3: ten more demote (cert print bg/colour x5)
 });
 
 test('G42d2: dark MoM active-month row demotes', () => {

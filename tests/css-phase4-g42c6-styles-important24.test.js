@@ -33,12 +33,13 @@ const DEMOTED = [
 ];
 
 test('G42c6: census drops from 305 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 251); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
+  assert.equal((css.match(/!important/g) || []).length, 241); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
 });
 
 test('G42c6: seven cert print width pairs demote', () => {
   for (const name of DEMOTED) {
-    const sel = ['plan-migration', 'optical-acceptance'].includes(name)
+    const sel = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
+      'dispersion-cert', 'bend-loss-cert'].includes(name) // G42d3: repeated-class print selectors
       ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
       : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';
     const rule = new RegExp(sel + ' \\{[^}]*' +
@@ -51,7 +52,8 @@ test('G42c6: cert print background and colour stay flagged', () => {
   for (const name of DEMOTED) {
     // G42d2 demoted plan-migration/optical-acceptance bg/colour
     // under repeated-class selectors; the rest stay flagged.
-    const demotedBg = ['plan-migration', 'optical-acceptance'].includes(name);
+    const demotedBg = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
+      'dispersion-cert', 'bend-loss-cert'].includes(name); // G42d3
     const sel = demotedBg
       ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
       : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';

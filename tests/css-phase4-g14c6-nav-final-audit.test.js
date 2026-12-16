@@ -20,8 +20,8 @@ const values = (prop) => decls.filter(([p]) => p === prop).map(([, v]) => v);
 test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  // G14d1: first 24 exact radius literals ride tokens.
-  assert.equal(count(/var\(--/g), 2804);
+  // G14d1+G14d2: 48 exact radius literals ride tokens.
+  assert.equal(count(/var\(--/g), 2828);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -65,11 +65,11 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 459); // G14d1 radius slice
+  assert.equal(px.length, 435); // G14d1+G14d2 radius slices
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    width: 62, height: 49, 'min-height': 37, 'border-radius': 50,
+    width: 62, height: 49, 'min-height': 37, 'border-radius': 26, // G14d2
     'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 60,
     'letter-spacing': 17, gap: 11, padding: 21,
     'margin-inline-start': 2, right: 1, 'min-width': 14,

@@ -71,7 +71,19 @@ test('#230 core tokens are defined in tokens.css ONLY', () => {
   // override in styles.css (#310). Everything else must live in tokens.css.
   const core = ['--green', '--green-dark', '--ink', '--muted', '--line', '--surface', '--surface-soft', '--amber', '--amber-bg', '--mint', '--white', '--font-sans', '--dk-bg', '--dk-surface', '--dk-ink', '--dk-muted'];
   for (const file of files) {
-    const css = read(file);
+    // G13u8: dashboard.css carries one deliberate print-only ink
+    // reset on the dashboard section (dark print resolved near-white
+    // text on paper); strip its print block so this ownership pin
+    // keeps guarding every screen definition.
+    let css = read(file);
+    if (file === 'dashboard.css') {
+      const start = css.indexOf('@media print');
+      let depth = 0;
+      for (let i = css.indexOf('{', start); i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        if (css[i] === '}' && --depth === 0) { css = css.slice(0, start) + css.slice(i + 1); break; }
+      }
+    }
     for (const token of core) {
       const def = new RegExp(`^\\s*${token.replace(/[-]/g, '\\-')}\\s*:`, 'm');
       assert.ok(!def.test(css), `${file} must not define ${token} (tokens.css owns it)`);

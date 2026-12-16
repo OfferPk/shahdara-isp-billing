@@ -3059,6 +3059,55 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   .modal-close-btn {
     display: none !important;
   }
+  /* G13u8 print tail: the G15a ink reset covered the statement,
+     invoice, audit and register flows, but a plain dashboard print
+     (and the briefing slip) still resolved dark-theme tokens on
+     paper — near-white card text once the browser drops the dark
+     backgrounds, and black slip text on the dark surface the slip
+     forces with exact colour adjustment. Reset the flipped tokens
+     this sheet consumes to their light values on the dashboard
+     section, in print only, mirroring the G15a list. Values ride
+     the fixed neutral and brand scale tokens, so this sheet keeps
+     its zero-hex census; the slate and soft-surface steps land on
+     the nearest neutral step, print only. Screen rendering in
+     both themes is untouched, and light-theme print resolves the
+     same values it already had. */
+  #billingDashboard {
+    --ink: var(--color-neutral-900);
+    --muted: var(--color-neutral-500);
+    --line: var(--color-neutral-200);
+    --surface: var(--color-neutral-0);
+    --surface-soft: var(--color-neutral-50);
+    --surface-sunken: var(--color-neutral-50);
+    --bg-soft: var(--color-neutral-50);
+    --border: var(--color-neutral-200);
+    --border-color: var(--color-neutral-200);
+    --green: var(--color-brand-600);
+    --color-slate-50: var(--color-neutral-50);
+    --color-slate-100: var(--color-neutral-100);
+    --dk-bg: var(--color-neutral-0);
+    --dk-surface: var(--color-neutral-50);
+    --dk-line: var(--color-neutral-200);
+    --dk-ink: var(--color-neutral-900);
+    --dk-muted: var(--color-neutral-500);
+    --dk-subtle: var(--color-neutral-500);
+    --dk-accent: var(--color-brand-600);
+    --ds-card: var(--color-neutral-0);
+    --ds-line: var(--color-neutral-200);
+    color: var(--color-neutral-900);
+  }
+  /* G13u8: the dark slip rules colour the title and signature
+     with the soft surface token and the brand name with the light
+     emerald step; on the reset white slip those resolve near-white
+     and washed out, so print takes the ink and brand steps. The
+     section id outranks the dark twins. */
+  #billingDashboard .briefing-slip-title,
+  #billingDashboard .briefing-signature {
+    color: var(--color-neutral-900);
+  }
+  #billingDashboard .briefing-brand-name {
+    color: var(--color-brand-600);
+  }
   /* G44c: flags kept only where a flagged or higher-specificity rule
      competes — the styles.css phone dialog shell (width, max-width,
      margin, padding) and the dark twins of card, wrapper and slip

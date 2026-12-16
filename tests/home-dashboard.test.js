@@ -355,6 +355,9 @@ test('home dashboard polish: Home clears the FAB band with 84px bottom padding',
   // Home Billing dashboard polish (2026-12-05, item 7): 80px -> 84px
   // (the FAB shrank 50px -> 46px; the band is 122px now).
   assert.ok(dashboardCss.includes('#billingDashboard {'), 'Home container carries its own padding rule');
-  const rule = dashboardCss.slice(dashboardCss.indexOf('#billingDashboard {'), dashboardCss.indexOf('#billingDashboard {') + 120);
+  // G13u8: the print ink reset is an earlier #billingDashboard rule;
+  // anchor on the screen padding declaration itself.
+  const padAt = dashboardCss.indexOf('padding-bottom: calc(var(--space-8) + var(--space-8) + var(--space-5))');
+  const rule = dashboardCss.slice(Math.max(0, padAt - 120), padAt + 120);
   assert.ok(rule.includes('padding-bottom: calc(var(--space-8) + var(--space-8) + var(--space-5))'), 'Home bottom padding is 84px'); // G13dj sum spelling, same 84px
 });

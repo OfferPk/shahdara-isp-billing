@@ -75,8 +75,8 @@ test('G22f8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred seventy-five visible entries before
   // this slice, ten added here; six hundred thirty-six aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1245); // G22g4 slice 117 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 678); // G22g4 slice 117 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1255); // G22g5 slice 118 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 684); // G22g5 slice 118 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close Strip Force QA modal');
   const meterEl = ariaEl('Close ADSS Sag QA Modal');
-  const otherEl = ariaEl('Dues aging distribution chart');
+  const otherEl = ariaEl('Risk Level');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'اسٹرپ فورس QA موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'ADSS سیگ QA موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Dues aging distribution chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Risk Level', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close Strip Force QA modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close ADSS Sag QA Modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Dues aging distribution chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Risk Level');
 });

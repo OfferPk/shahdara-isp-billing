@@ -13394,7 +13394,22 @@ export const VISIBLE_TEXT_UR = {
   'Central Office (Unit A) Tech:': 'مرکزی دفتر (یونٹ A) ٹیکنیشن:',
   'Field Remote (Unit B) Tech:': 'فیلڈ ریموٹ (یونٹ B) ٹیکنیشن:',
   'Intermediate Optical Splitter:': 'درمیانی آپٹیکل اسپلٹر:',
-  'Fiber Length Span (km):': 'فائبر لمبائی فاصلہ (کلومیٹر):'
+  'Fiber Length Span (km):': 'فائبر لمبائی فاصلہ (کلومیٹر):',
+  // CSS Phase 4 G22g6 (content-words slice 119): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Fusion Splices (0.05 dB):': 'فیوژن اسپلائس (0.05 dB):',
+  'Connectors (0.25 dB):': 'کنیکٹرز (0.25 dB):',
+  'Headset Volume (%):': 'ہیڈسیٹ آواز (%):',
+  'Field Notes / Coordination Remarks:': 'فیلڈ نوٹس / رابطہ تبصرے:',
+  'WDM Field Spectrum Preset:': 'WDM فیلڈ اسپیکٹرم پیش سیٹ:',
+  'WDM Grid Standard:': 'WDM گرڈ معیار:',
+  'Noise Floor (dBm):': 'شور کی سطح (dBm):',
+  'Resolution Bandwidth (nm):': 'ریزولوشن بینڈوڈتھ (nm):',
+  'Field Technician / Engineer:': 'فیلڈ ٹیکنیشن / انجینئر:',
+  'Mid-Span Shaving Preset:': 'درمیانی حصہ چھیلنے کا پیش سیٹ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14377,7 +14392,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Owner policy configuration': 'مالک پالیسی ترتیب',
   'Select all': 'سب منتخب کریں',
   'Search defaulters': 'نادہندگان تلاش کریں',
-  'Account Limit': 'کھاتا حد'
+  'Account Limit': 'کھاتا حد',
+  // CSS Phase 4 G22g6 (content-words slice 119): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Risk Level': 'خطرے کی سطح',
+  'Waada promise tier': 'وعدہ درجہ',
+  'Bakaya type': 'بقایا قسم',
+  'Top defaulters debt concentration visualizer': 'بڑے نادہندگان قرض ارتکاز نقشہ',
+  'Generated MikroTik RouterOS script': 'تیار کردہ MikroTik RouterOS اسکرپٹ',
+  'Customers to update': 'تازہ ہونے والے گاہک'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

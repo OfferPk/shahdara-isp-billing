@@ -915,6 +915,7 @@ body.field-mode-open { overflow: hidden; }
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 /* The three header buttons are 34px (user decision 2026-12-06) — below
    the 44px global floor (styles.css:923) and the sharafat-96 F2 >= 40px
@@ -991,6 +992,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
+  overflow-wrap: anywhere;
 }
 .field-mode-search {
   flex: 1 1 auto;
@@ -1449,6 +1451,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .field-mode-action-btn {
   width: 100%;
@@ -2001,7 +2004,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* Edit + delete actions on Saad visit/payment rows and Installation Tracker
    request cards. Layout only — no colours, theme tokens for spacing. */
-.saad-visits-card-actions, .install-tracker-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.saad-visits-card-actions, .install-tracker-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 .saad-visits-card-actions .secondary-button, .install-tracker-card-actions .secondary-button, .saad-visits-payment-actions .secondary-button { min-height: 44px; padding: 0 var(--space-2-5); }
 .saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); overflow-wrap: anywhere; }
 /* SISP-19: hardware custody — token-only, no new hex colors. */
@@ -2725,6 +2728,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 .morning-briefing-pills {
   display: grid;
@@ -3538,6 +3542,7 @@ button:not([hidden]).qc-shop-chip {
   content-visibility: auto;
   contain-intrinsic-size: auto 48px;
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 .prelock-row-main { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .prelock-row-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -3783,6 +3788,7 @@ button.expense-roznamcha-badge {
   display: flex;
   justify-content: flex-end;
   padding: 6px 2px 0;
+  overflow-wrap: anywhere;
 }
 .reminder-cooldown-toggle,
 .field-mode-hide-contacted {
@@ -3802,6 +3808,7 @@ button.expense-roznamcha-badge {
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .reminder-contact-label { font-size: 12.5px; font-weight: 700; color: var(--muted); overflow-wrap: break-word; }
 .reminder-contact-channels { display: flex; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
@@ -3817,7 +3824,7 @@ button.expense-roznamcha-badge {
    Temporary Block button; token-only, no new colour. */
 .defaulter-card-actions:has(.defaulter-block-menu:not([hidden])) { flex-wrap: wrap; }
 .defaulter-block-btn { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
-.defaulter-block-menu { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-1); }
+.defaulter-block-menu { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .defaulter-block-menu[hidden] { display: none; }
 .defaulter-block-option { min-height: 36px; }
 .due-block-badge { font-weight: 700; }
@@ -4623,6 +4630,7 @@ button:not([hidden]).help-info-btn {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .profile-disconnect-section {
   border-top: 1px solid var(--line);
@@ -4775,7 +4783,7 @@ button:not([hidden]).help-info-btn {
 
 /* Part 4A — Area / Mohalla Analytics cards in the Monthly Report. */
 .mohalla-analytics { margin: var(--space-3) 0; overflow-wrap: anywhere; }
-.mohalla-analytics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2-5); }
+.mohalla-analytics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2-5); overflow-wrap: anywhere; }
 /* 6 upgrades (2026-12-05): the grid's article is a bare wrapper now —
    the shared .mohalla-card frame lives on the button alone, so the
    Home dashboard cards (same class, borderless inner button) are
@@ -4843,7 +4851,7 @@ button:not([hidden]).help-info-btn {
    compact cards with a one-line meta and right-pinned actions, so 3–4
    cards show at once instead of half a card. */
 .pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; }
-.pending-actions-header-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.pending-actions-header-actions { display: flex; align-items: center; gap: 6px; flex: none; overflow-wrap: anywhere; }
 .pending-header-icon-btn { background: var(--color-slate-100); border: 1px solid var(--color-slate-300); color: var(--color-slate-700); border-radius: 9px; padding: 6px var(--space-2-5); font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 36px; white-space: nowrap; }
 /* 2026-12-06: the Copy button is an icon-only 34×34 circle now (the
    "Copy List" text span was removed — a 34px circle cannot hold it;

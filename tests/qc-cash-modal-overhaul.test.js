@@ -414,7 +414,7 @@ test('expanded end-of-day summary is a bordered card with an inline × top-right
   // 32×44. The 28px is carried by a heavier defeater
   // (button:not([hidden]).eds-panel-dismiss, 0,2,1) that really does
   // beat the floor — measured 28×28.
-  assert.ok(close.includes('min-height: 28px !important'), 'the close base rule is 28px');
+  assert.ok(close.includes('min-height: 28px;'), 'the close base rule is 28px (G42c5: flag demoted, defeater below governs)');
   assert.ok(stylesSrc.includes('button:not([hidden]).eds-panel-dismiss {'), 'a heavier defeater carries the 28px');
   const defeater = stylesSrc.slice(stylesSrc.indexOf('button:not([hidden]).eds-panel-dismiss {'));
   assert.ok(defeater.slice(0, 200).includes('min-height: 28px !important'), 'the defeater beats the floor at 28px');

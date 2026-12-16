@@ -2704,7 +2704,7 @@ stat cells become pills. */
   body.printing-dashboard-summary #printSummarySection{display:block!important;position:fixed;inset:0;width:100%;max-width:none;margin:0;padding:0;background:var(--color-neutral-0)}
   body.printing-dashboard-summary #printSummarySection .collection-forecast-card{border:0;box-shadow:none}
   body.printing-dashboard-summary #printSummarySection .provider-cost-list li{break-inside:avoid}
-  body.printing-dashboard-summary #ppsPrintBtn{display:none!important}
+  body.printing-dashboard-summary #ppsPrintBtn{display:none}
   .table-scroll{max-height:none!important;overflow:visible}
   .table-filter-toolbar{display:none}
 }
@@ -5634,10 +5634,10 @@ html, body {
     line-height: 1.45;
   }
   body.printing-statement-58 .statement-info-box {
-    display: block !important;
+    display: block;
   }
   body.printing-statement-58 .statement-summary-strip {
-    display: flex !important;
+    display: flex;
     flex-wrap: wrap;
     gap: 2mm;
   }
@@ -6423,7 +6423,7 @@ html, body {
     border: none;
   }
   body.printing-invoice .modal-heading {
-    display: none !important;
+    display: none;
   }
   body.printing-invoice .invoice-modal-controls {
     display: none;
@@ -11574,7 +11574,7 @@ button:not([hidden]).qc-date-chip {
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
 }
 /* The right-side action group: flex-none so the phone media rule's
    `.modal-heading > div { flex: 1 1 auto }` cannot stretch it
@@ -11723,7 +11723,7 @@ button:not([hidden]).qc-date-chip {
   width: 28px;
   height: 28px;
   min-width: 28px;
-  min-height: 28px !important;
+  min-height: 28px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--ds-border);
@@ -18625,7 +18625,7 @@ button:not([hidden]).quick-method-chip {
    pills now (were 56px) — the heavier selector beats the 44px floor,
    the Sharafat 96 precedent shape. Recorded, not blessed. */
 button:not([hidden]).quick-method-chip.bwb-big {
-  min-height: 40px !important;
+  min-height: 40px;
 }
 
 /* QC Modal Overhaul 2: the grid columns are minmax(0, 1fr), so every

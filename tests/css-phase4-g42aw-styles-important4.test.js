@@ -38,7 +38,7 @@ const footers = [
   'body\\.printing-thermal-58 \\.receipt-sheet\\.thermal-receipt \\.receipt-reprint-stamp',
 ];
 
-test('G42aw: census drops from 601 to 584, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
+test('G42aw: census drops from 601 to 584, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
   // G42ax demoted fifteen thermal inner spacing/justify flags, so
   // the live census was then 569; G42ay demoted fifteen
   // statement-58 print flags, so it was then 554; G42az demoted sixteen
@@ -51,7 +51,7 @@ test('G42aw: census drops from 601 to 584, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
+  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {

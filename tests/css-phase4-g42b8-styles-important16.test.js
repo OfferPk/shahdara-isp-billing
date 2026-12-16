@@ -32,8 +32,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
+test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
+  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {

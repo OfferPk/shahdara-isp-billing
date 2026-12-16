@@ -56,7 +56,7 @@ test('G13bh-2: rows stay space-between flex rows', () => {
 
 test('G13bh-3: exact dashboard overflow-wrap census after tail 11', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 249); // G13w0: twelve more containers upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 261); // G13w2: twelve more containers upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

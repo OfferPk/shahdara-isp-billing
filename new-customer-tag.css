@@ -19,7 +19,7 @@
 }
 #nctTagModal .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2-5); overflow-wrap: anywhere; }
 #nctTagModal h2 { margin: var(--space-0-5) 0 0; font: 700 var(--text-rem-1-25) var(--font-sans); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.nct-tag-intro { margin: 0; font-size: 0.85rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-tag-intro { margin: 0; font-size: var(--text-rem-0-85); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 
 /* View toggle: Tag / Tagged. */
 .nct-view-toggle { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
@@ -29,9 +29,9 @@
 
 /* Search */
 .nct-search { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
-.nct-search-label { font-size: 0.8rem; font-weight: 800; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-search-label { font-size: var(--text-rem-0-8); font-weight: 800; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-search-box { position: relative; overflow-wrap: anywhere; }
-.nct-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; overflow-wrap: anywhere; }
+.nct-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: var(--text-rem-1); pointer-events: none; overflow-wrap: anywhere; }
 #nctTagSearchInput.nct-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: var(--text-px-17); font-weight: 600;
   border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
@@ -66,16 +66,16 @@
 .nct-row.is-untaggable { opacity: 0.85; cursor: default; } /* G46a faded floor */
 .nct-select { width: 22px; height: 22px; accent-color: var(--green); flex: 0 0 auto; }
 .nct-row-info { display: grid; gap: var(--space-0-5); min-width: 0; overflow-wrap: anywhere; }
-.nct-row-name { font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nct-row-name { font-weight: 700; font-size: var(--text-rem-0-95); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-row-num { font-weight: 800; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; /* G48a prose clip */ }
+.nct-row-meta { font-size: var(--text-rem-0-78); color: var(--muted); overflow-wrap: break-word; /* G48a prose clip */ }
 .nct-row-badges { display: flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .nct-badge { display: inline-block; padding: var(--space-0-5) var(--space-2); border-radius: var(--radius-pill); background: var(--mint); color: var(--green-dark); font-size: var(--text-xs); font-weight: 800; overflow-wrap: anywhere; }
 .nct-badge-new { background: var(--color-pending-bg); color: var(--color-pending); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-row-note { font-size: var(--text-xs); font-weight: 600; color: var(--color-danger); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-row-amount { display: grid; gap: var(--space-0-5); text-align: right; white-space: nowrap; }
-.nct-row-month { font-size: 0.78rem; font-weight: 700; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.nct-row-amount strong { font-size: 0.95rem; }
+.nct-row-month { font-size: var(--text-rem-0-78); font-weight: 700; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-row-amount strong { font-size: var(--text-rem-0-95); }
 .nct-row-entry { display: grid; gap: var(--space-1-5); justify-items: end; overflow-wrap: anywhere; }
 .nct-untag-btn { min-height: 44px; overflow-wrap: anywhere; }
 
@@ -90,10 +90,10 @@
   content-visibility: auto; contain-intrinsic-size: auto 44px;
   overflow-wrap: anywhere;
 }
-.nct-review-main { display: grid; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.nct-review-main { display: grid; min-width: 0; font-size: var(--text-rem-0-9); overflow-wrap: anywhere; }
 .nct-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.nct-review-empty { padding: var(--space-2-5); text-align: center; font-size: 0.82rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-review-empty { padding: var(--space-2-5); text-align: center; font-size: var(--text-rem-0-82); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-remove-btn { min-height: 44px; padding: var(--space-1-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 
 /* Footer */
@@ -102,11 +102,11 @@
   background: var(--surface); border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-.nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: var(--text-rem-0-85); overflow-wrap: anywhere; }
 .nct-total-line strong { font: 800 var(--text-rem-1-25) var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
-#nctTagApplyBtn { width: 100%; min-height: 52px; font-size: 1rem; font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
+#nctTagApplyBtn { width: 100%; min-height: 52px; font-size: var(--text-rem-1); font-weight: 800; border-radius: var(--ds-radius); overflow-wrap: anywhere; }
 
-.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.nct-status { margin: 0; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); font-size: var(--text-rem-0-85); font-weight: 600; background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-status[data-kind="error"] { background: var(--color-danger-bg); color: var(--color-danger); }
 
 /* G43a missing dark: mint surfaces carry dark, green-dark text did not

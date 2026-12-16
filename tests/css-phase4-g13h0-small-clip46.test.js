@@ -47,8 +47,8 @@ test('G13h0: detail title wraps anywhere, row-meta fence stays', () => {
   assert.ok(wraps(strip(read('profile-ui.css')), '.detail-title-row h2'));
   const nct = strip(read('new-customer-tag.css'));
   // G48a fence: row meta stays break-word only.
-  assert.ok(nct.includes('.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word;'));
-  assert.ok(!nct.includes('.nct-row-meta { font-size: 0.78rem; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere;'));
+  assert.ok(nct.includes('.nct-row-meta { font-size: var(--text-rem-0-78); color: var(--muted); overflow-wrap: break-word;')); // G13o3: 0.78rem rides --text-rem-0-78
+  assert.ok(!nct.includes('.nct-row-meta { font-size: var(--text-rem-0-78); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere;'));
 });
 
 test('G13h0: wrap census across the small lane', () => {

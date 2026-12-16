@@ -114,7 +114,7 @@ test('header: charge lines and charges divs have no inline style; classes carry 
   assert.match(lineRule, /display:\s*inline/);
   const boxRule = ruleBlock(bulkCss, '.qc-head-charges');
   assert.match(boxRule, /margin-top:\s*var\(--space-1-5\)/); // G13h4: half-step spacing token, same value
-  assert.match(boxRule, /font-size:\s*0\.85rem/);
+  assert.match(boxRule, /font-size:\s*var\(--text-rem-0-85\)/); // G13o3: 0.85rem rides --text-rem-0-85
 });
 
 test('one-screen: top row and Save have no inline style; new classes carry the layout', () => {

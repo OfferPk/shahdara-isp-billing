@@ -1054,6 +1054,7 @@ the sheet's bottom edge. 1055 puts the sheet above the nav and below the
 toast (1060) — 9999 would have hidden toasts. Scoped to the profile
 sheet's ids: the shared sheet classes serve every bottom sheet. */
 #profileSectionSheet {
+  overflow-wrap: anywhere;
   z-index: 1055;
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
@@ -1062,6 +1063,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .mobile-action-sheet {
+  overflow-wrap: anywhere;
   position: fixed;
   left: 0;
   right: 0;
@@ -1407,6 +1409,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .command-palette-results {
+  overflow-wrap: anywhere;
   max-height: 380px;
   overflow-y: auto;
   padding: var(--space-2);
@@ -1736,6 +1739,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .brand-copy h1 {
+    overflow-wrap: anywhere;
     font-size: var(--text-px-13-5);
     line-height: var(--leading-1-1);
   }
@@ -1816,6 +1820,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .summary-card {
+    overflow-wrap: anywhere;
     padding: var(--space-2) var(--space-2-5);
   }
 
@@ -3215,6 +3220,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-slide {
+  overflow-wrap: anywhere;
   flex: 0 0 25%;
   width: 25%;
   box-sizing: border-box;
@@ -3415,6 +3421,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-highlight-plan,
 .wizard-highlight-dues {
+  overflow-wrap: anywhere;
   grid-column: span 1;
   background: rgba(14, 91, 77, 0.05);
   padding: var(--space-2) var(--space-2-5);
@@ -4224,6 +4231,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .route-visit-history {
+  overflow-wrap: anywhere;
   margin-top: 14px;
   background: var(--bg-soft);
   border: var(--border-width) solid var(--line);
@@ -4946,6 +4954,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
     align-items: flex-start;
   }
   .conflict-actions-group {
+    overflow-wrap: anywhere;
     width: 100%;
     display: flex;
     flex-wrap: wrap;
@@ -5420,6 +5429,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .van-stock-table {
+  overflow-wrap: anywhere;
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-xs);
@@ -5929,6 +5939,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-breakdown-table {
+  overflow-wrap: anywhere;
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-xs);
@@ -7836,6 +7847,7 @@ body {
    modal-scoped !important override to win it. The universal rule is
    NOT changed. */
 #pendingActionsModal .pending-actions-header {
+  overflow-wrap: anywhere;
   padding: var(--space-2) var(--space-3) !important;
   align-items: center !important;
 }

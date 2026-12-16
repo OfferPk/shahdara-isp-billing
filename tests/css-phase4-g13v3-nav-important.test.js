@@ -38,7 +38,8 @@ test('G13v3: remaining 11 flags stay, CRLF preserved', () => {
     /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
     /#mobileSpeedDial\.is-suppressed \{\s*display: none !important;/,
     /#fieldRouteModal \.route-modal-actions \{[^}]*flex-wrap: nowrap !important;/,
-    /#pendingActionsModal \.pending-actions-header \{\s*padding: var\(--space-2\) var\(--space-3\) !important;\s*align-items: center !important;/,
+    // G13v9: header gained overflow-wrap anywhere in the clip close audit; flags unchanged.
+    /#pendingActionsModal \.pending-actions-header \{\s*overflow-wrap: anywhere;\s*padding: var\(--space-2\) var\(--space-3\) !important;\s*align-items: center !important;/,
     /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
     /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
     /\.qc-success-banner h3:focus-visible \{\s*outline: none !important;/,

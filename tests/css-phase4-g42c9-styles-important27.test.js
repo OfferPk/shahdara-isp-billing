@@ -1,0 +1,63 @@
+// CSS Phase 4 G42c9 — styles important tail 27. Census at base:
+// 277 flagged declarations (comments excluded). Four flags demote:
+// the print body background (split from html, whose arm keeps its
+// flag against the :root background; later same-specificity print
+// rule beats the base body gradient and the flagged dark body
+// background still wins dark print either way), the reports-screen display
+// guard (ID-scoped selector beats the class display rules, no
+// inline display on the arms), the reduced-motion backdrop
+// transition kill (later same-selector rule beats the backdrop
+// fade), and two [hidden] guards (dialog heading, transaction
+// filters) covered by the nav.css bare [hidden] flagged guard
+// against their normal flex rivals. Plus a census-neutral split:
+// the dark daily-closing receipts wrap arm leaves the shared
+// flagged rule unflagged (it carries no inline style; the box arm
+// keeps its flags against its inline background). Kept
+// load-bearing, disclosed: print visibility guards and modal
+// sizing (phone dialog shell), cert print background/colour
+// (dark twins), button floor and defeaters, focus baseline,
+// health-pill hardening, WhatsApp/integrity inline-style beaters,
+// QC heading guards (flagged heading flex), analytics collapsed
+// guard (inline-display children), and the non-audited families.
+// 273 stay.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const navCss = read('nav.css');
+const html = read('index.html');
+
+test('G42c9: census drops from 277 to 273', () => {
+  assert.equal((css.match(/!important/g) || []).length, 273);
+});
+
+test('G42c9: print background and reports display demote', () => {
+  assert.ok(css.includes('html{min-width:0;min-height:0;background:var(--color-neutral-0)!important}body{min-width:0;min-height:0;background:var(--color-neutral-0)}'));
+  assert.match(css, /\[data-theme="dark"\] body \{[^}]*!important/);
+  assert.match(css, /#billingReportsView\[data-report-screen="bills"\] #reportsTabStatus > #smartAlertsPanel \{\s*display: none;\s*\}/);
+});
+
+test('G42c9: backdrop kill and hidden guards demote under covering rules', () => {
+  assert.ok(css.includes('dialog::backdrop { transition: none; }'));
+  assert.ok(css.includes('dialog .modal-heading[hidden] { display: none; }'));
+  assert.ok(css.includes('#transactionsView .transaction-filters[hidden] { display: none; }'));
+  assert.match(navCss, /\[hidden\],[\s\S]*?display: none !important;/);
+  // QC heading guards stay flagged against the flagged heading flex.
+  assert.ok(css.includes('#quickCollectModal .modal-heading > div.qc-help-popover[hidden] { display: none !important; }'));
+});
+
+test('G42c9: daily-closing wrap arm splits out unflagged, box keeps flags', () => {
+  assert.match(css, /\[data-theme="dark"\] \.daily-closing-box \{\s*background: var\(--roster-slate-800\) !important;\s*border-color: var\(--border\) !important;\s*\}/);
+  assert.match(css, /\[data-theme="dark"\] \.daily-closing-receipts-wrap \{\s*background: var\(--roster-slate-800\);\s*border-color: var\(--border\);\s*\}/);
+  assert.match(html, /class="daily-closing-box" style="[^"]*background:/);
+  assert.match(html, /class="daily-closing-receipts-wrap"(?! style)/);
+});
+
+test('G42c9: load-bearing families stay flagged', () => {
+  assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
+  assert.match(css, /\.customer-card-health-pill\.health-risk \{[^}]*!important/);
+  assert.match(css, /\.whatsapp-button \{[^}]*!important/);
+  assert.match(css, /\[data-analytics-card="collapsed"\]>:not\(\.analytics-card-summary\)\{display:none!important\}/);
+});

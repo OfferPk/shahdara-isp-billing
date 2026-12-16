@@ -2668,7 +2668,7 @@ stat cells become pills. */
 @media(max-width:620px){.receipt-sheet{margin:var(--space-3) auto;padding:var(--space-5)}.receipt-fields{grid-template-columns:1fr;gap:12px 14px}.receipt-head h1{font-size:21px}.receipt-mark{min-width:54px;min-height:54px}}
 @media print{
   @page{size:A4;margin:13mm}
-  html,body{min-width:0;min-height:0;background:var(--color-neutral-0)!important}
+  html{min-width:0;min-height:0;background:var(--color-neutral-0)!important}body{min-width:0;min-height:0;background:var(--color-neutral-0)}
   body.printing-receipt *{visibility:hidden!important}
   body.printing-receipt #receiptPrintArea,body.printing-receipt #receiptPrintArea *{visibility:visible!important}
   /* Receipt prints exactly one page (user ask 2026-12-02): visibility
@@ -12476,7 +12476,7 @@ button:not([hidden]).eds-panel-dismiss {
    older tests and descendant guards stay for the tail programme. */
 #quickCollectModal.qc-success-open .modal-heading > div[hidden],
 #quickCollectModal:not(.qc-success-open) .modal-heading > div[hidden] { display: none !important; }
-dialog .modal-heading[hidden] { display: none !important; }
+dialog .modal-heading[hidden] { display: none; }
 /* I26: Next due date blue pill (existing tokens — dark variants built in).
    Padding is 2px 6px, NOT the spec's 2px 8px (D-26, measured: the value
    is 150px in a 147px slot, so 2px 8px would wrap it). */
@@ -17554,10 +17554,13 @@ dialog.help-guide-modal.billing-modal {
   border-color: var(--color-slate-300);
 }
 
-[data-theme="dark"] .daily-closing-box,
-[data-theme="dark"] .daily-closing-receipts-wrap {
+[data-theme="dark"] .daily-closing-box {
   background: var(--roster-slate-800) !important;
   border-color: var(--border) !important;
+}
+[data-theme="dark"] .daily-closing-receipts-wrap {
+  background: var(--roster-slate-800);
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .daily-closing-box table tr,
@@ -19699,7 +19702,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
 #billingReportsView[data-report-screen="bills"] .reports-tab-panel:not(#reportsTabStatus),
 #billingReportsView[data-report-screen="bills"] #reportsTabStatus > #duesRecoveryPanel,
 #billingReportsView[data-report-screen="bills"] #reportsTabStatus > #smartAlertsPanel {
-  display: none !important;
+  display: none;
 }
 .bills-actions-bar {
   display: none;
@@ -20759,7 +20762,7 @@ the same row; the dd becomes a flex row so the button never stretches. */
  * old (0,2,0) rule and the bare [hidden] guard in nav.css — the
  * collapsed panel showed on desktop. This guard mirrors that
  * selector plus [hidden] at (1,2,0) so hidden wins everywhere. */
-#transactionsView .transaction-filters[hidden] { display: none !important; }
+#transactionsView .transaction-filters[hidden] { display: none; }
 
 /* (4) Pagination: one 36px flex row — [←] Page 1 of 15 [→] left,
  * Per-page select right. The arrows are icon-only (same call as
@@ -21635,7 +21638,7 @@ dialog::backdrop {
    and the enter animation are killed explicitly here. */
 @media (prefers-reduced-motion: reduce) {
   dialog[open]:not(#quickCollectModal) { animation: none; }
-  dialog::backdrop { transition: none !important; }
+  dialog::backdrop { transition: none; }
 }
 /* 33-2 reduced transparency, styles surfaces: scrims keep dimming
    but drop the blur; translucent bars go opaque on the card token

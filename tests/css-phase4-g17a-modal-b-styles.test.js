@@ -48,7 +48,7 @@ test('G17a 39-7 trap: reduced-motion explicitly kills enter + backdrop fade', ()
   // The global kill covers element/before/after, never ::backdrop.
   const rm = g17a.slice(g17a.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(rm, /dialog\[open\]:not\(#quickCollectModal\) \{ animation: none; \}/); // G42c3: flag dropped, global kill covers the element
-  assert.match(rm, /dialog::backdrop \{ transition: none !important; \}/);
+  assert.match(rm, /dialog::backdrop \{ transition: none; \}/); /* G42c9: flag demoted, later same-selector rule still kills the fade */
 });
 
 test('G17a 33-2: reduced transparency drops blur, bars go opaque on card token', () => {

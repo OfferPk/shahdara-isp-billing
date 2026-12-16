@@ -74,8 +74,8 @@ test('G22k: maps grew by exactly the migrated groups, parity unmoved', () => {
   // slice added ten more visible words and six more aria-labels,
   // and the G22n slice ten and six more after that, and the G22o
   // slice ten and six more after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1185); // G22f8 slice 111 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 642); // G22f8 slice 111 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1195); // G22f9 slice 112 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 648); // G22f9 slice 112 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

@@ -13379,7 +13379,22 @@ export const VISIBLE_TEXT_UR = {
   'Bare Glass Strip Length (Target: 12.0 mm):': 'ننگی شیشہ پٹی لمبائی (ہدف: 12.0 ملی میٹر):',
   'Fiber Clamp Retention Force (Min: 2.0 N):': 'فائبر کلیمپ روک قوت (کم از کم: 2.0 N):',
   'SLS Injection Preset:': 'SLS انجیکشن پیش سیٹ:',
-  'Modulation / Carrier Mode:': 'ماڈیولیشن / کیریئر موڈ:'
+  'Modulation / Carrier Mode:': 'ماڈیولیشن / کیریئر موڈ:',
+  // CSS Phase 4 G22g5 (content-words slice 118): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Bulkhead Connector Type:': 'بلک ہیڈ کنیکٹر قسم:',
+  'Target Output Power (-7 to +7 dBm):': 'ہدف آؤٹ پٹ پاور (-7 سے +7 dBm):',
+  'Laser Warm-Up Time (≥ 10 min):': 'لیزر گرم ہونے کا وقت (≥ 10 منٹ):',
+  'Ambient Temperature (Nominal 25°C):': 'ماحولی درجہ حرارت (معمول 25°C):',
+  'Field Notes / Dispatch Remarks:': 'فیلڈ نوٹس / روانگی تبصرے:',
+  'Talk Set Field Configuration Preset:': 'ٹاک سیٹ فیلڈ ترتیب پیش سیٹ:',
+  'Central Office (Unit A) Tech:': 'مرکزی دفتر (یونٹ A) ٹیکنیشن:',
+  'Field Remote (Unit B) Tech:': 'فیلڈ ریموٹ (یونٹ B) ٹیکنیشن:',
+  'Intermediate Optical Splitter:': 'درمیانی آپٹیکل اسپلٹر:',
+  'Fiber Length Span (km):': 'فائبر لمبائی فاصلہ (کلومیٹر):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14354,7 +14369,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter discrepancies': 'اختلافات چھانٹیں',
   'Database Data Integrity and Safe Repair Suite': 'ڈیٹا بیس ڈیٹا سالمیت اور محفوظ مرمت سوٹ',
   'Filter integrity findings': 'سالمیت نتائج چھانٹیں',
-  'Monthly Collection vs Target Performance': 'ماہانہ وصولی بمقابلہ ہدف کارکردگی'
+  'Monthly Collection vs Target Performance': 'ماہانہ وصولی بمقابلہ ہدف کارکردگی',
+  // CSS Phase 4 G22g5 (content-words slice 118): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Dues aging distribution chart': 'بقایا عمر تقسیم چارٹ',
+  'Filter by aging bucket': 'عمر درجہ کے لحاظ سے چھانٹیں',
+  'Owner policy configuration': 'مالک پالیسی ترتیب',
+  'Select all': 'سب منتخب کریں',
+  'Search defaulters': 'نادہندگان تلاش کریں',
+  'Account Limit': 'کھاتا حد'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

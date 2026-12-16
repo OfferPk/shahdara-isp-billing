@@ -1657,7 +1657,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--white);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: var(--border-width) solid rgba(255, 255, 255, 0.16);
   border-radius: 9999px;
   font: 600 var(--text-tab)/var(--leading-1-2) var(--font-sans);
   letter-spacing: -0.2px;
@@ -1868,7 +1868,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .network-health-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: 0 24px 60px rgba(14, 30, 24, 0.28);
@@ -1899,7 +1899,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   gap: 14px;
   padding: 14px var(--space-4);
   background: var(--surface);
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   border-radius: var(--ds-radius);
   overflow-wrap: anywhere;
 }
@@ -2083,20 +2083,20 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .offline-sync-banner.is-offline {
   background: rgba(254, 243, 199, 0.94);
-  border: 1px solid var(--ds-strip-amber);
+  border: var(--border-width) solid var(--ds-strip-amber);
   color: var(--color-warning);
 }
 
 .offline-sync-banner.is-syncing {
   background: rgba(224, 242, 254, 0.94);
-  border: 1px solid var(--ds-strip-blue);
+  border: var(--border-width) solid var(--ds-strip-blue);
   color: var(--color-info-dark);
 }
 
 .offline-sync-banner.is-online,
 .offline-sync-banner.is-synced {
   background: rgba(209, 250, 229, 0.94);
-  border: 1px solid var(--color-emerald);
+  border: var(--border-width) solid var(--color-emerald);
   color: var(--qc-mint-strong-text);
 }
 
@@ -2168,7 +2168,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .offline-sync-btn-outline {
   background: transparent;
   color: inherit;
-  border: 1px solid currentColor;
+  border: var(--border-width) solid currentColor;
   border-radius: 6px;
   padding: var(--space-1) var(--space-2-5);
   font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
@@ -2293,7 +2293,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   align-items: center;
   gap: var(--space-2-5);
   background: var(--surface);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 30px;
   padding-block: var(--space-2); padding-inline-start: var(--space-3); padding-inline-end: var(--space-4);
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.15);
@@ -2337,7 +2337,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 .field-tools-dialog {
   width: min(680px, calc(100% - 24px));
   max-height: 85vh;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   padding: 0;
   background: var(--surface);
@@ -2351,7 +2351,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 .field-tools-header {
   padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2382,7 +2382,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--ds-canvas);
   color: var(--muted);
   font-size: var(--text-lg);
@@ -2442,7 +2442,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   gap: var(--space-2-5);
   padding: var(--space-2-5) 14px;
   border-radius: var(--ds-radius);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface-soft);
   color: var(--ink);
   font: 600 var(--text-tab)/var(--leading-1-25) var(--font-sans);
@@ -2627,7 +2627,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   padding: var(--space-2-5) 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   font-size: var(--text-tab);
   overflow-wrap: anywhere;
 }
@@ -2674,7 +2674,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .queue-filter-btn {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--muted);
   font: 600 var(--text-xs)/var(--leading-1-3) var(--font-sans);
@@ -2698,7 +2698,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   gap: var(--space-3);
   padding: var(--space-2-5) 14px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   overflow-wrap: anywhere;
 }
@@ -2774,7 +2774,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .queue-item-btn {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface-sunken);
   color: var(--ink);
   font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
@@ -2878,7 +2878,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -2899,7 +2899,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   gap: var(--space-1);
   padding: 5px var(--space-2-5);
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface-sunken);
   color: var(--ink);
   font-size: var(--text-xs);
@@ -3078,7 +3078,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   align-items: flex-start;
   padding: 18px var(--space-5) 14px;
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  border-bottom: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.08));
   overflow-wrap: anywhere;
 }
 
@@ -3095,7 +3095,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: flex;
   padding: var(--space-2-5) var(--space-4);
   background: var(--surface-subtle);
-  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.06));
+  border-bottom: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.06));
   gap: var(--space-2);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -3111,7 +3111,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-1-5);
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 20px;
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.1));
   background: var(--surface);
   color: var(--muted);
   font: 600 var(--text-xs)/var(--leading-1-2) var(--font-sans);
@@ -3275,7 +3275,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   box-sizing: border-box;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.15));
+  border: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.15));
   border-radius: var(--radius-xs);
   font: 500 var(--text-md)/var(--leading-1-4) var(--font-sans);
   background: var(--surface);
@@ -3317,7 +3317,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wizard-agreement-box {
   background: var(--surface-subtle);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: var(--radius-xs);
   padding: var(--space-3);
   margin: 14px 0 var(--space-1-5);
@@ -3335,7 +3335,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Summary Card in Step 4 */
 .wizard-summary-card {
   background: var(--surface-subtle);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: var(--border-width) solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: var(--radius-sm);
   padding: 14px;
   margin-bottom: 14px;

@@ -13334,7 +13334,22 @@ export const VISIBLE_TEXT_UR = {
   'Traffic Propagation Direction:': 'ٹریفک پھیلاؤ سمت:',
   'MPO Trunk Topology Preset:': 'MPO ٹرنک ٹوپولوجی پیش سیٹ:',
   'Trunk Ribbon Cable ID:': 'ٹرنک ربن کیبل ID:',
-  'Technician / Specialist:': 'ٹیکنیشن / ماہر:'
+  'Technician / Specialist:': 'ٹیکنیشن / ماہر:',
+  // CSS Phase 4 G22g2 (content-words slice 115): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Location / ODF Rack:': 'مقام / ODF ریک:',
+  'Polarity Wiring Method:': 'پولیریٹی وائرنگ طریقہ:',
+  'Ribbon Fiber Count:': 'ربن فائبر تعداد:',
+  'End A Ferrule Gender:': 'سرا A فیرول جنس:',
+  'End B Ferrule Gender:': 'سرا B فیرول جنس:',
+  'Fast Connector Termination Preset:': 'فاسٹ کنیکٹر ٹرمینیشن پیش سیٹ:',
+  'Area / Distribution Zone:': 'علاقہ / تقسیم زون:',
+  'Technician / Linesman:': 'ٹیکنیشن / لائن مین:',
+  'Connector Type / Polish:': 'کنیکٹر قسم / پالش:',
+  'Index-Matching Gel Reservoir:': 'انڈیکس میچنگ جیل ذخیرہ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14285,7 +14300,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close quick collect modal': 'کوئک کلیکٹ موڈل بند کریں',
   'Sort customers by dues or oldest due date': 'بقایا یا قدیم ترین مقررہ تاریخ کے مطابق گاہک ترتیب دیں',
   'Filter customers by mohalla': 'محلے کے مطابق گاہک فلٹر کریں',
-  'Search customers for quick collection': 'کوئک کلیکشن کے لیے گاہک تلاش کریں'
+  'Search customers for quick collection': 'کوئک کلیکشن کے لیے گاہک تلاش کریں',
+  // CSS Phase 4 G22g2 (content-words slice 115): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Customers matching the typed name': 'ٹائپ کردہ نام سے مماثل گاہک',
+  'Customers whose phone ends with the typed four digits': 'وہ گاہک جن کا فون ٹائپ کردہ چار ہندسوں پر ختم ہوتا ہے',
+  'Recently collected customers': 'حال ہی میں وصول شدہ گاہک',
+  'Customer filter': 'گاہک فلٹر',
+  'End-of-day summary': 'دن کے اختتام کا خلاصہ',
+  'Subscribers list': 'صارفین کی فہرست'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

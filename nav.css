@@ -10,7 +10,11 @@
    styles.css supplies the same value: reduced-motion kill, focus
    baseline, close defeater). The 21 remaining flags are
    load-bearing: hidden guards, 44px-floor defeaters, hover/dark
-   state holders, and the dialog-header override. */
+   state holders, and the dialog-header override.
+   G13m4 audit: the speed-dial-menu and field-tools-dialog hidden
+   guards duplicated this block selector-for-selector and were
+   removed; the remaining 21 were re-audited and each still beats
+   a flagged rival, an inline style, or a heavier later rule. */
 /* Drawer Toggle Button in Topbar */
 /* Strict [hidden] rule to prevent display:flex/grid overrides */
 [hidden],
@@ -2277,10 +2281,6 @@ body:has(dialog[open]) #mobileSpeedDial,
   overflow-wrap: anywhere;
 }
 
-.speed-dial-menu[hidden] {
-  display: none !important;
-}
-
 .speed-dial-action-tools {
   background: var(--ds-footer-good) !important;
   border-color: var(--color-brand-600) !important;
@@ -2348,10 +2348,6 @@ body:has(dialog[open]) #mobileSpeedDial,
   overflow-wrap: anywhere;
 }
 
-
-.field-tools-dialog[hidden] {
-  display: none !important;
-}
 
 .field-tools-header {
   padding: var(--space-4) var(--space-5);

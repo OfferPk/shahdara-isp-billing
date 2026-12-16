@@ -15,7 +15,9 @@ test('G44d: nav important census fenced at the load-bearing set', () => {
   const count = (nav.match(/!important/g) || []).length;
   // G43j: +2 flags on the speed-dial tools dark twin (base rule is
   // flagged, so the twin must be too).
-  assert.equal(count, 23, `nav.css important declarations ${count}`);
+  // G13m4: -2 duplicate hidden guards (speed-dial-menu and
+  // field-tools-dialog) already covered by the top-of-file guard.
+  assert.equal(count, 21, `nav.css important declarations ${count}`);
 });
 
 test('G44d: reduced-motion and focus flags ride the global kills', () => {

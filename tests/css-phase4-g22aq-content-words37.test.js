@@ -78,8 +78,8 @@ test('G22aq: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred thirty-five visible entries before this slice,
   // ten added here; one hundred ninety-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22aq: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin LAN Cable QA to favorites');
   const meterEl = ariaEl('Pin Dispersion QA to favorites');
-  const otherEl = ariaEl('Select Index Matching Gel State');
+  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22aq: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'LAN کیبل QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'انتشار QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin LAN Cable QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'Pin Dispersion QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
 });

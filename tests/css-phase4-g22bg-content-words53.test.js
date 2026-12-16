@@ -77,8 +77,8 @@ test('G22bg: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred ninety-five visible entries before this slice,
   // ten added here; two hundred eighty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bg: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('How vacation and seasonal holds work');
   const meterEl = ariaEl('How the near-duplicate payment warning works');
-  const otherEl = ariaEl('Select Index Matching Gel State');
+  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bg: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'چھٹی اور موسمی روک کیسے کام کرتی ہے');
   assert.equal(meterEl.attrs['aria-label'], 'قریب نقل ادائیگی انتباہ کیسے کام کرتا ہے');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'How vacation and seasonal holds work');
   assert.equal(meterEl.attrs['aria-label'], 'How the near-duplicate payment warning works');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
 });

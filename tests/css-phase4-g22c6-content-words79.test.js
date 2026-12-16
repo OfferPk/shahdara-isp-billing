@@ -75,8 +75,8 @@ test('G22c6: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred fifty-five visible entries before this slice,
   // ten added here; four hundred forty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c6: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close ORL modal');
   const meterEl = ariaEl('Attenuator Hardware and Optical Input');
-  const otherEl = ariaEl('Select Index Matching Gel State');
+  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c6: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ORL بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'اٹینیویٹر ہارڈویئر اور آپٹیکل ان پٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close ORL modal');
   assert.equal(meterEl.attrs['aria-label'], 'Attenuator Hardware and Optical Input');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
 });

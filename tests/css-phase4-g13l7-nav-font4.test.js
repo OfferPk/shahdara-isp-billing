@@ -68,8 +68,9 @@ test('G13l7: font census drops by the semantic batch only', () => {
     }
   }
   // Was 38 font-size / 27 shorthand / 9 semantic-15 / 34 table-head-11.
-  assert.equal(fontSize, 14);
-  assert.equal(shorthand, 9); // G13n9: badge 18px leading rides --leading-px-18
+  // G13o2: 18px/26px/12.5px sites ride --text-px-* tokens.
+  assert.equal(fontSize, 4);
+  assert.equal(shorthand, 3);
   assert.equal(generic, 0);
   assert.equal(tab13, 0);
   assert.equal(semantic15, 2);

@@ -13186,7 +13186,22 @@ export const VISIBLE_TEXT_UR = {
   'Splice Joints:': 'سپلائس جوڑ:',
   'Splice Type:': 'سپلائس قسم:',
   'Detection Scenario Preset:': 'شناخت منظرنامہ پری سیٹ:',
-  'Fiber Core / Span Identifier:': 'فائبر کور / اسپین شناخت:'
+  'Fiber Core / Span Identifier:': 'فائبر کور / اسپین شناخت:',
+  // CSS Phase 4 G22f4 (content-words slice 107): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Presets:': 'پری سیٹ:',
+  'Scenarios:': 'منظرنامے:',
+  'Fiber Loss Delta (dB/km):': 'فائبر نقصان فرق (dB/km):',
+  'Splice Degradation (dB):': 'سپلائس خرابی (dB):',
+  'Traffic Surge (Gbps):': 'ٹریفک اضافہ (Gbps):',
+  'Holdover Aging (Hours):': 'ہولڈ اوور عمر (گھنٹے):',
+  'VOA Attenuation (dB):': 'VOA کمی (dB):',
+  'Receiver Sensitivity Threshold:': 'وصول کنندہ حساسیت حد:',
+  'Ingress Traffic Load:': 'اندر آنے والا ٹریفک بوجھ:',
+  'Attack Ingress:': 'حملہ اندر آمد:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14072,7 +14087,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Expenses on this date': 'اس تاریخ کے اخراجات',
   'Close adjustment modal': 'ایڈجسٹمنٹ موڈل بند کریں',
   'Customer adjustment vouchers history': 'کسٹمر ایڈجسٹمنٹ واؤچر تاریخ',
-  'Close agreement dialog': 'معاہدہ ڈائیلاگ بند کریں'
+  'Close agreement dialog': 'معاہدہ ڈائیلاگ بند کریں',
+  // CSS Phase 4 G22f4 (content-words slice 107): the next unkeyed
+  // UI aria-labels from the census, exact-match. The opening
+  // cash float amount label stays skipped with the amount labels.
+  'Customer service agreements history': 'کسٹمر سروس معاہدوں کی تاریخ',
+  'Close billing dispute modal': 'بلنگ تنازع موڈل بند کریں',
+  'Customer billing disputes history': 'کسٹمر بلنگ تنازعات کی تاریخ',
+  'Close KYC audit modal': 'KYC آڈٹ موڈل بند کریں',
+  'PTA KYC Compliance Audit Table': 'PTA KYC تعمیل آڈٹ جدول',
+  'Close equipment retrieval modal': 'آلات واپسی موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

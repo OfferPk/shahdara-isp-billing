@@ -207,7 +207,7 @@ input[readonly], textarea[readonly] {
 @keyframes ds-pulse { 50% { opacity: .45; } }
 
 .ds-money { font-variant-numeric: var(--numeric); }
-.ds-urdu { font-family: var(--font-urdu); line-height: 2; }
+.ds-urdu { font-family: var(--font-urdu); line-height: 2; overflow-wrap: anywhere; }
 
 /* DS-0: shared component pieces for the design-system screens
    (spec §1.5/§15). Token-driven only — no hard-coded colours here.
@@ -676,7 +676,7 @@ input[readonly], textarea[readonly] {
 .pon-cap-label { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .pon-cap-row-amber { background: var(--color-pending-bg); border-color: var(--color-pending); }
 .pon-cap-row-red { border-color: var(--color-overdue); }
-.pon-cap-flag { font-weight: 700; }
+.pon-cap-flag { font-weight: 700; overflow-wrap: anywhere; }
 .pon-cap-flag-amber { color: var(--color-pending); }
 .pon-cap-flag-red { color: var(--color-overdue); }
 .splitter-map-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -728,7 +728,7 @@ input[readonly], textarea[readonly] {
 .splitter-port-polish-mismatch { border-color: var(--amber); }
 .splitter-map-polish-hint { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-2); overflow-wrap: break-word; }
 .profile-polish-warning { background: var(--amber-bg); border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
-.profile-polish-matched { color: var(--color-paid); font-weight: 600; }
+.profile-polish-matched { color: var(--color-paid); font-weight: 600; overflow-wrap: anywhere; }
 .splitter-port-dead { border-color: var(--color-overdue); }
 .splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
 .splitter-port-action { align-self: flex-start; margin-top: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--ink); cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
@@ -2007,8 +2007,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-custody-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-custody-checklist ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .profile-custody-checklist li { margin: 6px 0; overflow-wrap: anywhere; }
-.custody-recovered { color: var(--green); font-weight: 700; }
-.custody-pending { color: var(--color-overdue); font-weight: 700; }
+.custody-recovered { color: var(--green); font-weight: 700; overflow-wrap: anywhere; }
+.custody-pending { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 .profile-deposit-settlement { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-195: optional Roznamcha refund checkbox — token-only. */
@@ -2138,7 +2138,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    payment will restore / reopen). Token-only, same muted pair as the
    wallet-ledger note lists; no new hex. The list is created only when
    there is something to show, so a plain payment's dialog is unchanged. */
-.void-payment-effects { margin: var(--space-2-5) 0 0; padding-left: var(--space-5); display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.void-payment-effects { margin: var(--space-2-5) 0 0; padding-left: var(--space-5); display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .void-payment-effects li { overflow-wrap: break-word; }
 .wallet-ledger-dup { border-color: var(--color-overdue); }
 .wallet-ledger-dup ul { margin: 6px 0; padding-left: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2204,7 +2204,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
 .overheads-posting-row small { color: var(--muted); overflow-wrap: anywhere; }
-.overheads-stale { color: var(--color-overdue); }
+.overheads-stale { color: var(--color-overdue); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .overheads-template-row { flex-direction: column; align-items: stretch; }
   .overheads-template-row .primary-button { width: 100%; text-align: center; justify-content: center; }
@@ -2456,7 +2456,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 .tool-custody-history { margin-top: var(--space-2-5); }
 .tool-custody-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.tool-custody-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); display: grid; gap: var(--space-1); }
+.tool-custody-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .tool-custody-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .tool-custody-actions .primary-button, .tool-custody-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
@@ -3239,7 +3239,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-status[data-kind="error"] { color: var(--color-overdue); overflow-wrap: anywhere; }
 .bci-primary { width: 100%; }
 .bci-counts { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
-.bci-attn { color: var(--color-overdue); font-weight: 700; }
+.bci-attn { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 .bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; overflow-wrap: anywhere; }
 .bci-row.is-warn { border-color: var(--amber); }
@@ -4251,7 +4251,7 @@ button.expense-roznamcha-badge {
 /* SISP-122: street pole asset registry (tokens only, dark-mode safe) */
 .pole-registry-summary p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; }
-.pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); }
+.pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
 .pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
@@ -4268,7 +4268,7 @@ button.expense-roznamcha-badge {
 .credit-transfer-list { list-style: none; margin: var(--space-2) 0 var(--space-3); padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .credit-transfer-list li { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .credit-transfer-list li strong { color: var(--ink); overflow-wrap: anywhere; }
-.credit-transfer-available { color: var(--ink); font-weight: 700; }
+.credit-transfer-available { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .credit-transfer-due-note { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 .credit-transfer-error { color: var(--color-overdue); font-size: 13px; min-height: 1em; overflow-wrap: break-word; }
 .credit-transfer-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -4287,7 +4287,7 @@ button.expense-roznamcha-badge {
 .system-health-heading { color: var(--ink); font-size: 15px; margin: var(--space-4) 0 var(--space-2); overflow-wrap: break-word; }
 .system-health-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .system-health-integrity-summary { color: var(--ink); font-size: 13px; font-weight: 700; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
-.system-health-findings { margin: 0 0 var(--space-2); padding-inline-start: var(--space-5); color: var(--ink); font-size: 13px; display: grid; gap: 6px; }
+.system-health-findings { margin: 0 0 var(--space-2); padding-inline-start: var(--space-5); color: var(--ink); font-size: 13px; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .system-health-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .system-health-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .system-health-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }

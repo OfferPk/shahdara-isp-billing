@@ -50,8 +50,8 @@ test('G13l4-2: ticket/verify/register/prelock lines now anywhere', () => {
 test('G13l4-3: wrap census pinned after the twelve new lines', () => {
   // G13l4: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13s4: +12 prose/container rows anywhere (686 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 686);
+  // G13s5: +12 prose/container rows anywhere (698 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 698);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

@@ -630,7 +630,7 @@ input[readonly], textarea[readonly] {
 .profile-contributors-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-contributors-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-contributors-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.profile-contributors-editor { margin-top: var(--space-4); }
+.profile-contributors-editor { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-contributors-editor h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .contrib-note, .contrib-save-note, .contrib-empty { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .contrib-warn { margin: var(--space-2) 0; font-size: 13px; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-2-5); overflow-wrap: break-word; }
@@ -752,7 +752,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); }
 .splitter-map-technician { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .splitter-att-btn { margin-top: var(--space-2); }
-.optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); }
+.optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-result { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -1622,7 +1622,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .monthly-report-stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .monthly-report-stat-card strong { display: block; color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
 .monthly-report-stat-card span { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.monthly-report-table-wrap { margin: var(--space-2) 0 var(--space-4); min-width: 0; }
+.monthly-report-table-wrap { margin: var(--space-2) 0 var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .monthly-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .monthly-report-table th, .monthly-report-table td { border: 1px solid var(--line); padding: var(--space-2) var(--space-2-5); text-align: left; color: var(--ink); overflow-wrap: anywhere; }
 .monthly-report-table th { background: var(--surface); color: var(--muted); font-size: 12px; }
@@ -2155,7 +2155,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    browser-default black border); the ≤480px full-width Save rule is
    deleted, so input (120px) + Save sit on one row and wrap gracefully
    instead of clipping. */
-.charity-reserve-control { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0 var(--space-1); min-width: 0; }
+.charity-reserve-control { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0 var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .charity-reserve-label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .charity-reserve-label input { width: 120px; max-width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: 9px var(--space-2-5); }
 .charity-reserve-control .phase3-note { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
@@ -2439,7 +2439,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .supplier-khata-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .supplier-khata-card-settled { opacity: 0.85; }
 .supplier-khata-settled span { color: var(--green); font-weight: 600; overflow-wrap: anywhere; }
-.supplier-khata-pay-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.supplier-khata-pay-bar { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 .supplier-khata-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 480px) {
   .supplier-khata-pay-bar .primary-button { width: 100%; text-align: center; justify-content: center; }
@@ -2457,7 +2457,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .tool-custody-badge { color: var(--color-overdue); font-weight: 600; display: block; }
 .tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
-.tool-custody-history { margin-top: var(--space-2-5); }
+.tool-custody-history { margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .tool-custody-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .tool-custody-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .tool-custody-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -2492,7 +2492,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-result--verified { border-color: var(--color-paid); }
 .receipt-verify-result--void, .receipt-verify-result--not_found { border-color: var(--color-overdue); }
 .receipt-verify-headline { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
-.receipt-verify-facts { margin: 0; display: grid; gap: 6px; }
+.receipt-verify-facts { margin: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .receipt-verify-facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .receipt-verify-facts dt { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-facts dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); text-align: end; overflow-wrap: anywhere; }
@@ -2534,7 +2534,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .billing-register-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-2) 0 var(--space-2-5); overflow-wrap: anywhere; }
 .billing-register-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .register-row { display: grid; grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(90px, .8fr)) minmax(86px, .6fr); gap: var(--space-3); align-items: center; border: 1px solid var(--line); border-radius: 11px; padding: var(--space-3) 14px; overflow-wrap: anywhere; }
-.register-customer { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.register-customer { min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 /* Reports Register & audit polish: the card is one header row + one
    3-column figures row (+ an optional ticket row) at every width, so
    the header, the figures and the ticket row each span the full grid.
@@ -4758,7 +4758,7 @@ button:not([hidden]).help-info-btn {
 .report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .report-tag { display: inline-block; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
 .report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
-.calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); }
+.calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
 .calculation-rules summary { cursor: pointer; padding: 9px var(--space-3); font-size: 12px; font-weight: 700; color: var(--ink); list-style: none; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 .calculation-rules summary::-webkit-details-marker { display: none; }
 .calculation-rules .chart-caption { margin: 0; padding: 0 var(--space-3) var(--space-2-5); overflow-wrap: break-word; }
@@ -4774,7 +4774,7 @@ button:not([hidden]).help-info-btn {
 }
 
 /* Part 4A — Area / Mohalla Analytics cards in the Monthly Report. */
-.mohalla-analytics { margin: var(--space-3) 0; }
+.mohalla-analytics { margin: var(--space-3) 0; overflow-wrap: anywhere; }
 .mohalla-analytics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2-5); }
 /* 6 upgrades (2026-12-05): the grid's article is a bare wrapper now —
    the shared .mohalla-card frame lives on the button alone, so the
@@ -4860,7 +4860,7 @@ button:not([hidden]).help-info-btn {
 /* 2026-12-06: the tabs are a 2×2 grid in nav.css now — the flex-wrap
    rule that used to live here is gone (it is inert on a grid
    container). Do NOT re-add a wrap/scroll rule for this container. */
-.pending-actions-list { padding: var(--space-3) var(--space-4); }
+.pending-actions-list { padding: var(--space-3) var(--space-4); overflow-wrap: anywhere; }
 .pending-action-card { padding: var(--space-2-5) var(--space-3); gap: 6px; }
 .pending-card-header { flex-wrap: wrap; gap: 6px; }
 .pending-card-body { display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
@@ -4917,7 +4917,7 @@ button:not([hidden]).help-info-btn {
    rounded cards whose heading + live summary stay visible while the body
    starts collapsed; the long explanatory paragraph sits behind an
    "ℹ️ Info" toggle inside the heading. */
-.ops-accordion { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; background: var(--surface-soft); }
+.ops-accordion { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; background: var(--surface-soft); overflow-wrap: anywhere; }
 .ops-accordion[data-collapsed="true"] > :not(.table-heading) { display: none !important; }
 .ops-accordion-summary { font-weight: 700; overflow-wrap: break-word; }
 .ops-accordion-toggle { white-space: nowrap; }

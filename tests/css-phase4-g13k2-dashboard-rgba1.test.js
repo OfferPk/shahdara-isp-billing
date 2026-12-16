@@ -83,6 +83,11 @@ test('G13k2-5: no token names the remaining hues exactly', () => {
   // The emerald accent hue matches only a light chip-border
   // token whose dark value differs, so the dark-scoped rules
   // cannot ride it and stay literal.
+  // G13x1 re-pin: the dark chip border now aliases the dk
+  // line token it always duplicated; that token's dark
+  // value is the same hex, so the intent is unchanged.
   assert.deepEqual(defsOf('--qc-chip-full-border'),
-    ['#6ee7b7', '#2d4a40', '#2d4a40']);
+    ['#6ee7b7', 'var(--dk-line)', 'var(--dk-line)']);
+  assert.deepEqual(defsOf('--dk-line'),
+    ['#2d4a40', '#2d4a40', 'var(--color-neutral-200)']);
 });

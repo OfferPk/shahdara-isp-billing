@@ -233,12 +233,17 @@ test('D5 dark: no generic dark pressed override remains; per-pill pressed states
   for (const [id, textToken, textHex, bgToken, bgHex] of [
     ['unpaid', '--color-pending', '#fbbf24', '--qc-amber-soft-bg', '#3a2c10'],
     ['arrears', '--qc-rose-text', '#ffb4a8', '--qc-rose-bg', '#3a1513'],
-    ['paid', '--qc-mint-strong-text', '#86dcbb', '--qc-mint-bg', '#16362d'],
+    // G13x1 re-pin: dark mint-strong text aliases the dk
+    // accent token it always duplicated (same hex below).
+    ['paid', '--qc-mint-strong-text', 'var(--dk-accent)', '--qc-mint-bg', '#16362d'],
     ['credit', '--roster-sky-900', '#d5e2ff', '--qc-low-bg', '#182d27']
   ]) {
     assert.ok(darkTokens.includes(`${textToken}: ${textHex}`), `dark ${textToken} must stay ${textHex}`);
+    if (textHex.startsWith('var(')) {
+      assert.ok(darkTokens.includes('--dk-accent: #86dcbb'), 'dk accent keeps the measured mint hex');
+    }
     assert.ok(darkTokens.includes(`${bgToken}: ${bgHex}`), `dark ${bgToken} must stay ${bgHex}`);
-    const measured = contrastRatio(textHex, bgHex);
+    const measured = contrastRatio(textHex.startsWith('var(') ? '#86dcbb' : textHex, bgHex);
     assert.ok(measured >= 4.5, `dark pressed ${id} text ${textHex} on ${bgHex} must clear 4.5:1 (got ${measured.toFixed(2)}:1)`);
   }
   // The pressed total inherits the pill's text colour in both themes.

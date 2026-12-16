@@ -36,7 +36,10 @@ const names = [...new Set(blocks.flatMap(([, defs]) => defs.map(([n]) => n)))].s
 
 test('G13v0-1: hex census is one spelling per colour', () => {
   const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
-  assert.equal(hexes.length, 452);
+  // G13w5 re-pin: twelve DS dark tokens alias their dk token in
+  // both dark blocks, removing 24 duplicate hex spellings;
+  // the distinct-colour census below is unchanged.
+  assert.equal(hexes.length, 428);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
   assert.equal(new Set(hexes).size, 145);

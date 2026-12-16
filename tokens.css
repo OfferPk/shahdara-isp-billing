@@ -691,33 +691,33 @@
 
   /* DS-0: dark values for the --ds-* family, derived from the existing
      dark scale above — no new dark hex invented. Where no dark
-     equivalent exists, the nearest existing dark token is reused:
-     --ds-success / --ds-focus-ring reuse --dk-accent #86dcbb,
-     --ds-success-border / --ds-warning-border / --ds-danger-border /
-     --ds-input-border / --ds-divider reuse --dk-line #2d4a40,
-     --ds-danger-strong reuses the dark badge-alert #f87171. */
+     equivalent exists, the nearest existing dark token is reused.
+     G13w5: the reused dk values below are written as aliases of the
+     dk tokens they always duplicated (success, the border/divider
+     set, label, card/tabs, nested, canvas), in both dark blocks;
+     computed values are unchanged and print resets stay explicit. */
   --ds-brand: #29b88f;
   --ds-brand-hover: #1b8a6a;
   --ds-brand-soft: #16362d;
-  --ds-success: #86dcbb;
+  --ds-success: var(--dk-accent);
   --ds-success-bg: #16362d;
-  --ds-success-border: #2d4a40;
+  --ds-success-border: var(--dk-line);
   --ds-warning: #f6cf7a;
   --ds-warning-bg: #3a2c10;
-  --ds-warning-border: #2d4a40;
+  --ds-warning-border: var(--dk-line);
   --ds-danger: #ffb4a8;
   --ds-danger-bg: #3a1513;
-  --ds-danger-border: #2d4a40;
+  --ds-danger-border: var(--dk-line);
   --ds-danger-strong: #f87171;
   --ds-line: #253d35;
-  --ds-border: #2d4a40;
-  --ds-canvas: #14241f;
-  --ds-card: #182d27;
-  --ds-nested: #1d352e;
-  --ds-tabs-bg: #182d27;
-  --ds-input-border: #2d4a40;
-  --ds-label: #b7cbc2;
-  --ds-divider: #2d4a40;
+  --ds-border: var(--dk-line);
+  --ds-canvas: var(--dk-bg);
+  --ds-card: var(--dk-surface);
+  --ds-nested: var(--dk-surface-2);
+  --ds-tabs-bg: var(--dk-surface);
+  --ds-input-border: var(--dk-line);
+  --ds-label: var(--dk-muted);
+  --ds-divider: var(--dk-line);
   --ds-footer-good: #16362d;
   --ds-footer-bad: #3a1513;
   --ds-focus-ring: rgba(134, 220, 187, 0.12);
@@ -857,25 +857,25 @@
     --ds-brand: #29b88f;
     --ds-brand-hover: #1b8a6a;
     --ds-brand-soft: #16362d;
-    --ds-success: #86dcbb;
+    --ds-success: var(--dk-accent);
     --ds-success-bg: #16362d;
-    --ds-success-border: #2d4a40;
+    --ds-success-border: var(--dk-line);
     --ds-warning: #f6cf7a;
     --ds-warning-bg: #3a2c10;
-    --ds-warning-border: #2d4a40;
+    --ds-warning-border: var(--dk-line);
     --ds-danger: #ffb4a8;
     --ds-danger-bg: #3a1513;
-    --ds-danger-border: #2d4a40;
+    --ds-danger-border: var(--dk-line);
     --ds-danger-strong: #f87171;
     --ds-line: #253d35;
-    --ds-border: #2d4a40;
-    --ds-canvas: #14241f;
-    --ds-card: #182d27;
-    --ds-nested: #1d352e;
-    --ds-tabs-bg: #182d27;
-    --ds-input-border: #2d4a40;
-    --ds-label: #b7cbc2;
-    --ds-divider: #2d4a40;
+    --ds-border: var(--dk-line);
+    --ds-canvas: var(--dk-bg);
+    --ds-card: var(--dk-surface);
+    --ds-nested: var(--dk-surface-2);
+    --ds-tabs-bg: var(--dk-surface);
+    --ds-input-border: var(--dk-line);
+    --ds-label: var(--dk-muted);
+    --ds-divider: var(--dk-line);
     --ds-footer-good: #16362d;
     --ds-footer-bad: #3a1513;
     --ds-focus-ring: rgba(134, 220, 187, 0.12);

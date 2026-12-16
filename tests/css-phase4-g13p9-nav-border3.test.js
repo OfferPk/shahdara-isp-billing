@@ -48,8 +48,10 @@ test('G13p9-4: converted sample sites ride the token', () => {
     assert.ok(css.slice(i, i + 500).includes(
       'var(--border-width) solid'), sel);
   }
+  // G14e3 re-pin: summary-header border colour rides
+  // color-mix at the identical alpha.
   assert.ok(css.includes(
-    'border-bottom: var(--border-width) solid rgba(0, 0, 0, 0.06);'));
+    'border-bottom: var(--border-width) solid color-mix(in srgb, black 6%, transparent);'));
   assert.ok(css.includes(
     'border-top: var(--border-width) dashed var(--line);'));
 });

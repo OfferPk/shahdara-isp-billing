@@ -450,6 +450,18 @@
   --small-whatsapp-bright: #25d366;
   --small-material-green: #2e7d32;
 
+  /* Phase 4 G13r5: nav dark sky hues named. The last two live
+     hex literals in nav.css are the dark page-tag text and the
+     dark pending-promise note text; naming them here lets the
+     nav lane ride tokens at identical values in its own slice.
+     Defined in :root ONLY and never redefined in either dark
+     block: both consumers are already dark-scoped rules, so
+     each token holds one frozen value in both themes or the
+     computed colour would move. Both values are new distinct
+     hex in this file. Naming only - no consumer change here. */
+  --nav-sky-tag-dark: #93c5fd;
+  --nav-sky-promise-dark: #7dd3fc;
+
   /* Phase 4 G07 (4u-1/36-4/42-1): definitions for the 41 tokens root
      CSS referenced but defined nowhere (G01 checker baseline). Values
      are the dominant existing fallback at the use sites, aliased to

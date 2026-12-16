@@ -263,13 +263,12 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   margin-top: var(--space-0-5);
 }
 
-/* G14e8 small tail audit: this extended mono stack is
-   not the mono token (extra Monaco/Consolas fallbacks),
-   so riding it would change fallback resolution; it
-   stays literal until a naming decision covers it. */
+/* G14f2: extended mono stack rides the exact token
+   named for it in G14f0 (extra Monaco/Consolas
+   fallbacks preserved, no fallback change). */
 .col-txnid .txnid-badge {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono-extended);
   font-size: var(--text-tab);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
@@ -303,8 +302,8 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   overflow-wrap: break-word; overflow-wrap: anywhere;
   font-size: var(--text-xs);
   color: var(--muted);
-  /* G14e8: short mono stack, likewise not the token. */
-  font-family: ui-monospace, monospace;
+  /* G14f2: short mono stack rides its exact token. */
+  font-family: var(--font-mono-short);
 }
 
 /* Badges */

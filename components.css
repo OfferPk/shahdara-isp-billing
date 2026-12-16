@@ -472,7 +472,7 @@ input[readonly], textarea[readonly] {
 .commission-rule-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .commission-rule-row label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; font-weight: 600; color: var(--muted); flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
 .commission-posted { color: var(--green); font-weight: 600; font-size: 13px; margin: 6px 0 0; overflow-wrap: break-word; }
-.commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; }
+.commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 /* SISP-2: monthly billing cycle card + modal. Theme tokens only. */
 .billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); }
@@ -489,7 +489,7 @@ input[readonly], textarea[readonly] {
 .billing-cycle-totals p strong { font-size: var(--text-md); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .billing-cycle-table { min-width: 0; width: 100%; }
 .billing-cycle-table th, .billing-cycle-table td { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
-.billing-cycle-skipped { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-4); padding-left: var(--space-5); }
+.billing-cycle-skipped { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-4); padding-left: var(--space-5); overflow-wrap: anywhere; }
 .billing-cycle-confirm-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .billing-cycle-warning { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; overflow-wrap: break-word; }
 .billing-cycle-success { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-3); font-size: 13px; overflow-wrap: break-word; }
@@ -497,7 +497,7 @@ input[readonly], textarea[readonly] {
 .month-end-wizard-modal .modal-card { background: var(--modal-surface); }
 .month-end-wizard-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .month-end-wizard-intro strong { color: var(--ink); overflow-wrap: anywhere; }
-.month-end-wizard-step { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--surface); }
+.month-end-wizard-step { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--surface); overflow-wrap: anywhere; }
 .month-end-wizard-step-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .month-end-wizard-step-head strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 /* G22e: wizard status migrated onto .ds-status base / --paid /
@@ -630,7 +630,7 @@ input[readonly], textarea[readonly] {
 .profile-contributors-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-contributors-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-contributors-editor { margin-top: var(--space-4); }
-.profile-contributors-editor h4 { margin: 0 0 var(--space-2); color: var(--ink); }
+.profile-contributors-editor h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .contrib-note, .contrib-save-note, .contrib-empty { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .contrib-warn { margin: var(--space-2) 0; font-size: 13px; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-2-5); overflow-wrap: break-word; }
 .contrib-rows { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
@@ -749,7 +749,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-message { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .splitter-sim-no-phone { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); }
-.splitter-map-technician { margin: var(--space-1) 0 var(--space-2); }
+.splitter-map-technician { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .splitter-att-btn { margin-top: var(--space-2); }
 .optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); }
 .optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
@@ -1960,7 +1960,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
  * canvas itself is drawn light-on-dark by qr-card.js (scanners need contrast);
  * the modal container keeps the shared .modal theme surface. */
 .qr-khata-card-body { text-align: center; padding: var(--space-1) var(--space-2) var(--space-3); overflow-wrap: anywhere; }
-.qr-khata-isp { font-weight: 700; letter-spacing: 0.02em; margin: 0 0 2px; }
+.qr-khata-isp { font-weight: 700; letter-spacing: 0.02em; margin: 0 0 2px; overflow-wrap: anywhere; }
 .qr-khata-card-body h3 { margin: var(--space-2) 0 2px; overflow-wrap: anywhere; }
 .qr-khata-line { margin: 3px 0; overflow-wrap: anywhere; }
 .qr-khata-canvas { display: block; margin: var(--space-3) auto; max-width: 100%; height: auto; }
@@ -1968,12 +1968,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-link { overflow-wrap: anywhere; font-size: 0.85em; margin: var(--space-2-5) 0 0; }
 .qr-khata-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 .welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; }
-.welcome-slip-section h4 { margin: 0 0 var(--space-1); }
+.welcome-slip-section h4 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; }
 .welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); }
-.welcome-slip-greeting { margin: 2px 0 6px; color: var(--muted); }
+.welcome-slip-greeting { margin: 2px 0 6px; color: var(--muted); overflow-wrap: anywhere; }
 .welcome-slip-line { margin: 3px 0; overflow-wrap: anywhere; }
-.welcome-slip-term { margin: 2px 0; color: var(--muted); font-size: 0.92em; }
+.welcome-slip-term { margin: 2px 0; color: var(--muted); font-size: 0.92em; overflow-wrap: anywhere; }
 /* Pending works: owner notes & reminders. Theme tokens only — no hardcoded
    surfaces, so dark mode stays correct. Full text visible, no truncation. */
 .pending-works-intro, .pending-works-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
@@ -2016,7 +2016,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-166: active deposit-offset block + dialog — token-only, no new hex. */
 .profile-deposit-offset { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .profile-deposit-offset p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
-.profile-deposit-offset h5 { margin: var(--space-3) 0 6px; }
+.profile-deposit-offset h5 { margin: var(--space-3) 0 6px; overflow-wrap: anywhere; }
 .deposit-offset-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
@@ -2140,7 +2140,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .void-payment-effects { margin: var(--space-2-5) 0 0; padding-left: var(--space-5); display: grid; gap: 5px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .void-payment-effects li { overflow-wrap: break-word; }
 .wallet-ledger-dup { border-color: var(--color-overdue); }
-.wallet-ledger-dup ul { margin: 6px 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.wallet-ledger-dup ul { margin: 6px 0; padding-left: 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .wallet-ledger-note, .wallet-ledger-empty, .wallet-ledger-summary-line { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 
 /* SISP-22: partner drawings, capital outlay & monthly settlement ledger. Theme tokens only. */
@@ -2396,7 +2396,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    depleted, paid = power OK. */
 .power-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .power-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
-.power-form h3 { margin: 0 0 var(--space-1); color: var(--ink); }
+.power-form h3 { margin: 0 0 var(--space-1); color: var(--ink); overflow-wrap: anywhere; }
 .power-zones-label { font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
 .power-zones { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .power-zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }

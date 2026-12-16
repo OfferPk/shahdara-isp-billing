@@ -19,11 +19,13 @@ const tokens = strip(read('tokens.css'));
 const decls = (prop) => [...dash.matchAll(new RegExp(prop + '\\s*:\\s*([^;]+);', 'g'))]
   .map((m) => m[1].trim());
 
-test('G13n5-1: --z-2 defined once at exactly 2, no --z-1 exists', () => {
+test('G13n5-1: --z-2 defined once at exactly 2, --z-1 named', () => {
   const defs = [...tokens.matchAll(/--z-2\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   assert.deepEqual(defs, ['2']);
-  assert.ok(!/--z-1\s*:/.test(tokens));
+  // G13r9 named --z-1 at the header's rendered value; the
+  // dashboard consumer slice rides it next.
+  assert.ok(tokens.includes('--z-1: 1;'));
 });
 
 test('G13n5-2: z census — one token site, one literal', () => {

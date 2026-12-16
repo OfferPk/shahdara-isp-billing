@@ -30,38 +30,38 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b5: census drops from 457 to 434, then G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283', () => {
-  assert.equal((css.match(/!important/g) || []).length, 283); // G42c6: fourteen more demote; G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
+test('G42b5: census drops from 457 to 434, then G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
+  assert.equal((css.match(/!important/g) || []).length, 277); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
 });
 
-test('G42b5: network-health close demotes nine flags, min-height stays', () => {
+test('G42b5: network-health close demotes nine flags, min-height stays, then G42c8 demotes it under the generic close flag', () => {
   const b = blockFor('#networkHealthModal #networkHealthModalClose');
   for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
     /background: var\(--color-slate-100\);/, /border-color: transparent;/,
     /color: var\(--color-slate-700\);/, /font-size: 16px;/,
     /border-radius: 50%;/, /flex-shrink: 0;/]) assert.match(b, d);
-  assert.match(b, /min-height: 34px !important;/);
-  assert.equal((b.match(/!important/g) || []).length, 1);
+  assert.match(b, /min-height: 34px;/); // G42c8: generic flagged close rule governs
+  assert.equal((b.match(/!important/g) || []).length, 0);
 });
 
-test('G42b5: mobile-search close demotes six flags, min-height stays', () => {
+test('G42b5: mobile-search close demotes six flags, min-height stays, then G42c8 demotes it under the generic close flag', () => {
   const b = blockFor('#closeMobileCustomerSearchModalBtn');
   for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
     /border: 1px solid var\(--ds-line\);/,
     /background: var\(--color-slate-100\);/,
     /color: var\(--color-slate-700\);/]) assert.match(b, d);
-  assert.match(b, /min-height: 34px !important;/);
-  assert.equal((b.match(/!important/g) || []).length, 1);
+  assert.match(b, /min-height: 34px;/); // G42c8: generic flagged close rule governs
+  assert.equal((b.match(/!important/g) || []).length, 0);
 });
 
-test('G42b5: top-defaulters close demotes eight flags, min-height stays', () => {
+test('G42b5: top-defaulters close demotes eight flags, min-height stays, then G42c8 demotes it under the generic close flag', () => {
   const b = blockFor('#topDefaultersModal #closeTopDefaultersModalBtn.td-close-btn');
   for (const d of [/width: 34px;/, /height: 34px;/, /min-width: 34px;/,
     /border-radius: 50%;/, /background: var\(--color-slate-100\);/,
     /color: var\(--color-slate-700\);/, /font-size: 16px;/,
     /flex-shrink: 0;/]) assert.match(b, d);
-  assert.match(b, /min-height: 34px !important;/);
-  assert.equal((b.match(/!important/g) || []).length, 1);
+  assert.match(b, /min-height: 34px;/); // G42c8: generic flagged close rule governs
+  assert.equal((b.match(/!important/g) || []).length, 0);
 });
 
 test('G42b5: shared close rules stay unflagged below the ID selectors', () => {

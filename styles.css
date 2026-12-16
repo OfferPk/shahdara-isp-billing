@@ -2461,16 +2461,16 @@ centred delete state. */
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
   border-radius: 50%;
   border: 1px solid #e2e8f0;
   background: #f1f5f9;
   color: #334155;
   font-size: 16px;
 }
-/* The 34px minimum needs !important: the global 44px button floor is
-itself !important, so without it the close measured 34×44 in the 360px
-probe (width obeyed the id rule, height obeyed the floor). */
+/* G42c8: the 34px minimum flag demotes — this button carries
+.sheet-close-btn, so the generic flagged 34px close rule governs
+the minimum over the flagged 44px floor. */
 @media (hover: hover) {
   .profile-section-sheet:not(.profile-delete-centered) #profileSectionSheetClose:hover {
     background: #e2e8f0;
@@ -12849,7 +12849,7 @@ dialog .modal-heading[hidden] { display: none !important; }
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
 }
@@ -12866,7 +12866,7 @@ dialog .modal-heading[hidden] { display: none !important; }
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
   background: var(--color-slate-100);
   border-color: transparent;
   color: var(--color-slate-700);
@@ -13920,7 +13920,7 @@ dialog.help-guide-modal.billing-modal {
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
   padding: 0;
   border: 1px solid var(--ds-line);
   border-radius: 50%;
@@ -15801,7 +15801,7 @@ dialog.help-guide-modal.billing-modal {
   width: 34px;
   height: 34px;
   min-width: 34px;
-  min-height: 34px !important;
+  min-height: 34px;
   border-radius: 50%;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
@@ -18190,7 +18190,7 @@ dialog.modal-dialog-lg {
     position: sticky !important;
     top: -16px !important;
     z-index: 10;
-    background: var(--modal-surface, var(--color-neutral-0)) !important;
+    background: var(--modal-surface, var(--color-neutral-0));
     padding-top: var(--space-1) !important;
     padding-bottom: var(--space-2) !important;
     margin-bottom: var(--space-3) !important;

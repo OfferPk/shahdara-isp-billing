@@ -1,3 +1,4 @@
+// G42c8: duplicate close minimum / splice print flags demoted; generic flagged close rule and later print rule still govern.
 // G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
 // G42r: dues-zero pair literals ride phs-dues-zero tokens; ratchet re-pinned.
@@ -509,7 +510,7 @@ test('redesign: touch targets — (i) 36px / (X) 34px; Change pills 22px visual 
   // governing 34px block (with background/color) by its full text.
   // G42b4: sizing/background demoted from the important tier
   // (ID selector wins); min-height stays flagged vs the button floor.
-  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {\n  width: 34px;\n  height: 34px;\n  min-width: 34px;\n  min-height: 34px !important;\n  background: var(--color-slate-100);'), '(X) button must be 34x34');
+  assert.ok(stylesSrc.includes('#quickCollectModal #closeQuickCollectModalBtn {\n  width: 34px;\n  height: 34px;\n  min-width: 34px;\n  min-height: 34px;\n  background: var(--color-slate-100);'), '(X) button must be 34x34');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-change-pill {');
   assert.ok(pill.includes('height: 22px'), 'Change pill visual height must be 22px');
   assert.ok(pill.includes('-webkit-tap-highlight-color: transparent'), 'Change pill must suppress the tap highlight');

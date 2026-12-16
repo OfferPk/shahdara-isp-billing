@@ -39,8 +39,8 @@ test('P3-9: QC close dead 32px height pair is gone, governing 34px stays', () =>
     assert.ok(!b.includes('height: 32px'), 'no dead 32px height');
     assert.ok(!b.includes('min-height: 32px'), 'no dead 32px min-height');
   }
-  assert.ok(blocks.some((b) => b.includes('height: 34px !important')
-    && b.includes('min-height: 34px !important')), 'governing 34px pair present');
+  assert.ok(blocks.some((b) => b.includes('height: 34px')
+    && b.includes('min-height: 34px;')), 'governing 34px pair present; generic flagged close rule beats floor (G42c8)');
 });
 
 test('P3-9: QC help-info dead 40px min-height gone, state rules govern', () => {

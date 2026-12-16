@@ -100,9 +100,12 @@ test('G13v0-3: definition census by block', () => {
   // G14e4 re-pin: the three dashboard sans stacks named
   // in :root, so both grow by three again
   // (360 -> 363, 368 -> 371).
+  // G14f0 re-pin: the three remaining mono stacks named
+  // in :root, so both grow by three again
+  // (363 -> 366, 371 -> 374).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [363, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 371);
+    [366, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 374);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -138,7 +141,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14e4 re-pin: the three sans stacks are likewise new
   // spellings, so distinct spellings grow by three again
   // and no duplicate group forms (298 -> 301).
-  assert.equal(byValue.size, 301);
+  // G14f0 re-pin: the three mono stacks are likewise new
+  // spellings, so distinct spellings grow by three again
+  // and no duplicate group forms (301 -> 304).
+  assert.equal(byValue.size, 304);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -220,10 +226,14 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // until their components consumer slice rides them.
   // G14e4 re-pin: the three font names join the list
   // until their dashboard consumer slice rides them.
+  // G14f0 re-pin: the three mono names join the list
+  // until their nav/small consumer slices ride them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    '--font-mono-extended', '--font-mono-generic',
+    '--font-mono-short',
     '--radius-xl', '--z-sticky',
   ]);
 });

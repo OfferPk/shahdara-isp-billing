@@ -27,7 +27,7 @@ const IDS = ['spliceMfdOffsetModal', 'spliceSleeveCureModal',
   'spectralAttenuationModal', 'foscSealModal', 'thermalCyclingModal'];
 
 test('G42d5: census drops from 229 to 215', () => {
-  assert.equal((css.match(/!important/g) || []).length, 215);
+  assert.equal((css.match(/!important/g) || []).length, 199); // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d5: ID-arm print selectors repeat the ID', () => {

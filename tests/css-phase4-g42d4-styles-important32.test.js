@@ -23,7 +23,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const NAMES = ['bidirectional-otdr-modal', 'otdr-deadzone-modal', 'splitter-qa-modal', 'ferrule-geometry-modal', 'fusion-arc-qa-modal', 'strip-force-qa-modal'];
 
 test('G42d4: census drops from 241 to 229', () => {
-  assert.equal((css.match(/!important/g) || []).length, 215); // G42d5: fourteen more demote (ID-arm QA print bg/colour)
+  assert.equal((css.match(/!important/g) || []).length, 199); // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d4: QA print background/colour pairs demote (repeated class)', () => {

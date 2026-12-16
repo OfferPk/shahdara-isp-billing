@@ -2676,8 +2676,8 @@ stat cells become pills. */
 @media print{
   @page{size:A4;margin:13mm}
   html:root{min-width:0;min-height:0;background:var(--color-neutral-0)}body{min-width:0;min-height:0;background:var(--color-neutral-0)}
-  body.printing-receipt *{visibility:hidden!important}
-  body.printing-receipt #receiptPrintArea,body.printing-receipt #receiptPrintArea *{visibility:visible!important}
+  body.printing-receipt.printing-receipt.printing-receipt *{visibility:hidden}
+  body.printing-receipt #receiptPrintArea,body.printing-receipt #receiptPrintArea *{visibility:visible}
   /* Receipt prints exactly one page (user ask 2026-12-02): visibility
      hides paint but keeps layout, so the whole SPA still paginated into
      ~12 blank pages. display:none removes the app from the print flow
@@ -2706,8 +2706,8 @@ stat cells become pills. */
   body.printing-receipt .receipt-fields,body.printing-receipt .receipt-reminder,body.printing-receipt .receipt-terms,body.printing-receipt .receipt-reprint-stamp{break-inside:avoid}
   /* Plan 569: the Urdu notice never splits across a printed page. */
   body.printing-receipt .receipt-urdu-script .receipt-urdu-notice{break-inside:avoid}
-  body.printing-dashboard-summary *{visibility:hidden!important}
-  body.printing-dashboard-summary #printSummarySection,body.printing-dashboard-summary #printSummarySection *{visibility:visible!important}
+  body.printing-dashboard-summary.printing-dashboard-summary.printing-dashboard-summary *{visibility:hidden}
+  body.printing-dashboard-summary #printSummarySection,body.printing-dashboard-summary #printSummarySection *{visibility:visible}
   body.printing-dashboard-summary #printSummarySection{display:block!important;position:fixed;inset:0;width:100%;max-width:none;margin:0;padding:0;background:var(--color-neutral-0)}
   body.printing-dashboard-summary #printSummarySection .collection-forecast-card{border:0;box-shadow:none}
   body.printing-dashboard-summary #printSummarySection .provider-cost-list li{break-inside:avoid}
@@ -4692,12 +4692,12 @@ html, body {
 }
 
 @media print {
-  body.printing-batch * {
-    visibility: hidden !important;
+  body.printing-batch.printing-batch.printing-batch * {
+    visibility: hidden;
   }
   body.printing-batch #batchReceiptModal,
   body.printing-batch #batchReceiptModal * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-batch #batchReceiptModal {
     position: absolute;
@@ -5591,12 +5591,12 @@ html, body {
 
 /* Print Rules for Statement & Thermal Receipt */
 @media print {
-  body.printing-statement * {
-    visibility: hidden !important;
+  body.printing-statement.printing-statement.printing-statement * {
+    visibility: hidden;
   }
   body.printing-statement #accountStatementModal,
   body.printing-statement #accountStatementModal * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-statement #accountStatementModal {
     position: absolute;
@@ -5983,12 +5983,12 @@ html, body {
 
 /* Print thermal reminder slip */
 @media print {
-  body.printing-reminder * {
-    visibility: hidden !important;
+  body.printing-reminder.printing-reminder.printing-reminder * {
+    visibility: hidden;
   }
   body.printing-reminder #receiptPrintArea,
   body.printing-reminder #receiptPrintArea * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-reminder #receiptPrintArea {
     display: block;
@@ -6412,12 +6412,12 @@ html, body {
 
 /* Print Rules for Customer Bill Invoice */
 @media print {
-  body.printing-invoice * {
-    visibility: hidden !important;
+  body.printing-invoice.printing-invoice.printing-invoice * {
+    visibility: hidden;
   }
   body.printing-invoice #customerBillInvoiceModal,
   body.printing-invoice #customerBillInvoiceModal * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-invoice #customerBillInvoiceModal {
     position: absolute;
@@ -6695,12 +6695,12 @@ html, body {
 
 /* Print Rules for Customer Ledger Audit */
 @media print {
-  body.printing-audit * {
-    visibility: hidden !important;
+  body.printing-audit.printing-audit.printing-audit * {
+    visibility: hidden;
   }
   body.printing-audit #customerLedgerAuditModal,
   body.printing-audit #customerLedgerAuditModal * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-audit #customerLedgerAuditModal {
     position: absolute;
@@ -7068,15 +7068,15 @@ html, body {
 
 /* Print Rules for Daily Cash Register */
 @media print {
-  body.printing-daily-register *,
-  body.printing-register * {
-    visibility: hidden !important;
+  body.printing-daily-register.printing-daily-register.printing-daily-register *,
+  body.printing-register.printing-register.printing-register * {
+    visibility: hidden;
   }
   body.printing-daily-register #dailyCashRegisterModal,
   body.printing-daily-register #dailyCashRegisterModal *,
   body.printing-register #dailyCashRegisterModal,
   body.printing-register #dailyCashRegisterModal * {
-    visibility: visible !important;
+    visibility: visible;
   }
   body.printing-daily-register #dailyCashRegisterModal,
   body.printing-register #dailyCashRegisterModal {

@@ -158,9 +158,9 @@ test('4af-1: pinned and descendant [hidden] rules stay for the tail', () => {
 });
 
 test('4l-3: styles.css visibility:hidden sites are all deliberate', () => {
-  const printSelectors = stylesCss.match(/body\.printing-[\w-]+ \*/g) || [];
+  const printSelectors = stylesCss.match(/body\.printing-[\w-]+(?:\.printing-[\w-]+){2} \*/g) || []; // G42d6: hidden arms triple the class (0,3,1), flags demoted
   assert.equal(printSelectors.length, 9, 'nine print-technique visibility selectors');
-  const printDecls = stylesCss.match(/visibility:\s*hidden\s*!important/g) || [];
+  const printDecls = stylesCss.match(/visibility:\s*hidden\s*;/g) || []; // G42d6: demoted, no flag
   assert.equal(printDecls.length, 8, 'eight print visibility declarations (register pair shares one)');
   for (const check of ['.newcust-month-row-check', '.bsp-row-check']) {
     assert.ok(

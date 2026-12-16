@@ -2,7 +2,7 @@
 .ci-open-btn {
   display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0 var(--space-3);
   border: 1px solid var(--green); border-radius: var(--radius-sm); background: var(--surface);
-  color: var(--green); font: 700 13px var(--font-sans); cursor: pointer; white-space: nowrap;
+  color: var(--green); font: 700 var(--text-tab) var(--font-sans); cursor: pointer; white-space: nowrap;
 }
 @media (hover: hover) {
   .ci-open-btn:hover { background: var(--mint); }

@@ -58,7 +58,7 @@ test('G33f-4: shorthand weight/size/leading preserved at sample sites', () => {
   // unlock decision is G33a, not this slice).
   assert.ok(sheets['bulk-collect.css'].includes('font: 800 1rem var(--font-sans);'));
   assert.ok(sheets['screen-router.css'].includes('font: 800 var(--text-px-22)/var(--leading-1-15) var(--font-sans);', 'G13m9 exact px token'));
-  assert.ok(sheets['payments-list.css'].includes('font: 700 13px/var(--leading-1-3) var(--font-sans);'));
+  assert.ok(sheets['payments-list.css'].includes('font: 700 var(--text-tab)/var(--leading-1-3) var(--font-sans);')); // G13n4: 13px shorthand rides --text-tab
   assert.ok(sheets['ui-feedback.css'].includes('font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans);', 'G13m9 exact px token'));
 });
 

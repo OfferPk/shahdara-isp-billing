@@ -52,7 +52,7 @@
 }
 
 .quick-action-tile:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -672,7 +672,7 @@
 }
 
 .chart-range-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -735,7 +735,7 @@
 .chart-actions-scroll::-webkit-scrollbar { display: none; }
 
 .chart-action-link:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -1295,7 +1295,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .donut-slice:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -1324,7 +1324,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .cohort-card:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -1442,7 +1442,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .heatmap-area-row:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 
@@ -4100,7 +4100,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .home-primary-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: 2px;
 }
 

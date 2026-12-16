@@ -42,10 +42,13 @@ test('G13z0-3: it sits in scale order in :root, before any dark block', () => {
   assert.ok(two > -1 && at > two && four > at && dark > four);
 });
 
-test('G13z0-4: naming only — no consumer sheet rides it yet', () => {
-  // G13z2 re-pin: the components qr frame is the first
-  // consumer; the other sheets still do not ride it.
-  for (const f of ['dashboard.css', 'nav.css', 'styles.css']) {
+test('G13z0-4: dashboard and components consumers ride it', () => {
+  // G13z2 + G13z4 re-pin (collision merge): the components
+  // qr frame rides it once and the dashboard focus rings
+  // ride it seven times; nav/styles still do not.
+  assert.equal((strip(read('dashboard.css'))
+    .match(/var\(--border-width-3\)/g) || []).length, 7);
+  for (const f of ['nav.css', 'styles.css']) {
     assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
   }
   assert.equal((strip(read('components.css'))
@@ -53,11 +56,11 @@ test('G13z0-4: naming only — no consumer sheet rides it yet', () => {
 });
 
 test('G13z0-5: the literal 3px sites it will serve are still there, no hex added', () => {
-  // Dashboard focus rings and the components qr frame keep
-  // their literal 3px until their consumer slices ride
-  // the token at the identical value.
+  // G13z2 + G13z4: both consumer slices rode the token at
+  // the identical value, so no literal 3px site remains.
   const dash = strip(read('dashboard.css'));
-  assert.equal((dash.match(/outline\s*:\s*3px\b/g) || []).length, 7);
+  assert.equal((dash.match(/outline\s*:\s*3px\b/g) || []).length, 0); // G13z4: literal focus widths gone
+  assert.equal((dash.match(/outline\s*:\s*var\(--border-width-3\)/g) || []).length, 7);
   const comp = strip(read('components.css'));
   // G13z2 re-pin: the qr frame rode the token, so the
   // literal 3px border is gone from components.

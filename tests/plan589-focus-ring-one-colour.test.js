@@ -68,8 +68,13 @@ function outlineInfo(body) {
     const val = m[1].trim();
     info.outline = val + (m[2] ? ' !important' : '');
     const w = val.match(/(\d+(?:\.\d+)?px)/);
-    const c = val.match(HEX_RE) || val.match(VAR_RE);
-    info.width = w ? w[1] : '?';
+    // G13z4: dashboard focus rings spell the exact 3px width
+    // as var(--border-width-3); resolve it to 3px and take
+    // the colour var, not the width var, as the ring colour.
+    const vars = [...val.matchAll(new RegExp(VAR_RE, 'g'))].map((x) => x[0])
+      .filter((v) => !v.startsWith('var(--border-width'));
+    const c = val.match(HEX_RE) || (vars.length ? [vars[0]] : null);
+    info.width = val.includes('var(--border-width-3)') ? '3px' : (w ? w[1] : '?');
     info.colour = c ? c[0] : (val.includes('none') ? 'none' : '?');
   }
   if (oc) info.outlineColor = oc[1].trim() + (oc[2] ? ' !important' : '');
@@ -277,7 +282,7 @@ test('G3a dashboard controls resolve to the single colour', () => {
     '.chart-range-btn:focus-visible', '.chart-action-link:focus-visible',
     '.donut-slice:focus-visible', '.cohort-card:focus-visible', '.heatmap-area-row:focus-visible']) {
     const r = findRule(sel, 'dashboard.css');
-    assert.equal(r.info.outline, '3px solid var(--green)', sel);
+    assert.equal(r.info.outline, 'var(--border-width-3) solid var(--green)', sel); // G13z4: exact 3px token, same ring
     assert.equal(r.info.outlineOffset, '2px', sel);
   }
   const primary = findContaining('.primary-button:focus-visible', 'styles.css');

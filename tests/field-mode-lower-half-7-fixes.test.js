@@ -31,6 +31,11 @@ const fieldModeSrc = read('field-mode.js');
 // The controller works off the live clock, so "today" is derived the
 // same way the controller derives it (Pakistan-local date).
 const TODAY = getPakistanLocalDate(new Date());
+// December-paid fix (2026-12-16): fixture months ride the live clock
+// (previous + current) — fixed Oct/Nov bills left the current month
+// missing, which now correctly adds its due to the HUD remaining.
+const CURR_MONTH = TODAY.slice(0, 7);
+const PREV_MONTH = (() => { const d = new Date(`${CURR_MONTH}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
 
 const bill = (month, overrides) => ({
   id: `bill-${month}`, month, dueAmount: 3000, dueDate: `${month}-05`,
@@ -111,8 +116,8 @@ function stateWithOneDuesCustomer() {
   c.preferredVisitWindow = 'morning_9_1';
   c.promiseDate = '2026-11-13';
   c.bills = [
-    bill('2026-10', { payments: [{ id: 'p-today', date: TODAY, amount: 1000, method: 'Cash' }] }),
-    bill('2026-11')
+    bill(PREV_MONTH, { payments: [{ id: 'p-today', date: TODAY, amount: 1000, method: 'Cash' }] }),
+    bill(CURR_MONTH)
   ];
   return state;
 }
@@ -130,12 +135,12 @@ function stateWithTwoDuesCustomers() {
   }, now);
   const [a, b] = state.customers;
   a.bills = [
-    bill('2026-10', { payments: [{ id: 'p-a', date: TODAY, amount: 1000, method: 'Cash' }] }),
-    bill('2026-11')
+    bill(PREV_MONTH, { payments: [{ id: 'p-a', date: TODAY, amount: 1000, method: 'Cash' }] }),
+    bill(CURR_MONTH)
   ];
   b.bills = [
-    bill('2026-10', { dueAmount: 2000, payments: [{ id: 'p-b', date: TODAY, amount: 500, method: 'Cash' }] }),
-    bill('2026-11', { dueAmount: 2000 })
+    bill(PREV_MONTH, { dueAmount: 2000, payments: [{ id: 'p-b', date: TODAY, amount: 500, method: 'Cash' }] }),
+    bill(CURR_MONTH, { dueAmount: 2000 })
   ];
   return state;
 }
@@ -226,7 +231,7 @@ test('HUD: a 7-digit remaining figure renders in full, never truncated', () => {
     mohalla: 'Barrian', phone: '03001234567',
     packageSpeed: '3Mbps / 100GB', monthlySellingAmount: 1000
   }, now);
-  state.customers[0].bills = [bill('2026-11', { dueAmount: 1234567 })];
+  state.customers[0].bills = [bill(CURR_MONTH, { dueAmount: 1234567 })];
   const h = buildFieldModeHarness(state);
   try {
     h.controller.open();

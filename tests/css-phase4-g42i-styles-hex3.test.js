@@ -39,7 +39,7 @@ test('G42i: short white hex is gone from the body', () => {
 });
 
 test('G42i: white rides the non-flipping neutral token', () => {
-  assert.equal(raw.split('var(--color-neutral-0)').length - 1, 308); /* G42c9 html/body print split */
+  assert.equal(raw.split('var(--color-neutral-0)').length - 1, 309 /* receipt-history row + name button */);
 });
 
 test('G42i: the token is defined exactly once, in the light root', () => {

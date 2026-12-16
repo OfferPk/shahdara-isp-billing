@@ -59,7 +59,7 @@ test('generator creates/prices December from the selling amount when the schedul
   assert.deepEqual(generated.bills.map((b) => b.month).sort(), ['2026-11', '2026-12'], 'only December is created, no backfill');
   assert.equal(generated.bills.find((b) => b.month === '2026-12').dueAmount, 1000);
 
-  const unpriced = cust([bill('2026-11', 1000, [pay(1000, '2026-11-10')]), bill('2026-12', null)], { monthlyPriceSchedule: [] });
+  const unpriced = cust([bill('2026-11', 1000, [pay(1000, '2026-11-10')]), bill('2026-12', null)], { monthlyPriceSchedule: [{ amount: 1000, effectiveMonth: '2027-01' }] });
   const priced = generateMonthlyBillsThroughCurrentMonth({ customers: [unpriced] }, REF).customers[0];
   assert.equal(priced.bills.find((b) => b.month === '2026-12').dueAmount, 1000, 'existing unpriced December priced in place');
 

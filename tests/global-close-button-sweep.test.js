@@ -64,7 +64,7 @@ test('global close-button sweep: zero literal >↩</button> anywhere in the tree
 // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
-test('global close-button sweep: exactly 280 SVG X closes, zero bare-glyph closes', () => {
+test('global close-button sweep: exactly 281 SVG X closes, zero bare-glyph closes', () => {
   let total = 0;
   let svg = 0;
   const bare = [];
@@ -82,8 +82,8 @@ test('global close-button sweep: exactly 280 SVG X closes, zero bare-glyph close
       else bare.push(`${name}#${(openTag.match(/id="([^"]*)"/) || [])[1] || '?'} text=${JSON.stringify(inner.trim())}`);
     }
   }
-  assert.equal(total, 280, `expected 280 close buttons (268 ↩ + 7 ✕ converted + 3 already-SVG + 1 mic-permission guide + 1 Gemini Keys dialog), found ${total}`);
-  assert.equal(svg, 280, `expected 280 SVG X closes, found ${svg}`);
+  assert.equal(total, 281, `expected 281 close buttons (268 ↩ + 7 ✕ converted + 3 already-SVG + 1 mic-permission guide + 1 Gemini Keys dialog + 1 receipt-history dialog), found ${total}`);
+  assert.equal(svg, 281, `expected 281 SVG X closes, found ${svg}`);
   assert.deepEqual(bare, [],
     'no bare-glyph close may remain — every close must render the SVG X');
 });

@@ -527,9 +527,14 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
     // schedule has no applicable entry — the saved selling amount is
     // the price the operator sees, so it prices the missing month.
     const pricedBillMonths = bills.filter(bill => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0)).map(bill => bill.month).sort();
-    const latestPricedMonth = pricedBillMonths.at(-1) ?? null;
-    const sellingFallbackFor = (month) => latestPricedMonth !== null && month > latestPricedMonth && Number.isFinite(Number(customer.monthlySellingAmount)) && Number(customer.monthlySellingAmount) > 0 ? Number(customer.monthlySellingAmount) : null;
     const schedule = Array.isArray(customer.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
+    // Bounded to the exact bug shape: the CURRENT month, immediately
+    // after a priced month, with a price schedule on record whose
+    // entries do not cover it (a future-dated price change). Older
+    // gaps and schedule-less records keep the old behaviour — the
+    // due surfaces (Collect/due list/history) still name the due.
+    const currentMonth = months.at(-1);
+    const sellingFallbackFor = (month) => month === currentMonth && schedule.length > 0 && pricedBillMonths.includes(shiftMonth(month, -1)) && Number.isFinite(Number(customer.monthlySellingAmount)) && Number(customer.monthlySellingAmount) > 0 ? Number(customer.monthlySellingAmount) : null;
     const generated = [];
     let skippedMonths = null;
     let pricedExisting = false;
@@ -544,7 +549,7 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
         const existingIndex = bills.findIndex(bill => bill.month === month);
         const existing = bills[existingIndex];
         const existingPriced = isZeroPricedBill(existing) || (existing?.dueAmount !== null && existing?.dueAmount !== undefined && existing?.dueAmount !== '' && Number.isFinite(Number(existing.dueAmount)) && Number(existing.dueAmount) > 0);
-        if (!existingPriced && !isBillingPaused(customer, month)) {
+        if (!existingPriced && month === currentMonth && pricedBillMonths.includes(shiftMonth(month, -1)) && !isBillingPaused(customer, month)) {
           const seasonalExisting = seasonalPriceFor(customer, month);
           const applicableExisting = schedule.filter(entry => typeof entry.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
           const priceExisting = seasonalExisting ?? (Number.isFinite(Number(applicableExisting?.amount)) && Number(applicableExisting?.amount) > 0 ? Number(applicableExisting.amount) : sellingFallbackFor(month));

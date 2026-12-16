@@ -1,3 +1,4 @@
+// G13q3: border width spelling rides --border-width (exact 1px).
 // G42p: dark line/surface literals ride ds-line/dk-surface tokens; ratchet re-pinned.
 // G42o: dark surface/ink literals ride dk tokens; pins assert token spelling.
 import test from 'node:test';
@@ -221,7 +222,7 @@ test('dark gives easypaisa table cells a dark surface (base line token carries d
   // G43a: the dark td twin only repeated border-color var(--line);
   // the base border-bottom token already carries the dark value.
   const inbox = readFileSync(new URL('../payments-inbox.css', import.meta.url), 'utf8');
-  assert.match(inbox, /\.easypaisa-table td \{[^}]*border-bottom: 1px solid var\(--line\);/);
+  assert.match(inbox, /\.easypaisa-table td \{[^}]*border-bottom: var\(--border-width\) solid var\(--line\);/);
 });
 
 test('dark gives payment rows a dark surface (dark-contrast rule, unchanged)', () => {

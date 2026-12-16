@@ -1,3 +1,4 @@
+// G13q3: border width spelling rides --border-width (exact 1px).
 // G38d re-pin: 10px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Profile UI polish: compact dark-mode profile sections, Urdu customer names
@@ -153,7 +154,7 @@ test('dark-mode check (standing rule): new surfaces carry dark rules via tokens'
   assert.ok(css.includes('[data-theme="dark"] .profile-readonly-field dd'), 'profile dd dark rule exists');
   assert.ok(css.includes('[data-theme="dark"] .detail-name-sub'), 'subtitle dark rule exists');
   assert.ok(routerCss.includes('.pkr-note-chip{display:inline-flex'), 'note chip CSS exists');
-  assert.ok(routerCss.includes('background:var(--mint);border:1px solid var(--line);color:var(--green-dark)'), 'note chips use adapting tokens (no new hex, dark-mode correct)');
+  assert.ok(routerCss.includes('background:var(--mint);border:var(--border-width) solid var(--line);color:var(--green-dark)'), 'note chips use adapting tokens (no new hex, dark-mode correct)');
   assert.ok(routerCss.includes('.pkr-note-chips'), 'note chips CSS exists');
 });
 

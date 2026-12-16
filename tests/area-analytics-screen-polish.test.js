@@ -1,3 +1,4 @@
+// G13q3: border width spelling rides --border-width (exact 1px).
 // G38e re-pin: 8px padding/margin in space-token form (value-identical).
 // G38b re-pin: exact radius/large-spacing in token form (value-identical).
 // Area Analytics screen polish (360px Android): the 4-tab bar below the
@@ -194,7 +195,7 @@ test('I2c: analytics header is one row on phones — title left, pill action rig
     'the scoped analytics action must be width:auto, not width:100%');
   assert.ok(/\.sr-primary-action\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/.test(scoped),
     'the scoped analytics action must use the pill radius var(--radius-pill)');
-  assert.ok(/\.sr-primary-action\s*\{[^}]*border:\s*1px solid var\(--line\)/.test(scoped),
+  assert.ok(/\.sr-primary-action\s*\{[^}]*border:\s*var\(--border-width\) solid var\(--line\)/.test(scoped),
     'the scoped analytics action must be outlined (the .secondary-button border)');
 });
 

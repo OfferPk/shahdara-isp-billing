@@ -1,3 +1,4 @@
+// G13q3: border width spelling rides --border-width (exact 1px).
 // CSS Phase 4 G31g — small motion + contrast tail 3. Census at
 // base: every transition in the nine small sheets already rides a
 // motion token, the only literal durations are progress indicators
@@ -34,7 +35,7 @@ test('G31g: screen-router badges gain a forced-colors edge', () => {
     'pkr-note-chip', 'pkr-note-remainder']) {
     assert.match(tail, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(tail, /border: 1px solid CanvasText;/);
+  assert.match(tail, /border: var\(--border-width\) solid CanvasText;/);
 });
 
 test('G31g: screen-router badges gain a prefers-contrast edge', () => {
@@ -43,7 +44,7 @@ test('G31g: screen-router badges gain a prefers-contrast edge', () => {
     'pkr-note-chip', 'pkr-note-remainder']) {
     assert.match(tail, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(tail, /border: 1px solid var\(--muted\);/);
+  assert.match(tail, /border: var\(--border-width\) solid var\(--muted\);/);
 });
 
 test('G31g: toast countdown bar edged; motion census unchanged', () => {

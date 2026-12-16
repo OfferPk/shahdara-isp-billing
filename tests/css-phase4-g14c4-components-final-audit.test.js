@@ -75,10 +75,11 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   assert.equal(bp('480px'), 32);
   assert.equal(bp('620px'), 6);
   assert.equal(bp('700px'), 19);
-  // Radius: token-ridden except four literals with no exact token
-  // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16).
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 172);
-  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 4);
+  // Radius: fully token-ridden, no literal px left
+  // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16;
+  // G14d3 rode the last four on --radius-2/7/11, closing it).
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 176);
+  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // One literal stacking step between nav and modal.
   assert.deepEqual(
     [...css.matchAll(/z-index\s*:\s*([^;]+);/g)].map((m) => m[1].trim()),

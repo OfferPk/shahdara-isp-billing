@@ -179,7 +179,9 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // --border-width-3; one name, so the census grows by one.
   // G14c6 re-pin: the nav offline banner now reads --z-nav,
   // so the used census grows by one again.
-  assert.equal(names.filter((n) => used.has(n)).length, 349);
+  // G14d3 re-pin: components rides --radius-2/7/11, so
+  // the used census grows by three and they leave below.
+  assert.equal(names.filter((n) => used.has(n)).length, 352);
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -199,7 +201,6 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-11', '--radius-2',
-    '--radius-7', '--radius-xl', '--z-sticky',
+    '--color-partial', '--radius-xl', '--z-sticky',
   ]);
 });

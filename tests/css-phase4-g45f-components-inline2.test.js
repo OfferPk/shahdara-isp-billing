@@ -49,7 +49,8 @@ test('G45f: class values match the inline declarations they replace', () => {
   assert.ok(css.includes('.ds-pie { width: 140px; height: 140px; border-radius: 50%; flex: none; }'));
   // G13ae: ds-pie-legend also break-word now; values unchanged.
   assert.ok(css.includes('.ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; overflow-wrap: break-word; }'));
-  assert.ok(css.includes('.ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }'));
+  // G14d3: swatch radius rides the exact --radius-2 token; value unchanged.
+  assert.ok(css.includes('.ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-2); }'));
   // G13ci: ds-plain-list also break-word now; values unchanged.
   assert.ok(css.includes('.ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; overflow-wrap: break-word; }'));
   // G13ae: ds-list-row also break-word now; values unchanged.

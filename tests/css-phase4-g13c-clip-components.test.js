@@ -213,7 +213,7 @@ test('G13c-3: exact components overflow-wrap census after audit', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 758);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 770);
   assert.equal(BREAK_WORD_SELECTORS.length + ANYWHERE_SELECTORS.length, 129);
 });
 

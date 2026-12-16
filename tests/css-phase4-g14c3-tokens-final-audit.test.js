@@ -191,7 +191,8 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // G14e6 re-pin: dashboard rides --font-system,
   // --font-system-ui and --font-system-compact, so the
   // used census grows by three and they leave below.
-  assert.equal(names.filter((n) => used.has(n)).length, 358);
+  // G14f2 re-pin: extended + short mono gain a consumer.
+  assert.equal(names.filter((n) => used.has(n)).length, 360);
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
   // G14d7 re-pin: the three tail names join the unused
@@ -204,8 +205,7 @@ test('G14c3-5: consumer census closes the sheet', () => {
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
-    '--font-mono-extended', '--font-mono-generic',
-    '--font-mono-short',
+    '--font-mono-generic',
     '--radius-xl', '--z-sticky',
   ]);
 });

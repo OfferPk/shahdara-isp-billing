@@ -65,14 +65,20 @@ test('G14f0-3: each sits with the mono family in :root, before any dark block', 
 });
 
 test('G14f0-4: naming only — no sheet rides the new names yet', () => {
+  // G14f2 re-pin: payments-inbox rides extended + short;
+  // generic and every other sheet still do not ride.
   for (const f of ['components.css', 'dashboard.css', 'nav.css',
-    'payments-inbox.css', 'styles.css', 'index.html']) {
+    'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--font-mono-extended', '--font-mono-short',
       '--font-mono-generic']) {
       assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
     }
   }
+  const inbox = strip(read('payments-inbox.css'));
+  assert.equal(inbox.split('var(--font-mono-extended)').length - 1, 1);
+  assert.equal(inbox.split('var(--font-mono-short)').length - 1, 1);
+  assert.ok(!inbox.includes('var(--font-mono-generic)'));
 });
 
 test('G14f0-5: the literal sites they will serve are still there, no hex added', () => {
@@ -81,8 +87,9 @@ test('G14f0-5: the literal sites they will serve are still there, no hex added',
   const extended =
     'font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;';
   assert.equal(nav.split(extended).length - 1, 1);
-  assert.equal(inbox.split(extended).length - 1, 1);
-  assert.equal(inbox.split('font-family: ui-monospace, monospace;').length - 1, 1);
+  // G14f2 re-pin: inbox literal sites rode their tokens.
+  assert.equal(inbox.split(extended).length - 1, 0);
+  assert.equal(inbox.split('font-family: ui-monospace, monospace;').length - 1, 0);
   assert.equal(nav.split('font-family: monospace;').length - 1, 3);
   for (const line of ['--font-mono-extended:', '--font-mono-short:',
     '--font-mono-generic:']) {

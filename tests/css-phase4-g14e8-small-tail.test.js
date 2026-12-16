@@ -67,21 +67,21 @@ test('G14e8: exact mono stack rides the token in customer-import', () => {
 });
 
 test('G14e8: payments-inbox mono stacks are not the token, stay', () => {
+  // G14f2 re-pin: both stacks now ride the exact tokens
+  // G14f0 named for them; no literal stack remains.
   assert.deepEqual(
     [...perSheet['payments-inbox.css']
       .matchAll(/font-family:\s*([^;]+);/g)].map((m) => m[1].trim()),
-    ['ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-      'ui-monospace, monospace']);
-  // Neither equals the token, so no ride here.
-  // G14f0 re-pin: the tokens lane named both stacks
-  // exact; the consumer slice rides them later.
+    ['var(--font-mono-extended)', 'var(--font-mono-short)']);
   assert.equal(count(tokens,
     /--font-mono-extended: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;/g), 1);
   assert.equal(count(tokens,
     /--font-mono-short: ui-monospace, monospace;/g), 1);
   assert.equal(count(perSheet['payments-inbox.css'],
     /var\(--font-mono\)/g), 0);
-  for (const s of SHEETS.filter((x) => x !== 'payments-inbox.css')) {
+  // G14f2: payments-inbox included — literal mono is
+  // gone from every small sheet.
+  for (const s of SHEETS) {
     assert.equal(count(perSheet[s], /monospace/g), 0, s);
   }
 });
@@ -90,6 +90,6 @@ test('G14e8: sheet fences unmoved by the audit', () => {
   assert.equal(count(css, /#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(css, /!important/g), 35);
   assert.equal(count(css, /overflow-wrap: anywhere/g), 427);
-  // One mono ride adds one var read over the final audit.
-  assert.equal(count(css, /var\(--/g), 1822);
+  // G14f2: two more mono rides over the audit total.
+  assert.equal(count(css, /var\(--/g), 1824);
 });

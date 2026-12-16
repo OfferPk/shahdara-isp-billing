@@ -1,0 +1,167 @@
+// CSS Phase 4 G14c3 — tokens final audit (close).
+// Every tokens.css lane is closed: dark aliases (G13y7),
+// root duplicates (G13z1), unused names (G13z6), print
+// reset (G14c0) and hex groups (G14c2). This slice is the
+// sheet-level close: it pins the whole-sheet census so
+// any future drift in shape, value kinds, dark parity,
+// duplicate categories or consumer coverage fails loudly
+// instead of silently reopening a closed lane.
+// Tests only; no CSS change, no visual change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const tokens = read('tokens.css');
+const clean = strip(tokens);
+const blocks = [];
+for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const defs = [...m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)]
+    .map((d) => [d[1], d[2].trim()]);
+  const other = m[2].split(';').map((x) => x.trim())
+    .filter((x) => x && !x.startsWith('--'));
+  blocks.push([m[1].replace(/\s+/g, ' ').trim(), defs, other]);
+}
+const allDefs = blocks.flatMap(([, defs]) => defs);
+const names = [...new Set(allDefs.map(([n]) => n))].sort();
+
+const kind = (v) => {
+  if (/^var\(--[\w-]+\)$/.test(v)) return 'alias';
+  if (/^#[0-9a-f]{6}$/.test(v)) return 'hex';
+  if (v.includes('var(')) return 'composite-var';
+  if (/rgba?\(/.test(v)) return 'rgb';
+  if (/^-?[\d.]+(px|rem|em|%|ms|s|vh|vw)?$/.test(v)) return 'numeric';
+  return 'other';
+};
+const kinds = (defs) => {
+  const out = {};
+  for (const [, v] of defs) out[kind(v)] = (out[kind(v)] || 0) + 1;
+  return out;
+};
+
+test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
+  // Root, the two dark paths, the two topbar-height media
+  // steps and the print reset — nothing else.
+  assert.deepEqual(blocks.map(([, defs]) => defs.length),
+    [354, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 698);
+  assert.equal(names.length, 362);
+  // The only non-custom declaration in the sheet is the
+  // print reset's ink colour; tokens.css styles nothing.
+  assert.deepEqual(blocks.flatMap(([, , other]) => other),
+    ['color: var(--ink)']);
+  assert.equal((clean.match(/!important/g) || []).length, 0);
+  assert.deepEqual(clean.match(/@[\w-]+/g),
+    ['@media', '@media', '@media', '@media']);
+  // Definition-count spread: most names are root-only;
+  // the rest flip in dark and/or reset in print.
+  const counts = {};
+  for (const n of names) {
+    const c = allDefs.filter(([x]) => x === n).length;
+    counts[c] = (counts[c] || 0) + 1;
+  }
+  assert.deepEqual(counts, { 1: 211, 2: 29, 3: 59, 4: 63 });
+});
+
+test('G14c3-2: value-kind census accounts for every definition', () => {
+  assert.deepEqual(kinds(blocks[0][1]), {
+    other: 15, numeric: 121, hex: 138, rgb: 19,
+    alias: 53, 'composite-var': 8,
+  });
+  for (const i of [1, 2]) {
+    assert.deepEqual(kinds(blocks[i][1]),
+      { hex: 38, alias: 79, rgb: 4 });
+  }
+  assert.deepEqual(kinds(blocks[5][1]),
+    { hex: 44, alias: 52, other: 2, rgb: 2 });
+  // Sheet totals: aliases are the largest family, then
+  // hex literals (the closed G14c2 census), then the
+  // numeric scales.
+  assert.deepEqual(kinds(allDefs), {
+    other: 17, numeric: 123, hex: 258, rgb: 29,
+    alias: 263, 'composite-var': 8,
+  });
+  // No short or alpha hex spelling anywhere in the sheet.
+  assert.equal((clean.match(/#[0-9a-fA-F]+\b/g) || []).length, 258);
+  assert.equal(new Set(clean.match(/#[0-9a-f]{6}\b/g)).size, 145);
+});
+
+test('G14c3-3: dark paths are identical, print stays inside root plus dk', () => {
+  const rootNames = new Set(blocks[0][1].map(([n]) => n));
+  const dk = ['--dk-accent', '--dk-bg', '--dk-ink', '--dk-line',
+    '--dk-muted', '--dk-subtle', '--dk-surface', '--dk-surface-2'];
+  // The eight dk names are the only tokens defined outside
+  // the root; both dark blocks and the print reset carry
+  // exactly that same outside set.
+  for (const i of [1, 2, 5]) {
+    assert.deepEqual(
+      blocks[i][1].map(([n]) => n).filter((n) => !rootNames.has(n)).sort(),
+      dk);
+  }
+  // Attribute-dark and media-dark define the same names
+  // with the same values, so the two paths cannot drift.
+  assert.deepEqual(new Map(blocks[1][1]), new Map(blocks[2][1]));
+  // The two single-definition blocks are the topbar-height
+  // media steps, in scale order.
+  assert.deepEqual(blocks[3][1], [['--topbar-height', '58px']]);
+  assert.deepEqual(blocks[4][1], [['--topbar-height', '56px']]);
+  // Every var() the sheet itself reads is defined in it.
+  const selfRefs = new Set(
+    [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
+  assert.deepEqual([...selfRefs].filter((n) => !names.includes(n)), []);
+});
+
+test('G14c3-4: root duplicate values are closed by category', () => {
+  const byValue = new Map();
+  for (const [n, v] of blocks[0][1]) {
+    if (!byValue.has(v)) byValue.set(v, []);
+    byValue.get(v).push(n);
+  }
+  const dups = [...byValue.entries()].filter(([, ns]) => ns.length > 1);
+  assert.equal(dups.length, 37);
+  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 97);
+  // Eleven hex groups (G14c2: flipping/frozen pairs),
+  // nineteen numeric groups (cross-scale steps sharing a
+  // length, kept un-aliased so scales move independently)
+  // and seven alias groups (semantic names for one target).
+  const cats = {};
+  const members = {};
+  for (const [v, ns] of dups) {
+    const c = kind(v) === 'hex' ? 'hex'
+      : kind(v) === 'alias' ? 'alias' : 'numeric';
+    cats[c] = (cats[c] || 0) + 1;
+    members[c] = (members[c] || 0) + ns.length;
+  }
+  assert.deepEqual(cats, { hex: 11, numeric: 19, alias: 7 });
+  assert.deepEqual(members, { hex: 25, numeric: 47, alias: 25 });
+});
+
+test('G14c3-5: consumer census closes the sheet', () => {
+  const sheets = [
+    'bulk-collect.css', 'components.css', 'customer-import.css',
+    'dark-contrast.css', 'dashboard.css', 'field-view.css',
+    'inter-font.css', 'nav.css', 'new-customer-tag.css',
+    'payments-inbox.css', 'payments-list.css', 'profile-ui.css',
+    'screen-router.css', 'styles.css', 'ui-feedback.css',
+    'urdu-font.css',
+  ];
+  const used = new Set();
+  for (const txt of [...sheets.map(read), read('index.html')]) {
+    for (const m of txt.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]);
+  }
+  const selfUsed = new Set(
+    [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
+  // 348 names have an external consumer, one is read only
+  // by other tokens, and the thirteen unused names are
+  // the closed G13z6 registry/scale list.
+  assert.equal(names.filter((n) => used.has(n)).length, 348);
+  assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
+    ['--dash-shadow']);
+  assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
+    '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
+    '--bp-640', '--bp-700', '--bp-800', '--bp-900',
+    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+  ]);
+});

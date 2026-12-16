@@ -51,8 +51,8 @@ test('G13do-2: card/list grids now anywhere', () => {
 test('G13do-3: wrap census pinned after the twelve new lines', () => {
   // G13do: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13t4: +12 prose/container rows anywhere (746 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 746);
+  // G13u1: +12 prose/container rows anywhere (758 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 758);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

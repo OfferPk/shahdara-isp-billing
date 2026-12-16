@@ -324,7 +324,7 @@
 
 .dashboard-charts-sub {
   font-size: var(--text-xs);
-  line-height: 1.4;
+  line-height: var(--leading-1-4);
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
@@ -771,7 +771,7 @@
 
 .modal-close-btn {
   font-size: var(--text-md);
-  line-height: 1;
+  line-height: var(--leading-1);
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, black 5%, transparent);
@@ -781,7 +781,7 @@
 
 .dashboard-modal-sub {
   font-size: 12.5px;
-  line-height: 1.4;
+  line-height: var(--leading-1-4);
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
@@ -1893,7 +1893,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .acquisition-roi-name {
   font-size: var(--text-tab);
   font-weight: 700;
-  line-height: 1.3;
+  line-height: var(--leading-1-3);
   color: var(--ink); overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -2003,7 +2003,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   color: var(--color-brand-600);
   font-size: var(--text-xl);
-  line-height: 1;
+  line-height: var(--leading-1);
 }
 
 .acquisition-roi-empty-title {
@@ -3729,7 +3729,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-size: var(--text-sm);
   font-weight: 800;
   color: var(--ink);
-  line-height: 1.25;
+  line-height: var(--leading-1-25);
   margin: var(--space-0-5) 0 var(--space-0-25);
   white-space: nowrap;
   overflow: hidden;
@@ -3760,7 +3760,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .home-kpi-head .home-kpi-label {
   white-space: normal;
-  line-height: 1.25;
+  line-height: var(--leading-1-25);
 }
 .home-kpi-card .ds-icon-tile {
   width: var(--space-7);
@@ -3812,7 +3812,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   margin-inline-start: auto;
   font-size: 18px;
   font-weight: 700;
-  line-height: 1;
+  line-height: var(--leading-1);
   color: var(--muted);
 }
 .home-kpi-strip-left {
@@ -3987,7 +3987,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.2px;
-  line-height: 1.2;
+  line-height: var(--leading-1-2);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3995,7 +3995,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .home-primary-subtitle {
   font-size: var(--text-xs);
   color: var(--muted);
-  line-height: 1.3;
+  line-height: var(--leading-1-3);
   margin-top: var(--space-0-25);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -4853,7 +4853,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
   #workListModal .worklist-modal-header h2 {
     font-size: 15.5px !important;
-    line-height: 1.3;
+    line-height: var(--leading-1-3);
   }
 
   #workListModal .worklist-modal-header .urdu-subtitle {
@@ -4904,7 +4904,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     flex: 1 1 0;
     min-width: 0;
     font-size: var(--text-xs);
-    line-height: 1.3;
+    line-height: var(--leading-1-3);
     padding: var(--space-1-5) var(--space-1);
     text-align: center;
     white-space: normal;
@@ -4932,7 +4932,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
   #workListModal .worklist-item-meta {
     font-size: var(--text-xs);
-    line-height: 1.4;
+    line-height: var(--leading-1-4);
     gap: var(--space-0-5) var(--space-2);
   }
 
@@ -5383,7 +5383,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 #totalInstallationSection .total-install-tile-icon {
   display: inline-flex;
   align-self: flex-start;
-  line-height: 0;
+  line-height: var(--leading-0);
 }
 #totalInstallationSection .total-install-collected .total-install-tile-icon {
   color: var(--qc-emerald-text);
@@ -6883,7 +6883,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .qc5-line {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
-  line-height: 1.4;
+  line-height: var(--leading-1-4);
   color: var(--muted);
   overflow-wrap: break-word;
 }
@@ -6908,7 +6908,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .qc5-field-recovery-tile-label {
   display: block;
   font-size: var(--text-xs);
-  line-height: 1.4;
+  line-height: var(--leading-1-4);
   color: var(--muted);
   overflow-wrap: break-word;
 }
@@ -6918,7 +6918,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   margin-top: var(--space-1);
   font-size: var(--text-md);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: var(--leading-1-2);
   color: var(--ink);
   overflow-wrap: anywhere;
 }

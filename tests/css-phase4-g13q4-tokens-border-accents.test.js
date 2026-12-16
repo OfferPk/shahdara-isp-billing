@@ -59,13 +59,19 @@ test('G13q4-4: accent values are the exact rendered literals still in the lanes'
   assert.equal(count(dash, '1.5px'), 2);
   assert.equal(count(dash, '2px'), 1);
   assert.equal(count(dash, '4px'), 2);
-  assert.equal(count(nav, '2px'), 3);
+  // G13q7: nav accent sites now ride var(--border-width-2).
+  assert.equal(count(nav, '2px'), 0);
 });
 
-test('G13q4-5: non-small sheets do not ride yet, no hex added', () => {
-  // G13q8: the small sheets now ride the accent tokens; the
+test('G13q4-5: nav and small sheets ride, other sheets do not yet, no hex added', () => {
+  // G13q7: nav.css rides --border-width-2 at its 3 accent sites.
+  // G13q8: the small sheets now ride the accent tokens too; the
   // remaining sheets keep their own later slices.
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+  const navCss = strip(read('nav.css'));
+  assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 3);
+  assert.ok(!navCss.includes('var(--border-width-1-5)'));
+  assert.ok(!navCss.includes('var(--border-width-4)'));
+  for (const f of ['dashboard.css', 'components.css',
     'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(SCALE)) {

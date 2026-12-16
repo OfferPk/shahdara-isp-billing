@@ -85,8 +85,8 @@ test('G13k1: spacing census drops to off-scale only, font census pinned', () => 
   // G13k5 took the 12px family (46 font-size + 11 shorthand)
   // onto --text-xs and G13l1 the 16px family (24 + 7) onto
   // --text-md, so the font census drops by both batches.
-  assert.equal(fontSize, 14); // G13l7: 11px + 15px title/value families tokenised // G13l3: generic + tab families tokenised
-  assert.equal(shorthand, 9); // G13n9: badge 18px leading rides --leading-px-18, no px left on that shorthand line // G13l7 // G13l3: 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
+  assert.equal(fontSize, 4); // G13o2: 18/26/12.5px ride --text-px-*
+  assert.equal(shorthand, 3); // G13o2
   assert.equal(generic, 0); // G13l3: generic scale closed
   assert.equal(tab13, 0); // G13l3: tab role tokenised
   assert.equal(semantic15, 2); // G13l7: shortcuts button + swipe arrow stay literal

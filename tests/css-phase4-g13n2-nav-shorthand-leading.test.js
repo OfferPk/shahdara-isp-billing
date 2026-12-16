@@ -35,7 +35,8 @@ test('G13n2: token holds the exact former literal value', () => {
 test('G13n2: weights, sizes and families untouched at sample sites', () => {
   assert.match(css, /\.nav-drawer-title \{[^}]*font: 700 var\(--text-card-name\)\/var\(--leading-1-2\) var\(--font-sans\);/);
   assert.match(css, /\.sheet-title \{[^}]*font: 700 var\(--text-md\)\/var\(--leading-1-2\) var\(--font-sans\);/);
-  assert.match(css, /\.wizard-header h2 \{[^}]*font: 700 18px\/var\(--leading-1-2\) var\(--font-sans\);/);
+  // G13o2: 18px size rides --text-px-18 (same value).
+  assert.match(css, /\.wizard-header h2 \{[^}]*font: 700 var\(--text-px-18\)\/var\(--leading-1-2\) var\(--font-sans\);/);
   // Flagged toggle shorthand: G13n9 leading rides --leading-1-3.
   assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/);
 });

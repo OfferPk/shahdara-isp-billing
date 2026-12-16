@@ -1,0 +1,64 @@
+// CSS Phase 4 G13r6 — dashboard tail close-out
+// (dashboard.css only). Census at base: font-size literals
+// 14.5px x1 and flagged 15.5px x1, line-height literals
+// 1.35 x2 / 1.55 x1 / 18px x1, z-index literal 1 x1,
+// ambient animation durations 7s/6s/5s, and 19 literal
+// shadows. Exactly one of these has an exact token today:
+// the 18px line-height rides --leading-px-18 (defined once
+// in tokens.css, never redefined for dark). The rest have
+// no exact token and stay literal — disclosed and pinned
+// below, not approximated — until a tokens.css slice names
+// their exact values. No new hex, no visual change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = strip(read('dashboard.css'));
+const tokens = strip(read('tokens.css'));
+const count = (re) => [...css.matchAll(re)].length;
+
+test('G13r6-1: the 18px line-height rides the exact token', () => {
+  assert.ok(css.includes(
+    '.collector-rank-tag {\n  display: inline-block;\n' +
+    '  width: 18px;\n  height: 18px;\n' +
+    '  line-height: var(--leading-px-18);'));
+  assert.equal(count(/line-height:\s*18px;/g), 0);
+  // Defined once at the identical value, never redefined.
+  assert.equal([...tokens.matchAll(/--leading-px-18\s*:/g)].length, 1);
+  assert.ok(tokens.includes('--leading-px-18: 18px;'));
+});
+
+test('G13r6-2: font tail stays literal — no exact token', () => {
+  assert.equal(count(/font-size:\s*14\.5px;/g), 1);
+  assert.equal(count(/font-size:\s*15\.5px !important;/g), 1);
+  assert.ok(!/--text-[a-z0-9-]*:\s*14\.5px;/.test(tokens));
+  assert.ok(!/--text-[a-z0-9-]*:\s*15\.5px;/.test(tokens));
+});
+
+test('G13r6-3: unitless leading tail stays literal', () => {
+  assert.equal(count(/line-height:\s*1\.35;/g), 2);
+  assert.equal(count(/line-height:\s*1\.55;/g), 1);
+  assert.ok(!/--leading-[a-z0-9-]*:\s*1\.35;/.test(tokens));
+  assert.ok(!/--leading-[a-z0-9-]*:\s*1\.55;/.test(tokens));
+});
+
+test('G13r6-4: z tail stays literal — no z-1 token', () => {
+  assert.equal(count(/z-index:\s*1;/g), 1);
+  assert.equal(count(/z-index:\s*var\(--z-2\);/g), 1);
+  assert.ok(!/--z-1\s*:/.test(tokens));
+});
+
+test('G13r6-5: ambient motion and shadow tails pinned', () => {
+  // Ambient loops keep their literal durations: the motion
+  // tokens are interaction steps (120-700ms), and a calc
+  // multiple would couple a slow ambient loop to them.
+  assert.equal(count(/animation:\s*summary-line-flow 7s /g), 2);
+  assert.equal(count(/animation:\s*total-install-strip-flow 6s /g), 1);
+  assert.equal(count(/animation:\s*total-install-sheen 5s /g), 1);
+  const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.equal(shadows.length, 31);
+  assert.equal(shadows.filter((v) => !v.startsWith('var(')).length, 19);
+});

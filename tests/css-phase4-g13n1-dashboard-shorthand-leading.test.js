@@ -45,10 +45,12 @@ test('G13n1-3: no literal shorthand leading remains', () => {
   assert.deepEqual(lits, []);
 });
 
-test('G13n1-4: longhand census unmoved, unmatched stay literal', () => {
+test('G13n1-4: longhand census, unmatched stay literal', () => {
+  // G13r6: the 18px longhand now rides --leading-px-18
+  // (exact value, tokens.css), leaving the unitless three.
   const lits = [...dash.matchAll(/line-height:\s*([0-9.]+(?:px)?)\s*;/g)]
     .map((m) => m[1]).sort();
-  assert.deepEqual(lits, ['1.35', '1.35', '1.55', '18px']);
+  assert.deepEqual(lits, ['1.35', '1.35', '1.55']);
   assert.equal((dash.match(/line-height:/g) || []).length, 21);
 });
 

@@ -42,10 +42,12 @@ test('G13m8-2: 17 longhands ride tokens, per-value census', () => {
   assert.equal(total, 17);
 });
 
-test('G13m8-3: only the 4 unmatched longhands stay literal', () => {
+test('G13m8-3: only the 3 unmatched longhands stay literal', () => {
+  // G13r6: the 18px longhand now rides --leading-px-18
+  // (exact value, tokens.css), leaving the unitless three.
   const lits = [...dash.matchAll(/line-height:\s*([0-9.]+(?:px)?)\s*;/g)]
     .map((m) => m[1]).sort();
-  assert.deepEqual(lits, ['1.35', '1.35', '1.55', '18px']);
+  assert.deepEqual(lits, ['1.35', '1.35', '1.55']);
   assert.equal((dash.match(/line-height:/g) || []).length, 21);
 });
 

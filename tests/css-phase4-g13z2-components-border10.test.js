@@ -31,7 +31,7 @@ test('G13z2-1: census — literal 60 to 36, token sites 192 to 216', () => {
   assert.equal(lit('1px'), 0);
   assert.equal((css.match(/var\(--border-width\)/g) || []).length, 252);
   assert.equal(lit('3px'), 0);
-  assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 1);
+  assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 11); // G14c4 re-pin: ten focus outlines rode it too
 });
 
 test('G13z2-2: width tokens defined once at exact values', () => {

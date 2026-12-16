@@ -13908,7 +13908,23 @@ export const VISIBLE_TEXT_UR = {
   'Retail Fee (+10%)': 'ریٹیل فیس (+10%)',
   'Projected Revenue': 'متوقع آمدنی',
   'Calculating package profitability...': 'پیکج کے منافع کا حساب ہو رہا ہے...',
-  'Calculating cohort lifetime metrics...': 'گروہ کی زندگی بھر کی پیمائش کا حساب ہو رہا ہے...'
+  'Calculating cohort lifetime metrics...': 'گروہ کی زندگی بھر کی پیمائش کا حساب ہو رہا ہے...',
+  // CSS Phase 4 G22k0 (content-words slice 153): the wider
+  // census continues with the dashboard loading,
+  // projection and gateway words, exact-match like the
+  // entries above. Proper names, emoji labels, short
+  // codes, units and doubled labels stay skipped. The
+  // aria lane is closed, so visible words only.
+  'Evaluating account revenue history...': 'اکاؤنٹ کی آمدنی کی تاریخ کا جائزہ لیا جا رہا ہے...',
+  'Mean Time to Restore': 'بحالی کا اوسط وقت',
+  'Calculating area incident metrics...': 'علاقے کے واقعات کی پیمائش کا حساب ہو رہا ہے...',
+  'Analyzing subscriber complaint logs...': 'صارفین کی شکایات کے ریکارڈ کا تجزیہ ہو رہا ہے...',
+  '6-Month Forward Cashflow Projections': 'اگلے 6 ماہ کے نقد بہاؤ کی پیش گوئیاں',
+  'Optimistic Growth (+10% Rec, 1% Churn)': 'پرامید نمو (+10% Rec, 1% Churn)',
+  'Stress Test (-15% Rec, 6% Churn)': 'دباؤ کا امتحان (-15% Rec, 6% Churn)',
+  '6-Mo Projected Cashflow': '6 ماہ کا متوقع نقد بہاؤ',
+  'Calculating forward scenarios...': 'آئندہ منظرناموں کا حساب ہو رہا ہے...',
+  'Primary Gateway': 'بنیادی گیٹ وے'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

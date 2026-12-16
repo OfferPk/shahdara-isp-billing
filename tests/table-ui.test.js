@@ -29,7 +29,7 @@ test('styles.css provides sticky table headers and dark mode support for tables'
   assert.match(styles, /\.table-filter-toolbar\s*\{/);
   assert.match(styles, /\[data-theme="dark"\]\s*\.table-scroll thead th/);
   assert.match(styles, /\[data-theme="dark"\]\s*\.table-filter-toolbar/);
-  assert.match(styles, /@media print\s*\{[\s\S]*?\.table-filter-toolbar\{display:none!important\}/);
+  assert.match(styles, /@media print\s*\{[\s\S]*?\.table-filter-toolbar\{display:none\}/);
 });
 
 test('app.js wires expense table filtering by category and search query', () => {

@@ -20,7 +20,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const printBlocks = [...css.matchAll(/@media print \{\s*(#[^{}]+)\{([^{}]*)\}/g)]
   .filter((m) => m[2].includes('background: var(--color-neutral-0)'));
 
-test('G42at: census drops from 644 to 630, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363', () => {
+test('G42at: census drops from 644 to 630, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348', () => {
   // G42au demoted fourteen more shadow flags in the class-scoped
   // print resets, so the live census was then 616; G42av demoted
   // fifteen more print border/shadow flags, so it is now 601.
@@ -37,7 +37,7 @@ test('G42at: census drops from 644 to 630, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 363);
+  assert.equal((css.match(/!important/g) || []).length, 348);
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {

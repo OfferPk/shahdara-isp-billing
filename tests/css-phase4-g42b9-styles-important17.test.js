@@ -22,7 +22,7 @@
 // (an inline-styled instance exists), the cert print card
 // background/colour/width flags (dark twins and the flagged phone
 // shell), and the non-print families not audited here. 377 stayed; G42c0 then demoted fourteen audited
-// flags, so 363 stay.
+// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,8 +30,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b9: census drops from 391 to 377, then G42c0 to 363', () => {
-  assert.equal((css.match(/!important/g) || []).length, 363);
+test('G42b9: census drops from 391 to 377, then G42c0 to 363, then G42c1 to 348', () => {
+  assert.equal((css.match(/!important/g) || []).length, 348);
 });
 
 test('G42b9: QC eyebrow and success control hides demote', () => {

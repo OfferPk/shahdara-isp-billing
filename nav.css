@@ -14,7 +14,12 @@
    G13m4 audit: the speed-dial-menu and field-tools-dialog hidden
    guards duplicated this block selector-for-selector and were
    removed; the remaining 21 were re-audited and each still beats
-   a flagged rival, an inline style, or a heavier later rule. */
+   a flagged rival, an inline style, or a heavier later rule.
+   G13v3 audit: 10 of the 21 demoted by class-tripling (desktop
+   drawer transform, speed-dial tools light+dark, enrollment
+   button, text-pass/text-fail) — specificity now beats every
+   rival those flags beat. The 11 remaining each beat a flagged
+   rival or an inline style and stay load-bearing. */
 /* Drawer Toggle Button in Topbar */
 /* Strict [hidden] rule to prevent display:flex/grid overrides */
 [hidden],
@@ -470,14 +475,17 @@ body.drawer-open {
     display: none;
   }
 
-  .nav-drawer {
+  /* G13v3: class tripled so transform:none beats the later RTL
+     drawer transform (0,2,0) without a flag; RTL open (0,3,0,
+     later) still wins with translateX(0), same position. */
+  .nav-drawer.nav-drawer.nav-drawer {
     display: flex;
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
     width: 250px;
-    transform: none !important;
+    transform: none;
     visibility: visible;
     z-index: 90;
     box-shadow: var(--elevation-0);
@@ -2281,11 +2289,14 @@ body:has(dialog[open]) #mobileSpeedDial,
   overflow-wrap: anywhere;
 }
 
-.speed-dial-action-tools {
-  background: var(--ds-footer-good) !important;
-  border-color: var(--color-brand-600) !important;
-  color: var(--color-brand-600) !important;
-  font-weight: 700 !important;
+/* G13v3: class tripled (0,3,0) beats .speed-dial-action (0,1,0)
+   and its hover/focus arms (0,2,0); the dark twin below is
+   (0,4,0) so dark hover/focus (0,3,0) still loses. No flags. */
+.speed-dial-action-tools.speed-dial-action-tools.speed-dial-action-tools {
+  background: var(--ds-footer-good);
+  border-color: var(--color-brand-600);
+  color: var(--color-brand-600);
+  font-weight: 700;
 }
 
 .speed-dial-action {
@@ -3435,8 +3446,10 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow-wrap: anywhere;
 }
 
-.btn-complete-enrollment {
-  background: var(--green) !important;
+/* G13v3: class tripled (0,3,0) beats .btn-primary (0,1,0) and
+   its hover (0,2,0) without a flag. */
+.btn-complete-enrollment.btn-complete-enrollment.btn-complete-enrollment {
+  background: var(--green);
   color: var(--white);
   font-weight: 700;
 }
@@ -6515,13 +6528,15 @@ button.breadcrumb-back-btn:not(:disabled):active {
   overflow-wrap: anywhere;
 }
 
-.text-pass {
-  color: var(--ds-success) !important;
+/* G13v3: class tripled (0,3,0) beats .metric-val (0,1,0) and
+   its dark twin (0,2,0) without a flag. */
+.text-pass.text-pass.text-pass {
+  color: var(--ds-success);
   overflow-wrap: anywhere;
 }
 
-.text-fail {
-  color: var(--ds-danger) !important;
+.text-fail.text-fail.text-fail {
+  color: var(--ds-danger);
   overflow-wrap: anywhere;
 }
 
@@ -9896,9 +9911,13 @@ body {
 [data-theme="dark"] .mpo-advisory-panel {
   background: var(--color-neutral-900);
 }
-[data-theme="dark"] .speed-dial-action-tools {
-  border-color: var(--green) !important;
-  color: var(--green) !important;
+/* G13v3: (0,4,0) twin — background restated so dark hover/focus
+   (0,3,0) cannot swap it, exactly as the old flagged light rule
+   held it. No flags. */
+[data-theme="dark"] .speed-dial-action-tools.speed-dial-action-tools.speed-dial-action-tools {
+  background: var(--ds-footer-good);
+  border-color: var(--green);
+  color: var(--green);
 }
 [data-theme="dark"] .wizard-progress-track,
 [data-theme="dark"] .tab-count-pill {

@@ -11,8 +11,8 @@ import fs from 'node:fs';
 const raw = fs.readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G13m4: nav important census is the audited 21', () => {
-  assert.equal((css.match(/!important/g) || []).length, 21);
+test('G13m4: nav important census is the audited 11', () => {
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });
 
 test('G13m4: duplicate hidden guards removed, top guard covers both', () => {
@@ -30,16 +30,16 @@ test('G13m4: hidden elements still lose to nothing — guard kept flagged', () =
 
 test('G13m4: load-bearing families keep their flags', () => {
   const kept = [
-    // RTL drawer transform (heavier, later) must keep losing on desktop.
-    /\.nav-drawer \{\s*display: flex;[\s\S]*?transform: none !important;/,
+    // G13v3: tripled drawer class beats the later RTL transform, no flag.
+    /\.nav-drawer\.nav-drawer\.nav-drawer \{\s*display: flex;[\s\S]*?transform: none;/,
     // Inline body overflow locks must keep losing on desktop.
     /body\.drawer-open \{\s*overflow: auto !important;/,
     // Flagged 44px floor defeaters.
     /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
     /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
     /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
-    // Dark speed-dial tools twin: base rule is flagged, twin must be too.
-    /\[data-theme="dark"\] \.speed-dial-action-tools \{\s*border-color: var\(--green\) !important;\s*color: var\(--green\) !important;/,
+    // G13v3: dark tools twin tripled (0,4,0), flags demoted.
+    /\[data-theme="dark"\] \.speed-dial-action-tools\.speed-dial-action-tools\.speed-dial-action-tools \{\s*background: var\(--ds-footer-good\);\s*border-color: var\(--green\);\s*color: var\(--green\);/,
     // Global font-family flag would swap the toggle family.
     /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/,
   ];

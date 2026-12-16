@@ -35,5 +35,5 @@ test('G13o9: shadow census pinned', () => {
 
 test('G13o9: CRLF and important census unchanged', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

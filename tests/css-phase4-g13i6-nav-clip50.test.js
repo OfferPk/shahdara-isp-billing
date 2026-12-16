@@ -53,5 +53,5 @@ test('G13i6: census — clip lane exhausted, next family named', () => {
   // Next family census: spacing px literals and important flags
   // are the remaining nav tail (see PR body for the breakdown).
   // G13m4: 23 -> 21, two duplicate hidden guards removed.
-  assert.equal(nav.split('!important').length - 1, 21);
+  assert.equal(nav.split('!important').length - 1, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

@@ -40,5 +40,5 @@ test('G13s0: CRLF line endings preserved', () => {
 });
 
 test('G13s0: nav important census unchanged', () => {
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

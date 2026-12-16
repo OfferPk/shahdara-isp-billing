@@ -46,5 +46,5 @@ test('G33g: CRLF line endings preserved', () => {
 
 test('G33g: nav important census unchanged', () => {
   // G13m4: 23 -> 21, two duplicate hidden guards removed.
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

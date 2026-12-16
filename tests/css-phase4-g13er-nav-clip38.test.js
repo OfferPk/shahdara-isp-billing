@@ -33,7 +33,7 @@ test('G13er: chart wraps, log item and svg container wrap anywhere', () => {
 });
 
 test('G13er: status text, map group and empty lines wrap anywhere', () => {
-  for (const sel of ['.text-pass', '.text-fail', '.map-node-group', '.nav-history-empty--pad', '.nav-history-empty--center']) {
+  for (const sel of ['.text-pass.text-pass.text-pass', '.text-fail.text-fail.text-fail', '.map-node-group', '.nav-history-empty--pad', '.nav-history-empty--center']) {
     assert.ok(rule(sel).includes('overflow-wrap: anywhere'), sel);
   }
 });

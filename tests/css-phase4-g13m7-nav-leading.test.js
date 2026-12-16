@@ -57,5 +57,5 @@ test('G13m7: shorthand slash leadings untouched this slice', () => { // G13n2+G1
 
 test('G13m7: CRLF line endings and nav census preserved', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

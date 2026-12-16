@@ -57,7 +57,7 @@ test('G13n9: weights, sizes and families untouched at sample sites', () => {
 
 test('G13n9: CRLF line endings and nav census preserved', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
   // Longhand census from G13m7 unmoved.
   assert.equal((css.match(/line-height:\s*[^;]+;/g) || []).length, 27);
 });

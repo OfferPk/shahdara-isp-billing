@@ -17,7 +17,7 @@ test('G44d: nav important census fenced at the load-bearing set', () => {
   // flagged, so the twin must be too).
   // G13m4: -2 duplicate hidden guards (speed-dial-menu and
   // field-tools-dialog) already covered by the top-of-file guard.
-  assert.equal(count, 21, `nav.css important declarations ${count}`);
+  assert.equal(count, 11, `nav.css important declarations ${count}`);
 });
 
 test('G44d: reduced-motion and focus flags ride the global kills', () => {
@@ -52,15 +52,15 @@ test('G44d: load-bearing flags kept', () => {
   const kept = [
     /\[hidden\],[\s\S]*?display: none !important;/,
     /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
-    /\.speed-dial-action-tools \{[^}]*background: var\(--ds-footer-good\) !important;/,
-    /\.btn-complete-enrollment \{\s*background: var\(--green\) !important;/,
+    /\.speed-dial-action-tools\.speed-dial-action-tools\.speed-dial-action-tools \{[^}]*background: var\(--ds-footer-good\);/,
+    /\.btn-complete-enrollment\.btn-complete-enrollment\.btn-complete-enrollment \{\s*background: var\(--green\);/,
     /#fieldRouteModal \.route-modal-actions \{[^}]*flex-wrap: nowrap !important;/,
-    /\.text-pass \{\s*color: var\(--ds-success\) !important;/,
+    /\.text-pass\.text-pass\.text-pass \{\s*color: var\(--ds-success\);/,
     /#pendingActionsModal \.pending-actions-header \{[^}]*padding: var\(--space-2\) var\(--space-3\) !important;/,
     /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
     /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
     /\.qc-success-banner h3:focus-visible \{\s*outline: none !important;/,
-    /\.nav-drawer \{\s*display: flex;[\s\S]*?transform: none !important;/,
+    /\.nav-drawer\.nav-drawer\.nav-drawer \{\s*display: flex;[\s\S]*?transform: none;/,
     /body\.drawer-open \{\s*overflow: auto !important;/,
   ];
   for (const re of kept) assert.match(nav, re);

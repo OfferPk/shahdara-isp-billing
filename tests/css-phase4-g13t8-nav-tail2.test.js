@@ -53,7 +53,7 @@ test('G13t8: nine tokens hold exact values, defined once', () => {
 
 test('G13t8: CRLF and nav census preserved', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  assert.equal(count(/!important/g), 21);
+  assert.equal(count(/!important/g), 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)]
     .map((m) => m[0].toLowerCase()));
   assert.equal(hex.size, 0);

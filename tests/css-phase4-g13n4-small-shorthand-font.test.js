@@ -6,7 +6,8 @@
 // differently in either theme. The two 15px shorthand sites
 // stay literal: the only 15px tokens are the semantic
 // card-name and profile-header value sizes (G13j4 audit).
-// The rem shorthand family needs its own slice. No new
+// The rem shorthand family rode --text-rem-* tokens in
+// G13n7. No new
 // token, no new hex, parity untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,8 +81,10 @@ test('G13n4-4: weights and leading spellings are untouched', () => {
   }
 });
 
-test('G13n4-5: rem shorthand family stays for its own slice', () => {
+test('G13n4-5: rem shorthand family rode tokens in G13n7', () => {
+  // G13n7: the 16 rem shorthand sites now ride --text-rem-*
+  // at identical values; no rem shorthand literal remains.
   const all = SMALL.map((f) => strip(read(f))).join('\n');
   const rem = [...all.matchAll(/font:\s*\d+\s+[\d.]+rem/g)].length;
-  assert.equal(rem, 16);
+  assert.equal(rem, 0);
 });

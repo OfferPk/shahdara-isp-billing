@@ -13006,7 +13006,22 @@ export const VISIBLE_TEXT_UR = {
   'Carrier Trunk Group (LAG):': 'کیریئر ٹرنک گروپ (LAG):',
   'Simulate Failed Member Link:': 'ناکام ممبر لنک کی نقل:',
   'Load Balancing Hash Algorithm:': 'لوڈ بیلنسنگ ہیش الگورتھم:',
-  'Monitored Clock Node:': 'نگرانی شدہ گھڑی نوڈ:'
+  'Monitored Clock Node:': 'نگرانی شدہ گھڑی نوڈ:',
+  // CSS Phase 4 G22e2 (content-words slice 95): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Grandmaster GNSS Lock:': 'گرینڈ ماسٹر GNSS لاک:',
+  'Telecom PTP Profile:': 'ٹیلی کام PTP پروفائل:',
+  'ROADM Optical Node:': 'ROADM آپٹیکل نوڈ:',
+  'Wavelength Carrier Channel:': 'طول موج کیریئر چینل:',
+  'Fiber Ring Span Condition:': 'فائبر رنگ اسپین حالت:',
+  'WSS Switching Mode:': 'WSS سوئچنگ موڈ:',
+  'Monitored SFP Transceiver Port:': 'نگرانی شدہ SFP ٹرانسیور پورٹ:',
+  'Operating Wavelength:': 'عملی طول موج:',
+  'Probe Pulse Width:': 'پروب پلس چوڑائی:',
+  'Fiber Link Condition Preset:': 'فائبر لنک حالت پری سیٹ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13795,7 +13810,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Clamp Type': 'کلیمپ قسم منتخب کریں',
   'Span Length Meters': 'اسپین لمبائی میٹر',
   'Mid-Span Sag Meters': 'درمیانی اسپین جھکاؤ میٹر',
-  'Wind Speed km/h': 'ہوا کی رفتار km/h'
+  'Wind Speed km/h': 'ہوا کی رفتار km/h',
+  // CSS Phase 4 G22e2 (content-words slice 95): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Drop Retention Graphical Display': 'ڈراپ ریٹینشن تصویری ڈسپلے',
+  'Close Reference Jumpers modal': 'حوالہ جمپرز موڈل بند کریں',
+  'Select Referencing Preset': 'حوالہ پری سیٹ منتخب کریں',
+  'Select Referencing Method': 'حوالہ طریقہ منتخب کریں',
+  'Select Launch Jumper': 'لانچ جمپر منتخب کریں',
+  'Select Tail Jumper': 'ٹیل جمپر منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

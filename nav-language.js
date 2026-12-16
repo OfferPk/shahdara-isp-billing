@@ -13578,7 +13578,22 @@ export const VISIBLE_TEXT_UR = {
   'Transmitter Optical Power:': 'ٹرانسمیٹر آپٹیکل طاقت:',
   'Receiver Optical Sensitivity Power:': 'وصول کنندہ آپٹیکل حساسیت طاقت:',
   'Field Technician QA Certification Notes:': 'فیلڈ ٹیکنیشن QA سرٹیفیکیشن نوٹس:',
-  'Total CD (ps/nm):': 'کل CD (ps/nm):'
+  'Total CD (ps/nm):': 'کل CD (ps/nm):',
+  // CSS Phase 4 G22h8 (content-words slice 131): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Target Recovery Rate (%):': 'ہدف وصولی شرح (%):',
+  'Monthly Churn Rate (%):': 'ماہانہ چھوڑنے کی شرح (%):',
+  'Friction (?):': 'رگڑ (?):',
+  'Cleave Angle (θ):': 'کٹ زاویہ (θ):',
+  'Synthetic Loss Ratio (FLR %):': 'مصنوعی نقصان تناسب (FLR %):',
+  'ECN Marking Threshold K_min (KB):': 'ECN مارکنگ حد K_min (KB):',
+  'ECN Marking Threshold K_max (KB):': 'ECN مارکنگ حد K_max (KB):',
+  'Left Cleave (θL):': 'بائیں کٹ (θL):',
+  'Right Cleave (θR):': 'دائیں کٹ (θR):',
+  'Wavelength (λ):': 'طول موج (λ):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14661,7 +14676,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Area or mohalla': 'علاقہ یا محلہ',
   'Start time': 'شروع وقت',
   'End time': 'اختتام وقت',
-  'Hours worked': 'کام کے گھنٹے'
+  'Hours worked': 'کام کے گھنٹے',
+  // CSS Phase 4 G22h8 (content-words slice 131): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Field ticket id': 'فیلڈ ٹکٹ آئی ڈی',
+  'Visit note': 'دورے کا نوٹ',
+  'Payment date': 'ادائیگی تاریخ',
+  'Payment type': 'ادائیگی قسم',
+  'Payment note': 'ادائیگی نوٹ',
+  'Paid from cash drawer (Roznamcha)': 'نقد دراز سے ادا (روزنامچہ)'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

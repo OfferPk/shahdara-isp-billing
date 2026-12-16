@@ -47,8 +47,9 @@ test('G13k6-4: animation, z and line-height censuses stay literal', () => {
   assert.equal(decls('animation').length, 9);
   assert.deepEqual(decls('z-index').sort(), ['1', '2']);
   assert.equal(decls('line-height').length, 21);
-  // G13m2 added --leading-* tokens for the small lane; dashboard
-  // line-heights stay literal until their own slice rides them.
+  // G13m2 added --leading-* tokens for the small lane; G13m8
+  // rides the 17 exact-value dashboard longhands on them, the
+  // 4 unmatched (1.35 x2, 1.55, 18px) stay literal.
   assert.ok(/--leading-1-5:/.test(tokens));
 });
 

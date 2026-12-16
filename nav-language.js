@@ -13743,7 +13743,22 @@ export const VISIBLE_TEXT_UR = {
   'Cure Duration (sec):': 'سخت ہونے کا دورانیہ (سیکنڈ):',
   'Air Bubble Count:': 'ہوا کے بلبلوں کی تعداد:',
   'Max Bubble Diam (mm):': 'زیادہ سے زیادہ بلبلہ قطر (mm):',
-  'Bubble Over Splice Point:': 'اسپلائس نقطے پر بلبلہ:'
+  'Bubble Over Splice Point:': 'اسپلائس نقطے پر بلبلہ:',
+  // CSS Phase 4 G22i9 (content-words slice 142): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Joint Location / Enclosure:': 'جوائنٹ مقام / انکلوژر:',
+  'Precision Cleaver Model:': 'درست کلیور ماڈل:',
+  'Blade Channel (1-16):': 'بلیڈ چینل (1-16):',
+  'Cleaves on Channel:': 'چینل پر کلیو:',
+  'Anvil Scoring Height:': 'اینول اسکورنگ اونچائی:',
+  'Cleave Angle θ (Deg):': 'کلیو زاویہ θ (ڈگری):',
+  'Surface Morphology Defect:': 'سطحی ساخت خرابی:',
+  'Certified Specialist:': 'تصدیق شدہ ماہر:',
+  'Field / Enclosure Location:': 'فیلڈ / انکلوژر مقام:',
+  'Technician Metrology Notes:': 'ٹیکنیشن پیمائش نوٹس:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14925,7 +14940,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Register date': 'رجسٹر تاریخ',
   'Next day': 'اگلا دن',
   'Daily closing actions': 'روزانہ بندش کارروائیاں',
-  'Search receipts recorded today': 'آج درج رسیدیں تلاش کریں'
+  'Search receipts recorded today': 'آج درج رسیدیں تلاش کریں',
+  // CSS Phase 4 G22i9 (content-words slice 142): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Worklist telemetry chart': 'کام فہرست ٹیلی میٹری چارٹ',
+  'Search worklist': 'کام فہرست تلاش کریں',
+  'Filter by area': 'علاقے کے مطابق چھانٹیں',
+  'Select collection period': 'وصولی مدت منتخب کریں',
+  'Filter collection channel': 'وصولی چینل چھانٹیں',
+  'Search collectors': 'وصول کنندگان تلاش کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

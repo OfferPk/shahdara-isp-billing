@@ -2,8 +2,9 @@
 // The four ambient loop sites ride the G13s3 exact-value
 // tokens at identical durations: summary flow twice, strip
 // flow and sheen once each. That closes the dashboard
-// ambient motion tail; the pop-in delays stay literal,
-// disclosed, and the literal shadows stay pinned (G13r6).
+// ambient motion tail; the pop-in delays stayed literal then
+// (G13t7 later named the stagger step, scoped to the section),
+// and the literal shadows stay pinned (G13r6).
 // No new hex, no new tokens, parity untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,7 +48,11 @@ test('G13s6-4: no literal animation duration remains', () => {
 });
 
 test('G13s6-5: pop-in delays and hex census untouched', () => {
-  for (const delay of ['0ms', '90ms', '180ms']) {
+  // G13t7: delays ride the scoped 90ms stagger step (0 / 1x / 2x),
+  // computed stagger still exactly 0/90/180ms.
+  assert.ok(css.includes('--total-install-pop-step: 90ms;'));
+  for (const delay of ['0ms', 'var(--total-install-pop-step)',
+    'calc(var(--total-install-pop-step) * 2)']) {
     assert.ok(css.includes(
       'animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out ' +
       delay + ' backwards;'), delay);

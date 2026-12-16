@@ -4,8 +4,9 @@
 // pulse, pop-in x3 and one `none`. The pulse and pop-in
 // durations are exact multiples of motion steps, so they ride
 // calc on the scale at identical values (G31f precedent).
-// Ambient flow durations and the pop-in delays have no exact
-// sane multiple and stay literal, disclosed. Easing keywords
+// Ambient flow durations have no exact sane multiple and stay
+// literal, disclosed. (G13t7 later named the pop-in stagger step
+// once, scoped to its section; computed delays unchanged.) Easing keywords
 // stay: the ease token is a different curve, not `ease`.
 // No new hex, no new tokens.
 import test from 'node:test';
@@ -30,7 +31,12 @@ test('G13o0-2: pulse rides calc, exact old duration', () => {
 });
 
 test('G13o0-3: pop-in trio rides calc, delays untouched', () => {
-  for (const delay of ['0ms', '90ms', '180ms']) {
+  // G13t7: the 90ms stagger step is named once, scoped to the
+  // section; tile delays are 0 / one step / two steps, so the
+  // computed 0/90/180ms stagger is unchanged.
+  assert.ok(css.includes('--total-install-pop-step: 90ms;'));
+  for (const delay of ['0ms', 'var(--total-install-pop-step)',
+    'calc(var(--total-install-pop-step) * 2)']) {
     assert.ok(css.includes(
       'animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out ' + delay + ' backwards;'), delay);
   }

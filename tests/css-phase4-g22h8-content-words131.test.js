@@ -75,8 +75,8 @@ test('G22h8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand three hundred seventy-five visible entries
   // before this slice, ten added here; seven hundred
   // fifty-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1465); // G22i6 slice 139 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 810); // G22i6 slice 139 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1475); // G22i7 slice 140 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 816); // G22i7 slice 140 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22h8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Field ticket id');
   const meterEl = ariaEl('Paid from cash drawer (Roznamcha)');
-  const otherEl = ariaEl('Paste the QR link or code text');
+  const otherEl = ariaEl('Filter reconciliation view by bucket');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22h8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فیلڈ ٹکٹ آئی ڈی');
   assert.equal(meterEl.attrs['aria-label'], 'نقد دراز سے ادا (روزنامچہ)');
-  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Field ticket id');
   assert.equal(meterEl.attrs['aria-label'], 'Paid from cash drawer (Roznamcha)');
-  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket');
 });

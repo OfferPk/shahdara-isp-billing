@@ -13713,7 +13713,22 @@ export const VISIBLE_TEXT_UR = {
   'Cleanliness / Residue:': 'صفائی / باقیات:',
   'Cladding Scratches:': 'کلیڈنگ خراشیں:',
   'Flaw Depth (nm):': 'نقص گہرائی (nm):',
-  'Tool Serial Number:': 'اوزار سیریل نمبر:'
+  'Tool Serial Number:': 'اوزار سیریل نمبر:',
+  // CSS Phase 4 G22i7 (content-words slice 140): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Joint Location / FAT Box:': 'جوائنٹ مقام / FAT بکس:',
+  'Shahdara Field Preset:': 'شاہدرہ فیلڈ پری سیٹ:',
+  'Left Fiber (Feeder / Trunk):': 'بائیں فائبر (فیڈر / ٹرنک):',
+  'Right Fiber (Drop / Pigtail):': 'دائیں فائبر (ڈراپ / پگ ٹیل):',
+  'Splicer Alignment System:': 'اسپلائسر الائنمنٹ سسٹم:',
+  'Cleave Tilt Angle (θ):': 'کلیو جھکاؤ زاویہ (θ):',
+  'Left Concentricity Error (µm):': 'بائیں ہم مرکزیت خرابی (µm):',
+  'Right Concentricity Error (µm):': 'دائیں ہم مرکزیت خرابی (µm):',
+  'Technician / Splicer Lead:': 'ٹیکنیشن / اسپلائسر سربراہ:',
+  'Joint Location / Closure ID:': 'جوائنٹ مقام / کلوزر ID:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14877,7 +14892,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Current blade cleaves count for a cleaver': 'کلیور کی موجودہ بلیڈ کلیو گنتی',
   'Power node name': 'پاور نوڈ نام',
   'Power node type': 'پاور نوڈ قسم',
-  'Rated battery backup in hours': 'درجہ بند بیٹری بیک اپ گھنٹوں میں'
+  'Rated battery backup in hours': 'درجہ بند بیٹری بیک اپ گھنٹوں میں',
+  // CSS Phase 4 G22i7 (content-words slice 140): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Paste the QR link or code text': 'QR لنک یا کوڈ متن چسپاں کریں',
+  'VER code or receipt number': 'VER کوڈ یا رسید نمبر',
+  'Scorecard month': 'اسکور کارڈ مہینہ',
+  'Wallet ledger month': 'والٹ کھاتہ مہینہ',
+  'Filter by wallet': 'والٹ کے مطابق چھانٹیں',
+  'Filter by verification status': 'تصدیق حالت کے مطابق چھانٹیں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

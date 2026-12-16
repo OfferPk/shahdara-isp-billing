@@ -13623,7 +13623,22 @@ export const VISIBLE_TEXT_UR = {
   'Δ(1550-1310) Diff:': 'Δ(1550-1310) فرق:',
   'QA Status Verdict:': 'QA حیثیت فیصلہ:',
   'Fiber Specification (ITU-T):': 'فائبر تفصیل (ITU-T):',
-  'Curvature Radius:': 'خم رداس:'
+  'Curvature Radius:': 'خم رداس:',
+  // CSS Phase 4 G22i1 (content-words slice 134): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Number of Severe Bends / Turns:': 'شدید موڑوں / گھماؤ کی تعداد:',
+  'Micro-Bend Mechanical Pinch / Clip Stress Index:': 'مائیکرو موڑ مکینیکل دباؤ / کلپ تناؤ اشاریہ:',
+  'Lineman Physical Route Verification Checklist:': 'لائن مین جسمانی راستہ تصدیق چیک لسٹ:',
+  'Field Lineman Bend Loss QA Certification Notes:': 'فیلڈ لائن مین موڑ نقصان QA تصدیق نوٹس:',
+  'True Link Loss (dB):': 'اصل لنک نقصان (dB):',
+  'Apparent A→B:': 'ظاہری A→B:',
+  'Apparent B→A:': 'ظاہری B→A:',
+  'Gainers Corrected:': 'گینر درست شدہ:',
+  'Compliance Verdict:': 'تعمیل فیصلہ:',
+  'OTDR Optical Wavelength:': 'OTDR آپٹیکل طول موج:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14733,7 +14748,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Request date': 'درخواست تاریخ',
   'Payment reference': 'ادائیگی حوالہ',
   'Pending request': 'زیر التوا درخواست',
-  'Router model': 'راؤٹر ماڈل'
+  'Router model': 'راؤٹر ماڈل',
+  // CSS Phase 4 G22i1 (content-words slice 134): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Routers used': 'استعمال شدہ راؤٹر',
+  'Media converters used': 'استعمال شدہ میڈیا کنورٹر',
+  'Pending work note': 'زیر التوا کام نوٹ',
+  'Note source': 'نوٹ ذریعہ',
+  'Customer threshold': 'گاہک حد',
+  'Filter pending works': 'زیر التوا کام فلٹر کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -816,7 +816,7 @@ input[readonly], textarea[readonly] {
 .area-signal-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .area-signal-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .area-signal-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
-.area-signal-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }
+.area-signal-group { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }
 .area-signal-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .area-signal-name { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .area-signal-average { font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
@@ -850,7 +850,7 @@ input[readonly], textarea[readonly] {
   min-height: 40px;
   flex: none;
   border-radius: var(--ds-radius);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: 18px;
@@ -964,7 +964,7 @@ body.field-mode-open { overflow: hidden; }
   height: 34px;
   min-width: 34px;
   padding: 0;
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   border-radius: 50%;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
@@ -1005,7 +1005,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   box-sizing: border-box;
   min-height: 48px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 56px 0 var(--space-3);
@@ -1086,7 +1086,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 44px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;
@@ -1157,11 +1157,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 .field-mode-hud-tile--remaining {
   background: linear-gradient(135deg, var(--qc-amber-bg) 0%, var(--fm-hud-amber-mid) 100%);
-  border: 1px solid var(--qc-amber-border);
+  border: var(--border-width) solid var(--qc-amber-border);
 }
 .field-mode-hud-tile--collected {
   background: linear-gradient(135deg, var(--qc-mint-bg) 0%, var(--color-success-bg) 100%);
-  border: 1px solid var(--qc-mint-border);
+  border: var(--border-width) solid var(--qc-mint-border);
 }
 .field-mode-hud-label {
   font-size: var(--text-xs);
@@ -1203,7 +1203,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-3);
   text-align: left;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-2-5) var(--space-3);
   color: var(--ink);
@@ -1245,7 +1245,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin: 0 0 var(--space-3);
   padding: var(--space-2-5) var(--space-3);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
@@ -1267,7 +1267,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex: none;
   min-width: 36px;
   min-height: 36px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--muted);
@@ -1284,7 +1284,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-3);
   text-align: left;
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
   color: var(--ink);
@@ -1347,7 +1347,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 700;
   color: var(--color-slate-700);
   background: var(--color-slate-100);
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   border-radius: 6px;
   padding: 2px 7px;
   white-space: nowrap;
@@ -1357,7 +1357,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 600;
   color: var(--qc-blue-text);
   background: var(--qc-blue-bg);
-  border: 1px solid var(--color-info-bg);
+  border: var(--border-width) solid var(--color-info-bg);
   border-radius: 6px;
   padding: 2px var(--space-2);
   white-space: nowrap;
@@ -1386,7 +1386,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 48px;
   margin: 0 0 var(--space-2-5);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-3);
@@ -1406,7 +1406,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 48px;
   margin: 0 0 var(--space-2-5);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-3);
@@ -1416,7 +1416,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    Collect qc-package row; theme tokens only, 48px tap targets). */
 .field-mode-package {
   margin-top: 14px;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: var(--space-3);
   overflow-wrap: anywhere;
 }
@@ -1433,7 +1433,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 48px;
   margin: 0 0 var(--space-2-5);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-3);
@@ -1476,7 +1476,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   padding: 0 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--green);
+  border: var(--border-width) solid var(--green);
   background: var(--green);
   color: var(--surface);
   font-size: var(--text-sm);
@@ -1496,7 +1496,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 .field-mode-waada {
   margin-top: 14px;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: var(--space-3);
   overflow-wrap: anywhere;
 }
@@ -1518,7 +1518,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 44px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;
@@ -1539,7 +1539,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-height: 48px;
   padding: 0 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--color-pending);
+  border: var(--border-width) solid var(--color-pending);
   background: var(--color-pending-bg);
   color: var(--ink);
   font-size: 12px;
@@ -1568,7 +1568,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-size: 0.78rem;
   font-weight: 600;
   border-radius: 6px;
-  border: 1px solid var(--color-pending);
+  border: var(--border-width) solid var(--color-pending);
   background: var(--color-pending-bg);
   color: var(--ink);
   cursor: pointer;
@@ -1579,7 +1579,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex: 1 1 140px;
   box-sizing: border-box;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-2-5);
@@ -1592,7 +1592,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   width: 100%;
   box-sizing: border-box;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   color: var(--ink);
   padding: 0 var(--space-2-5);

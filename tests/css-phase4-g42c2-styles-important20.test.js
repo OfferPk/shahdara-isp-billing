@@ -35,7 +35,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c2: census drops from 348 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42c2: phone privacy-pill hide demotes', () => {
@@ -43,10 +43,10 @@ test('G42c2: phone privacy-pill hide demotes', () => {
 });
 
 test('G42c2: print control hides demote, heading hides stay flagged', () => {
-  assert.match(css, /body\.printing-batch \.batch-receipt-card \.modal-heading,\s*body\.printing-batch \.batch-receipt-card \.modal-actions \{\s*display: none !important;\s*\}/);
+  assert.match(css, /body\.printing-batch \.batch-receipt-card \.modal-actions \{\s*display: none !important;\s*\}/); // G42d0: heading arm split out unflagged
   assert.match(css, /body\.printing-batch \.batch-receipt-controls,[\s\S]*?body\.printing-batch \.batch-slip-wa-btn \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-invoice \.invoice-modal-controls \{\s*display: none;\s*\}/);
-  assert.match(css, /body\.printing-audit \.modal-heading,\s*body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/);
+  assert.match(css, /body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/); // G42d0: heading arm split out unflagged
   assert.match(css, /body\.printing-register \.register-modal-actions \{\s*display: none !important;\s*\}/);
 });
 

@@ -51,7 +51,7 @@ test('G42aw: census drops from 601 to 584, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42aw: thermal head and fields demote border and alignment flags', () => {

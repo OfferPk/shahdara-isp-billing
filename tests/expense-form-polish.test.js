@@ -368,7 +368,7 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
   // single 46px rule — the Dec-6 PR's min-height:46px !important beats the
   // global 44px !important floor, so two #expenseSubmit rules would fight;
   // the Record stays full-width at the user-spec'd 46px.
-  assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/);
+  assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/); // G42d0 probe: demoting loses to the flagged 44px floor, flag stays
   assert.match(styles, /#expenseCancel\{width:100%\}/);
   assert.match(styles, /#expenseForm\{padding-bottom:var\(--space-6\)\}/);
   assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:var\(--space-2\)\}/);

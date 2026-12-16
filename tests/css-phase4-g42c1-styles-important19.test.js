@@ -38,7 +38,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
@@ -52,7 +52,7 @@ test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
 test('G42c1: statement print controls hide demotes, heading-list hides stay', () => {
   assert.match(css, /body\.printing-statement \.statement-modal-controls,\s*body\.printing-statement \.modal-heading button \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-invoice \.modal-heading \{\s*display: none;\s*\}/); // G42c5: heading demotes too
-  assert.match(css, /body\.printing-audit \.modal-heading,\s*body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/);
+  assert.match(css, /body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/); // G42d0: heading arm split out unflagged
 });
 
 test('G42c1: print table overflow and toolbar hide demote, max-height stays', () => {

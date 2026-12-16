@@ -13875,7 +13875,24 @@ export const VISIBLE_TEXT_UR = {
   'Register Date:': 'رجسٹر تاریخ:',
   'Collector / Point:': 'وصول کنندہ / پوائنٹ:',
   'Expected Cash (Ledger):': 'متوقع نقد (کھاتہ):',
-  'Handed Over To (Supervisor):': 'حوالے کیا گیا (سپروائزر):'
+  'Handed Over To (Supervisor):': 'حوالے کیا گیا (سپروائزر):',
+  // CSS Phase 4 G22j8 (content-words slice 151): the wider
+  // census words, exact-match like the entries above. The
+  // colon census is down to keyed, amount and ampersand
+  // labels, so this slice takes the first unkeyed singleton
+  // header and status words. Proper names, emoji labels
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so this slice adds visible words only.
+  'Offline billing ledger': 'آف لائن بلنگ و کھاتہ جات',
+  'Online · Local Ledger': 'آن لائن · مقامی کھاتہ',
+  'Customer ledger': 'گاہک کھاتہ',
+  'Online · Cached': 'آن لائن · محفوظ شدہ',
+  'Saved on this device': 'اسی ڈیوائس پر محفوظ',
+  '1-thumb collection — search, tap, collect.': 'ایک انگوٹھے سے وصولی — تلاش کریں، دبائیں، وصول کریں۔',
+  'Current month': 'رواں مہینہ',
+  'Outstanding balance': 'بقایا رقم',
+  'Manual active status · active subscriptions': 'دستی فعال حیثیت · فعال سبسکرپشنز',
+  'No promises recorded yet': 'ابھی کوئی وعدہ درج نہیں ہوا'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

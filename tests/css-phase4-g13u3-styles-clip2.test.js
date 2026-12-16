@@ -49,9 +49,9 @@ test('G13u3-2: mohalla coverage lines now anywhere', () => {
 
 test('G13u3-3: wrap census pinned after the twelve new lines', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word/g) || []).length, 12);
-  // G13u3: +12 prose/container rows anywhere; G13u5 clip3 +12 more
-  // (150 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 150);
+  // G13u3: +12 prose/container rows anywhere; G13u5 clip3 +12 more;
+  // G13v1 clip4 +12 more (162 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 162);
   assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 47);
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });

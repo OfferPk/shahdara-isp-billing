@@ -6275,7 +6275,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .revleak-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));
@@ -6313,7 +6313,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   padding: 0;
 }
 .revleak-item + .revleak-item {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
 }
 .revleak-row {
   display: flex;
@@ -6386,7 +6386,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .winback-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));
@@ -6444,7 +6444,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .winback-item + .winback-item {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
 }
 .winback-row {
   display: flex;
@@ -6486,7 +6486,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   flex-shrink: 0;
   font: 600 var(--text-xs) var(--font-sans);
   color: var(--green);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   padding: var(--space-2) var(--space-2-5);
   text-decoration: none;
@@ -6541,7 +6541,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   padding: 0;
 }
 .advance-holder-item + .advance-holder-item {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
 }
 .advance-holder-row {
   display: flex;
@@ -6597,7 +6597,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   margin-top: var(--space-1-5);
   padding-top: var(--space-2-5);
   font-size: var(--text-md);
@@ -6635,7 +6635,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 .fuel-efficiency-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));
@@ -6679,7 +6679,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .fuel-efficiency-month input {
   background: var(--surface);
   color: var(--ink);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-1-5) var(--space-2);
   font: inherit;
@@ -6701,7 +6701,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   overflow-wrap: anywhere;
 }
 .fuel-efficiency-stats p + p {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
 }
 .fuel-efficiency-stats p span {
   color: var(--muted);
@@ -6866,7 +6866,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   align-self: flex-start;
   color: var(--ds-success);
   background: var(--ds-success-bg);
-  border: 1px solid var(--ds-success-border);
+  border: var(--border-width) solid var(--ds-success-border);
   border-radius: var(--radius-pill);
   padding: var(--space-0-25) var(--space-1-5);
   font-size: var(--text-xs);
@@ -6912,7 +6912,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-width: 0;
   padding: var(--space-2);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
 }
 
@@ -6943,7 +6943,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   .status-pill, .closing-badge, .role-badge, .collector-role-badge,
   .acquisition-roi-pill, .recent-payment-pill, .worklist-tab-badge,
   .worklist-cust-badge, .sim-delta-badge, .qc6-dod-badge {
-    border: 1px solid CanvasText;
+    border: var(--border-width) solid CanvasText;
   }
   .recent-payment-pill.is-active {
     outline: 2px solid Highlight;
@@ -6953,7 +6953,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 @media (prefers-contrast: more) {
   .recent-payment-pill-count { opacity: 1; }
   .status-pill, .closing-badge, .role-badge {
-    border: 1px solid var(--muted);
+    border: var(--border-width) solid var(--muted);
   }
 }
 
@@ -7033,7 +7033,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    transparency. Token/system colours only, no new hex. */
 @media (forced-colors: active) {
   .dash-pill-critical, .dash-pill-warning, .dash-pill-info, .dash-pill-good {
-    border: 1px solid CanvasText;
+    border: var(--border-width) solid CanvasText;
   }
   .selected-row, .active-row {
     outline: 2px solid Highlight;
@@ -7042,7 +7042,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 @media (prefers-contrast: more) {
   .dash-pill-critical, .dash-pill-warning, .dash-pill-info, .dash-pill-good {
-    border: 1px solid var(--muted);
+    border: var(--border-width) solid var(--muted);
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -7070,7 +7070,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 @media (prefers-contrast: more) {
   .chart-range-btn.is-active,
   .heatmap-filter-btn.is-active {
-    border: 1px solid var(--muted);
+    border: var(--border-width) solid var(--muted);
   }
 }
 

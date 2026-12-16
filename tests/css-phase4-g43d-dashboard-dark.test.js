@@ -1,3 +1,4 @@
+// G13q0: contrast edge rides var(--border-width) (exactly 1px); pin spelling updated, intent preserved.
 // CSS Phase 4 G43d — dashboard dark + motion tail. Census at base:
 // 200 dark selectors; eight muted-label twins repeated the base
 // var(--muted) (the token already flips in dark via tokens.css) and
@@ -51,7 +52,7 @@ test('G43d: exact-scale transition durations on motion tokens, no will-change', 
 
 test('G43d: forced-colors and prefers-contrast tail present', () => {
   const fc = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)[1];
-  assert.match(fc, /\.status-pill[^{]*\{[^}]*border: 1px solid CanvasText;/);
+  assert.match(fc, /\.status-pill[^{]*\{[^}]*border: var\(--border-width\) solid CanvasText;/);
   assert.match(fc, /\.recent-payment-pill\.is-active \{[^}]*outline: 2px solid Highlight;/);
   const pc = css.match(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/)[1];
   assert.match(pc, /\.recent-payment-pill-count \{ opacity: 1; \}/);

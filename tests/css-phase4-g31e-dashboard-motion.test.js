@@ -1,3 +1,4 @@
+// G13q0: contrast edge rides var(--border-width) (exactly 1px); pin spelling updated, intent preserved.
 // CSS Phase 4 G31e — dashboard motion + contrast tail. Census at
 // base: one exact-scale literal duration (total-install fill);
 // dash pills and selected/active rows (inline slices) had no
@@ -31,7 +32,7 @@ test('G31e: forced-colors edges for dash pills, Highlight for selected rows', ()
   const blocks = [...css.matchAll(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
   const tail = blocks.find((b) => b.includes('.dash-pill-critical'));
   assert.ok(tail, 'G31e forced-colors block');
-  assert.match(tail, /\.dash-pill-critical, \.dash-pill-warning, \.dash-pill-info, \.dash-pill-good \{\s*border: 1px solid CanvasText;/);
+  assert.match(tail, /\.dash-pill-critical, \.dash-pill-warning, \.dash-pill-info, \.dash-pill-good \{\s*border: var\(--border-width\) solid CanvasText;/);
   assert.match(tail, /\.selected-row, \.active-row \{\s*outline: 2px solid Highlight;/);
 });
 
@@ -39,7 +40,7 @@ test('G31e: prefers-contrast edges for dash pills', () => {
   const blocks = [...css.matchAll(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
   const tail = blocks.find((b) => b.includes('.dash-pill-critical'));
   assert.ok(tail, 'G31e prefers-contrast block');
-  assert.match(tail, /\.dash-pill-critical, \.dash-pill-warning, \.dash-pill-info, \.dash-pill-good \{\s*border: 1px solid var\(--muted\);/);
+  assert.match(tail, /\.dash-pill-critical, \.dash-pill-warning, \.dash-pill-info, \.dash-pill-good \{\s*border: var\(--border-width\) solid var\(--muted\);/);
 });
 
 test('G31e: reduced transparency drops the glass sheen', () => {

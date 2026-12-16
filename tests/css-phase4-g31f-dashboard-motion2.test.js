@@ -1,3 +1,4 @@
+// G13q0: contrast edge rides var(--border-width) (exactly 1px); pin spelling updated, intent preserved.
 // CSS Phase 4 G31f — dashboard motion + contrast tail 2. Census at
 // base: two bare off-scale width-fill durations; active tab, toggle,
 // range and heatmap buttons carried state by colour/shadow alone
@@ -39,7 +40,7 @@ test('G31f: prefers-contrast edge for shadow-only active buttons', () => {
   const blocks = [...css.matchAll(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
   const tail = blocks.find((b) => b.includes('.chart-range-btn.is-active'));
   assert.ok(tail, 'G31f prefers-contrast block');
-  assert.match(tail, /\.chart-range-btn\.is-active,\s*\.heatmap-filter-btn\.is-active \{\s*border: 1px solid var\(--muted\);/);
+  assert.match(tail, /\.chart-range-btn\.is-active,\s*\.heatmap-filter-btn\.is-active \{\s*border: var\(--border-width\) solid var\(--muted\);/);
 });
 
 test('G31f: decorative animations stay gated, no will-change', () => {

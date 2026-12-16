@@ -38,7 +38,7 @@ const ID_ARM = [
 ];
 
 test('G42c7: census drops from 291 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 251); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
+  assert.equal((css.match(/!important/g) || []).length, 241); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
 });
 
 test('G42c7: four class-arm QA print width pairs demote', () => {

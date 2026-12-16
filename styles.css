@@ -8682,12 +8682,15 @@ html, body {
 }
 
 @media print {
-  .ethernet-cert-modal,
-  .ethernet-cert-modal-card {
+  .ethernet-cert-modal.ethernet-cert-modal,
+  .ethernet-cert-modal-card.ethernet-cert-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
+  }
+  .ethernet-cert-modal,
+  .ethernet-cert-modal-card {
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -8719,12 +8722,15 @@ html, body {
 }
 
 @media print {
-  .orl-cert-modal,
-  .orl-cert-modal-card {
+  .orl-cert-modal.orl-cert-modal,
+  .orl-cert-modal-card.orl-cert-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
+  }
+  .orl-cert-modal,
+  .orl-cert-modal-card {
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -8758,12 +8764,12 @@ html, body {
 }
 
 @media print {
-  .ddmi-cert-modal,
-  .ddmi-cert-modal-card {
+  .ddmi-cert-modal.ddmi-cert-modal,
+  .ddmi-cert-modal-card.ddmi-cert-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8793,12 +8799,12 @@ html, body {
 }
 
 @media print {
-  .dispersion-cert-modal,
-  .dispersion-cert-modal-card {
+  .dispersion-cert-modal.dispersion-cert-modal,
+  .dispersion-cert-modal-card.dispersion-cert-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8833,12 +8839,12 @@ html, body {
 }
 
 @media print {
-  .bend-loss-cert-modal,
-  .bend-loss-cert-modal-card {
+  .bend-loss-cert-modal.bend-loss-cert-modal,
+  .bend-loss-cert-modal-card.bend-loss-cert-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }

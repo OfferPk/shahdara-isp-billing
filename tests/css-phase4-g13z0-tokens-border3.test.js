@@ -1,0 +1,62 @@
+// CSS Phase 4 G13z0 — tokens border 3.
+// The dashboard border slice (G13y0) rode every literal
+// outline width with an exact token, but the seven 3px
+// focus-ring outlines had no exact token and stayed
+// literal, disclosed in that lane's PR body as a
+// tokens.css naming call; the components qr-scanner frame
+// is the same exact 3px. This slice names that rendered
+// value --border-width-3, defined once in :root and never
+// redefined for dark, so the dashboard/components consumer
+// slices ride it at the identical value. Naming only: no
+// consumer sheet changes here, no visual change in either
+// theme. No new hex, parity untouched.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = strip(read('tokens.css'));
+
+const defsOf = (name) => [...tokens.matchAll(
+  new RegExp(name.replace(/-/g, '\\-') + '\\s*:\\s*([^;]+);', 'g'))]
+  .map((m) => m[1].trim());
+
+test('G13z0-1: the 3px width is defined once at its exact value, never redefined', () => {
+  assert.deepEqual(defsOf('--border-width-3'), ['3px']);
+});
+
+test('G13z0-2: the base and accent width tokens are unmoved', () => {
+  assert.deepEqual(defsOf('--border-width'), ['1px']);
+  assert.deepEqual(defsOf('--border-width-1-5'), ['1.5px']);
+  assert.deepEqual(defsOf('--border-width-2'), ['2px']);
+  assert.deepEqual(defsOf('--border-width-4'), ['4px']);
+  assert.deepEqual(defsOf('--border-width-5'), ['5px']);
+});
+
+test('G13z0-3: it sits in scale order in :root, before any dark block', () => {
+  const two = tokens.indexOf('--border-width-2: 2px;');
+  const at = tokens.indexOf('--border-width-3: 3px;');
+  const four = tokens.indexOf('--border-width-4: 4px;');
+  const dark = tokens.indexOf('[data-theme="dark"]');
+  assert.ok(two > -1 && at > two && four > at && dark > four);
+});
+
+test('G13z0-4: naming only — no consumer sheet rides it yet', () => {
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'styles.css']) {
+    assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
+  }
+});
+
+test('G13z0-5: the literal 3px sites it will serve are still there, no hex added', () => {
+  // Dashboard focus rings and the components qr frame keep
+  // their literal 3px until their consumer slices ride
+  // the token at the identical value.
+  const dash = strip(read('dashboard.css'));
+  assert.equal((dash.match(/outline\s*:\s*3px\b/g) || []).length, 7);
+  const comp = strip(read('components.css'));
+  assert.ok(/border(?:-(?:top|right|bottom|left))?\s*:\s*3px\b/.test(comp));
+  assert.equal(('--border-width-3: 3px;'
+    .match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
+});

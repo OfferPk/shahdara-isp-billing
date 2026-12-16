@@ -80,9 +80,12 @@ test('G13v0-3: definition census by block', () => {
   // G13y7 re-pin: the five data-theme-only tokens are
   // mirrored into the dark-media block (116 -> 121), so
   // both dark paths define the same token set.
+  // G13z0 re-pin: --border-width-3 named in :root, so the
+  // root block and the distinct-name census each grow by
+  // one (353 -> 354, 361 -> 362).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [353, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 361);
+    [354, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 362);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -106,8 +109,11 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   }
   assert.equal(byValue.size, 287);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
-  assert.equal(dupGroups.length, 44);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 110);
+  // G13z0 re-pin: --border-width-3 shares the exact 3px
+  // value with --radius-3 (different scales, kept
+  // un-aliased), adding one duplicate group of two.
+  assert.equal(dupGroups.length, 45);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 112);
   // Root hex-valued tokens: 151 names over 124 colours,
   // 21 duplicate groups. They stay un-aliased because in
   // nearly every group the members carry different dark
@@ -149,7 +155,10 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // by design) and four scale steps kept for adoption.
   // Deleting any of them would undo the scale, so the
   // audit pins the list instead.
+  // G13z0 re-pin: --border-width-3 joins the list until
+  // the dashboard/components consumer slices ride it.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
+    '--border-width-3',
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',

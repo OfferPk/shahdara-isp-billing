@@ -13668,7 +13668,22 @@ export const VISIBLE_TEXT_UR = {
   'Shahdara Metrology Field Presets:': 'شاہدرہ پیمائش فیلڈ پری سیٹ:',
   'Curvature Radius R (mm):': 'خم رداس R (mm):',
   'Apex Offset δ (µm):': 'سرا آفسیٹ δ (µm):',
-  'Fiber Height h (nm):': 'فائبر اونچائی h (nm):'
+  'Fiber Height h (nm):': 'فائبر اونچائی h (nm):',
+  // CSS Phase 4 G22i4 (content-words slice 137): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Polish Angle (°):': 'پالش زاویہ (°):',
+  'Spring Force (N):': 'اسپرنگ قوت (N):',
+  'Mating Cycles:': 'میٹنگ سائیکل:',
+  'QA Metrology Engineer:': 'QA پیمائش انجینئر:',
+  'Serial / Lot Number:': 'سیریل / لاٹ نمبر:',
+  'Shahdara Field Splicing Presets:': 'شاہدرہ فیلڈ اسپلائسنگ پری سیٹ:',
+  'Fusion Splicer Hardware Model:': 'فیوژن اسپلائسر ہارڈویئر ماڈل:',
+  'Fiber Core Classification:': 'فائبر کور درجہ بندی:',
+  'Electrode Discharges:': 'الیکٹروڈ ڈسچارج:',
+  'Pressure (hPa):': 'دباؤ (hPa):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14805,7 +14820,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Group title': 'گروپ عنوان',
   'Filter connections by name or number': 'نام یا نمبر سے کنکشن فلٹر کریں',
   'Collection date': 'وصولی تاریخ',
-  'Group partial split mode': 'گروپ جزوی تقسیم موڈ'
+  'Group partial split mode': 'گروپ جزوی تقسیم موڈ',
+  // CSS Phase 4 G22i4 (content-words slice 137): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Collection method': 'وصولی طریقہ',
+  'Disconnect reason': 'منقطع وجہ',
+  'Wallet the transfer arrived in': 'والٹ جس میں منتقلی آئی',
+  'Sender name': 'بھیجنے والے کا نام',
+  'Sender mobile number': 'بھیجنے والے کا موبائل نمبر',
+  'Transaction ID': 'ٹرانزیکشن ID'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

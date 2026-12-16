@@ -46,6 +46,7 @@ test('G13i3: badge and semibold cell lines wrap anywhere', () => {
 test('G13i3: census put', () => {
   assert.equal(nav.split('overflow-wrap: break-word').length - 1, 177);
   // G13i6 census: last inline labels + media summary lines upgraded to anywhere; nav clip lane exhausted.
-  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 550);
+  // G13v9 census: twelve container/prose rules gained anywhere in the close audit.
+  assert.equal(nav.split('overflow-wrap: anywhere').length - 1, 562);
   assert.ok(!nav.includes('word-break: break-all'));
 });

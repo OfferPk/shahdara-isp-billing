@@ -2934,6 +2934,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .kerr-modal-card {
   max-width: 980px;
+  overflow-wrap: anywhere;
 }
 
 .kerr-diagram-svg {
@@ -2959,6 +2960,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .mpls-te-modal-card {
   max-width: 980px;
+  overflow-wrap: anywhere;
 }
 
 .mpls-te-diagram-svg {
@@ -2986,6 +2988,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .mef-ethernet-modal-card {
   max-width: 960px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .mef-ethernet-svg {
@@ -3258,6 +3261,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .erps-modal-card {
   max-width: 820px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .erps-svg {
@@ -3280,6 +3284,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .y1731-modal-card {
   max-width: 820px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .y1731-svg {
@@ -3302,6 +3307,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .pseudowire-modal-card {
   max-width: 820px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .pseudowire-svg {
@@ -3324,6 +3330,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .bfd-modal-card {
   max-width: 820px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .bfd-svg {
@@ -3346,6 +3353,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .vpls-modal-card {
   max-width: 820px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .vpls-svg {
@@ -3368,6 +3376,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .botda-modal-card {
   max-width: 840px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .botda-svg {
@@ -3390,6 +3399,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .cgnat-modal-card {
   max-width: 840px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .cgnat-svg {
@@ -3412,6 +3422,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .olt-chassis-modal-card {
   max-width: 840px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .olt-chassis-svg {
@@ -3434,6 +3445,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .srv6-modal-card {
   max-width: 860px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .srv6-svg {

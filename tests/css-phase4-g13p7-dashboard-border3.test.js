@@ -1,0 +1,57 @@
+// CSS Phase 4 G13p7 — dashboard border widths 3 (dashboard.css
+// only). Census at base: 95 shorthand border widths, 49 riding
+// var(--border-width), 41 literal 1px, 5 accent literals
+// (1.5px x2, 2px, 4px x2). The token holds exactly 1px, is
+// defined once in tokens.css and never redefined for dark, so
+// the next 24 literal 1px sites ride it at the identical
+// value. Accents have no exact token and stay literal — not
+// approximated. No new hex/token, no visual change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = strip(read('dashboard.css'));
+const tokens = strip(read('tokens.css'));
+const widths = [...css.matchAll(
+  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width\))/g)]
+  .map((m) => m[1]);
+
+test('G13p7-1: border census — 95 total, 73 token, 22 literal', () => {
+  assert.equal(widths.length, 95);
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 73);
+  assert.equal(widths.filter((v) => v === '1px').length, 17);
+});
+
+test('G13p7-2: accent widths stay literal, no exact token', () => {
+  assert.equal(widths.filter((v) => v === '1.5px').length, 2);
+  assert.equal(widths.filter((v) => v === '2px').length, 1);
+  assert.equal(widths.filter((v) => v === '4px').length, 2);
+});
+
+test('G13p7-3: token defined once at exactly 1px, never dark', () => {
+  const defs = [...tokens.matchAll(/--border-width\s*:\s*([^;]+);/g)];
+  assert.equal(defs.length, 1);
+  assert.equal(defs[0][1].trim(), '1px');
+});
+
+test('G13p7-4: converted sample sites ride the token', () => {
+  for (const sel of ['.staff-perf-kpi-tile', '.hisaab-view-toggle',
+    '.recent-payments-card', '.power-outage-card', '.upsell-card',
+    '.partner-digest-card', '.hwaudit-card']) {
+    const i = css.indexOf(sel + ' {');
+    assert.ok(i >= 0, sel);
+    assert.ok(css.slice(i, i + 400).includes(
+      'border: var(--border-width) solid'), sel);
+  }
+  assert.ok(css.includes(
+    'border-bottom: var(--border-width) solid var(--line);'));
+  assert.ok(css.includes(
+    'border-top: var(--border-width) solid var(--line);'));
+});
+
+test('G13p7-5: no new hex, important census unmoved', () => {
+  assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
+  assert.equal((css.match(/!important/g) || []).length, 19);
+});

@@ -21,10 +21,12 @@ const widths = [...css.matchAll(
 
 // G13p0: next 24 literal sites ride the token (25 -> 49 token,
 // 65 -> 41 literal 1px); census intent preserved.
-test('G13o7-1: border census — 95 total, 49 token, 46 literal', () => {
+// G13p7: next 24 literal sites ride the token (49 -> 73 token,
+// 41 -> 17 literal 1px); census intent preserved.
+test('G13o7-1: border census — 95 total, 73 token, 22 literal', () => {
   assert.equal(widths.length, 95);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 49);
-  assert.equal(widths.filter((v) => v === '1px').length, 41);
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 73);
+  assert.equal(widths.filter((v) => v === '1px').length, 17);
 });
 
 test('G13o7-2: accent widths stay literal, no exact token', () => {

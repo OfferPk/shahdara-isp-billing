@@ -27,7 +27,7 @@ const blockFor = (sel) => {
 };
 const sel = (cls) => 'body\\.printing-statement-58 \\.' + cls;
 
-test('G42ay: census drops from 569 to 554, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
+test('G42ay: census drops from 569 to 554, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291', () => {
   // G42az demoted sixteen thermal print sizing flags, so the
   // live census was 538; G42b0 demoted the thermal background,
   // type, colour and field-display flags, so it was 525; G42b1 then demoted the print-flow
@@ -38,7 +38,7 @@ test('G42ay: census drops from 569 to 554, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
+  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
 });
 
 test('G42ay: statement sheet demotes sizing flags', () => {

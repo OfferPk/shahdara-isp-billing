@@ -23,8 +23,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c5: census drops from 312 to 305', () => {
-  assert.equal((css.match(/!important/g) || []).length, 305);
+test('G42c5: census drops from 312 to 305, then G42c6 to 291', () => {
+  assert.equal((css.match(/!important/g) || []).length, 291); // G42c6: fourteen more demote (cert print width/max-width)
 });
 
 test('G42c5: duplicate min-height defeaters demote under flagged twins', () => {

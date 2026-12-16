@@ -27,19 +27,27 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b7: census drops from 421 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
-  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
+test('G42b7: census drops from 421 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291', () => {
+  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
 });
 
-test('G42b7: cert print borders demote, background/colour/size stay flagged', () => {
+test('G42b7: cert print borders demote, background/colour stay flagged', () => {
+  // G42c6 demoted the width pair in seven of these rules (the
+  // ones whose card carries no inline max-width).
+  const g42c6 = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
+    'dispersion-cert', 'bend-loss-cert', 'bidirectional-otdr',
+    'otdr-deadzone'];
   for (const name of ['plan-migration', 'optical-acceptance', 'drop-safety',
     'ethernet-cert', 'orl-cert', 'ddmi-cert', 'dispersion-cert',
     'bend-loss-cert', 'bidirectional-otdr', 'otdr-deadzone', 'splitter-qa',
     'ferrule-geometry', 'fusion-arc-qa', 'strip-force-qa']) {
+    const size = g42c6.includes(name)
+      ? 'width: 100%;\\s*max-width: 100%;\\s*\\}'
+      : 'width: 100% !important;\\s*max-width: 100% !important;\\s*\\}';
     const re = new RegExp('\\.' + name + '-modal,\\s*\\.' + name +
       '-modal-card \\{\\s*border: none;\\s*box-shadow: none;\\s*' +
       'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;\\s*' +
-      'width: 100% !important;\\s*max-width: 100% !important;\\s*\\}');
+      size);
     assert.match(css, re, name + ' print rule demoted border only');
   }
   assert.equal((css.match(/border: none !important/g) || []).length, 1,

@@ -749,7 +749,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-card p strong { color: var(--ink); overflow-wrap: break-word; }
 .splitter-sim-message { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .splitter-sim-no-phone { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); }
+.splitter-sim-actions { margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .splitter-map-technician { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .splitter-att-btn { margin-top: var(--space-2); }
 .optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
@@ -1642,7 +1642,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .post-repair-checkin-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .post-repair-checkin-card p span { overflow-wrap: break-word; }
 .post-repair-checkin-card p strong { color: var(--ink); overflow-wrap: anywhere; }
-.post-repair-checkin-actions { margin-top: var(--space-2); }
+.post-repair-checkin-actions { margin-top: var(--space-2); overflow-wrap: anywhere; }
 .post-repair-checkin-nomobile { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .post-repair-checkin-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -2067,7 +2067,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-month-report-body .owner-month-report-section p small { color: var(--muted); overflow-wrap: anywhere; }
 .owner-month-report-body .owner-month-report-section p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .owner-month-report-footnote { color: var(--muted); font-size: 12px; margin-top: var(--space-3); overflow-wrap: break-word; }
-.owner-month-report-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.owner-month-report-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); overflow-wrap: anywhere; }
 /* SISP-169: shop scorecard cards inside Owner Khata (theme tokens only;
    warned shops use the amber alert family, same as complaint-chain). */
 .shop-scorecard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
@@ -2159,7 +2159,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .charity-reserve-label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
 .charity-reserve-label input { width: 120px; max-width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: 9px var(--space-2-5); }
 .charity-reserve-control .phase3-note { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
-.partner-settlement-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
+.partner-settlement-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); overflow-wrap: anywhere; }
 .partner-settlement-whatsapp { text-decoration: none; display: inline-flex; align-items: center; }
 .partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-row:first-of-type { border-top: 0; }
@@ -2456,7 +2456,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .tool-custody-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .tool-custody-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .tool-custody-badge { color: var(--color-overdue); font-weight: 600; display: block; }
-.tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.tool-custody-actions { display: grid; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 .tool-custody-history { margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .tool-custody-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .tool-custody-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
@@ -2475,7 +2475,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-scanner-viewport video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .qr-scanner-frame { position: absolute; inset: 12%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: var(--ds-radius); pointer-events: none; }
 .qr-scanner-status { color: var(--ink); font-size: 13px; margin: 0; min-height: 18px; overflow-wrap: break-word; }
-.qr-scanner-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.qr-scanner-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
 .qr-scanner-image-label { cursor: pointer; overflow-wrap: anywhere; }
 .qr-scanner-manual { display: grid; gap: var(--space-2); }
 .qr-scanner-manual label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -3260,7 +3260,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-fields > span { min-width: 0; }
 .bci-urdu { font-family: inherit; }
 .bci-detail { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
-.bci-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+.bci-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .bci-done-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .bci-done-list li { overflow-wrap: break-word; }
 @media (max-width: 480px) {
@@ -3516,7 +3516,7 @@ button:not([hidden]).qc-shop-chip {
    var(--modal-surface)). Rows mirror the defaulter list: one customer,
    one owner-tapped WhatsApp draft — no bulk auto-send affordance. */
 .prelock-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.prelock-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-3); }
+.prelock-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .prelock-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 0 1 220px; overflow-wrap: anywhere; }
 .prelock-select {
   min-height: 42px;
@@ -3553,7 +3553,7 @@ button:not([hidden]).qc-shop-chip {
    shared .billing-modal shell → var(--modal-surface)). The printed A4
    sheet is a separate standalone document (paper black-on-white). */
 .bill-voucher-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.bill-voucher-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.bill-voucher-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .bill-voucher-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .bill-voucher-select, .bill-voucher-month-input {
   min-height: 42px;
@@ -3569,7 +3569,7 @@ button:not([hidden]).qc-shop-chip {
 /* SISP-60: Expense Voucher Book dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)). */
 .expense-voucher-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.expense-voucher-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.expense-voucher-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .expense-voucher-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .expense-voucher-select {
   min-height: 42px;
@@ -3615,7 +3615,7 @@ button.expense-roznamcha-badge {
    var(--modal-surface)). The matrix is wide, so the table scrolls
    horizontally INSIDE the dialog — the page never overflows. */
 .daily-method-matrix-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.daily-method-matrix-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.daily-method-matrix-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .daily-method-matrix-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .daily-method-matrix-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .daily-method-matrix-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); overscroll-behavior-x: contain; }
@@ -4351,7 +4351,7 @@ button.expense-roznamcha-badge {
    uses the shared .billing-modal shell → var(--modal-surface)). */
 .bulk-tariff-help { margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-lock-note { margin: 0 0 var(--space-3); color: var(--ink); font-size: var(--text-sm); font-weight: 700; overflow-wrap: break-word; }
-.bulk-tariff-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-start; }
+.bulk-tariff-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-start; overflow-wrap: anywhere; }
 .bulk-tariff-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .bulk-tariff-select, .bulk-tariff-input {
   min-height: 42px;

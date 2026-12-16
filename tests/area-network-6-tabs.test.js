@@ -171,5 +171,5 @@ test('PON badge is an ID rule and the tab sync is wired with no new import edge'
   assert.ok(appJs.includes("import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';"), 'app.js extends the existing owner-ui.js import (zero new edge)');
   assert.ok(appJs.includes('syncAreaNetworkTabs();'), 'renderAnalytics calls the sync');
   assert.ok(ownerUi.includes('syncAreaNetworkTabs();'), 'refresh() calls the sync');
-  assert.ok(styles.includes('[data-area-network-tab][hidden]{display:none!important}'), 'the scoped hidden rule beats .table-card display:grid');
+  assert.ok(styles.includes('[data-area-network-tab][hidden]{display:none}'), 'the scoped hidden rule beats .table-card display:grid');
 });

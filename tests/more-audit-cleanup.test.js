@@ -103,7 +103,7 @@ test('More-audit: topbar z-index is 50, above the sticky table cells', () => {
 
 // 2 — the load-bearing [hidden] rule exists.
 test('More-audit: .analytics-panel [hidden] defeats the inline display:flex rows', () => {
-  assert.ok(css.includes('.analytics-panel [hidden]{display:none!important}'), 'scoped [hidden] rule missing');
+  assert.ok(css.includes('.analytics-panel [hidden]{display:none}'), 'scoped [hidden] rule missing');
 });
 
 // 3 — pattern-watch hides at 0 events; the thresholds stay collapsed.

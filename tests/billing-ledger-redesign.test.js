@@ -269,7 +269,7 @@ test('billing & ledger: the redesign CSS block exists', () => {
   assert.ok(styles.includes('.fhl-table-card'), 'table card');
   assert.ok(styles.includes('.hea-annotation-form { display: grid; grid-template-columns: 1fr 1fr;'), 'annotation card grid');
   assert.ok(styles.includes('.hea-annotation-form > button'), 'full-width Add Note button');
-  assert.ok(styles.includes('.form-grid [hidden] { display: none !important; }'), 'hidden cells really hide');
+  assert.ok(styles.includes('.form-grid [hidden] { display: none; }'), 'hidden cells really hide');
 });
 
 // --- Structural pins: nav-language.js + components.css ---

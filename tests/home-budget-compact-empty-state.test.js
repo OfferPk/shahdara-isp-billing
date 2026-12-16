@@ -92,5 +92,5 @@ test('at zero entries the months card and the filter toolbar hide; the dead empt
 test('single empty state, verbatim separation phrase, and the load-bearing [hidden] rule', () => {
   assert.ok(indexHtml.includes('No home entries recorded yet — tap + Add Home Expense above to record one.'), 'the one clean empty state survives');
   assert.ok(indexHtml.includes('never enter the business expense ledger'), 'separation phrase kept verbatim');
-  assert.ok(stylesCss.includes('.table-card[hidden], .table-filter-toolbar[hidden]{display:none!important}'), 'grid/flex cards need the scoped hidden override');
+  assert.ok(stylesCss.includes('.table-card[hidden], .table-filter-toolbar[hidden]{display:none}'), 'grid/flex cards need the scoped hidden override');
 });

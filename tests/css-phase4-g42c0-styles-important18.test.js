@@ -24,7 +24,7 @@
 // styles), the WhatsApp button flags (an inline-styled instance
 // exists), the cert print card background/colour/width flags
 // (dark twins and the flagged phone shell), and the non-print
-// families not audited here. 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
+// families not audited here. 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stayed; G42c3 then demoted eleven audited flags, so 323 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,8 +32,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c0: census drops from 377 to 363, then G42c1 to 348, then G42c2 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 334);
+test('G42c0: census drops from 377 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323', () => {
+  assert.equal((css.match(/!important/g) || []).length, 323);
 });
 
 test('G42c0: phone card containment demotes', () => {

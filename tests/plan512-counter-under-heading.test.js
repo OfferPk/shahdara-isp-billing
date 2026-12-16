@@ -99,7 +99,7 @@ test('plan512 styles: the merged summary reads like the heading it replaces', ()
   const summary = stylesSrc.match(/\.profile-details-summary\{([^}]*)\}/);
   assert.ok(summary, 'styles must define .profile-details-summary');
   assert.match(summary[1], /cursor:pointer/);
-  assert.match(summary[1], /font:700 13px Manrope,sans-serif/);
+  assert.match(summary[1], /font:700 13px var\(--font-sans\)/); // G33h: dead Manrope stack now rides var(--font-sans)
   for (const hex of summary[1].match(/#[0-9a-fA-F]{3,8}/g) ?? []) {
     assert.fail(`profile-details-summary rule must use tokens, not a hex colour, found ${hex}`);
   }

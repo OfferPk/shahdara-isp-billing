@@ -94,7 +94,7 @@ test('Plan 520: the block is still appended last (leave-it-last decision)', () =
 
 test('Plan 520: the heading keeps its exact look, retargeted at h4', () => {
   assert.ok(
-    stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 var(--space-2-5);color:#244a3e;font:700 15px Manrope,system-ui,sans-serif}'),
+    stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 var(--space-2-5);color:#244a3e;font:700 15px var(--font-sans)}'), // G33h: dead Manrope stack now rides var(--font-sans)
     'the CLV heading rule must keep its exact declarations on h4',
   );
   assert.ok(

@@ -224,7 +224,7 @@ assert.equal(backgroundValue(darkAlert), 'var(--ds-danger-strong)', 'dark alert 
 
 test('layout untouched: 11px bold labels, 44px tap targets, 64px bar, 5 columns', () => {
   const button = ruleBlock(stylesSrc, '.mobile-bottom-nav button{');
-  assert.ok(button.includes("font:700 11px 'DM Sans'"), 'button font must stay 700 11px DM Sans');
+  assert.ok(button.includes("font:700 11px var(--font-sans)"), 'button font must stay 700 11px'); // G33h: dead family now rides the token
   assert.ok(button.includes('min-height:44px'), 'button tap target must stay 44px');
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(button.includes('padding:var(--space-1) 2px'), 'button padding must stay 4px 2px');

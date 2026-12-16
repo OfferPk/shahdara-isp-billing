@@ -154,9 +154,10 @@ const indexLines = indexSrc.split('\n');
 // with the button — the summary carries a plain 'i' instead.
 const EXPECTED_UPTIME_LINE = '              <div class="incident-section-heading"><div><p class="eyebrow" data-i18n="upt_eyebrow">UPTIME TRACKING</p><h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4><details class="help-tip"><summary class="help-icon" aria-label="About this feature" data-i18n-aria-label="help_aria_label">i</summary><span class="help-tip-content" role="tooltip" data-i18n="upt_note" data-help="uptime">Counted from your own records: the complaint/outage entries below plus every manual service-status change. This app does not monitor the connection itself.</span></details></div><label class="uptime-month-label" for="uptimeMonthSelect"><span data-i18n="upt_month_label">Month</span><select id="uptimeMonthSelect"></select></label></div>';
 
-const SHARED_RULE = '.incident-section-heading h3{font:700 16px Manrope,sans-serif;letter-spacing:-.2px;margin:0;color:var(--ink)}';
-const SCOPED_RULE = '.uptime-section .incident-section-heading h4{font:700 16px Manrope,sans-serif;letter-spacing:-.2px;margin:0;color:var(--ink)}';
-const DEAD_RULE = '.package-history-section h3{margin:0;color:#244a3e;font:700 16px Manrope,system-ui,sans-serif}';
+// G33h: dead Manrope stacks below now ride var(--font-sans).
+const SHARED_RULE = '.incident-section-heading h3{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}';
+const SCOPED_RULE = '.uptime-section .incident-section-heading h4{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}';
+const DEAD_RULE = '.package-history-section h3{margin:0;color:#244a3e;font:700 16px var(--font-sans)}';
 
 // G1 — Inventory: the demoted heading, the view heading, the neighbours.
 

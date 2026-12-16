@@ -135,7 +135,7 @@ test('DS-0 fonts: inter-font.css exists, is bundled, and the stack falls back to
   assert.ok(htmlSrc.includes('inter-font.css'), 'index.html must link inter-font.css');
   assert.ok(buildSrc.includes("'inter-font.css'"), 'build.mjs ENTRY_FILES must ship inter-font.css');
   assert.ok(tokensSrc.includes('--font-sans: "Inter", system-ui,'), '--font-sans must start with Inter and fall back to system-ui');
-  assert.ok(stylesSrc.includes('body{font-family:var(--font-sans)}'), 'the body must render through --font-sans (the :root rule still names the unbundled DM Sans)');
+  assert.ok(stylesSrc.includes('body{font-family:var(--font-sans)}'), 'the body must render through --font-sans');
   // No other font is bundled by DS-0.
   assert.ok(!existsSync(new URL('../plus-jakarta-sans-font.css', import.meta.url)), 'Plus Jakarta Sans must NOT be bundled');
   assert.ok(!fontCss.includes('Noto Sans Arabic') && !fontCss.includes('IBM Plex'), 'Noto Sans Arabic / IBM Plex Sans Arabic must NOT be bundled');
@@ -273,7 +273,7 @@ test('DS-0 nav: 64px bar, 22px icons above 11px labels, 18px badges docked to th
   assert.ok(bar.includes('border-top:1px solid var(--ds-line)'), 'the bar top border must be the --ds-line token');
   const button = ruleBlock(stylesSrc, '.mobile-bottom-nav button{');
   assert.ok(button.includes('display:flex'), 'the button must stack its icon over its label');
-  assert.ok(button.includes("font:700 11px 'DM Sans'"), 'the label must stay 11px');
+  assert.ok(button.includes("font:700 11px var(--font-sans)"), 'the label must stay 11px'); // G33h: dead family now rides the token
   const iconRule = ruleBlock(navSrc, '.bottom-nav-icon svg {');
   assert.ok(iconRule.includes('width: 22px') && iconRule.includes('height: 22px'), 'nav icons must be 22px');
   const badge = ruleBlock(navSrc, '.bottom-nav-badge {');

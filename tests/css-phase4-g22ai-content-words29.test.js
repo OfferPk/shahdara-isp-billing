@@ -76,8 +76,8 @@ test('G22ai: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred fifty-five visible entries before this slice,
   // ten added here; one hundred forty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1545); // G22j4 slice 147 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 858); // G22j4 slice 147 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1555); // G22j5 slice 148 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 863); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   const meterEl = ariaEl('Carrier BFD Peer Architecture and Timing Diagram');
-  const otherEl = ariaEl('Connection fee');
+  const otherEl = ariaEl('QR code for shop counter lookup'); // G22j5 slice 148 mapped the old example
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ایم پی ایل ایس ٹریفک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر بی ایف ڈی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier BFD Peer Architecture and Timing Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup');
 });

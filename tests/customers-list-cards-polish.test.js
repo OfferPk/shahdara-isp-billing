@@ -448,5 +448,6 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '85'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('54' + '85'), 'UR parity');});
+  // Re-pin (Due manual-add 2026-12-16): fourteen due_manual_* keys added EN + UR, parity moves by fourteen.
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('54' + '99'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('54' + '99'), 'UR parity');});

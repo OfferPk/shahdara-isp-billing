@@ -231,7 +231,9 @@ test('known action labels match the audit log module, so the two cannot drift ap
   // All Record wipe leaves an audit trace of itself). The loop
   // below already pins the new action's label too, so the intent —
   // the summary's labels cannot drift from the log's — is unchanged.
-  assert.equal(AUDIT_ACTIONS.length, 12);
+  // Due manual-add (2026-12-16) grows it to 13 with
+  // 'manual_baqaya_added'; the loop pins its label too.
+  assert.equal(AUDIT_ACTIONS.length, 13);
   for (const action of AUDIT_ACTIONS) {
     assert.equal(monthlyAuditSummaryActionLabel(action.value), action.label);
     assert.equal(monthlyAuditSummaryActionLabel(action.value), auditActionLabel(action.value));

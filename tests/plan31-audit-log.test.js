@@ -41,7 +41,9 @@ test('Plan 31: audit catalogue covers exactly the seven plan actions, plus the P
   // it with one more, 'payment_records_cleared', because the Clear
   // All Record wipe must leave an audit trace of itself. No other
   // Plan 31 behaviour changes.
-  assert.equal(AUDIT_ACTIONS.length, 12);
+  // Due manual-add (2026-12-16) extends it to 13 with
+  // 'manual_baqaya_added' (a hand-added bakaya leaves a trace).
+  assert.equal(AUDIT_ACTIONS.length, 13);
   assert.deepEqual(AUDIT_ACTIONS.map((a) => a.value), [
     'payment_recorded',
     'payment_voided',
@@ -55,6 +57,7 @@ test('Plan 31: audit catalogue covers exactly the seven plan actions, plus the P
     'month_close_reopened',
     'field_visit',
     'payment_records_cleared',
+    'manual_baqaya_added',
   ]);
   assert.equal(auditActionLabel('payment_voided'), 'Payment voided');
   assert.equal(auditActionLabel('waada_set'), 'Waada set');

@@ -103,7 +103,9 @@ test('menu markup, host wiring and i18n keys exist in both languages', () => {
   assert.ok(app.includes('async function onDueBlockAction(customerId, action, row)'));
   assert.ok(app.includes('appConfirm('), 'clear-all confirms first');
   assert.ok(app.includes("t('due_block_clear_confirm'"), 'confirm shows the total');
-  assert.equal((app.match(/^\s+onDueBlockAction$/gm) || []).length, 2, 'both modal setups wired');
+  // Due manual-add (2026-12-16) adds onManualAdd after onDueBlockAction
+  // in both setups — the wiring pin follows the comma.
+  assert.equal((app.match(/^\s+onDueBlockAction,$/gm) || []).length, 2, 'both modal setups wired');
   for (const key of ['due_block_btn', 'due_block_temporary', 'due_block_unpaid', 'due_block_clear_all', 'due_block_unblock', 'due_block_clear_confirm', 'due_block_cleared', 'due_block_done', 'due_block_unblocked']) {
     assert.ok(TRANSLATIONS.en[key], `en ${key}`);
     assert.ok(TRANSLATIONS.ur[key], `ur ${key}`);
@@ -114,6 +116,6 @@ test('menu markup, host wiring and i18n keys exist in both languages', () => {
   // Parity: nine new keys on the previous total (split digits so
   // this file stays out of the plan591 bare-digit sweep).
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5484 + 1);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5484 + 1);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5498 + 1);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5498 + 1);
 });

@@ -71,6 +71,11 @@ export const AUDIT_ACTIONS = Object.freeze([
   // AFTER it runs, so the wipe itself stays traceable — the audit
   // trail is the one record the wipe does not delete.
   { value: 'payment_records_cleared', label: 'Payment records cleared' },
+  // Due manual-add (2026-12-16) adds the thirteenth action: a bakaya
+  // added by hand from the due list leaves an audit trace, recorded
+  // by the due-list manual-add wiring. No other Plan 31 behaviour
+  // changes.
+  { value: 'manual_baqaya_added', label: 'Manual bakaya added' },
 ]);
 
 const ACTION_LABELS = new Map(AUDIT_ACTIONS.map((a) => [a.value, a.label]));

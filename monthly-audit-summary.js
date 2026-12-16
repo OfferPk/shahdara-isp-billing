@@ -63,6 +63,9 @@ const ACTION_LABELS = {
   // Mohalla Seed: the Clear All Record wipe writes a
   // payment_records_cleared entry, so the summary labels it too.
   payment_records_cleared: 'Payment records cleared',
+  // Due manual-add: the due-list manual add writes a
+  // manual_baqaya_added entry, so the summary labels it too.
+  manual_baqaya_added: 'Manual bakaya added',
 };
 
 const KNOWN_ACTION_ORDER = [
@@ -81,6 +84,8 @@ const KNOWN_ACTION_ORDER = [
   'field_visit',
   // Mohalla Seed: the wipe action sorts after field_visit.
   'payment_records_cleared',
+  // Due manual-add: the manual-add action sorts after the wipe.
+  'manual_baqaya_added',
 ];
 
 const NOT_RECORDED = 'Not recorded';

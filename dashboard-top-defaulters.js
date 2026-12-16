@@ -70,6 +70,7 @@ import {
 } from './defaulter-risk-segment.js';
 import { areaFilterKey, customerAreaKey } from './area-operations.js';
 import { canonicalMohalla } from './phase3.js';
+import { totalOutstandingFigures } from './manual-baqaya.js';
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -220,12 +221,16 @@ export function calculateTopDefaulters(state, {
 
     // Due Add-amount: the card figure is the collectable total — bill
     // dues PLUS unpaid manual baqaya (the Additional Pending write
-    // path), matching the dues-recovery list. Listing still needs an
-    // open bill balance, so a baqaya-only customer never appears here.
+    // path), matching the dues-recovery list.
+    // Due manual-add (2026-12-16, owner rule): listing needs only a
+    // positive TOTAL — a baqaya-only customer (manually added bill /
+    // installation-fee / remaining bakaya, no open bill) is exactly
+    // the reh-gaya customer the owner adds by hand, so he lists here
+    // and counts in the header/receivables totals like everyone else.
     const billOutstanding = Math.round(customerDuesCents / 100);
     const manualBaqaya = Math.round(manualBaqayaOutstandingCents(c) / 100);
     const totalOutstanding = billOutstanding + manualBaqaya;
-    if (billOutstanding > 0) {
+    if (totalOutstanding > 0) {
       totalReceivablesDues += totalOutstanding;
 
       // Determine risk category based on unpaid months and age
@@ -887,6 +892,49 @@ export function generateTopDefaultersBriefing(defaulterData, referenceDate = new
 }
 
 /**
+ * Due manual-add (2026-12-16, owner request): the due list carries a
+ * manual-add section so a customer who reh gaya (missed) can be added
+ * by hand — search + dropdown select, bakaya type (bill / installation
+ * fee / remaining bill amount), amount + note + date, saved through
+ * core's additive addManualBaqayaEntry by the host. The type rides the
+ * entry note prefix (no new schema field), so the history stays
+ * readable everywhere the note already shows.
+ */
+export const DUE_MANUAL_ADD_TYPES = {
+  bill: 'Bill bakaya',
+  installation: 'Installation fee',
+  remaining: 'Remaining bill amount'
+};
+
+export function dueManualAddNote(type, note) {
+  const label = DUE_MANUAL_ADD_TYPES[type] || DUE_MANUAL_ADD_TYPES.bill;
+  const clean = String(note || '').trim();
+  return clean ? `${label} — ${clean}` : label;
+}
+
+/** Dropdown options for manual-add: active, non-archived, non-FREE
+ *  customers (the core guards refuse the rest), filtered by the same
+ *  name / number / phone / mohalla matching as the defaulter search. */
+export function dueManualAddOptions(state, query = '') {
+  const q = String(query || '').toLowerCase().trim();
+  return (Array.isArray(state?.customers) ? state.customers : [])
+    .filter(c => c && !c.archived && c.isFreeConnection !== true)
+    .filter(c => !q
+      || String(c.customerNumber ?? '').includes(q)
+      || String(c.name || '').toLowerCase().includes(q)
+      || String(c.phone || '').toLowerCase().includes(q)
+      || String(c.mohalla || '').toLowerCase().includes(q)
+      || String(c.area || '').toLowerCase().includes(q))
+    .sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0))
+    .map(c => ({
+      id: c.id,
+      customerNumber: c.customerNumber,
+      name: c.name || 'Unnamed Subscriber',
+      mohalla: canonicalMohalla(c.mohalla || '')?.label || ''
+    }));
+}
+
+/**
  * Controller to wire and manage the Top Defaulters modal dialog and UI actions.
  * @param {Object} state - Application state
  * @param {Object} [options]
@@ -902,6 +950,7 @@ export function setupTopDefaultersModal(state, {
   onContactStamp = null,
   onAddAmount = null,
   onDueBlockAction = null,
+  onManualAdd = null,
   // Sharafat 64: the Waada dialog mirrors through the single writer —
   // the host reads the record store and saves the mirrored list.
   getWadaRecords = null,
@@ -1053,9 +1102,13 @@ export function setupTopDefaultersModal(state, {
               ? `<span class="badge badge-warning">High</span>`
               : `<span class="badge badge-info">Moderate</span>`;
 
-          const monthsList = acc.unpaidMonths.map(m =>
-            `<span class="unpaid-month-tag">${escapeHtml(m.month)}</span>`
-          ).join('');
+          const monthsList = acc.unpaidMonths.length
+            ? acc.unpaidMonths.map(m =>
+              `<span class="unpaid-month-tag">${escapeHtml(m.month)}</span>`
+            ).join('')
+            // Due manual-add: a baqaya-only card has no unpaid month —
+            // name the bakaya instead of an empty tag row.
+            : `<span class="unpaid-month-tag">${escapeHtml(t('due_manual_baqaya_only'))}</span>`;
 
           // SISP-3: Waada promise badge — broken promises pulse red.
           const waadaBadge = acc.waadaTier === 'broken'
@@ -1542,6 +1595,68 @@ export function setupTopDefaultersModal(state, {
     });
   }
 
+  // Due manual-add section wiring (2026-12-16): search filters the
+  // customer dropdown live; selecting shows the current shared figures
+  // + the double-count warning; Save hands the entry to the host
+  // (additive core write + har-jagah refresh), then auto-searches the
+  // customer's name so his card is visibly confirmed in the list.
+  const manualSearch = document.getElementById('dueManualSearch');
+  const manualCustomer = document.getElementById('dueManualCustomer');
+  const manualType = document.getElementById('dueManualType');
+  const manualAmount = document.getElementById('dueManualAmount');
+  const manualDate = document.getElementById('dueManualDate');
+  const manualNote = document.getElementById('dueManualNote');
+  const manualCurrent = document.getElementById('dueManualCurrent');
+  const manualSaveBtn = document.getElementById('dueManualSaveBtn');
+
+  const showManualCurrent = () => {
+    if (!manualCurrent) return;
+    const customer = (getState().customers || []).find(c => c.id === manualCustomer?.value);
+    if (!customer) { manualCurrent.textContent = ''; return; }
+    const figures = totalOutstandingFigures(customer, calculatePaymentAllocations(getState()));
+    manualCurrent.textContent = `${t('due_manual_current', null, {
+      bill: formatPKR(figures.billDues),
+      baqaya: formatPKR(figures.manualBaqaya),
+      total: formatPKR(figures.total)
+    })} ${t('addpend_warning', null, { amount: formatPKR(figures.billDues) })}`;
+  };
+
+  const populateManualCustomers = () => {
+    if (!manualCustomer) return;
+    const keep = manualCustomer.value;
+    const options = dueManualAddOptions(getState(), manualSearch ? manualSearch.value : '');
+    manualCustomer.innerHTML = `<option value="">${escapeHtml(t('due_manual_select'))}</option>`
+      + options.map(o => `<option value="${escapeHtml(o.id)}">#${o.customerNumber} ${escapeHtml(o.name)}${o.mohalla ? ` — ${escapeHtml(o.mohalla)}` : ''}</option>`).join('');
+    if (keep && options.some(o => o.id === keep)) manualCustomer.value = keep;
+    showManualCurrent();
+  };
+
+  if (manualSearch) manualSearch.addEventListener('input', populateManualCustomers);
+  if (manualCustomer) manualCustomer.addEventListener('change', showManualCurrent);
+  if (manualSaveBtn) manualSaveBtn.addEventListener('click', async () => {
+    const customerId = manualCustomer ? manualCustomer.value : '';
+    const amount = manualAmount ? Number(manualAmount.value) : NaN;
+    if (!customerId || !Number.isFinite(amount) || amount <= 0) {
+      if (typeof onToast === 'function') onToast(t('due_manual_choose'), { type: 'error' });
+      return;
+    }
+    if (typeof onManualAdd !== 'function') return;
+    const saved = await onManualAdd(customerId, {
+      amount,
+      date: manualDate && manualDate.value ? manualDate.value : formatDateYmd(new Date()),
+      note: dueManualAddNote(manualType ? manualType.value : 'bill', manualNote ? manualNote.value : '')
+    });
+    if (!saved) return;
+    const customer = (getState().customers || []).find(c => c.id === customerId);
+    if (manualAmount) manualAmount.value = '';
+    if (manualNote) manualNote.value = '';
+    // Auto-search his name: a small manual bakaya can sit below the
+    // Top-N slice — the search makes the saved card visible at once.
+    if (searchInput && customer) searchInput.value = customer.name || '';
+    populateManualCustomers();
+    renderContent();
+  });
+
   // Open & Close
   // Dues-list tile live fix (2026-11-12): a <dialog> throws
   // InvalidStateError when showModal() is called while it is already
@@ -1557,6 +1672,8 @@ export function setupTopDefaultersModal(state, {
   openTriggers.forEach(btn => {
     btn.addEventListener('click', () => {
       showModalOnce();
+      if (manualDate && !manualDate.value) manualDate.value = formatDateYmd(new Date());
+      populateManualCustomers();
       renderContent();
     });
   });
@@ -1566,6 +1683,8 @@ export function setupTopDefaultersModal(state, {
   return {
     open: () => {
       showModalOnce();
+      if (manualDate && !manualDate.value) manualDate.value = formatDateYmd(new Date());
+      populateManualCustomers();
       renderContent();
     },
     close: () => {

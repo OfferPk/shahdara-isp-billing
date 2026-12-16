@@ -13860,7 +13860,22 @@ export const VISIBLE_TEXT_UR = {
   'Buffer Tube Polymer:': 'بفر ٹیوب پولیمر:',
   'Thixotropic Filling Compound:': 'تھکسوٹروپک فلنگ کمپاؤنڈ:',
   'Min Temp (°C):': 'کم از کم درجہ حرارت (°C):',
-  'Max Temp (°C):': 'زیادہ سے زیادہ درجہ حرارت (°C):'
+  'Max Temp (°C):': 'زیادہ سے زیادہ درجہ حرارت (°C):',
+  // CSS Phase 4 G22j7 (content-words slice 150): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped, and keyed labels stay with their own
+  // translation keys. The aria lane is closed, so this slice
+  // adds visible words only.
+  'Fibers:': 'فائبرز:',
+  'Max Δα (dB/km):': 'زیادہ سے زیادہ Δα (dB/km):',
+  'Span / Link Name Ref:': 'اسپین / لنک نام حوالہ:',
+  'Select Month:': 'مہینہ منتخب کریں:',
+  'Quick Presets:': 'فوری پری سیٹس:',
+  'Closing month:': 'بندش کا مہینہ:',
+  'Register Date:': 'رجسٹر تاریخ:',
+  'Collector / Point:': 'وصول کنندہ / پوائنٹ:',
+  'Expected Cash (Ledger):': 'متوقع نقد (کھاتہ):',
+  'Handed Over To (Supervisor):': 'حوالے کیا گیا (سپروائزر):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

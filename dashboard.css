@@ -512,7 +512,7 @@
   margin-top: var(--space-2-5);
   position: sticky;
   top: 78px;
-  z-index: 2;
+  z-index: var(--z-2);
   /* Home Tab M3 polish (user decision 2026-11-22): hide the gray
      scrollbar under the 4 tabs — same shape as .profile-tabs /
      .reports-tabs, the bar stays swipeable. */

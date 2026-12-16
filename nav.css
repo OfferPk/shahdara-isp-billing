@@ -166,7 +166,7 @@ body.drawer-open {
   border: var(--border-width) solid var(--line);
   background: transparent;
   color: var(--muted);
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -411,7 +411,7 @@ body.drawer-open {
 /* Technical tools drawer details */
 .drawer-technical-tools {
   margin: var(--space-1) 0;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   background: var(--surface-2);
   border: var(--border-width) solid var(--line);
   overflow-wrap: anywhere;
@@ -873,7 +873,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 9px;
+  border-radius: var(--radius-9);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -911,7 +911,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 .shortcuts-modal-card {
   background: var(--surface);
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   box-shadow: 0 18px 48px rgba(14, 30, 24, 0.22);
   overflow: hidden;
   padding: var(--space-6);
@@ -972,7 +972,7 @@ kbd {
   min-width: 24px;
   height: 24px;
   padding: 0 var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: var(--border-width) solid var(--ds-border);
   background: var(--ds-nested);
   box-shadow: 0 1.5px 0 var(--color-slate-400);
@@ -1223,7 +1223,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font-size: var(--text-md);
   cursor: pointer;
   padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   overflow-wrap: anywhere;
 }
 
@@ -1350,7 +1350,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .command-palette-dialog {
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: 0;
   background: transparent;
   max-width: 600px;
@@ -1364,7 +1364,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .command-palette-box {
   background: var(--surface);
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -1460,7 +1460,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   font-weight: 700;
   text-transform: uppercase;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   letter-spacing: 0.3px;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2164,7 +2164,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   background: var(--color-brand-600);
   color: var(--white);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: 5px var(--space-3);
   font: 600 var(--text-xs)/var(--leading-1-2) var(--font-sans);
   cursor: pointer;
@@ -2182,7 +2182,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   background: transparent;
   color: inherit;
   border: var(--border-width) solid currentColor;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: var(--space-1) var(--space-2-5);
   font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   cursor: pointer;
@@ -2617,7 +2617,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 /* OFFLINE QUEUE INSPECTOR MODAL */
 .queue-modal {
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: 0;
   max-width: 520px;
   width: 92vw;
@@ -2653,7 +2653,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   color: var(--qc-amber-strong-text);
   background: var(--ds-warning-bg);
   padding: 3px var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2748,7 +2748,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font-size: var(--text-table-head);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   text-transform: uppercase;
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2795,7 +2795,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   color: var(--ink);
   font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   padding: 5px var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -2970,7 +2970,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: none;
   border: none;
   padding: var(--space-1) var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   color: var(--muted);
   font-size: var(--text-tab);
   font-weight: 500;
@@ -3069,7 +3069,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Mobile Field Technician Customer Enrollment Swipe Wizard */
 .enrollment-wizard-modal {
   border: none;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   padding: 0;
   background: var(--surface);
   color: var(--ink);
@@ -3191,7 +3191,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-inline-start: 4px solid var(--qc-high-border);
   padding: var(--space-2-5) var(--space-4);
   margin: var(--space-3) var(--space-4) 0;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3425,7 +3425,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   grid-column: span 1;
   background: rgba(14, 91, 77, 0.05);
   padding: var(--space-2) var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 
 /* Footer & Controls */
@@ -3937,7 +3937,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--ink);
   color: var(--white);
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   overflow-wrap: anywhere;
 }
 
@@ -4568,7 +4568,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--ink);
   background: rgba(0, 0, 0, 0.03);
   padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   margin-top: var(--space-0-5);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -4579,7 +4579,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--color-emerald-dark);
   background: rgba(16, 185, 129, 0.08);
   padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   margin-top: var(--space-0-5);
   font-weight: 600;
   overflow-wrap: break-word;
@@ -4810,7 +4810,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .conflict-type-tag {
   font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   padding: var(--space-0-5) 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
@@ -4842,7 +4842,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: rgba(14, 91, 77, 0.1);
   color: var(--green);
   padding: var(--space-0-5) var(--space-2);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }

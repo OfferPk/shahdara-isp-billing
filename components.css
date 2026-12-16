@@ -1672,7 +1672,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-inflows p strong, .roznamcha-outflows p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .roznamcha-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .roznamcha-outflow-form { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
-.roznamcha-close-block { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
+.roznamcha-close-block { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .roznamcha-inflows p, .roznamcha-outflows p { flex-direction: column; }
 
@@ -2226,7 +2226,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .relocation-timeline-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .relocation-timeline-body strong { color: var(--ink); font-size: 14px; overflow-wrap: break-word; }
 .relocation-timeline-body span { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.relocation-form { display: grid; gap: var(--space-1); }
+.relocation-form { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .relocation-form label { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
 .relocation-form .relocation-check { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
 .relocation-form .action-btn-sm { margin-top: var(--space-2); }
@@ -2484,7 +2484,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    colours here so both themes render correctly. */
 .receipt-verify-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
-.receipt-verify-form { display: grid; gap: var(--space-2); }
+.receipt-verify-form { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .receipt-verify-form label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .receipt-verify-row .form-input { flex: 1 1 180px; text-transform: uppercase; }
@@ -2496,11 +2496,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-facts > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .receipt-verify-facts dt { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-facts dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); text-align: end; overflow-wrap: anywhere; }
-.qr-scanner-manual-row { display: flex; gap: var(--space-2); }
+.qr-scanner-manual-row { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
 .qr-scanner-manual-row .form-input { flex: 1 1 auto; min-width: 0; }
 .qr-scanner-continuous { display: grid; gap: var(--space-1); }
 .qr-scanner-continuous label { display: flex; gap: var(--space-2); align-items: center; color: var(--ink); font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
-.qr-scanner-group-prompt { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--modal-surface); }
+.qr-scanner-group-prompt { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--modal-surface); overflow-wrap: anywhere; }
 .qr-scanner-group-prompt[hidden] { display: none; }
 .qr-scanner-group-text { color: var(--ink); font-size: 14px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 480px) {
@@ -3234,7 +3234,7 @@ button:not([hidden]).qc-shop-chip {
    itself takes var(--modal-surface) from the shared billing-modal rule, so
    both light and dark themes render it without hardcoded colours. */
 .bulk-import-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.bci-step { display: grid; gap: var(--space-3); min-width: 0; }
+.bci-step { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .bci-hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; overflow-wrap: break-word; }
 .bci-text { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); padding: var(--space-2-5) var(--space-3); font-size: 13px; resize: vertical; }
 .bci-input-actions { display: flex; gap: var(--space-2); }
@@ -3369,7 +3369,7 @@ button:not([hidden]).qc-shop-chip {
 .mvc-diff-pill--same { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .collection-forecast-line { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .collection-forecast-areas-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
-.collection-forecast-areas { display: grid; gap: var(--space-3); }
+.collection-forecast-areas { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 /* Collect Tab polish: 12px above the first Dues by mohalla row, so
    the rows do not crowd the line above them. Scoped to this card
    only — .collection-forecast-areas is also the upcoming-dues days
@@ -3422,7 +3422,7 @@ button:not([hidden]).qc-shop-chip {
   font-variant-numeric: var(--numeric);
 }
 .xest-source-hint { font-size: var(--text-xs); color: var(--green); overflow-wrap: break-word; }
-.xest-results { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.xest-results { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .xest-result-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .xest-result-label { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .xest-result-value { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
@@ -3494,7 +3494,7 @@ button:not([hidden]).qc-shop-chip {
 /* SISP-55: Zone Collection Sheet dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)). */
 .zone-sheet-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.zone-sheet-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.zone-sheet-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .zone-sheet-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .zone-sheet-select {
   min-height: 42px;
@@ -4255,7 +4255,7 @@ button.expense-roznamcha-badge {
 
 /* SISP-122: street pole asset registry (tokens only, dark-mode safe) */
 .pole-registry-summary p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; overflow-wrap: anywhere; }
-.pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; }
+.pole-registry-form { display: grid; gap: 6px; margin-bottom: 14px; overflow-wrap: anywhere; }
 .pole-registry-zone { margin: var(--space-4) 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .pole-registry-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
 .pole-registry-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -4373,7 +4373,7 @@ button.expense-roznamcha-badge {
 .bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-rates { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .bulk-tariff-free-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.bulk-tariff-result { margin-top: var(--space-4); }
+.bulk-tariff-result { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .bulk-tariff-notice-heading { margin: var(--space-3) 0 0; color: var(--ink); overflow-wrap: break-word; }
 .bulk-tariff-notice-btn { color: var(--green); font-weight: 700; text-decoration: none; white-space: nowrap; }
 @media (max-width: 700px) {
@@ -4388,7 +4388,7 @@ button.expense-roznamcha-badge {
 .owner-pin-error { margin: 0; color: var(--color-overdue); font-size: var(--text-sm); font-weight: 600; overflow-wrap: break-word; }
 .owner-pin-toggle { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--ink); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .owner-pin-toggle input { width: 18px; height: 18px; accent-color: var(--green); }
-.owner-pin-footer { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-3); padding: 0; }
+.owner-pin-footer { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-3); padding: 0; overflow-wrap: anywhere; }
 /* SISP-67: Zone Field Dispatch Board — open field work grouped by
    mohalla with a per-zone WhatsApp dispatch button. Theme tokens
    only (light + dark); zone cards stack full-width at phone widths

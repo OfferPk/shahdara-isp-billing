@@ -286,7 +286,7 @@ test('redesign: Area gap — 12px label-to-select gap, select radius 8px, paddin
   // The compact padding/radius live in the LATER rule for the same
   // selector (the redesign block overrides the 999px pill) — assert
   // the full rule text, since ruleBlock returns the first occurrence.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }'), 'Area select must be 30px, radius 8px, padding 6px 28px 6px 10px (G42c4 demoted the flag; ID selector still wins)');
   const html = cardHtml();
   const areaRow = rowOf(html, 'Area / Location');
   assert.ok(areaRow.includes('<select id="quickCollectAreaSelect"'), 'Area row must keep the select');

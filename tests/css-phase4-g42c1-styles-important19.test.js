@@ -37,8 +37,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323', () => {
-  assert.equal((css.match(/!important/g) || []).length, 323);
+test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
+  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {

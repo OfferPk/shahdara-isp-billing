@@ -18,7 +18,7 @@
 body{font-family:var(--font-sans)}
 @media(max-width:800px){.app-shell{grid-template-columns:280px minmax(0,1fr);gap:14px;padding:0 14px;margin-top:14px}.customer-pane{top:92px}.detail-pane{padding:23px var(--space-5)}.month-forms{grid-template-columns:1fr}.customer-pane,.detail-pane{min-height:calc(100vh - 140px)}.customer-pane{height:calc(100vh - 140px)}}
 @media(max-width:620px){.topbar{height:58px;max-height:64px;padding:0 var(--space-2);gap:6px;box-sizing:border-box;max-width:100vw;overflow-x:clip}.brand-mark{width:32px;height:32px;border-radius:var(--radius-sm);font-size:16px;flex:0 0 32px}.brand-copy{min-width:0;overflow:hidden;flex:0 1 auto}.brand-copy h1{font-size:14px;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.2px}.brand-copy p{display:none}.brand-title-full{display:none}.brand-title-short{display:inline}.topbar-actions{margin-inline-start:auto;display:flex;align-items:center;gap:var(--space-1);flex-shrink:0}.privacy-pill,#commandPaletteTrigger,#shortcutsHelpButton{display:none}#networkStatusPill{width:32px;height:32px;padding:0;justify-content:center}#networkStatusPill .network-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}#navDrawerToggle,#mobileCustomerSearchTrigger,#topbarPendingActionsBtn,.topbar-actions .theme-toggle{width:38px;height:38px;min-width:38px;min-height:38px;padding:0}#languageToggleBtn{min-height:38px;height:38px;padding:0 var(--space-2);font-size:11px;gap:3px;border-radius:9px}.app-shell{display:block;padding:0;margin:0;min-height:calc(100vh - 116px)}.customer-pane,.detail-pane{height:auto;min-height:calc(100vh - 116px);border:0;border-radius:0;box-shadow:none}.customer-pane{position:relative;top:auto}.detail-pane{padding:var(--space-5) var(--space-4) 30px}.app-shell.show-detail .customer-pane{display:none}.app-shell:not(.show-detail) .detail-pane{display:none}.app-shell.show-detail .back-button{display:inline-flex}.pane-heading{padding:var(--space-5) 17px 14px}.customer-list{padding:0 var(--space-2-5) 14px}.customer-select{min-height:48px}.pane-footer{padding:13px 17px}.detail-title-row h2{font-size:24px}.detail-title-row{align-items:flex-start}.text-button{padding-top:var(--space-1)}.ledger-heading{margin-top:22px}.month-card summary{padding:var(--space-3);gap:7px}.month-label{font-size:12px}.month-status{font-size:9px;padding:5px 7px}.month-body{padding:var(--space-3)}.form-grid{gap:7px}.app-footer{padding:var(--space-3) 15px var(--space-5);align-items:flex-start;flex-direction:column;gap:2px;border-top:1px solid var(--line);background:var(--color-neutral-0)}.welcome-card{margin:19vh auto 40px;padding:0 var(--space-6)}.welcome-card h2{font-size:22px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto;transition:none}}
 
 .dashboard{max-width:1320px;margin:18px auto 0;padding:0 var(--space-6)}.dashboard-heading{display:flex;justify-content:space-between;align-items:end;gap:var(--space-3);margin-bottom:var(--space-3)}.dashboard-heading h2{font:700 21px Manrope,sans-serif;letter-spacing:-.5px;margin:0}.dashboard-units{color:var(--muted);font-size:11px;margin:0}.summary-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-2-5)}.summary-card{min-width:0;min-height:120px;padding:14px 13px;background:var(--color-neutral-0);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:0 5px 18px rgba(22,52,43,.045);display:flex;flex-direction:column;align-items:flex-start}.summary-label{font-size: var(--text-xs);line-height:1.35;font-weight:700;color:#60756c;margin:0;min-height:30px}.summary-value{font:700 clamp(18px,2vw,25px)/1.15 Manrope,system-ui,sans-serif;letter-spacing:-.5px;color:var(--green);margin:7px 0 var(--space-1);overflow-wrap:anywhere}.summary-period{font-size:9px;line-height:1.4;color:var(--muted);margin:auto 0 0}.summary-profit{background:linear-gradient(155deg,#f4fbf7,var(--color-neutral-0));border-color:#cfe5d8}.dashboard-exclusions{font-size:11px;line-height:1.5;color:#725720;margin:var(--space-2-5) 2px 0}.dashboard-method{max-width:1200px;font-size:10px;line-height:1.5;color:#5c6e66;margin:5px 2px 0}.customer-profit-line{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5c6e66;font-size:9px;font-weight:500;line-height:1.3}.customer-select[aria-current=true] .customer-profit-line{color:#527268}.customer-meta{display:grid;gap:var(--space-2-5)}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2-5) var(--space-3)}.profile-field{display:block;min-width:0}.profile-field .field-label{margin:0 0 5px}.profile-field input,.profile-field select,.profile-field textarea{display:block;width:100%;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:9px 11px;color:var(--ink);font:500 16px 'DM Sans',sans-serif;resize:vertical}.profile-field textarea{min-height:62px}.profile-field input:focus,.profile-field select:focus,.profile-field textarea:focus{outline:3px solid #cce9dd;border-color:#60a68d}.profile-help{color:#5c6e66;font-size: var(--text-xs);line-height:1.5;margin:0}.profile-profit{color:#365c4e;font-size:11px;font-weight:700;line-height:1.45;margin:0}
 @media(max-width:1150px){.summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -254,7 +254,7 @@ body{font-family:var(--font-sans)}
 }
 
 * { box-sizing: border-box; }
-body, body * { font-family: var(--font-sans) !important; }
+body, body * { font-family: var(--font-sans); }
 body {
   width: 100%;
   min-width: 320px;
@@ -1100,7 +1100,7 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
 .optional-label, .detail-number { color: var(--color-neutral-500); font-size: 12px; line-height: 1.4; }
 
 /* Visible keyboard, invalid, disabled, selected, and saved-feedback states. */
-.global-result-option:focus-visible { outline: 3px solid var(--green) !important; outline-offset: 2px !important; }
+.global-result-option:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 :where(input, select, textarea):user-invalid,
 :where(input, select, textarea)[aria-invalid="true"] {
   border-color: #a3231b !important;
@@ -12423,7 +12423,7 @@ button:not([hidden]).eds-panel-dismiss {
    6px 10px; item 24 corrects the inline-end to 28px so the 14px chevron
    (inset-inline-end 8px) never sits on the text — the verbatim 6px 10px
    would have clobbered the base 26px clearance. */
-#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px !important; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }
+#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select { min-height: 30px; height: 30px; padding: 6px var(--space-7) 6px var(--space-2-5); border-radius: var(--radius-xs); }
 /* Backdrop + shadow + enter animation (I7). */
 #quickCollectModal::backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 #quickCollectModal.qc-success-open .quick-collect-card { box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22); animation: qc-modal-enter 0.22s ease-out; }
@@ -12484,7 +12484,7 @@ dialog .modal-heading[hidden] { display: none !important; }
 /* I29: tel: link keeps the value look (no blue/underline); the WhatsApp
    icon beside it opens wa.me (the number itself dials). */
 .qc-phone-link { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
-.qc-wa-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; color: var(--color-success); flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
+.qc-wa-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 28px; min-width: 28px; padding: 0; color: var(--color-success); flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
 .qc-wa-icon svg { width: 15px; height: 15px; }
 /* I31: user-select — chrome none, data values text. (The copy buttons copy
    via clipboard, not selection — no conflict.) */
@@ -18135,10 +18135,10 @@ dialog.modal-dialog-lg {
     max-height: calc(100dvh - 32px) !important;
     margin: auto !important;
     padding: var(--space-4) 14px !important;
-    box-sizing: border-box !important;
+    box-sizing: border-box;
     overflow-y: auto !important;
-    overflow-x: hidden !important;
-    border-radius: var(--radius-lg) !important;
+    overflow-x: hidden;
+    border-radius: var(--radius-lg);
   }
 
   /* Universal containment for all child sections inside any dialog */
@@ -19840,7 +19840,7 @@ button:not([hidden]).quick-method-chip.bwb-big {
   outline-offset: 2px !important;
 }
 [data-theme="dark"] :focus-visible {
-  outline-color: var(--green) !important;
+  outline-color: var(--green);
 }
 
 /* Partner share tabs (Expenses view): theme-token colours only, so both

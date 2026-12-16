@@ -35,7 +35,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c2: census drops from 348 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 323);
+  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
 });
 
 test('G42c2: phone privacy-pill hide demotes', () => {

@@ -137,7 +137,7 @@ body.drawer-open {
 }
 
 .nav-drawer-title {
-  font: 700 var(--text-card-name)/1.2 var(--font-sans);
+  font: 700 var(--text-card-name)/var(--leading-1-2) var(--font-sans);
   letter-spacing: -0.3px;
   color: var(--ink);
   margin: 0;
@@ -773,7 +773,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   border-radius: var(--radius-xs);
   background: transparent;
   border: 1px solid transparent;
-  font: 600 11.5px/1.2 var(--font-sans);
+  font: 600 11.5px/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   cursor: pointer;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
@@ -997,7 +997,7 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: var(--space-0-5);
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--green);
   background: transparent;
   border: none;
@@ -1096,7 +1096,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .sheet-title {
-  font: 700 var(--text-md)/1.2 var(--font-sans);
+  font: 700 var(--text-md)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
   margin: 0;
   overflow-wrap: break-word;
@@ -1659,7 +1659,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   color: var(--white);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 9999px;
-  font: 600 var(--text-tab)/1.2 var(--font-sans);
+  font: 600 var(--text-tab)/var(--leading-1-2) var(--font-sans);
   letter-spacing: -0.2px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   z-index: 85;
@@ -1989,7 +1989,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .health-stat-label {
-  font: 600 var(--text-table-head)/1.2 var(--font-sans);
+  font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1998,7 +1998,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .health-stat-value {
-  font: 700 var(--text-card-name)/1.2 var(--font-sans);
+  font: 700 var(--text-card-name)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -2153,7 +2153,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: none;
   border-radius: 6px;
   padding: 5px var(--space-3);
-  font: 600 var(--text-xs)/1.2 var(--font-sans);
+  font: 600 var(--text-xs)/var(--leading-1-2) var(--font-sans);
   cursor: pointer;
   transition: opacity var(--motion-med) ease;
   overflow-wrap: anywhere;
@@ -2171,7 +2171,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   border: 1px solid currentColor;
   border-radius: 6px;
   padding: var(--space-1) var(--space-2-5);
-  font: 600 var(--text-table-head)/1.2 var(--font-sans);
+  font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   cursor: pointer;
   transition: opacity var(--motion-med) ease, background var(--motion-med) ease;
   overflow-wrap: anywhere;
@@ -2300,7 +2300,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   cursor: pointer;
   white-space: nowrap;
   color: var(--ink);
-  font: 600 var(--text-tab)/1.2 var(--font-sans);
+  font: 600 var(--text-tab)/var(--leading-1-2) var(--font-sans);
   transition: transform var(--motion-med) ease, background var(--motion-med) ease, box-shadow var(--motion-med) ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -2363,7 +2363,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-title-group h2 {
-  font: 700 18px/1.2 var(--font-sans);
+  font: 700 18px/var(--leading-1-2) var(--font-sans);
   margin: 0;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -2418,7 +2418,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-group-title {
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   text-transform: uppercase;
   letter-spacing: 0.8px;
   color: var(--muted);
@@ -2777,7 +2777,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   border: 1px solid var(--line);
   background: var(--surface-sunken);
   color: var(--ink);
-  font: 600 var(--text-table-head)/1.2 var(--font-sans);
+  font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   padding: 5px var(--space-2);
   border-radius: 6px;
   cursor: pointer;
@@ -3083,7 +3083,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-header h2 {
-  font: 700 18px/1.2 var(--font-sans);
+  font: 700 18px/var(--leading-1-2) var(--font-sans);
   margin: var(--space-0-5) 0 0;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -3114,7 +3114,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   background: var(--surface);
   color: var(--muted);
-  font: 600 var(--text-xs)/1.2 var(--font-sans);
+  font: 600 var(--text-xs)/var(--leading-1-2) var(--font-sans);
   cursor: pointer;
   transition: background-color calc(var(--motion-med) * 1.2) ease, border-color calc(var(--motion-med) * 1.2) ease, color calc(var(--motion-med) * 1.2) ease, box-shadow calc(var(--motion-med) * 1.2) ease, transform calc(var(--motion-med) * 1.2) ease, filter calc(var(--motion-med) * 1.2) ease;
   white-space: nowrap;
@@ -3354,7 +3354,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .wizard-summary-title {
-  font: 700 var(--text-tab)/1.2 var(--font-sans);
+  font: 700 var(--text-tab)/var(--leading-1-2) var(--font-sans);
   margin: 0;
   color: var(--ink);
   overflow-wrap: break-word;
@@ -4716,7 +4716,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-metric-label {
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -4725,7 +4725,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-metric-val {
-  font: 800 var(--text-card-name)/1.2 var(--font-sans);
+  font: 800 var(--text-card-name)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -4787,7 +4787,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-type-tag {
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   padding: var(--space-0-5) 7px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -4839,7 +4839,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .diff-column-header {
   margin: 0 0 var(--space-1-5) 0;
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   text-transform: uppercase;
   overflow-wrap: break-word;
@@ -4865,7 +4865,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .btn-conflict-action {
-  font: 700 11.5px/1.2 var(--font-sans);
+  font: 700 11.5px/var(--leading-1-2) var(--font-sans);
   padding: 5px var(--space-2-5);
   border-radius: 6px;
   cursor: pointer;
@@ -5051,7 +5051,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-stat-label {
-  font: 700 var(--text-table-head)/1.2 var(--font-sans);
+  font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   text-transform: uppercase;
   color: var(--muted);
   letter-spacing: 0.3px;
@@ -5060,7 +5060,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-stat-val {
-  font: 800 var(--text-md)/1.2 var(--font-sans);
+  font: 800 var(--text-md)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
   margin-top: var(--space-0-5);
   overflow-wrap: break-word;
@@ -5076,7 +5076,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-sim-label {
-  font: 600 var(--text-table-head)/1.2 var(--font-sans);
+  font: 600 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -5095,7 +5095,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  font: 600 var(--text-md)/1.2 var(--font-sans);
+  font: 600 var(--text-md)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
 }
 
@@ -5139,7 +5139,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-customer-name {
-  font: 700 12.5px/1.2 var(--font-sans);
+  font: 700 12.5px/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -5147,7 +5147,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-customer-sub {
-  font: 500 var(--text-table-head)/1.2 var(--font-sans);
+  font: 500 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   margin-top: var(--space-0-5);
   overflow-wrap: break-word;

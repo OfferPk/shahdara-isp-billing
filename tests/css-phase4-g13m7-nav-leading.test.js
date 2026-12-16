@@ -44,11 +44,11 @@ test('G13m7: tokens hold the exact former literal values', () => {
   }
 });
 
-test('G13m7: shorthand slash leadings untouched this slice', () => {
-  // 54 slash leadings (53 unitless + one 18px) stay for the
-  // shorthand slice; spot-check the flagged toggle shorthand.
+test('G13m7: shorthand slash leadings untouched this slice', () => { // G13n2 re-pin: the /1.2 family (27) now rides --leading-1-2
+  // Originally 54 slash leadings; G13n2 took the 27 /1.2 sites,
+  // leaving 27 literal; spot-check the flagged toggle shorthand.
   const slash = css.match(/font:[^;]*?\/[0-9.]+(?:px)?\s/g) || [];
-  assert.equal(slash.length, 54);
+  assert.equal(slash.length, 27);
   assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/);
 });
 

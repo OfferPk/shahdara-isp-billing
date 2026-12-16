@@ -44,8 +44,8 @@ test('G33e-4: shorthand weight/size/leading preserved at sample sites', () => {
   // 800 stays 800 in the text (clamp behaviour unchanged; the
   // unlock decision is G33a, not this slice).
   assert.ok(css.includes('font: 800 var(--text-2xs)/18px var(--font-sans);'));
-  assert.ok(css.includes('font: 700 var(--text-card-name)/1.2 var(--font-sans);'));
-  assert.ok(css.includes('font: 600 var(--text-md)/1.2 var(--font-sans);'));
+  assert.ok(css.includes('font: 700 var(--text-card-name)/var(--leading-1-2) var(--font-sans);')); // G13n2: 1.2 leading rides --leading-1-2, same value
+  assert.ok(css.includes('font: 600 var(--text-md)/var(--leading-1-2) var(--font-sans);'));
   assert.ok(css.includes('font-family: var(--font-sans);'));
 });
 

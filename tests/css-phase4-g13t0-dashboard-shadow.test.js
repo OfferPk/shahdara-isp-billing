@@ -53,11 +53,12 @@ test('G13t0-2: token values equal the replaced literals', () => {
   }
 });
 
-test('G13t0-3: shadow census — 31 total, 21 token, 10 literal', () => {
+test('G13t0-3: shadow census — 31 total, 31 token, 0 literal', () => {
+  // G13t5: the last ten literals rode the G13t3 tokens.
   assert.equal(shadows.length, 31);
-  assert.equal(shadows.length - literal.length, 21);
-  assert.equal(literal.length, 10);
-  assert.equal(new Set(literal).size, 9);
+  assert.equal(shadows.length - literal.length, 31);
+  assert.equal(literal.length, 0);
+  assert.equal(new Set(literal).size, 0);
 });
 
 test('G13t0-4: remaining literals stay theme-frozen color-mix', () => {
@@ -65,9 +66,9 @@ test('G13t0-4: remaining literals stay theme-frozen color-mix', () => {
     assert.match(v, /^0 \d+px \d+px color-mix\(in srgb, /);
   }
   const byHue = (hue) => literal.filter((v) => v.includes(hue)).length;
-  assert.equal(byHue('var(--dash-shadow)'), 4);
-  assert.equal(byHue('var(--color-brand-600)'), 1);
-  assert.equal(byHue('black'), 5);
+  assert.equal(byHue('var(--dash-shadow)'), 0); // G13t5
+  assert.equal(byHue('var(--color-brand-600)'), 0); // G13t5
+  assert.equal(byHue('black'), 0); // G13t5
 });
 
 test('G13t0-5: no hex, important census unmoved', () => {

@@ -44,15 +44,15 @@ test('G13s8-1: nine exact shadow tokens defined once', () => {
 });
 
 test('G13s8-2: named values ride as dashboard tokens', () => {
-  // G13t0 consumer slice: the nine named literals now ride
-  // their exact-value tokens, leaving 10 literal sites over
-  // 9 distinct values.
+  // G13t0 consumer slice: the nine named literals ride their
+  // exact-value tokens; G13t5 rode the last ten, leaving no
+  // literal shadow site in dashboard.css.
   const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   const literal = shadows.filter((v) => !v.startsWith('var('));
   assert.equal(shadows.length, 31);
-  assert.equal(literal.length, 10);
-  assert.equal(new Set(literal).size, 9);
+  assert.equal(literal.length, 0); // G13t5: shadow lane closed
+  assert.equal(new Set(literal).size, 0);
   for (const [name] of NAMED) {
     assert.ok(shadows.includes('var(' + name + ')'), name);
   }
@@ -74,12 +74,12 @@ test('G13s8-4: dashboard consumer rides each token once', () => {
   }
 });
 
-test('G13s8-5: remaining nine distinct literals stay pinned', () => {
+test('G13s8-5: no unnamed literal shadow remains', () => { // G13t5
   const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   const literal = [...new Set(shadows.filter((v) => !v.startsWith('var(')))];
   const named = new Set(NAMED.map(([, v]) => v));
-  assert.equal(literal.filter((v) => !named.has(v)).length, 9);
+  assert.equal(literal.filter((v) => !named.has(v)).length, 0); // G13t5
   assert.ok(tokens.includes('--elevation-1: 0 8px 24px'));
   assert.ok(tokens.includes('--elevation-2: 0 24px 80px'));
 });

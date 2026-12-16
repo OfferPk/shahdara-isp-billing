@@ -234,13 +234,13 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   // G13l1 adds 31 var(--text-md) (the 16px font family rides its token).
   // G13l3 adds 50 (13 var(--text-sm) + 3 var(--text-lg) + 1
   // var(--text-2xs) + 33 var(--text-tab): generic scale + tab role).
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 308 /* G13o2: +16 var(--text-px-*); G42g: +1 var(--text) */, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i/G45l/G45o/G45p/G45q/G45r inline classes)');
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 311 /* G13o5: +3 var(--text-rem-*); G13o2: +16 var(--text-px-*); G42g: +1 var(--text) */, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i/G45l/G45o/G45p/G45q/G45r inline classes)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
   assert.equal(countVarUses(navCss, 'text-muted'), 17, // G43b: 3 redundant dark twins deleted
      'var(--text-muted) is 12 of the 62');
   assert.equal(countVarUses(navCss, 'text-xs'), 114, 'var(--text-xs) G35b floors + G45d/G45i/G45l/G45o/G45p/G45q inline classes + G13k5 12px font family');
   assert.equal(countVarUses(navCss, 'text-md'), 33, 'var(--text-md) G35b amounts + G13l1 16px font family');
-  assert.equal(20 + 8 + 17 + 114 + 33 + 16 + 39 + 3 + 1 + 34 + 7 + 16, 308 /* G42g: +1 var(--text) */, 'the prefix count decomposes exactly (text-sm = G45i 2 + G45q 1 + G13l3 13; text-tab = G45q+G45r 6 + G13l3 33; text-lg 3 + text-2xs 1 = G13l3; text-table-head 34 + text-card-name 7 = G13l7; text-px-* 16 = G13o2)');
+  assert.equal(20 + 8 + 17 + 114 + 33 + 16 + 39 + 3 + 1 + 34 + 7 + 16 + 3, 311 /* G13o5: +3 var(--text-rem-*); G42g: +1 var(--text) */, 'the prefix count decomposes exactly (text-sm = G45i 2 + G45q 1 + G13l3 13; text-tab = G45q+G45r 6 + G13l3 33; text-lg 3 + text-2xs 1 = G13l3; text-table-head 34 + text-card-name 7 = G13l7; text-px-* 16 = G13o2; text-rem-* 3 = G13o5)');
 });
 
 test('G1: the token counter itself is token-exact (var(--text) vs var(--text-color) vs var(--text-muted))', () => {

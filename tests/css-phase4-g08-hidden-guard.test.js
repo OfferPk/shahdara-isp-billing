@@ -56,7 +56,7 @@ test('4af-1: toast hidden in the stack is already guarded in ui-feedback.css', (
     'pre-existing stack guard at (1,2,0) pinned — no duplicate needed in styles.css',
   );
   assert.ok(
-    stylesCss.includes('#toast[hidden] {\n  display: none !important;\n}'),
+    stylesCss.includes('#toast[hidden] {\n  display: none;\n}'),
     'plain toast guard kept for the out-of-stack state',
   );
 });
@@ -134,21 +134,23 @@ test('4af-1: redundant class-specific [hidden] selectors removed', () => {
 });
 
 test('4af-1: pinned and descendant [hidden] rules stay for the tail', () => {
+  // G42c3: the class guards below dropped their own flag — the nav
+  // bare [hidden] guard above already forces display:none.
   const kept = [
     '#clearGlobalSearch[hidden]{display:none}',
-    '.table-card[hidden], .table-filter-toolbar[hidden]{display:none!important}',
+    '.table-card[hidden], .table-filter-toolbar[hidden]{display:none}',
     '.payroll-paid-strip[hidden]{display:none}',
-    '.wa-tab-panel[hidden]{display:none!important}',
-    '[data-area-network-tab][hidden]{display:none!important}',
+    '.wa-tab-panel[hidden]{display:none}',
+    '[data-area-network-tab][hidden]{display:none}',
     '#inventoryMetricGrid[hidden] { display: none; }',
     '#inventoryFilterToolbar[hidden] { display: none; }',
     // Pinned by qc-cash-modal-overhaul.test.js (CI caught its removal:
     // the bare guard covers .rqp-rows, but the older pin stays until
     // the tail programme retires both together).
     '.rqp-rows[hidden] {\n  display: none;\n}',
-    '.form-actions [hidden]{display:none!important}',
-    '.analytics-panel [hidden]{display:none!important}',
-    '.form-grid [hidden] { display: none !important; }',
+    '.form-actions [hidden]{display:none}',
+    '.analytics-panel [hidden]{display:none}',
+    '.form-grid [hidden] { display: none; }',
   ];
   for (const rule of kept) {
     assert.ok(stylesCss.includes(rule), `kept rule present: ${rule}`);

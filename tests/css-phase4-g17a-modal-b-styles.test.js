@@ -47,7 +47,7 @@ test('G17a 39-7: backdrop fades in via starting-style', () => {
 test('G17a 39-7 trap: reduced-motion explicitly kills enter + backdrop fade', () => {
   // The global kill covers element/before/after, never ::backdrop.
   const rm = g17a.slice(g17a.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(rm, /dialog\[open\]:not\(#quickCollectModal\) \{ animation: none !important; \}/);
+  assert.match(rm, /dialog\[open\]:not\(#quickCollectModal\) \{ animation: none; \}/); // G42c3: flag dropped, global kill covers the element
   assert.match(rm, /dialog::backdrop \{ transition: none !important; \}/);
 });
 

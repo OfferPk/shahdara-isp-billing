@@ -158,7 +158,7 @@ test('P3-5: every animation declaration is beaten by the global kill', () => {
   // G44a dropped the toast stack kill flag and G44d stripped the
   // nav copies (the global kill covers both), so three fewer
   // flagged kills than the base count remain.
-  assert.equal(kills, 3, '3 animation:none !important kills (G44a toast + G44d nav flags dropped)');
+  assert.equal(kills, 1, '1 animation:none !important kill (the global kill; G42c3 dropped the redundant page-view/dialog copies)');
   // Finite enter/pop/draw animations are covered by the same kill —
   // no separate gate needed (and none was added).
   const finite = cssFiles.flatMap((f) => animationDecls(stripped[f]))

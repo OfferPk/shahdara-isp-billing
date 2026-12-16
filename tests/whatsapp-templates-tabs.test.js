@@ -158,7 +158,7 @@ test('textarea: the editor is a styled taller textarea, and hidden panels stay h
   assert.ok(rule.includes('border-radius:9px'), 'standard radius');
   assert.ok(!stylesSrc.includes('#waStudioCards textarea.wa-template-text:focus'), 'no :focus rule — the global :focus-visible baseline (Plan 589) supplies the green ring, keeping the pinned 3px tally clean');
   assert.ok(stylesSrc.includes(':focus-visible {') && stylesSrc.includes('outline: 3px solid var(--green) !important'), 'global focus-visible baseline exists');
-  assert.ok(stylesSrc.includes('.wa-tab-panel[hidden]{display:none!important}'), 'hidden panels stay hidden under .table-card display:grid');
+  assert.ok(stylesSrc.includes('.wa-tab-panel[hidden]{display:none}'), 'hidden panels stay hidden under .table-card display:grid');
 });
 
 test('drafts: saving clears both variant drafts and leaves other templates alone', () => {

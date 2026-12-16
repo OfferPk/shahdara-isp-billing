@@ -1,0 +1,70 @@
+// CSS Phase 4 G42c3 — styles important tail 21. Census at base:
+// 334 flagged declarations (comments excluded). Eleven flags
+// demote across audited families: seven class-specific [hidden]
+// guards (analytics-panel descendants, form-actions descendants,
+// wa-tab-panel, area-network-tab sections, toast, form-grid
+// descendants, table-card/table-filter-toolbar) — the bare
+// [hidden] guard in nav.css already forces display:none with
+// !important at (0,1,0), which beats every normal or inline
+// display these elements carry, and none of them faces a flagged
+// competing display rule (the dialog modal-heading guard and the
+// transaction-filters guard stay flagged for exactly that
+// reason); the QC header-actions flex:none (the
+// ID-scoped selector sits above the phone modal-heading flex
+// rule); the QC success area-select border-radius (same
+// selector as the earlier pill-radius rule, later in the
+// sheet); and two reduced-motion animation kills (page views
+// and non-QC dialogs) already covered by the global
+// reduced-motion animation:none !important rule — the backdrop
+// transition flag stays, as the global kill does not reach
+// ::backdrop. Kept load-bearing, disclosed: print visibility
+// guards, modal sizing, phone dialog shell, button floor,
+// focus baseline, health-pill hardening, WhatsApp inline-style
+// beaters, cert print card flags, and the non-audited families.
+// 323 stay. Probe caught and reverted the integrity
+// disabled-background demotion: the flagged enabled emerald
+// background beats a normal disabled rule.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const nav = read('nav.css');
+
+test('G42c3: census drops from 334 to 323', () => {
+  assert.equal((css.match(/!important/g) || []).length, 323);
+});
+
+test('G42c3: class [hidden] guards demote under the nav bare guard', () => {
+  assert.match(nav, /\[hidden\],[\s\S]*?\{[^}]*display: none !important;/);
+  for (const rule of [
+    '.analytics-panel [hidden]{display:none}',
+    '.form-actions [hidden]{display:none}',
+    '.wa-tab-panel[hidden]{display:none}',
+    '[data-area-network-tab][hidden]{display:none}',
+    '.form-grid [hidden] { display: none; }',
+    '.table-card[hidden], .table-filter-toolbar[hidden]{display:none}',
+  ]) assert.ok(css.includes(rule), rule);
+  assert.match(css, /#toast\[hidden\] \{\s*display: none;\s*\}/);
+  // Flagged rivals keep their guards flagged.
+  assert.ok(css.includes('dialog .modal-heading[hidden] { display: none !important; }'));
+  assert.ok(css.includes('#transactionsView .transaction-filters[hidden] { display: none !important; }'));
+});
+
+test('G42c3: integrity backgrounds stay flagged (probe-caught)', () => {
+  assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;/);
+  assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;/);
+});
+
+test('G42c3: QC header-actions flex and area-select radius demote', () => {
+  assert.match(css, /#quickCollectModal \.modal-heading \.qc-header-actions \{\s*flex: none;/);
+  assert.match(css, /#quickCollectModal\.qc-success-open \.qc-receipt-card \.qc-area-select \{ min-height: 30px !important; height: 30px; padding: 6px var\(--space-7\) 6px var\(--space-2-5\); border-radius: var\(--radius-xs\); \}/);
+});
+
+test('G42c3: redundant reduced-motion animation kills demote, backdrop stays', () => {
+  assert.match(css, /\*, \*::before, \*::after \{\s*scroll-behavior: auto !important;\s*transition: none !important;\s*animation: none !important;\s*\}/);
+  assert.match(css, /\.page-view, \.phase3-view, \.transactions-view, \.billing-reports-view \{\s*animation: none;\s*\}/);
+  assert.ok(css.includes('dialog[open]:not(#quickCollectModal) { animation: none; }'));
+  assert.ok(css.includes('dialog::backdrop { transition: none !important; }'));
+});

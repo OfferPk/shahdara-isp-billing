@@ -19,7 +19,7 @@
 // twenty-three ID close-button flags, so 434 stayed; G42b6 then demoted
 // thirteen dark-surface flags, so 421 stayed; G42b7 then demoted fourteen
 // cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stayed; G42c0 then demoted fourteen audited
-// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
+// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stayed; G42c3 then demoted eleven audited flags, so 323 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,8 +34,8 @@ const blocksFor = (sel) => {
   return out;
 };
 
-test('G42b4: census drops from 472 to 457, then G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 334);
+test('G42b4: census drops from 472 to 457, then G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323', () => {
+  assert.equal((css.match(/!important/g) || []).length, 323);
 });
 
 test('G42b4: superseded 32px close rule demotes seven flags', () => {

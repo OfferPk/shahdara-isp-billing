@@ -24,7 +24,7 @@
 // month flag (both beat inline styles), and the non-print families
 // not audited here. 391 stayed; G42b9 then demoted fourteen audited
 // flags, so 377 stayed; G42c0 then demoted fourteen audited
-// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
+// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stayed; G42c3 then demoted eleven audited flags, so 323 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,8 +32,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 334);
+test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323', () => {
+  assert.equal((css.match(/!important/g) || []).length, 323);
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {
@@ -50,6 +50,8 @@ test('G42b8: menu margin, report size and queue button demote', () => {
 });
 
 test('G42b8: integrity border colours demote, background/colour stay', () => {
+  // G42c3 later demoted the QC header-actions flex flag (the
+  // integrity disabled demotion was probe-caught and reverted).
   assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\) !important;\s*\}/);
   assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;\s*border-color: var\(--color-slate-300\);/);
 });
@@ -58,6 +60,6 @@ test('G42b8: QC pill/heading display and roster pane demote', () => {
   assert.match(css, /#quickCollectModal\.qc-success-open \.qc-success-pills-row \.sow-still-owes \{ background: var\(--color-neutral-0\);/);
   assert.match(css, /#quickCollectModal\.qc-success-open \.qc-success-pills-row \.osb-saved-badge \{ background: var\(--color-neutral-0\);/);
   assert.equal((css.match(/\.modal-heading > div \{\s*display: flex;/g) || []).length, 2);
-  assert.match(css, /#quickCollectModal \.modal-heading \.qc-header-actions \{\s*flex: none !important;\s*display: flex;/);
+  assert.match(css, /#quickCollectModal \.modal-heading \.qc-header-actions \{\s*flex: none;\s*display: flex;/);
   assert.match(css, /\.app-shell\.roster-table-expanded \.detail-pane \{\s*display: none;\s*\}/);
 });

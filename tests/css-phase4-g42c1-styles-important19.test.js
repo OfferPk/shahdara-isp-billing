@@ -29,7 +29,7 @@
 // at (1,2,0) and the flagged phone shell), print visibility
 // guards, modal sizing, phone dialog shell, button floor, hidden
 // guards, focus baseline, reduced motion, health-pill hardening,
-// and the non-print families not audited here. 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
+// and the non-print families not audited here. 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stayed; G42c3 then demoted eleven audited flags, so 323 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,8 +37,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c1: census drops from 363 to 348, then G42c2 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 334);
+test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323', () => {
+  assert.equal((css.match(/!important/g) || []).length, 323);
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {

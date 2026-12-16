@@ -71,5 +71,5 @@ test('G13n8-4: off-scale sizes ride exact tokens', () => {
 test('G13n8-5: dashboard census otherwise unmoved', () => {
   assert.equal((bare.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((bare.match(/!important/g) || []).length, 19);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 321); // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 333); // G13x5: nine sections + three home cards upgraded // G13x2: eleven modal cards + charts region upgraded // G13y3: twelve descendant prose/cell sites upgraded
 });

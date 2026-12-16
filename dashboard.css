@@ -575,6 +575,7 @@
 .chart-summary-row strong {
   font-weight: 700;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 /* G44c: `.dashboard-chart-card` sets author `display: flex`, which
@@ -835,6 +836,7 @@
   padding: var(--space-2-5) var(--space-3);
   border-bottom: var(--border-width) solid var(--line);
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .dashboard-modal-table tr:last-child td {
@@ -1140,6 +1142,7 @@
 .briefing-data-table td {
   padding: var(--space-1) 0;
   border-bottom: var(--border-width) dotted var(--line);
+  overflow-wrap: anywhere;
 }
 
 .briefing-data-table tr:last-child td {
@@ -1203,7 +1206,7 @@ table th.text-right { text-align: right; }
 table td.text-center,
 table th.text-center { text-align: center; }
 table td.text-left,
-table th.text-left { text-align: left; }
+table th.text-left { text-align: left; overflow-wrap: anywhere; }
 table td.dash-cell-pad,
 table th.dash-cell-pad { padding: var(--space-2); }
 table td.dash-cell-pad-lg,
@@ -1216,8 +1219,8 @@ table th.dash-cell-pad-lg { padding: var(--space-2-5) var(--space-3); }
   overflow-wrap: anywhere; }
 table td.dash-empty-cell { text-align: center; padding: var(--space-4); color: var(--muted); overflow-wrap: break-word;
   overflow-wrap: anywhere; }
-table td.dash-empty-cell-muted { color: var(--text-muted); }
-table td.dash-empty-cell-pad-lg { padding: var(--space-6); }
+table td.dash-empty-cell-muted { color: var(--text-muted); overflow-wrap: anywhere; }
+table td.dash-empty-cell-pad-lg { padding: var(--space-6); overflow-wrap: anywhere; }
 table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 /* Dark mode briefing styles */
@@ -3154,6 +3157,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   #billingDashboard .briefing-slip-title,
   #billingDashboard .briefing-signature {
     color: var(--color-neutral-900);
+    overflow-wrap: anywhere;
   }
   #billingDashboard .briefing-brand-name {
     color: var(--color-brand-600);
@@ -3889,6 +3893,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .home-kpi-head .home-kpi-label {
   white-space: normal;
   line-height: var(--leading-1-25);
+  overflow-wrap: anywhere;
 }
 .home-kpi-card .ds-icon-tile {
   width: var(--space-7);
@@ -3979,6 +3984,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    so the row holds only Add payment + Urdu-label + (i). */
 #billingDashboard > .dashboard-units {
   margin: 0 0 var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 
 /* Home Dashboard overhaul: the month KPI carries its own progress
@@ -6580,6 +6586,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .winback-analytics p strong {
   color: var(--ink);
   font-size: var(--text-tab);
+  overflow-wrap: anywhere;
 }
 .winback-list {
   list-style: none;
@@ -6859,6 +6866,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .fuel-efficiency-stats p span {
   color: var(--muted);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-stats p strong {
   white-space: nowrap;
@@ -7005,6 +7013,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   min-height: 0;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .qc5-field-recovery-card .ds-stat-head .summary-value,
 .qc6-collection-insights-card .ds-stat-head .summary-value {

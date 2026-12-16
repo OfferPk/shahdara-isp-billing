@@ -23,7 +23,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const NAMES = ['bidirectional-otdr-modal', 'otdr-deadzone-modal', 'splitter-qa-modal', 'ferrule-geometry-modal', 'fusion-arc-qa-modal', 'strip-force-qa-modal'];
 
 test('G42d4: census drops from 241 to 229', () => {
-  assert.equal((css.match(/!important/g) || []).length, 229);
+  assert.equal((css.match(/!important/g) || []).length, 215); // G42d5: fourteen more demote (ID-arm QA print bg/colour)
 });
 
 test('G42d4: QA print background/colour pairs demote (repeated class)', () => {
@@ -46,9 +46,9 @@ test('G42d4: demoted pairs carry no flag, width stays unflagged', () => {
   }
 });
 
-test('G42d4: ID-arm QA print pairs stay flagged', () => {
-  assert.match(css, /#spliceMfdOffsetModal,[\s\S]*?background: var\(--color-neutral-0\) !important;/);
-  assert.match(css, /#spectralAttenuationModal,[\s\S]*?background: var\(--color-neutral-0\) !important;/);
+test('G42d4: ID-arm QA print pairs demote in G42d5 (repeated ID)', () => {
+  assert.match(css, /#spliceMfdOffsetModal#spliceMfdOffsetModal,[\s\S]*?background: var\(--color-neutral-0\);/);
+  assert.match(css, /#spectralAttenuationModal#spectralAttenuationModal,[\s\S]*?background: var\(--color-neutral-0\);/);
 });
 
 test('G42d4: load-bearing families stay flagged', () => {

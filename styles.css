@@ -9154,12 +9154,12 @@ html, body {
 }
 
 @media print {
-  #spliceMfdOffsetModal,
-  #spliceMfdOffsetModal .dashboard-modal-card {
+  #spliceMfdOffsetModal#spliceMfdOffsetModal,
+  #spliceMfdOffsetModal#spliceMfdOffsetModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9195,12 +9195,12 @@ html, body {
 }
 
 @media print {
-  #spliceSleeveCureModal,
-  #spliceSleeveCureModal .dashboard-modal-card {
+  #spliceSleeveCureModal#spliceSleeveCureModal,
+  #spliceSleeveCureModal#spliceSleeveCureModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9236,12 +9236,12 @@ html, body {
 }
 
 @media print {
-  #fiberCleaveQualityModal,
-  #fiberCleaveQualityModal .dashboard-modal-card {
+  #fiberCleaveQualityModal#fiberCleaveQualityModal,
+  #fiberCleaveQualityModal#fiberCleaveQualityModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9277,12 +9277,12 @@ html, body {
 }
 
 @media print {
-  #otdrGhostArtifactModal,
-  #otdrGhostArtifactModal .dashboard-modal-card {
+  #otdrGhostArtifactModal#otdrGhostArtifactModal,
+  #otdrGhostArtifactModal#otdrGhostArtifactModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9320,12 +9320,12 @@ html, body {
 }
 
 @media print {
-  #ribbonSpliceQaModal,
-  #ribbonSpliceQaModal .dashboard-modal-card {
+  #ribbonSpliceQaModal#ribbonSpliceQaModal,
+  #ribbonSpliceQaModal#ribbonSpliceQaModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9361,12 +9361,12 @@ html, body {
 }
 
 @media print {
-  #fastConnectorQaModal,
-  #fastConnectorQaModal .dashboard-modal-card {
+  #fastConnectorQaModal#fastConnectorQaModal,
+  #fastConnectorQaModal#fastConnectorQaModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -9414,26 +9414,26 @@ html, body {
 }
 
 @media print {
-  #adssSagTensionModal,
-  #adssSagTensionModal .dashboard-modal-card,
-  #armoredCableCrushModal,
-  #armoredCableCrushModal .dashboard-modal-card,
-  #cableJettingModal,
-  #cableJettingModal .dashboard-modal-card,
-  #tubeSlittingAccessModal,
-  #tubeSlittingAccessModal .dashboard-modal-card,
-  #conduitPullingModal,
-  #conduitPullingModal .dashboard-modal-card,
-  #spectralAttenuationModal,
-  #spectralAttenuationModal .dashboard-modal-card,
-  #foscSealModal,
-  #foscSealModal .dashboard-modal-card,
-  #thermalCyclingModal,
-  #thermalCyclingModal .dashboard-modal-card {
+  #adssSagTensionModal#adssSagTensionModal,
+  #adssSagTensionModal#adssSagTensionModal .dashboard-modal-card,
+  #armoredCableCrushModal#armoredCableCrushModal,
+  #armoredCableCrushModal#armoredCableCrushModal .dashboard-modal-card,
+  #cableJettingModal#cableJettingModal,
+  #cableJettingModal#cableJettingModal .dashboard-modal-card,
+  #tubeSlittingAccessModal#tubeSlittingAccessModal,
+  #tubeSlittingAccessModal#tubeSlittingAccessModal .dashboard-modal-card,
+  #conduitPullingModal#conduitPullingModal,
+  #conduitPullingModal#conduitPullingModal .dashboard-modal-card,
+  #spectralAttenuationModal#spectralAttenuationModal,
+  #spectralAttenuationModal#spectralAttenuationModal .dashboard-modal-card,
+  #foscSealModal#foscSealModal,
+  #foscSealModal#foscSealModal .dashboard-modal-card,
+  #thermalCyclingModal#thermalCyclingModal,
+  #thermalCyclingModal#thermalCyclingModal .dashboard-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100% !important;
     max-width: 100% !important;
   }

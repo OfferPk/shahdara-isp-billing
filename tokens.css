@@ -172,6 +172,13 @@
   --motion-med: 150ms;
   --motion-slow: 200ms;
   --motion-spin: 700ms;
+  /* G13s3: dashboard ambient loop durations at their exact
+     rendered values (sheen, strip flow, summary flow);
+     defined once, never redefined for dark. Naming only:
+     the dashboard consumer slice rides them next. */
+  --motion-ambient-5s: 5s;
+  --motion-ambient-6s: 6s;
+  --motion-ambient-7s: 7s;
   --motion-ease: cubic-bezier(.2,.8,.2,1);
 
   /* Button min-height — Phase 3 P3-9 PR-C: the 44px tap floor and the

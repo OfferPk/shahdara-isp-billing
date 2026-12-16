@@ -279,7 +279,7 @@ body.sr-screen-mode .cust-list-toolbar .sr-filter-jump { margin: 0; align-self: 
 .search-help > summary { display: inline-flex; align-items: center; min-height: 20px; padding: 0; cursor: pointer; list-style: none;  overflow-wrap: anywhere; }
 .search-help > summary::-webkit-details-marker { display: none; }
 .search-help:not([open]) .search-help-body { display: none; }
-.search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: 9; width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--small-shadow-search) 8%, transparent); }
+.search-help .search-help-body { position: absolute; top: calc(100% + var(--space-1-5)); inset-inline-start: 0; z-index: var(--z-9); width: min(300px, calc(100vw - 32px)); margin: 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--small-shadow-search) 8%, transparent); }
 .search-help .customer-list-search-help { font-size: var(--text-xs); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .search-help .customer-list-search-help + .customer-list-search-help { margin-top: var(--space-1); }
 .pane-heading .pane-heading-actions:empty { display: none; }
@@ -321,7 +321,7 @@ body[data-screen="customers"] #mobileSpeedDial, body[data-screen="customers"] #s
 /* Add Customer: the submit bar stays visible at the bottom of the dialog on every screen size. */
 #addCustomerDialog { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 #addCustomerDialog .add-customer-actions {
-  position: sticky; bottom: 0; z-index: 2;
+  position: sticky; bottom: 0; z-index: var(--z-2);
   margin: var(--space-3) calc(-1 * var(--space-1)) 0; padding: var(--space-2-5) var(--space-1) calc(var(--space-2-5) + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to bottom, color-mix(in srgb, var(--color-neutral-0) 85%, transparent), var(--white) 30%);
   border-top: 1px solid var(--line);

@@ -52,8 +52,9 @@ test('G13k3: line-height census — unitless ride leading tokens since G13m2', (
 test('G13k3: toast z-index rides the z-toast token', () => {
   assert.equal(count('z-index: 1090'), 0);
   assert.equal(count('z-index: var(--z-toast)'), 1);
-  // Remaining z literals have no exact token step.
-  assert.equal((lane().match(/z-index: [0-9]+/g) || []).length, 6);
+  // G13m3 named the exact remaining values as --z-* tokens;
+  // no z literal remains in the small lane.
+  assert.equal((lane().match(/z-index: [0-9]+/g) || []).length, 0);
 });
 
 test('G13k3: shadow-none sites ride elevation-0', () => {

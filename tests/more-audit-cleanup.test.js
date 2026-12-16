@@ -51,6 +51,15 @@ function zIndexOf(cssText, selector) {
     if (close === -1) continue;
     const zm = cssText.slice(open, close).match(/z-index:\s*(\d+)/);
     if (zm) found = Number(zm[1]);
+    // G13m3: a token-spelled z-index resolves through tokens.css
+    // at the same numeric value.
+    const zv = cssText.slice(open, close)
+      .match(/z-index:\s*var\((--[a-z0-9-]+)\)/);
+    if (zv) {
+      const tm = read('tokens.css').match(
+        new RegExp(zv[1].replace(/-/g, '\\-') + ':\\s*(\\d+);'));
+      if (tm) found = Number(tm[1]);
+    }
   }
   return found;
 }

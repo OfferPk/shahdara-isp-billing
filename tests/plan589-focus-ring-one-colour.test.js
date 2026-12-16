@@ -263,7 +263,7 @@ test('G2c the dead baselines are gone; one global baseline + one dark baseline r
   assert.equal(live.info.outlineOffset, '2px');
   const dark = allFocus.filter((r) => r.sel === '[data-theme="dark"] :focus-visible');
   assert.equal(dark.length, 1);
-  assert.equal(dark[0].info.outlineColor, 'var(--green) !important');
+  assert.equal(dark[0].info.outlineColor, 'var(--green)'); // G42c4 demoted; flagged baseline shorthand carries the same colour
   // The least visible ring in the app is gone: #1a5845 occurs nowhere.
   assert.ok(!stripComments(read('styles.css')).includes('#1a5845'),
     'the dark input ring #1a5845 (1.94:1) must not survive anywhere');
@@ -290,7 +290,7 @@ test('G3b global search: input :focus and :focus-visible resolve to the same col
   assert.equal(input.info.outline, '3px solid var(--green)');
   assert.equal(input.info.outlineOffset, '2px');
   const option = findRule('.global-result-option:focus-visible', 'styles.css');
-  assert.equal(option.info.outline, '3px solid var(--green) !important');
+  assert.equal(option.info.outline, '3px solid var(--green)'); // G42c4 demoted; flagged baseline below carries the same ring
   assert.equal(option.info.outlineOffset, '2px');
   // The mouse/keyboard split is gone: the :focus rule and the !important
   // :focus-visible baseline now resolve to the same token.

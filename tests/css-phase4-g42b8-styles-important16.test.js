@@ -32,8 +32,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323', () => {
-  assert.equal((css.match(/!important/g) || []).length, 323);
+test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
+  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {
@@ -52,7 +52,7 @@ test('G42b8: menu margin, report size and queue button demote', () => {
 test('G42b8: integrity border colours demote, background/colour stay', () => {
   // G42c3 later demoted the QC header-actions flex flag (the
   // integrity disabled demotion was probe-caught and reverted).
-  assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\) !important;\s*\}/);
+  assert.match(css, /\.integrity-fix-btn \{\s*background: var\(--color-emerald\) !important;\s*border-color: var\(--color-success\);\s*color: var\(--color-neutral-0\) !important;\s*\}/); // G42c4 probe: colour flag load-bearing in dark, stays
   assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;\s*border-color: var\(--color-slate-300\);/);
 });
 

@@ -94,13 +94,13 @@ test('P3-5: reduce-block inventory — 15 blocks kept, older copy intact', () =>
   }, '15 reduce blocks (G17a added the dialog backdrop kill, styles part)');
   assert.equal(noPrefBlocks.length, 1, 'exactly one no-preference gate');
   assert.equal(noPrefBlocks[0].file, 'dashboard.css');
-  // The older redundant minified copy near the top of styles.css
-  // (transition + scroll only, no animation arm) stays as it was —
-  // harmless, and deleting existing reduce blocks is out of scope.
+  // G42c4: the older redundant minified copy near the top of
+  // styles.css demotes — the later global kill below carries the
+  // same scroll/transition values flagged, so behaviour is kept.
   assert.ok(read('styles.css').includes(
     '@media(prefers-reduced-motion:reduce){*,*::before,*::after'
-    + '{scroll-behavior:auto!important;transition:none!important}}'),
-  'older transition-only copy still present');
+    + '{scroll-behavior:auto;transition:none}}'),
+  'older transition-only copy still present, demoted under the global kill');
   // 17 raw mentions = 15 reduce + 1 no-preference + 1 comment (G17a +1).
   const mentions = cssFiles.reduce(
     (n, f) => n + (read(f).match(/prefers-reduced-motion/g) || []).length, 0);

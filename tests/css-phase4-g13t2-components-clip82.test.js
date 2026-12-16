@@ -52,8 +52,8 @@ test('G13t2-2: remaining container/form lines now anywhere', () => {
 test('G13t2-3: wrap census pinned after the twelve new lines', () => {
   // G13t2: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13t2: +12 prose/container rows anywhere (734 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 734);
+  // G13t4: +12 prose/container rows anywhere (746 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 746);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

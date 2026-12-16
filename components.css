@@ -2003,7 +2003,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    request cards. Layout only — no colours, theme tokens for spacing. */
 .saad-visits-card-actions, .install-tracker-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .saad-visits-card-actions .secondary-button, .install-tracker-card-actions .secondary-button, .saad-visits-payment-actions .secondary-button { min-height: 44px; padding: 0 var(--space-2-5); }
-.saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); }
+.saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); overflow-wrap: anywhere; }
 /* SISP-19: hardware custody — token-only, no new hex colors. */
 .profile-custody-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-custody-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
@@ -2529,7 +2529,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    invoice rows inside the Monthly Billing screen. Theme tokens only — no
    hardcoded surfaces, so dark mode stays correct. On phones the rows
    become labeled cards: no horizontal scroll, full amounts. */
-.billing-register-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; margin: var(--space-3) 0 var(--space-1); }
+.billing-register-controls { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; margin: var(--space-3) 0 var(--space-1); overflow-wrap: anywhere; }
 .billing-register-controls .report-filters { margin: 0; }
 .billing-register-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-2) 0 var(--space-2-5); overflow-wrap: anywhere; }
 .billing-register-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
@@ -2567,7 +2567,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    the widths now, and the labels' min-width is lifted inside it so
    two 185px labels fit two ~150px columns. */
 .billing-register-select-row,
-.billing-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; }
+.billing-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .register-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-2-5); }
   .register-customer { grid-column: 1 / -1; }
@@ -3237,7 +3237,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-step { display: grid; gap: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .bci-hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; overflow-wrap: break-word; }
 .bci-text { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); padding: var(--space-2-5) var(--space-3); font-size: 13px; resize: vertical; }
-.bci-input-actions { display: flex; gap: var(--space-2); }
+.bci-input-actions { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
 .bci-enrich-toggle { display: flex; align-items: flex-start; gap: var(--space-2); font-size: 13px; color: var(--ink); cursor: pointer; }
 .bci-enrich-toggle input { margin-top: 2px; }
 .bci-status { color: var(--ink); font-size: 13px; margin: 0; overflow-wrap: break-word; }
@@ -3447,7 +3447,7 @@ button:not([hidden]).qc-shop-chip {
 }
 .mmx-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; overflow-wrap: anywhere; }
 .mmx-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
-.mmx-controls { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.mmx-controls { display: flex; gap: var(--space-3); flex-wrap: wrap; overflow-wrap: anywhere; }
 .mmx-control-label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
 .mmx-select {
   background: var(--surface-soft);
@@ -3795,7 +3795,7 @@ button.expense-roznamcha-badge {
   cursor: pointer;
 }
 .field-mode-hide-contacted { margin: var(--space-2) 2px 0; }
-.reminder-contact-badge-row { display: block; margin-top: var(--space-1); }
+.reminder-contact-badge-row { display: block; margin-top: var(--space-1); overflow-wrap: anywhere; }
 .reminder-contact-row {
   display: flex;
   flex-wrap: wrap;
@@ -4311,7 +4311,7 @@ button.expense-roznamcha-badge {
    already uses var(--modal-surface) in both themes. */
 .speed-entry-modal .modal-card { max-width: 980px; }
 .speed-entry-hint { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.speed-entry-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.speed-entry-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .speed-entry-toolbar label { font-size: var(--text-sm); color: var(--muted); font-weight: 700; overflow-wrap: anywhere; }
 .speed-entry-toolbar .form-input { width: auto; }
 .speed-entry-legend { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
@@ -4462,12 +4462,12 @@ button.field-dispatch-item { cursor: pointer; }
 .manual-baqaya-status-paid { background: var(--color-paid-bg); color: var(--color-paid); }
 .manual-baqaya-settled { color: var(--muted); overflow-wrap: break-word; }
 .manual-baqaya-locked { font-size: 12px; color: var(--muted); max-width: 260px; overflow-wrap: break-word; }
-.manual-baqaya-actions { display: inline-flex; gap: var(--space-2-5); }
+.manual-baqaya-actions { display: inline-flex; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .manual-baqaya-empty { margin: var(--space-2) 0 0; color: var(--muted); overflow-wrap: break-word; }
 .manual-baqaya-hint { margin: var(--space-2-5) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .manual-baqaya-badge { display: inline-block; margin-top: 2px; border-radius: var(--radius-pill); padding: 2px var(--space-2); font-size: 12px; font-weight: 700; background: var(--color-pending-bg); color: var(--color-overdue); white-space: nowrap; }
 .manual-baqaya-status-adjusted { background: var(--surface-soft); color: var(--muted); }
-.additional-pending-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.additional-pending-controls { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
 /* Unpaid Cards: "+ Additional" is a GREEN button with BLACK BOLD text
    — the green is the --ds-success-bg token (the same pale green the
    health-good palette uses), the text the --ink token (near-black in
@@ -4637,7 +4637,7 @@ button:not([hidden]).help-info-btn {
 .lineman-payout-hint { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 .lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; overflow-wrap: break-word; }
-.lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .lineman-payout-list { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: anywhere; }
 .lineman-payout-row span { flex: 1 1 160px; min-width: 0; overflow-wrap: break-word; }
@@ -4757,7 +4757,7 @@ button:not([hidden]).help-info-btn {
 .bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; overflow-wrap: anywhere; }
 .report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .report-tag { display: inline-block; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
-.report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; overflow-wrap: anywhere; }
 .calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
 .calculation-rules summary { cursor: pointer; padding: 9px var(--space-3); font-size: 12px; font-weight: 700; color: var(--ink); list-style: none; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 .calculation-rules summary::-webkit-details-marker { display: none; }
@@ -4856,7 +4856,7 @@ button:not([hidden]).help-info-btn {
    button:not([hidden]) 44px floor in styles.css); the id-scoped
    selector (1,1,0) wins every other declaration on specificity. */
 #pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%; background: var(--color-slate-100); color: var(--color-slate-700); border: 1px solid var(--ds-line); display: inline-flex; align-items: center; justify-content: center; }
-.pending-actions-toolbar { padding: var(--space-2-5) var(--space-4); gap: var(--space-2); }
+.pending-actions-toolbar { padding: var(--space-2-5) var(--space-4); gap: var(--space-2); overflow-wrap: anywhere; }
 /* 2026-12-06: the tabs are a 2×2 grid in nav.css now — the flex-wrap
    rule that used to live here is gone (it is inert on a grid
    container). Do NOT re-add a wrap/scroll rule for this container. */

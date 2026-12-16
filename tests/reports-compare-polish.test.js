@@ -35,7 +35,7 @@ test('compare polish: upsell offer button is full-width below the name/gain row'
   assert.doesNotMatch(rule, /#[0-9a-fA-F]{3,6}\b/);
   assert.ok(appJs.includes('class="upsell-offer-btn qc-wa-btn"'), 'offer link wears .qc-wa-btn');
   const waRule = (styles.match(/\.qc-wa-btn\s*\{[^}]*\}/) || [''])[0];
-  assert.match(waRule, /background:\s*#25d366/);
+  assert.match(waRule, /background:\s*var\(--small-whatsapp-bright\)/); // G14d8 hex3: exact-token ride
   assert.match(waRule, /color:\s*var\(--color-neutral-0\)/);
 });
 

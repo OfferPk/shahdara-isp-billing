@@ -226,7 +226,7 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
   // QC receipt buttons tint (2026-11-21): the user asked for the authentic
   // WhatsApp green gradient, so the primary is no longer the solid brand —
   // the 48px, the ::before glyph and the rest of this test are unchanged.
-  assert.ok(primary.includes('linear-gradient(90deg, #25d366, #128c7e)'), 'primary must paint the WhatsApp gradient');
+  assert.ok(primary.includes('linear-gradient(90deg, var(--small-whatsapp-bright), #128c7e)'), 'primary must paint the WhatsApp gradient'); // G14d8 hex3: bright stop rides its exact token
   assert.ok(!primary.includes('background: var(--ds-brand)'), 'primary must no longer be the solid brand');
   assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-wa-btn::before'), 'primary must carry the WhatsApp glyph as ::before');
   const before = stylesSrc.slice(stylesSrc.indexOf('#quickCollectModal.qc-success-open .qc-wa-btn::before'), stylesSrc.indexOf('}', stylesSrc.indexOf('#quickCollectModal.qc-success-open .qc-wa-btn::before')));
@@ -374,7 +374,7 @@ test('§8.10 hex/token map: the redesign rules use DS tokens, never hex literals
     // no-hex check and the --ds-* check below; the other three blocks
     // stay token-only.
     if (selector === '#quickCollectModal.qc-success-open .qc-wa-btn {') {
-      assert.ok(/#25d366/.test(block) && /#128c7e/.test(block), 'WA block must carry the user-specified gradient hexes');
+      assert.ok(/var\(--small-whatsapp-bright\)/.test(block) && /#128c7e/.test(block), 'WA block must carry the user-specified gradient'); // G14d8 hex3: bright stop rides its exact token
       assert.ok(!/#25D366|#128C7E/.test(block), 'WA gradient hexes must be lowercase (the ratchet is case-sensitive)');
       continue;
     }

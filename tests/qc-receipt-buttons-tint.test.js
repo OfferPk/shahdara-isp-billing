@@ -84,8 +84,8 @@ test('C1: primary CTA paints the authentic WhatsApp gradient (lowercase hex, 48p
   // Lowercase hex ONLY: #25D366 (upper) would count as a second distinct
   // hex under the ratchet's case-sensitive Set and break the 601 pin.
   // (608 → 610 is the Customers List Cards polish, D2: #1E3A5F + #9f1239.)
-  assert.ok(/linear-gradient\(90deg,\s*#25d366,\s*#128c7e\)/.test(block),
-    'primary must paint linear-gradient(90deg, #25d366, #128c7e)');
+  assert.ok(/linear-gradient\(90deg,\s*var\(--small-whatsapp-bright\),\s*#128c7e\)/.test(block), // G14d8 hex3: bright stop rides its exact token
+    'primary must paint the WhatsApp gradient');
   assert.ok(!/var\(--ds-brand\)/.test(block), 'primary must no longer be the solid brand');
 });
 

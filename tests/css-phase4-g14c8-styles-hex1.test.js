@@ -22,9 +22,9 @@ const rootValue = (name) => {
 
 test('G14c8-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1358, 'hex occurrences'); // G14d5 hex2 rode the next 24 exact-token sites
+  assert.equal(hexes.length, 1334, 'hex occurrences'); // G14d8 hex3 rode the next 24 exact-token sites
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 450, 'distinct hex');
-  assert.equal(count(/var\(--/g), 6190, 'token reads'); // G14d5 hex2
+  assert.equal(count(/var\(--/g), 6214, 'token reads'); // G14d8 hex3
 });
 
 test('G14c8-2: stable-token sites ride exact values', () => {

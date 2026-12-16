@@ -191,7 +191,7 @@ test('header: the Copy button is an icon-only 34×34 circle — never inside [da
   // left to hide on small phones).
   assert.ok(compSrc.includes('#pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%;'),
     'Copy button is a 34×34 circle (G44b: only min-height keeps the flag vs the 44px floor; id scope wins the rest)');
-  assert.ok(compSrc.includes('background: var(--color-slate-100); color: var(--color-slate-700); border: 1px solid var(--ds-line);'),
+  assert.ok(compSrc.includes('background: var(--color-slate-100); color: var(--color-slate-700); border: var(--border-width) solid var(--ds-line);'), // G13z5: width rides exact token
     'Copy button uses the sweep colours (identical to the close)');
   assert.ok(pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn"'),
     'Copy button keeps its id and class');

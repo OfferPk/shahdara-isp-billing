@@ -315,8 +315,8 @@
   --btn-glass-text-shadow: rgba(0, 0, 0, 0.25);
   /* Profile View Polish — soft emerald for the at-a-glance Dues pill
      when nothing is owed (a zero balance must not read as an error). */
-  --phs-dues-zero-bg: #ECFDF5;
-  --phs-dues-zero-border: #A7F3D0;
+  --phs-dues-zero-bg: #ecfdf5;
+  --phs-dues-zero-border: #a7f3d0;
   --color-dark-surface: #24463b;
   --color-muted-soft: #5d7a6f;
   --color-ink-soft: #36564b;
@@ -484,10 +484,10 @@
      names keep the TD chart independent of QC internals. The moderate
      pair replaces the green gradient the spec flags as misleading for
      overdue debt; critical red and high orange already match the spec. */
-  --td-risk-critical: #EF4444;
-  --td-risk-high: #F97316;
-  --td-risk-moderate: #F59E0B;
-  --td-risk-moderate-deep: #D97706;
+  --td-risk-critical: #ef4444;
+  --td-risk-high: #f97316;
+  --td-risk-moderate: #f59e0b;
+  --td-risk-moderate-deep: #d97706;
 
   /* Phase 4 G13k8: dashboard shadow/accent hues named. These seven
      values already rendered in dashboard.css as rgb() triples (the

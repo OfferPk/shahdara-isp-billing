@@ -314,7 +314,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // Phase 4 G13k8: tokens 136 -> 142 — six dashboard shadow/accent
   // hues named at their exact rendered values (the seventh,
   // installation-dark emerald, already existed as a chip border).
-  assert.equal(hexCount('tokens.css'), 150); // G13r5: two nav dark sky hues named (G13l8 took it to 148)
+  assert.equal(hexCount('tokens.css'), 145); // G13v0 audit: six uppercase hex spellings normalised to lowercase, five were case-variant duplicates of existing values, so the exact-case census falls 150 -> 145 with no colour change (G13r5 took it to 150)
 });
 
 // ================= G3 — The labels in both languages =================

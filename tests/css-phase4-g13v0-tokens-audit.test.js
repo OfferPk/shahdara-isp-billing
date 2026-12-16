@@ -1,0 +1,132 @@
+// CSS Phase 4 G13v0 — tokens audit.
+// Census of tokens.css at the audit base: 692 definitions
+// over 361 distinct names (353 in the main :root block,
+// 121 dark-attribute, 116 dark-media, 100 print, plus two
+// single-token :root blocks). The one safe exact
+// consolidation the audit found is spelling: six values
+// were written in uppercase hex and five of them were
+// case-variant duplicates of values already present in
+// lowercase, so the exact-case distinct census read 150
+// while only 145 colours exist. Those six spellings are
+// normalised to lowercase in this slice; no colour, and
+// therefore no pixel, changes in either theme.
+// Everything else the audit found is deliberate and stays:
+// duplicate exact values are semantic aliases whose dark
+// redefinitions differ, and the unused names are the
+// breakpoint registry (media queries cannot read custom
+// properties) plus scale steps kept for adoption.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const tokens = read('tokens.css');
+const clean = strip(tokens);
+
+const blocks = [];
+for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const defs = [...m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)]
+    .map((d) => [d[1], d[2].trim()]);
+  if (defs.length) blocks.push([m[1].replace(/\s+/g, ' ').trim(), defs]);
+}
+const root = blocks[0][1];
+const names = [...new Set(blocks.flatMap(([, defs]) => defs.map(([n]) => n)))].sort();
+
+test('G13v0-1: hex census is one spelling per colour', () => {
+  const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
+  assert.equal(hexes.length, 452);
+  // Exact-case and case-folded censuses now agree: the
+  // five case-variant duplicates are gone.
+  assert.equal(new Set(hexes).size, 145);
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 145);
+  assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
+});
+
+test('G13v0-2: the six normalised spellings keep their colours', () => {
+  for (const line of [
+    '--phs-dues-zero-bg: #ecfdf5;',
+    '--phs-dues-zero-border: #a7f3d0;',
+    '--td-risk-critical: #ef4444;',
+    '--td-risk-high: #f97316;',
+    '--td-risk-moderate: #f59e0b;',
+    '--td-risk-moderate-deep: #d97706;',
+  ]) {
+    assert.equal(clean.split(line).length - 1, 1, line);
+  }
+});
+
+test('G13v0-3: definition census by block', () => {
+  assert.deepEqual(blocks.map(([, defs]) => defs.length),
+    [353, 121, 116, 1, 1, 100]);
+  assert.equal(names.length, 361);
+  // Root families, largest first: the audit found no
+  // orphan family; every prefix is a live scale or a
+  // named component family.
+  const fam = {};
+  for (const [n] of root) {
+    const f = n.slice(2).split('-')[0];
+    fam[f] = (fam[f] || 0) + 1;
+  }
+  assert.equal(Object.keys(fam).length, 41);
+  assert.deepEqual(
+    ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
+      'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
+    [48, 45, 33, 29, 25, 15, 15, 15, 13, 11, 10, 10]);
+});
+
+test('G13v0-4: duplicate exact values are semantic aliases', () => {
+  const byValue = new Map();
+  for (const [n, v] of root) {
+    const key = v.replace(/\s+/g, ' ').toLowerCase();
+    byValue.set(key, [...(byValue.get(key) || []), n]);
+  }
+  assert.equal(byValue.size, 287);
+  const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
+  assert.equal(dupGroups.length, 44);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 110);
+  // Root hex-valued tokens: 151 names over 124 colours,
+  // 21 duplicate groups. They stay un-aliased because in
+  // nearly every group the members carry different dark
+  // redefinitions, so pointing one at another would move
+  // its dark value.
+  const hexDefs = root.filter(([, v]) => /^#[0-9a-f]{6}$/.test(v));
+  assert.equal(hexDefs.length, 151);
+  const byHex = new Map();
+  for (const [n, v] of hexDefs) byHex.set(v, [...(byHex.get(v) || []), n]);
+  assert.equal(byHex.size, 124);
+  assert.equal([...byHex.values()].filter((ns) => ns.length > 1).length, 21);
+});
+
+test('G13v0-5: unused names are the registry and scale steps', () => {
+  const sheets = [
+    'bulk-collect.css', 'components.css', 'customer-import.css',
+    'dark-contrast.css', 'dashboard.css', 'field-view.css',
+    'inter-font.css', 'nav.css', 'new-customer-tag.css',
+    'payments-inbox.css', 'payments-list.css', 'profile-ui.css',
+    'screen-router.css', 'styles.css', 'ui-feedback.css',
+    'urdu-font.css', 'index.html',
+  ];
+  const used = new Set();
+  for (const f of sheets) {
+    for (const m of read(f).matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]);
+  }
+  const selfUsed = new Set(
+    [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
+  assert.equal(names.filter((n) => used.has(n)).length, 346);
+  // Referenced only by other tokens (aliases).
+  assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
+    ['--color-neutral-50', '--dash-shadow']);
+  // No consumer anywhere in CSS or the shell: the nine
+  // breakpoint registry steps (media queries cannot read
+  // custom properties, so the registry is documentation
+  // by design) and four scale steps kept for adoption.
+  // Deleting any of them would undo the scale, so the
+  // audit pins the list instead.
+  assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
+    '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
+    '--bp-640', '--bp-700', '--bp-800', '--bp-900',
+    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+  ]);
+});

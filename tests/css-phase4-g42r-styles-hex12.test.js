@@ -44,8 +44,8 @@ test('G42r: every migrated site rides the dues-zero tokens', () => {
 });
 
 test('G42r: tokens hold the literal values with no dark override', () => {
-  assert.equal(tokens.split('--phs-dues-zero-bg: #ECFDF5;').length - 1, 1);
-  assert.equal(tokens.split('--phs-dues-zero-border: #A7F3D0;').length - 1, 1);
+  assert.equal(tokens.split('--phs-dues-zero-bg: #ecfdf5;').length - 1, 1); // G13v0 audit: spelling normalised to lowercase hex, same colour
+  assert.equal(tokens.split('--phs-dues-zero-border: #a7f3d0;').length - 1, 1);
 });
 
 test('G42r: migrated sites stay backgrounds, borders, or dark text', () => {

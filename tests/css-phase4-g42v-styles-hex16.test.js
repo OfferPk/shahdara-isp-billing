@@ -41,7 +41,7 @@ test('G42v: every migrated site rides the two tokens', () => {
 
 test('G42v: tokens hold the literal values unchanged across themes', () => {
   assert.equal(tokens.split('--ds-strip-blue: #3b82f6;').length - 1, 3);
-  assert.equal(tokens.split('--td-risk-critical: #EF4444;').length - 1, 1);
+  assert.equal(tokens.split('--td-risk-critical: #ef4444;').length - 1, 1); // G13v0 audit: spelling normalised to lowercase hex, same colour
 });
 
 test('G42v: migrated sites stay border, background or text colours', () => {

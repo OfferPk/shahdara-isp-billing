@@ -37,7 +37,7 @@ test('G42at: census drops from 644 to 630, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 229); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6)
+  assert.equal((css.match(/!important/g) || []).length, 215); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour)
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {
@@ -49,13 +49,16 @@ test('G42at: seven ID print resets demote border/shadow flags', () => {
   }
 });
 
-test('G42at: background, color and width flags stay load-bearing', () => {
-  for (const [, , body] of printBlocks) {
-    assert.match(body, /background: var\(--color-neutral-0\) !important;/);
-    assert.match(body, /color: #[0-9a-f]+ !important;/);
+test('G42at: width flags stay load-bearing, bg/colour demote (G42d5)', () => {
+  // G42d5: repeated-ID selectors beat the dark twins, so the
+  // background/colour flags demote; only the width pair stays.
+  for (const [, sel, body] of printBlocks) {
+    assert.match(sel, /#([A-Za-z]+)#\1/);
+    assert.match(body, /background: var\(--color-neutral-0\);/);
+    assert.match(body, /color: #[0-9a-f]+;/);
     assert.match(body, /width: 100% !important;/);
     assert.match(body, /max-width: 100% !important;/);
-    assert.equal((body.match(/!important/g) || []).length, 4);
+    assert.equal((body.match(/!important/g) || []).length, 2);
   }
   assert.match(css, /\[data-theme="dark"\] #spliceMfdOffsetModal \.dashboard-modal-card \{[^}]*background:/);
 });

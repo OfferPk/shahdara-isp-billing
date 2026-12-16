@@ -38,7 +38,7 @@ const ID_ARM = [
 ];
 
 test('G42c7: census drops from 291 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 229); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6)
+  assert.equal((css.match(/!important/g) || []).length, 215); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour)
 });
 
 test('G42c7: four class-arm QA print width pairs demote', () => {
@@ -53,14 +53,15 @@ test('G42c7: four class-arm QA print width pairs demote', () => {
 
 test('G42c7: seven ID-arm QA print width pairs stay flagged', () => {
   for (const id of ID_ARM) {
-    const rule = new RegExp(
-      '#' + id + ',\\s*#' + id + ' \\.dashboard-modal-card \\{[^}]*' +
+    const rule = new RegExp( // G42d5: repeated-ID print selectors
+      '#' + id + '#' + id + ',\\s*#' + id + '#' + id +
+      ' \\.dashboard-modal-card \\{[^}]*' +
       'width: 100% !important;\\s*max-width: 100% !important;');
     assert.match(css, rule, id);
   }
 });
 
-test('G42c7: QA print background and colour stay flagged', () => {
+test('G42c7: QA print background and colour demote (G42d4/G42d5)', () => {
   for (const name of CLASS_ARM) {
     const rule = new RegExp( // G42d4: QA print bg/colour demote, repeated class
       '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name +
@@ -69,9 +70,10 @@ test('G42c7: QA print background and colour stay flagged', () => {
     assert.match(css, rule, name);
   }
   for (const id of ID_ARM) {
-    const rule = new RegExp(
-      '#' + id + ',\\s*#' + id + ' \\.dashboard-modal-card \\{[^}]*' +
-      'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;');
+    const rule = new RegExp( // G42d5: ID-arm bg/colour demote, repeated ID
+      '#' + id + '#' + id + ',\\s*#' + id + '#' + id +
+      ' \\.dashboard-modal-card \\{[^}]*' +
+      'background: var\\(--color-neutral-0\\);\\s*color: #000;');
     assert.match(css, rule, id);
   }
 });

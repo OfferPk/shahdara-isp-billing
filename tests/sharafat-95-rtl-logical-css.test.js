@@ -264,7 +264,10 @@ test('C4 centring rules untouched (left:50% + translateX(-50%) is direction-neut
 });
 
 test('C5 symmetric rules untouched (left+right pairs are direction-neutral)', () => {
-  assert.ok(ruleHas(styles, '.global-customer-results', 'left\\s*:\\s*24px;\\s*right\\s*:\\s*24px'),
+  // G13y4 re-pin: the symmetric pair now rides the inset-inline
+  // shorthand at the same 24px value — still direction-neutral,
+  // one declaration instead of two.
+  assert.ok(ruleHas(styles, '.global-customer-results', 'inset-inline\\s*:\\s*24px'),
     'a symmetric left/right pair was touched for no gain');
 });
 

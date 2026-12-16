@@ -39,12 +39,14 @@ function physicalCensus() {
 test('G13x7-1: physical census drops by the twelve converted sites', () => {
   const c = physicalCensus();
   assert.equal(c['text-align-left'] || 0, 0, 'last text-align:left converted');
-  assert.equal(c['padding-left'], 7);
-  assert.equal(c['padding-right'], 7);
-  assert.equal(c.left, 16);
-  assert.equal(c.right, 7);
+  // G13y4 converted six symmetric pairs (twelve sites):
+  // left 16 -> 13, right 7 -> 4, padding-left/right 7 -> 4.
+  assert.equal(c['padding-left'], 4);
+  assert.equal(c['padding-right'], 4);
+  assert.equal(c.left, 13);
+  assert.equal(c.right, 4);
   assert.equal(c['text-align-right'], 37, 'amount columns stay physical right');
-  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 74);
+  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 62);
 });
 
 test('G13x7-2: summary, report and section values align to the inline start', () => {

@@ -28,8 +28,9 @@ test('G13n5-1: --z-2 defined once at exactly 2, --z-1 named', () => {
   assert.ok(tokens.includes('--z-1: 1;'));
 });
 
-test('G13n5-2: z census — one token site, one literal', () => {
-  assert.deepEqual(decls('z-index').sort(), ['1', 'var(--z-2)']);
+test('G13n5-2: z census — both sites ride tokens', () => {
+  // G13s2: the header step rides --z-1 (G13r9 naming).
+  assert.deepEqual(decls('z-index').sort(), ['var(--z-1)', 'var(--z-2)']);
 });
 
 test('G13n5-3: sticky tabs site rides --z-2, sticky kept', () => {
@@ -39,10 +40,11 @@ test('G13n5-3: sticky tabs site rides --z-2, sticky kept', () => {
   assert.ok(block.includes('z-index: var(--z-2);'));
 });
 
-test('G13n5-4: unmatched header z 1 stays literal, sticky kept', () => {
+test('G13n5-4: header z rides --z-1, sticky kept', () => {
+  // G13s2: exact-value token, identical rendered step.
   const block = dash.split('.dashboard-modal-table th {')[1].split('}')[0];
   assert.ok(block.includes('position: sticky;'));
-  assert.ok(block.includes('z-index: 1;'));
+  assert.ok(block.includes('z-index: var(--z-1);'));
 });
 
 test('G13n5-5: no hex, important census unmoved', () => {

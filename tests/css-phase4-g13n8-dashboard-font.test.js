@@ -60,10 +60,12 @@ test('G13n8-3: longhand sites ride the exact tokens', () => {
   assert.equal((bare.match(/var\(--text-px-18\)/g) || []).length, 3);
 });
 
-test('G13n8-4: unmatched literals stay, disclosed', () => {
-  assert.equal((bare.match(/font-size:\s*14\.5px;/g) || []).length, 1);
-  assert.equal((bare.match(/font-size:\s*15\.5px !important;/g) || []).length, 1);
-  assert.equal((bare.match(/font-size:\s*[\d.]+px/g) || []).length, 2);
+test('G13n8-4: off-scale sizes ride exact tokens', () => {
+  // G13s2: --text-px-14-5/-15-5 (G13r9 naming) at the same
+  // rendered sizes, flag kept; no px font-size literal left.
+  assert.equal((bare.match(/font-size:\s*var\(--text-px-14-5\);/g) || []).length, 1);
+  assert.equal((bare.match(/font-size:\s*var\(--text-px-15-5\) !important;/g) || []).length, 1);
+  assert.equal((bare.match(/font-size:\s*[\d.]+px/g) || []).length, 0);
 });
 
 test('G13n8-5: dashboard census otherwise unmoved', () => {

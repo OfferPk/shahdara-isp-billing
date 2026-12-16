@@ -43,16 +43,21 @@ test('G13r9-2: tail tokens sit in :root before any dark block', () => {
   }
 });
 
-test('G13r9-3: values are the exact literals still in dashboard.css', () => {
-  // Naming only, so the literals remain until the dashboard
-  // consumer slice rides the tokens: font sizes once each
-  // (the larger one under its important flag), the smaller
-  // line-height twice, the larger once, z step once.
-  assert.equal(dashboard.split('font-size: 14.5px;').length - 1, 1);
-  assert.equal(dashboard.split('font-size: 15.5px !important;').length - 1, 1);
-  assert.equal(dashboard.split('line-height: 1.35;').length - 1, 2);
-  assert.equal(dashboard.split('line-height: 1.55;').length - 1, 1);
-  assert.equal(dashboard.split('z-index: 1;').length - 1, 1);
+test('G13r9-3: dashboard rides the tokens at the exact values', () => {
+  // G13s2 consumer slice: the literals are gone, the token
+  // sites carry the same counts (font sizes once each, the
+  // larger under its important flag, smaller line-height
+  // twice, larger once, z step once).
+  assert.equal(dashboard.split('font-size: 14.5px;').length - 1, 0);
+  assert.equal(dashboard.split('font-size: 15.5px !important;').length - 1, 0);
+  assert.equal(dashboard.split('line-height: 1.35;').length - 1, 0);
+  assert.equal(dashboard.split('line-height: 1.55;').length - 1, 0);
+  assert.equal(dashboard.split('z-index: 1;').length - 1, 0);
+  assert.equal(dashboard.split('font-size: var(--text-px-14-5);').length - 1, 1);
+  assert.equal(dashboard.split('font-size: var(--text-px-15-5) !important;').length - 1, 1);
+  assert.equal(dashboard.split('line-height: var(--leading-1-35);').length - 1, 2);
+  assert.equal(dashboard.split('line-height: var(--leading-1-55);').length - 1, 1);
+  assert.equal(dashboard.split('z-index: var(--z-1);').length - 1, 1);
 });
 
 test('G13r9-4: tail tokens sit inside their existing families', () => {
@@ -67,9 +72,10 @@ test('G13r9-4: tail tokens sit inside their existing families', () => {
   assert.ok(at('--z-1') < at('--z-2'));
 });
 
-test('G13r9-5: no sheet rides the tail tokens yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
-    'styles.css']) {
+test('G13r9-5: only dashboard rides the tail tokens', () => {
+  // G13s2: dashboard is the sole consumer; the other sheets
+  // still ride none of the tail tokens.
+  for (const f of ['nav.css', 'components.css', 'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(TAIL)) {
       assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);

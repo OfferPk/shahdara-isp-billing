@@ -74,7 +74,9 @@ test('G22b first migration: legacy classes grouped onto variants', () => {
   assert.equal(count('.fix-collect-badge'), 4);
   assert.equal(count('.sla-badge'), 6);
   // sla-badge keeps only its border locally so geometry is unchanged.
-  assert.ok(bare.includes('.sla-badge { border: 1px solid var(--ds-warning-border); }'));
+  // G13x6: the 1px width rides var(--border-width) (exactly
+  // 1px); the warning-border colour token is unchanged.
+  assert.ok(bare.includes('.sla-badge { border: var(--border-width) solid var(--ds-warning-border); }'));
   // Priority badges are not status variants — untouched.
   assert.ok(bare.includes('.ticket-priority-urgent {'));
   assert.ok(bare.includes('.ticket-priority-badge {'));

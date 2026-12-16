@@ -66,7 +66,9 @@ test('G13q9-4: design ellipsis and nowrap sites kept', () => {
 test('G13q9-5: lines keep their styling, only wrap added; no hex', () => {
   assert.match(ruleBody('.zone-sheet-field'), /min-width:\s*180px;/);
   assert.match(ruleBody('.runbook-field'), /min-width:\s*140px;/);
-  assert.match(ruleBody('.daisy-node'), /border:\s*1px solid var\(--line\);/);
+  // G13x6: the 1px width rides var(--border-width) (exactly
+  // 1px); the line colour token is unchanged.
+  assert.match(ruleBody('.daisy-node'), /border:\s*var\(--border-width\) solid var\(--line\);/);
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.equal(distinct.size, 0);
 });

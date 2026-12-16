@@ -75,8 +75,8 @@ test('G22i7: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand four hundred sixty-five visible entries
   // before this slice, ten added here; eight hundred
   // ten aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1515); // G22j1 slice 144 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 840); // G22j1 slice 144 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1525); // G22j2 slice 145 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 846); // G22j2 slice 145 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22i7: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Paste the QR link or code text');
   const meterEl = ariaEl('Filter by verification status');
-  const otherEl = ariaEl('Cash received at');
+  const otherEl = ariaEl('Connection fee');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22i7: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'QR لنک یا کوڈ متن چسپاں کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تصدیق حالت کے مطابق چھانٹیں');
-  assert.equal(otherEl.attrs['aria-label'], 'Cash received at', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Paste the QR link or code text');
   assert.equal(meterEl.attrs['aria-label'], 'Filter by verification status');
-  assert.equal(otherEl.attrs['aria-label'], 'Cash received at');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
 });

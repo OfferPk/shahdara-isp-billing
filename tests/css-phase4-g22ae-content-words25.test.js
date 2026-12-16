@@ -75,8 +75,8 @@ test('G22ae: every migrated aria-label occurs unkeyed in index.html and maps to 
 test('G22ae: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred fifteen visible entries before this slice, ten
   // added here; one hundred twenty aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1515); // G22j1 slice 144 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 840); // G22j1 slice 144 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1525); // G22j2 slice 145 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 846); // G22j2 slice 145 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22ae: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Oversubscription ratio presets');
   const meterEl = ariaEl('Microwave Link Diagram Display');
-  const otherEl = ariaEl('Opening cash float amount');
+  const otherEl = ariaEl('Connection fee');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22ae: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ضرورت سے زیادہ اشتراک تناسب پیش سیٹ');
   assert.equal(meterEl.attrs['aria-label'], 'مائیکرو ویو رابطہ خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Opening cash float amount', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Oversubscription ratio presets');
   assert.equal(meterEl.attrs['aria-label'], 'Microwave Link Diagram Display');
-  assert.equal(otherEl.attrs['aria-label'], 'Opening cash float amount');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
 });

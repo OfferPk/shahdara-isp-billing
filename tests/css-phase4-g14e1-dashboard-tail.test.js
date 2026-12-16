@@ -49,11 +49,18 @@ test('G14e1: font-family census exact, three literal stacks', () => {
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
     'var(--font-sans)',
   ]);
-  // Why they stay: the sans token leads with Inter, so no
-  // literal stack equals it and riding would move rendering.
+  // Why they stay literal here: the sans token leads
+  // with Inter, so no literal stack equals it and riding
+  // it would move rendering.
   assert.match(tokens, /--font-sans: "Inter", system-ui/);
-  for (const stack of values('font-family')) {
-    assert.ok(!tokens.includes(`: ${stack};`), stack);
+  // G14e4 re-pin: the tokens lane has now named the three
+  // stacks exact (--font-system / --font-system-ui /
+  // --font-system-compact, double-quoted there); this
+  // sheet rides them in its own consumer slice, so the
+  // literal census above is unmoved until then.
+  for (const name of ['--font-system:', '--font-system-ui:',
+    '--font-system-compact:']) {
+    assert.equal(tokens.split(name).length - 1, 1, name);
   }
 });
 

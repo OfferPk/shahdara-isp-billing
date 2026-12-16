@@ -1000,7 +1000,14 @@
    block above (no new hex); aliases are reset explicitly because
    an alias computed on the root element does not re-resolve when
    its target is reset on a descendant. Receipt, batch, reminder
-   and thermal flows are deliberately absent — unchanged. */
+   and thermal flows are deliberately absent — unchanged.
+   G14c0 print audit: every reset below resolves to its light
+   root value (the two shadow resets to none, deliberately);
+   duplicate light literals inside this one rule alias the
+   canonical reset token, which resolves on this same element
+   to the identical value. Dark-flipped tokens with no reset
+   here belong to the quick-collect, field-mode, roster and
+   mohalla families, none referenced inside these flow roots. */
 @media print {
   body.printing-statement #accountStatementModal,
   body.printing-invoice #customerBillInvoiceModal,
@@ -1026,18 +1033,18 @@
     --color-slate-600: #475569;
     --color-slate-700: #334155;
     --color-slate-900: #0f172a;
-    --green: #145b4b;
-    --green-dark: #0c463a;
-    --mint: #e6f3ee;
+    --green: var(--color-brand-500);
+    --green-dark: var(--color-brand-dark);
+    --mint: var(--color-brand-soft);
     --ink: var(--color-neutral-900);
     --muted: var(--color-neutral-500);
     --line: var(--color-neutral-200);
     --surface: var(--color-neutral-0);
     --surface-soft: var(--color-neutral-50);
     --modal-surface: var(--color-neutral-0);
-    --amber: #9a5e06;
-    --amber-bg: #fff5df;
-    --amber-strong: #9a5e06;
+    --amber: var(--color-pending);
+    --amber-bg: var(--color-pending-bg);
+    --amber-strong: var(--color-pending);
     --shadow: none;
     --elevation-1: none;
     --dk-bg: var(--color-neutral-0);
@@ -1055,58 +1062,58 @@
     --ds-success-bg: #dcfce7;
     --ds-success-border: #86efac;
     --ds-warning: #b45309;
-    --ds-warning-bg: #fef3c7;
+    --ds-warning-bg: var(--color-warning-bg);
     --ds-warning-border: #fde68a;
     --ds-danger: #b91c1c;
     --ds-danger-bg: #fee2e2;
     --ds-danger-border: #fca5a5;
     --ds-danger-strong: #dc2626;
     --ds-line: #e2e8f0;
-    --ds-border: #cbd5e1;
+    --ds-border: var(--color-slate-300);
     --ds-canvas: #f4f7f5;
     --ds-card: var(--color-neutral-0);
-    --ds-nested: #f8fafc;
+    --ds-nested: var(--color-slate-50);
     --ds-tabs-bg: #eef2f0;
-    --ds-input-border: #cbd5e1;
-    --ds-label: #475569;
-    --ds-divider: #f1f5f9;
+    --ds-input-border: var(--color-slate-300);
+    --ds-label: var(--color-slate-600);
+    --ds-divider: var(--color-slate-100);
     --ds-footer-good: #f0fdf4;
     --ds-footer-bad: #fef2f2;
-    --ds-muted: #475569;
+    --ds-muted: var(--color-slate-600);
     --ds-surface: var(--color-neutral-0);
-    --ds-tab-active-bg: #e8f5ee;
-    --ds-tab-active-text: #0f5338;
+    --ds-tab-active-bg: var(--ds-brand-soft);
+    --ds-tab-active-text: var(--ds-brand);
     --accent: var(--color-brand-600);
-    --badge-bg: #f1f5f9;
-    --bg: #f8fafc;
+    --badge-bg: var(--color-slate-100);
+    --bg: var(--color-slate-50);
     --bg-card: var(--color-neutral-0);
-    --bg-card-subtle: #f8fafc;
+    --bg-card-subtle: var(--color-slate-50);
     --bg-hover: rgba(0, 0, 0, 0.05);
-    --bg-muted: #f8fafc;
+    --bg-muted: var(--color-slate-50);
     --bg-soft: #f4f8f6;
-    --bg-subtle: #f8fafc;
+    --bg-subtle: var(--color-slate-50);
     --bg-surface: var(--color-neutral-0);
     --border: rgba(0, 0, 0, 0.1);
-    --border-color: #e2e8f0;
+    --border-color: var(--ds-line);
     --card-bg: var(--color-neutral-0);
-    --color-partial: #9a5e06;
+    --color-partial: var(--color-pending);
     --input-bg: var(--color-neutral-0);
     --line-strong: #c8ded4;
     --primary-dark: var(--color-info);
     --primary-light: var(--color-info-soft);
     --surface-2: #f3f7f5;
     --surface-alt: #f7fbf9;
-    --surface-bg: #f8fafc;
+    --surface-bg: var(--color-slate-50);
     --surface-bg-subtle: #f6f8fa;
     --surface-muted: #f7faf8;
-    --surface-secondary: #f8fafc;
+    --surface-secondary: var(--color-slate-50);
     --surface-subtle: #f8faf9;
     --surface-sunken: #f0f5f2;
-    --text: #0f172a;
-    --text-color: #0f172a;
-    --text-main: #0f172a;
-    --text-muted: #64748b;
-    --text-primary: #0f172a;
+    --text: var(--color-slate-900);
+    --text-color: var(--color-slate-900);
+    --text-main: var(--color-slate-900);
+    --text-muted: var(--color-slate-500);
+    --text-primary: var(--color-slate-900);
     color: var(--ink);
   }
 }

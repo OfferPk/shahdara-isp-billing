@@ -46,7 +46,7 @@ test('G42y: tokens stay defined in root and dark blocks', () => {
   assert.equal(tokens.split('--surface-alt: #f7fbf9;').length - 1, 2); // G15a: print ink reset repeats the light value
   // G13y2 re-pin: dark surface-alt aliases surface-soft.
   assert.equal(tokens.split('--surface-alt: var(--surface-soft);').length - 1, 2);
-  assert.equal(tokens.split('--text-muted: var(--color-slate-500);').length - 1, 1);
+  assert.equal(tokens.split('--text-muted: var(--color-slate-500);').length - 1, 2); // G14c0: print reset repeats it
 });
 
 test('G42y: migrated sites keep their surface and text roles', () => {

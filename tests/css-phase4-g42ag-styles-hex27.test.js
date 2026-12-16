@@ -51,9 +51,10 @@ test('G42ag: migrated sites ride the bare tokens', () => {
 });
 
 test('G42ag: token chains stay defined, primary stays live', () => {
-  assert.equal(tokens.split('--mint: var(--color-brand-soft);').length - 1, 1,
+  // G14c0 re-pin: the print ink reset repeats the alias.
+  assert.equal(tokens.split('--mint: var(--color-brand-soft);').length - 1, 2,
     'mint root definition moved');
-  assert.equal(tokens.split('--bg-subtle: var(--color-slate-50);').length - 1, 1,
+  assert.equal(tokens.split('--bg-subtle: var(--color-slate-50);').length - 1, 2, // G14c0: print reset repeats it
     'bg-subtle root definition moved');
   assert.equal(tokens.split('--surface-subtle: #f8faf9;').length - 1, 2, // G15a: print ink reset repeats the light value
     'surface-subtle root definition moved');

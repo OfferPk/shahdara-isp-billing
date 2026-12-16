@@ -82,7 +82,9 @@ test('G13z1-4: root alias census and hex census move together', () => {
   // Forty root aliases before this slice, plus thirteen.
   assert.equal(rootAliases, 53);
   const hexes = tokens.match(/#[0-9a-f]{6}\b/g) || [];
-  assert.equal(hexes.length, 287);
+  // G14c0 re-pin: print-reset duplicate literals alias their
+  // canonical reset token, 29 fewer hex spellings.
+  assert.equal(hexes.length, 258);
   assert.equal(new Set(hexes).size, 145);
 });
 

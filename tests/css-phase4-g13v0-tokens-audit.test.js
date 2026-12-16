@@ -59,7 +59,11 @@ test('G13v0-1: hex census is one spelling per colour', () => {
   // token carrying their exact light value, removing 13
   // more duplicate hex spellings; distinct colours
   // unchanged.
-  assert.equal(hexes.length, 287);
+  // G14c0 re-pin: the print ink reset aliases its duplicate
+  // light literals to the canonical reset token in the same
+  // rule, removing 29 more duplicate hex spellings; distinct
+  // colours unchanged.
+  assert.equal(hexes.length, 258);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
   assert.equal(new Set(hexes).size, 145);

@@ -51,7 +51,7 @@ test('G15a-1: flipped tokens reset to light values on all four flow roots', () =
     '--dk-muted: var(--color-neutral-500);',
     '--ds-line: #e2e8f0;',
     '--color-slate-900: #0f172a;',
-    '--text: #0f172a;',
+    '--text: var(--color-slate-900);', // G14c0: print duplicate literal aliases the canonical reset token, same resolved ink
     'color: var(--ink);',
   ]) assert.ok(tokenBlock.includes(decl), `reset carries ${decl}`);
 });

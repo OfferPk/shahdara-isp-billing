@@ -77,7 +77,9 @@ test('upstream redesign 4: banner CSS is the warm gradient card with the strip, 
   // Button text reuses --ds-card, which flips white-to-dark: #ffffff in
   // light, #182d27 in dark — dark text on the light gold, no hex in
   // components.css and no [data-theme] override needed.
-  assert.ok(tokensCss.includes('--ds-card: #ffffff;'), 'card token is white in light mode');
+  // G13z1 re-pin: root value aliases the canonical
+  // neutral token at the identical light value.
+  assert.ok(tokensCss.includes('--ds-card: var(--color-neutral-0);'), 'card token is white in light mode (G13z1 alias)');
   assert.ok(tokensCss.includes('--ds-card: var(--dk-surface);'), 'card token aliases --dk-surface in dark mode (G13w5, same computed value)');
   assert.ok(!componentsCss.includes('[data-theme="dark"] .overheads-due-banner .overheads-due-post'), 'no dark-mode override rule for the button');
   assert.ok(componentsCss.includes('.overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }'), 'subtitle is a full-width 12px/1.4 line'); // G13at: subtitle also break-word so a long word wraps

@@ -598,7 +598,9 @@ test('tokens: --ds-border exists in light + dark (the spec token was undefined)'
   // fallback); the overhaul defines it so the 1px solid borders
   // render from the token. Both values already existed in the file
   // (--ds-input-border), so no new distinct hex is introduced.
-  assert.ok(tokensSrc.includes('--ds-border: #cbd5e1;'), 'light --ds-border must be #cbd5e1');
+  // G13z1 re-pin: root value aliases --color-slate-300
+  // at the identical light value.
+  assert.ok(tokensSrc.includes('--ds-border: var(--color-slate-300);'), 'light --ds-border aliases slate-300 (G13z1, same computed value)');
   assert.ok(tokensSrc.includes('--ds-border: var(--dk-line);'), 'dark --ds-border aliases --dk-line (G13w5, same computed value)');
 });
 

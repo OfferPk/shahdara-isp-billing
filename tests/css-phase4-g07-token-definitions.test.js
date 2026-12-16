@@ -28,13 +28,16 @@ const DEFINED = {
   '--amber-strong': 'var(--amber)',
   '--badge-bg': 'var(--color-slate-100)',
   '--bg': 'var(--color-slate-50)',
-  '--bg-card': '#ffffff',
+  // G13z1 re-pin: root value aliases the canonical
+  // neutral token at the identical light value; the
+  // dark pair below is unchanged.
+  '--bg-card': 'var(--color-neutral-0)',
   '--bg-card-subtle': 'var(--color-slate-50)',
   '--bg-hover': 'rgba(0, 0, 0, 0.05)',
   '--bg-muted': 'var(--color-slate-50)',
   '--bg-soft': '#f4f8f6',
   '--bg-subtle': 'var(--color-slate-50)',
-  '--bg-surface': '#ffffff',
+  '--bg-surface': 'var(--color-neutral-0)', // G13z1, as --bg-card
   '--border': 'rgba(0, 0, 0, 0.1)',
   '--border-color': 'var(--ds-line)',
   '--border-width': '1px',

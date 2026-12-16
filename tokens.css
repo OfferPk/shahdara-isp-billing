@@ -368,21 +368,21 @@
   --ds-success-bg: #dcfce7;
   --ds-success-border: #86efac;
   --ds-warning: #b45309;
-  --ds-warning-bg: #fef3c7;
+  --ds-warning-bg: var(--color-warning-bg);
   --ds-warning-border: #fde68a;
   --ds-danger: #b91c1c;
   --ds-danger-bg: #fee2e2;
-  --ds-danger-border: #fca5a5;
+  --ds-danger-border: var(--color-danger-light);
   --ds-danger-strong: #dc2626;
   --ds-line: #e2e8f0;
-  --ds-border: #cbd5e1;
-  --ds-canvas: #f4f7f5;
-  --ds-card: #ffffff;
-  --ds-nested: #f8fafc;
+  --ds-border: var(--color-slate-300);
+  --ds-canvas: var(--color-neutral-100);
+  --ds-card: var(--color-neutral-0);
+  --ds-nested: var(--color-slate-50);
   --ds-tabs-bg: #eef2f0;
-  --ds-input-border: #cbd5e1;
-  --ds-label: #475569;
-  --ds-divider: #f1f5f9;
+  --ds-input-border: var(--color-slate-300);
+  --ds-label: var(--color-slate-600);
+  --ds-divider: var(--color-slate-100);
   --ds-footer-good: #f0fdf4;
   --ds-footer-bad: #fef2f2;
   --ds-radius: 12px;
@@ -429,7 +429,7 @@
   --fm-hud-amber-label: #9a3412;
   --fm-hud-amber-sub: #7c2d12;
   --fm-hud-mint-sub: #064e3b;
-  --qc-emerald-text: #047857;
+  --qc-emerald-text: var(--color-emerald-dark);
   --qc-chip-full-border: #6ee7b7;
   --qc-rose-bg: #fff1f2;
   --qc-rose-border: #fecdd3;
@@ -461,7 +461,7 @@
      existing dark hexes (0 new distinct hex). */
   --mohalla-band-low: #ef4444;
   --mohalla-band-mid: #f59e0b;
-  --mohalla-band-high: #10b981;
+  --mohalla-band-high: var(--color-emerald);
   --qc-purple-border: #ede9fe;
   --mohalla-card-shadow: 0 3px 10px rgba(15, 23, 42, .05);
   /* Customers stat cards (2026-11-21): soft semantic tints for the
@@ -560,13 +560,13 @@
   --amber-strong: var(--amber);
   --badge-bg: var(--color-slate-100);
   --bg: var(--color-slate-50);
-  --bg-card: #ffffff;
+  --bg-card: var(--color-neutral-0);
   --bg-card-subtle: var(--color-slate-50);
   --bg-hover: rgba(0, 0, 0, 0.05);
   --bg-muted: var(--color-slate-50);
   --bg-soft: #f4f8f6;
   --bg-subtle: var(--color-slate-50);
-  --bg-surface: #ffffff;
+  --bg-surface: var(--color-neutral-0);
   --border: rgba(0, 0, 0, 0.1);
   --border-color: var(--ds-line);
   --border-width: 1px;

@@ -13845,7 +13845,22 @@ export const VISIBLE_TEXT_UR = {
   'Pt Final (kPa):': 'Pt حتمی (kPa):',
   'Duration (hrs):': 'دورانیہ (hrs):',
   'T0 Temp (°C):': 'T0 درجہ حرارت (°C):',
-  'Tt Temp (°C):': 'Tt درجہ حرارت (°C):'
+  'Tt Temp (°C):': 'Tt درجہ حرارت (°C):',
+  // CSS Phase 4 G22j6 (content-words slice 149): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped, and keyed labels stay with their own
+  // translation keys. The aria lane is closed, so this slice
+  // adds visible words only.
+  'Clamp Pull (N):': 'کلیمپ کھچاؤ (N):',
+  'Cable Anchor Clamped:': 'کیبل اینکر کلیمپ شدہ:',
+  'Enclosure / Joint Ref:': 'انکلوژر / جوائنٹ حوالہ:',
+  'Inspecting Lineman:': 'معائنہ کرنے والا لائن مین:',
+  'Shahdara Climate Presets:': 'شاہدرہ موسمی پری سیٹس:',
+  'Thermal Cycle Profile:': 'تھرمل سائیکل پروفائل:',
+  'Buffer Tube Polymer:': 'بفر ٹیوب پولیمر:',
+  'Thixotropic Filling Compound:': 'تھکسوٹروپک فلنگ کمپاؤنڈ:',
+  'Min Temp (°C):': 'کم از کم درجہ حرارت (°C):',
+  'Max Temp (°C):': 'زیادہ سے زیادہ درجہ حرارت (°C):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

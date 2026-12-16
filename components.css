@@ -395,6 +395,7 @@ input[readonly], textarea[readonly] {
   border-collapse: collapse;
 }
 .ds-table-card th {
+  overflow-wrap: anywhere;
   font-size: var(--text-table-head);
   font-weight: 700;
   letter-spacing: 1.1px;
@@ -458,7 +459,7 @@ input[readonly], textarea[readonly] {
    on specificity, so no important flag is needed here. */
 .shop-settlement-card p.shop-aging-line { justify-content: flex-start; overflow-wrap: anywhere; }
 .shop-aging-remind-btn { margin: 6px 0 var(--space-2); min-height: 48px; }
-.shop-aging-remind-link { color: var(--color-pending); font-size: 12px; font-weight: 700; }
+.shop-aging-remind-link { color: var(--color-pending); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
 /* Collect Tab polish: the per-shop WhatsApp reminder link becomes a
    compact pill button (same recipient-less wa.me draft href). */
 /* G22e: remind pill migrated onto .ds-status--paid (top of file);
@@ -604,7 +605,7 @@ input[readonly], textarea[readonly] {
 .profile-uptime-cert-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-uptime-cert-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .uptime-certificate-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
-.uptime-certificate-customer { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.uptime-certificate-customer { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .uptime-certificate-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
 .uptime-certificate-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
 .uptime-certificate-month {
@@ -616,7 +617,7 @@ input[readonly], textarea[readonly] {
   color: var(--ink);
   font-size: var(--text-md);
 }
-.uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .profile-referral-section { margin-top: var(--space-4); }
 .profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -816,7 +817,7 @@ input[readonly], textarea[readonly] {
 .area-signal-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); }
 .area-signal-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .area-signal-name { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
-.area-signal-average { font-size: 20px; color: var(--ink); }
+.area-signal-average { font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
 .area-signal-average-none { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-summary small { color: var(--muted); overflow-wrap: anywhere; }
 .area-signal-rows { list-style: none; margin: var(--space-2-5) 0 2px; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
@@ -1741,7 +1742,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-book-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-162: WDM converter A/B matcher — token-only, inside the Stock Book modal. */
 .wdm-matcher-panel { margin: var(--space-2) 0 var(--space-4); }
-.wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; }
+.wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; overflow-wrap: anywhere; }
 .wdm-matcher-warning span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .wdm-matcher-card p strong { text-align: left; }
@@ -1792,7 +1793,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-card .outage-impact-message { display: block; color: var(--ink); overflow-wrap: break-word; }
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; }
-.outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); }
+.outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); overflow-wrap: anywhere; }
 .profile-outage-section { margin-top: var(--space-4); }
 .profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2857,6 +2858,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   overflow-wrap: break-word;
 }
 .uptime-current {
+  overflow-wrap: anywhere;
   margin: var(--space-2-5) 0 0;
   font-size: 12px;
   font-weight: 700;
@@ -3342,7 +3344,7 @@ button:not([hidden]).qc-shop-chip {
      (slow step doubled, value-identical). */
   transition: width calc(var(--motion-slow) * 2) ease;
 }
-.collection-forecast-collected { margin: var(--space-2) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.collection-forecast-collected { margin: var(--space-2) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 /* Reports Closing polish: the New Customers count is a compact
    emerald pill badge next to the title (the duplicate count line is
    removed), and the month-compare diff is a semantic pill by
@@ -3496,11 +3498,11 @@ button:not([hidden]).qc-shop-chip {
   color: var(--ink);
   font-size: var(--text-md);
 }
-.zone-sheet-month { margin: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); }
+.zone-sheet-month { margin: 0; color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .zone-sheet-month strong { color: var(--ink); overflow-wrap: anywhere; }
 .zone-sheet-waada { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); color: var(--ink); font-size: var(--text-sm); }
 .zone-sheet-waada input { width: 18px; height: 18px; accent-color: var(--green); }
-.zone-sheet-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.zone-sheet-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 
 /* SISP-180: Final Pre-Lock WhatsApp Notice queue dialog (token-only;
    the dialog itself uses the shared .billing-modal shell →
@@ -3555,7 +3557,7 @@ button:not([hidden]).qc-shop-chip {
   color: var(--ink);
   font-size: var(--text-md);
 }
-.bill-voucher-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); }
+.bill-voucher-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 
 /* SISP-60: Expense Voucher Book dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)). */

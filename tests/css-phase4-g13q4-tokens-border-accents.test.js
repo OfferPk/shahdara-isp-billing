@@ -74,10 +74,11 @@ test('G13q4-5: dashboard, nav and small sheets ride, other sheets do not yet, no
   assert.equal((dashCss.match(/var\(--border-width-2\)/g) || []).length, 4);
   assert.equal((dashCss.match(/var\(--border-width-4\)/g) || []).length, 2);
   // G13q7: nav.css rides --border-width-2 at its 3 accent sites.
+  // G14f6: +2 forced-colours outline sites ride the same token.
   // G13q8: the small sheets now ride the accent tokens too; the
   // remaining sheets keep their own later slices.
   const navCss = strip(read('nav.css'));
-  assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 3);
+  assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 5); // G14f6
   assert.ok(!navCss.includes('var(--border-width-1-5)'));
   assert.ok(!navCss.includes('var(--border-width-4)'));
   // G13w1: components.css now rides the accent tokens at its

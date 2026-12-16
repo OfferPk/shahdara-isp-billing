@@ -359,5 +359,5 @@ test('HTML and CSS integrity: PWA elements, modal, and responsive styles exist',
   assert.ok(css.includes('.pwa-install-banner'), 'nav.css has .pwa-install-banner');
   assert.ok(css.includes('.pwa-status-dialog'), 'nav.css has .pwa-status-dialog');
   assert.ok(css.includes('.pwa-banner-install-btn'), 'nav.css has .pwa-banner-install-btn');
-  assert.ok(css.includes('min-height: 44px'), 'nav.css enforces 44px min touch target');
+  assert.ok(css.includes('min-height: var(--btn-min-h)'), 'nav.css enforces 44px min touch target (G14f6: via --btn-min-h)');
 });

@@ -99,6 +99,11 @@ function sizes(bodies) {
     for (const m of b.matchAll(/(?:min-height|height|min-width|width)\s*:\s*([\d.]+)px/g)) {
       out.push(Number(m[1]));
     }
+    // G14f6: touch-target sizes may ride the button tokens
+    // (--btn-min-h is exactly 44px, --btn-min-h-lg 48px).
+    for (const m of b.matchAll(/(?:min-height|height|min-width|width)\s*:\s*var\(--btn-min-h(-lg)?\)/g)) {
+      out.push(m[1] ? 48 : 44);
+    }
   }
   return out;
 }

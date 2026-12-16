@@ -1,0 +1,57 @@
+// CSS Phase 4 G14f6 — nav px exact-token slice. The spacing
+// scale itself is already fully token-ridden in nav.css
+// (G39a/G49d: no exact-scale padding/margin/gap literal
+// remains; the 14/18px spacing tail has no token and naming
+// belongs to the tokens lane). This slice rides the next 24
+// px literals whose exact semantic token already exists:
+// touch-target sizes on --btn-min-h / --btn-min-h-lg (named
+// for exactly these height rules) and the two forced-colours
+// outline widths on --border-width-2. Each token is defined
+// once in tokens.css and never redefined for dark, so no
+// rendered size can move in either theme.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (css.match(re) || []).length;
+
+test('G14f6: tokens defined once, exact values', () => {
+  const tokens = read('tokens.css');
+  for (const t of ['--btn-min-h: 44px;', '--btn-min-h-lg: 48px;',
+    '--border-width-2: 2px;']) {
+    assert.equal(tokens.split(t).length - 1, 1, t);
+  }
+});
+
+test('G14f6: touch-target sizes ride the button tokens', () => {
+  assert.equal(count(/var\(--btn-min-h\)/g), 19);
+  assert.equal(count(/var\(--btn-min-h-lg\)/g), 3);
+  assert.equal(count(/: 44px;/g), 0);
+  assert.equal(count(/: 48px;/g), 0);
+});
+
+test('G14f6: forced-colours outlines ride the border token', () => {
+  assert.equal(count(/outline: var\(--border-width-2\) solid Highlight;/g), 2);
+  assert.equal(count(/outline: 2px/g), 0);
+});
+
+test('G14f6: px census falls by the slice, fences hold', () => {
+  const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+    .map((m) => [m[1], m[2].trim()]);
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 391);
+  assert.equal(count(/var\(--/g), 2910);
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+});
+
+test('G14f6: spacing tail stays literal until named', () => {
+  // 14/18px padding/gap have no spacing token; borrowing a
+  // radius token would misname the value, so they stay.
+  assert.match(css, /padding: 14px/);
+  assert.match(css, /gap: 18px/);
+});

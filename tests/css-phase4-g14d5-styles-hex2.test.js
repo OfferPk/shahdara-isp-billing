@@ -1,0 +1,88 @@
+// CSS Phase 4 G14d5 — styles.css hex slice 2 (exact-token ride).
+// The next 24 literal hex sites in file order whose value has an
+// exact token AND whose rendered colour cannot move: every
+// selector already carries a [data-theme="dark"] override for the
+// same property, so the token's dark value is never what paints.
+// Light rendering is the same colour; print resets restore the
+// root value inside the print modals. No new hex; parity
+// untouched. Pool after this slice: 88 exact-token sites.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (bare.match(re) || []).length;
+const rootValue = (name) => {
+  const m = tokens.match(new RegExp(`${name}:\\s*([^;]+);`));
+  return m && m[1].trim();
+};
+
+test('G14d5-1: hex census drops by the 24 ridden sites', () => {
+  const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 1358, 'hex occurrences');
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 450, 'distinct hex');
+  assert.equal(count(/var\(--/g), 6190, 'token reads');
+});
+
+test('G14d5-2: stock pill sites ride exact root values', () => {
+  assert.equal(rootValue('--color-warning-bg'), '#fef3c7');
+  assert.equal(rootValue('--color-warning'), '#92400e');
+  assert.equal(rootValue('--ds-warning-border'), '#fde68a');
+  assert.equal(rootValue('--ds-success-bg'), '#dcfce7');
+  assert.match(bare, /\.stock-status-pill\.pill-warning \{\s*background: var\(--color-warning-bg\);\s*color: var\(--color-warning\);\s*border: 1px solid var\(--ds-warning-border\);/);
+  assert.match(bare, /\.stock-status-pill\.pill-success \{\s*background: var\(--ds-success-bg\);/);
+});
+
+test('G14d5-3: batch and summary surface sites ride exact root values', () => {
+  assert.equal(rootValue('--bg-soft'), '#f4f8f6');
+  assert.equal(rootValue('--surface-subtle'), '#f8faf9');
+  assert.equal(rootValue('--color-slate-100'), '#f1f5f9');
+  assert.equal(rootValue('--color-slate-700'), '#334155');
+  assert.match(bare, /\.batch-receipt-controls \{[^}]*background: var\(--bg-soft\);/);
+  assert.match(bare, /\.batch-receipt-slips-container \{[^}]*background: var\(--surface-subtle\);/);
+  assert.match(bare, /\.batch-slip-stub \{\s*background: var\(--color-slate-100\);/);
+  assert.match(bare, /\.customer-technical-summary \{[^}]*color: var\(--color-slate-700\);/);
+});
+
+test('G14d5-4: statement sites ride exact root values', () => {
+  assert.equal(rootValue('--ds-line'), '#e2e8f0');
+  assert.equal(rootValue('--ds-tabs-bg'), '#eef2f0');
+  assert.equal(rootValue('--color-slate-50'), '#f8fafc');
+  assert.equal(rootValue('--ds-danger'), '#b91c1c');
+  assert.equal(rootValue('--ds-footer-bad'), '#fef2f2');
+  assert.match(bare, /\.statement-mini-table th \{\s*text-align: start;\s*background: var\(--color-slate-100\);[^}]*border-bottom: 1px solid var\(--ds-line\);/);
+  assert.match(bare, /\.statement-mini-table td \{[^}]*border-bottom: 1px solid var\(--ds-tabs-bg\);/);
+  assert.match(bare, /\.statement-trend-svg \{\s*display: block;\s*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/);
+  assert.match(bare, /\.statement-overdue-badge \{[^}]*color: var\(--ds-danger\);\s*background: var\(--ds-footer-bad\);/);
+  assert.match(bare, /\.statement-detail-list > div \{[^}]*border-bottom: 1px solid var\(--ds-tabs-bg\);/);
+  assert.match(bare, /\.statement-info-box \{[^}]*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/);
+  assert.match(bare, /\.statement-summary-card \{[^}]*background: var\(--color-slate-100\);/);
+  assert.match(bare, /\.statement-table th \{\s*background: var\(--color-slate-100\);\s*color: var\(--color-slate-700\);/);
+  assert.match(bare, /\.statement-table td \{[^}]*border-bottom: 1px solid var\(--ds-line\);/);
+  assert.match(bare, /\.opening-balance-row td \{\s*background: var\(--color-slate-50\);/);
+  assert.match(bare, /\.statement-footer \{[^}]*border-top: 1px solid var\(--ds-line\);/);
+});
+
+test('G14d5-5: flipping-token selectors keep their dark override', () => {
+  // Each selector below rides a token whose dark value differs;
+  // the pre-existing dark rule for the same property must stay,
+  // so dark rendering is unchanged.
+  for (const sel of [
+    '.stock-status-pill.pill-warning', '.stock-status-pill.pill-success',
+    '.batch-receipt-controls', '.batch-receipt-slips-container',
+    '.batch-slip-stub', '.customer-technical-summary',
+    '.statement-mini-table th', '.statement-mini-table td',
+    '.statement-trend-svg', '.statement-overdue-badge',
+    '.statement-detail-list > div', '.statement-info-box',
+    '.statement-summary-card', '.statement-table th',
+    '.statement-table td', '.opening-balance-row td',
+    '.statement-footer',
+  ]) {
+    assert.ok(
+      bare.includes(`[data-theme="dark"] ${sel}`),
+      `dark override present for ${sel}`,
+    );
+  }
+});

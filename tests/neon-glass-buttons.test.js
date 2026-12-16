@@ -100,8 +100,8 @@ test('neon glassy: the two classes exist in components.css and the gradient ride
     'primary gradient must spell the two token vars, not literals');
   assert.match(glass, /background:\s*var\(--btn-glass-secondary-bg\)/,
     'secondary background must spell the tint token');
-  assert.match(neon, /border:\s*1px solid var\(--btn-glass-primary-border\)/);
-  assert.match(glass, /border:\s*1px solid var\(--btn-glass-secondary-border\)/);
+  assert.match(neon, /border:\s*var\(--border-width\) solid var\(--btn-glass-primary-border\)/); // G13z9: width rides exact token
+  assert.match(glass, /border:\s*var\(--border-width\) solid var\(--btn-glass-secondary-border\)/); // G13z9: width rides exact token
   // The spec's failing stops must be nowhere in the new CSS.
   assert.ok(!((componentsCss + tokensCss).includes('rgba(16, 185, 129, 0.85)')),
     'spec gradient stop rgba(16,185,129,0.85) still present — it fails contrast');

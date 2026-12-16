@@ -13,7 +13,7 @@ test('shared .ds-stat card is token-built with the reference geometry', () => {
   assert.ok(block.length > 0, 'components.css carries the stat-card block');
   assert.ok(block.includes('.ds-stat {'), 'base card class');
   assert.ok(block.includes('background: var(--surface)'), 'theme surface, no hardcoded white');
-  assert.ok(block.includes('border: 1px solid var(--line)'), 'thin theme border');
+  assert.ok(block.includes('border: var(--border-width) solid var(--line)'), 'thin theme border'); // G13z9: width rides exact token
   assert.ok(block.includes('border-radius: var(--radius-lg)'), 'generous radius (18px token)');
   assert.ok(block.includes('box-shadow: var(--elevation-1)'), 'soft token shadow');
   assert.ok(block.includes('.ds-stat__icon'), 'icon tile');

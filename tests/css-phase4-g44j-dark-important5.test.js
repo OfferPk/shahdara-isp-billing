@@ -51,7 +51,7 @@ test('G44j: ds-chip borders demoted, background/colour flags stay', () => {
   }
   const comp = strip(read('components.css'));
   assert.ok(comp.includes('.ds-chip[aria-pressed="true"] { background: var(--ds-brand); color: var(--white); }'));
-  assert.ok(comp.includes('border: 1px solid CanvasText;'));
+  assert.ok(comp.includes('border: var(--border-width) solid CanvasText;')); // G13z9: width rides exact token
 });
 
 test('G44j: important-tier light rivals stay flagged in dark', () => {

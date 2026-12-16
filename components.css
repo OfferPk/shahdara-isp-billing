@@ -4987,7 +4987,7 @@ button:not([hidden]).help-info-btn {
 .shift-weekday-field { display: inline-flex; flex-direction: column; gap: var(--space-1); font-size: 12px; overflow-wrap: anywhere; }
 .shift-weekday-label { font-size: 12px; overflow-wrap: break-word; }
 .shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
-.shift-weekday-pill { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 6px var(--space-2-5); font-size: 12px; cursor: pointer; min-height: 0; }
+.shift-weekday-pill { border: var(--border-width) solid var(--line); background: var(--surface); border-radius: var(--radius-pill); padding: 6px var(--space-2-5); font-size: 12px; cursor: pointer; min-height: 0; }
 .shift-weekday-pill.is-on { background: var(--color-success); border-color: var(--color-success); color: var(--white); font-weight: 700; }
 
 /* Area & Mohalla Analytics compact module (Nov 2026): ONE module
@@ -5004,8 +5004,8 @@ button:not([hidden]).help-info-btn {
 .area-analytics-tab .ds-action-icon svg,
 .area-analytics-toggle .ds-action-icon svg { width: 14px; height: 14px; flex: none; }
 .area-analytics-jump { display: flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.area-analytics-jump-select { min-width: 0; max-width: 180px; padding: 7px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font: inherit; }
-.area-analytics-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--space-2-5); padding: 7px var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.area-analytics-jump-select { min-width: 0; max-width: 180px; padding: 7px var(--space-2); border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font: inherit; }
+.area-analytics-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--space-2-5); padding: 7px var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
 .area-analytics-toggle[hidden] { display: none; }
 .area-analytics-toggle.is-expanded .ds-action-icon svg { transform: rotate(180deg); }
 #areaAnalyticsModule .xest-group + .xest-group { margin-top: 14px; }
@@ -5055,7 +5055,7 @@ button:not([hidden]).help-info-btn {
   background: linear-gradient(135deg, var(--btn-glass-primary-top), var(--btn-glass-primary-bottom));
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  border: 1px solid var(--btn-glass-primary-border);
+  border: var(--border-width) solid var(--btn-glass-primary-border);
   box-shadow: 0 4px 18px var(--btn-glass-glow), inset 0 1px 1px var(--btn-glass-highlight);
   color: var(--white);
   font-weight: 700;
@@ -5078,7 +5078,7 @@ button.btn-neon-glass:not(:disabled):active {
   background: var(--btn-glass-secondary-bg);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 1px solid var(--btn-glass-secondary-border);
+  border: var(--border-width) solid var(--btn-glass-secondary-border);
   box-shadow: 0 2px 10px var(--btn-glass-shadow), inset 0 1px 0 var(--btn-glass-highlight-strong);
   transition: transform var(--motion-slow) ease, box-shadow var(--motion-slow) ease, border-color var(--motion-slow) ease, background-color var(--motion-slow) ease;
 }
@@ -5122,7 +5122,7 @@ button.btn-glass-secondary:not(:disabled):active {
   max-width: 100%;
   max-height: 220px;
   margin: 0 auto var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--ds-radius);
   object-fit: contain;
 }
@@ -5143,7 +5143,7 @@ button.btn-glass-secondary:not(:disabled):active {
    fieldset forcing its container wider than the screen. No display
    is set here, so [hidden] fieldsets stay hidden. */
 fieldset {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-3);
   margin: 0;
@@ -5195,14 +5195,14 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
    buttons drop their blur when transparency is reduced. */
 @media (forced-colors: active) {
   .ds-status, .backup-health-badge,
-  .ds-skeleton, .roster-pill { border: 1px solid CanvasText; }
+  .ds-skeleton, .roster-pill { border: var(--border-width) solid CanvasText; }
   .roster-pill[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 @media (prefers-contrast: more) {
   .daisy-node-archived, .pending-works-card.pending-works-done,
   .roster-pill--zero, .suspense-card-claimed,
   .supplier-khata-card-settled { opacity: 1; }
-  .ds-status, .backup-health-badge { border: 1px solid var(--muted); }
+  .ds-status, .backup-health-badge { border: var(--border-width) solid var(--muted); }
 }
 @media (prefers-reduced-transparency: reduce) {
   .btn-neon-glass, .btn-glass-secondary {
@@ -5248,7 +5248,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 .ds-pie-legend { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.9; overflow-wrap: break-word; }
 .ds-legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
 .ds-plain-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; overflow-wrap: break-word; }
-.ds-list-row { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: break-word; }
+.ds-list-row { padding: 6px 0; border-top: var(--border-width) solid var(--line); overflow-wrap: break-word; }
 .ds-status-good { color: var(--ds-success); font-weight: 700; overflow-wrap: break-word; }
 .ds-status-bad { color: var(--ds-danger); font-weight: 700; overflow-wrap: break-word; }
 
@@ -5351,7 +5351,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .loyalty-badge, .same-name-badge, .shop-aging-badge,
   .shop-aging-remind-pill, .month-end-wizard-status, .sla-vip-badge,
   .register-advance-badge, .commission-badge, .ds-chip {
-    border: 1px solid CanvasText;
+    border: var(--border-width) solid CanvasText;
   }
   .ds-status--baqaya, .ds-status--overdue,
   .ds-chip--pending, .ds-chip--overdue { border-style: dashed; }
@@ -5365,7 +5365,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   .loyalty-badge, .same-name-badge, .shop-aging-badge,
   .shop-aging-remind-pill, .month-end-wizard-status, .sla-vip-badge,
   .register-advance-badge, .commission-badge, .ds-chip {
-    border: 1px solid var(--muted);
+    border: var(--border-width) solid var(--muted);
   }
   input[type="date"]::-webkit-calendar-picker-indicator,
   input[type="month"]::-webkit-calendar-picker-indicator,

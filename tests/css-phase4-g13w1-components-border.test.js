@@ -73,10 +73,11 @@ test('G13w1-5: tail pinned, hex zero, important and clip census unmoved', () => 
   // disclosed for their own later slices. G13w6 rode the
   // first 24 literal sites onto var(--border-width) and
   // G13w9 and G13x3 the next 24 each, so the disclosed tail
-  // is now 12 (G13x6, G13y1, G13y5, G13y6, G13y8, G13z2,
-  // G13z5 the next 24 each); G13z2 also rode the qr frame
-  // onto --border-width-3, leaving no literal 3px border.
-  assert.equal(accentLit('1px'), 12);
+  // is now 0 (G13x6, G13y1, G13y5, G13y6, G13y8, G13z2,
+  // G13z5 the next 24 each, G13z9 the final 12 — lane
+  // closed); G13z2 also rode the qr frame onto
+  // --border-width-3, leaving no literal 3px border.
+  assert.equal(accentLit('1px'), 0);
   assert.equal(accentLit('3px'), 0);
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 16);

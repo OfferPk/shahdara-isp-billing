@@ -32,7 +32,7 @@ test('G14e0-1: profile sheet rides --z-1055, backdrop stays one step below', () 
 test('G14e0-2: first 24 black/white rgba ride color-mix at identical alpha', () => {
   // G14e3+G14e5+G14e7 re-pin: all 92 black/white rgba
   // ride color-mix; the black/white lane is closed.
-  assert.equal(count(/\brgba\(/g), 73);
+  assert.equal(count(/\brgba\(/g), 49); // G14e9 re-pin: 24 coloured ride stable tokens
   assert.equal(count(/color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
   // No pure black/white rgba remains ahead of the wizard
   // step pill border, the 24th ridden site in file order.
@@ -55,7 +55,7 @@ test('G14e0-3: mono stacks audited — none matches --font-mono exactly', () => 
 test('G14e0-4: remaining rgba are coloured only (G14e7 close)', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 73);
+  assert.equal(rgba.length, 49);
   assert.equal(rgba.filter((c) => c === '0,0,0').length, 0);
   assert.equal(rgba.filter((c) => c === '255,255,255').length, 0);
 });
@@ -63,7 +63,7 @@ test('G14e0-4: remaining rgba are coloured only (G14e7 close)', () => {
 test('G14e0-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 2847);
+  assert.equal(count(/var\(--/g), 2871);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

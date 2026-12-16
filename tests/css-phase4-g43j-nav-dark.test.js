@@ -49,9 +49,11 @@ test('G43j: advisory panels stay always-dark, tools text flips', () => {
 });
 
 test('G43j: black-alpha hairlines flip to white-alpha in dark', () => {
-  assert.match(nav, /\[data-theme="dark"\] \.wizard-progress-track,[^}]*background: rgba\(255, 255, 255, 0\.08\)/);
-  assert.match(nav, /\[data-theme="dark"\] \.wizard-summary-header \{[^}]*border-bottom-color: rgba\(255, 255, 255, 0\.08\)/);
-  assert.match(nav, /\[data-theme="dark"\] \.sheet-context-clear:hover \{[^}]*background: rgba\(255, 255, 255, 0\.08\)/);
+  // G14e7 re-pin: the white-alpha sites ride color-mix at
+  // the identical alpha (black/white rgba lane closed).
+  assert.match(nav, /\[data-theme="dark"\] \.wizard-progress-track,[^}]*background: color-mix\(in srgb, white 8%, transparent\)/);
+  assert.match(nav, /\[data-theme="dark"\] \.wizard-summary-header \{[^}]*border-bottom-color: color-mix\(in srgb, white 8%, transparent\)/);
+  assert.match(nav, /\[data-theme="dark"\] \.sheet-context-clear:hover \{[^}]*background: color-mix\(in srgb, white 8%, transparent\)/);
   const darkCount = (nav.match(/\[data-theme="dark"\]/g) || []).length;
   assert.ok(darkCount <= 278, `dark selectors ${darkCount} over fence`);
 });

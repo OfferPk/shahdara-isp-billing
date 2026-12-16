@@ -153,15 +153,17 @@ test('G14c3-5: consumer census closes the sheet', () => {
   }
   const selfUsed = new Set(
     [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
-  // 348 names have an external consumer, one is read only
-  // by other tokens, and the thirteen unused names are
+  // 349 names have an external consumer, one is read only
+  // by other tokens, and the twelve unused names are
+  // G14c6 re-pin: the nav offline banner adopted --z-nav,
+  // so the used census grew by one and it leaves the list.
   // the closed G13z6 registry/scale list.
-  assert.equal(names.filter((n) => used.has(n)).length, 348);
+  assert.equal(names.filter((n) => used.has(n)).length, 349);
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+    '--color-partial', '--radius-xl', '--z-sticky',
   ]);
 });

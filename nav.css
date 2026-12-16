@@ -2078,7 +2078,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   right: var(--space-4);
   max-width: 520px;
   margin: 0 auto;
-  z-index: 1050;
+  z-index: var(--z-nav);
   display: flex;
   align-items: center;
   justify-content: space-between;

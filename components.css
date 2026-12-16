@@ -617,6 +617,7 @@ input[readonly], textarea[readonly] {
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-md);
+  overflow-wrap: anywhere;
 }
 .uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .profile-referral-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
@@ -875,6 +876,7 @@ body.field-mode-open { overflow: hidden; }
   color: var(--ink);
   padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 /* G44b: .field-mode-view sets no display and JS only toggles the hidden
    attribute, so this author rule (0,2,0) hides it without the flag. */
@@ -3101,6 +3103,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 .field-mode-remainder-waada {
   margin: var(--space-2-5) 0 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-remainder-waada[hidden] {
   display: none;
@@ -3116,6 +3119,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    wraps on narrow phones instead of squeezing the picker. */
 .qc-package-box {
   margin: var(--space-2-5) 0 0;
+  overflow-wrap: anywhere;
 }
 .qc-package-box:empty {
   display: none;
@@ -3149,6 +3153,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    the row is a full-width tap target and hides when empty. */
 .qc-late-fee-waiver-box {
   margin: var(--space-2-5) 0 0;
+  overflow-wrap: anywhere;
 }
 .qc-late-fee-waiver-box:empty {
   display: none;
@@ -3184,6 +3189,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    selected. Theme tokens only, so light and dark render alike. */
 .qc-shop-row {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .qc-shop-row[hidden] {
   display: none;
@@ -3821,6 +3827,7 @@ button.expense-roznamcha-badge {
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .field-mode-hide-contacted { margin: var(--space-2) 2px 0; }
 .reminder-contact-badge-row { display: block; margin-top: var(--space-1); overflow-wrap: anywhere; }
@@ -4346,7 +4353,7 @@ button.expense-roznamcha-badge {
 .speed-entry-toolbar .form-input { width: auto; }
 .speed-entry-legend { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-head, .speed-entry-row { display: grid; grid-template-columns: 2rem minmax(9rem, 1.4fr) minmax(5.5rem, .6fr) 3.2rem minmax(6.5rem, .8fr) minmax(8rem, 1fr); gap: var(--space-2); align-items: center; }
-.speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); }
+.speed-entry-head { font-size: var(--text-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 0 var(--space-1) var(--space-1); overflow-wrap: anywhere; }
 .speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; overflow-wrap: anywhere; }
 .speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 40px; overflow-wrap: anywhere; }
 .speed-entry-row-recorded { border-color: var(--green); background: var(--color-paid-bg); }
@@ -4416,7 +4423,7 @@ button.expense-roznamcha-badge {
 .owner-pin-input { letter-spacing: 0.35em; font-size: var(--text-lg); max-width: 220px; }
 .owner-pin-status { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .owner-pin-error { margin: 0; color: var(--color-overdue); font-size: var(--text-sm); font-weight: 600; overflow-wrap: break-word; }
-.owner-pin-toggle { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--ink); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.owner-pin-toggle { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--ink); font-size: var(--text-sm); font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 .owner-pin-toggle input { width: 18px; height: 18px; accent-color: var(--green); }
 .owner-pin-footer { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-3); padding: 0; overflow-wrap: anywhere; }
 /* SISP-67: Zone Field Dispatch Board — open field work grouped by
@@ -4487,7 +4494,7 @@ button.field-dispatch-item { cursor: pointer; }
 .manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-main small { color: var(--muted); overflow-wrap: anywhere; }
 .manual-baqaya-note { color: var(--ink); overflow-wrap: break-word; }
-.manual-baqaya-side { display: grid; gap: 2px; justify-items: end; text-align: end; color: var(--ink); font-variant-numeric: var(--numeric); }
+.manual-baqaya-side { display: grid; gap: 2px; justify-items: end; text-align: end; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .manual-baqaya-status { border-radius: var(--radius-pill); padding: 1px var(--space-2); font-size: 12px; font-weight: 700; }
 .manual-baqaya-status-pending { background: var(--color-pending-bg); color: var(--color-overdue); }
 .manual-baqaya-status-partial { background: var(--amber-bg); color: var(--amber); }
@@ -4835,7 +4842,7 @@ button:not([hidden]).help-info-btn {
 .mohalla-card-btn::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--mohalla-band); }
 .mohalla-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); overflow-wrap: anywhere; }
 .mohalla-card-head strong { font-size: 14px; overflow-wrap: anywhere; }
-.mohalla-card-head-right { display: inline-flex; align-items: center; gap: var(--space-1); }
+.mohalla-card-head-right { display: inline-flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
 .mohalla-card-customers { font-size: var(--text-xs); font-weight: 600; color: var(--color-slate-700); background: var(--color-slate-100); padding: 2px var(--space-2); border-radius: var(--radius-pill); white-space: nowrap; }
 .mohalla-card-chevron { font-size: 14px; font-weight: 700; color: var(--muted); }
 .mohalla-card-status { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
@@ -4908,7 +4915,7 @@ button:not([hidden]).help-info-btn {
 .pending-card-phone-line { font-size: 0.84rem; color: var(--color-slate-600); overflow-wrap: break-word; }
 .pending-card-meta-line strong { color: var(--color-slate-900); overflow-wrap: anywhere; }
 .pending-add-phone-btn { font-size: var(--text-xs); padding: 3px var(--space-2); min-height: 30px; margin-left: var(--space-1); }
-.pending-card-actions { justify-content: flex-end; margin-top: 2px; }
+.pending-card-actions { justify-content: flex-end; margin-top: 2px; overflow-wrap: anywhere; }
 .pending-card-actions button, .pending-card-actions a { min-height: 36px; padding: 6px var(--space-2-5); }
 
 /* Reports Tab Part 4B(1): Operations panels never overflow the viewport.

@@ -131,7 +131,8 @@ test('D1 pin: the base bar rule still scrolls on wide screens (desktop unchanged
   // its padding is the card padding 10px 12px (the old 8px 0 is gone).
   assert.ok(bar.includes('padding: var(--space-2-5) var(--space-3)'), 'bar padding must be the card padding 10px 12px');
   assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
-  assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
+  // G13z2: width rides --border-width (exactly 1px).
+  assert.ok(bar.includes('border: var(--border-width) solid var(--line)'), 'bar must carry the card border');
   assert.ok(bar.includes('border-radius: var(--ds-radius)'), 'bar must carry the card radius');
 });
 

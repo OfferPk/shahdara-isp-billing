@@ -43,10 +43,13 @@ test('G13z0-3: it sits in scale order in :root, before any dark block', () => {
 });
 
 test('G13z0-4: naming only — no consumer sheet rides it yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
-    'styles.css']) {
+  // G13z2 re-pin: the components qr frame is the first
+  // consumer; the other sheets still do not ride it.
+  for (const f of ['dashboard.css', 'nav.css', 'styles.css']) {
     assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
   }
+  assert.equal((strip(read('components.css'))
+    .match(/var\(--border-width-3\)/g) || []).length, 1);
 });
 
 test('G13z0-5: the literal 3px sites it will serve are still there, no hex added', () => {
@@ -56,7 +59,10 @@ test('G13z0-5: the literal 3px sites it will serve are still there, no hex added
   const dash = strip(read('dashboard.css'));
   assert.equal((dash.match(/outline\s*:\s*3px\b/g) || []).length, 7);
   const comp = strip(read('components.css'));
-  assert.ok(/border(?:-(?:top|right|bottom|left))?\s*:\s*3px\b/.test(comp));
+  // G13z2 re-pin: the qr frame rode the token, so the
+  // literal 3px border is gone from components.
+  assert.ok(!/border(?:-(?:top|right|bottom|left))?\s*:\s*3px\b/.test(comp));
+  assert.ok(comp.includes('border: var(--border-width-3) solid'));
   assert.equal(('--border-width-3: 3px;'
     .match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
 });

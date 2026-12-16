@@ -24,10 +24,12 @@ const lit = (v) => (css.match(new RegExp(
 
 test('G13y1-1: census — literal 156 to 132, token sites 96 to 120', () => {
   // G13y5, G13y6 and G13y8 each rode the next 24 literal
-  // sites onto the token: live census 60 literal / 192 token.
-  assert.equal(lit('1px'), 60);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 192);
-  assert.equal(lit('3px'), 1);
+  // sites onto the token: live census 36 literal / 216 token.
+  assert.equal(lit('1px'), 36);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 216);
+  // G13z2: the qr frame rides --border-width-3, so no
+  // literal 3px border remains in this sheet.
+  assert.equal(lit('3px'), 0);
 });
 
 test('G13y1-2: base token defined once at exactly 1px', () => {

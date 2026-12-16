@@ -72,7 +72,8 @@ test('G13cu-4: design ellipsis and nowrap sites kept', () => {
 });
 
 test('G13cu-5: lines keep their size/colour, only wrap added; no hex', () => {
-  assert.match(ruleBody('.expense-budget-alerts'), /border:\s*1px solid var\(--amber\);/);
+  // G13z2: width rides --border-width (exactly 1px).
+  assert.match(ruleBody('.expense-budget-alerts'), /border:\s*var\(--border-width\) solid var\(--amber\);/);
   assert.match(ruleBody('.pon-capacity-summary'), /display:\s*grid;/);
   assert.match(ruleBody('.credit-transfer-error'), /font-size:\s*13px;/);
   assert.match(ruleBody('.shop-passbook-controls label'), /font-weight:\s*600;/);

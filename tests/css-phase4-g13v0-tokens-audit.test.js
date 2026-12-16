@@ -145,7 +145,9 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G22h4 slice 127 re-pin: a consumer merged after the
   // audit now reads one more name, so the used census
   // moved by one and the alias-only list shrank.
-  assert.equal(names.filter((n) => used.has(n)).length, 347);
+  // G13z2 re-pin: the components qr frame reads
+  // --border-width-3, so the used census grows by one.
+  assert.equal(names.filter((n) => used.has(n)).length, 348);
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -155,10 +157,9 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // by design) and four scale steps kept for adoption.
   // Deleting any of them would undo the scale, so the
   // audit pins the list instead.
-  // G13z0 re-pin: --border-width-3 joins the list until
-  // the dashboard/components consumer slices ride it.
+  // G13z2 re-pin: --border-width-3 leaves the list; the
+  // components qr frame now reads it.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
-    '--border-width-3',
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',

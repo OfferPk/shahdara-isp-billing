@@ -3935,6 +3935,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   text-align: start;
   font: inherit;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .wada-home-chevron {
   margin-inline-start: auto;
@@ -5358,6 +5359,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .summary-card {
   border-radius: var(--radius-16);
   box-shadow: var(--dash-shadow-4-16-tint6);
+  overflow-wrap: anywhere;
 }
 /* Home Dashboard overhaul: glued label/value pairs. The summary
    builders render `<p><span>LABEL</span><strong>VALUE</strong>` with
@@ -5387,6 +5389,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .home-today-card {
   position: relative;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .home-today-card::before {
   content: '';
@@ -5716,6 +5719,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    full amounts stay visible at phone widths. */
 .recent-payments-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .recent-payments-card {
   /* Same shared card chrome as the redesigned .ds-stat dashboard cards. */
@@ -5929,6 +5933,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    remaining-time column never shrinks at phone widths. */
 .power-outage-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .power-outage-card {
   background: var(--surface);
@@ -6005,6 +6010,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    mode; the section is hidden entirely while the queue is empty. */
 .expired-holds-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .expired-holds-section[hidden] {
   display: none;
@@ -6099,6 +6105,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    column never shrinks so full amounts stay visible at phone widths. */
 .upsell-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 /* Home Dashboard overhaul: the single compact pill that replaces
    all five audit cards when every audit count is 0. Token-only. */
@@ -6250,6 +6257,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    visible at phone widths. */
 .partner-digest-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .partner-digest-card {
   background: var(--surface);
@@ -6299,6 +6307,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    phone widths. */
 .hwaudit-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .hwaudit-card {
   background: var(--surface);
@@ -6407,6 +6416,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    column never shrinks so full amounts stay visible at phone widths. */
 .revleak-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .revleak-card {
   background: var(--surface);
@@ -6520,6 +6530,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    queue. Theme tokens only (light + dark). */
 .winback-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .winback-card {
   background: var(--surface);
@@ -6772,6 +6783,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    at phone widths, the unmatched list wraps without overflow. */
 .fuel-efficiency-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-card {
   background: var(--surface);

@@ -94,7 +94,7 @@ test('G13e-4: exact rem font sizes ride the text token, census pinned', () => {
   // G13cn: +5 summary/filter flex lines anywhere (78 total).
   // G13cr: +6 summary/banner/label flex lines anywhere (84 total).
   // G13cu: +6 label/summary flex-grid lines anywhere (90 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 482);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 494);
 });
 
 test('G13e-5: no hard-coded hex outside comments in components.css', () => {

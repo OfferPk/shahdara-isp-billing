@@ -1097,7 +1097,7 @@
 }
 
 .briefing-divider {
-  border-bottom: 1.5px dashed var(--line);
+  border-bottom: var(--border-width-1-5) dashed var(--line);
   margin: calc(var(--space-2-5) + var(--space-1)) 0;
 }
 
@@ -3947,7 +3947,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   gap: var(--space-3);
   padding: var(--space-3) calc(var(--space-2-5) + var(--space-1));
   background: var(--surface);
-  border: 1.5px solid var(--line);
+  border: var(--border-width-1-5) solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
@@ -4556,11 +4556,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .worklist-item-disconnect {
-  border-left: 4px solid var(--color-overdue);
+  border-left: var(--border-width-4) solid var(--color-overdue);
 }
 
 .worklist-item-reconnect {
-  border-left: 4px solid var(--color-emerald);
+  border-left: var(--border-width-4) solid var(--color-emerald);
 }
 
 .worklist-item-main {
@@ -5125,7 +5125,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  border-bottom: 2px solid var(--line);
+  border-bottom: var(--border-width-2) solid var(--line);
 }
 
 @media (hover: hover) {

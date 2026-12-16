@@ -15,21 +15,21 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = strip(read('dashboard.css'));
 const tokens = strip(read('tokens.css'));
 const widths = [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width\))/g)]
+  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
   .map((m) => m[1]);
 
 // G13p7: next 24 literal sites ride the token (49 -> 73 token,
 // 41 -> 17 literal 1px); census intent preserved.
-test('G13p0-1: border census — 95 total, 90 token, 5 literal', () => {
+test('G13p0-1: border census — 95 total, 95 token, 0 literal', () => {
   assert.equal(widths.length, 95);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 90); // G13q0: last 17 ride the token, lane closed
+  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 95); // G13q5: accents ride exact tokens, lane closed
   assert.equal(widths.filter((v) => v === '1px').length, 0); // G13q0
 });
 
-test('G13p0-2: accent widths stay literal, no exact token', () => {
-  assert.equal(widths.filter((v) => v === '1.5px').length, 2);
-  assert.equal(widths.filter((v) => v === '2px').length, 1);
-  assert.equal(widths.filter((v) => v === '4px').length, 2);
+test('G13p0-2: accent widths ride exact tokens (G13q5)', () => {
+  assert.equal(widths.filter((v) => v === 'var(--border-width-1-5)').length, 2);
+  assert.equal(widths.filter((v) => v === 'var(--border-width-2)').length, 1);
+  assert.equal(widths.filter((v) => v === 'var(--border-width-4)').length, 2);
 });
 
 test('G13p0-3: token defined once at exactly 1px, never dark', () => {

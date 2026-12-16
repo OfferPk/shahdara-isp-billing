@@ -125,23 +125,22 @@ async function driveUpdateClick({ seedScrollY, actionIndex = 0, isBusy = null, b
     reloadFallbackMs: 1500,
   };
   if (isBusy != null) options.isBusy = isBusy;
-  setupSwUpdatePrompt(options);
+  const controller = setupSwUpdatePrompt(options);
   // Pending update (a newer scriptURL than the running one) — as stashed by
   // the <head> script in index.html when the waiting worker is found on load.
   win.__swUpdatePending = { scriptURL: 'https://example.com/app.js?v=2.0.0' };
   win.dispatchEvent(new CustomEvent(SW_UPDATE_EVENT, { detail: win.__swUpdatePending }));
   await tick();
   await tick();
-  assert.equal(toasts.length, 1, 'update toast should be shown once');
-  const actions = toasts[0].opts.actions;
-  assert.equal(actions.length, 2, 'toast should offer Refresh + Later');
+  // Update-pending button: no popup toast; the bar tracks pending.
+  assert.equal(controller.pendingVersion, '2.0.0', 'pending version on the bar');
 
   const scrollCallsBeforeReload = win._scrollCalls.length;
   const focusCallsBeforeReload = win._focusCalls.length;
 
   // Tap the action (a caller hook may flip busy state first).
   if (beforeTap) beforeTap();
-  actions[actionIndex].onAction();
+  if (actionIndex === 0) controller.refresh(); else controller.dismiss();
   // The waiting worker activates -> controllerchange -> reloadOnce().
   sw.dispatch('controllerchange');
   await tick();

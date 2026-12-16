@@ -7,7 +7,7 @@
   <meta name="description" content="Offline-first Shahdara ISP customer billing dashboard and ledger. Billing records stay in this browser on this device.">
   <title>Shahdara ISP Billing</title>
   <script>try{const t=localStorage.getItem('shahdara_theme')||(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);const m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='dark'?'#0c1412':'#0e5b4d');}catch(e){}</script>
-  <script>if('serviceWorker' in navigator){const swHadController=!!navigator.serviceWorker.controller;const noteSwUpdate=(registration)=>{const worker=registration&&(registration.waiting||registration.installing||registration.active);const detail={scriptURL:worker?worker.scriptURL:'',hasController:!!navigator.serviceWorker.controller,at:Date.now()};window.__swUpdatePending=detail;window.__swUpdateRegistration=registration||null;try{window.dispatchEvent(new CustomEvent('sw-update-pending',{detail}));}catch(e){}};navigator.serviceWorker.register('./sw.js?v=1.11.0',{updateViaCache:'none'}).then(registration=>{window.__swUpdateRegistration=registration;registration.update().catch(()=>{});if(registration.waiting)noteSwUpdate(registration);registration.addEventListener('updatefound',()=>{const newWorker=registration.installing;if(!newWorker)return;newWorker.addEventListener('statechange',()=>{if(newWorker.state==='installed'&&navigator.serviceWorker.controller)noteSwUpdate(registration);});});}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swHadController)return;const pending=window.__swUpdatePending;if(pending)try{window.dispatchEvent(new CustomEvent('sw-update-pending',{detail:pending}));}catch(e){}});}</script>
+  <script>if('serviceWorker' in navigator){const swHadController=!!navigator.serviceWorker.controller;const noteSwUpdate=(registration)=>{const worker=registration&&(registration.waiting||registration.installing||registration.active);const detail={scriptURL:worker?worker.scriptURL:'',hasController:!!navigator.serviceWorker.controller,at:Date.now()};window.__swUpdatePending=detail;window.__swUpdateRegistration=registration||null;try{window.dispatchEvent(new CustomEvent('sw-update-pending',{detail}));}catch(e){}};navigator.serviceWorker.register('./sw.js?v=1.11.0',{updateViaCache:'none'}).then(registration=>{window.__swUpdateRegistration=registration;if(registration.waiting)noteSwUpdate(registration);registration.addEventListener('updatefound',()=>{const newWorker=registration.installing;if(!newWorker)return;newWorker.addEventListener('statechange',()=>{if(newWorker.state==='installed'&&navigator.serviceWorker.controller)noteSwUpdate(registration);});});}).catch(()=>{});navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swHadController)return;const pending=window.__swUpdatePending;if(pending)try{window.dispatchEvent(new CustomEvent('sw-update-pending',{detail:pending}));}catch(e){}});}</script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./tokens.css?v=1.11.0">
@@ -213,6 +213,15 @@
       <button id="fieldModeToggleBtn" class="field-mode-toggle-btn" type="button" aria-label="Field Mode — 1-thumb collection" title="Field Mode" aria-pressed="false"><span class="ds-action-icon" data-ds-icon="Bike" aria-hidden="true"></span></button>
     </div>
   </header>
+  <!-- Update-pending button (user 2026-12-16): slim persistent bar,
+       hidden until nav-pwa learns a new version is waiting. It never
+       blocks work; the owner taps Update when ready (2-3 refreshes a
+       day at most), or snoozes it for this session with the x. -->
+  <div id="swUpdatePendingBar" class="sw-update-pending-bar" role="status" hidden>
+    <span id="swUpdatePendingText" class="sw-update-pending-text" data-i18n="sw_update_ready">Naya version tayyar hai · New version ready</span>
+    <button id="swUpdatePendingBtn" class="sw-update-pending-btn" type="button" data-i18n="sw_update_refresh">Refresh</button>
+    <button id="swUpdatePendingSnooze" class="sw-update-pending-snooze" type="button" data-i18n="sw_update_dismiss">Later</button>
+  </div>
   <!-- SISP-5: 1-thumb field collection mode overlay (hidden until the header toggle opens it). -->
   <section id="fieldModeView" class="field-mode-view" hidden aria-label="Field collection mode">
     <div class="field-mode-inner">

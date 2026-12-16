@@ -173,34 +173,25 @@ test('sw update reload guard: reloads exactly once', () => {
 
 /* ----------------------------- controller ---------------------------- */
 
-test('sw update prompt: shows once per version via the bilingual app toast', () => {
+test('sw update pending: bar state set once, no popup toast, no auto reload', () => {
   const { win, storage, recorder, controller } = setupWithPending({});
-  assert.equal(recorder.calls.length, 1, 'pending update on load prompts once');
-  const [call] = recorder.calls;
-  assert.equal(call.msg, TRANSLATIONS.en.sw_update_ready);
-  assert.equal(call.opts.type, 'info');
-  assert.equal(call.opts.duration, SW_UPDATE_TOAST_DURATION_MS);
-  assert.deepEqual(
-    call.opts.actions.map(a => a.label),
-    [TRANSLATIONS.en.sw_update_refresh, TRANSLATIONS.en.sw_update_dismiss]
-  );
+  assert.equal(recorder.calls.length, 0, 'no popup toast nagging');
+  assert.equal(win.location.reloads, 0, 'never auto-refreshes');
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), '2.0.0');
   assert.equal(controller.pendingVersion, '2.0.0');
-
-  // The same signal arriving again (controllerchange re-dispatch) must not re-prompt.
   win.dispatchEvent({ type: SW_UPDATE_EVENT, detail: { scriptURL: V2_URL, hasController: true } });
-  assert.equal(controller.checkNow(), false);
-  assert.equal(recorder.calls.length, 1, 'at most once per version');
+  assert.equal(controller.pendingVersion, '2.0.0', 'same signal keeps the same pending version');
+  assert.equal(recorder.calls.length, 0);
 });
 
-test('sw update prompt: a dismissed version stays silent, the next deploy prompts', () => {
+test('sw update pending: a snoozed version still waits, the next deploy updates the bar', () => {
   const storage = createMockStorage({ [SW_UPDATE_DISMISSED_KEY]: '2.0.0' });
-  const { win, recorder } = setupWithPending({ storage });
-  assert.equal(recorder.calls.length, 0, 'dismissed 2.0.0 never prompts');
-
+  const { win, recorder, controller } = setupWithPending({ storage });
+  assert.equal(controller.pendingVersion, '2.0.0', 'pending survives an old dismissal record');
   win.__swUpdatePending = { scriptURL: V21_URL, hasController: true };
   win.dispatchEvent({ type: SW_UPDATE_EVENT, detail: { scriptURL: V21_URL, hasController: true } });
-  assert.equal(recorder.calls.length, 1, 'a new version prompts again');
+  assert.equal(controller.pendingVersion, '2.1.0', 'newer deploy replaces the pending version');
+  assert.equal(recorder.calls.length, 0, 'still no popup');
 });
 
 test('sw update prompt: never fires on a first install (no existing controller)', () => {
@@ -213,11 +204,12 @@ test('sw update prompt: never fires on a first install (no existing controller)'
     registration
   });
   const recorder = createToastRecorder();
-  setupSwUpdatePrompt({ win, storage: createMockStorage(), onToast: recorder.onToast });
+  const controller = setupSwUpdatePrompt({ win, storage: createMockStorage(), onToast: recorder.onToast });
   assert.equal(recorder.calls.length, 0);
+  assert.equal(controller.pendingVersion, '');
 });
 
-test('sw update prompt: no waiting update, no prompt', async () => {
+test('sw update prompt: no waiting update, no pending bar', async () => {
   const registration = createMockRegistration({ waiting: null });
   const serviceWorker = createMockServiceWorker({ registration });
   const win = createMockWindow({ serviceWorker });
@@ -225,7 +217,7 @@ test('sw update prompt: no waiting update, no prompt', async () => {
   const controller = setupSwUpdatePrompt({ win, storage: createMockStorage(), onToast: recorder.onToast });
   await tick();
   assert.equal(recorder.calls.length, 0);
-  assert.equal(controller.checkNow(), false);
+  assert.equal(controller.pendingVersion, '');
 
   const bareWin = createMockWindow({});
   const bare = setupSwUpdatePrompt({ win: bareWin, storage: createMockStorage(), onToast: recorder.onToast });
@@ -234,9 +226,8 @@ test('sw update prompt: no waiting update, no prompt', async () => {
 });
 
 test('sw update refresh: SKIP_WAITING posted, reload happens exactly once', async () => {
-  const { win, serviceWorker, worker, recorder } = setupWithPending({ reloadFallbackMs: 30 });
-  assert.equal(recorder.calls.length, 1);
-  recorder.calls[0].opts.actions[0].onAction(); // Refresh
+  const { win, serviceWorker, worker, controller } = setupWithPending({ reloadFallbackMs: 30 });
+  controller.refresh();
   assert.deepEqual(worker.messages, [{ type: 'SKIP_WAITING' }], 'waiting worker was asked to activate');
   assert.equal(win.location.reloads, 0, 'no reload until the new worker takes control');
 
@@ -255,19 +246,18 @@ test('sw update refresh: an already-activated worker reloads immediately, once',
     registration
   });
   const recorder = createToastRecorder();
-  setupSwUpdatePrompt({ win, storage: createMockStorage(), onToast: recorder.onToast });
-  assert.equal(recorder.calls.length, 1, 'a retained pending update still prompts');
-  recorder.calls[0].opts.actions[0].onAction(); // Refresh
+  const controller = setupSwUpdatePrompt({ win, storage: createMockStorage(), onToast: recorder.onToast });
+  assert.equal(controller.pendingVersion, '2.0.0', 'a retained pending update still shows');
+  controller.refresh();
   assert.equal(win.location.reloads, 1, 'nothing waiting: reload straight away');
 });
 
-test('sw update dismiss: Later records the version and silences it', () => {
-  const { win, storage, recorder } = setupWithPending({});
-  assert.equal(recorder.calls.length, 1);
-  recorder.calls[0].opts.actions[1].onAction(); // Later
-  assert.equal(storage.getItem(SW_UPDATE_DISMISSED_KEY), '2.0.0');
+test('sw update snooze: pending version is kept, not dismissed away', () => {
+  const { win, controller } = setupWithPending({});
+  controller.dismiss();
+  assert.equal(controller.pendingVersion, '2.0.0', 'snooze hides the bar for the session, pending survives');
   win.dispatchEvent({ type: SW_UPDATE_EVENT, detail: { scriptURL: V2_URL, hasController: true } });
-  assert.equal(recorder.calls.length, 1, 'dismissed version never re-prompts');
+  assert.equal(controller.pendingVersion, '2.0.0');
 });
 
 /* -------------------------------- i18n ------------------------------- */

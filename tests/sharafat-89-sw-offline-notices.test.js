@@ -307,12 +307,14 @@ test('Sharafat 89 guard: an unknown message type shows no notice', async () => {
   assert.equal(toasts.length, 0, 'unknown types stay silent');
 });
 
-test('Sharafat 89 guard: the update prompt still works (pending V2 → exactly one toast)', async () => {
+test('Sharafat 89 guard: pending update shows on the bar, no popup toast', async () => {
+  // Update-pending button (user 2026-12-16): pending V2 no longer
+  // pops a toast; the offline-notice listener stays untouched.
   const { toasts } = setupNotices({
     pending: { scriptURL: 'https://offerpk.github.io/shahdara-isp-billing/sw.js?v=2.0.0', hasController: true }
   });
   await tick();
-  assert.equal(toasts.length, 1, 'the update prompt is untouched by the new listener');
+  assert.equal(toasts.length, 0, 'no popup toast for a pending update');
 });
 
 test('Sharafat 89 guard: nav-pwa.js adds no 6-digit hex colour literal', () => {

@@ -33,9 +33,11 @@ test('update detection: controllerchange re-notifies the prompt controller', () 
   assert.ok(!head.includes('swUpdateBanner'), 'the hardcoded #swUpdateBanner bar is gone (M9)');
 });
 
-test('update prompt: nav-pwa owns the bilingual toast, activation and reload (M9)', () => {
+test('update prompt: nav-pwa owns the pending bar, activation and reload', () => {
   assert.ok(navPwa.includes('setupSwUpdatePrompt'), 'nav-pwa.js must own the update prompt controller');
-  assert.ok(navPwa.includes("t('sw_update_ready'"), 'prompt text must come from the language dictionary');
+  assert.ok(navPwa.includes('SW_UPDATE_STRINGS'), 'bar text bilingual in-module');
+  assert.ok(index.includes('id="swUpdatePendingBar"'), 'the persistent pending bar lives under the header');
+  assert.ok(!head.includes('registration.update()'), 'head must not check unthrottled on every open');
   assert.ok(navLanguage.includes('Naya version tayyar hai'), 'the friendly banner phrase lives on in the en dictionary value');
   assert.ok(navPwa.includes('SKIP_WAITING'), 'Refresh must ask the waiting worker to activate');
   assert.ok(navPwa.includes('location.reload()'), 'Refresh must reload the page');

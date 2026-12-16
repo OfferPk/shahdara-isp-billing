@@ -1,4 +1,5 @@
-// Update popup twice — the "Naya version tayyar hai" Note must appear
+// Update-pending button (user 2026-12-16) — no popup card at all;
+// the pending bar tracks the newest waiting deploy
 // ONCE per page session, not once per deploy.
 //
 // The update-prompt dedupe is per version (decideSwUpdatePrompt blocks
@@ -143,58 +144,58 @@ function secondDeployArrives({ registration, win }, workerB) {
 test('C1: two deploys in one page session show the update prompt exactly ONCE', () => {
   const ctx = setupOneDeploy();
   answerStatus(ctx.serviceWorker, CACHE_A);
-  assert.equal(ctx.recorder.calls.length, 1, 'precondition: the first deploy prompts once');
+  assert.equal(ctx.recorder.calls.length, 0, 'no popup card');
+  assert.equal(ctx.controller.pendingVersion, 'swu-aaaa000001', 'first deploy is pending');
 
   const workerB = createMockWorker();
   secondDeployArrives(ctx, workerB);
   answerStatus(ctx.serviceWorker, CACHE_B);
-  assert.equal(ctx.recorder.calls.length, 1,
-    'the second deploy in the same session must NOT show a second Note card');
-  assert.equal(ctx.recorder.calls[0].opts.actions.length, 2,
-    'the single shown prompt still carries Refresh + Later');
+  assert.equal(ctx.recorder.calls.length, 0, 'second deploy still no popup');
+  assert.equal(ctx.controller.pendingVersion, 'swu-bbbb000002', 'bar now tracks the newest deploy');
 });
 
 test('C2: after Later dismisses the first prompt, a second deploy in the same session still shows no second card', () => {
   const ctx = setupOneDeploy();
   answerStatus(ctx.serviceWorker, CACHE_A);
-  assert.equal(ctx.recorder.calls.length, 1, 'precondition: the first deploy prompts once');
-  ctx.recorder.calls[0].opts.actions[1].onAction(); // Later
+  assert.equal(ctx.recorder.calls.length, 0, 'no popup card');
+  assert.equal(ctx.controller.pendingVersion, 'swu-aaaa000001', 'first deploy is pending');
+  ctx.controller.dismiss(); // snooze
 
   const workerB = createMockWorker();
   secondDeployArrives(ctx, workerB);
   answerStatus(ctx.serviceWorker, CACHE_B);
-  assert.equal(ctx.recorder.calls.length, 1,
-    'dismissing the first prompt must not let the second deploy open a second card this session');
+  assert.equal(ctx.recorder.calls.length, 0, 'snooze + second deploy: still no popup');
+  assert.equal(ctx.controller.pendingVersion, 'swu-bbbb000002');
 });
 
 test('C3: a controllerchange re-dispatch plus a third deploy still shows exactly ONE card', () => {
   const ctx = setupOneDeploy();
   answerStatus(ctx.serviceWorker, CACHE_A);
-  assert.equal(ctx.recorder.calls.length, 1, 'precondition: the first deploy prompts once');
+  assert.equal(ctx.recorder.calls.length, 0, 'no popup card');
+  assert.equal(ctx.controller.pendingVersion, 'swu-aaaa000001', 'first deploy is pending');
 
   // The head script re-dispatches the stashed pending event on controllerchange.
   ctx.win.dispatchEvent({ type: SW_UPDATE_EVENT, detail: { scriptURL: FROZEN_URL, hasController: true } });
-  assert.equal(ctx.recorder.calls.length, 1, 'the re-dispatch alone must not re-prompt');
+  assert.equal(ctx.recorder.calls.length, 0, 'the re-dispatch alone must not pop up');
 
   const workerC = createMockWorker();
   secondDeployArrives(ctx, workerC);
   answerStatus(ctx.serviceWorker, CACHE_C);
-  assert.equal(ctx.recorder.calls.length, 1,
-    'a third deploy in the same session must NOT show another card');
+  assert.equal(ctx.recorder.calls.length, 0, 'a third deploy must NOT pop up');
+  assert.equal(ctx.controller.pendingVersion, 'swu-cccc000003', 'bar tracks the third deploy');
 });
 
 test('S1: a single deploy still prompts exactly once', () => {
   const ctx = setupOneDeploy();
   answerStatus(ctx.serviceWorker, CACHE_A);
-  assert.equal(ctx.recorder.calls.length, 1, 'one deploy, one prompt');
-  assert.equal(ctx.recorder.calls[0].msg.includes('Naya version tayyar hai'), true,
-    'the prompt is the familiar update message');
+  assert.equal(ctx.recorder.calls.length, 0, 'one deploy, no popup');
+  assert.equal(ctx.controller.pendingVersion, 'swu-aaaa000001', 'the deploy is pending on the bar');
 });
 
 test('S2: the deferred newer deploy prompts on the NEXT page load (the fix is session-scoped, not permanent)', () => {
   const first = setupOneDeploy();
   answerStatus(first.serviceWorker, CACHE_A);
-  assert.equal(first.recorder.calls.length, 1, 'precondition: first session prompts once');
+  assert.equal(first.controller.pendingVersion, 'swu-aaaa000001', 'precondition: first session pending');
   const storage = first.storage;
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), 'swu-aaaa000001',
     'precondition: the shown record holds the first deploy');
@@ -209,10 +210,10 @@ test('S2: the deferred newer deploy prompts on the NEXT page load (the fix is se
     registration
   });
   const recorder = createToastRecorder();
-  setupSwUpdatePrompt({ win, storage, onToast: recorder.onToast });
+  const controller2 = setupSwUpdatePrompt({ win, storage, onToast: recorder.onToast });
   answerStatus(serviceWorker, CACHE_B);
-  assert.equal(recorder.calls.length, 1,
-    'the newer deploy must prompt on the next load — it was only deferred, never lost');
+  assert.equal(controller2.pendingVersion, 'swu-bbbb000002', 'newer deploy pending on next load');
+  assert.equal(recorder.calls.length, 0, 'next load: still no popup');
 });
 
 test('B1: Refresh on the single shown card activates the NEWEST waiting worker and reloads exactly once', async () => {
@@ -223,7 +224,7 @@ test('B1: Refresh on the single shown card activates the NEWEST waiting worker a
   answerStatus(ctx.serviceWorker, CACHE_B);
 
   // The single card's Refresh must target the live waiting worker (the newest deploy).
-  ctx.recorder.calls[0].opts.actions[0].onAction(); // Refresh
+  ctx.controller.refresh(); // Update tap
   assert.deepEqual(workerB.messages, [{ type: 'SW_GET_STATUS' }, { type: 'SKIP_WAITING' }],
     'Refresh activates the newest waiting worker');
   assert.deepEqual(ctx.workerA.messages, [{ type: 'SW_GET_STATUS' }],

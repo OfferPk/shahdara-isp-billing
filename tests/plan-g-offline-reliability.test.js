@@ -112,10 +112,11 @@ function createWorker({ cacheNames = [], entries = [], precacheFails = false } =
   };
 }
 
-test('Plan G worker: install still precaches the shell and takes control', async () => {
+test('Plan G worker: install precaches the shell and WAITS for the owner tap', async () => {
+  // Update-pending button (user 2026-12-16): no auto takeover.
   const worker = createWorker();
   await worker.dispatch('install');
-  assert.equal(worker.skipWaitingCalls, 1);
+  assert.equal(worker.skipWaitingCalls, 0);
   assert.deepEqual(worker.posted, []);
 });
 
@@ -133,10 +134,10 @@ test('Plan G worker: a precache failure notifies clients and does not silently p
   assert.equal(worker.skipWaitingCalls, 0, 'a failed precache must not activate the new worker');
 });
 
-test('Sharafat 91: skipWaiting runs after a successful precache and never after a failed one', async () => {
+test('Sharafat 91: skipWaiting never runs on install, success or failure (owner tap only)', async () => {
   const good = createWorker();
   await good.dispatch('install');
-  assert.equal(good.skipWaitingCalls, 1, 'a successful precache activates the new worker');
+  assert.equal(good.skipWaitingCalls, 0, 'a successful precache waits for the Update tap');
   assert.deepEqual(good.posted, []);
   const bad = createWorker({ precacheFails: true });
   await assert.rejects(() => bad.dispatch('install'));
@@ -292,20 +293,19 @@ function createPromptWindow({ pending, registration, docListeners = null } = {})
 }
 const PENDING_V2 = { scriptURL: 'https://offerpk.github.io/shahdara-isp-billing/sw.js?v=2.0.0', hasController: true };
 
-test('Plan G update prompt: a busy operator gets no toast and no shown record, only a deferral', () => {
+test('Plan G update pending: a busy operator gets no popup; the bar simply waits', () => {
   const { win } = createPromptWindow({ pending: PENDING_V2 });
   const storage = createMockStorage();
   const toasts = [];
   const controller = setupSwUpdatePrompt({
     win, storage, onToast: (msg, opts) => toasts.push({ msg, opts }), isBusy: () => true
   });
-  assert.equal(toasts.length, 0, 'no toast mid-entry');
-  assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), null, 'not marked shown');
-  assert.equal(storage.getItem(SW_UPDATE_DISMISSED_KEY), null, 'not dismissed either');
-  assert.equal(controller.deferredVersion, '2.0.0');
+  assert.equal(toasts.length, 0, 'no popup mid-entry');
+  assert.equal(controller.pendingVersion, '2.0.0', 'pending bar state set, non-blocking');
+  assert.equal(storage.getItem(SW_UPDATE_DISMISSED_KEY), null, 'not dismissed');
 });
 
-test('Plan G update prompt: reconsidering after the entry finishes shows the prompt', () => {
+test('Plan G update pending: reconsidering after the entry finishes keeps the bar, no popup', () => {
   let busy = true;
   const { win } = createPromptWindow({ pending: PENDING_V2 });
   const storage = createMockStorage();
@@ -316,12 +316,12 @@ test('Plan G update prompt: reconsidering after the entry finishes shows the pro
   assert.equal(toasts.length, 0);
   busy = false;
   assert.equal(controller.reconsider(), true);
-  assert.equal(toasts.length, 1);
+  assert.equal(toasts.length, 0, 'still no popup');
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), '2.0.0');
-  assert.equal(controller.deferredVersion, '');
+  assert.equal(controller.pendingVersion, '2.0.0');
 });
 
-test('Plan G update prompt: a dialog closing re-offers a deferred update', () => {
+test('Plan G update pending: a dialog closing leaves the pending bar, no popup', () => {
   let busy = true;
   const docListeners = new Map();
   const { win } = createPromptWindow({ pending: PENDING_V2, docListeners });
@@ -333,7 +333,7 @@ test('Plan G update prompt: a dialog closing re-offers a deferred update', () =>
   assert.equal(toasts.length, 0);
   busy = false;
   for (const cb of docListeners.get('close') || []) cb({ target: { tagName: 'DIALOG' } });
-  assert.equal(toasts.length, 1, 'closing the dialog re-offers the deferred update');
+  assert.equal(toasts.length, 0, 'closing the dialog pops nothing up');
 });
 
 test('Plan G update prompt: Refresh while busy reloads nothing and clears the shown record', () => {
@@ -346,7 +346,7 @@ test('Plan G update prompt: Refresh while busy reloads nothing and clears the sh
   const controller = setupSwUpdatePrompt({
     win, storage, onToast: (msg, opts) => toasts.push({ msg, opts }), isBusy: () => busyFlag
   });
-  assert.equal(toasts.length, 1);
+  assert.equal(toasts.length, 0, 'no popup while free either');
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), '2.0.0');
   busyFlag = true;
   assert.equal(controller.refresh(), false, 'busy refresh must not reload');
@@ -637,10 +637,8 @@ test('Plan G update prompt: Refresh while free still activates and reloads exact
   const controller = setupSwUpdatePrompt({
     win, storage, onToast: (msg, opts) => toasts.push({ msg, opts }), isBusy: () => false, reloadFallbackMs: 1
   });
-  assert.equal(toasts.length, 1);
-  const refreshAction = (toasts[0].opts.actions || []).find(a => a.label === 'Refresh');
-  assert.ok(refreshAction, 'a Refresh action is offered');
-  refreshAction.onAction();
+  assert.equal(toasts.length, 0, 'no popup; the bar button is the action');
+  controller.refresh();
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(worker.messages, [{ type: 'SKIP_WAITING' }], 'activation is posted');
   assert.equal(win.location.reloads, 1, 'reloads exactly once');

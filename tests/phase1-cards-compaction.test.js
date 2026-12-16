@@ -708,11 +708,11 @@ test('p1 G5g: 688 — the SW_STATUS reply re-considers with the hash identity; a
   // The worker answers with its cache name (data.cache is the field
   // sw.js posts on SW_STATUS).
   serviceWorker.dispatchMessage({ type: 'SW_STATUS', cache: 'shahdara-isp-billing-v37-a1b2c3d4e5' });
-  assert.equal(recorder.calls.length, 1, 'the toast shows once the hash identity resolves');
+  assert.equal(recorder.calls.length, 0, 'no popup once the hash identity resolves; the bar shows it');
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), 'swu-a1b2c3d4e5', 'the shown record is the hash identity, not 1.11.0');
   // The same deploy never prompts twice.
   serviceWorker.dispatchMessage({ type: 'SW_STATUS', cache: 'shahdara-isp-billing-v37-a1b2c3d4e5' });
-  assert.equal(recorder.calls.length, 1, 'the same deploy never prompts twice');
+  assert.equal(recorder.calls.length, 0, 'the same deploy never pops up');
   // Update popup twice (user, 2026-11-21 — "1 baar aana chahiye"):
   // the prompt appears ONCE per page session, even when a second
   // deploy lands while the app is open. The old assertion here
@@ -721,7 +721,7 @@ test('p1 G5g: 688 — the SW_STATUS reply re-considers with the hash identity; a
   // deploy shows no second card, and its hash never enters the shown
   // record, so it prompts on the next page load instead.
   serviceWorker.dispatchMessage({ type: 'SW_STATUS', cache: 'shahdara-isp-billing-v37-f6e5d4c3b2' });
-  assert.equal(recorder.calls.length, 1, 'the next deploy in the same session does not prompt again');
+  assert.equal(recorder.calls.length, 0, 'the next deploy in the same session does not pop up; the bar tracks it');
 });
 
 test('p1 G5h: 688 — a non-frozen scriptURL version is used as-is (existing behaviour, pinned)', () => {
@@ -737,7 +737,7 @@ test('p1 G5h: 688 — a non-frozen scriptURL version is used as-is (existing beh
   const recorder = createToastRecorder();
   setupSwUpdatePrompt({ win, storage, onToast: recorder.onToast });
   win.dispatchEvent({ type: SW_UPDATE_EVENT, detail: { scriptURL: worker.scriptURL, hasController: true } });
-  assert.equal(recorder.calls.length, 1, 'a real scriptURL version prompts at once');
+  assert.equal(recorder.calls.length, 0, 'a real scriptURL version goes pending at once, no popup');
   assert.deepEqual(worker.messages, [], 'no SW_GET_STATUS ask when the stamp is a real version');
   assert.equal(storage.getItem(SW_UPDATE_SHOWN_KEY), '2.0.0', 'the shown record is the scriptURL version');
 });

@@ -46,7 +46,10 @@ const unused = names.filter((n) => !used.has(n) && !selfUsed.has(n));
 
 test('G13z6-1: unused census is the registry plus four scale steps', () => {
   assert.equal(names.length, 362);
-  assert.equal(names.filter((n) => used.has(n)).length, 348);
+  // G14c6 re-pin: the nav offline banner adopted --z-nav,
+  // so one more name has a consumer and the unused list
+  // below drops it.
+  assert.equal(names.filter((n) => used.has(n)).length, 349);
   // Referenced only by other tokens (the dash shadow tint
   // family reads it through color-mix aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
@@ -54,7 +57,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   assert.deepEqual(unused, [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+    '--color-partial', '--radius-xl', '--z-sticky',
   ]);
 });
 
@@ -102,14 +105,15 @@ test('G13z6-4: the four scale steps still fit their scales', () => {
   const radiusLiteral = sheetText.join('').match(/border-radius:\s*24px/g) || [];
   assert.equal(radiusLiteral.length, 0);
   // Z: nav sits between the 1030 step and modal; two
-  // literal sites at its exact value are the adoption
-  // candidates for their own sheet lanes. Sticky has no
-  // literal site.
+  // literal sites at its exact value were the adoption
+  // candidates for their own sheet lanes. G14c6: the nav
+  // banner adopted it; the styles bottom-nav literal is
+  // the one remaining site. Sticky has no literal site.
   assert.equal(root.get('--z-nav'), '1050');
   assert.equal(root.get('--z-modal'), '1060');
   assert.equal(root.get('--z-sticky'), '200');
   const all = sheetText.join('');
-  assert.equal((all.match(/z-index:\s*1050\b/g) || []).length, 2);
+  assert.equal((all.match(/z-index:\s*1050\b/g) || []).length, 1);
   assert.equal((all.match(/z-index:\s*200\b/g) || []).length, 0);
   // Partial: semantic alias of pending in root, flipping
   // with it in dark, reset to the same frozen value in

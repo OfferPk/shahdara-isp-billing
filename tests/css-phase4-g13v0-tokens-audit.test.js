@@ -166,7 +166,9 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G13z2 + G13z4 re-pin (collision merge): the components
   // qr frame and dashboard focus rings both read
   // --border-width-3; one name, so the census grows by one.
-  assert.equal(names.filter((n) => used.has(n)).length, 348);
+  // G14c6 re-pin: the nav offline banner now reads --z-nav,
+  // so the used census grows by one again.
+  assert.equal(names.filter((n) => used.has(n)).length, 349);
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -178,9 +180,12 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // audit pins the list instead.
   // G13z2 + G13z4 re-pin: --border-width-3 leaves the
   // list; both consumer slices now read it.
+  // G14c6 re-pin: --z-nav leaves the list; the nav offline
+  // banner adopted it (the styles bottom-nav literal is
+  // that lane's remaining site).
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+    '--color-partial', '--radius-xl', '--z-sticky',
   ]);
 });

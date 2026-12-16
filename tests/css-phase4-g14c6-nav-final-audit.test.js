@@ -1,0 +1,110 @@
+// CSS Phase 4 G14c6 — nav final audit. Sheet census at fresh
+// main: hex, font, leading, border-width and clip lanes are
+// closed; the offline banner adopts --z-nav (the adoption
+// candidate the tokens unused audit left to this lane); the
+// remaining literals are geometry-specific values pinned
+// exact here so a new literal anywhere fails this fence
+// first. CRLF line endings are preserved untouched.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+  .map((m) => [m[1], m[2].trim()]);
+const count = (re) => (css.match(re) || []).length;
+const values = (prop) => decls.filter(([p]) => p === prop).map(([, v]) => v);
+
+test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal(count(/var\(--/g), 2780);
+  assert.equal(count(/overflow-wrap: anywhere/g), 562);
+  assert.equal(count(/overflow-wrap: break-word/g), 177);
+  assert.equal(count(/white-space: nowrap/g), 23);
+  assert.equal(count(/text-overflow: ellipsis/g), 7);
+  // The sheet's mixed line endings stay exactly as found.
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+});
+
+test('G14c6: the offline banner rides --z-nav', () => {
+  // The tokens unused audit named two literal sites at the
+  // token's exact value; the nav one adopts it here, the
+  // styles bottom-nav literal stays with that lane.
+  assert.match(css, /\.offline-sync-banner \{[^}]*z-index: var\(--z-nav\);/);
+  assert.equal(count(/z-index: 1050\b/g), 0);
+  assert.equal(count(/z-index: var\(--z-nav\)/g), 1);
+  const tokens = read('tokens.css');
+  assert.ok(tokens.includes('--z-nav: 1050;'));
+  // Remaining z literals are the local stacking steps.
+  assert.deepEqual(values('z-index').filter((v) => !v.includes('var(')).sort(),
+    ['0', '1', '10', '10', '100', '1035', '1040', '1045', '1054',
+      '1055', '1190', '1200', '2', '20', '800', '85', '90', '90',
+      '95', '9999']);
+});
+
+test('G14c6: font, leading and border lanes fully token-ridden', () => {
+  for (const [prop, total] of [['font-size', 231], ['line-height', 27],
+    ['border-top', 15], ['border-bottom', 21]]) {
+    const vs = values(prop);
+    assert.equal(vs.length, total, prop);
+    assert.ok(vs.every((v) => v.includes('var(')), prop);
+  }
+  const border = values('border');
+  assert.equal(border.length, 153);
+  assert.deepEqual([...new Set(border.filter((v) => !v.includes('var(')))],
+    ['none']);
+  const transition = values('transition');
+  assert.equal(transition.length, 68);
+  assert.deepEqual([...new Set(transition.filter((v) => !v.includes('var(')))],
+    ['none']);
+});
+
+test('G14c6: remaining px literals pinned by category', () => {
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 483);
+  const by = {};
+  for (const [p] of px) by[p] = (by[p] || 0) + 1;
+  assert.deepEqual(by, {
+    width: 62, height: 49, 'min-height': 37, 'border-radius': 74,
+    'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 60,
+    'letter-spacing': 17, gap: 11, padding: 21,
+    'margin-inline-start': 2, right: 1, 'min-width': 14,
+    'inset-inline-end': 1, transform: 7, 'max-width': 42,
+    'grid-template-columns': 12, margin: 4, 'max-height': 12,
+    'margin-top': 9, bottom: 3, 'margin-bottom': 5, flex: 4,
+    filter: 2, 'padding-top': 4, 'padding-left': 1,
+    'padding-right': 1, top: 1, 'padding-bottom': 1,
+    'vertical-align': 1, outline: 2, 'contain-intrinsic-size': 5,
+  });
+  // Radius and shadow tails are one-off geometry, pinned by
+  // value set so a new step cannot slip in unnoticed.
+  assert.deepEqual(
+    [...new Set(values('border-radius').filter((v) => !v.includes('var(')))].sort(),
+    ['11px', '16px', '20px', '20px 20px 0 0', '30px', '4px', '50%',
+      '6px', '9999px', '9px']);
+  assert.equal(values('box-shadow').filter((v) => !v.includes('var(')).length, 60);
+});
+
+test('G14c6: media scale, weights, rgba and physical census', () => {
+  const widths = [...css.matchAll(/@media[^{]*?\((?:max|min)-width: (\d+)px\)/g)]
+    .map((m) => m[1]).sort();
+  assert.deepEqual(widths, ['1024', '480', '480', '480', '620', '620',
+    '620', '640', '640', '640', '640', '640', '640', '640', '640',
+    '640', '640', '640', '640', '640', '640', '640', '800', '900',
+    '900']);
+  assert.equal(count(/@media/g), 103);
+  assert.equal(count(/prefers-reduced-motion/g), 6);
+  assert.equal(count(/forced-colors/g), 1);
+  assert.deepEqual([...new Set(values('font-weight'))].sort(),
+    ['300', '400', '500', '600', '700', '800']);
+  assert.equal(count(/\brgba\(/g), 165);
+  assert.equal(count(/color-mix\(/g), 9);
+  // Physical insets are symmetric pairs, centred transforms
+  // and deliberate anchors; amount alignment stays right.
+  assert.equal(values('left').length + values('right').length, 14);
+  assert.equal(values('text-align').filter((v) => v === 'right').length, 6);
+  assert.equal(values('text-align').filter((v) => v === 'left').length, 0);
+});

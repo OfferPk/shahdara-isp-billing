@@ -166,13 +166,16 @@ test('create: all four fields make the customer with exactly those details and t
 
 test('create: the new customer appears in the picker with their dues', () => {
   const result = quickAddCustomer(emptyState(), input(), NOV_7);
-  const listed = getPendingCollectionCustomers(result.nextState, '', 'all-dues');
+  // December-paid fix (2026-12-16): pin the picker to the fixture
+  // month — unpinned it reads the real current month and the
+  // missing current-month bill correctly adds that month's due.
+  const listed = getPendingCollectionCustomers(result.nextState, '', 'all-dues', NOV_7);
   assert.equal(listed.length, 1);
   assert.equal(listed[0].name, 'New Counter Customer');
   assert.equal(listed[0].area, 'CHARYAA', 'picker shows the canonical mohalla');
   assert.equal(listed[0].phone, FAKE_PHONE);
   assert.equal(listed[0].totalDues, 1500);
-  const byName = getPendingCollectionCustomers(result.nextState, 'New Counter', 'all');
+  const byName = getPendingCollectionCustomers(result.nextState, 'New Counter', 'all', NOV_7);
   assert.equal(byName.length, 1);
   assert.equal(byName[0].id, result.customer.id);
 });

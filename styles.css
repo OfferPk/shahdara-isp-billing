@@ -1863,6 +1863,13 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
 }
 .receipt-finder-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .receipt-finder-name { font-weight: 700; overflow-wrap: anywhere; }
+/* Receipt history (2026-12-16): the name is a button tap target
+   (44px) opening the month-by-month history dialog. */
+.receipt-history-name { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.receipt-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.receipt-history-row { display: flex; flex-direction: column; gap: 2px; padding: 9px var(--space-2-5); border: 1px solid var(--ds-line); border-radius: 9px; background: var(--color-neutral-0); font-size: 12px; }
+.receipt-history-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.receipt-history-meta { color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .receipt-finder-meta { color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .receipt-finder-amount { font-weight: 800; font-variant-numeric: tabular-nums; }
 /* Transactions & Recent Receipts Polish §4: the receipt ID never

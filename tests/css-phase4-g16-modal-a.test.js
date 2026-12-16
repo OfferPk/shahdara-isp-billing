@@ -57,10 +57,10 @@ test('G16 40-2: modal-dialog-lg beats the 680 dashboard cap on width only', () =
 
 test('G16 census: dialog classes the shell serves stay as measured', () => {
   const dialogs = html.match(/<dialog[^>]*>/g) || [];
-  assert.equal(dialogs.length, 255);
+  assert.equal(dialogs.length, 256); // receipt-history dialog (2026-12-16)
   const count = (cls) => dialogs.filter((d) =>
     new RegExp('class="[^"]*\\b' + cls + '\\b').test(d)).length;
-  assert.equal(count('billing-modal'), 84);
+  assert.equal(count('billing-modal'), 85); // receipt-history dialog rides billing-modal
   assert.equal(count('modal-dialog-lg'), 14);
   // modal-dialog as a whole class token (modal-dialog-lg and
   // worklist-modal-dialog are different tokens, not counted here).

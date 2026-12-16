@@ -467,6 +467,47 @@ export function nextCycleDueDateFromBillMonth(month) {
  * the customer's saved price-effective month. Runs locally when the app opens,
  * resumes, or is active across a month boundary; it never infers earlier months.
  */
+/**
+ * December-paid bug (2026-12-16): a customer whose previous month is
+ * billed and settled but whose CURRENT month bill is missing or
+ * unpriced (price schedule gap) read as Paid up in Collect and never
+ * reached the due list — no open bill, no due, although the current
+ * month was never paid. This seam names that state once: the current
+ * month's price (applicable schedule entry, else the saved selling
+ * amount) minus any unapplied advance credit already held. Returns
+ * null when the current bill is priced (the allocation engine owns
+ * it), when there is no established billing continuity (the latest
+ * priced bill is not the month before), or when the customer is
+ * archived / free / paused / not yet billing. A genuine advance that
+ * covers the month returns amountCents 0 — paid, correctly.
+ */
+export function missingCurrentMonthBillDue(customer, month, allocations = null) {
+  if (!customer || customer.archived || customer.isFreeConnection) return null;
+  if (!validMonthString(month)) return null;
+  if (validMonthString(customer.billingStartMonth) && customer.billingStartMonth > month) return null;
+  if (isBillingPaused(customer, month)) return null;
+  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  const priced = (bill) => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0);
+  if (bills.some((bill) => bill?.month === month && priced(bill))) return null;
+  const priorPricedMonths = bills.filter((bill) => priced(bill) && bill.month < month).map((bill) => bill.month).sort();
+  if (priorPricedMonths.at(-1) !== shiftMonth(month, -1)) return null;
+  const schedule = Array.isArray(customer.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
+  const applicable = schedule.filter((entry) => typeof entry?.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
+  const price = [applicable?.amount, customer.monthlySellingAmount].map(Number).find((value) => Number.isFinite(value) && value > 0) ?? null;
+  if (price === null) return null;
+  let advanceCents = 0;
+  if (allocations?.byPaymentId) {
+    for (const ledger of allocations.byPaymentId.values()) {
+      if (ledger.customerId !== customer.id) continue;
+      if (!(ledger.unappliedCreditCents > 0)) continue;
+      if (ledger.targetMonth && ledger.targetMonth > month) continue;
+      advanceCents += ledger.unappliedCreditCents;
+    }
+  }
+  const amountCents = Math.max(0, moneyCents(price) - advanceCents);
+  return { month, price, amountCents, advanceCents };
+}
+
 export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = new Date(), cycleChoices = []) {
   // Plan 36: a bill raised here carries its customer's cycle due date
   // when the bill month is the change month or later; earlier months
@@ -481,12 +522,44 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
     if (customer.isFreeConnection) return customer;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     const existingMonths = new Set(bills.map(bill => bill.month));
+    // December-paid bug (2026-12-16): established billing (a priced
+    // bill already exists) must never silently stop because the price
+    // schedule has no applicable entry — the saved selling amount is
+    // the price the operator sees, so it prices the missing month.
+    const pricedBillMonths = bills.filter(bill => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0)).map(bill => bill.month).sort();
     const schedule = Array.isArray(customer.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
+    // Bounded to the exact bug shape: the CURRENT month, immediately
+    // after a priced month, with a price schedule on record whose
+    // entries do not cover it (a future-dated price change). Older
+    // gaps and schedule-less records keep the old behaviour — the
+    // due surfaces (Collect/due list/history) still name the due.
+    const currentMonth = months.at(-1);
+    const sellingFallbackFor = (month) => month === currentMonth && schedule.length > 0 && pricedBillMonths.includes(shiftMonth(month, -1)) && Number.isFinite(Number(customer.monthlySellingAmount)) && Number(customer.monthlySellingAmount) > 0 ? Number(customer.monthlySellingAmount) : null;
     const generated = [];
     let skippedMonths = null;
+    let pricedExisting = false;
     for (const month of months) {
       if (validMonthString(customer.billingStartMonth) && month < customer.billingStartMonth) continue;
-      if (existingMonths.has(month)) continue;
+      if (existingMonths.has(month)) {
+        // December-paid bug (2026-12-16): an existing UNPRICED bill for
+        // a month at/before the current month, on an established
+        // customer with a known price, is priced in place — left
+        // unpriced it read as no due at all (Paid up, absent from the
+        // due list) although the month was never paid.
+        const existingIndex = bills.findIndex(bill => bill.month === month);
+        const existing = bills[existingIndex];
+        const existingPriced = isZeroPricedBill(existing) || (existing?.dueAmount !== null && existing?.dueAmount !== undefined && existing?.dueAmount !== '' && Number.isFinite(Number(existing.dueAmount)) && Number(existing.dueAmount) > 0);
+        if (!existingPriced && month === currentMonth && pricedBillMonths.includes(shiftMonth(month, -1)) && !isBillingPaused(customer, month)) {
+          const seasonalExisting = seasonalPriceFor(customer, month);
+          const applicableExisting = schedule.filter(entry => typeof entry.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
+          const priceExisting = seasonalExisting ?? (Number.isFinite(Number(applicableExisting?.amount)) && Number(applicableExisting?.amount) > 0 ? Number(applicableExisting.amount) : sellingFallbackFor(month));
+          if (priceExisting !== null && priceExisting !== undefined) {
+            bills[existingIndex] = { ...existing, dueAmount:priceExisting, generated:true, priceSnapshot:priceExisting, createdAt:existing.createdAt ?? localDateTimeValue(referenceDate), amountHistory:Array.isArray(existing.amountHistory) ? existing.amountHistory : [] };
+            pricedExisting = true;
+          }
+        }
+        continue;
+      }
       // SISP-8: a billing-paused month gets no bill, and the month is
       // recorded as skipped so it is never backfilled after resume —
       // a frozen customer is never double-billed when service resumes.
@@ -509,13 +582,18 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
       } else {
         const applicable = schedule.filter(entry => typeof entry.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
         const amount = applicable?.amount;
-        if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0) continue;
-        snapshot = Number(amount);
+        if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+          const fallback = sellingFallbackFor(month);
+          if (fallback === null) continue;
+          snapshot = fallback;
+        } else {
+          snapshot = Number(amount);
+        }
       }
       generated.push({ id:makeId(), month, dueAmount:snapshot, dueDate:dueDateForBill({ choice: findBillingCycleChoice(cycleChoices, customer.id), month, existingDueDate: null }), status:'pending', payments:[], generated:true, priceSnapshot:snapshot, createdAt:localDateTimeValue(referenceDate), amountHistory:[] });
       existingMonths.add(month);
     }
-    if (!generated.length && !skippedMonths) return customer;
+    if (!generated.length && !skippedMonths && !pricedExisting) return customer;
     changed = true;
     const next = { ...customer, bills:[...bills, ...generated].sort((a,b) => b.month.localeCompare(a.month)) };
     if (skippedMonths) next.pauseSkippedMonths = [...skippedMonths].sort();

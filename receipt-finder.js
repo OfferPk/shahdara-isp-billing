@@ -122,3 +122,53 @@ export function findReceipts(entries, query, { recentLimit = RECEIPT_FINDER_RECE
   const rows = matches.sort(byRecency).slice(0, searchLimit);
   return { mode: 'search', rows, total: matches.length };
 }
+
+/**
+ * Receipt history (2026-12-16): tapping a customer name on Recent
+ * receipts opens that customer's month-by-month payment history —
+ * which months were billed, what was paid and when, and what is
+ * still due. Pure: the caller supplies the derived status/balance
+ * per bill (the allocation engine owns those) and, when the current
+ * month bill is missing/unpriced, the missing-month due row, so the
+ * unpaid current month shows instead of vanishing. Newest month
+ * first; payments inside a month newest first; voided payments are
+ * listed and marked, never counted as paid.
+ */
+export function customerPaymentHistory(customer, { statusForBill, missingMonthDue = null } = {}) {
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const rows = bills
+    .filter((bill) => typeof bill?.month === 'string')
+    .map((bill) => {
+      const derived = typeof statusForBill === 'function' ? statusForBill(bill) : null;
+      const payments = (Array.isArray(bill.payments) ? bill.payments : [])
+        .map((payment) => ({
+          id: payment?.id ?? null,
+          date: payment?.date ?? null,
+          amount: Number.isFinite(Number(payment?.amount)) ? Number(payment.amount) : 0,
+          method: payment?.method ?? null,
+          voided: payment?.voided === true || Boolean(payment?.voidedAt)
+        }))
+        .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+      return {
+        month: bill.month,
+        billAmount: bill.dueAmount === null || bill.dueAmount === undefined || bill.dueAmount === '' || !Number.isFinite(Number(bill.dueAmount)) ? null : Number(bill.dueAmount),
+        status: derived?.status ?? null,
+        balanceDueCents: Number.isFinite(derived?.balanceDueCents) ? derived.balanceDueCents : null,
+        payments,
+        paidTotal: payments.filter((payment) => !payment.voided).reduce((sum, payment) => sum + payment.amount, 0),
+        missingBill: false
+      };
+    });
+  if (missingMonthDue && typeof missingMonthDue.month === 'string' && missingMonthDue.amountCents > 0) {
+    const existing = rows.find((row) => row.month === missingMonthDue.month);
+    if (existing) {
+      existing.billAmount = missingMonthDue.price ?? existing.billAmount;
+      existing.status = 'pending';
+      existing.balanceDueCents = missingMonthDue.amountCents;
+      existing.missingBill = true;
+    } else {
+      rows.push({ month: missingMonthDue.month, billAmount: missingMonthDue.price ?? null, status: 'pending', balanceDueCents: missingMonthDue.amountCents, payments: [], paidTotal: 0, missingBill: true });
+    }
+  }
+  return rows.sort((a, b) => b.month.localeCompare(a.month));
+}

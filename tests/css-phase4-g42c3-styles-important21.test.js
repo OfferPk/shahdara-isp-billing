@@ -33,7 +33,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const nav = read('nav.css');
 
 test('G42c3: census drops from 334 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42c3: class [hidden] guards demote under the nav bare guard', () => {

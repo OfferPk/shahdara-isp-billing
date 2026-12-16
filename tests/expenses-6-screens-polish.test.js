@@ -152,7 +152,7 @@ test('D4 cards: Delete is soft-red via a scoped rule, not a class swap', () => {
 });
 
 test('D5 form: Record + Cancel full-width; date pre-filled with today', () => {
-  assert.ok(styles.includes('#expenseSubmit{width:100%;min-height:46px !important}'), 'Record is full-width, 46px (beats the 44px !important floor)');
+  assert.ok(styles.includes('#expenseSubmit{width:100%;min-height:46px !important}'), 'Record is full-width, 46px (beats the 44px !important floor; G42d0 probe confirmed load-bearing)');
   assert.ok(styles.includes('#expenseCancel{width:100%}'), 'Cancel is full-width when visible');
   // Rebase (2026-12-10): main's prefill is the minified conditional in
   // BOTH places — the Dec-6 PR's spaced forms dropped as duplicates of

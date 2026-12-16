@@ -33,7 +33,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c0: census drops from 377 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42c0: phone card containment demotes', () => {
@@ -51,6 +51,6 @@ test('G42c0: phone Quick Collect list width trio demotes', () => {
 test('G42c0: partner-share colours demote, audited colour flags stay', () => {
   assert.match(css, /\.partner-share-loss\{color:var\(--color-overdue\)\}/);
   assert.match(css, /\.partner-share-profit\{color:var\(--color-paid\)\}/);
-  assert.match(css, /\.wada-broken-val \{\s*color: #dc2626 !important;\s*\}/);
-  assert.match(css, /\.business-health-next-step\{color:var\(--green\) !important;font-weight:600\}/);
+  assert.match(css, /strong\.wada-kpi-val\.wada-broken-val \{\s*color: #dc2626;\s*\}/); // G42d0: strengthened selector demotes, beats dark KPI colour
+  assert.match(css, /\.business-health-factor \.business-health-next-step\{color:var\(--green\);font-weight:600\}/); // G42d0: strengthened selector demotes, dark flagged twin stays
 });

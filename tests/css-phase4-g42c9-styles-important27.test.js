@@ -30,7 +30,7 @@ const navCss = read('nav.css');
 const html = read('index.html');
 
 test('G42c9: census drops from 277 to 273', () => {
-  assert.equal((css.match(/!important/g) || []).length, 273);
+  assert.equal((css.match(/!important/g) || []).length, 268); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
 });
 
 test('G42c9: print background and reports display demote', () => {

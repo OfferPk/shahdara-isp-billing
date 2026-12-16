@@ -1,0 +1,88 @@
+// CSS Phase 4 G13aa2 — dashboard final audit. Sheet census at
+// fresh main: every scale lane closed (hex, font, leading,
+// radius, shadow, motion, z, border, outline, clip,
+// important); the remaining literals are deliberate layout
+// values with no token scale behind them, pinned exact here
+// so a new literal anywhere fails this fence first.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const css = read('dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+  .map((m) => [m[1], m[2].trim()]);
+const count = (re) => (css.match(re) || []).length;
+const values = (prop) => decls.filter(([p]) => p === prop).map(([, v]) => v);
+
+test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 19);
+  assert.equal(count(/var\(--/g), 2289);
+  assert.equal(count(/overflow-wrap: anywhere/g), 357);
+  assert.equal(count(/overflow-wrap: break-word/g), 106);
+  assert.equal(count(/overflow-wrap: normal/g), 3);
+  assert.equal(count(/white-space: nowrap/g), 38);
+});
+
+test('G13aa2: scale lanes fully token-ridden', () => {
+  for (const [prop, total] of [['font-size', 151], ['line-height', 21],
+    ['box-shadow', 31], ['transition', 21], ['z-index', 2]]) {
+    const vs = values(prop);
+    assert.equal(vs.length, total, prop);
+    assert.ok(vs.every((v) => v.includes('var(')), prop);
+  }
+  const radius = values('border-radius');
+  assert.equal(radius.length, 142);
+  assert.equal(radius.filter((v) => v.includes('var(')).length, 139);
+  // The three literal radii are fifty-percent circles.
+  assert.deepEqual(radius.filter((v) => !v.includes('var(')), ['50%', '50%', '50%']);
+});
+
+test('G13aa2: remaining px literals are layout, fully categorised', () => {
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 152);
+  const by = {};
+  for (const [p] of px) by[p] = (by[p] || 0) + 1;
+  assert.deepEqual(by, {
+    'max-width': 64, 'min-height': 19, height: 13, width: 11,
+    'outline-offset': 10, 'contain-intrinsic-size': 9,
+    'grid-template-columns': 5, transform: 5, 'letter-spacing': 4,
+    top: 3, flex: 3, 'min-width': 3, 'max-height': 2,
+    'text-underline-offset': 1,
+  });
+  // No spacing, border or radius px literal hides in the tail.
+  for (const p of Object.keys(by)) {
+    assert.ok(!/^(padding|margin|gap|border|inset)/.test(p), p);
+  }
+});
+
+test('G13aa2: viewport, tracking, weight and rgb tails pinned', () => {
+  // Modal viewport-width twins of the max-width caps.
+  assert.equal(count(/-?\d+vw\b/g), 24);
+  const tracking = values('letter-spacing');
+  assert.equal(tracking.length, 17);
+  assert.equal(tracking.filter((v) => v.endsWith('em')).length, 13);
+  // Numeric weights: no weight token scale exists to ride.
+  const weights = values('font-weight');
+  assert.equal(weights.length, 75);
+  assert.deepEqual([...new Set(weights)].sort(), ['400', '600', '700', '800']);
+  // Three rgb sites: two dark summary tints, one print ink.
+  assert.equal(count(/\brgb\(/g), 3);
+  assert.match(css, /\[data-theme="dark"\] \.summary-daily-closing \{[^}]*rgb\(37 99 235 \/ 5%\)[^}]*rgb\(37 99 235 \/ 22%\)/);
+  assert.match(css, /\.briefing-slip \{[^}]*rgb\(24 46 42\) !important;/);
+  assert.equal(count(/color-mix\(/g), 95);
+});
+
+test('G13aa2: media scale, dark, print and motion census', () => {
+  const widths = [...css.matchAll(/@media \((?:max|min)-width: (\d+)px\)/g)]
+    .map((m) => m[1]).sort();
+  assert.deepEqual(widths, ['1150', '380', '620', '620', '620', '620',
+    '640', '640', '700', '800', '800']);
+  assert.equal(count(/@media \(hover: hover\)/g), 32);
+  assert.equal(count(/forced-colors/g), 3);
+  assert.equal(count(/prefers-contrast/g), 3);
+  assert.equal(count(/@media print/g), 1);
+  assert.equal(count(/\[data-theme="dark"\]/g), 197);
+  assert.equal(count(/@keyframes/g), 4);
+});

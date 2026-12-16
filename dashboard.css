@@ -27,6 +27,20 @@
    the flagged billing-modal-header title size in styles.css.
    Reopen only when one of those competing rules goes. */
 
+/* Phase 4 G13aa2 dashboard final audit: sheet census closed.
+   No hex literal, every font-size, line-height, box-shadow,
+   transition and z-index rides a token, radius rides tokens
+   bar three fifty-percent circles, and the flagged nineteen
+   stay load-bearing per the audit above. Remaining literals
+   are deliberate layout, not scale values: modal and
+   container width caps with their viewport-width twins,
+   intrinsic-size placeholders, touch-target heights, grid
+   track floors, focus outline offsets, letter-spacing, and
+   numeric font weights (no weight or tracking token scale
+   exists). Three rgb sites stay: two dark summary tints and
+   the print briefing ink. Reopen only on a new candidate
+   definition or a token scale for weights or tracking. */
+
 /* Quick Actions Region */
 .dashboard-quick-actions {
   display: grid;

@@ -5151,7 +5151,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   display: inline-block;
   width: 18px;
   height: 18px;
-  line-height: 18px;
+  line-height: var(--leading-px-18);
   text-align: center;
   border-radius: var(--radius-pill);
   background: var(--mint);

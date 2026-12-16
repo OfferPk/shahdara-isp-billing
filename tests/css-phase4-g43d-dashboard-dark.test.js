@@ -53,7 +53,7 @@ test('G43d: exact-scale transition durations on motion tokens, no will-change', 
 test('G43d: forced-colors and prefers-contrast tail present', () => {
   const fc = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)[1];
   assert.match(fc, /\.status-pill[^{]*\{[^}]*border: var\(--border-width\) solid CanvasText;/);
-  assert.match(fc, /\.recent-payment-pill\.is-active \{[^}]*outline: 2px solid Highlight;/);
+  assert.match(fc, /\.recent-payment-pill\.is-active \{[^}]*outline: var\(--border-width-2\) solid Highlight;/); // G13y0: exact-value token ride
   const pc = css.match(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/)[1];
   assert.match(pc, /\.recent-payment-pill-count \{ opacity: 1; \}/);
 });

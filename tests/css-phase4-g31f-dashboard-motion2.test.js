@@ -33,7 +33,7 @@ test('G31f: forced-colors Highlight outline for active tab/toggle/range/heatmap'
   const blocks = [...css.matchAll(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
   const tail = blocks.find((b) => b.includes('.dashboard-charts-tab-button.is-active'));
   assert.ok(tail, 'G31f forced-colors block');
-  assert.match(tail, /\.dashboard-charts-tab-button\.is-active,\s*\.hisaab-view-toggle-btn\.is-active,\s*\.chart-range-btn\.is-active,\s*\.heatmap-filter-btn\.is-active \{\s*outline: 2px solid Highlight;/);
+  assert.match(tail, /\.dashboard-charts-tab-button\.is-active,\s*\.hisaab-view-toggle-btn\.is-active,\s*\.chart-range-btn\.is-active,\s*\.heatmap-filter-btn\.is-active \{\s*outline: var\(--border-width-2\) solid Highlight;/); // G13y0: exact-value token ride
 });
 
 test('G31f: prefers-contrast edge for shadow-only active buttons', () => {

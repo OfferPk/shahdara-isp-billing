@@ -7099,7 +7099,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     border: var(--border-width) solid CanvasText;
   }
   .recent-payment-pill.is-active {
-    outline: 2px solid Highlight;
+    outline: var(--border-width-2) solid Highlight;
     outline-offset: 1px;
   }
 }
@@ -7189,7 +7189,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     border: var(--border-width) solid CanvasText;
   }
   .selected-row, .active-row {
-    outline: 2px solid Highlight;
+    outline: var(--border-width-2) solid Highlight;
     outline-offset: -2px;
   }
 }
@@ -7216,7 +7216,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   .hisaab-view-toggle-btn.is-active,
   .chart-range-btn.is-active,
   .heatmap-filter-btn.is-active {
-    outline: 2px solid Highlight;
+    outline: var(--border-width-2) solid Highlight;
     outline-offset: 1px;
   }
 }

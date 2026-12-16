@@ -570,7 +570,7 @@ input[readonly], textarea[readonly] {
 .root-cause-body { font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
 .complaint-register-card .root-cause-body, .complaint-register-card .root-cause-fix, .ticket-card .root-cause-body, .ticket-card .root-cause-fix { display: block; text-align: left; overflow-wrap: anywhere; }
-.profile-complaints-section { margin-top: var(--space-4); }
+.profile-complaints-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-complaints-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-complaints-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 .profile-complaints-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -594,7 +594,7 @@ input[readonly], textarea[readonly] {
 .downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.profile-downtime-section { margin-top: var(--space-4); }
+.profile-downtime-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-downtime-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-downtime-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-downtime-section p strong { color: var(--ink); overflow-wrap: anywhere; }
@@ -790,7 +790,7 @@ input[readonly], textarea[readonly] {
 .dfib-core-color { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 .dfib-core-status { font-size: 12px; color: var(--ink); overflow-wrap: break-word; }
 .dfib-core-box { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
-.dfib-core-missing { color: var(--color-overdue); }
+.dfib-core-missing { color: var(--color-overdue); overflow-wrap: anywhere; }
 .dfib-core-set { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
 .dfib-swap-btn { align-self: flex-start; margin-top: 6px; }
 .dfib-history { margin-top: var(--space-2-5); }
@@ -1174,8 +1174,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-size: var(--text-xs);
   overflow-wrap: break-word;
 }
-.field-mode-hud-tile--remaining .field-mode-hud-sub { color: var(--fm-hud-amber-sub); }
-.field-mode-hud-tile--collected .field-mode-hud-sub { color: var(--fm-hud-mint-sub); }
+.field-mode-hud-tile--remaining .field-mode-hud-sub { color: var(--fm-hud-amber-sub); overflow-wrap: anywhere; }
+.field-mode-hud-tile--collected .field-mode-hud-sub { color: var(--fm-hud-mint-sub); overflow-wrap: anywhere; }
 .field-mode-list {
   display: flex;
   flex-direction: column;
@@ -1829,7 +1829,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .daisy-box h4 { color: var(--ink); font-size: 13px; margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: anywhere; }
 .daisy-node { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); margin: var(--space-1) 0; margin-inline-start: calc((min(var(--hop, 1), 6) - 1) * var(--space-4)); width: calc(100% - (min(var(--hop, 1), 6) - 1) * var(--space-4)); color: var(--ink); font-size: 13px; cursor: pointer; }
 .daisy-node-name { font-weight: 600; overflow-wrap: break-word; }
-.daisy-node-num { color: var(--muted); }
+.daisy-node-num { color: var(--muted); overflow-wrap: anywhere; }
 .daisy-hop-badge { font-size: var(--text-xs); border-radius: var(--radius-pill); padding: 2px var(--space-2); background: var(--color-pending-bg); color: var(--color-pending); }
 .daisy-chip { font-size: var(--text-xs); border-radius: var(--radius-pill); padding: 2px var(--space-2); background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .daisy-chip-deep { background: var(--color-pending-bg); border-color: var(--color-pending); color: var(--color-pending); font-weight: 600; }
@@ -2040,7 +2040,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .router-cred-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2-5); }
 /* SISP-20: owner khata closing card + modal (theme tokens only, no hex). */
 .owner-khata-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
-.owner-khata-body .owner-khata-section { margin-bottom: var(--space-4); }
+.owner-khata-body .owner-khata-section { margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .owner-khata-body .owner-khata-section h3 { font-size: 14px; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .owner-khata-body .owner-khata-section p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; overflow-wrap: anywhere; }
 .owner-khata-body .owner-khata-section p span { color: var(--muted); overflow-wrap: anywhere; }
@@ -2466,7 +2466,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    itself takes var(--modal-surface) from the shared billing-modal rule, so
    dark mode is covered); the viewfinder is a camera feed area. */
 .qr-scan-topbar-btn { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--radius-xs); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex-shrink: 0; }
-.qr-scanner-modal .modal-body { display: grid; gap: var(--space-3); }
+.qr-scanner-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .qr-scanner-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .qr-scanner-viewport { position: relative; width: 100%; max-width: 420px; margin: 0 auto; aspect-ratio: 4 / 3; background: black; border: 1px solid var(--line); border-radius: var(--ds-radius); overflow: hidden; }
 .qr-scanner-viewport video { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2479,7 +2479,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-83: receipt verification dialog — the dialog surface itself takes
    var(--modal-surface) from the shared billing-modal rule; only token
    colours here so both themes render correctly. */
-.receipt-verify-modal .modal-body { display: grid; gap: var(--space-3); }
+.receipt-verify-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .receipt-verify-hint { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .receipt-verify-form { display: grid; gap: var(--space-2); }
 .receipt-verify-form label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -2508,7 +2508,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-39: lineman scorecard — theme tokens only, mobile-first cards.
    Scorecard cards stack in one column on phones (≤480px single column,
    amounts always fully visible) and pair up on wider screens. */
-.lineman-scorecard-modal .modal-body { display: grid; gap: var(--space-3); }
+.lineman-scorecard-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .lineman-new-connections p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .lineman-new-connections .lineman-note { display: block; font-size: 12px; overflow-wrap: break-word; }
 .lineman-scorecard-list { display: grid; gap: var(--space-3); grid-template-columns: 1fr; overflow-wrap: anywhere; }
@@ -3228,7 +3228,7 @@ button:not([hidden]).qc-shop-chip {
 /* SISP-53: Bulk Excel/CSV import wizard. Theme tokens only; the dialog
    itself takes var(--modal-surface) from the shared billing-modal rule, so
    both light and dark themes render it without hardcoded colours. */
-.bulk-import-modal .modal-body { display: grid; gap: var(--space-3); }
+.bulk-import-modal .modal-body { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .bci-step { display: grid; gap: var(--space-3); min-width: 0; }
 .bci-hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; overflow-wrap: break-word; }
 .bci-text { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); padding: var(--space-2-5) var(--space-3); font-size: 13px; resize: vertical; }
@@ -4297,7 +4297,7 @@ button.expense-roznamcha-badge {
 .system-health-card-alert { border-color: var(--color-overdue); }
 /* G44b: heavier selector (0,2,2) beats .system-health-card p strong
    (0,1,2) on specificity, so no important flag is needed here. */
-.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); }
+.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .system-health-actions .daily-slip-btn { width: 100%; text-align: center; justify-content: center; }
 }

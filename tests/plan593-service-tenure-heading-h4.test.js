@@ -179,18 +179,18 @@ test('Plan 593: the remaining headings are named — uptime h4 on Info (594), ma
 
 test('Plan 593: the tenure heading carries the 15px Manrope section-heading rule', () => {
   assert.ok(
-    stylesSrc.includes('.stv-section h4{margin:0 0 6px;font:700 15px Manrope,sans-serif}'),
+    stylesSrc.includes('.stv-section h4{margin:0 0 6px;font:700 15px var(--font-sans)}'), // G33i: dead Manrope stack now rides var(--font-sans)
     'the decided rule exists verbatim',
   );
   assert.ok(!stylesSrc.includes('.stv-section h3'), 'no .stv-section h3 rule remains');
   // D5(b): CLV / freshness is the reference sibling — both rules exist
   // with the same 15px Manrope treatment.
   assert.ok(stylesSrc.includes('.customer-lifetime-value h4{margin:0 0 var(--space-2-5);color:#244a3e;font:700 15px var(--font-sans)}'), 'the CLV reference rule exists'); // G33h: dead Manrope stack now rides var(--font-sans)
-  assert.ok(stylesSrc.includes('.profile-freshness-group h4{margin:0 0 6px;font:700 15px Manrope,sans-serif}'), 'the freshness reference rule exists');
+  assert.ok(stylesSrc.includes('.profile-freshness-group h4{margin:0 0 6px;font:700 15px var(--font-sans)}'), 'the freshness reference rule exists'); // G33i: dead Manrope stack now rides var(--font-sans)
 });
 
 test('Plan 593: the new rule adds no hex and the dead package-history h3 rule is untouched', () => {
-  const rule = '.stv-section h4{margin:0 0 6px;font:700 15px Manrope,sans-serif}';
+  const rule = '.stv-section h4{margin:0 0 6px;font:700 15px var(--font-sans)}'; // G33i: dead Manrope stack now rides var(--font-sans)
   assert.ok(stylesSrc.includes(rule), 'the rule exists to measure');
   assert.ok(!rule.includes('#'), 'the rule carries no colour literal — colour inherits');
   // D6(a): pre-existing dead rule, left untouched and named here.

@@ -77,8 +77,8 @@ test('G22bb: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred forty-five visible entries before this slice,
   // ten added here; two hundred fifty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   const meterEl = ariaEl('Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  const otherEl = ariaEl('Select Index Matching Gel State');
+  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bb: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل فائبر کیر غیر خطی اثرات اور طیفی بین ماڈیولیشن چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ایم پی ایل ایس سیوڈووائر انکیپسولیشن اور پلے آؤٹ بفر چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Fiber Kerr Nonlinear Effects and Spectral Intermodulation Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier MPLS Pseudowire Encapsulation and Playout Buffer Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
+  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
 });

@@ -13066,7 +13066,22 @@ export const VISIBLE_TEXT_UR = {
   'Target Metro Fiber Ring:': 'ہدف میٹرو فائبر رنگ:',
   'Simulated Failed Fiber Span:': 'نقلی ناکام فائبر اسپین:',
   'Defect Detection Mechanism:': 'خرابی شناخت کا نظام:',
-  'WTR Timer (Wait-to-Restore Minutes):': 'WTR ٹائمر (بحالی انتظار منٹ):'
+  'WTR Timer (Wait-to-Restore Minutes):': 'WTR ٹائمر (بحالی انتظار منٹ):',
+  // CSS Phase 4 G22e6 (content-words slice 99): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Target Leased Line Circuit:': 'ہدف لیزڈ لائن سرکٹ:',
+  'CCM / Probe Transmission Interval:': 'CCM / پروب ترسیل وقفہ:',
+  'Target Pseudowire Circuit:': 'ہدف سیوڈو وائر سرکٹ:',
+  'Target BFD Peering Session:': 'ہدف BFD پیئرنگ سیشن:',
+  'Target VPLS Network Instance:': 'ہدف VPLS نیٹ ورک انسٹنس:',
+  'Monitored Fiber Route:': 'زیر نگرانی فائبر راستہ:',
+  'Target CGNAT Pool:': 'ہدف CGNAT پول:',
+  'Port-Block Size (Ports/Sub):': 'پورٹ بلاک سائز (پورٹس/سب):',
+  'Target OLT Chassis:': 'ہدف OLT چیسس:',
+  'Cascaded Split Ratio:': 'درجہ وار تقسیم تناسب:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13887,7 +13902,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Ribbon Separator Graphical Schematic': 'ربن الگ کنندہ گرافک خاکہ',
   'Close Mechanical Splice modal': 'مکینیکل اسپلائس بند کریں',
   'Select Mechanical Splice Preset': 'مکینیکل اسپلائس پری سیٹ منتخب کریں',
-  'Select Splice Element Type': 'اسپلائس عنصر کی قسم منتخب کریں'
+  'Select Splice Element Type': 'اسپلائس عنصر کی قسم منتخب کریں',
+  // CSS Phase 4 G22e6 (content-words slice 99): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Index Matching Gel State': 'انڈیکس میچنگ جیل حالت منتخب کریں',
+  'Fiber 1 Cleave Angle': 'فائبر 1 کٹاؤ زاویہ',
+  'Fiber 2 Cleave Angle': 'فائبر 2 کٹاؤ زاویہ',
+  'Butt Gap Microns': 'بٹ خلا مائیکرون',
+  'Tensile Pull Newtons': 'کھچاؤ قوت نیوٹن',
+  'Splice Notes': 'اسپلائس نوٹس'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

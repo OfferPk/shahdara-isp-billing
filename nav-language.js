@@ -14004,7 +14004,23 @@ export const VISIBLE_TEXT_UR = {
   'Total Delinquent Stops': 'کل نادہندہ اسٹاپس',
   'Household collection visits': 'گھروں میں وصولی کے دورے',
   'Total recoverable dues': 'کل قابلِ وصول بقایا جات',
-  'Optimal Route Density': 'راستے کی بہترین کثافت'
+  'Optimal Route Density': 'راستے کی بہترین کثافت',
+  // CSS Phase 4 G22k6 (content-words slice 159): the wider
+  // census continues with the route-density, OTDR and
+  // solar words, exact-match like the entries above.
+  // Proper names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The aria
+  // lane is closed, so visible words only.
+  'Logistics yield rating': 'لاجسٹکس پیداوار کی درجہ بندی',
+  'Monitored Route Span': 'نگرانی شدہ راستے کا حصہ',
+  'Central OLT Distribution': 'مرکزی او ایل ٹی تقسیم',
+  'Precision optical break': 'درست آپٹیکل ٹوٹ',
+  'Normal Link': 'معمول کا لنک',
+  'Hybrid Pure Sine Wave': 'ہائبرڈ خالص سائن ویو',
+  'Photovoltaic Generation': 'شمسی توانائی کی پیداوار',
+  'Grid Online': 'گرڈ آن لائن',
+  'OUTSIDE PLANT (OSP) MECHANICAL SAFETY': 'بیرونی پلانٹ (او ایس پی) مکینیکل حفاظت',
+  'Pole Ground-line Moment': 'کھمبے کی زمینی لائن کا مومنٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

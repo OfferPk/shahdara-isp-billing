@@ -18,8 +18,8 @@ const rule = (sel) => {
 };
 
 test('G23b 36-5: pass/fail text uses defined ds tokens with dark values', () => {
-  assert.match(rule('.text-pass'), /color: var\(--ds-success\) !important;/);
-  assert.match(rule('.text-fail'), /color: var\(--ds-danger\) !important;/);
+  assert.match(rule('.text-pass.text-pass.text-pass'), /color: var\(--ds-success\);/);
+  assert.match(rule('.text-fail.text-fail.text-fail'), /color: var\(--ds-danger\);/);
   assert.match(rule('.status-pass'), /background: var\(--ds-success-bg\);/);
   assert.match(rule('.status-pass'), /color: var\(--ds-success\);/);
   assert.match(rule('.status-fail'), /background: var\(--ds-danger-bg\);/);

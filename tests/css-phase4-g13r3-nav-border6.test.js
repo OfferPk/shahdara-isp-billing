@@ -52,5 +52,5 @@ test('G13r3-4: converted sample sites ride the token', () => {
 test('G13r3-5: CRLF, hex and important census unmoved', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   assert.equal(new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).size, 0); // G13s0: sky tokens, hex 2 -> 0
-  assert.equal((css.match(/!important/g) || []).length, 21);
+  assert.equal((css.match(/!important/g) || []).length, 11) // G13v3: ten flags demoted by class-tripling, census 21 -> 11;
 });

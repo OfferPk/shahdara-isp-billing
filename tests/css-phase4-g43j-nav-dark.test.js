@@ -45,7 +45,7 @@ test('G43j: advisory panels stay always-dark, tools text flips', () => {
     assert.ok(nav.includes(`[data-theme="dark"] ${sel}`), `${sel} dark twin`);
   }
   assert.match(nav, /\[data-theme="dark"\] \.olts-advisory-panel,[^}]*background: var\(--color-neutral-900\)/);
-  assert.match(nav, /\[data-theme="dark"\] \.speed-dial-action-tools \{[^}]*border-color: var\(--green\) !important;[^}]*color: var\(--green\) !important/);
+  assert.match(nav, /\[data-theme="dark"\] \.speed-dial-action-tools\.speed-dial-action-tools\.speed-dial-action-tools \{[^}]*border-color: var\(--green\);[^}]*color: var\(--green\)/);
 });
 
 test('G43j: black-alpha hairlines flip to white-alpha in dark', () => {

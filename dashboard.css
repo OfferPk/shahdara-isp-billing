@@ -2058,6 +2058,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .acquisition-roi-empty-icon {
+  /* G14f5: fifty percent is circle geometry, not a radius step; stays literal. */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2095,6 +2096,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .channel-color-dot {
+  /* G14f5: fifty percent is circle geometry, not a radius step; stays literal. */
   display: inline-block;
   width: var(--space-2-5);
   height: var(--space-2-5);
@@ -5594,6 +5596,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 #totalInstallationSection .total-install-dot {
   flex: none;
+  /* G14f5: fifty percent is circle geometry, not a radius step; stays literal. */
   width: var(--space-2);
   height: var(--space-2);
   border-radius: 50%;

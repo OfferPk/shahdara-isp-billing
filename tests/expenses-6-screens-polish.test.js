@@ -54,8 +54,8 @@ test('D1 tabs: no scrollbar + 96% right-edge fade', () => {
 });
 
 test('D1 KPI: numbers left-aligned + rose, with rose/amber 3px top bars', () => {
-  assert.ok(styles.includes('.expense-kpi-grid .phase3-metric strong{text-align:left;color:var(--qc-rose-text)}'),
-    'KPI numbers left-aligned and rose (green would contradict rose=expense)');
+  assert.ok(styles.includes('.expense-kpi-grid .phase3-metric strong{text-align:start;color:var(--qc-rose-text)}'),
+    'KPI numbers start-aligned (G13x7 logical) and rose (green would contradict rose=expense)');
   assert.ok(styles.includes('.expense-kpi-grid .phase3-metric:first-child{border-top:3px solid var(--qc-rose-text)}'),
     'This-month bar is rose');
   assert.ok(styles.includes('.expense-kpi-grid .phase3-metric:nth-child(2){border-top:3px solid var(--qc-amber-strong-text)}'),

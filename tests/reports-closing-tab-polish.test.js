@@ -33,8 +33,8 @@ const ownerUi = read('owner-ui.js');
 // --- Sub-part 1: Daily Roznamcha + Owner Khata Closing ---
 
 test('S1-1a: Daily Roznamcha value is left-aligned by a scoped rule', () => {
-  assert.match(styles, /#dailyRoznamchaSection \.summary-value,\s*#ownerKhataSection \.summary-value \{ text-align: left; \}/,
-    'scoped left-align rule missing');
+  assert.match(styles, /#dailyRoznamchaSection \.summary-value,\s*#ownerKhataSection \.summary-value \{ text-align: start; \}/,
+    'scoped start-align rule missing (G13x7 logical)');
 });
 
 test('S1-1b: the shared .summary-value rule still right-aligns (untouched)', () => {

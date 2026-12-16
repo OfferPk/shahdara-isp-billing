@@ -289,7 +289,7 @@ test('list-cards S1a not-set: the name is slate (D1/D2)', () => {
 test('list-cards S1b: an Urdu-script name stays left-anchored (dir="auto" kept)', () => {
   const rule = cssRule(styles, '.customer-card-name');
   assert.match(rule, /direction:\s*ltr/, 'the name box is forced LTR so an RTL-resolved span cannot float right');
-  assert.match(rule, /text-align:\s*left/, 'the name text starts at the left');
+  assert.match(rule, /text-align:\s*start/, 'the name text starts at the inline start (G13x7 logical; direction:ltr above keeps that the left)');
   assert.match(rule, /color:\s*var\(--ink\)/, 'the base rule keeps the plain ink colour — the status colours live on the modifier classes');
   const { state, customer } = paidUpState();
   assert.match(nameSpan(renderCard(customer, state)), /dir="auto"/, 'dir="auto" stays on the span (pinned by customer-card-polish.test.js:63)');

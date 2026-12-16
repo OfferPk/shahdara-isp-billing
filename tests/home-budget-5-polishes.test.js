@@ -103,7 +103,7 @@ test('D2: the right KPI shows the current month total when All months is selecte
 test('D3: KPI numbers left-align with a 3px top accent bar each', () => {
   // The shared .phase3-metric strong rule right-aligns every KPI number;
   // the id-scoped override restores left alignment for Home Budget only.
-  assert.ok(stylesCss.includes('#homeBudgetView .phase3-metric strong{text-align:left}'), 'scoped left-align override');
+  assert.ok(stylesCss.includes('#homeBudgetView .phase3-metric strong{text-align:start}'), 'scoped start-align override (G13x7 logical)');
   assert.ok(stylesCss.includes('#homeBudgetView .phase3-metric:first-child{border-top:3px solid var(--qc-indigo-text)}'), 'All-time accent is indigo');
   assert.ok(stylesCss.includes('#homeBudgetView .phase3-metric:nth-child(2){border-top:3px solid var(--roster-teal-800)}'), 'Selected-month accent is teal');
 });

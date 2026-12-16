@@ -412,7 +412,9 @@ test('G3: pending Collect Cash resolves #0e5b4d via the in-place token; pending 
 
 test('G3: fdt WhatsApp resolves #25d366 (literal, no token exists) and pending Fulfill resolves #10b981 via --color-emerald', () => {
   const wa = ruleBody(navCss, /^\.fdt-actions-row \.btn-whatsapp$/);
-  assert.match(wa, /background:\s*#25d366;/, 'fdt WhatsApp keeps its bright literal #25d366 (D4(a) — no token exists)');
+  // G33g: the bright value now rides --small-whatsapp-bright, which
+  // holds the exact former literal and never flips for dark.
+  assert.match(wa, /background:\s*var\(--small-whatsapp-bright\);/, 'fdt WhatsApp keeps its bright value via --small-whatsapp-bright (G33g)');
   const success = ruleBody(navCss, /^\.btn-success$/);
   assert.match(success, /background:\s*var\(--color-emerald\);/, 'pending Fulfill background comes from --color-emerald');
   assert.equal(resolveToken('--color-emerald', 'light'), '#10b981', '--color-emerald is #10b981');

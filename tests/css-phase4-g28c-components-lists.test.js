@@ -40,7 +40,9 @@ test('G28c: vertical containers contain, x-only rows contain x', () => {
   for (const sel of ['#fieldModeZoneFilters', '#fieldModeShiftFilters',
     '.mmx-table-wrap', '.daily-method-matrix-scroll', '.roster-pill-bar',
     '.roster-pill-row', '#collectorPerformanceBody', '.area-analytics-tabs']) {
-    const rule = rules(css).find(([s, b]) => s === sel && /overflow/.test(b));
+    // G13v6: match the scroll declaration only; a bare /overflow/ also
+    // hits overflow-wrap on the plain row rule (.roster-pill-row clip89).
+    const rule = rules(css).find(([s, b]) => s === sel && /overflow(?:-[xy])?:/.test(b));
     assert.ok(rule, `${sel} scroll rule exists`);
     assert.match(rule[1], /overscroll-behavior-x:\s*contain/, sel);
   }

@@ -167,7 +167,11 @@ test('POSITIVE — modal open: a failing QA chunk load DOES show the error toast
   const app = read('app.js');
   assert.ok(app.includes("const QA_LOAD_FAILED_MESSAGE = 'QA certificates could not be loaded — try opening the profile again.';"),
     'the error message text is unchanged, shared by both modal-open sites');
-  const openToast = 'ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); });';
-  assert.equal(app.split(openToast).length - 1, 2,
-    'both modal-open sites (desktop + mobile-more) must toast on a failed load');
+  // SK2: each site clears its aria-busy in finally; toast intent unchanged.
+  const openToastDesktop = 'ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); }).finally(() => { setLazyBusy(openCorrectnessBtn, false); });';
+  const openToastMobile = 'ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); }).finally(() => { setLazyBusy(mobileMoreCorrectnessBtn, false); });';
+  assert.equal(app.split(openToastDesktop).length - 1, 1,
+    'desktop modal-open site must toast on a failed load');
+  assert.equal(app.split(openToastMobile).length - 1, 1,
+    'mobile-more modal-open site must toast on a failed load');
 });

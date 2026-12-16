@@ -68,9 +68,9 @@ test('G13m2-4: px line-heights ride --leading-px-* tokens (G13m5)', () => {
 
 test('G13m2-5: sample sites keep size/weight, only leading spelling moves', () => {
   assert.ok(sheets['ui-feedback.css'].includes(
-    'font: 800 18px/var(--leading-1-25) var(--font-sans)'));
+    'font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans)', 'G13m9 exact px token'));
   assert.ok(sheets['screen-router.css'].includes(
-    'font: 800 22px/var(--leading-1-15) var(--font-sans)'));
+    'font: 800 var(--text-px-22)/var(--leading-1-15) var(--font-sans)', 'G13m9 exact px token'));
   assert.ok(sheets['profile-ui.css'].includes('line-height: var(--leading-0);'));
   assert.ok(sheets['customer-import.css'].includes(
     'font: 500 15px/var(--leading-1-5) ui-monospace'));

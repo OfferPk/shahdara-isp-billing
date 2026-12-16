@@ -44,7 +44,7 @@ test('G13j6: screen-router uses the text tokens, 13 sites', () => {
   assert.ok(count('screen-router.css', 'font-size: var(--text-xs)') >= 3);
   const left = [...strip(read('screen-router.css'))
     .matchAll(/font-size\s*:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
-  assert.deepEqual(left.sort((a, b) => a - b), [12.5, 17, 18]);
+  assert.deepEqual(left.sort((a, b) => a - b), []); // G13m9: 12.5/17/18 ride --text-px-* tokens
 });
 
 test('G13j6: brand rgba gone from small lane, color-mix in', () => {
@@ -61,7 +61,7 @@ test('G13j6: brand rgba gone from small lane, color-mix in', () => {
 
 test('G13j6: small-lane font + rgba census after slice 3', () => {
   const all = lits();
-  assert.equal(all.length, 26); // G13j6 font 3: 39 - 13 converted
+  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
   // Only the 5 semantic-blocked 15px sites stay convertible.
   assert.equal(all.filter((v) => TXT.has(v)).length, 5);
   const rgba = SMALL.reduce((n, f) =>

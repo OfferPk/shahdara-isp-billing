@@ -33,7 +33,7 @@
 .nct-search-box { position: relative; overflow-wrap: anywhere; }
 .nct-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; overflow-wrap: anywhere; }
 #nctTagSearchInput.nct-search-input {
-  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
+  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: var(--text-px-17); font-weight: 600;
   border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 .nct-search-input:focus { outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent); outline-offset: 1px; }

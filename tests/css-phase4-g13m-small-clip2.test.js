@@ -37,7 +37,7 @@ test('G13m: field-view toggle and outcome labels wrap', () => {
 test('G13m: payments-list prose lines wrap', () => {
   const css = strip(read('payments-list.css'));
   assert.ok(wraps(css, '#transactionsList .tx-day-header'));
-  assert.ok(css.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13ef clip35: anywhere upgrade, break-word fallback kept
+  assert.ok(css.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: var(--text-px-12-5); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13ef clip35 + G13m9 exact px token, same value
   assert.ok(wraps(css, '.tx-filter-help-tip > .transaction-filter-help'));
   assert.ok(css.includes('.app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); overflow-wrap: anywhere; }'));
 });

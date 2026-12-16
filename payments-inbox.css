@@ -139,7 +139,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-kpi-card .kpi-value {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 22px;
+  font-size: var(--text-px-22);
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.3px;
@@ -439,7 +439,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-empty-state h3 {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 18px;
+  font-size: var(--text-px-18);
   font-weight: 800;
   color: var(--ink);
   margin: 0 0 var(--space-1-5);
@@ -760,7 +760,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   }
 
   .easypaisa-kpi-card .kpi-value {
-    font-size: 18px;
+    font-size: var(--text-px-18);
     overflow-wrap: anywhere;
   }
 

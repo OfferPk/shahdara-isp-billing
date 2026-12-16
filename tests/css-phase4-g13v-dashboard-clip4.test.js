@@ -40,7 +40,7 @@ test('G13v-1: title/label lines wrap between words', () => {
 
 test('G13v-2: exact dashboard overflow-wrap census after tail 4', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106); // G13ao: eight more heading/meta lines joined (four flex rows took anywhere)
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 225); // G13j1: last four stat/table/subtitle lines upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 237); // G13v4: twelve card/list containers upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

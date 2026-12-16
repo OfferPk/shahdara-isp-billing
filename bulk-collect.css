@@ -104,7 +104,7 @@
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: var(--text-rem-1); pointer-events: none; overflow-wrap: anywhere; }
 #bulkCollectSearch.bc-search-input {
   width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: var(--text-px-17); font-weight: 600;
-  border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
+  border: var(--border-width-2) solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 /* Item 5: one clean theme border on focus, no double ring.
    CORRECTED 2026-12-06 (Bulk Collect 6 upgrades): the old comment claimed
@@ -125,7 +125,7 @@
 #bulkCollectSearch.bc-search-input:focus-visible,
 #bulkCollectModal .bc-amount:focus-visible {
   outline: none !important;
-  border: 1.5px solid var(--color-success) !important;
+  border: var(--border-width-1-5) solid var(--color-success) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;
 }
 /* G03 (32-1): browsers without color-mix drop the ring declaration
@@ -280,7 +280,7 @@
 .bc-cal-week span { padding: var(--space-1-5) 0; font-size: var(--text-xs); font-weight: 800; color: var(--muted); overflow-wrap: anywhere; }
 .bc-cal-day { min-height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-rem-0-95); font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 .bc-cal-day:disabled { opacity: 0.35; cursor: default; }
-.bc-cal-day.is-today { border: 2px solid var(--qc-mint-strong-text); }
+.bc-cal-day.is-today { border: var(--border-width-2) solid var(--qc-mint-strong-text); }
 .bc-cal-day.is-selected { background: var(--qc-mint-strong-text); color: var(--white); font-weight: 800; }
 .bc-cal-blank { min-height: 44px; overflow-wrap: anywhere; }
 [data-theme="dark"] .bc-cal-day.is-today { border-color: var(--color-emerald); }

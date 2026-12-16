@@ -49,7 +49,7 @@ test('P3-6: one shared rule serves .btn-spinner and profile-save ::before', () =
     'no !important, so the reduced-motion global kill still wins');
   assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(body),
     'no hard-coded hex — currentColor follows light/dark button colour');
-  assert.match(body, /border:\s*2px solid currentColor;/);
+  assert.match(body, /border:\s*var\(--border-width-2\) solid currentColor;/); // G13q8: exact accent token carries 2px
   assert.match(body, /border-right-color:\s*transparent;/);
   assert.match(body, /border-radius:\s*50%;/);
   // The old literal duration is gone from the file.

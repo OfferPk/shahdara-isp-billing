@@ -18,7 +18,7 @@ const bulk = strip(read('bulk-collect.css'));
 const field = strip(read('field-view.css'));
 const tokens = strip(read('tokens.css'));
 const widths = (css) => [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width\))/g)]
+  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 
 test('G13p1-1: bulk census — 20 token, no literal 1px left', () => {

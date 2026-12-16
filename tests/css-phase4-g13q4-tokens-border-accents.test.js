@@ -62,11 +62,11 @@ test('G13q4-4: accent values are the exact rendered literals still in the lanes'
   assert.equal(count(nav, '2px'), 3);
 });
 
-test('G13q4-5: no consumer rides the new tokens yet, no hex added', () => {
+test('G13q4-5: non-small sheets do not ride yet, no hex added', () => {
+  // G13q8: the small sheets now ride the accent tokens; the
+  // remaining sheets keep their own later slices.
   for (const f of ['dashboard.css', 'nav.css', 'components.css',
-    'styles.css', 'bulk-collect.css', 'customer-import.css',
-    'field-view.css', 'new-customer-tag.css', 'profile-ui.css',
-    'ui-feedback.css']) {
+    'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(SCALE)) {
       assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);

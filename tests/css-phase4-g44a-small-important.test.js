@@ -67,7 +67,7 @@ test('G44a: scoped hidden guards gone, bare guard stands', () => {
 test('G44a: load-bearing flags kept', () => {
   const bulk = read('bulk-collect.css');
   assert.ok(bulk.includes('outline: none !important;'));
-  assert.ok(bulk.includes('border: 1.5px solid var(--color-success) !important;'));
+  assert.ok(bulk.includes('border: var(--border-width-1-5) solid var(--color-success) !important;') /* G13q8: exact accent token, flag kept */);
   const ui = read('ui-feedback.css');
   assert.ok(ui.includes('display: grid !important;'));
   assert.ok(ui.includes(

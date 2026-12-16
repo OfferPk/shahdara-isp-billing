@@ -32,7 +32,8 @@ test('G13o9: shadow census pinned', () => {
   assert.equal(decls.length, 78);
   // G14e0+G14e3+G14e5+G14e7 re-pin: every black/white
   // shadow rgba rides color-mix at identical alpha.
-  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 58);
+  // G14e9 re-pin: emerald-dark shadow rides its stable token.
+  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 59);
 });
 
 test('G13o9: CRLF and important census unchanged', () => {

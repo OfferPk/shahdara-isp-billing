@@ -249,7 +249,7 @@ body.drawer-open {
 .nav-drawer-item button[aria-current="page"] {
   background: var(--mint);
   color: var(--green);
-  border-color: rgba(14, 91, 77, 0.15);
+  border-color: color-mix(in srgb, var(--color-brand-600) 15%, transparent);
   font-weight: 700;
 }
 
@@ -280,7 +280,7 @@ body.drawer-open {
 }
 
 .nav-drawer-item button[aria-current="page"] .nav-drawer-badge {
-  background: rgba(14, 91, 77, 0.15);
+  background: color-mix(in srgb, var(--color-brand-600) 15%, transparent);
   color: var(--green);
 }
 
@@ -1472,7 +1472,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .tag-action {
-  background: rgba(14, 91, 77, 0.1);
+  background: color-mix(in srgb, var(--color-brand-600) 10%, transparent);
   color: var(--color-brand-600);
 }
 
@@ -1621,12 +1621,12 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 
 [data-theme="dark"] .tag-page {
-  background: rgba(59, 130, 246, 0.2);
+  background: color-mix(in srgb, var(--ds-strip-blue) 20%, transparent);
   color: var(--nav-sky-tag-dark);
 }
 
 [data-theme="dark"] .tag-action {
-  background: rgba(16, 185, 129, 0.2);
+  background: color-mix(in srgb, var(--color-emerald) 20%, transparent);
   color: var(--dk-accent);
 }
 
@@ -1704,7 +1704,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 [data-theme="dark"] .swipe-nav-indicator {
   background: rgba(20, 35, 31, 0.92);
-  border-color: rgba(52, 211, 153, 0.25);
+  border-color: color-mix(in srgb, var(--color-emerald-light) 25%, transparent);
   color: var(--ink);
 }
 
@@ -2101,14 +2101,14 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .offline-sync-banner.is-syncing {
-  background: rgba(224, 242, 254, 0.94);
+  background: color-mix(in srgb, var(--color-info-soft) 94%, transparent);
   border: var(--border-width) solid var(--ds-strip-blue);
   color: var(--color-info-dark);
 }
 
 .offline-sync-banner.is-online,
 .offline-sync-banner.is-synced {
-  background: rgba(209, 250, 229, 0.94);
+  background: color-mix(in srgb, var(--color-success-bg) 94%, transparent);
   border: var(--border-width) solid var(--color-emerald);
   color: var(--qc-mint-strong-text);
 }
@@ -3163,7 +3163,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-step-pill.is-completed {
   background: var(--mint);
   color: var(--green);
-  border-color: rgba(14, 91, 77, 0.2);
+  border-color: color-mix(in srgb, var(--color-brand-600) 20%, transparent);
 }
 
 .wizard-step-pill.is-completed .step-num {
@@ -3423,7 +3423,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-highlight-dues {
   overflow-wrap: anywhere;
   grid-column: span 1;
-  background: rgba(14, 91, 77, 0.05);
+  background: color-mix(in srgb, var(--color-brand-600) 5%, transparent);
   padding: var(--space-2) var(--space-2-5);
   border-radius: var(--radius-6);
 }
@@ -3464,7 +3464,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-trigger-btn {
   background: var(--mint);
   color: var(--green);
-  border: var(--border-width) solid rgba(14, 91, 77, 0.2);
+  border: var(--border-width) solid color-mix(in srgb, var(--color-brand-600) 20%, transparent);
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -3654,8 +3654,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   line-height: var(--leading-1-4);
-  background: rgba(14, 91, 77, 0.08);
-  border: var(--border-width) solid rgba(14, 91, 77, 0.2);
+  background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
+  border: var(--border-width) solid color-mix(in srgb, var(--color-brand-600) 20%, transparent);
   color: var(--ink);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -3862,7 +3862,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--color-emerald-dark);
   color: var(--white);
   border-color: var(--color-emerald-dark);
-  box-shadow: 0 1px 3px rgba(4, 120, 87, 0.2);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-emerald-dark) 20%, transparent);
 }
 
 [data-theme="dark"] .route-filter-tab {
@@ -3910,8 +3910,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .route-card.is-collected {
-  background: rgba(16, 185, 129, 0.06);
-  border-color: rgba(16, 185, 129, 0.3);
+  background: color-mix(in srgb, var(--color-emerald) 6%, transparent);
+  border-color: color-mix(in srgb, var(--color-emerald) 30%, transparent);
 }
 
 .route-card-left {
@@ -4208,8 +4208,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .route-card.is-collected {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.4);
+  background: color-mix(in srgb, var(--color-emerald) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-emerald) 40%, transparent);
 }
 
 
@@ -4497,7 +4497,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .work-order-card.is-resolved {
   opacity: 0.85;
   border-inline-start: 4px solid var(--color-emerald-dark);
-  background: rgba(16, 185, 129, 0.05);
+  background: color-mix(in srgb, var(--color-emerald) 5%, transparent);
 }
 
 .wo-card-top {
@@ -4577,7 +4577,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wo-card-res-notes {
   font-size: var(--text-xs);
   color: var(--color-emerald-dark);
-  background: rgba(16, 185, 129, 0.08);
+  background: color-mix(in srgb, var(--color-emerald) 8%, transparent);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-6);
   margin-top: var(--space-0-5);
@@ -4694,8 +4694,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 [data-theme="dark"] .work-order-card.is-resolved {
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.4);
+  background: color-mix(in srgb, var(--color-emerald) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-emerald) 40%, transparent);
 }
 
 
@@ -4839,7 +4839,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-amount-pill {
-  background: rgba(14, 91, 77, 0.1);
+  background: color-mix(in srgb, var(--color-brand-600) 10%, transparent);
   color: var(--green);
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--radius-6);
@@ -4919,7 +4919,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .btn-merge {
-  background: rgba(14, 91, 77, 0.12);
+  background: color-mix(in srgb, var(--color-brand-600) 12%, transparent);
   color: var(--green);
   border-color: rgba(14, 91, 77, 0.25);
 }

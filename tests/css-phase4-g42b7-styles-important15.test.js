@@ -28,7 +28,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42b7: census drops from 421 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 241); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
+  assert.equal((css.match(/!important/g) || []).length, 229); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6)
 });
 
 test('G42b7: cert print borders demote, background/colour stay flagged', () => {
@@ -51,7 +51,8 @@ test('G42b7: cert print borders demote, background/colour stay flagged', () => {
     // bg/colour demote under repeated-class selectors.
     const demotedBg = ['plan-migration', 'optical-acceptance', 'drop-safety',
       'ethernet-cert', 'orl-cert', 'ddmi-cert', 'dispersion-cert',
-      'bend-loss-cert']; // G42d3: cert print bg/colour demote x5
+      'bend-loss-cert', 'bidirectional-otdr', 'otdr-deadzone', 'splitter-qa',
+      'ferrule-geometry', 'fusion-arc-qa', 'strip-force-qa']; // G42d3/G42d4: cert+QA print bg/colour demote
     const sel = demotedBg.includes(name)
       ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
       : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';

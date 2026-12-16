@@ -21,7 +21,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42d3: census drops from 251 to 241', () => {
-  assert.equal((css.match(/!important/g) || []).length, 241);
+  assert.equal((css.match(/!important/g) || []).length, 229); // G42d4: twelve more demote (QA print bg/colour x6)
 });
 
 test('G42d3: cert print background/colour pairs demote (repeated class)', () => {

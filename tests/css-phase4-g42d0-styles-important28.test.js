@@ -31,7 +31,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const dark = read('dark-contrast.css');
 
 test('G42d0: census drops from 273 to 268', () => {
-  assert.equal((css.match(/!important/g) || []).length, 241); // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
+  assert.equal((css.match(/!important/g) || []).length, 229); // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6)
 });
 
 test('G42d0: above-floor minima demote, floor stays flagged', () => {

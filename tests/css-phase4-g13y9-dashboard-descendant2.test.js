@@ -7,7 +7,7 @@
 // KPI label override (its base rule is an ellipsis line; the scoped
 // override already restores normal wrapping), the delinquency chart
 // containers, the hisaab stat cell, and the recent-payment actions
-// summary. Census anywhere 333 to 345; break-word, ellipsis and
+// summary. Census anywhere 333 to 345 at that slice; G13z8 later took it to 357; break-word, ellipsis and
 // nowrap design lines unmoved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ function ruleBody(selector) {
 
 test('G13y9-1: exact dashboard clip census after descendant slice 2', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 345);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357);
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);

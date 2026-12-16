@@ -38,7 +38,7 @@ const SITES = [
 
 test('G13y3-1: exact dashboard clip census after descendant slice', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 345); // G13y9: twelve more descendant prose/cell sites upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 357); // G13y9: twelve more descendant prose/cell sites upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
   assert.equal((bare.match(/word-break\s*:/g) || []).length, 0);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 6);

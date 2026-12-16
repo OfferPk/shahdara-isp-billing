@@ -56,7 +56,7 @@ test('G14a-2: dashboard headings are not stranded; text keeps 2-line orphans/wid
 });
 
 test('G14a-3: printing dashboard cards do not split across pages', () => {
-  const m = print.match(/([^{}]*)\{\s*break-inside:\s*avoid;\s*page-break-inside:\s*avoid;\s*\}/);
+  const m = print.match(/([^{}]*)\{\s*break-inside:\s*avoid;\s*page-break-inside:\s*avoid;\s*overflow-wrap:\s*anywhere;\s*\}/); // G13z8: print cards also wrap long words
   assert.ok(m, 'break-inside rule exists in print block');
   for (const card of [
     'home-kpi-card',

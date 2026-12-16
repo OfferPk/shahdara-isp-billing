@@ -57,5 +57,5 @@ test('G13z4-4: border census stays closed at zero literal widths', () => {
 test('G13z4-5: no new hex, important + anywhere census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 345);
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 357);
 });

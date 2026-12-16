@@ -403,7 +403,7 @@
   overflow-wrap: anywhere;
 }
 
-.chart-svg-container .chart-top-bar { width: 100%; }
+.chart-svg-container .chart-top-bar { width: 100%; overflow-wrap: anywhere; }
 
 .chart-svg {
   display: block;
@@ -963,6 +963,7 @@
 .chart-card-health .health-filter-btn {
   min-width: 0;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .health-filter-btn {
@@ -1392,6 +1393,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   flex: 1 1 0;
   min-width: 0;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .heatmap-filter-btn {
@@ -3259,6 +3261,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   .briefing-slip {
     break-inside: avoid;
     page-break-inside: avoid;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -3903,6 +3906,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   width: var(--space-7);
   height: var(--space-7);
   flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 .home-kpi-card .ds-icon-tile svg {
   width: var(--space-4);
@@ -4579,6 +4583,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .worklist-tab-btn.active .worklist-tab-badge {
   background: var(--accent);
   color: var(--surface);
+  overflow-wrap: anywhere;
 }
 
 .worklist-modal-body {
@@ -4849,6 +4854,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   font-size: var(--text-2xl);
   display: block;
   margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .worklist-empty-state h4 {
@@ -5047,6 +5053,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
     padding: var(--space-1-5) var(--space-1);
     text-align: center;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   #workListModal #worklistExportCsvBtn {
@@ -5502,6 +5509,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border-color: var(--qc-mint-border);
   overflow: hidden;
   position: relative;
+  overflow-wrap: anywhere;
 }
 #totalInstallationSection .total-install-collected .home-kpi-val {
   color: var(--qc-emerald-text);
@@ -5509,6 +5517,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 #totalInstallationSection .total-install-written {
   background: linear-gradient(135deg, var(--qc-blue-bg), var(--qc-indigo-bg));
   border-color: var(--qc-indigo-bg);
+  overflow-wrap: anywhere;
 }
 #totalInstallationSection .total-install-written .home-kpi-val {
   color: var(--qc-indigo-text);
@@ -5516,6 +5525,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 #totalInstallationSection .total-install-not-written {
   background: linear-gradient(135deg, var(--qc-amber-soft-bg), var(--color-warning-bg));
   border-color: var(--ds-warning-border);
+  overflow-wrap: anywhere;
 }
 #totalInstallationSection .total-install-not-written .home-kpi-val {
   color: var(--ds-warning);
@@ -5527,6 +5537,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   display: inline-flex;
   align-self: flex-start;
   line-height: var(--leading-0);
+  overflow-wrap: anywhere;
 }
 #totalInstallationSection .total-install-collected .total-install-tile-icon {
   color: var(--qc-emerald-text);

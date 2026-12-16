@@ -43,15 +43,18 @@ test('G13s8-1: nine exact shadow tokens defined once', () => {
   }
 });
 
-test('G13s8-2: named values are live dashboard literals', () => {
+test('G13s8-2: named values ride as dashboard tokens', () => {
+  // G13t0 consumer slice: the nine named literals now ride
+  // their exact-value tokens, leaving 10 literal sites over
+  // 9 distinct values.
   const shadows = [...dash.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   const literal = shadows.filter((v) => !v.startsWith('var('));
   assert.equal(shadows.length, 31);
-  assert.equal(literal.length, 19);
-  assert.equal(new Set(literal).size, 18);
-  for (const [, value] of NAMED) {
-    assert.ok(literal.includes(value), value);
+  assert.equal(literal.length, 10);
+  assert.equal(new Set(literal).size, 9);
+  for (const [name] of NAMED) {
+    assert.ok(shadows.includes('var(' + name + ')'), name);
   }
 });
 
@@ -64,9 +67,10 @@ test('G13s8-3: tokens sit in root elevation, before dark', () => {
   }
 });
 
-test('G13s8-4: no consumer rides the new tokens yet', () => {
+test('G13s8-4: dashboard consumer rides each token once', () => {
+  // G13t0: exactly one dashboard site per named token.
   for (const [name] of NAMED) {
-    assert.ok(!dash.includes('var(' + name + ')'), name);
+    assert.equal(dash.split('var(' + name + ')').length - 1, 1, name);
   }
 });
 

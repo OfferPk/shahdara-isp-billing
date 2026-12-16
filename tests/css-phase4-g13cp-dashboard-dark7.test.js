@@ -42,7 +42,7 @@ test('G13cp-2: all 22 sites ride modern alpha syntax at the same alphas', () => 
 
 test('G13cp-3: migrated rules keep their geometry and properties', () => {
   for (const s of [
-    'box-shadow: 0 2px 8px color-mix(in srgb, var(--dash-shadow) 4%, transparent);', // G13k8
+    'box-shadow: var(--dash-shadow-2-8-tint4);', // G13t0: exact-value token spelling
     'background: linear-gradient(155deg, rgb(37 99 235 / 5%), var(--surface));',
     'border-color: color-mix(in srgb, var(--dash-accent-installation) 30%, transparent);', // G13k8
     'background: color-mix(in srgb, var(--dash-accent-installation-dark) 18%, transparent);', // G13k8

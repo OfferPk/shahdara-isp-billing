@@ -30,16 +30,18 @@ test('G13ck-2: no black rgba literal remains in dashboard.css', () => {
   assert.ok(css.includes('rgb(37 99 235 / 5%)')); // G13cp: modern alpha spelling, same value
 });
 
-test('G13ck-3: all thirteen sites ride color-mix at the same alphas', () => {
+test('G13ck-3: remaining sites ride color-mix at the same alphas', () => {
+  // G13t0: five black shadow literals ride exact-value
+  // dash-shadow tokens, leaving eight black color-mix sites.
   const pcts = [...css.matchAll(/color-mix\(in srgb, black (\d+)%, transparent\)/g)]
     .map((m) => Number(m[1])).sort((a, b) => a - b);
-  assert.deepEqual(pcts, [4, 4, 4, 5, 5, 6, 8, 20, 24, 25, 25, 30, 35]);
+  assert.deepEqual(pcts, [4, 4, 5, 5, 6, 8, 20, 25]);
 });
 
 test('G13ck-4: migrated rules keep their geometry and properties', () => {
   for (const s of [
-    'box-shadow: 0 6px 18px color-mix(in srgb, black 35%, transparent);',
-    'box-shadow: 0 20px 48px color-mix(in srgb, black 24%, transparent);',
+    'box-shadow: var(--dash-shadow-6-18-black35);', // G13t0: exact-value token spelling
+    'box-shadow: var(--dash-shadow-20-48-black24);', // G13t0: exact-value token spelling
     'background: color-mix(in srgb, black 5%, transparent);',
     'box-shadow: 0 1px 3px color-mix(in srgb, black 4%, transparent);',
   ]) assert.ok(css.includes(s), s);

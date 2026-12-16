@@ -73,8 +73,8 @@ test('G13w1-5: tail pinned, hex zero, important and clip census unmoved', () => 
   // disclosed for their own later slices. G13w6 rode the
   // first 24 literal sites onto var(--border-width) and
   // G13w9 and G13x3 the next 24 each, so the disclosed tail
-  // is now 132 (G13x6 and G13y1 the next 24 each).
-  assert.equal(accentLit('1px'), 132);
+  // is now 108 (G13x6, G13y1, G13y5 the next 24 each).
+  assert.equal(accentLit('1px'), 108);
   assert.equal(accentLit('3px'), 1);
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 16);

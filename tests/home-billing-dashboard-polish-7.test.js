@@ -130,7 +130,8 @@ test('dashboard polish 4: upstream card is a two-row fintech alert with a ::befo
   assert.ok(banner.includes('overflow: hidden'), 'banner clips the strip to its radius');
   assert.ok(banner.includes('flex-direction: column'), 'banner stacks its two rows');
   assert.ok(banner.includes('background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%)'), 'banner surface is the warm gradient');
-  assert.ok(banner.includes('border: 1px solid var(--ds-warning-border)'), 'banner border is the amber token');
+  // G13y5: width rides var(--border-width), still exactly 1px.
+  assert.ok(banner.includes('border: var(--border-width) solid var(--ds-warning-border)'), 'banner border is the amber token');
   assert.ok(banner.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
   assert.ok(banner.includes('box-shadow: 0 2px 8px rgba(217,119,6,0.08)'), 'banner shadow is the one literal rgba (no token exists)');
   assert.ok(banner.includes('margin: 0 0 var(--space-2-5)'), 'banner margin is the 10px gap');

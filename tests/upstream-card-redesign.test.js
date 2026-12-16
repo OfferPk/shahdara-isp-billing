@@ -65,7 +65,8 @@ test('upstream redesign 3: month pill formatter derives the short EN badge from 
 
 test('upstream redesign 4: banner CSS is the warm gradient card with the strip, chip, pill, amber button and dark-mode text', () => {
   assert.ok(componentsCss.includes('background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%)'), 'banner surface is the warm gradient');
-  assert.ok(componentsCss.includes('border: 1px solid var(--ds-warning-border)'), 'banner border is the amber token');
+  // G13y5: width rides var(--border-width), still exactly 1px.
+  assert.ok(componentsCss.includes('border: var(--border-width) solid var(--ds-warning-border)'), 'banner border is the amber token');
   assert.ok(componentsCss.includes('border-radius: var(--radius-md)'), 'banner radius is 14px');
   assert.ok(componentsCss.includes('.overheads-due-banner::before { content: \'\'; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }'), '4px strip in the strong amber token');
   assert.ok(componentsCss.includes('.overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }'), 'icon chip is 32px with the amber tokens');

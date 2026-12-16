@@ -135,7 +135,8 @@ test('reserve input: standard token border; the full-width Save rule is gone', (
   const at = components.indexOf('.charity-reserve-label input');
   assert.ok(at > 0, 'reserve input rule exists');
   const rule = components.slice(at, components.indexOf('}', at));
-  assert.ok(rule.includes('border: 1px solid var(--line);'), 'token border, no raw black border');
+  // G13y5: width rides var(--border-width), still exactly 1px.
+  assert.ok(rule.includes('border: var(--border-width) solid var(--line);'), 'token border, no raw black border');
   assert.ok(rule.includes('border-radius: 9px;'), 'standard radius');
   assert.ok(!components.includes('.charity-reserve-control .secondary-button { width: 100%'),
     'the <=480px full-width Save rule is deleted');

@@ -32,7 +32,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c4: census drops from 323 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 312);
+  assert.equal((css.match(/!important/g) || []).length, 305);
 });
 
 test('G42c4: duplicate early flags demote under their later flagged twins', () => {

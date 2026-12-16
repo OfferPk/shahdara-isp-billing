@@ -37,13 +37,13 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
+test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
+  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
-  assert.match(css, /body\.printing-statement-58 \.statement-info-box \{\s*display: block !important;\s*\}/);
-  assert.match(css, /body\.printing-statement-58 \.statement-summary-strip \{\s*display: flex !important;/);
+  assert.match(css, /body\.printing-statement-58 \.statement-info-box \{\s*display: block;\s*\}/); // G42c5 demote
+  assert.match(css, /body\.printing-statement-58 \.statement-summary-strip \{\s*display: flex;/); // G42c5 demote
   assert.match(css, /body\.printing-statement-58 \.statement-sign-block \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-statement-58 \.statement-trend \{\s*display: none;\s*\}/);
   assert.match(css, /body\.printing-statement-58 #accountStatementModal \{\s*page: statement58;\s*width: 58mm !important;/);
@@ -51,7 +51,7 @@ test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
 
 test('G42c1: statement print controls hide demotes, heading-list hides stay', () => {
   assert.match(css, /body\.printing-statement \.statement-modal-controls,\s*body\.printing-statement \.modal-heading button \{\s*display: none;\s*\}/);
-  assert.match(css, /body\.printing-invoice \.modal-heading \{\s*display: none !important;\s*\}/); // G42c2 split: controls demoted, heading stays flagged
+  assert.match(css, /body\.printing-invoice \.modal-heading \{\s*display: none;\s*\}/); // G42c5: heading demotes too
   assert.match(css, /body\.printing-audit \.modal-heading,\s*body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/);
 });
 

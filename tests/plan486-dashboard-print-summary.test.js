@@ -236,7 +236,7 @@ test('print summary print rules: the print stylesheet shows only the summary sec
   assert.ok(css.includes('body.printing-dashboard-summary *{visibility:hidden!important}'), 'everything hides on paper');
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection,body.printing-dashboard-summary #printSummarySection *{visibility:visible!important}'), 'only the summary shows on paper');
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection{display:block!important;position:fixed;inset:0'), 'the summary pulls to the top of the page');
-  assert.ok(css.includes('body.printing-dashboard-summary #ppsPrintBtn{display:none!important}'), 'the print button never reaches the paper');
+  assert.ok(css.includes('body.printing-dashboard-summary #ppsPrintBtn{display:none}') /* G42c5: flag demoted, no rival */, 'the print button never reaches the paper');
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection .provider-cost-list li{break-inside:avoid}'), 'a figure row never splits across pages');
 });
 

@@ -247,7 +247,7 @@ test('G4 dismiss: the base rule is 28px on every side', () => {
   // G42b9: min-width demoted from the important tier (the heavier
   // button rule below governs the same element); value unchanged.
   assert.equal(decl(rule, 'min-width'), '28px');
-  assert.equal(decl(rule, 'min-height'), '28px !important');
+  assert.equal(decl(rule, 'min-height'), '28px'); // G42c5: flag demoted, defeater governs
 });
 
 test('G4 dismiss: a heavier defeater beats the 44px floor', () => {

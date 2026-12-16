@@ -72,7 +72,7 @@ test('P3-9: report-filter redundant 44px !important gone, floor covers it', () =
 
 test('P3-9: below-44 defeaters sampled stay (chips, payroll, eds)', () => {
   assert.ok(styles.includes('button:not([hidden]).quick-method-chip {\n  min-height: 40px !important;'));
-  assert.ok(styles.includes('button:not([hidden]).quick-method-chip.bwb-big {\n  min-height: 40px !important;'),
-    'bwb-big pin kept by decision (optional item, existing test pin)');
+  assert.ok(styles.includes('button:not([hidden]).quick-method-chip.bwb-big {\n  min-height: 40px;'),
+    'bwb-big flag demoted G42c5: base chip flagged 40px governs');
   assert.ok(styles.includes('min-height:42px !important'), 'payroll-log-btn defeater stays');
 });

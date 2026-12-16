@@ -30,8 +30,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b9: census drops from 391 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 312); // G42c4: eleven more demote (duplicate early reduced-motion/font flags, focus duplicates, phone-shell subset, QC/integrity singles)
+test('G42b9: census drops from 391 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305', () => {
+  assert.equal((css.match(/!important/g) || []).length, 305); // G42c4: eleven more demote; G42c5: seven more demote (duplicate min-height defeaters, print heading/statement58/pps display)
 });
 
 test('G42b9: QC eyebrow and success control hides demote', () => {
@@ -45,7 +45,7 @@ test('G42b9: expenses table width pair demotes', () => {
 });
 
 test('G42b9: dismiss min-width demotes, min-height floor flags stay', () => {
-  assert.match(css, /\.eds-panel-dismiss \{\s*position: absolute;[\s\S]*?min-width: 28px;\s*min-height: 28px !important;/);
+  assert.match(css, /\.eds-panel-dismiss \{\s*position: absolute;[\s\S]*?min-width: 28px;\s*min-height: 28px;/);
   assert.match(css, /button:not\(\[hidden\]\)\.eds-panel-dismiss \{\s*width: 28px;\s*height: 28px;\s*min-width: 28px;\s*min-height: 28px !important;/);
 });
 

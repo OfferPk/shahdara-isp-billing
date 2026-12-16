@@ -42,7 +42,8 @@ test('36-6: field-dispatch-item keeps its --text-sm size (no font shorthand rese
 test('37-3a: billing-register wrappers are real flex boxes, not display:contents', () => {
   assert.ok(
     componentsCss.includes(
-      '.billing-register-select-row,\n.billing-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; }',
+      // G13t4 clip83: billing-register actions row gained overflow-wrap anywhere.
+      '.billing-register-select-row,\n.billing-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: flex-end; overflow-wrap: anywhere; }',
     ),
     'desktop wrappers flex with the parent 10px gap',
   );

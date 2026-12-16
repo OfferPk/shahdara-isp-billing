@@ -75,8 +75,8 @@ test('G22g9: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand two hundred eighty-five visible entries before
   // this slice, ten added here; seven hundred two aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1415); // G22i1 slice 134 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 780); // G22i1 slice 134 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1425); // G22i2 slice 135 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 786); // G22i2 slice 135 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22g9: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Area collections and recovery visualizer');
   const meterEl = ariaEl('Income vs expense trend chart');
-  const otherEl = ariaEl('Previous house address');
+  const otherEl = ariaEl('Filter cheat-sheet by zone');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22g9: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'علاقہ وصولی اور ریکوری بصری نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آمدنی بمقابلہ خرچ رجحان چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Previous house address', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter cheat-sheet by zone', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Area collections and recovery visualizer');
   assert.equal(meterEl.attrs['aria-label'], 'Income vs expense trend chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Previous house address');
+  assert.equal(otherEl.attrs['aria-label'], 'Filter cheat-sheet by zone');
 });

@@ -13638,7 +13638,22 @@ export const VISIBLE_TEXT_UR = {
   'Apparent B→A:': 'ظاہری B→A:',
   'Gainers Corrected:': 'گینر درست شدہ:',
   'Compliance Verdict:': 'تعمیل فیصلہ:',
-  'OTDR Optical Wavelength:': 'OTDR آپٹیکل طول موج:'
+  'OTDR Optical Wavelength:': 'OTDR آپٹیکل طول موج:',
+  // CSS Phase 4 G22i2 (content-words slice 135): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Fiber Span Distance:': 'فائبر اسپین فاصلہ:',
+  'Route Description / Circuit ID:': 'راستہ تفصیل / سرکٹ ID:',
+  'Origin Node (Station A):': 'آغاز نوڈ (اسٹیشن A):',
+  'Terminus Node (Station B):': 'اختتام نوڈ (اسٹیشن B):',
+  'NOC Engineering Bidirectional QA Notes:': 'NOC انجینئرنگ دو طرفہ QA نوٹس:',
+  'OTDR Pulse Width / Spatial Mode:': 'OTDR نبض چوڑائی / مقامی موڈ:',
+  'Optical Diagnostic Wavelength:': 'آپٹیکل تشخیصی طول موج:',
+  'Near-End Launch Fiber Box Length (Meters):': 'قریبی سرا لانچ فائبر باکس لمبائی (میٹر):',
+  'Far-End Receive Tail Box Length (Meters):': 'دور سرا وصولی ٹیل باکس لمبائی (میٹر):',
+  'Shahdara Field Presets:': 'شاہدرہ فیلڈ پری سیٹ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14757,7 +14772,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Pending work note': 'زیر التوا کام نوٹ',
   'Note source': 'نوٹ ذریعہ',
   'Customer threshold': 'گاہک حد',
-  'Filter pending works': 'زیر التوا کام فلٹر کریں'
+  'Filter pending works': 'زیر التوا کام فلٹر کریں',
+  // CSS Phase 4 G22i2 (content-words slice 135): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Previous house address': 'پچھلا گھر پتہ',
+  'New house address': 'نیا گھر پتہ',
+  'Previous zone': 'پچھلا زون',
+  'New zone': 'نیا زون',
+  'Extra fiber meters': 'اضافی فائبر میٹر',
+  'Shift date': 'منتقلی تاریخ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -10,8 +10,10 @@
 // on the Quick Collect picker cards and the Field Mode cards: tier
 // badge + the scorer's own first reason, plus high-balance tier
 // labels. No new scoring, no re-ranking the score does not already
-// rank. A card with no scorer row (no open priced bill — e.g.
-// baqaya-only) shows NO tier, never a guessed value.
+// rank. A card with no scorer row shows NO tier, never a guessed
+// value. Due manual-add (2026-12-16): a baqaya-only customer now HAS
+// a scorer row (totalOutstanding>0 listing rule, khata har jagah), so
+// his card shows the scorer's Low tier + manual-bakaya reason.
 //
 // Oldest-first sort: a real working control above the picker search
 // that orders the dues list by oldest unpaid bill month (oldest due
@@ -73,7 +75,8 @@ const qc2 = async () => {
 //   -> 12 + 5 (5d) + 10 + 0 + 1 = 28 Low.
 // Settled Five: Nov @ 1000 paid in full -> no scorer row at all.
 // Baqaya Six: no bills, one manual baqaya entry -> in the pool with
-//   earliestUnpaidMonth null, but no scorer row.
+//   earliestUnpaidMonth null; scorer row since the due manual-add
+//   rule (bill-only score 16 Low, manual-bakaya reason).
 const scorerToday = new Date('2026-11-10T12:00:00+05:00');
 function scorerState() {
   let state = createInitialState(['High One', 'Medium Two', 'Low Three', 'Long Four', 'Settled Five', 'Baqaya Six']);
@@ -173,7 +176,8 @@ function cardSegments(pickerHtml) {
 
 test('scorer pins: exact scores and tiers for the four fixture customers', () => {
   const { result, rows } = scorerRows(scorerState());
-  assert.equal(result.totalCustomers, 4);
+  // Due manual-add rule: Baqaya Six lists too (4 bill rows + 1).
+  assert.equal(result.totalCustomers, 5);
   assert.equal(rows['High One'].priorityScore, 80);
   assert.equal(rows['High One'].group, 'High Priority');
   assert.deepEqual(rows['High One'].components, { amount: 30, overdue: 25, history: 15, latePayments: 0, customerValue: 10 });
@@ -192,13 +196,16 @@ test('scorer pins: exact scores and tiers for the four fixture customers', () =>
   assert.match(result.formula, /High ≥75; Medium 35–74; Low <35/);
 });
 
-test('scorer pins: reasons are verbatim sentences, settled and baqaya-only customers have no row', () => {
+test('scorer pins: reasons are verbatim sentences, settled has no row, baqaya-only lists', () => {
   const { rows } = scorerRows(scorerState());
   assert.equal(rows['High One'].reasons[0], 'Outstanding PKR 60,000 (+30 amount points).');
   assert.equal(rows['Long Four'].reasons[1], '97 days overdue (+25 points).');
   assert.ok(rows['Medium Two'].reasons.length >= 4);
   assert.equal(rows['Settled Five'], undefined, 'a customer paid in full has no scorer row');
-  assert.equal(rows['Baqaya Six'], undefined, 'a baqaya-only customer has no scorer row');
+  // Due manual-add rule: baqaya-only row exists, bill-only score.
+  assert.equal(rows['Baqaya Six'].openBillCount, 0);
+  assert.equal(rows['Baqaya Six'].group, 'Low Priority');
+  assert.match(rows['Baqaya Six'].reasons[0], /Manual bakaya/);
   assert.equal(rows['High One'].openBillCount, 3);
   assert.equal(rows['High One'].longestOverdueDays, 66);
   assert.equal(rows['High One'].oldestDueDate, '2026-09-05');
@@ -252,7 +259,8 @@ test('qc2 priority map flattens the scorer groups by customer id', async () => {
   const { result, rows } = scorerRows(scorerState());
   const byId = mod.qc2PriorityByCustomerId(result);
   assert.ok(byId instanceof Map);
-  assert.equal(byId.size, 4);
+  // Due manual-add rule: the baqaya-only row joins the map (4 + 1).
+  assert.equal(byId.size, 5);
   assert.equal(byId.get(rows['High One'].customerId).priorityScore, 80);
   assert.equal(byId.get(rows['Long Four'].customerId).group, 'High Priority');
   assert.equal(mod.qc2PriorityByCustomerId(null).size, 0);
@@ -393,14 +401,17 @@ test('picker cards carry the high-balance tier labels and the card accent', () =
   assert.ok(!byName['Medium Two'].html.includes('qc2-tier-high'), 'No-tier card must not carry the accent class');
 });
 
-test('picker card with no scorer row shows no tier and no reason, never a guessed value', () => {
+test('picker card: baqaya-only shows the scorer Low tier since due manual-add', () => {
   const state = pickerState();
   const cards = cardSegments(renderQuickCollectPickerHtml(state, '', 'all-dues').html);
   const byName = {};
   for (const c of cards) byName[c.name] = c;
   assert.ok(byName['Baqaya Six'], 'the baqaya-only customer must still be listed');
-  assert.ok(!byName['Baqaya Six'].html.includes('qc2-priority'), 'baqaya-only card must show no priority row');
-  assert.ok(!byName['Baqaya Six'].html.includes('High priority') && !byName['Baqaya Six'].html.includes('Medium priority') && !byName['Baqaya Six'].html.includes('Low priority'), 'baqaya-only card must show no tier label');
+  // Due manual-add rule (2026-12-16): baqaya-only has a scorer row,
+  // so the card shows its Low tier — never High/Medium, no bill tiers.
+  assert.ok(byName['Baqaya Six'].html.includes('qc2-priority'), 'baqaya-only card shows the priority row');
+  assert.ok(byName['Baqaya Six'].html.includes('Low priority'), 'baqaya-only card shows Low tier');
+  assert.ok(!byName['Baqaya Six'].html.includes('High priority') && !byName['Baqaya Six'].html.includes('Medium priority'), 'baqaya-only card must show no High/Medium tier');
   assert.ok(!byName['Baqaya Six'].html.includes('2+ mos arrears') && !byName['Baqaya Six'].html.includes('90+ days overdue'), 'baqaya-only card must show no tier label');
   assert.ok(!byName['Baqaya Six'].html.includes('qc2-tier-high'), 'baqaya-only card must show no tier accent');
 });

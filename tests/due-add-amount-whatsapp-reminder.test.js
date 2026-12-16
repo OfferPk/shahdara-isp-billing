@@ -23,16 +23,23 @@ function fixture() {
   state = addCustomer(state, 'Test Beta', refDate, { phone: '', mohalla: 'Test Area' });
   const b = state.customers[state.customers.length - 1];
   state = saveBillMonth(state, b.id, { month: '2026-03', dueAmount: 1000, status: 'pending' }, refDate);
-  // Baqaya-only customer: never listed (open-bill listing rule).
+  // Baqaya-only customer: listed since the due manual-add rule
+  // (2026-12-16, totalOutstanding>0) — the reh-gaya customer.
   state = addCustomer(state, 'Test Gamma', refDate, { phone: '03007654321', mohalla: 'Test Area' });
   const g = state.customers[state.customers.length - 1];
   state = setManualBaqayaOutstanding(state, g.id, { amount: 900, date: '2026-03-01', note: 'test' }, refDate);
   return state;
 }
 
-test('card total adds manual baqaya to bill dues; baqaya-only stays unlisted', () => {
+test('card total adds manual baqaya to bill dues; baqaya-only lists too', () => {
   const result = calculateTopDefaulters(fixture(), { referenceDate: refDate, limit: 0 });
-  assert.equal(result.accounts.length, 2);
+  // Due manual-add rule: Gamma (baqaya-only 900) lists alongside.
+  assert.equal(result.accounts.length, 3);
+  const gamma = result.accounts.find((x) => x.name === 'Test Gamma');
+  assert.equal(gamma.billOutstanding, 0);
+  assert.equal(gamma.manualBaqaya, 900);
+  assert.equal(gamma.totalOutstanding, 900);
+  assert.deepEqual(gamma.unpaidMonths, []);
   const alpha = result.accounts.find((x) => x.name === 'Test Alpha');
   assert.equal(alpha.billOutstanding, 1500);
   assert.equal(alpha.manualBaqaya, 1500);
@@ -42,9 +49,11 @@ test('card total adds manual baqaya to bill dues; baqaya-only stays unlisted', (
 test('header total is the sum of every defaulter in the list', () => {
   const result = calculateTopDefaulters(fixture(), { referenceDate: refDate, limit: 1 });
   assert.equal(result.accounts.length, 1);
-  assert.equal(result.metrics.headerTotalDues, 4000);
-  assert.equal(result.metrics.listTotalDues, 4000);
-  assert.equal(result.metrics.totalReceivablesDues, 4000);
+  // Header/receivables include the baqaya-only Gamma (900) since the
+  // due manual-add rule: 3000 + 1000 + 900.
+  assert.equal(result.metrics.headerTotalDues, 4900);
+  assert.equal(result.metrics.listTotalDues, 4900);
+  assert.equal(result.metrics.totalReceivablesDues, 4900);
 });
 
 test('add amount write path moves the card and header totals', () => {
@@ -53,7 +62,8 @@ test('add amount write path moves the card and header totals', () => {
   state = setManualBaqayaOutstanding(state, alpha.id, { amount: 2500, date: '2026-04-01', note: 'test' }, refDate);
   const result = calculateTopDefaulters(state, { referenceDate: refDate, limit: 0 });
   assert.equal(result.accounts.find((x) => x.name === 'Test Alpha').totalOutstanding, 4000);
-  assert.equal(result.metrics.headerTotalDues, 5000);
+  // 4000 (Alpha after raise) + 1000 (Beta) + 900 (baqaya-only Gamma).
+  assert.equal(result.metrics.headerTotalDues, 5900);
 });
 
 test('overdue reminder template fills name and amount verbatim', () => {

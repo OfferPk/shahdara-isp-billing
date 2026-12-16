@@ -1,8 +1,8 @@
 // Dues recovery "Add amount" (2026-11-10, Option C): the recovery
 // list's Outstanding is the total the owner can collect — bill dues
 // PLUS the customer's unpaid manual baqaya — for customers already
-// listed. Baqaya-only customers still never appear (the QC-2 listing
-// rule: only an open priced bill lists a customer). The priority
+// listed. Baqaya-only customers list too since the due manual-add
+// rule (2026-12-16, totalOutstanding>0 — khata har jagah). The priority
 // score and group stay bill-only on purpose: the scorer is shared
 // with the QC-2 priority tiers, which must not move when a baqaya
 // is added. The recovery card shows the breakdown ("Bill X +
@@ -23,7 +23,8 @@ function fixture({ withBaqaya = true } = {}) {
   // Ali (seed-001): one open bill of 1000, plus 500 manual baqaya.
   state = saveBillMonth(state, 'seed-001', { month: '2026-10', dueAmount: '1000', status: 'pending' }, today);
   if (withBaqaya) state = setManualBaqayaOutstanding(state, 'seed-001', { amount: 500, date: '2026-10-01', note: 'test baqaya' }, today);
-  // Bina (seed-002): baqaya only, no bills — must never appear.
+  // Bina (seed-002): baqaya only, no bills — lists since the due
+  // manual-add rule (2026-12-16).
   state = setManualBaqayaOutstanding(state, 'seed-002', { amount: 700, date: '2026-10-01', note: 'test baqaya' }, today);
   // Cid (seed-003): one open bill of 1000, no baqaya.
   state = saveBillMonth(state, 'seed-003', { month: '2026-10', dueAmount: '1000', status: 'pending' }, today);
@@ -36,9 +37,14 @@ function rowFor(result, customerId) {
 
 test('recovery outstanding adds the manual baqaya for listed customers only', () => {
   const result = buildSmartDuesRecovery(fixture(), today);
-  // Bina (baqaya-only) never appears; Ali and Cid do.
-  assert.equal(result.totalCustomers, 2);
-  assert.equal(rowFor(result, 'seed-002'), undefined);
+  // Bina (baqaya-only) lists too since the due manual-add rule.
+  assert.equal(result.totalCustomers, 3);
+  const bina = rowFor(result, 'seed-002');
+  assert.equal(bina.billDuesCents, 0);
+  assert.equal(bina.manualBaqayaCents, 70000);
+  assert.equal(bina.outstandingCents, 70000);
+  assert.equal(bina.openBillCount, 0);
+  assert.equal(bina.oldestBillMonth, null);
   const ali = rowFor(result, 'seed-001');
   assert.equal(ali.billDuesCents, 100000);
   assert.equal(ali.manualBaqayaCents, 50000);
@@ -52,7 +58,8 @@ test('recovery outstanding adds the manual baqaya for listed customers only', ()
   assert.equal(cid.outstandingCents, 100000);
   assert.equal(cid.outstanding, 1000);
   // Group and list totals follow the inclusive figure.
-  assert.equal(result.totalRecoverable, 2500);
+  // 1500 (Ali) + 1000 (Cid) + 700 (baqaya-only Bina).
+  assert.equal(result.totalRecoverable, 3200);
   assert.equal(result.groups.reduce((sum, group) => sum + group.recoverableAmount, 0), result.totalRecoverable);
 });
 

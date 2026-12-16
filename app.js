@@ -12029,6 +12029,47 @@ async function onDueBlockAction(customerId, action, row) {
   }
 }
 
+// Due manual-add (2026-12-16, owner request): from the due list, add a
+// missed customer's bakaya by hand (bill / installation fee / remaining
+// bill amount — the type rides the note prefix). The write is core's
+// ADDITIVE addManualBaqayaEntry, never set-total: typing an amount adds
+// that bakaya, it never shrinks an existing one. Manual baqaya is the
+// khata, so the shared totalOutstandingFigures figure moves har jagah
+// (profile, Customers card, Collect, Field Mode, owner centre, due
+// list + header) — this handler re-renders every surface it can reach.
+// Confirm shows the new total first (the double-count guard for a
+// remaining-bill amount whose bill is already open).
+async function onDueManualAdd(customerId, { amount, date, note } = {}) {
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (!customer) return false;
+  try {
+    const figures = totalOutstandingFigures(customer, calculatePaymentAllocations(state));
+    const confirmed = await appConfirm({
+      title: t('due_manual_save'),
+      message: t('due_manual_confirm', null, {
+        amount: formatAmount(amount),
+        name: customer.name || '',
+        total: formatAmount(figures.total + Number(amount || 0))
+      }),
+      confirmLabel: t('due_manual_save')
+    });
+    if (!confirmed) return false;
+    state = addManualBaqayaEntry(state, customerId, { amount, date, note });
+    save();
+    recordAudit('manual_baqaya_added', { recordRef: `${customerId}/due-manual-add`, customerId, customerName: customer.name || '', detail: `Manual bakaya added from due list: ${formatAmount(amount)} — ${note || ''}`.trim() });
+    toast(t('due_manual_saved', null, { amount: formatAmount(amount) }), { type: 'success' });
+    topDefaultersModalController?.refresh();
+    renderCustomers();
+    renderDashboard();
+    renderDetail();
+    refreshOwnerCenter();
+    return true;
+  } catch (error) {
+    toast(error.message, { type: 'error' });
+    return false;
+  }
+}
+
 async function removeManualBaqayaEntryFlow(customerId, entryId) {
   const customer = state.customers.find((entry) => entry.id === customerId);
   const target = (customer?.manualBaqaya ?? []).find((entry) => entry.id === entryId);
@@ -49936,7 +49977,8 @@ if (typeof document !== 'undefined') {
     onWadaRecords: (next) => saveWadaRecords(next),
     onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
     onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
-    onDueBlockAction
+    onDueBlockAction,
+    onManualAdd: onDueManualAdd
   });
   zoneSheetDialogController = setupZoneSheetDialog(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
@@ -51719,7 +51761,8 @@ if (typeof document !== 'undefined') {
       onWadaRecords: (next) => saveWadaRecords(next),
       onContactStamp: () => { try { persistState(state, localStorage); } catch {} },
       onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
-      onDueBlockAction
+      onDueBlockAction,
+      onManualAdd: onDueManualAdd
     });
   }
 

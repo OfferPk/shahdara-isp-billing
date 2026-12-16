@@ -642,6 +642,7 @@ export function recoveryHealthTag(row) {
   const overdue=typeof row?.longestOverdueDays==='number'?row.longestOverdueDays:null;
   const score=row?.health?.score??null;
   const late=typeof row?.latePaymentCount==='number'?row.latePaymentCount:0;
+  if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info'};
   if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue'};
   if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue'};
   if(score!==null&&score>=80&&late===0)return{tag:'Regular Payer',tone:'paid'};
@@ -654,15 +655,21 @@ export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocation
   const today=dateFor(referenceDate);
   for(const customer of state.customers){
     const open=(customer.bills??[]).filter(bill=>validPrice(bill.dueAmount)).map(bill=>({bill,balance:Math.max(0,allocations.forMonth(customer.id,bill.month)?.balanceDueCents??cents(bill.dueAmount))})).filter(row=>row.balance>0);
-    if(!open.length)continue;
+    // Due manual-add (2026-12-16, owner rule "khata har jagah update
+    // ho"): a baqaya-only customer (manually added bakaya, no open
+    // bill) lists here too — the same totalOutstanding>0 rule as the
+    // due list. Archived/FREE never owe, mirroring the due list.
+    const manualBaqayaOnlyCents=manualBaqayaOutstandingCents(customer);
+    if(customer.archived||customer.isFreeConnection===true)continue;
+    if(!open.length&&manualBaqayaOnlyCents<=0)continue;
     const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations);
     // Dues Add-amount (Option C): the list's Outstanding is the total
     // the owner can collect — bill dues PLUS the customer's unpaid
-    // manual baqaya — but only for customers already listed here (an
-    // open priced bill, the QC-2 listing rule). A baqaya-only customer
-    // still never appears. The priority score stays bill-only on
-    // purpose: the scorer is shared with the QC-2 priority tiers,
-    // which must not move when a baqaya is added.
+    // manual baqaya. Due manual-add (2026-12-16): a baqaya-only
+    // customer lists too (totalOutstanding>0, the due-list rule). The
+    // priority score stays bill-only on purpose: the scorer is shared
+    // with the QC-2 priority tiers, which must not move when a baqaya
+    // is added.
     const billDuesCents=open.reduce((sum,row)=>sum+row.balance,0);
     const manualBaqayaCents=manualBaqayaOutstandingCents(customer);
     const totalOutstandingCents=billDuesCents+manualBaqayaCents;
@@ -678,8 +685,8 @@ export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocation
       customerValue:monthlyValue===null?0:monthlyValue>=5000?10:monthlyValue>=2500?7:monthlyValue>=1000?4:1
     };
     const rawScore=Object.values(components).reduce((sum,value)=>sum+value,0);
-    const oldestBill=open.sort((a,b)=>(a.bill.dueDate??a.bill.month).localeCompare(b.bill.dueDate??b.bill.month))[0].bill;
-    const oldestBillMonth=oldestBill.month;
+    const oldestBill=open.length?open.sort((a,b)=>(a.bill.dueDate??a.bill.month).localeCompare(b.bill.dueDate??b.bill.month))[0].bill:null;
+    const oldestBillMonth=oldestBill?oldestBill.month:null;
     // Dues Recovery Overhaul — High-priority floor: previous-month
     // arrears (the oldest open bill is from before this month, or the
     // oldest due is more than 30 days overdue), multiple unpaid bills,
@@ -697,14 +704,14 @@ export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocation
     const waadaDue=waadaValid&&promiseDate<=today;
     const waadaOverdue=waadaValid&&promiseDate<today;
     const signalText=[];
-    if(oldestBillMonth<currentMonth)signalText.push(`arrears from ${oldestBillMonth}`);
+    if(oldestBillMonth&&oldestBillMonth<currentMonth)signalText.push(`arrears from ${oldestBillMonth}`);
     else if(longestOverdueDays!==null&&longestOverdueDays>30)signalText.push(`${longestOverdueDays} days overdue`);
     if(open.length>=2)signalText.push(`${open.length} unpaid bills`);
     if(waadaOverdue)signalText.push(`Waada overdue since ${promiseDate}`);
     const highPriorityFloor=signalText.length>0;
     const priorityScore=highPriorityFloor?Math.max(rawScore,75):rawScore;
     const group=priorityScore>=75?'High Priority':priorityScore>=35?'Medium Priority':'Low Priority';
-    const reasons=[`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,longestOverdueDays===null?'Saved due date not available.':`${longestOverdueDays} days overdue (+${components.overdue} points).`,behavior.health.score===null?'Payment history is insufficient; neutral history points applied.':`Payment health ${behavior.health.score}/100 (+${components.history} history points).`,`${behavior.latePaymentCount} recorded late receipt${behavior.latePaymentCount===1?'':'s'} (+${components.latePayments} points).`,monthlyValue===null?'Monthly customer value not recorded.':`Saved monthly value ${pkr(cents(monthlyValue))} (+${components.customerValue} value points).`];
+    const reasons=[open.length?`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,longestOverdueDays===null?'Saved due date not available.':`${longestOverdueDays} days overdue (+${components.overdue} points).`,behavior.health.score===null?'Payment history is insufficient; neutral history points applied.':`Payment health ${behavior.health.score}/100 (+${components.history} history points).`,`${behavior.latePaymentCount} recorded late receipt${behavior.latePaymentCount===1?'':'s'} (+${components.latePayments} points).`,monthlyValue===null?'Monthly customer value not recorded.':`Saved monthly value ${pkr(cents(monthlyValue))} (+${components.customerValue} value points).`];
     if(highPriorityFloor)reasons.push(`High-priority floor: ${signalText.join('; ')} — score raised to 75 (High).`);
     // Arrears vs current-month split for the summary bar: open bills
     // from before this month are arrears; the manual baqaya is old by
@@ -713,7 +720,7 @@ export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocation
     const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents;
     const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0);
     const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill.dueDate??null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};

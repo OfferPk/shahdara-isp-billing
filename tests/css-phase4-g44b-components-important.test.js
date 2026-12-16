@@ -23,7 +23,8 @@ test('G44b: flagged declarations drop from thirty-five to sixteen', () => {
 test('G44b: heavier selectors carry shop-aging and health alert', () => {
   // G13l6: shop-aging line also carries overflow-wrap anywhere (clip tail 60); justify intent unchanged.
   assert.ok(code.includes('.shop-settlement-card p.shop-aging-line { justify-content: flex-start; overflow-wrap: anywhere; }'));
-  assert.ok(code.includes('.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); }'));
+  // G13p5: health alert line also carries overflow-wrap anywhere (clip tail 70); colour intent unchanged.
+  assert.ok(code.includes('.system-health-card p strong.system-health-status-alert { color: var(--color-overdue); overflow-wrap: anywhere; }'));
 });
 
 test('G44b: field-mode hidden and close win without the flag', () => {

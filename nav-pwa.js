@@ -530,6 +530,74 @@ export function setupPwaInstallPrompt({
 export const SW_UPDATE_EVENT = 'sw-update-pending';
 export const SW_UPDATE_SHOWN_KEY = 'shahdara_sw_update_shown_v1';
 export const SW_UPDATE_DISMISSED_KEY = 'shahdara_sw_update_dismissed_v1';
+/** Update-pending button (user 2026-12-16): checks are throttled so
+ *  small deploys stop nagging — at most 3 checks a day, at least
+ *  4 hours apart (app open + a 4-hourly timer). A manual tap on
+ *  'Check for Updates' always checks. The pending bar itself is
+ *  persistent and non-blocking; snoozing hides it for the session. */
+export const SW_UPDATE_CHECK_KEY = 'shahdara_sw_update_check_v1';
+export const SW_UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+export const SW_UPDATE_MAX_CHECKS_PER_DAY = 3;
+export const SW_UPDATE_PENDING_BAR_ID = 'swUpdatePendingBar';
+
+/** Local calendar day identity for the check budget. */
+export function swUpdateCheckDay(nowMs) {
+  const d = new Date(nowMs);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+/**
+ * Pure check throttle: allowed only under the daily cap and past the
+ * minimum gap. Returns the record to persist when allowed.
+ */
+export function decideSwUpdateCheck({ now = Date.now(), record = null } = {}) {
+  const day = swUpdateCheckDay(now);
+  const sameDay = record && record.day === day;
+  const count = sameDay ? Number(record.count) || 0 : 0;
+  const last = sameDay ? Number(record.last) || 0 : 0;
+  if (count >= SW_UPDATE_MAX_CHECKS_PER_DAY) return { allowed: false, reason: 'daily-cap', record };
+  if (last && now - last < SW_UPDATE_CHECK_INTERVAL_MS) return { allowed: false, reason: 'too-soon', record };
+  return { allowed: true, reason: 'ok', record: { day, count: count + 1, last: now } };
+}
+
+export function readSwUpdateCheckRecord(storage) {
+  try {
+    const raw = storage?.getItem(SW_UPDATE_CHECK_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch { return null; }
+}
+
+export function writeSwUpdateCheckRecord(storage, record) {
+  try { storage?.setItem(SW_UPDATE_CHECK_KEY, JSON.stringify(record)); } catch { /* session-only */ }
+}
+
+/** Bar/busy/check wording, bilingual in-module: adding dictionary
+ *  keys would churn every parity snapshot pin for four strings. */
+export const SW_UPDATE_STRINGS = {
+  en: {
+    pending: version => `New version pending (${version}) — update when you are ready`,
+    busy: 'Finish the open entry first — the update will wait here.',
+    none: 'No new version — you are already on the latest.',
+    failed: 'Update check could not run — try again when online.'
+  },
+  ur: {
+    pending: version => `نیا ورژن زیر التوا ہے (${version}) — جب تیار ہوں اپ ڈیٹ کریں`,
+    busy: 'پہلے کھلی انٹری مکمل کریں — اپ ڈیٹ یہیں انتظار کرے گا۔',
+    none: 'کوئی نیا ورژن نہیں — آپ پہلے ہی تازہ ترین پر ہیں۔',
+    failed: 'اپ ڈیٹ چیک نہیں چل سکا — آن لائن ہو کر دوبارہ کوشش کریں۔'
+  }
+};
+export function swUpdateStrings() {
+  try { return getAppLanguage() === 'ur' ? SW_UPDATE_STRINGS.ur : SW_UPDATE_STRINGS.en; }
+  catch { return SW_UPDATE_STRINGS.en; }
+}
+
+/** Truthful manual-check outcome — never claim success on failure. */
+export function swUpdateCheckOutcome({ hasWaiting = false, error = null } = {}) {
+  if (error) return 'failed';
+  return hasWaiting ? 'pending' : 'none';
+}
 /** Long-lived prompt: an update decision should not vanish in seconds. */
 export const SW_UPDATE_TOAST_DURATION_MS = 600000;
 /** Offline-notice toast: a warning the operator can read, then it goes away on its own. */
@@ -776,6 +844,10 @@ export function setupSwUpdatePrompt({
   // stack above the first. Closure state, not module state — a fresh
   // page load gets a fresh flag and prompts for the newer deploy.
   let promptShownThisSession = false;
+  // Update-pending button: snooze hides the bar for this session only;
+  // the pending version itself is never dismissed away.
+  let barSnoozedThisSession = false;
+  let checkTimer = null;
   // Plan G: a caller may pass its own busy check; otherwise the default
   // document check above applies. A boolean is accepted for tests.
   const isBusyFn = typeof isBusy === 'function' ? isBusy : () => defaultSwUpdateBusyCheck(win);
@@ -800,13 +872,71 @@ export function setupSwUpdatePrompt({
     return did;
   }
 
+  /** Shows/updates the persistent pending bar (guarded: tests and
+   *  bare windows may have no document/bar). Returns true if shown. */
+  function renderPendingBar() {
+    try {
+      const doc = win?.document;
+      const bar = doc?.getElementById?.(SW_UPDATE_PENDING_BAR_ID);
+      if (!bar) return false;
+      const label = doc.getElementById('swUpdatePendingText');
+      if (label) {
+        const shown = String(pendingVersion || '').replace(/^swu-/, '');
+        label.textContent = swUpdateStrings().pending(shown);
+      }
+      const updateBtn = doc.getElementById('swUpdatePendingBtn');
+      if (updateBtn && !updateBtn.__swUpdateWired) {
+        updateBtn.__swUpdateWired = true;
+        updateBtn.addEventListener('click', () => refresh());
+      }
+      const snoozeBtn = doc.getElementById('swUpdatePendingSnooze');
+      if (snoozeBtn && !snoozeBtn.__swUpdateWired) {
+        snoozeBtn.__swUpdateWired = true;
+        snoozeBtn.addEventListener('click', () => dismiss());
+      }
+      bar.hidden = barSnoozedThisSession;
+      return !bar.hidden;
+    } catch { return false; }
+  }
+
+  /**
+   * Throttled update check (manual force bypasses the budget).
+   * Returns 'pending' | 'none' | 'failed' | 'throttled'.
+   */
+  async function checkForUpdate({ force = false, now = Date.now() } = {}) {
+    const svc = serviceWorker();
+    if (!svc || typeof svc.getRegistration !== 'function') return 'failed';
+    if (!force) {
+      const decision = decideSwUpdateCheck({ now, record: readSwUpdateCheckRecord(storage) });
+      if (!decision.allowed) return 'throttled';
+      writeSwUpdateCheckRecord(storage, decision.record);
+    }
+    try {
+      const reg = registrationRef || await svc.getRegistration();
+      if (!reg || typeof reg.update !== 'function') return 'failed';
+      registrationRef = reg;
+      await reg.update();
+      const waiting = reg.waiting || liveWaitingWorker();
+      if (waiting) {
+        consider({ scriptURL: waiting.scriptURL || '', hasController: Boolean(svc.controller) });
+        return swUpdateCheckOutcome({ hasWaiting: true });
+      }
+      return swUpdateCheckOutcome({ hasWaiting: Boolean(pendingVersion) });
+    } catch (error) {
+      return swUpdateCheckOutcome({ error });
+    }
+  }
+
   /** Refresh action: activate the waiting worker, reload exactly once.
    *  Plan G: never reload mid-entry. If the operator is busy when they
    *  tap Refresh, do nothing destructive and clear the shown record so
    *  the offer can come back once the entry is finished. */
   function refresh() {
     if (isBusyFn()) {
+      // Never lose an open entry: warn and keep the bar waiting.
       clearSwUpdatePromptShown(storage);
+      try { onToast(swUpdateStrings().busy, { type: 'warning', duration: SW_OFFLINE_TOAST_DURATION_MS }); } catch { /* toast is best-effort */ }
+      renderPendingBar();
       return false;
     }
     // Update reload must land at the TOP, not restore the saved (possibly
@@ -825,9 +955,11 @@ export function setupSwUpdatePrompt({
     return reloadOnce();
   }
 
-  /** Later action: never prompt again for this version. */
+  /** Snooze: hide the bar for this session only. The pending update
+   *  is not dismissed away — the bar returns on the next app open. */
   function dismiss() {
-    if (pendingVersion) markSwUpdatePromptDismissed(storage, pendingVersion);
+    barSnoozedThisSession = true;
+    renderPendingBar();
   }
 
   /**
@@ -879,36 +1011,23 @@ export function setupSwUpdatePrompt({
     const updateReady = Boolean(waiting) || Boolean(detail && version);
     const hasController = detail ? detail.hasController !== false : Boolean(svc.controller);
     if (!updateReady || !version || !hasController) return false;
-    if (!shouldShowSwUpdatePrompt({ waitingVersion: version, storage })) return false;
-    // Plan G: defer, do not dismiss and do not mark shown, while the
-    // operator is mid-entry. The offer returns via reconsider() / a
-    // dialog-close event / the next update signal, once free.
-    if (isBusyFn()) {
-      deferredVersion = version;
-      return false;
-    }
-    // Update popup twice: one prompt per page session. A second deploy
-    // in the same session carries a different build-hash identity, so
-    // the per-version gate above lets it through — block the second
-    // SHOW only. The status-ask/defer flow above still runs, and the
-    // newer version is never written to the shown record, so it
-    // prompts on the next page load. Placed after the busy check so a
-    // deferred prompt is never consumed by the flag.
-    if (promptShownThisSession) return false;
+    // Update-pending button (user 2026-12-16): no popup toast, no
+    // auto refresh. The slim bar under the header simply stays there
+    // (across navigation and deploys) until the owner taps Update.
+    // It is non-blocking, so it may appear mid-entry; only the tap
+    // is guarded by the busy rule in refresh(). A newer deploy just
+    // updates the pending version on the same bar.
+    const isNewVersion = version !== pendingVersion;
     deferredVersion = '';
     pendingVersion = version;
-    markSwUpdatePromptShown(storage, version);
-    promptShownThisSession = true;
-    const message = t('sw_update_ready', null, {});
-    try { announceToScreenReader(message); } catch { /* announcement is best-effort */ }
-    onToast(message, {
-      type: 'info',
-      duration: SW_UPDATE_TOAST_DURATION_MS,
-      actions: [
-        { label: t('sw_update_refresh', null, {}), onAction: refresh },
-        { label: t('sw_update_dismiss', null, {}), onAction: dismiss }
-      ]
-    });
+    if (isNewVersion) {
+      markSwUpdatePromptShown(storage, version);
+      if (!promptShownThisSession) {
+        promptShownThisSession = true;
+        try { announceToScreenReader(swUpdateStrings().pending(version.replace(/^swu-/, ''))); } catch { /* announcement is best-effort */ }
+      }
+    }
+    renderPendingBar();
     return true;
   }
 
@@ -972,10 +1091,21 @@ export function setupSwUpdatePrompt({
     }).catch(() => {});
   }
 
+  // Check on app open (throttled) and every 4 hours while open.
+  // The timer is unref'd where supported so tests never hang on it.
+  try {
+    checkForUpdate().catch(() => {});
+    if (typeof setInterval === 'function') {
+      checkTimer = setInterval(() => { checkForUpdate().catch(() => {}); }, SW_UPDATE_CHECK_INTERVAL_MS);
+      if (checkTimer && typeof checkTimer.unref === 'function') checkTimer.unref();
+    }
+  } catch { /* checking is best-effort */ }
+
   return {
     consider,
     refresh,
     dismiss,
+    checkForUpdate,
     reconsider: () => consider(win?.__swUpdatePending || null),
     checkNow: () => consider(win?.__swUpdatePending || null),
     get pendingVersion() { return pendingVersion; },
@@ -1109,21 +1239,24 @@ export function setupPwaStatusModal({
 
   if (checkUpdateBtn) {
     checkUpdateBtn.addEventListener('click', async () => {
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-        try {
+      // Manual check always runs (force) and reports the truth:
+      // pending (bar appears), none, or failed — never a fake success.
+      let outcome = 'failed';
+      try {
+        const controller = (typeof window !== 'undefined' && window.swUpdateController) || null;
+        if (controller && typeof controller.checkForUpdate === 'function') {
+          outcome = await controller.checkForUpdate({ force: true });
+        } else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
           if (reg) {
             await reg.update();
-            onToast(t('pwa_update_success', null, {}) || 'Service Worker updated & cache verified!');
-          } else {
-            onToast('Offline cache is up to date.');
+            outcome = swUpdateCheckOutcome({ hasWaiting: Boolean(reg.waiting) });
           }
-        } catch {
-          onToast('Offline cache is verified.');
         }
-      } else {
-        onToast('Offline cache is up to date.');
+      } catch (error) {
+        outcome = swUpdateCheckOutcome({ error });
       }
+      onToast(outcome === 'pending' ? swUpdateStrings().pending('') : outcome === 'none' ? swUpdateStrings().none : swUpdateStrings().failed);
       refreshMetrics();
     });
   }

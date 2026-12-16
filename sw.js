@@ -41,7 +41,13 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES.map(freshRequest))).catch(err => {
     notifyClients({ type: 'SW_PRECACHE_FAILED', cache: CACHE_NAME, error: String((err && err.message) || err) });
     throw err;
-  }).then(() => { self.skipWaiting(); }));
+  }));
+  // Update-pending button (user 2026-12-16): a new worker WAITS here.
+  // It must not take control on its own — the page shows a small
+  // 'new version pending' button and only the owner's tap posts
+  // SKIP_WAITING (handled below), so small deploys never force a
+  // refresh mid-work. A first install still activates normally
+  // (there is no older worker to wait behind).
 });
 
 self.addEventListener('activate', event => {

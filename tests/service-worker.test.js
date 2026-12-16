@@ -86,10 +86,12 @@ function createWorker({ cacheNames = [], entries = [] } = {}) {
   };
 }
 
-test('worker install precaches the offline shell before taking control', async () => {
+test('worker install precaches the offline shell and WAITS (no auto takeover)', async () => {
+  // Update-pending button (user 2026-12-16): install must not
+  // skipWaiting — the owner taps Update when ready.
   const worker = createWorker();
   await worker.dispatch('install');
-  assert.equal(worker.skipWaitingCalls, 1);
+  assert.equal(worker.skipWaitingCalls, 0);
   assert.equal(worker.added.length, 1);
   assert.equal(worker.added[0].name, 'shahdara-isp-billing-v37');
   assert.deepEqual(worker.added[0].files, [

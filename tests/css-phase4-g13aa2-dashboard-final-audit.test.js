@@ -18,7 +18,8 @@ const values = (prop) => decls.filter(([p]) => p === prop).map(([, v]) => v);
 test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
-  assert.equal(count(/var\(--/g), 2289);
+  // G14e6 re-pin: three font rides add three var reads.
+  assert.equal(count(/var\(--/g), 2292);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);

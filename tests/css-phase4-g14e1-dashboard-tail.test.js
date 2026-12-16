@@ -41,23 +41,24 @@ test('G14e1: no mono stack rides or hides in the sheet', () => {
 });
 
 test('G14e1: font-family census exact, three literal stacks', () => {
+  // G14e6 re-pin: the three literal stacks now ride the
+  // exact tokens named for them in G14e4; no literal
+  // font stack remains in the sheet.
   assert.deepEqual(values('font-family'), [
     'inherit',
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    'var(--font-system)',
     'inherit',
-    'system-ui, -apple-system, sans-serif',
-    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    'var(--font-system-ui)',
+    'var(--font-system-compact)',
     'var(--font-sans)',
   ]);
   // Why they stay literal here: the sans token leads
   // with Inter, so no literal stack equals it and riding
   // it would move rendering.
   assert.match(tokens, /--font-sans: "Inter", system-ui/);
-  // G14e4 re-pin: the tokens lane has now named the three
-  // stacks exact (--font-system / --font-system-ui /
-  // --font-system-compact, double-quoted there); this
-  // sheet rides them in its own consumer slice, so the
-  // literal census above is unmoved until then.
+  // G14e4 named the three stacks exact (--font-system /
+  // --font-system-ui / --font-system-compact, double-quoted
+  // there); G14e6 is the consumer slice that rides them.
   for (const name of ['--font-system:', '--font-system-ui:',
     '--font-system-compact:']) {
     assert.equal(tokens.split(name).length - 1, 1, name);
@@ -68,5 +69,6 @@ test('G14e1: sheet fences unmoved by the audit', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
-  assert.equal(count(/var\(--/g), 2289);
+  // G14e6 re-pin: three font rides add three var reads.
+  assert.equal(count(/var\(--/g), 2292);
 });

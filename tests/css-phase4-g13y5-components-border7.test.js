@@ -24,9 +24,11 @@ const lit = (v) => (css.match(new RegExp(
 
 test('G13y5-1: census — literal 132 to 108, token sites 120 to 144', () => {
   // G13y6 and G13y8 each rode the next 24 literal sites onto
-  // the token, so the live census is 36 literal / 216 token.
-  assert.equal(lit('1px'), 36);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 216);
+  // the token, so the live census is 12 literal / 240 token.
+  // G13z5 rode the next 24 literal sites (incl. the dashed
+  // welcome-slip divider) onto the token: 12 literal / 240.
+  assert.equal(lit('1px'), 12);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 240);
   // G13z2: the qr frame rides --border-width-3, so no
   // literal 3px border remains in this sheet.
   assert.equal(lit('3px'), 0);
@@ -65,8 +67,9 @@ test('G13y5-3: converted section sites ride the token', () => {
   const body = css.slice(i, css.indexOf('}', i));
   assert.ok(body.includes('width: 34px;'));
   assert.ok(body.includes('border: var(--border-width) solid var(--ds-line);'));
-  // The dashed welcome-slip divider stays literal.
-  assert.ok(css.includes('border-top: 1px dashed var(--line)'));
+  // G13z5 re-pin: the dashed welcome-slip divider now
+  // rides the exact-width token too.
+  assert.ok(css.includes('border-top: var(--border-width) dashed var(--line)'));
 });
 
 test('G13y5-4: accent token census unmoved', () => {

@@ -138,7 +138,7 @@ test('CSS: scoped article reset + single-card button + strip + bands + pills + t
   assert.ok(/\.mohalla-rate-bar > span \{[^}]*background: var\(--mohalla-band\)/.test(css), 'bar fill uses the band');
   assert.ok(/\.mohalla-rate-text \{[^}]*color: var\(--mohalla-band\)/.test(css), 'bold % uses the band');
   assert.ok(/\.mohalla-card-customers \{[^}]*background: var\(--color-slate-100\)/.test(css), 'customers slate pill');
-  assert.ok(/\.mohalla-card-package \{[^}]*border: 1px solid var\(--qc-purple-border\)/.test(css), 'popular purple pill border');
+  assert.ok(/\.mohalla-card-package \{[^}]*border: var\(--border-width\) solid var\(--qc-purple-border\)/.test(css), 'popular purple pill border'); // G13z5: width rides exact token
   assert.ok(/\.mohalla-status-offline--some \{[^}]*color: var\(--mohalla-band-low\)/.test(css), 'offline-some red text');
   assert.ok(css.includes('.mohalla-analytics .table-heading { display: flex;'), 'heading flex override for the phone');
   assert.ok(css.includes('.mohalla-analytics .table-heading { display: flex; align-items: center; position: relative; }'), 'heading is the tooltip anchor');

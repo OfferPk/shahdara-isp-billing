@@ -24,8 +24,10 @@ const lit = (v) => (css.match(new RegExp(
   + v.replace('.', '\\.') + '\\b', 'g')) || []).length;
 
 test('G13z2-1: census — literal 60 to 36, token sites 192 to 216', () => {
-  assert.equal(lit('1px'), 36);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 216);
+  // G13z5 rode the next 24 literal sites (incl. the dashed
+  // welcome-slip divider) onto the token: 12 literal / 240.
+  assert.equal(lit('1px'), 12);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 240);
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 1);
 });
@@ -61,8 +63,9 @@ test('G13z2-3: converted section sites ride the token', () => {
     const body = css.slice(i, css.indexOf('}', i));
     assert.ok(/border(?:-top|-bottom)?: var\(--border-width\) solid/.test(body), sel);
   }
-  // The dashed welcome-slip divider stays literal.
-  assert.ok(css.includes('border-top: 1px dashed var(--line)'));
+  // G13z5 re-pin: the dashed welcome-slip divider now
+  // rides the exact-width token too.
+  assert.ok(css.includes('border-top: var(--border-width) dashed var(--line)'));
 });
 
 test('G13z2-4: qr frame rides the 3px token, accents unmoved', () => {

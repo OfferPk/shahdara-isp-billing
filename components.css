@@ -1994,7 +1994,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .welcome-slip-section h4 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; overflow-wrap: anywhere; }
-.welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); overflow-wrap: anywhere; }
+.welcome-slip-section-ur { border-top: var(--border-width) dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); overflow-wrap: anywhere; }
 .welcome-slip-greeting { margin: 2px 0 6px; color: var(--muted); overflow-wrap: anywhere; }
 .welcome-slip-line { margin: 3px 0; overflow-wrap: anywhere; }
 .welcome-slip-term { margin: 2px 0; color: var(--muted); font-size: 0.92em; overflow-wrap: anywhere; }
@@ -4493,12 +4493,12 @@ button.field-dispatch-item { cursor: pointer; }
 }
 /* Owner feature (2026-10-29): Manual Baqaya (Loan) — profile section,
    summary stat and Customers-card badge. Theme tokens only. */
-.manual-baqaya-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; overflow-wrap: anywhere; }
+.manual-baqaya-section { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; overflow-wrap: anywhere; }
 .manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .manual-baqaya-list { list-style: none; margin: var(--space-2-5) 0 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
-.manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); overflow-wrap: anywhere; }
+.manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); overflow-wrap: anywhere; }
 .manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-main small { color: var(--muted); overflow-wrap: anywhere; }
 .manual-baqaya-note { color: var(--ink); overflow-wrap: break-word; }
@@ -4521,7 +4521,7 @@ button.field-dispatch-item { cursor: pointer; }
    light mode, flips light in dark mode). Tokens only: components.css
    must stay hex-free — the SISP-136 / SISP-54 / SISP-5 / SISP-100 /
    DS-0 / Plan A token-only audits slice this file to its end. */
-.additional-pending-btn { border: 1px solid var(--ds-success-border); background: var(--ds-success-bg); color: var(--ink); border-radius: var(--radius-pill); padding: 3px var(--space-2-5); font-size: var(--text-xs); font-weight: 800; cursor: pointer; min-height: 24px; white-space: nowrap; }
+.additional-pending-btn { border: var(--border-width) solid var(--ds-success-border); background: var(--ds-success-bg); color: var(--ink); border-radius: var(--radius-pill); padding: 3px var(--space-2-5); font-size: var(--text-xs); font-weight: 800; cursor: pointer; min-height: 24px; white-space: nowrap; }
 /* Phase 1: the ＋ Additional label never wraps — at 320px the widest
    cards let it wrap to two lines (40.4px tall), which is the single
    biggest height leak on the health row. nowrap keeps it one line
@@ -4547,12 +4547,12 @@ button:not([hidden]).additional-pending-btn { min-height: 24px !important; }
    it the button renders 44px. Recorded, not blessed — 34px is below
    the 44px floor, same treatment as the 24px Additional. Do not copy
    this pattern elsewhere. */
-.customer-card-delete-btn { border: 1px solid var(--qc-rose-border); background: var(--qc-rose-bg); color: var(--qc-rose-text); border-radius: var(--radius-pill); padding: 0; font-weight: 800; cursor: pointer; min-height: 34px; width: 34px; height: 34px; flex-shrink: 0; margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.customer-card-delete-btn { border: var(--border-width) solid var(--qc-rose-border); background: var(--qc-rose-bg); color: var(--qc-rose-text); border-radius: var(--radius-pill); padding: 0; font-weight: 800; cursor: pointer; min-height: 34px; width: 34px; height: 34px; flex-shrink: 0; margin-left: auto; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }
 .additional-pending-total { font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .additional-pending-breakdown { font-size: 12px; color: var(--muted); font-variant-numeric: var(--numeric); min-width: 0; overflow-wrap: break-word; }
 .additional-pending-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.additional-pending-warning { margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--color-pending-bg); color: var(--color-overdue); font-size: 13px; overflow-wrap: break-word; }
+.additional-pending-warning { margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--color-pending-bg); color: var(--color-overdue); font-size: 13px; overflow-wrap: break-word; }
 .manual-baqaya-stat strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 
 /* OWNER-HELP: per-feature ℹ️ guide buttons + shared popup body.
@@ -4583,7 +4583,7 @@ button:not([hidden]).help-info-btn {
      same family, on the Transactions count row. */
   margin-inline-start: var(--space-2);
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 50%;
   background: var(--surface);
   color: var(--ink);
@@ -4674,7 +4674,7 @@ button:not([hidden]).help-info-btn {
   overflow-wrap: anywhere;
 }
 .profile-disconnect-section {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: var(--space-2);
   margin-top: var(--space-2);
   overflow-wrap: anywhere;
@@ -4686,10 +4686,10 @@ button:not([hidden]).help-info-btn {
 .lineman-payout-intro { color: var(--muted); font-size: var(--text-md); overflow-wrap: break-word; }
 .lineman-payout-hint { color: var(--muted); font-size: 13px; margin: var(--space-1) 0 0; overflow-wrap: break-word; }
 .lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); overflow-wrap: anywhere; }
-.lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; overflow-wrap: break-word; }
+.lineman-payout-totals { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; overflow-wrap: break-word; }
 .lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .lineman-payout-list { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
-.lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: anywhere; }
+.lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: anywhere; }
 .lineman-payout-row span { flex: 1 1 160px; min-width: 0; overflow-wrap: break-word; }
 .lineman-payout-empty { color: var(--muted); overflow-wrap: break-word; }
 
@@ -4698,13 +4698,13 @@ button:not([hidden]).help-info-btn {
    Mobile-first: fields wrap and never overflow at 390px. */
 .runbook-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-section-heading { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
-.runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--line); overflow-wrap: anywhere; }
 .runbook-contact-name { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 140px; flex: 1 1 140px; overflow-wrap: anywhere; }
 .runbook-input {
   min-height: 42px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--ink);
@@ -4717,9 +4717,9 @@ button:not([hidden]).help-info-btn {
 
 /* SISP-164: 4-Stream Monthly Collection Breakdown card inside the P&L
    modal (token-only; follows the active theme in light and dark). */
-.revstream-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow); overflow-wrap: anywhere; }
+.revstream-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow); overflow-wrap: anywhere; }
 .revstream-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
-.revstream-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
+.revstream-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--line); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .revstream-row:last-child { border-bottom: none; }
 .revstream-label { min-width: 0; overflow-wrap: break-word; }
 .revstream-figures { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; font-variant-numeric: var(--numeric); }
@@ -4806,9 +4806,9 @@ button:not([hidden]).help-info-btn {
 .bills-actions-row .secondary-button { width: 100%; min-width: 0; }
 .bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; overflow-wrap: anywhere; }
 .report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); overflow-wrap: anywhere; }
-.report-tag { display: inline-block; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
+.report-tag { display: inline-block; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
 .report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; overflow-wrap: anywhere; }
-.calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
+.calculation-rules { margin: var(--space-2) 0 var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
 .calculation-rules summary { cursor: pointer; padding: 9px var(--space-3); font-size: 12px; font-weight: 700; color: var(--ink); list-style: none; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
 .calculation-rules summary::-webkit-details-marker { display: none; }
 .calculation-rules .chart-caption { margin: 0; padding: 0 var(--space-3) var(--space-2-5); overflow-wrap: break-word; }
@@ -4831,7 +4831,7 @@ button:not([hidden]).help-info-btn {
    Home dashboard cards (same class, borderless inner button) are
    untouched. */
 .mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }
-.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform var(--motion-fast) ease; --mohalla-band: var(--mohalla-band-low); }
+.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: 16px; padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform var(--motion-fast) ease; --mohalla-band: var(--mohalla-band-low); }
 @media (hover: hover) {
   .mohalla-card-btn:hover { border-color: var(--green); }
 }
@@ -4868,7 +4868,7 @@ button:not([hidden]).help-info-btn {
 .mohalla-rate-bar { flex: 1; height: 8px; border-radius: var(--radius-pill); background: var(--surface-soft); overflow: hidden; min-width: 0; }
 .mohalla-rate-bar > span { display: block; height: 100%; background: var(--mohalla-band); border-radius: var(--radius-pill); }
 .mohalla-rate-text { font-weight: 700; color: var(--mohalla-band); overflow-wrap: break-word; }
-.mohalla-card-package { align-self: flex-start; font-size: var(--text-xs); font-weight: 600; color: var(--qc-purple-text); background: var(--qc-purple-bg); border: 1px solid var(--qc-purple-border); padding: 3px var(--space-2); border-radius: var(--radius-pill); }
+.mohalla-card-package { align-self: flex-start; font-size: var(--text-xs); font-weight: 600; color: var(--qc-purple-text); background: var(--qc-purple-bg); border: var(--border-width) solid var(--qc-purple-border); padding: 3px var(--space-2); border-radius: var(--radius-pill); }
 /* Heading row: the (i) sits inline beside the h3, the Sort pill on the
    right. At ≤700px .table-heading is display:block (styles.css:155),
    so this scoped flex override keeps the row together on the phone.
@@ -4880,11 +4880,11 @@ button:not([hidden]).help-info-btn {
 .mohalla-analytics .table-heading { display: flex; align-items: center; position: relative; }
 .mohalla-analytics .help-tip { position: static; }
 .mohalla-analytics-title-row { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
-.mohalla-sort-pill { flex: none; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 6px var(--space-3); cursor: pointer; white-space: nowrap; }
+.mohalla-sort-pill { flex: none; font-size: 12px; font-weight: 700; color: var(--ink); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); padding: 6px var(--space-3); cursor: pointer; white-space: nowrap; }
 /* Same specificity trap as the card press above: scoped to (0,3,0) so
    the generic button:active scale 0.95 does not win over the 0.97. */
 .mohalla-analytics .mohalla-sort-pill:active { transform: scale(0.97); }
-.report-area-chip { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); background: var(--mint); border: 1px solid var(--green); border-radius: var(--radius-sm); font-size: 12px; font-weight: 700; color: var(--ink); }
+.report-area-chip { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); background: var(--mint); border: var(--border-width) solid var(--green); border-radius: var(--radius-sm); font-size: 12px; font-weight: 700; color: var(--ink); }
 .report-area-chip[hidden] { display: none; }
 .report-area-chip span { flex: 1; min-width: 0; overflow-wrap: break-word; }
 
@@ -4894,7 +4894,7 @@ button:not([hidden]).help-info-btn {
    cards show at once instead of half a card. */
 .pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; overflow-wrap: anywhere; }
 .pending-actions-header-actions { display: flex; align-items: center; gap: 6px; flex: none; overflow-wrap: anywhere; }
-.pending-header-icon-btn { background: var(--color-slate-100); border: 1px solid var(--color-slate-300); color: var(--color-slate-700); border-radius: 9px; padding: 6px var(--space-2-5); font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 36px; white-space: nowrap; }
+.pending-header-icon-btn { background: var(--color-slate-100); border: var(--border-width) solid var(--color-slate-300); color: var(--color-slate-700); border-radius: 9px; padding: 6px var(--space-2-5); font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 36px; white-space: nowrap; }
 /* 2026-12-06: the Copy button is an icon-only 34×34 circle now (the
    "Copy List" text span was removed — a 34px circle cannot hold it;
    the aria-label "Copy action list" stays). The size + colours adopt
@@ -4905,7 +4905,7 @@ button:not([hidden]).help-info-btn {
    G44b: only min-height keeps the flag (it beats the app-wide
    button:not([hidden]) 44px floor in styles.css); the id-scoped
    selector (1,1,0) wins every other declaration on specificity. */
-#pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%; background: var(--color-slate-100); color: var(--color-slate-700); border: 1px solid var(--ds-line); display: inline-flex; align-items: center; justify-content: center; }
+#pendingActionsModal .pending-header-icon-btn { width: 34px; height: 34px; min-width: 34px; min-height: 34px !important; padding: 0; border-radius: 50%; background: var(--color-slate-100); color: var(--color-slate-700); border: var(--border-width) solid var(--ds-line); display: inline-flex; align-items: center; justify-content: center; }
 .pending-actions-toolbar { padding: var(--space-2-5) var(--space-4); gap: var(--space-2); overflow-wrap: anywhere; }
 /* 2026-12-06: the tabs are a 2×2 grid in nav.css now — the flex-wrap
    rule that used to live here is gone (it is inert on a grid
@@ -4967,7 +4967,7 @@ button:not([hidden]).help-info-btn {
    rounded cards whose heading + live summary stay visible while the body
    starts collapsed; the long explanatory paragraph sits behind an
    "ℹ️ Info" toggle inside the heading. */
-.ops-accordion { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; background: var(--surface-soft); overflow-wrap: anywhere; }
+.ops-accordion { border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; background: var(--surface-soft); overflow-wrap: anywhere; }
 .ops-accordion[data-collapsed="true"] > :not(.table-heading) { display: none !important; }
 .ops-accordion-summary { font-weight: 700; overflow-wrap: break-word; }
 .ops-accordion-toggle { white-space: nowrap; }
@@ -4983,7 +4983,7 @@ button:not([hidden]).help-info-btn {
 .analytics-panel input[type="date"],
 .analytics-panel input[type="month"],
 .analytics-panel select,
-.analytics-panel textarea { border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
+.analytics-panel textarea { border: var(--border-width) solid var(--line); background: var(--surface); box-shadow: none; }
 .shift-weekday-field { display: inline-flex; flex-direction: column; gap: var(--space-1); font-size: 12px; overflow-wrap: anywhere; }
 .shift-weekday-label { font-size: 12px; overflow-wrap: break-word; }
 .shift-weekday-pills { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }

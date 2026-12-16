@@ -30,9 +30,9 @@ test('G13o9: the none shadow rides elevation-0', () => {
 test('G13o9: shadow census pinned', () => {
   const decls = css.match(/box-shadow:\s*[^;]+;/g) || [];
   assert.equal(decls.length, 78);
-  // G14e0+G14e3 re-pin: twenty black/white shadow rgba
-  // ride color-mix at identical alpha, census grows by twenty.
-  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 29);
+  // G14e0+G14e3+G14e5 re-pin: black/white shadow rgba
+  // ride color-mix at identical alpha, census grows again.
+  assert.equal(decls.filter((d) => d.includes('color-mix')).length, 51);
 });
 
 test('G13o9: CRLF and important census unchanged', () => {

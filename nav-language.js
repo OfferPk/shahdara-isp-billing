@@ -13788,7 +13788,22 @@ export const VISIBLE_TEXT_UR = {
   'Interface Polish Standard:': 'انٹرفیس پالش معیار:',
   'Index-Matching Gel Condition:': 'انڈیکس مماثل جیل حالت:',
   'Fiber Cleave Gap Spacing (µm):': 'فائبر کلیو خلا فاصلہ (µm):',
-  'Tensile Proof Load (Newtons):': 'تناؤ ثبوت بوجھ (نیوٹن):'
+  'Tensile Proof Load (Newtons):': 'تناؤ ثبوت بوجھ (نیوٹن):',
+  // CSS Phase 4 G22j2 (content-words slice 145): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Pitch Variation (µm):': 'پچ تبدیلی (µm):',
+  'Arc Balance Factor (0.5 - 1.0):': 'آرک توازن عنصر (0.5 - 1.0):',
+  'Drop Route / FAT Location:': 'ڈراپ راستہ / FAT مقام:',
+  'Angular Cleave Mismatch (°):': 'زاویائی کلیو عدم مطابقت (°):',
+  'Cable Slippage (mm):': 'کیبل پھسلن (mm):',
+  'Subscriber / Trunk Demarcation:': 'صارف / ٹرنک حد بندی:',
+  'Span Route / Pole IDs:': 'اسپین راستہ / پول شناخت:',
+  'Lineworker / Rigger Name:': 'لائن ورکر / رگر نام:',
+  'Environmental Loading State:': 'ماحولی بوجھ حالت:',
+  'Right-of-Way Crossing Authority:': 'راستہ حق کراسنگ اتھارٹی:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14997,7 +15012,17 @@ export const ARIA_LABEL_TEXT_UR = {
   'Umair workdays for selected month': 'منتخب مہینے کے عمیر کام دن',
   'Promise follow-up filters': 'وعدہ پیروی چھانٹ',
   'Promises list': 'وعدوں کی فہرست',
-  'Close welcome slip': 'خوش آمدید پرچی بند کریں'
+  'Close welcome slip': 'خوش آمدید پرچی بند کریں',
+  // CSS Phase 4 G22j2 (content-words slice 145): the remaining
+  // unkeyed UI aria-labels from the census, exact-match. Labels
+  // carrying a currency spelling stay skipped for the
+  // money-format rule.
+  'اردو — Switch Language (English / اردو)': 'اردو — زبان بدلیں (English / اردو)',
+  'Backup: Never. No off-device backup recorded. Tap to download a JSON backup.': 'بیک اپ: کبھی نہیں۔ کوئی آف ڈیوائس بیک اپ درج نہیں۔ JSON بیک اپ ڈاؤن لوڈ کرنے کے لیے دبائیں۔',
+  'Opening cash float amount': 'ابتدائی نقد فلوٹ رقم',
+  'Cash received at': 'نقد وصولی مقام',
+  'Payment amount': 'ادائیگی رقم',
+  'Amount paid': 'ادا شدہ رقم'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

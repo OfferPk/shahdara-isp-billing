@@ -75,8 +75,8 @@ test('G22e4: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand thirty-five visible entries before this slice,
   // ten added here; five hundred fifty-two aria entries
   // before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1515); // G22j1 slice 144 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 840); // G22j1 slice 144 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1525); // G22j2 slice 145 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 846); // G22j2 slice 145 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22e4: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Select Separation Method');
   const meterEl = ariaEl('Matrix Residue Microns');
-  const otherEl = ariaEl('Opening cash float amount');
+  const otherEl = ariaEl('Connection fee');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22e4: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'علیحدگی کا طریقہ منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'میٹرکس باقیات مائیکرون');
-  assert.equal(otherEl.attrs['aria-label'], 'Opening cash float amount', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Select Separation Method');
   assert.equal(meterEl.attrs['aria-label'], 'Matrix Residue Microns');
-  assert.equal(otherEl.attrs['aria-label'], 'Opening cash float amount');
+  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
 });

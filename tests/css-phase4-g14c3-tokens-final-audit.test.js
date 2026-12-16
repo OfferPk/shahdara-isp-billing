@@ -165,13 +165,14 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // awaiting their components consumer slice.
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so the used census grew by one and it leaves the list.
-  assert.equal(names.filter((n) => used.has(n)).length, 349);
+  // G14d3 re-pin: components rides --radius-2/7/11, so
+  // the used census grows by three and they leave below.
+  assert.equal(names.filter((n) => used.has(n)).length, 352);
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-11', '--radius-2',
-    '--radius-7', '--radius-xl', '--z-sticky',
+    '--color-partial', '--radius-xl', '--z-sticky',
   ]);
 });

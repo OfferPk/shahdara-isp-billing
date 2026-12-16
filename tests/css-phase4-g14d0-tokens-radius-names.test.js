@@ -54,8 +54,14 @@ test('G14d0-3: each sits in scale order in :root, before any dark block', () => 
 });
 
 test('G14d0-4: naming only — no sheet rides the new steps yet', () => {
-  for (const f of ['components.css', 'dashboard.css', 'nav.css',
-    'styles.css', 'index.html']) {
+  // G14d3 re-pin: the components consumer slice now rides
+  // all three steps at the four sites they were named for;
+  // the other sheets in this pin still do not.
+  const comp = strip(read('components.css'));
+  assert.equal((comp.match(/var\(--radius-7\)/g) || []).length, 2);
+  assert.equal((comp.match(/var\(--radius-11\)/g) || []).length, 1);
+  assert.equal((comp.match(/var\(--radius-2\)/g) || []).length, 1);
+  for (const f of ['dashboard.css', 'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--radius-2', '--radius-7', '--radius-11']) {
       assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
@@ -68,7 +74,8 @@ test('G14d0-5: the literal sites they will serve are still there, no hex added',
   const vals = [...comp.matchAll(/border-radius\s*:\s*([^;{}]+);/g)]
     .map((m) => m[1].trim())
     .filter((v) => /^\d+px$/.test(v)).sort();
-  assert.deepEqual(vals, ['11px', '2px', '7px', '7px']);
+  // G14d3 re-pin: those literal sites now ride the tokens.
+  assert.deepEqual(vals, []);
   for (const line of ['--radius-2: 2px;', '--radius-7: 7px;',
     '--radius-11: 11px;']) {
     assert.equal((line.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);

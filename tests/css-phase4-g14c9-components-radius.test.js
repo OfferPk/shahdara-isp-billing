@@ -36,18 +36,22 @@ test('G14c9-2: tokens are exact and defined once', () => {
 });
 
 test('G14c9-3: four literals without an exact token stay', () => {
+  // G14d3 re-pin: the tokens lane named --radius-2/7/11
+  // (G14d0) and the consumer slice rode all four sites,
+  // so no literal px radius remains in the sheet.
   const vals = [...css.matchAll(/border-radius\s*:\s*([^;{}]+);/g)]
     .flatMap((m) => [...m[1].matchAll(/(-?[\d.]+)px/g)]
       .map((x) => Number(x[1])));
-  assert.deepEqual(vals, [7, 7, 11, 2]);
+  assert.deepEqual(vals, []);
   assert.ok(css.includes('.reassign-channel {'));
   assert.ok(css.includes('.register-row {'));
   assert.ok(css.includes('.ds-legend-swatch {'));
 });
 
 test('G14c9-4: radius census — token reads up, literals down', () => {
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 172);
-  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 4);
+  // G14d3 re-pin: last four literals ride --radius-2/7/11.
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 176);
+  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // Shapes stay: circles and square resets.
   assert.equal(count(/border-radius:\s*50%;/g), 8);
   assert.equal(count(/border-radius:\s*0;/g), 2);

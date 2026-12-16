@@ -30,8 +30,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b9: census drops from 391 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291', () => {
-  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
+test('G42b9: census drops from 391 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283', () => {
+  assert.equal((css.match(/!important/g) || []).length, 283); // G42c6: fourteen more demote; G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
 });
 
 test('G42b9: QC eyebrow and success control hides demote', () => {

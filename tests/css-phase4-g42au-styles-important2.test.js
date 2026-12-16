@@ -33,7 +33,7 @@ const blockFor = (name) => {
   return m[1];
 };
 
-test('G42au: census drops from 630 to 616, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291', () => {
+test('G42au: census drops from 630 to 616, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283', () => {
   // G42av demoted fifteen more print border/shadow flags (the
   // body.printing flow resets), so the live census is now 601.
   // G42aw demoted seventeen thermal-receipt print flags, so the
@@ -49,7 +49,7 @@ test('G42au: census drops from 630 to 616, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
+  assert.equal((css.match(/!important/g) || []).length, 283); // G42c6: fourteen more demote; G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {
@@ -59,28 +59,31 @@ test('G42au: fourteen class print resets demote the shadow flag', () => {
     assert.match(body, /box-shadow: none;/, name);
     assert.doesNotMatch(body, /box-shadow:[^;]*!important/, name);
     // G42b7 demoted the border flag too, so four flags remained;
-    // G42c6 demoted width/max-width in seven of the fourteen
-    // (no inline card max-width), leaving two flags there.
-    const g42c6 = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
+    // G42c6 demoted width/max-width in seven of the fourteen and
+    // G42c7 in four more (no inline card max-width), leaving two
+    // flags there; the inline-max-width three keep four.
+    const demotedWidth = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
       'dispersion-cert', 'bend-loss-cert', 'bidirectional-otdr',
-      'otdr-deadzone'];
+      'otdr-deadzone', 'splitter-qa', 'ferrule-geometry',
+      'fusion-arc-qa', 'strip-force-qa'];
     assert.equal((body.match(/!important/g) || []).length,
-      g42c6.includes(name) ? 2 : 4, name);
+      demotedWidth.includes(name) ? 2 : 4, name);
   }
 });
 
-test('G42au: background and color flags stay, border demoted by G42b7, width pair by G42c6 in seven', () => {
+test('G42au: background and color flags stay, border demoted by G42b7, width pair by G42c6/G42c7 in eleven', () => {
   for (const name of demoted) {
     const body = blockFor(name);
     assert.match(body, /border: none;/, name);
     assert.doesNotMatch(body, /border:[^;]*!important/, name);
     assert.match(body, /background: var\(--color-neutral-0\) !important;/, name);
-    // G42c6: width/max-width demote in the seven rules whose card
-    // carries no inline max-width; the rest keep both flags.
-    const g42c6 = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
+    // G42c6/G42c7: width/max-width demote in the eleven rules
+    // whose card carries no inline max-width; the rest keep flags.
+    const demotedWidth = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
       'dispersion-cert', 'bend-loss-cert', 'bidirectional-otdr',
-      'otdr-deadzone'];
-    if (g42c6.includes(name)) {
+      'otdr-deadzone', 'splitter-qa', 'ferrule-geometry',
+      'fusion-arc-qa', 'strip-force-qa'];
+    if (demotedWidth.includes(name)) {
       assert.match(body, /width: 100%;/, name);
       assert.match(body, /max-width: 100%;/, name);
     } else {

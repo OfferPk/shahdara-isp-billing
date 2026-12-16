@@ -32,8 +32,8 @@ const DEMOTED = [
   'otdr-deadzone',
 ];
 
-test('G42c6: census drops from 305 to 291', () => {
-  assert.equal((css.match(/!important/g) || []).length, 291);
+test('G42c6: census drops from 305 to 291, then G42c7 to 283', () => {
+  assert.equal((css.match(/!important/g) || []).length, 283); // G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
 });
 
 test('G42c6: seven cert print width pairs demote', () => {

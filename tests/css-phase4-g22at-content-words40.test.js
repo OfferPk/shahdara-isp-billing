@@ -77,8 +77,8 @@ test('G22at: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred sixty-five visible entries before this slice,
   // ten added here; two hundred ten aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22at: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Armored Cable QA to favorites');
   const meterEl = ariaEl('Pin FOSC Seal QA to favorites');
-  const otherEl = ariaEl('Select Target Core');
+  const otherEl = ariaEl('Select Index Matching Gel State');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22at: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آرمرڈ کیبل QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'FOSC سیل QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Armored Cable QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'Pin FOSC Seal QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
 });

@@ -52,7 +52,7 @@ test('G22h: visible map grew by exactly the migrated group, parity unmoved', () 
   // button/label words after that, and the G22n slice ten more
   // answer/section words after that, and the G22o slice ten more
   // census label/header words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

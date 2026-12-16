@@ -53,5 +53,5 @@ test('G13s2-5: census otherwise unmoved', () => {
     .map((h) => h.toLowerCase()));
   assert.deepEqual([...distinct].sort(), []);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap:\s*anywhere;/g) || []).length, 237); // G13v4: twelve card/list containers upgraded
+  assert.equal((css.match(/overflow-wrap:\s*anywhere;/g) || []).length, 249); // G13w0: twelve more containers upgraded
 });

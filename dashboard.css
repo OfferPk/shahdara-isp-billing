@@ -1021,6 +1021,7 @@
 .briefing-modal-card {
   max-width: 540px;
   width: 95%;
+  overflow-wrap: anywhere;
 }
 
 .briefing-actions-bar {
@@ -1045,6 +1046,7 @@
   max-height: 70dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 .briefing-slip {
@@ -1055,6 +1057,7 @@
   box-shadow: var(--dash-shadow-4-14-black4);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .briefing-slip-header {
@@ -1144,6 +1147,7 @@
   padding: 0;
   margin: 0;
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .briefing-area-list li {
@@ -1508,6 +1512,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-xs);
   padding: calc(var(--space-2-5) + var(--space-1)) var(--space-4);
   margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .sim-input-row {
@@ -1793,6 +1798,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .projection-modal-card {
   max-width: 760px;
+  overflow-wrap: anywhere;
 }
 
 .projection-inputs-grid {
@@ -1828,6 +1834,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .upstream-modal-card {
   max-width: 760px;
+  overflow-wrap: anywhere;
 }
 
 .role-badge {
@@ -6377,6 +6384,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow-wrap: anywhere;
 }
 .revleak-item + .revleak-item {
   border-top: var(--border-width) solid var(--line);
@@ -6456,6 +6464,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));
+  overflow-wrap: anywhere;
 }
 .winback-header {
   display: flex;
@@ -6502,6 +6511,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow-wrap: anywhere;
 }
 .winback-item {
   display: flex;
@@ -6605,6 +6615,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow-wrap: anywhere;
 }
 .advance-holder-item + .advance-holder-item {
   border-top: var(--border-width) solid var(--line);
@@ -6705,6 +6716,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
   padding: calc(var(--space-2-5) + var(--space-1)) calc(var(--space-3) + var(--space-0-25));
+  overflow-wrap: anywhere;
 }
 .fuel-efficiency-header {
   display: flex;

@@ -225,7 +225,7 @@ body.drawer-open {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2-5) 14px;
-  min-height: 44px;
+  min-height: var(--btn-min-h);
   border: var(--border-width) solid transparent;
   background: transparent;
   border-radius: var(--radius-sm);
@@ -386,8 +386,8 @@ body.drawer-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--btn-min-h);
+  height: var(--btn-min-h);
   border-radius: var(--radius-xs);
   border: var(--border-width) solid var(--line);
   background: transparent;
@@ -1114,8 +1114,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .sheet-close-btn {
-  width: 44px;
-  height: 44px;
+  width: var(--btn-min-h);
+  height: var(--btn-min-h);
   border-radius: var(--radius-xs);
   border: var(--border-width) solid var(--line);
   background: transparent;
@@ -1147,7 +1147,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   text-align: start;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease;
   touch-action: manipulation;
-  min-height: 48px;
+  min-height: var(--btn-min-h-lg);
   overflow-wrap: anywhere;
 }
 
@@ -1389,7 +1389,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .command-palette-input {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--btn-min-h);
   border: none;
   outline: none;
   background: transparent;
@@ -1562,7 +1562,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 48px;
+  height: var(--btn-min-h-lg);
   margin-top: -48px;
   color: var(--muted);
   font: 600 var(--text-xs)/var(--leading-1) var(--font-sans);
@@ -1729,7 +1729,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 @media (max-height: 520px) and (orientation: landscape) {
   .topbar {
     padding: var(--space-1-5) 14px;
-    min-height: 44px;
+    min-height: var(--btn-min-h);
   }
 
   .brand-mark {
@@ -1785,7 +1785,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   /* Compact mobile bottom nav bar */
   .mobile-bottom-nav {
-    height: 44px;
+    height: var(--btn-min-h);
     padding: var(--space-0-5) var(--space-1-5);
   }
 
@@ -2057,7 +2057,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   background: var(--color-slate-100);
   border-color: var(--ds-line);
   color: var(--color-slate-700);
-  min-height: 44px;
+  min-height: var(--btn-min-h);
 }
 
 [data-theme="dark"] .network-health-modal {
@@ -2464,7 +2464,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   font: 600 var(--text-tab)/var(--leading-1-25) var(--font-sans);
   cursor: pointer;
   text-align: start;
-  min-height: 48px;
+  min-height: var(--btn-min-h-lg);
   touch-action: manipulation;
   transition: background var(--motion-med) ease, border-color var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
   overflow-wrap: anywhere;
@@ -2516,7 +2516,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   .field-tools-btn {
     padding: var(--space-2) var(--space-2-5);
     font-size: var(--text-xs);
-    min-height: 44px;
+    min-height: var(--btn-min-h);
   }
 }
 
@@ -2899,7 +2899,7 @@ body[data-screen="home"] .mobile-breadcrumb-bar {
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   font-size: var(--text-tab);
-  min-height: 44px;
+  min-height: var(--btn-min-h);
   position: relative;
   z-index: 10;
   overflow-wrap: anywhere;
@@ -4087,8 +4087,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 #fieldRouteModal #routeFooterMenuBtn {
   flex: 0 0 44px;
-  width: 44px;
-  min-width: 44px;
+  width: var(--btn-min-h);
+  min-width: var(--btn-min-h);
   padding: 0;
   font-size: var(--text-px-18);
   line-height: var(--leading-1);
@@ -7760,8 +7760,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--btn-min-h);
+  min-height: var(--btn-min-h);
   transition: background-color var(--motion-med) ease, color var(--motion-med) ease;
   overflow-wrap: anywhere;
 }
@@ -8595,8 +8595,8 @@ body {
   .pwa-banner-dismiss-btn,
   .pwa-shortcut-btn,
   .pwa-modal-action-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--btn-min-h);
+    min-width: var(--btn-min-h);
   }
 }
 
@@ -9258,11 +9258,11 @@ body {
   .route-filter-tab.is-active,
   .route-view-tab.is-active,
   .pending-actions-tab.active {
-    outline: 2px solid Highlight;
+    outline: var(--border-width-2) solid Highlight;
     outline-offset: -2px;
   }
   .nav-slider-indicator {
-    outline: 2px solid Highlight;
+    outline: var(--border-width-2) solid Highlight;
     outline-offset: -2px;
   }
   .health-live-dot,
@@ -9962,7 +9962,7 @@ body {
 }
 .sw-update-pending-btn {
   flex: 0 0 auto;
-  min-height: 44px;
+  min-height: var(--btn-min-h);
   padding: 0 var(--space-4);
   border: none;
   border-radius: var(--radius-pill);
@@ -9973,7 +9973,7 @@ body {
 }
 .sw-update-pending-snooze {
   flex: 0 0 auto;
-  min-height: 44px;
+  min-height: var(--btn-min-h);
   padding: 0 var(--space-3);
   border: none;
   border-radius: var(--radius-pill);

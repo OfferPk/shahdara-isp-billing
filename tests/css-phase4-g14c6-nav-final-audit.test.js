@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2886); // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2910); // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -67,20 +67,20 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 415); // G14f1: search-highlight shadow gains var
+  assert.equal(px.length, 391); // G14f6: 24 exact px ride tokens // G14f1
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    width: 62, height: 49, 'min-height': 37, 'border-radius': 8, // G14d6 close
+    width: 59, height: 45, 'min-height': 25, 'border-radius': 8, // G14f6 sizes ride btn tokens; G14d6 close
     'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 58, // G14f1
     'letter-spacing': 17, gap: 11, padding: 21,
-    'margin-inline-start': 2, right: 1, 'min-width': 14,
+    'margin-inline-start': 2, right: 1, 'min-width': 11,
     'inset-inline-end': 1, transform: 7, 'max-width': 42,
     'grid-template-columns': 12, margin: 4, 'max-height': 12,
     'margin-top': 9, bottom: 3, 'margin-bottom': 5, flex: 4,
     filter: 2, 'padding-top': 4, 'padding-left': 1,
     'padding-right': 1, top: 1, 'padding-bottom': 1,
-    'vertical-align': 1, outline: 2, 'contain-intrinsic-size': 5,
+    'vertical-align': 1, 'contain-intrinsic-size': 5, // G14f6: outline rides token
   });
   // Radius and shadow tails are one-off geometry, pinned by
   // value set so a new step cannot slip in unnoticed.

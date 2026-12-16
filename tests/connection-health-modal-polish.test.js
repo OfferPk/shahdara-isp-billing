@@ -105,7 +105,7 @@ test('connection-health polish: footer is a full-width row, Test Connection stre
   const closeBtn = navCss.match(/#healthCloseBtn \{[^}]*\}/s);
   assert.ok(closeBtn, 'footer Close rule exists');
   assert.match(closeBtn[0], /background: var\(--color-slate-100\);/, 'footer Close is compact slate');
-  assert.match(closeBtn[0], /min-height: 44px;/, 'footer Close stays at the 44px floor');
+  assert.match(closeBtn[0], /min-height: var\(--btn-min-h\);/, 'footer Close stays at the 44px floor (G14f6: rides --btn-min-h)');
 });
 
 test('connection-health polish: live-dot class follows online/offline at open + Test Connection', async () => {

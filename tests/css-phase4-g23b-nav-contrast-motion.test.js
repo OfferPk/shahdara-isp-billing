@@ -38,7 +38,7 @@ test('G23b 30-1/4d-2: forced-colors and prefers-contrast nav blocks', () => {
     '.nav-slider-indicator']) {
     assert.ok(fc[1].includes(sel), `forced-colors covers ${sel}`);
   }
-  assert.match(fc[1], /outline: 2px solid Highlight;/);
+  assert.match(fc[1], /outline: var\(--border-width-2\) solid Highlight;/); // G14f6: 2px rides the border token
   assert.match(fc[1], /border: var\(--border-width\) solid CanvasText;/);
   assert.doesNotMatch(nav, /forced-color-adjust:\s*none/,
     'no blanket forced-color-adjust none');

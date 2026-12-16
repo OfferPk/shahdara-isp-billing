@@ -15087,7 +15087,7 @@ test('nav-accessibility.js - screen reader announcements, focus traps, payment f
   const navCss = read('nav.css');
   assert.ok(navCss.includes(':focus-visible'));
   assert.ok(navCss.includes('.shortcuts-modal'));
-  assert.ok(navCss.includes('min-height: 44px'));
+  assert.ok(navCss.includes('min-height: var(--btn-min-h)')); // G14f6: 44px touch target rides the button token
 });
 
 test('Issue #285: getMobileNavTabForScreen maps all screens and hashes to correct bottom nav tab', async () => {

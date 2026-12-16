@@ -40,16 +40,15 @@ test('G13s3-2: ambient tokens sit in :root before any dark block', () => {
   }
 });
 
-test('G13s3-3: values are the exact literals still in dashboard.css', () => {
-  // Naming only, so the literals remain until the dashboard
-  // consumer slice rides the tokens: summary flow twice,
-  // strip flow and sheen once each.
+test('G13s3-3: dashboard rides the tokens at the exact values', () => {
+  // G13s6: the dashboard consumer slice rides the tokens:
+  // summary flow twice, strip flow and sheen once each.
   assert.equal(dashboard.split(
-    'animation: summary-line-flow 7s linear infinite;').length - 1, 2);
+    'animation: summary-line-flow var(--motion-ambient-7s) linear infinite;').length - 1, 2);
   assert.equal(dashboard.split(
-    'animation: total-install-strip-flow 6s linear infinite;').length - 1, 1);
+    'animation: total-install-strip-flow var(--motion-ambient-6s) linear infinite;').length - 1, 1);
   assert.equal(dashboard.split(
-    'animation: total-install-sheen 5s linear infinite;').length - 1, 1);
+    'animation: total-install-sheen var(--motion-ambient-5s) linear infinite;').length - 1, 1);
 });
 
 test('G13s3-4: ambient tokens sit inside the motion family', () => {
@@ -60,8 +59,10 @@ test('G13s3-4: ambient tokens sit inside the motion family', () => {
   assert.ok(at('--motion-ambient-7s') < at('--motion-ease'));
 });
 
-test('G13s3-5: no sheet rides the ambient tokens yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+test('G13s3-5: only dashboard rides the ambient tokens', () => {
+  // G13s6: dashboard is the sole consumer; other sheets
+  // still ride none of them.
+  for (const f of ['nav.css', 'components.css',
     'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(AMBIENT)) {

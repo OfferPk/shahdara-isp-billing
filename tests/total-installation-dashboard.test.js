@@ -286,7 +286,7 @@ test('total-install G2b: the render writes ONE rounded percent to width + aria +
 
 test('total-install G2b: the strip is a scoped 6s override, the shared 7s rule untouched', () => {
   assert.ok(dashboardCss.includes('#totalInstallationSection .home-today-card::before'), 'the scoped strip override exists');
-  assert.ok(dashboardCss.includes('animation: total-install-strip-flow 6s linear infinite'), 'the override runs 6s, not the shared 7s');
+  assert.ok(dashboardCss.includes('animation: total-install-strip-flow var(--motion-ambient-6s) linear infinite'), 'the override runs 6s, not the shared 7s');
   assert.ok(dashboardCss.includes('@keyframes total-install-strip-flow'), 'the new keyframes exist');
   assert.ok(dashboardCss.includes('background-size: 200% 100%'), 'the strip slides on background-position');
   for (const token of ['--color-emerald', '--ds-strip-blue', '--ds-strip-purple', '--ds-strip-amber']) {
@@ -294,7 +294,7 @@ test('total-install G2b: the strip is a scoped 6s override, the shared 7s rule u
   }
   // The shared rule + keyframes + 7s duration stay exactly as pinned
   // by home-summary-style — the override must not touch them.
-  assert.ok(dashboardCss.includes('animation: summary-line-flow 7s linear infinite'), 'the shared 7s strip is untouched');
+  assert.ok(dashboardCss.includes('animation: summary-line-flow var(--motion-ambient-7s) linear infinite'), 'the shared 7s strip is untouched');
   assert.ok(dashboardCss.includes('@keyframes summary-line-flow'), 'the shared keyframes are untouched');
 });
 
@@ -341,7 +341,7 @@ test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + t
   assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric {\n  transition: transform var(--motion-fast) ease;'), 'the tap transition lives on the tile (press + release)');
   // The sheen: 5s cycle, sweep in the first ~20% then hold (no
   // animation-delay — it restarts oddly on infinite), transform-only.
-  assert.ok(dashboardCss.includes('animation: total-install-sheen 5s linear infinite;'), 'the sheen runs on a 5s cycle');
+  assert.ok(dashboardCss.includes('animation: total-install-sheen var(--motion-ambient-5s) linear infinite;'), 'the sheen runs on a 5s cycle');
   assert.ok(dashboardCss.includes('20% { transform: translateX(420%); }'), 'the sweep lands in the first 20% then holds');
   assert.ok(dashboardCss.includes('color-mix(in srgb, var(--color-neutral-0) 35%, transparent)'), 'the sheen is translucent white'); // G13cg: white literal rides the neutral-0 token
   assert.ok(dashboardCss.includes('pointer-events: none;'), 'the sheen never eats taps');

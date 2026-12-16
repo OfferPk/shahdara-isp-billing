@@ -42,8 +42,12 @@ test('G42ac: border-color token chain stays defined', () => {
     'border-color definition moved');
   assert.ok(tokens.includes('--ds-line: #e2e8f0;'),
     'ds-line light value moved');
-  assert.ok(tokens.includes('--ds-line: #253d35;'),
-    'ds-line dark value moved');
+  // G13x9 re-pin: dark ds-line aliases the line token, whose
+  // dark value is the same hex the literal always carried.
+  assert.ok(tokens.includes('--ds-line: var(--line);'),
+    'ds-line dark alias moved');
+  assert.ok(tokens.includes('--line: #253d35;'),
+    'line dark value moved');
 });
 
 test('G42ac: nested border-color fallbacks stay untouched', () => {

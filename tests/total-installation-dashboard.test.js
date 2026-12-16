@@ -389,7 +389,10 @@ test('total-install G2b: the strip tokens exist with the decided light + dark va
   // mid-tones, same precedent as --color-emerald); amber dark is the
   // existing pending dark amber (proper amber in dark — NOT the
   // strong-border token, whose dark value is teal).
-  assert.ok(tokensCss.includes('--ds-strip-amber: #fbbf24;'), 'amber dark is the existing pending dark amber');
+  // G13x9 re-pin: amber dark aliases the pending token, whose
+  // dark value is the same hex asserted here.
+  assert.ok(tokensCss.includes('--ds-strip-amber: var(--color-pending);'), 'amber dark aliases the pending token');
+  assert.ok(tokensCss.includes('--color-pending: #fbbf24;'), 'pending dark amber value holds');
   assert.equal((tokensCss.match(/--ds-strip-blue: #3b82f6;/g) || []).length, 3, 'blue holds its light value in both dark blocks');
   assert.equal((tokensCss.match(/--ds-strip-purple: #8b5cf6;/g) || []).length, 3, 'purple holds its light value in both dark blocks');
 });

@@ -538,7 +538,7 @@ input[readonly], textarea[readonly] {
 .complaint-register-card p span { overflow-wrap: anywhere; }
 .complaint-register-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .complaint-register-card .complaint-inline-input { min-width: 0; flex: 1 1 160px; }
-.complaint-downtime-wrap { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; }
+.complaint-downtime-wrap { display: flex; align-items: center; gap: 6px; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .complaint-downtime-wrap .complaint-downtime-input { flex: 1 1 100px; }
 .complaint-register-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .complaint-register-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -2216,7 +2216,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 
 /* SISP-28: relocation & package timeline + house-shift modal. Theme tokens only. */
-.profile-relocation-section { min-width: 0; }
+.profile-relocation-section { min-width: 0; overflow-wrap: anywhere; }
 .profile-relocation-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: break-word; }
 .relocation-timeline-note, .relocation-timeline-empty, .relocation-intro, .relocation-no-bill-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .relocation-customer-name { color: var(--ink); font-size: 14px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
@@ -2332,9 +2332,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-members p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.group-billing-receipt-panel { margin-top: var(--space-4); }
+.group-billing-receipt-panel { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .group-billing-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.group-billing-waada-panel { margin-top: var(--space-3); }
+.group-billing-waada-panel { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-waada-panel h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 .group-billing-waada-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 @media (max-width: 480px) {
@@ -2345,7 +2345,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* Owner feature (2026-10-29): customer search field filter + Mohalla dashboard cards — theme tokens only, mobile-first. */
 .customer-search-field-select { flex: 0 0 auto; max-width: 132px; height: 40px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); padding: 0 var(--space-2); font: 600 16px 'DM Sans', sans-serif; }
 .customer-search-field-select:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
-.mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; }
+.mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; overflow-wrap: anywhere; }
 .mohalla-dashboard-heading h3 { margin: 2px 0 var(--space-1); color: var(--ink); font-size: 17px; overflow-wrap: break-word; }
 .mohalla-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-2-5); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); color: var(--ink); min-height: 92px; overflow-wrap: anywhere; }
@@ -2392,7 +2392,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .suspense-suggest-chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .suspense-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .suspense-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.suspense-receipt-panel { margin-top: var(--space-4); }
+.suspense-receipt-panel { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .suspense-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* SISP-62: Power Backup (UPS / WAPDA outage timer) modal — theme
    tokens only, so it renders correctly in dark mode. Status colours
@@ -3375,7 +3375,7 @@ button:not([hidden]).qc-shop-chip {
    only — .collection-forecast-areas is also the upcoming-dues days
    container, which keeps its own spacing. */
 #mdbMohallaRows { margin-top: var(--space-3); }
-.fcst-area-row { min-width: 0; }
+.fcst-area-row { min-width: 0; overflow-wrap: anywhere; }
 .fcst-area-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .fcst-area-label { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .fcst-area-figures { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
@@ -3405,7 +3405,7 @@ button:not([hidden]).qc-shop-chip {
 .expansion-estimator-head > div { min-width: 0; overflow-wrap: anywhere; }
 .expansion-estimator-title { margin: 0; font-size: var(--text-lg); color: var(--ink); overflow-wrap: break-word; }
 .expansion-estimator-modal .dashboard-modal-card { background: var(--modal-surface); }
-.xest-group { min-width: 0; }
+.xest-group { min-width: 0; overflow-wrap: anywhere; }
 .xest-group-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .xest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); overflow-wrap: anywhere; }
 .xest-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
@@ -3436,7 +3436,7 @@ button:not([hidden]).qc-shop-chip {
    screens, stacked labelled cards at ≤700px so a 390px phone never
    scrolls sideways and every amount stays fully visible.
    Theme tokens only, both themes. */
-.multi-month-matrix-section { margin: 14px 0; }
+.multi-month-matrix-section { margin: 14px 0; overflow-wrap: anywhere; }
 .mmx-card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -4368,7 +4368,7 @@ button.expense-roznamcha-badge {
 .bulk-tariff-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .bulk-tariff-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .bulk-tariff-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
-.bulk-tariff-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bulk-tariff-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .bulk-tariff-meta { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-effective { color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .bulk-tariff-rates { color: var(--ink); font-variant-numeric: var(--numeric); white-space: nowrap; }
@@ -4452,7 +4452,7 @@ button.field-dispatch-item { cursor: pointer; }
 .manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .manual-baqaya-list { list-style: none; margin: var(--space-2-5) 0 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); overflow-wrap: anywhere; }
-.manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); }
+.manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-main small { color: var(--muted); overflow-wrap: anywhere; }
 .manual-baqaya-note { color: var(--ink); overflow-wrap: break-word; }
 .manual-baqaya-side { display: grid; gap: 2px; justify-items: end; text-align: end; color: var(--ink); font-variant-numeric: var(--numeric); }
@@ -4880,7 +4880,7 @@ button:not([hidden]).help-info-btn {
    The section is capped and clipped, wide record tables scroll inside
    their own card, and on a phone the inline flex form rows stack into
    one full-width column. */
-.analytics-panel { max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
+.analytics-panel { max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-wrap: anywhere; }
 .analytics-panel > div { max-width: 100%; box-sizing: border-box; }
 .analytics-panel label { min-width: 0; }
 .analytics-panel input, .analytics-panel select, .analytics-panel textarea { max-width: 100%; box-sizing: border-box; }

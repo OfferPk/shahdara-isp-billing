@@ -315,7 +315,9 @@ test('ops forms use dropdowns and weekday pills (Part 4B(3) structure)', () => {
 
 test('ops panels are overflow-safe and collapsible (Part 4B(1)(2) CSS)', () => {
   const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
-  assert.ok(css.includes('.analytics-panel { max-width: 100%; box-sizing: border-box; overflow-x: hidden; }'), 'sections are capped and clipped');
+  // G13r7 added overflow-wrap anywhere to this panel;
+  // the pin follows the rule, intent unchanged.
+  assert.ok(css.includes('.analytics-panel { max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-wrap: anywhere; }'), 'sections are capped and clipped');
   // G28c added overscroll containment to this scroll container;
   // the pin follows the rule, intent unchanged.
   assert.ok(css.includes('#collectorPerformanceBody { overflow-x: auto; overscroll-behavior-x: contain; }'), 'the wide collector table scrolls inside its card');

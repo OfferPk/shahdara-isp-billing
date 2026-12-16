@@ -112,9 +112,10 @@ test('G44h: light rivals stay normal tier below the dark selectors', () => {
   assert.ok(styles.includes('.danger{color:var(--color-overdue)}' /* G42aa */));
   assert.ok(styles.includes('.primary-button{border:1px solid var(--green);background:var(--green);color:white}'));
   assert.ok(styles.includes('.status-received{background:var(--color-paid-bg);color:var(--color-paid)}' /* G42aa */));
-  // WhatsApp and QC pills stay flagged: their light rules are
-  // themselves important tier.
-  assert.ok(ruleBody(styles, '.whatsapp-button').includes('!important'));
+  // G42d8 demoted the WhatsApp light rule (tripled class (0,3,0)
+  // beats the primary/secondary base + hover rivals); the flagged
+  // dark WhatsApp rule in this sheet still governs dark.
+  assert.ok(!ruleBody(styles, '.whatsapp-button.whatsapp-button.whatsapp-button').includes('!important'));
 });
 
 test('G44h: load-bearing flags stay (sweep rivals and important-tier light rules)', () => {

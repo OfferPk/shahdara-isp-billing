@@ -52,5 +52,6 @@ test('G13i6: census — clip lane exhausted, next family named', () => {
   assert.ok(!nav.includes('word-break: break-all'));
   // Next family census: spacing px literals and important flags
   // are the remaining nav tail (see PR body for the breakdown).
-  assert.equal(nav.split('!important').length - 1, 23);
+  // G13m4: 23 -> 21, two duplicate hidden guards removed.
+  assert.equal(nav.split('!important').length - 1, 21);
 });

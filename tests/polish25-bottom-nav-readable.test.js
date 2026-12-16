@@ -87,7 +87,10 @@ function lightInk() {
 }
 
 function darkInk() {
-  assert.ok(tokensSrc.includes('--ink: #e8f3ee'), 'dark --ink must stay #e8f3ee');
+  // G13y2 re-pin: dark --ink aliases --dk-ink, whose dark
+  // value is the same hex asserted here.
+  assert.ok(tokensSrc.includes('--ink: var(--dk-ink)'), 'dark --ink must alias dk-ink');
+  assert.ok(tokensSrc.includes('--dk-ink: #e8f3ee'), 'dark --dk-ink must stay #e8f3ee');
   return '#e8f3ee';
 }
 

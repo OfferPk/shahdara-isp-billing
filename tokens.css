@@ -651,18 +651,22 @@
   --color-brand-soft: #16362d;
   --color-pending: #fbbf24;
   --color-pending-bg: #2d230d;
-  --ink: #e8f3ee;
+  --ink: var(--dk-ink);
   --muted: #8ca39a;
   /* Plan 591 (D3(a)) — frozen: the strip label keeps its light value in dark too. */
   --phs-label: #5b6472;
   --line: #253d35;
-  --surface: #14241f;
+  --surface: var(--dk-bg);
   --surface-soft: #192d27;
-  --modal-surface: #14241f;
+  --modal-surface: var(--dk-bg);
   --shadow: 0 12px 38px rgba(0, 0, 0, .45);
   --elevation-1: var(--shadow);
 
   /* Dark surface set used by dark-contrast.css */
+  /* G13y2: the surface-family dark literals that duplicated
+     this dk set (or the slate/surface-soft canonical) alias
+     that token in both dark blocks; computed values and
+     print resets are unchanged. */
   --dk-bg: #14241f;
   --dk-surface: #182d27;
   --dk-surface-2: #1d352e;
@@ -745,9 +749,9 @@
   --qc-collect-from: var(--dk-accent);
   --qc-high-border: #f87171;
   --qc-low-border: var(--dk-line);
-  --qc-low-bg: #182d27;
+  --qc-low-bg: var(--dk-surface);
   --qc-low-text: var(--color-info-strong);
-  --qc-scroll-tint: #182d27;
+  --qc-scroll-tint: var(--dk-surface);
   --qc-mint-bg: var(--color-brand-soft);
   --qc-mint-border: var(--dk-line);
   --qc-mint-strong-text: var(--dk-accent);
@@ -765,7 +769,7 @@
   --qc-rose-strong-text: var(--color-danger);
   --qc-indigo-bg: var(--color-info-bg);
   --qc-indigo-text: var(--color-info-strong);
-  --qc-purple-bg: #1d352e;
+  --qc-purple-bg: var(--dk-surface-2);
   --qc-purple-text: var(--color-info-strong);
   /* Total Installation strip: dark values per the light-block comment
      above (blue/purple hold light, amber is the existing pending
@@ -802,18 +806,18 @@
      existing dark-scale hexes only (slate-800 #1e293b is the inline
      simulator fallback today; the rest reuse the dk/ds dark set).
      Aliased tokens follow their alias and need no entry here. */
-  --bg-card: #1e293b;
+  --bg-card: var(--color-slate-100);
   --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-soft: #192d27;
-  --bg-surface: #1e293b;
+  --bg-soft: var(--surface-soft);
+  --bg-surface: var(--color-slate-100);
   --border: #334155;
-  --line-strong: #2d4a40;
-  --surface-2: #1d352e;
-  --surface-alt: #192d27;
-  --surface-bg-subtle: #182d27;
-  --surface-muted: #192d27;
-  --surface-subtle: #192d27;
-  --surface-sunken: #14241f;
+  --line-strong: var(--dk-line);
+  --surface-2: var(--dk-surface-2);
+  --surface-alt: var(--surface-soft);
+  --surface-bg-subtle: var(--dk-surface);
+  --surface-muted: var(--surface-soft);
+  --surface-subtle: var(--surface-soft);
+  --surface-sunken: var(--dk-bg);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -823,14 +827,14 @@
     --color-brand-soft: #16362d;
     --color-pending: #fbbf24;
     --color-pending-bg: #2d230d;
-    --ink: #e8f3ee;
+    --ink: var(--dk-ink);
     --muted: #8ca39a;
     /* Plan 591 (D3(a)) — frozen: the strip label keeps its light value in dark too. */
     --phs-label: #5b6472;
     --line: #253d35;
-    --surface: #14241f;
+    --surface: var(--dk-bg);
     --surface-soft: #192d27;
-    --modal-surface: #14241f;
+    --modal-surface: var(--dk-bg);
     --shadow: 0 12px 38px rgba(0, 0, 0, .45);
     --elevation-1: var(--shadow);
 
@@ -904,9 +908,9 @@
     --qc-collect-from: var(--dk-accent);
     --qc-high-border: #f87171;
     --qc-low-border: var(--dk-line);
-    --qc-low-bg: #182d27;
+    --qc-low-bg: var(--dk-surface);
     --qc-low-text: var(--color-info-strong);
-    --qc-scroll-tint: #182d27;
+    --qc-scroll-tint: var(--dk-surface);
     --qc-mint-bg: var(--color-brand-soft);
     --qc-mint-border: var(--dk-line);
     --qc-mint-strong-text: var(--dk-accent);
@@ -924,7 +928,7 @@
     --qc-rose-strong-text: var(--color-danger);
     --qc-indigo-bg: var(--color-info-bg);
     --qc-indigo-text: var(--color-info-strong);
-    --qc-purple-bg: #1d352e;
+    --qc-purple-bg: var(--dk-surface-2);
     --qc-purple-text: var(--color-info-strong);
     /* Total Installation strip: dark values per the light-block comment
        above (blue/purple hold light, amber is the existing pending
@@ -946,18 +950,18 @@
        existing dark-scale hexes only (slate-800 #1e293b is the inline
        simulator fallback today; the rest reuse the dk/ds dark set).
        Aliased tokens follow their alias and need no entry here. */
-    --bg-card: #1e293b;
+    --bg-card: var(--color-slate-100);
     --bg-hover: rgba(255, 255, 255, 0.05);
-    --bg-soft: #192d27;
-    --bg-surface: #1e293b;
+    --bg-soft: var(--surface-soft);
+    --bg-surface: var(--color-slate-100);
     --border: #334155;
-    --line-strong: #2d4a40;
-    --surface-2: #1d352e;
-    --surface-alt: #192d27;
-    --surface-bg-subtle: #182d27;
-    --surface-muted: #192d27;
-    --surface-subtle: #192d27;
-    --surface-sunken: #14241f;
+    --line-strong: var(--dk-line);
+    --surface-2: var(--dk-surface-2);
+    --surface-alt: var(--surface-soft);
+    --surface-bg-subtle: var(--dk-surface);
+    --surface-muted: var(--surface-soft);
+    --surface-subtle: var(--surface-soft);
+    --surface-sunken: var(--dk-bg);
   }
 }
 

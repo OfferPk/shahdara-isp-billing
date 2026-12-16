@@ -82,6 +82,8 @@ test('G13x1-5: dark alias census after the QC/roster/fm-hud slice', () => {
   // QC/roster/fm-hud aliases (this slice), twenty colour
   // aliases (G13x4 re-pin), twelve DS canonical aliases
   // (G13x9 re-pin).
-  assert.equal(darkAliases, 58);
-  assert.equal(prefersAliases, 58);
+  // G13y2 re-pin: sixteen surface dark tokens alias their
+  // canonical token in both dark blocks.
+  assert.equal(darkAliases, 74);
+  assert.equal(prefersAliases, 74);
 });

@@ -86,8 +86,10 @@ test('G13x9-5: dark alias census after the DS slice, frozen DS literals stay', (
   // Elevation alias, twelve DS dk aliases (G13w5), thirteen
   // QC/roster/fm-hud dk aliases (G13x1), twenty colour
   // aliases (G13x4), twelve DS canonical aliases (this slice).
-  assert.equal(darkAliases, 58);
-  assert.equal(prefersAliases, 58);
+  // G13y2 re-pin: sixteen surface dark tokens alias their
+  // canonical token in both dark blocks.
+  assert.equal(darkAliases, 74);
+  assert.equal(prefersAliases, 74);
   // No canonical target / frozen light: still literal in dark.
   assert.ok(darkSeg.includes('--ds-danger-strong: #'));
   assert.ok(darkSeg.includes('--ds-strip-blue: #'));

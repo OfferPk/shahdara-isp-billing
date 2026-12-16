@@ -96,12 +96,15 @@ test('G07 checker finds zero undefined tokens and empty baselines', () => {
 });
 
 test('G07 literal-pair tokens carry dark values in both dark blocks', () => {
+  // G13y2 re-pin: four of these dark values now alias the
+  // canonical token they always duplicated; computed dark
+  // values in both blocks are unchanged.
   const darkPairs = {
-    '--bg-card': '#1e293b',
-    '--bg-surface': '#1e293b',
+    '--bg-card': 'var(--color-slate-100)',
+    '--bg-surface': 'var(--color-slate-100)',
     '--border': '#334155',
-    '--surface-2': '#1d352e',
-    '--surface-sunken': '#14241f',
+    '--surface-2': 'var(--dk-surface-2)',
+    '--surface-sunken': 'var(--dk-bg)',
   };
   for (const [token, value] of Object.entries(darkPairs)) {
     const occurrences = tokens.split(`${token}: ${value};`).length - 1;

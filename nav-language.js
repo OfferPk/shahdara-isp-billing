@@ -13817,7 +13817,21 @@ export const VISIBLE_TEXT_UR = {
   'Push Blowing Speed (m/min):': 'دھکیل پھونک رفتار (m/min):',
   'Subscriber / Trunk Feeder:': 'صارف / ٹرنک فیڈر:',
   'Lead Splicer / Inspector:': 'سربراہ اسپلائسر / معائنہ کار:',
-  'Shave Window Length (mm):': 'شیو کھڑکی لمبائی (mm):'
+  'Shave Window Length (mm):': 'شیو کھڑکی لمبائی (mm):',
+  // CSS Phase 4 G22j4 (content-words slice 147): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped, and keyed labels stay with their own
+  // translation keys.
+  'Optical Cable Model:': 'آپٹیکل کیبل ماڈل:',
+  'Conduit / Duct Type:': 'کنڈیوٹ / ڈکٹ قسم:',
+  'Cables in Duct:': 'ڈکٹ میں کیبلز:',
+  '45° Bends:': '45° موڑ:',
+  'Subscriber / Building:': 'صارف / عمارت:',
+  'Field Observation Notes:': 'فیلڈ مشاہدہ نوٹس:',
+  'Optical Fiber Class:': 'آپٹیکل فائبر درجہ:',
+  'Moisture Ingress Condition:': 'نمی داخلہ حالت:',
+  'Splices:': 'اسپلائسز:',
+  'Link Name / Span Ref:': 'لنک نام / اسپین حوالہ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -15044,7 +15058,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'PKR 500 notes': 'PKR 500 کے نوٹ',
   'PKR 100 notes': 'PKR 100 کے نوٹ',
   'PKR 50 notes': 'PKR 50 کے نوٹ',
-  'Total bill in rupees': 'کل بل روپوں میں'
+  'Total bill in rupees': 'کل بل روپوں میں',
+  // CSS Phase 4 G22j4 (content-words slice 147): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Amount paid now in rupees': 'اب ادا شدہ رقم روپوں میں',
+  'Base salary (PKR)': 'بنیادی تنخواہ (PKR)',
+  'Per-installation rate (PKR)': 'فی تنصیب شرح (PKR)',
+  'Per-visit rate (PKR)': 'فی وزٹ شرح (PKR)',
+  'Field bonuses (PKR)': 'فیلڈ بونس (PKR)',
+  'Mid-month advances / Upad (PKR)': 'مہینے کے درمیان پیشگی / اپاڈ (PKR)'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

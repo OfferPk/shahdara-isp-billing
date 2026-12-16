@@ -95,7 +95,18 @@ test('Plan A new tokens carry dark values in both dark blocks', () => {
 
 test('Plan A new tokens are defined in tokens.css only', () => {
   for (const file of SCREEN_FILES) {
-    const css = read(file);
+    // G13u8: dashboard.css carries one deliberate print-only ink
+    // reset on the dashboard section; strip its print block so this
+    // ownership pin keeps guarding every screen definition.
+    let css = read(file);
+    if (file === 'dashboard.css') {
+      const start = css.indexOf('@media print');
+      let depth = 0;
+      for (let i = css.indexOf('{', start); i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        if (css[i] === '}' && --depth === 0) { css = css.slice(0, start) + css.slice(i + 1); break; }
+      }
+    }
     for (const token of NEW_TOKENS) {
       const def = new RegExp(`^\\s*${token.replace(/[-]/g, '\\-')}\\s*:`, 'm');
       assert.ok(!def.test(css), `${file} must not define ${token}`);

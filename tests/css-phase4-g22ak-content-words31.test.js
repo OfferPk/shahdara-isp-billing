@@ -76,8 +76,8 @@ test('G22ak: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred seventy-five visible entries before this slice,
   // ten added here; one hundred fifty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   const meterEl = ariaEl('Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  const otherEl = ariaEl('Select Target Core');
+  const otherEl = ariaEl('Select Index Matching Gel State');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ak: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آپٹیکل ماڈیولیشن خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر پی ٹی پی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Optical Modulation 2D Constellation Diagram and Error Vector Magnitude Scatter Plot');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier PTP Telecom Boundary Clock Phase Synchronization Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
 });

@@ -13051,7 +13051,22 @@ export const VISIBLE_TEXT_UR = {
   'Optical Fiber Type:': 'آپٹیکل فائبر کی قسم:',
   'Channel Grid Spacing:': 'چینل گرڈ فاصلہ:',
   'Target MPLS-TE LSP:': 'ہدف MPLS-TE LSP:',
-  'Fast Reroute (FRR) Protection:': 'تیز دوبارہ راستہ (FRR) حفاظت:'
+  'Fast Reroute (FRR) Protection:': 'تیز دوبارہ راستہ (FRR) حفاظت:',
+  // CSS Phase 4 G22e5 (content-words slice 98): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Target Carrier Ethernet Service:': 'ہدف کیریئر ایتھرنیٹ سروس:',
+  'CIR (Mbps):': 'CIR شرح (Mbps):',
+  'EIR (Mbps):': 'EIR اضافی شرح (Mbps):',
+  'CBS (KB):': 'CBS برسٹ سائز (KB):',
+  'EBS (KB):': 'EBS اضافی برسٹ (KB):',
+  'Color Marking Mode:': 'رنگ نشان دہی کا طریقہ:',
+  'Target Metro Fiber Ring:': 'ہدف میٹرو فائبر رنگ:',
+  'Simulated Failed Fiber Span:': 'نقلی ناکام فائبر اسپین:',
+  'Defect Detection Mechanism:': 'خرابی شناخت کا نظام:',
+  'WTR Timer (Wait-to-Restore Minutes):': 'WTR ٹائمر (بحالی انتظار منٹ):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13864,7 +13879,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Cable Fiber Count': 'کیبل فائبر تعداد منتخب کریں',
   'Peel Length mm': 'چھیلنے کی لمبائی mm',
   'Peel Force Newtons': 'چھیلنے کی قوت نیوٹن',
-  'Matrix Residue Microns': 'میٹرکس باقیات مائیکرون'
+  'Matrix Residue Microns': 'میٹرکس باقیات مائیکرون',
+  // CSS Phase 4 G22e5 (content-words slice 98): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Target Core': 'ہدف کور منتخب کریں',
+  'Fan-out Kit': 'فین آؤٹ کٹ',
+  'Ribbon Separator Graphical Schematic': 'ربن الگ کنندہ گرافک خاکہ',
+  'Close Mechanical Splice modal': 'مکینیکل اسپلائس بند کریں',
+  'Select Mechanical Splice Preset': 'مکینیکل اسپلائس پری سیٹ منتخب کریں',
+  'Select Splice Element Type': 'اسپلائس عنصر کی قسم منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

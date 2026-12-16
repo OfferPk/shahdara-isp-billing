@@ -75,8 +75,8 @@ test('G22d0: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred ninety-five visible entries before this slice,
   // ten added here; four hundred sixty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1055); // G22e5 slice 98 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 564); // G22e5 slice 98 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22d0: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close Fiber Identifier modal');
   const meterEl = ariaEl('Select Detection Scenario Preset');
-  const otherEl = ariaEl('Select Target Core');
+  const otherEl = ariaEl('Select Index Matching Gel State');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22d0: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فائبر شناخت کنندہ بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'شناخت منظر پری سیٹ منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close Fiber Identifier modal');
   assert.equal(meterEl.attrs['aria-label'], 'Select Detection Scenario Preset');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Index Matching Gel State');
 });

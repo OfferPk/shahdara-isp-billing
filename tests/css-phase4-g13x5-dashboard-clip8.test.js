@@ -54,7 +54,7 @@ test('G13x5-2: sections and home cards keep their chrome', () => {
 
 test('G13x5-3: exact dashboard overflow-wrap census after clip slice 8', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 321);
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 333); // G13y3: twelve descendant prose/cell sites upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

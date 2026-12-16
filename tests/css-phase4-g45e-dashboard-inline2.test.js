@@ -43,7 +43,7 @@ test('G45e: migrated cell inline styles are gone from dashboard JS', () => {
 test('G45e: alignment classes carry the physical values', () => {
   assert.match(css, /table td\.text-right,\s*table th\.text-right \{ text-align: right; \}/);
   assert.match(css, /table td\.text-center,\s*table th\.text-center \{ text-align: center; \}/);
-  assert.match(css, /table td\.text-left,\s*table th\.text-left \{ text-align: left; \}/);
+  assert.match(css, /table td\.text-left,\s*table th\.text-left \{ text-align: left; overflow-wrap: anywhere; \}/); // G13y3: descendant prose cells wrap);
 });
 
 test('G45e: padding classes carry the migrated cell padding', () => {

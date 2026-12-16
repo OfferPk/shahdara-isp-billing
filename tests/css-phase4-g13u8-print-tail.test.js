@@ -51,7 +51,7 @@ test('G13u8-1: print resets the flipped ink and surface tokens on the dashboard 
 });
 
 test('G13u8-2: slip title, signature and brand name print in ink and brand steps', () => {
-  assert.match(print, /#billingDashboard \.briefing-slip-title,\s*#billingDashboard \.briefing-signature\s*\{\s*color: var\(--color-neutral-900\);\s*\}/);
+  assert.match(print, /#billingDashboard \.briefing-slip-title,\s*#billingDashboard \.briefing-signature\s*\{\s*color: var\(--color-neutral-900\);\s*overflow-wrap: anywhere;\s*\}/); // G13y3: print slip prose wraps
   assert.match(print, /#billingDashboard \.briefing-brand-name\s*\{\s*color: var\(--color-brand-600\);\s*\}/);
 });
 

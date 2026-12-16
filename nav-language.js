@@ -13201,7 +13201,22 @@ export const VISIBLE_TEXT_UR = {
   'VOA Attenuation (dB):': 'VOA کمی (dB):',
   'Receiver Sensitivity Threshold:': 'وصول کنندہ حساسیت حد:',
   'Ingress Traffic Load:': 'اندر آنے والا ٹریفک بوجھ:',
-  'Attack Ingress:': 'حملہ اندر آمد:'
+  'Attack Ingress:': 'حملہ اندر آمد:',
+  // CSS Phase 4 G22f5 (content-words slice 108): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Estimated Monthly EBITDA Delta:': 'تخمینی ماہانہ EBITDA فرق:',
+  'Scrubbing Center Cap:': 'اسکر بنگ سینٹر حد:',
+  'Pump Launch Power:': 'پمپ لانچ پاور:',
+  'Injected Congestion / Load:': 'داخل کردہ بھیڑ / بوجھ:',
+  'Induced Mechanical Strain:': 'پیدا شدہ مکینیکل کھچاؤ:',
+  'Traffic Surge Factor:': 'ٹریفک اضافہ عنصر:',
+  'Underlay Switch MTU:': 'انڈرلے سوئچ MTU:',
+  'Channel Launch Power:': 'چینل لانچ پاور:',
+  'Active DWDM Channels:': 'فعال DWDM چینلز:',
+  'Ingress Offered Rate:': 'اندر آنے والی پیش کردہ شرح:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14096,7 +14111,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Customer billing disputes history': 'کسٹمر بلنگ تنازعات کی تاریخ',
   'Close KYC audit modal': 'KYC آڈٹ موڈل بند کریں',
   'PTA KYC Compliance Audit Table': 'PTA KYC تعمیل آڈٹ جدول',
-  'Close equipment retrieval modal': 'آلات واپسی موڈل بند کریں'
+  'Close equipment retrieval modal': 'آلات واپسی موڈل بند کریں',
+  // CSS Phase 4 G22f5 (content-words slice 108): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Equipment Retrieval Manifest Table': 'آلات واپسی منشور جدول',
+  'Close splicing inspection modal': 'سپلائسنگ معائنہ موڈل بند کریں',
+  'Fiber Splicing QA Inspection Table': 'فائبر سپلائسنگ QA معائنہ جدول',
+  'Close plan migration modal': 'پلان منتقلی موڈل بند کریں',
+  'Plan Migration History Audit Ledger': 'پلان منتقلی تاریخ آڈٹ لیجر',
+  'Close optical acceptance dialog': 'آپٹیکل قبولیت ڈائیلاگ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -74,11 +74,18 @@ test('G13r9-4: tail tokens sit inside their existing families', () => {
 
 test('G13r9-5: only dashboard rides the tail tokens', () => {
   // G13s2: dashboard is the sole consumer; the other sheets
-  // still ride none of the tail tokens.
-  for (const f of ['nav.css', 'components.css', 'styles.css']) {
+  // still ride none of the tail tokens. G13t1: nav now rides
+  // --leading-1-35 for its one longhand; the rest stay unridden.
+  for (const f of ['components.css', 'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(TAIL)) {
       assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);
     }
   }
+  const nav = strip(read('nav.css'));
+  for (const name of Object.keys(TAIL)) {
+    if (name === '--leading-1-35') continue; // G13t1
+    assert.ok(!nav.includes('var(' + name + ')'), 'nav.css ' + name);
+  }
+  assert.equal((nav.match(/line-height: var\(--leading-1-35\);/g) || []).length, 1); // G13t1
 });

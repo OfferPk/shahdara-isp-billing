@@ -69,16 +69,16 @@ test('G13l7: font census drops by the semantic batch only', () => {
   }
   // Was 38 font-size / 27 shorthand / 9 semantic-15 / 34 table-head-11.
   // G13o2: 18px/26px/12.5px sites ride --text-px-* tokens.
-  assert.equal(fontSize, 4);
+  assert.equal(fontSize, 2); // G13t1: 15px x2 ride --text-px-15
   assert.equal(shorthand, 3);
   assert.equal(generic, 0);
   assert.equal(tab13, 0);
-  assert.equal(semantic15, 2);
+  assert.equal(semantic15, 0); // G13t1
   assert.equal(tableHead11, 0);
 });
 
-test('G13l7: button/glyph 15px stays literal, CRLF and hex unchanged', () => {
-  assert.equal((css.match(/font-size: 15px;/g) || []).length, 2);
+test('G13l7: button/glyph 15px rides exact token (G13t1), CRLF and hex unchanged', () => {
+  assert.equal((css.match(/font-size: var\(--text-px-15\);/g) || []).length, 2); // G13t1: exact-value token now exists
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));
   assert.ok(hex.size <= 3, `nav hex census must not grow, got ${hex.size}`);

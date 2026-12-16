@@ -164,13 +164,18 @@
      without a token. */
   /* G13l0: exact small-lane radius values named, no visual change. */
   /* G13l5: exact dashboard radius values named, no visual change. */
+  /* G14d0: exact components radius values named (the four
+     literal sites G14c9 left), no visual change. */
+  --radius-2: 2px;
   --radius-3: 3px;
   --radius-4: 4px;
   --radius-5: 5px;
   --radius-6: 6px;
+  --radius-7: 7px;
   --radius-xs: 8px;
   --radius-9: 9px;
   --radius-sm: 10px;
+  --radius-11: 11px;
   --radius-md: 14px;
   --radius-16: 16px;
   --radius-lg: 18px;

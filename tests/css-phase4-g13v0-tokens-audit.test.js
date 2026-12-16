@@ -91,9 +91,12 @@ test('G13v0-3: definition census by block', () => {
   // G13z0 re-pin: --border-width-3 named in :root, so the
   // root block and the distinct-name census each grow by
   // one (353 -> 354, 361 -> 362).
+  // G14d0 re-pin: --radius-2/7/11 named in :root, so the
+  // root block and the distinct-name census each grow by
+  // three (354 -> 357, 362 -> 365).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [354, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 362);
+    [357, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 365);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -106,7 +109,7 @@ test('G13v0-3: definition census by block', () => {
   assert.deepEqual(
     ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
-    [48, 45, 33, 29, 25, 15, 15, 15, 13, 11, 10, 10]);
+    [48, 45, 33, 29, 25, 15, 15, 15, 16, 11, 10, 10]);
 });
 
 test('G13v0-4: duplicate exact values are semantic aliases', () => {
@@ -118,7 +121,11 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G13z1 re-pin: thirteen root literals became aliases of
   // their canonical token, so distinct root value spellings
   // grow (287 -> 294) while duplicate groups shrink.
-  assert.equal(byValue.size, 294);
+  // G14d0 re-pin: of the three new radius steps only the
+  // 7px spelling is new to :root (2px and 11px already
+  // exist on other scales), so distinct spellings grow
+  // by one (294 -> 295).
+  assert.equal(byValue.size, 295);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -129,8 +136,12 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // value cannot move any dark or print value
   // (45 -> 37 groups, 112 -> 97 members; the alias
   // spellings join or form their own groups).
-  assert.equal(dupGroups.length, 37);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 97);
+  // G14d0 re-pin: --radius-2 joins the cross-scale 2px
+  // group and --radius-11 pairs with the 11px text step,
+  // adding one duplicate group (37 -> 38, 97 -> 100
+  // members; different scales, kept un-aliased).
+  assert.equal(dupGroups.length, 38);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 100);
   // Root hex-valued tokens: 138 names over 124 colours,
   // 11 duplicate groups. The remaining groups stay
   // un-aliased: each pairs a frozen member (no dark
@@ -183,9 +194,12 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G14c6 re-pin: --z-nav leaves the list; the nav offline
   // banner adopted it (the styles bottom-nav literal is
   // that lane's remaining site).
+  // G14d0 re-pin: the three new radius steps join the
+  // list until the components consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial', '--radius-11', '--radius-2',
+    '--radius-7', '--radius-xl', '--z-sticky',
   ]);
 });

@@ -20,10 +20,10 @@ const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const count = (re) => (css.match(re) || []).length;
 
 test('G14e5-1: rgba census falls by the 24 ridden sites', () => {
-  assert.equal(count(/\brgba\(/g), 25); // G14f1 re-pin: next 24 coloured ride exact hues // G14e7 re-pin: final 20 ride, lane closed
+  assert.equal(count(/\brgba\(/g), 0); // G14f3 re-pin: final coloured ride exact hues, lane closed // G14f1 re-pin: next 24 coloured ride exact hues // G14e7 re-pin: final 20 ride, lane closed
   assert.equal(count(
     /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
-  assert.equal(count(/color-mix\(/g), 149); // G14f1 re-pin
+  assert.equal(count(/color-mix\(/g), 174); // G14f3 re-pin // G14f1 re-pin
 });
 
 test('G14e5-2: no black/white rgba ahead of the tab-count pill', () => {
@@ -51,7 +51,7 @@ test('G14e5-3: ridden sites keep their exact alpha', () => {
 test('G14e5-4: remaining rgba are coloured only (G14e7 close)', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 25); // G14f1 re-pin
+  assert.equal(rgba.length, 0); // G14f3 re-pin: lane closed // G14f1 re-pin
   assert.equal(rgba.filter((c) => c === '0,0,0').length, 0);
   assert.equal(rgba.filter((c) => c === '255,255,255').length, 0);
 });
@@ -59,7 +59,7 @@ test('G14e5-4: remaining rgba are coloured only (G14e7 close)', () => {
 test('G14e5-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 2881); // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2886); // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

@@ -13683,7 +13683,22 @@ export const VISIBLE_TEXT_UR = {
   'Fusion Splicer Hardware Model:': 'فیوژن اسپلائسر ہارڈویئر ماڈل:',
   'Fiber Core Classification:': 'فائبر کور درجہ بندی:',
   'Electrode Discharges:': 'الیکٹروڈ ڈسچارج:',
-  'Pressure (hPa):': 'دباؤ (hPa):'
+  'Pressure (hPa):': 'دباؤ (hPa):',
+  // CSS Phase 4 G22i5 (content-words slice 138): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Humidity (%RH):': 'نمی (%RH):',
+  'Proof Pull (N):': 'ثبوت کھینچ (N):',
+  'Tensile Verification:': 'کھینچاؤ تصدیق:',
+  'Core Offset X (µm):': 'کور آف سیٹ X (µm):',
+  'Core Offset Y (µm):': 'کور آف سیٹ Y (µm):',
+  'Cleave Angle Left (°):': 'کلیو زاویہ بائیں (°):',
+  'Cleave Angle Right (°):': 'کلیو زاویہ دائیں (°):',
+  'Bubble Penalty (dB):': 'بلبلہ جرمانہ (dB):',
+  'Splicer Serial Number:': 'اسپلائسر سیریل نمبر:',
+  'Splice Enclosure / Pole Location:': 'اسپلائس انکلوژر / پول مقام:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14829,7 +14844,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Wallet the transfer arrived in': 'والٹ جس میں منتقلی آئی',
   'Sender name': 'بھیجنے والے کا نام',
   'Sender mobile number': 'بھیجنے والے کا موبائل نمبر',
-  'Transaction ID': 'ٹرانزیکشن ID'
+  'Transaction ID': 'ٹرانزیکشن ID',
+  // CSS Phase 4 G22i5 (content-words slice 138): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Date the transfer was received': 'منتقلی موصول ہونے کی تاریخ',
+  'Payment date for this sheet': 'اس شیٹ کی ادائیگی تاریخ',
+  'Tool type': 'اوزار قسم',
+  'Tool name or model': 'اوزار نام یا ماڈل',
+  'Serial number or ID': 'سیریل نمبر یا ID',
+  'Tool condition': 'اوزار حالت'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

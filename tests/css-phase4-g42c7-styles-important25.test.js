@@ -38,7 +38,7 @@ const ID_ARM = [
 ];
 
 test('G42c7: census drops from 291 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 260); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
+  assert.equal((css.match(/!important/g) || []).length, 251); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
 });
 
 test('G42c7: four class-arm QA print width pairs demote', () => {
@@ -78,7 +78,7 @@ test('G42c7: load-bearing neighbours stay flagged', () => {
   for (const name of ['splice', 'drop-safety', 'ethernet-cert', 'orl-cert']) {
     const rule = new RegExp(
       '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
-      'width: 100% !important;\\s*max-width: 100% !important;');
+      'width: 100% !important;\\s*max-width: 100% !important;'); // G42d2: drop-safety width pair keeps original selector, stays flagged
     assert.match(css, rule, name);
   }
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);

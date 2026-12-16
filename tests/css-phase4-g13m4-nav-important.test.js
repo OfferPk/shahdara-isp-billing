@@ -41,7 +41,7 @@ test('G13m4: load-bearing families keep their flags', () => {
     // Dark speed-dial tools twin: base rule is flagged, twin must be too.
     /\[data-theme="dark"\] \.speed-dial-action-tools \{\s*border-color: var\(--green\) !important;\s*color: var\(--green\) !important;/,
     // Global font-family flag would swap the toggle family.
-    /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/,
+    /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/,
   ];
   for (const re of kept) assert.match(css, re);
 });

@@ -45,7 +45,7 @@ test('G44d: double-id rules win by specificity without flags', () => {
   assert.match(nav, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*display: flex;[^}]*width: 100%;/);
   // The font shorthand keeps its flag: the global font-family
   // important rule would otherwise swap the family.
-  assert.match(nav, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/); // G13l3: 13px rides --text-tab, same value; G33e: dead DM Sans name dropped, system-ui behaviour kept
+  assert.match(nav, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/); // G13l3: 13px rides --text-tab, same value; G33e: dead DM Sans name dropped, system-ui behaviour kept; G13n9: 1.3 leading rides --leading-1-3
 });
 
 test('G44d: load-bearing flags kept', () => {

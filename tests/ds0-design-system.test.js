@@ -278,7 +278,7 @@ test('DS-0 nav: 64px bar, 22px icons above 11px labels, 18px badges docked to th
   assert.ok(iconRule.includes('width: 22px') && iconRule.includes('height: 22px'), 'nav icons must be 22px');
   const badge = ruleBlock(navSrc, '.bottom-nav-badge {');
   assert.ok(badge.includes('height: 18px') && badge.includes('min-width: 18px'), 'badges must be 18px pills');
-  assert.ok(badge.includes('font: 800 var(--text-2xs)/18px'), 'badge text must be 10px on an 18px line'); // G13l3: 10px rides --text-2xs, DS-0 value unchanged
+  assert.ok(badge.includes('font: 800 var(--text-2xs)/var(--leading-px-18)'), 'badge text must be 10px on an 18px line'); // G13l3: 10px rides --text-2xs; G13n9: 18px line rides --leading-px-18, DS-0 value unchanged
   // G13k1: the 2px top offset rides its half-step token now,
   // value-identical.
   assert.ok(badge.includes('top: var(--space-0-5)') && badge.includes('right: calc(50% - 26px)'), 'badges must dock to the icon top-right');

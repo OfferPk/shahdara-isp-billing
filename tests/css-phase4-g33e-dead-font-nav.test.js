@@ -43,13 +43,13 @@ test('G33e-3: --font-sans is the Inter stack, defined once', () => {
 test('G33e-4: shorthand weight/size/leading preserved at sample sites', () => {
   // 800 stays 800 in the text (clamp behaviour unchanged; the
   // unlock decision is G33a, not this slice).
-  assert.ok(css.includes('font: 800 var(--text-2xs)/18px var(--font-sans);'));
+  assert.ok(css.includes('font: 800 var(--text-2xs)/var(--leading-px-18) var(--font-sans);')); // G13n9: 18px leading rides --leading-px-18, same value
   assert.ok(css.includes('font: 700 var(--text-card-name)/var(--leading-1-2) var(--font-sans);')); // G13n2: 1.2 leading rides --leading-1-2, same value
   assert.ok(css.includes('font: 600 var(--text-md)/var(--leading-1-2) var(--font-sans);'));
   assert.ok(css.includes('font-family: var(--font-sans);'));
 });
 
 test('G33e-5: flagged toggle keeps system-ui behaviour, CRLF intact', () => {
-  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/);
+  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/); // G13n9: 1.3 leading rides --leading-1-3, system-ui behaviour kept
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

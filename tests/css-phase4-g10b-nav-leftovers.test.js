@@ -53,8 +53,8 @@ test('G10b-nav: no sub-16px input font-size left in nav.css', () => {
 test('G10b-nav: raised controls are exactly 16px', () => {
   // G13l1: the 16px family rides --text-md (exact 16px), so the
   // raised controls still compute 16px; spelling is the token.
-  assert.ok(navCss.includes('font: 600 var(--text-md)/1.3 var(--font-sans)')); // command-palette-input (G21 repoint; G33e: dead Manrope name now rides --font-sans, same rendered stack)
-  assert.ok(navCss.includes('font: 500 var(--text-md)/1.4 var(--font-sans)')); // wizard trio (G33e dead-name cleanup)
+  assert.ok(navCss.includes('font: 600 var(--text-md)/var(--leading-1-3) var(--font-sans)')); // command-palette-input (G21 repoint; G33e: dead Manrope name now rides --font-sans, same rendered stack; G13n9: 1.3 leading rides --leading-1-3, same value)
+  assert.ok(navCss.includes('font: 500 var(--text-md)/var(--leading-1-4) var(--font-sans)')); // wizard trio (G33e dead-name cleanup; G13n9: 1.4 leading rides --leading-1-4, same value)
   assert.equal((navCss.match(/font: 600 var\(--text-md\) var\(--font-sans\)/g) || []).length, 2); // diag + route (G33e dead-name cleanup)
   assert.ok(navCss.includes("font: 600 var(--text-md)/var(--leading-1-2) var(--font-sans);")); // optical-num-input (G33e: dead DM Sans/monospace stack never rendered, body rule already forced Inter; G13n2: 1.2 leading rides --leading-1-2, same value)
   // 8 raised here + 15 pre-existing + 1 G44d flag strip (pending

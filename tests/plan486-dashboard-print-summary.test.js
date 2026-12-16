@@ -233,8 +233,8 @@ test('print summary wiring: the section sits on the billing dashboard after the 
 
 test('print summary print rules: the print stylesheet shows only the summary section', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.ok(css.includes('body.printing-dashboard-summary *{visibility:hidden!important}'), 'everything hides on paper');
-  assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection,body.printing-dashboard-summary #printSummarySection *{visibility:visible!important}'), 'only the summary shows on paper');
+  assert.ok(css.includes('body.printing-dashboard-summary.printing-dashboard-summary.printing-dashboard-summary *{visibility:hidden}'), 'everything hides on paper'); // G42d6: flag demoted, tripled class (0,3,1) beats every visibility rival
+  assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection,body.printing-dashboard-summary #printSummarySection *{visibility:visible}'), 'only the summary shows on paper'); // G42d6: flag demoted, ID arm (1,1,1)
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection{display:block!important;position:fixed;inset:0'), 'the summary pulls to the top of the page');
   assert.ok(css.includes('body.printing-dashboard-summary #ppsPrintBtn{display:none}') /* G42c5: flag demoted, no rival */, 'the print button never reaches the paper');
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection .provider-cost-list li{break-inside:avoid}'), 'a figure row never splits across pages');

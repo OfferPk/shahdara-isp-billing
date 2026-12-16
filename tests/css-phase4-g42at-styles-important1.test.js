@@ -37,7 +37,7 @@ test('G42at: census drops from 644 to 630, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 215); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour)
+  assert.equal((css.match(/!important/g) || []).length, 199); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42at: seven ID print resets demote border/shadow flags', () => {

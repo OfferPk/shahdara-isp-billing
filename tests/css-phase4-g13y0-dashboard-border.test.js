@@ -51,5 +51,5 @@ test('G13y0-4: Highlight and focus sites ride their tokens', () => { // G13z4 re
 test('G13y0-5: no new hex, important + anywhere census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 345); // G13y3: twelve descendant sites // G13y9: twelve more descendant sites
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 357); // G13y3: twelve descendant sites // G13y9: twelve more descendant sites
 });

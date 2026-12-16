@@ -33,7 +33,7 @@ test('G31e: forced-colors edges for dash pills, Highlight for selected rows', ()
   const tail = blocks.find((b) => b.includes('.dash-pill-critical'));
   assert.ok(tail, 'G31e forced-colors block');
   assert.match(tail, /\.dash-pill-critical, \.dash-pill-warning, \.dash-pill-info, \.dash-pill-good \{\s*border: var\(--border-width\) solid CanvasText;/);
-  assert.match(tail, /\.selected-row, \.active-row \{\s*outline: 2px solid Highlight;/);
+  assert.match(tail, /\.selected-row, \.active-row \{\s*outline: var\(--border-width-2\) solid Highlight;/); // G13y0: exact-value token ride
 });
 
 test('G31e: prefers-contrast edges for dash pills', () => {

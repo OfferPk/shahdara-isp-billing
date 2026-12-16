@@ -3272,7 +3272,7 @@ button:not([hidden]).qc-shop-chip {
 /* SISP-54: Monthly Collection Thermometer & area run-rate bars.
    Theme tokens only — the fill follows --green (brand) in both themes,
    the track is the soft surface with a hairline border. */
-.collection-forecast-section { margin: 14px 0; }
+.collection-forecast-section { margin: 14px 0; overflow-wrap: anywhere; }
 .collection-forecast-card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -3392,7 +3392,7 @@ button:not([hidden]).qc-shop-chip {
 
 /* SISP-135: New Street Expansion Estimator (token-only; the dialog card
    takes var(--modal-surface) per the standing dark-mode rule). */
-.expansion-estimator-section { margin: 14px 0; }
+.expansion-estimator-section { margin: 14px 0; overflow-wrap: anywhere; }
 .expansion-estimator-card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -3408,7 +3408,7 @@ button:not([hidden]).qc-shop-chip {
 .xest-group { min-width: 0; }
 .xest-group-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .xest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); overflow-wrap: anywhere; }
-.xest-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.xest-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .xest-field label { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .xest-field input {
   width: 100%;
@@ -3631,7 +3631,7 @@ button.expense-roznamcha-badge {
 /* SISP-150: In-App Self-Test results panel (token-only; the panel is
    injected into the SISP-100 System Health Center dialog, whose shell
    already uses var(--modal-surface)). */
-.self-test-panel { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.self-test-panel { margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .self-test-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .self-test-summary { margin: 0 0 var(--space-2); color: var(--muted); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .self-test-verdict { margin: 0 0 var(--space-3); font-weight: 700; font-size: var(--text-sm); overflow-wrap: anywhere; }
@@ -3821,7 +3821,7 @@ button.expense-roznamcha-badge {
 .defaulter-block-menu[hidden] { display: none; }
 .defaulter-block-option { min-height: 36px; }
 .due-block-badge { font-weight: 700; }
-.field-mode-contact-row { display: block; margin-top: 2px; }
+.field-mode-contact-row { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .field-mode-contact { margin-top: var(--space-3); }
 .field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }
 .field-mode-contact-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -4201,7 +4201,7 @@ button.expense-roznamcha-badge {
    P&L modal → var(--modal-surface) shell, the callout inside the
    Roznamcha modal). Fills follow the house status tokens: paid green,
    pending amber, overdue red. */
-.pnl-budget-panel { margin-top: var(--space-4); }
+.pnl-budget-panel { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .expense-budget-hint { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .expense-budget-empty { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .expense-budget-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -4393,7 +4393,7 @@ button.expense-roznamcha-badge {
    mohalla with a per-zone WhatsApp dispatch button. Theme tokens
    only (light + dark); zone cards stack full-width at phone widths
    and item titles never truncate. */
-.field-dispatch-section { margin: 14px 0; }
+.field-dispatch-section { margin: 14px 0; overflow-wrap: anywhere; }
 .field-dispatch-card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -4446,7 +4446,7 @@ button.field-dispatch-item { cursor: pointer; }
 }
 /* Owner feature (2026-10-29): Manual Baqaya (Loan) — profile section,
    summary stat and Customers-card badge. Theme tokens only. */
-.manual-baqaya-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; }
+.manual-baqaya-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3) 14px; margin: var(--space-3) 0; overflow-wrap: anywhere; }
 .manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
@@ -4504,7 +4504,7 @@ button:not([hidden]).additional-pending-btn { min-height: 24px !important; }
 button:not([hidden]).customer-card-delete-btn { min-height: 34px !important; }
 .additional-pending-total { font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); white-space: nowrap; }
 .additional-pending-breakdown { font-size: 12px; color: var(--muted); font-variant-numeric: var(--numeric); min-width: 0; overflow-wrap: break-word; }
-.additional-pending-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
+.additional-pending-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .additional-pending-warning { margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--color-pending-bg); color: var(--color-overdue); font-size: 13px; overflow-wrap: break-word; }
 .manual-baqaya-stat strong { color: var(--color-overdue); overflow-wrap: anywhere; }
 
@@ -4638,7 +4638,7 @@ button:not([hidden]).help-info-btn {
 .lineman-payout-drawer { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--ink); margin-top: var(--space-3); overflow-wrap: anywhere; }
 .lineman-payout-totals { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5) var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); margin: var(--space-3) 0 0; overflow-wrap: break-word; }
 .lineman-payout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-.lineman-payout-list { display: grid; gap: var(--space-2); }
+.lineman-payout-list { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .lineman-payout-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: anywhere; }
 .lineman-payout-row span { flex: 1 1 160px; min-width: 0; overflow-wrap: break-word; }
 .lineman-payout-empty { color: var(--muted); overflow-wrap: break-word; }
@@ -4648,7 +4648,7 @@ button:not([hidden]).help-info-btn {
    Mobile-first: fields wrap and never overflow at 390px. */
 .runbook-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-section-heading { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
-.runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.runbook-contact-block { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .runbook-contact-name { flex: 1 1 100%; margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .runbook-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 140px; flex: 1 1 140px; overflow-wrap: anywhere; }
 .runbook-input {
@@ -4667,7 +4667,7 @@ button:not([hidden]).help-info-btn {
 
 /* SISP-164: 4-Stream Monthly Collection Breakdown card inside the P&L
    modal (token-only; follows the active theme in light and dark). */
-.revstream-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow); }
+.revstream-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); box-shadow: var(--shadow); overflow-wrap: anywhere; }
 .revstream-title { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .revstream-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .revstream-row:last-child { border-bottom: none; }

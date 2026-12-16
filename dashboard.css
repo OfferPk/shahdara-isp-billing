@@ -12,6 +12,21 @@
    sheet; the dashboard shadow lane is closed. No visual
    change in this slice. */
 
+/* Phase 4 G13aa1 important close audit: the nineteen flagged
+   declarations in this sheet were re-audited against fresh main
+   and every one is still load-bearing, so none demotes and the
+   lane is closed. One dark chart text fill beats the higher-
+   specificity fill-inherit accent exceptions; four text-colour
+   utilities beat later equal-specificity component colours;
+   three print display guards beat router-set inline display;
+   four briefing-dialog print sizing flags beat the flagged
+   phone dialog shell in styles.css; five briefing print ink
+   flags (card and wrapper backgrounds, slip border, background
+   and colour) beat the dark twins; and two worklist header
+   sizes beat the eyebrow inline font-size in index.html and
+   the flagged billing-modal-header title size in styles.css.
+   Reopen only when one of those competing rules goes. */
+
 /* Quick Actions Region */
 .dashboard-quick-actions {
   display: grid;

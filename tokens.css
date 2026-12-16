@@ -176,6 +176,25 @@
   --radius-lg: 18px;
   --radius-pill: 999px;
 
+  /* Breakpoints — G13u7: the de-facto width scale every sheet
+     already renders on, named at its exact values (the nav
+     drawer boundary included). Media conditions cannot read
+     custom properties, so the literals in each sheet stay as
+     they are; these tokens are the one registry of the scale
+     for JS and future container work, defined once and never
+     redefined for dark. The rare tail still living in
+     styles.css is deliberately not named here — it is the
+     tail a later styles-lane slice aligns onto this scale. */
+  --bp-380: 380px;
+  --bp-480: 480px;
+  --bp-620: 620px;
+  --bp-640: 640px;
+  --bp-700: 700px;
+  --bp-800: 800px;
+  --bp-900: 900px;
+  --bp-1024: 1024px;
+  --bp-1150: 1150px;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

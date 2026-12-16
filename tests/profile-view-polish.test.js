@@ -169,8 +169,8 @@ test('profile view polish: zero dues read soft emerald, positive dues stay red, 
   const owedHtml = profileHeaderStripHtml(buildProfileHeaderStrip({ ...base, outstanding: 3000 }));
   assert.ok(!owedHtml.includes('phs-pill-dues-zero'), 'a positive balance takes no zero modifier');
   assert.ok(owedHtml.includes('PKR 3000'), 'the owed figure is unchanged');
-  assert.ok(tokens.includes('--phs-dues-zero-bg: #ECFDF5'), 'the zero background token exists');
-  assert.ok(tokens.includes('--phs-dues-zero-border: #A7F3D0'), 'the zero border token exists');
+  assert.ok(tokens.includes('--phs-dues-zero-bg: #ecfdf5'), 'the zero background token exists'); // G13v0 audit: spelling normalised to lowercase hex, same colour
+  assert.ok(tokens.includes('--phs-dues-zero-border: #a7f3d0'), 'the zero border token exists');
   assert.match(styles, /\.phs-pill\{[^}]*border-radius:var\(--ds-radius\)/, 'strip pills are 12px cards');
   assert.match(styles, /\.phs-pill-dues-zero\{[^}]*background:var\(--phs-dues-zero-bg\)/, 'the zero modifier reads the token, not a literal hex');
   // Plan 591 (D1(a)) re-pin: the 2-column grid moved out of the module's

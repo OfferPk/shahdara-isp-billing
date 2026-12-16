@@ -44,10 +44,10 @@ test('Fit - Actions drawer starts collapsed as the slim 44px bottom bar', () => 
 });
 
 test('Fit - risk tokens exist in tokens.css with the spec values', () => {
-  assert.ok(tokens.includes('--td-risk-critical: #EF4444;'), 'critical token must be #EF4444');
-  assert.ok(tokens.includes('--td-risk-high: #F97316;'), 'high token must be #F97316');
-  assert.ok(tokens.includes('--td-risk-moderate: #F59E0B;'), 'moderate token must be #F59E0B');
-  assert.ok(tokens.includes('--td-risk-moderate-deep: #D97706;'), 'moderate-deep token must be #D97706');
+  assert.ok(tokens.includes('--td-risk-critical: #ef4444;'), 'critical token must be #ef4444'); // G13v0 audit: spelling normalised to lowercase hex, same colour
+  assert.ok(tokens.includes('--td-risk-high: #f97316;'), 'high token must be #f97316');
+  assert.ok(tokens.includes('--td-risk-moderate: #f59e0b;'), 'moderate token must be #f59e0b');
+  assert.ok(tokens.includes('--td-risk-moderate-deep: #d97706;'), 'moderate-deep token must be #d97706');
 });
 
 test('Fit - cct_contacted exists in both language dicts', () => {

@@ -43,7 +43,7 @@ test('G42u: every migrated site rides the two tokens', () => {
 
 test('G42u: tokens hold the literal values unchanged across themes', () => {
   assert.equal(tokens.split('--color-pending: #fbbf24;').length - 1, 2);
-  assert.equal(tokens.split('--td-risk-moderate-deep: #D97706;').length - 1, 1);
+  assert.equal(tokens.split('--td-risk-moderate-deep: #d97706;').length - 1, 1); // G13v0 audit: spelling normalised to lowercase hex, same colour
 });
 
 test('G42u: migrated sites stay text, background, border or gradient colours', () => {

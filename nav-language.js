@@ -13021,7 +13021,22 @@ export const VISIBLE_TEXT_UR = {
   'Monitored SFP Transceiver Port:': 'نگرانی شدہ SFP ٹرانسیور پورٹ:',
   'Operating Wavelength:': 'عملی طول موج:',
   'Probe Pulse Width:': 'پروب پلس چوڑائی:',
-  'Fiber Link Condition Preset:': 'فائبر لنک حالت پری سیٹ:'
+  'Fiber Link Condition Preset:': 'فائبر لنک حالت پری سیٹ:',
+  // CSS Phase 4 G22e3 (content-words slice 96): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Monitored MC-LAG Trunk:': 'نگرانی شدہ MC-LAG ٹرنک:',
+  'Failure / Stress Scenario:': 'ناکامی / دباؤ کا منظر:',
+  'Chassis View Perspective:': 'چیسس منظر کا زاویہ:',
+  'ICCP Keepalive Interval:': 'ICCP کیپ الائیو وقفہ:',
+  'Monitored Border Gateway:': 'نگرانی شدہ بارڈر گیٹ وے:',
+  'DDoS Threat Vector:': 'DDoS خطرے کا رخ:',
+  'Disseminated Flowspec Rule:': 'پھیلایا گیا فلوسپیک اصول:',
+  'Pump Injection Scheme:': 'پمپ انجیکشن منصوبہ:',
+  'Pump Laser Wavelength:': 'پمپ لیزر طول موج:',
+  'Monitored SR-TE Tunnel:': 'نگرانی شدہ SR-TE سرنگ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13818,7 +13833,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Referencing Preset': 'حوالہ پری سیٹ منتخب کریں',
   'Select Referencing Method': 'حوالہ طریقہ منتخب کریں',
   'Select Launch Jumper': 'لانچ جمپر منتخب کریں',
-  'Select Tail Jumper': 'ٹیل جمپر منتخب کریں'
+  'Select Tail Jumper': 'ٹیل جمپر منتخب کریں',
+  // CSS Phase 4 G22e3 (content-words slice 96): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Reference Power P_ref': 'حوالہ پاور P_ref',
+  'TRC Verification Loss': 'TRC تصدیقی نقصان',
+  'Measured Link Rx Power': 'ناپی گئی لنک Rx پاور',
+  'Calibration Notes': 'کیلیبریشن نوٹس',
+  'Close Ribbon Separator modal': 'ربن الگ کرنے والا موڈل بند کریں',
+  'Select Ribbon Breakout Preset': 'ربن بریک آؤٹ پری سیٹ منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

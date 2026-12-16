@@ -77,8 +77,8 @@ test('G22ba: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred thirty-five visible entries before this slice,
   // ten added here; two hundred fifty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1025); // G22e2 slice 95 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 546); // G22e2 slice 95 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1035); // G22e3 slice 96 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 552); // G22e3 slice 96 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22ba: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('MC-LAG Dual-Chassis Redundancy Architecture Chart');
   const meterEl = ariaEl('Carrier MP-BGP EVPN VXLAN Overlay Chart');
-  const otherEl = ariaEl('Reference Power P_ref');
+  const otherEl = ariaEl('Select Separation Method');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22ba: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ایم سی لیگ دوہرا چیسس فالتو نظام چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر ایم پی بی جی پی ای وی پی این وی ایکس لین اوورلے چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Reference Power P_ref', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'MC-LAG Dual-Chassis Redundancy Architecture Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier MP-BGP EVPN VXLAN Overlay Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Reference Power P_ref');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method');
 });

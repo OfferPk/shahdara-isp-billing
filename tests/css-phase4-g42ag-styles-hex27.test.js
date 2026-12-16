@@ -33,9 +33,9 @@ const tokens = strip(read('tokens.css'));
 
 test('G42ag: migrated sites ride the bare tokens', () => {
   const bare = {
-    '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 9, /* G14c8 hex1 */
+    '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 10, /* G14d5 hex2 */
     '--bg-surface': 7, '--surface-muted': 10, /* G14c8 hex1 */ '--accent': 5,
-    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 6, /* G14c8 hex1 */ '--surface-secondary': 3,
+    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 7, /* G14d5 hex2 */ '--surface-secondary': 3,
     '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 59, // G42aj: +56 dark border sites ride the token; G42c9: +1 split wrap arm
     '--color-neutral-100': 4, '--bg-card-subtle': 2,
     '--badge-bg': 2, '--surface-alt': 5, '--bg': 1,

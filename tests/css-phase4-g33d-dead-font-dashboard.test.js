@@ -39,7 +39,8 @@ test('G33d-4: shorthand weight/size/leading preserved at sample sites', () => {
   // 800 stays 800 in the text (clamp behaviour unchanged; the
   // unlock decision is G33a, not this slice).
   // G13n1: leadings ride exact-value tokens; values unchanged.
-  assert.ok(css.includes('font: 800 18px/var(--leading-1-25) var(--font-sans);'));
+  // G13n8: size rides its exact-value token; weight/leading unchanged.
+  assert.ok(css.includes('font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans);'));
   assert.ok(css.includes('font: 700 var(--text-card-name) var(--font-sans);'));
   assert.ok(css.includes('font: 600 var(--text-md)/var(--leading-1-3) var(--font-sans);'));
 });

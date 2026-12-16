@@ -13653,7 +13653,22 @@ export const VISIBLE_TEXT_UR = {
   'Optical Diagnostic Wavelength:': 'آپٹیکل تشخیصی طول موج:',
   'Near-End Launch Fiber Box Length (Meters):': 'قریبی سرا لانچ فائبر باکس لمبائی (میٹر):',
   'Far-End Receive Tail Box Length (Meters):': 'دور سرا وصولی ٹیل باکس لمبائی (میٹر):',
-  'Shahdara Field Presets:': 'شاہدرہ فیلڈ پری سیٹ:'
+  'Shahdara Field Presets:': 'شاہدرہ فیلڈ پری سیٹ:',
+  // CSS Phase 4 G22i3 (content-words slice 136): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Splitter Model / Split Ratio:': 'اسپلٹر ماڈل / تقسیم تناسب:',
+  'Laser Input Power (dBm):': 'لیزر ان پٹ پاور (dBm):',
+  'FAT / Enclosure Location:': 'FAT / انکلوژر مقام:',
+  'QA Inspector / Splicer:': 'QA انسپکٹر / اسپلائسر:',
+  'Splitter Serial / Batch ID:': 'اسپلٹر سیریل / بیچ ID:',
+  'Port Insertion Loss Measurements (dB):': 'پورٹ اندراج نقصان پیمائش (dB):',
+  'Shahdara Metrology Field Presets:': 'شاہدرہ پیمائش فیلڈ پری سیٹ:',
+  'Curvature Radius R (mm):': 'خم رداس R (mm):',
+  'Apex Offset δ (µm):': 'سرا آفسیٹ δ (µm):',
+  'Fiber Height h (nm):': 'فائبر اونچائی h (nm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14781,7 +14796,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Previous zone': 'پچھلا زون',
   'New zone': 'نیا زون',
   'Extra fiber meters': 'اضافی فائبر میٹر',
-  'Shift date': 'منتقلی تاریخ'
+  'Shift date': 'منتقلی تاریخ',
+  // CSS Phase 4 G22i3 (content-words slice 136): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Filter cheat-sheet by zone': 'زون کے مطابق چیٹ شیٹ فلٹر کریں',
+  'Filter poles by zone': 'زون کے مطابق کھمبے فلٹر کریں',
+  'Group title': 'گروپ عنوان',
+  'Filter connections by name or number': 'نام یا نمبر سے کنکشن فلٹر کریں',
+  'Collection date': 'وصولی تاریخ',
+  'Group partial split mode': 'گروپ جزوی تقسیم موڈ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

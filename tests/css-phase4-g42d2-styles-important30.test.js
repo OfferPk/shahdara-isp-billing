@@ -26,7 +26,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42d2: census drops from 260 to 251', () => {
-  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d2: dark MoM active-month row demotes', () => {
@@ -55,7 +55,7 @@ test('G42d2: print modal background/colour pairs demote (repeated class)', () =>
 
 test('G42d2: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
-  assert.match(css, /\.whatsapp-button \{[^}]*!important/);
+  assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
   assert.match(css, /\[data-analytics-card="collapsed"\]>:not\(\.analytics-card-summary\)\{display:none!important\}/);
   assert.match(css, /\.pnl-window-toggle button\.active \{[^}]*!important/);
 });

@@ -23,7 +23,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const NAMES = ['bidirectional-otdr-modal', 'otdr-deadzone-modal', 'splitter-qa-modal', 'ferrule-geometry-modal', 'fusion-arc-qa-modal', 'strip-force-qa-modal'];
 
 test('G42d4: census drops from 241 to 229', () => {
-  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d4: QA print background/colour pairs demote (repeated class)', () => {
@@ -53,7 +53,7 @@ test('G42d4: ID-arm QA print pairs demote in G42d5 (repeated ID)', () => {
 
 test('G42d4: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
-  assert.match(css, /\.whatsapp-button \{[^}]*!important/);
+  assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
   assert.match(css, /\.splice-modal\.splice-modal\.splice-modal,\s*\.splice-modal-card\.splice-modal-card\.splice-modal-card \{\s*border: none;\s*box-shadow: none;/); // G42d7 re-pin
   assert.match(css, /\.pnl-window-toggle button\.active \{[^}]*!important/);
 });

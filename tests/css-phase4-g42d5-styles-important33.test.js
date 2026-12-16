@@ -27,7 +27,7 @@ const IDS = ['spliceMfdOffsetModal', 'spliceSleeveCureModal',
   'spectralAttenuationModal', 'foscSealModal', 'thermalCyclingModal'];
 
 test('G42d5: census drops from 229 to 215', () => {
-  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d5: ID-arm print selectors repeat the ID', () => {
@@ -63,6 +63,6 @@ test('G42d5: splice print border/shadow pair stays flagged', () => {
 
 test('G42d5: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
-  assert.match(css, /\.whatsapp-button \{[^}]*!important/);
+  assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
   assert.match(css, /\.pnl-window-toggle button\.active \{[^}]*!important/);
 });

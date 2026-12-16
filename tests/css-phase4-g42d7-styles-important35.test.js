@@ -28,8 +28,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42d7: census drops from 199 to 191', () => {
-  assert.equal((css.match(/!important/g) || []).length, 191);
+test('G42d7: census drops from 199 to 191, then 179 (G42d8)', () => {
+  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border);
 });
 
 test('G42d7: dark body background demotes', () => {
@@ -48,6 +48,6 @@ test('G42d7: splice print tripled class demotes, width stays', () => {
 
 test('G42d7: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
-  assert.match(css, /\.whatsapp-button \{[^}]*!important/);
-  assert.match(css, /\.customer-card-health-pill\.health-risk \{[^}]*!important/);
+  assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
+  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: #fffbeb; color: #b45309;/); // G42d8: tripled class demotes
 });

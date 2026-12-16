@@ -40,8 +40,10 @@ test('G42aj: important border sites keep their flag', () => {
   const dark = darkDecls();
   // G42b6 demoted the daily-closing toolbar border flag (its dark
   // selector outranks the base toolbar rule), so three stay flagged:
-  // the inline-beating box/wrap pair and one more.
-  assert.equal((dark.match(/border-color:\s*var\(--border\) !important/g) || []).length, 3,
+  // the inline-beating box/wrap pair and one more. G42d8 demoted
+  // the tube-shaving table border (dark ID selector outranks the
+  // generic table borders), so two stay flagged.
+  assert.equal((dark.match(/border-color:\s*var\(--border\) !important/g) || []).length, 2,
     'important dark border count moved');
 });
 

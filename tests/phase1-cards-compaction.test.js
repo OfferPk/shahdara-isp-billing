@@ -492,17 +492,17 @@ test('p1 G3a: a Risk pill carries the amber category class AND the band class (D
   assert.ok(cls.includes('health-score-high'), 'the band class stays alongside (compatibility)');
 });
 
-test('p1 G3b: the category rules are hardened (!important) so they beat the band regardless of order', () => {
-  const risk = styles.match(/\.customer-card-health-pill\.health-risk\s*\{([^}]*)\}/);
+test('p1 G3b: the category rules are hardened (tripled class, G42d8) so they beat the band regardless of order', () => {
+  const risk = styles.match(/\.customer-card-health-pill\.customer-card-health-pill\.health-risk\s*\{([^}]*)\}/);
   assert.ok(risk, 'the hardened Risk rule exists');
-  assert.match(risk[1], /background:\s*#fffbeb\s*!important/, 'Risk background is !important amber');
-  assert.match(risk[1], /color:\s*#b45309\s*!important/, 'Risk text is !important amber');
-  assert.match(risk[1], /border:\s*1px solid #fde68a\s*!important/, 'Risk border is !important amber');
-  const crit = styles.match(/\.customer-card-health-pill\.health-critical\s*\{([^}]*)\}/);
+  assert.match(risk[1], /background:\s*#fffbeb;/, 'Risk background is amber');
+  assert.match(risk[1], /color:\s*#b45309;/, 'Risk text is amber');
+  assert.match(risk[1], /border:\s*1px solid #fde68a;/, 'Risk border is amber');
+  const crit = styles.match(/\.customer-card-health-pill\.customer-card-health-pill\.health-critical\s*\{([^}]*)\}/);
   assert.ok(crit, 'the hardened Critical rule exists');
-  assert.match(crit[1], /background:\s*#ffebea\s*!important/, 'Critical background is !important rose');
-  assert.match(crit[1], /color:\s*#a3342d\s*!important/, 'Critical text is !important rose');
-  assert.match(crit[1], /border:\s*1px solid #fecaca\s*!important/, 'Critical border is !important rose');
+  assert.match(crit[1], /background:\s*#ffebea;/, 'Critical background is rose');
+  assert.match(crit[1], /color:\s*#a3342d;/, 'Critical text is rose');
+  assert.match(crit[1], /border:\s*1px solid #fecaca;/, 'Critical border is rose');
 });
 
 test('p1 G3c: a Critical pill carries health-critical + the rose palette', () => {

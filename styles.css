@@ -1613,15 +1613,16 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
    compatibility. Colour is by LABEL: 50–59 is labelled Critical, so
    it renders rose (the user's "<50" differs — disclosed in the PR
    body). All hexes are already in the 613-token set (no new hex). */
-/* Phase 1 (D6): the category rules are HARDENED with !important so
+/* Phase 1 (D6): the category rules are HARDENED (G42d8: tripled
+   class (0,3,0) instead of !important) so
    the colour follows the word even if a later rule re-orders the
    score bands or a stronger selector sets a band background — a
    Risk card must never render a green pill again (the bug Round 2
    fixed by source order alone: 78 customers scored green). The band
    class stays on the pill (compatibility); the category wins. All
    hexes are already in the 613-token set (no new hex). */
-.customer-card-health-pill.health-risk { background: #fffbeb !important; color: #b45309 !important; border: 1px solid #fde68a !important; }
-.customer-card-health-pill.health-critical { background: #ffebea !important; color: #a3342d !important; border: 1px solid #fecaca !important; }
+.customer-card-health-pill.customer-card-health-pill.health-risk { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.customer-card-health-pill.customer-card-health-pill.health-critical { background: #ffebea; color: #a3342d; border: 1px solid #fecaca; }
 /* BOTTOM rows: adjacent pills, never space-between (B2 — a
    space-between row leaves a dead middle). Round 2 (D2) reverses
    this for ONE row only: the health row spreads (Health pill left,
@@ -5932,10 +5933,10 @@ html, body {
   margin-top: var(--space-1);
 }
 
-.whatsapp-button {
-  background: var(--color-whatsapp) !important;
-  color: var(--color-neutral-0) !important;
-  border-color: var(--color-whatsapp) !important;
+.whatsapp-button.whatsapp-button.whatsapp-button {
+  background: var(--color-whatsapp);
+  color: var(--color-neutral-0);
+  border-color: var(--color-whatsapp);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -5943,9 +5944,9 @@ html, body {
 }@media (hover: hover) {
 
 
-  .whatsapp-button:hover {
-    background: #0b6e39 !important;
-    border-color: #0b6e39 !important;
+  .whatsapp-button.whatsapp-button.whatsapp-button:hover {
+    background: #0b6e39;
+    border-color: #0b6e39;
   }
 }
 
@@ -9521,7 +9522,7 @@ html, body {
 
 [data-theme="dark"] #mobileTubeShavingModal td,
 [data-theme="dark"] #mobileTubeShavingModal th {
-  border-color: var(--border) !important;
+  border-color: var(--border);
   color: var(--color-slate-600) !important;
 }
 

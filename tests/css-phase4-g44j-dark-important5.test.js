@@ -56,7 +56,9 @@ test('G44j: ds-chip borders demoted, background/colour flags stay', () => {
 
 test('G44j: important-tier light rivals stay flagged in dark', () => {
   const styles = strip(read('styles.css'));
-  assert.ok(ruleBody(styles, '.whatsapp-button').includes('!important'));
+  // G42d8 demoted the WhatsApp light rule (tripled class); the
+  // flagged dark rule below is what governs dark mode.
+  assert.ok(!ruleBody(styles, '.whatsapp-button.whatsapp-button.whatsapp-button').includes('!important'));
   // G42b8 demoted the sow pill background flag: its ID selector
   // (1,3,0) still outranks the tint and dark rivals (probe-identical).
   assert.ok(styles.includes('.sow-still-owes { background: var(--color-neutral-0);'));

@@ -13409,7 +13409,22 @@ export const VISIBLE_TEXT_UR = {
   'Noise Floor (dBm):': 'شور کی سطح (dBm):',
   'Resolution Bandwidth (nm):': 'ریزولوشن بینڈوڈتھ (nm):',
   'Field Technician / Engineer:': 'فیلڈ ٹیکنیشن / انجینئر:',
-  'Mid-Span Shaving Preset:': 'درمیانی حصہ چھیلنے کا پیش سیٹ:'
+  'Mid-Span Shaving Preset:': 'درمیانی حصہ چھیلنے کا پیش سیٹ:',
+  // CSS Phase 4 G22g7 (content-words slice 120): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Cable Construction:': 'کیبل ساخت:',
+  'Buffer Slitter Tool:': 'بفر چیرنے کا آلہ:',
+  'Total Cable Cores:': 'کل کیبل کور:',
+  'Total Buffer Tubes:': 'کل بفر ٹیوب:',
+  'Tapped Tube Index #:': 'ٹیپ شدہ ٹیوب نمبر:',
+  'Tapped Fibers to FAT:': 'FAT تک ٹیپ شدہ فائبر:',
+  'Tube Outer Dia (mm):': 'ٹیوب بیرونی قطر (mm):',
+  'Wall Thick (mm):': 'دیوار موٹائی (mm):',
+  'Blade Depth (mm):': 'بلیڈ گہرائی (mm):',
+  'Express Tray Loop Radius (mm):': 'ایکسپریس ٹرے لوپ رداس (mm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14400,7 +14415,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Bakaya type': 'بقایا قسم',
   'Top defaulters debt concentration visualizer': 'بڑے نادہندگان قرض ارتکاز نقشہ',
   'Generated MikroTik RouterOS script': 'تیار کردہ MikroTik RouterOS اسکرپٹ',
-  'Customers to update': 'تازہ ہونے والے گاہک'
+  'Customers to update': 'تازہ ہونے والے گاہک',
+  // CSS Phase 4 G22g7 (content-words slice 120): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'WhatsApp notices': 'WhatsApp اطلاعات',
+  'Close Waada dialog': 'وعدہ ڈائیلاگ بند کریں',
+  'Quick-set promise date': 'وعدہ تاریخ فوری لگائیں',
+  'Custom promise date': 'اپنی وعدہ تاریخ',
+  'Search help pages': 'مدد صفحات تلاش کریں',
+  'Close void dialog': 'منسوخی ڈائیلاگ بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

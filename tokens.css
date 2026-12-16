@@ -474,6 +474,13 @@
   --border: rgba(0, 0, 0, 0.1);
   --border-color: var(--ds-line);
   --border-width: 1px;
+  /* G13q4: exact accent border widths named at their rendered
+     values (dashboard/nav/small accent edges); defined once,
+     never redefined for dark. Naming only — consumer sheets
+     ride them in their own lane slices. */
+  --border-width-1-5: 1.5px;
+  --border-width-2: 2px;
+  --border-width-4: 4px;
   --card-bg: var(--surface);
   --color-partial: var(--color-pending);
   --ds-muted: var(--ds-label);

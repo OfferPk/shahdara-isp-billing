@@ -41,13 +41,16 @@
 .tsx-stack.tsx-in-dialog > .tsx, .tsx-stack.tsx-in-dialog > #toast { animation-name: tsx-in-top; }
 @keyframes tsx-in-top { from { opacity: 0; translate: 0 calc(-1 * var(--space-2)); } to { opacity: 1; translate: 0 0; } }
 .tsx-stack > .tsx, .tsx-stack > #toast {
-  /* G44a: only display keeps its flag (the stack hidden guard below
-     must beat it); the stack selectors already outrank the legacy
-     fixed #toast/.toast rules for every other property here. */
+  /* G44a: the stack selectors already outrank the legacy fixed
+     #toast/.toast rules for every property here. G13u2: display
+     demoted with its hidden guard below as a pair — grid (0,2,0)/
+     (1,1,0) beats legacy flex (1,0,0) on the ID variant and the
+     class variant has no display rival; the hidden guard (0,2,0)
+     later / (1,2,0) still beats grid, so hidden toasts stay hidden. */
   position: relative;
   left: auto; bottom: auto; transform: none;
   min-width: 0; max-width: none; width: 100%;
-  display: grid !important;
+  display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-2-5);
@@ -66,8 +69,11 @@
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
-.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }
-.tsx-stack > .tsx-old { opacity: .92; transform: scale(.98) !important; }
+.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none; }
+/* G13u2: flag demoted; the ID variant (1,2,0) beats the stack
+   transform:none (1,1,0) on the legacy toast element, the class
+   variant ties (0,2,0) and wins by later position. */
+.tsx-stack > .tsx-old, .tsx-stack > #toast.tsx-old { opacity: .92; transform: scale(.98); }
 .tsx[data-type="success"] { --tsx-accent: var(--color-emerald-light); }
 .tsx[data-type="error"] { --tsx-accent: var(--ds-danger-strong); }
 .tsx[data-type="warning"] { --tsx-accent: var(--ds-strip-amber); }
@@ -152,9 +158,15 @@ button.app-confirm-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !importan
    Pencil SVG in its .ds-action-icon span, so the ::before rendered
    a second pencil beside it. Do not re-add it. */
 button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 var(--space-2-5); white-space: nowrap; border-radius: var(--ds-radius); font-size: var(--text-sm); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5); }
-.profile-delete-btn { border: var(--border-width) solid var(--ds-danger-border) !important; background: var(--ds-footer-bad) !important; color: var(--color-danger) !important; text-decoration: none !important; }
+/* G13u2: light flags demoted with the class tripled (0,3,0), which
+   beats .secondary-button (0,1,0), the profile-sheet secondary
+   (0,2,0) and profile-ui's action-group delete rule (0,2,0, later
+   sheet, stronger colour) so the resting colours are unchanged.
+   The dark twin below keeps its flags: dark-contrast.css sets the
+   secondary-button surface in the important tier. */
+.profile-delete-btn.profile-delete-btn.profile-delete-btn { border: var(--border-width) solid var(--ds-danger-border); background: var(--ds-footer-bad); color: var(--color-danger); text-decoration: none; }
 @media (hover: hover) {
-  .profile-delete-btn:hover { background: var(--color-danger-bg) !important; }
+  .profile-delete-btn.profile-delete-btn.profile-delete-btn:hover { background: var(--color-danger-bg); }
 }
 #saveMohallaButton:not([hidden]), #cancelProfileEditButton:not([hidden]) { min-height: var(--btn-min-h-lg) !important; padding: 0 18px; border-radius: var(--ds-radius); font-size: var(--text-sm); overflow-wrap: anywhere; }
 #saveMohallaButton { background: var(--green); border-color: var(--green); color: var(--white); display: inline-flex; align-items: center; gap: var(--space-1-5); overflow-wrap: anywhere; }

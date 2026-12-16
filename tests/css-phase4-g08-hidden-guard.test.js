@@ -52,8 +52,8 @@ test('4af-1: toast hidden in the stack is already guarded in ui-feedback.css', (
     'competing stack rule still present (guard necessity)',
   );
   assert.ok(
-    uiFeedbackCss.includes('.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }'),
-    'pre-existing stack guard at (1,2,0) pinned — no duplicate needed in styles.css',
+    uiFeedbackCss.includes('.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none; }'),
+    'pre-existing stack guard at (1,2,0) pinned — G13u2 demoted it with the grid rule it guards; nav bare [hidden] guard stays important-tier',
   );
   assert.ok(
     stylesCss.includes('#toast[hidden] {\n  display: none;\n}'),

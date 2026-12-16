@@ -147,7 +147,7 @@ test('P3-4f: all 4 hover rules are guarded with bodies intact, order preserved',
   const expected = [
     ['.tsx-close:hover', 'background: color-mix(in srgb, var(--color-neutral-0) 8%, transparent); color: var(--white);'], // G42b; G13j9 white rgba to neutral-0 color-mix, same value
     ['#editProfileButton.profile-edit-button:hover', 'background: var(--green-dark); border-color: var(--green-dark);'],
-    ['.profile-delete-btn:hover', 'background: var(--color-danger-bg) !important;'],
+    ['.profile-delete-btn.profile-delete-btn.profile-delete-btn:hover', 'background: var(--color-danger-bg);'], // G13u2: flag demoted, class tripled
     ['.cust-compact .customer-item:hover', 'transform: none;'],
   ];
   for (const [sel, body] of expected) {

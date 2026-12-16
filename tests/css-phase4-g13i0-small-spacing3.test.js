@@ -63,5 +63,5 @@ test('G13i0: small-lane spacing census', () => {
 test('G13i0: important census unchanged, load-bearing kept', () => {
   const total = SMALL.reduce((n, f) =>
     n + strip(read(f)).split('!important').length - 1, 0);
-  assert.equal(total, 43); // hidden guards, focus ring, button floors
+  assert.equal(total, 35); // G13u2: 8 toast/delete flags demoted; hidden guards, focus ring, button floors stay
 });

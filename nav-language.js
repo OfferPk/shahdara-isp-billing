@@ -13319,7 +13319,22 @@ export const VISIBLE_TEXT_UR = {
   'CALCULATED SIGNAL RSSI:': 'حسابی سگنل RSSI:',
   'Cleaning Remediation:': 'صفائی اصلاح:',
   'Bend Radius:': 'موڑ رداس:',
-  'VOA Precision Dial:': 'VOA درستگی ڈائل:'
+  'VOA Precision Dial:': 'VOA درستگی ڈائل:',
+  // CSS Phase 4 G22g1 (content-words slice 114): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Total Span Distance:': 'کل اسپین فاصلہ:',
+  'Rotary Position Index:': 'روٹری پوزیشن اشاریہ:',
+  'Location / Enclosure:': 'مقام / انکلوژر:',
+  'Clamp-on Mandrel Head:': 'کلیمپ آن مینڈرل ہیڈ:',
+  'Detected Power (dBm):': 'معلوم شدہ پاور (dBm):',
+  'Signal Modulation Mode:': 'سگنل ماڈیولیشن موڈ:',
+  'Traffic Propagation Direction:': 'ٹریفک پھیلاؤ سمت:',
+  'MPO Trunk Topology Preset:': 'MPO ٹرنک ٹوپولوجی پیش سیٹ:',
+  'Trunk Ribbon Cable ID:': 'ٹرنک ربن کیبل ID:',
+  'Technician / Specialist:': 'ٹیکنیشن / ماہر:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14262,7 +14277,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Name for the saved filter': 'محفوظ فلٹر کا نام',
   'Share list draft': 'فہرست مسودہ شیئر کریں',
   'Recent searches': 'حالیہ تلاشیں',
-  'Saved filters': 'محفوظ فلٹرز'
+  'Saved filters': 'محفوظ فلٹرز',
+  // CSS Phase 4 G22g1 (content-words slice 114): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Customer search results': 'گاہک تلاش نتائج',
+  'Matching payments': 'مماثل ادائیگیاں',
+  'Close quick collect modal': 'کوئک کلیکٹ موڈل بند کریں',
+  'Sort customers by dues or oldest due date': 'بقایا یا قدیم ترین مقررہ تاریخ کے مطابق گاہک ترتیب دیں',
+  'Filter customers by mohalla': 'محلے کے مطابق گاہک فلٹر کریں',
+  'Search customers for quick collection': 'کوئک کلیکشن کے لیے گاہک تلاش کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

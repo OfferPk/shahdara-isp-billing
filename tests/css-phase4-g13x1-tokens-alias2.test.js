@@ -80,7 +80,8 @@ test('G13x1-5: dark alias census after the QC/roster/fm-hud slice', () => {
   const prefersAliases = [...prefersSeg.matchAll(/--[a-z0-9-]+:\s*var\(/g)].length;
   // Elevation alias, twelve DS aliases (G13w5), thirteen
   // QC/roster/fm-hud aliases (this slice), twenty colour
-  // aliases (G13x4 re-pin).
-  assert.equal(darkAliases, 46);
-  assert.equal(prefersAliases, 46);
+  // aliases (G13x4 re-pin), twelve DS canonical aliases
+  // (G13x9 re-pin).
+  assert.equal(darkAliases, 58);
+  assert.equal(prefersAliases, 58);
 });

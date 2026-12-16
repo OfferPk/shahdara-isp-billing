@@ -695,21 +695,26 @@
      G13w5: the reused dk values below are written as aliases of the
      dk tokens they always duplicated (success, the border/divider
      set, label, card/tabs, nested, canvas), in both dark blocks;
-     computed values are unchanged and print resets stay explicit. */
-  --ds-brand: #29b88f;
-  --ds-brand-hover: #1b8a6a;
-  --ds-brand-soft: #16362d;
+     computed values are unchanged and print resets stay explicit.
+     G13x9: the remaining DS dark literals that duplicated a
+     canonical colour/line token (brand set, success-bg, warning
+     set, danger set, line, footer pair, strip amber) alias that
+     token the same way; danger-strong and the blue/purple strip
+     values stay literal (no canonical target / frozen light). */
+  --ds-brand: var(--color-brand-500);
+  --ds-brand-hover: var(--color-brand-dark);
+  --ds-brand-soft: var(--color-brand-soft);
   --ds-success: var(--dk-accent);
-  --ds-success-bg: #16362d;
+  --ds-success-bg: var(--color-brand-soft);
   --ds-success-border: var(--dk-line);
-  --ds-warning: #f6cf7a;
-  --ds-warning-bg: #3a2c10;
+  --ds-warning: var(--color-warning);
+  --ds-warning-bg: var(--color-warning-bg);
   --ds-warning-border: var(--dk-line);
-  --ds-danger: #ffb4a8;
-  --ds-danger-bg: #3a1513;
+  --ds-danger: var(--color-danger);
+  --ds-danger-bg: var(--color-danger-bg);
   --ds-danger-border: var(--dk-line);
   --ds-danger-strong: #f87171;
-  --ds-line: #253d35;
+  --ds-line: var(--line);
   --ds-border: var(--dk-line);
   --ds-canvas: var(--dk-bg);
   --ds-card: var(--dk-surface);
@@ -718,8 +723,8 @@
   --ds-input-border: var(--dk-line);
   --ds-label: var(--dk-muted);
   --ds-divider: var(--dk-line);
-  --ds-footer-good: #16362d;
-  --ds-footer-bad: #3a1513;
+  --ds-footer-good: var(--color-brand-soft);
+  --ds-footer-bad: var(--color-danger-bg);
   --ds-focus-ring: rgba(134, 220, 187, 0.12);
 
   /* QC Modal Fix: dark values for the --qc-* family — nearest
@@ -767,7 +772,7 @@
      dark amber). */
   --ds-strip-blue: #3b82f6;
   --ds-strip-purple: #8b5cf6;
-  --ds-strip-amber: #fbbf24;
+  --ds-strip-amber: var(--color-pending);
   /* Area / Mohalla Analytics 6 upgrades (2026-12-05): dark band values
      reuse existing dark hexes (--qc-high-border, --ds-strip-amber,
      --ds-success). --qc-purple-border dark reuses the existing
@@ -856,21 +861,22 @@
 
     /* DS-0: dark values for the --ds-* family — same derivation as the
        [data-theme="dark"] block above (nearest existing dark token
-       where no dark equivalent exists). */
-    --ds-brand: #29b88f;
-    --ds-brand-hover: #1b8a6a;
-    --ds-brand-soft: #16362d;
+       where no dark equivalent exists), including the G13w5 dk
+       aliases and the G13x9 canonical colour/line aliases. */
+    --ds-brand: var(--color-brand-500);
+    --ds-brand-hover: var(--color-brand-dark);
+    --ds-brand-soft: var(--color-brand-soft);
     --ds-success: var(--dk-accent);
-    --ds-success-bg: #16362d;
+    --ds-success-bg: var(--color-brand-soft);
     --ds-success-border: var(--dk-line);
-    --ds-warning: #f6cf7a;
-    --ds-warning-bg: #3a2c10;
+    --ds-warning: var(--color-warning);
+    --ds-warning-bg: var(--color-warning-bg);
     --ds-warning-border: var(--dk-line);
-    --ds-danger: #ffb4a8;
-    --ds-danger-bg: #3a1513;
+    --ds-danger: var(--color-danger);
+    --ds-danger-bg: var(--color-danger-bg);
     --ds-danger-border: var(--dk-line);
     --ds-danger-strong: #f87171;
-    --ds-line: #253d35;
+    --ds-line: var(--line);
     --ds-border: var(--dk-line);
     --ds-canvas: var(--dk-bg);
     --ds-card: var(--dk-surface);
@@ -879,8 +885,8 @@
     --ds-input-border: var(--dk-line);
     --ds-label: var(--dk-muted);
     --ds-divider: var(--dk-line);
-    --ds-footer-good: #16362d;
-    --ds-footer-bad: #3a1513;
+    --ds-footer-good: var(--color-brand-soft);
+    --ds-footer-bad: var(--color-danger-bg);
     --ds-focus-ring: rgba(134, 220, 187, 0.12);
 
     /* QC Modal Fix: dark values for the --qc-* family — same
@@ -925,7 +931,7 @@
        dark amber). */
     --ds-strip-blue: #3b82f6;
     --ds-strip-purple: #8b5cf6;
-    --ds-strip-amber: #fbbf24;
+    --ds-strip-amber: var(--color-pending);
     /* Customers stat cards (2026-11-21): same --roster-* dark values
        as the [data-theme="dark"] block above. */
     --roster-sky-900: var(--color-info-strong);

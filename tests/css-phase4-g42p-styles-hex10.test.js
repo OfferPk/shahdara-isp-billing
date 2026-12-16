@@ -45,7 +45,10 @@ test('G42p: every migrated site rides the line/surface tokens', () => {
 });
 
 test('G42p: tokens hold the literal values in both dark blocks', () => {
-  assert.ok(tokens.split('--ds-line: #253d35;').length - 1 >= 2);
+  // G13x9 re-pin: dark ds-line aliases the line token in
+  // both dark blocks; the line token holds the literal.
+  assert.ok(tokens.split('--ds-line: var(--line);').length - 1 >= 2);
+  assert.ok(tokens.split('--line: #253d35;').length - 1 >= 2);
   assert.ok(tokens.split('--dk-surface: #182d27;').length - 1 >= 2);
 });
 

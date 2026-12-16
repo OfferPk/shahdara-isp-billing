@@ -104,7 +104,10 @@ function resolveToHex(value, theme) {
   // (asserted against tokens.css so a token change trips the test).
   if (value === 'var(--ds-brand)') {
     assert.ok(tokensSrc.includes('--ds-brand: #0f5338'), 'light --ds-brand must stay #0f5338');
-    assert.ok(tokensSrc.includes('--ds-brand: #29b88f'), 'dark --ds-brand must stay #29b88f');
+    // G13x9 re-pin: dark --ds-brand aliases --color-brand-500,
+    // whose dark value is the same hex asserted here.
+    assert.ok(tokensSrc.includes('--ds-brand: var(--color-brand-500)'), 'dark --ds-brand must alias brand-500');
+    assert.ok(tokensSrc.includes('--color-brand-500: #29b88f'), 'dark brand-500 must stay #29b88f');
     return theme === 'dark' ? '#29b88f' : '#0f5338';
   }
   if (value === 'var(--ds-danger-strong)') {

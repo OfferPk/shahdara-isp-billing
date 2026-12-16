@@ -476,7 +476,7 @@ input[readonly], textarea[readonly] {
 .commission-totals { font-size: var(--text-md); font-weight: 700; color: var(--ink); margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 /* SISP-2: monthly billing cycle card + modal. Theme tokens only. */
 .billing-cycle-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
-.billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.billing-cycle-forecast { border-top: 1px solid var(--line); padding-top: var(--space-2); overflow-wrap: anywhere; }
 .billing-cycle-summary p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .billing-cycle-summary p span { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .billing-cycle-summary p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
@@ -702,7 +702,7 @@ input[readonly], textarea[readonly] {
 .splitter-map-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 /* SISP-132: optical fault classification — badges reuse the theme-aware
    .safety-badge tones; these rules only handle layout/hint colour. */
-.splitter-box-fault { margin: var(--space-1) 0 var(--space-2-5); }
+.splitter-box-fault { margin: var(--space-1) 0 var(--space-2-5); overflow-wrap: anywhere; }
 .optical-fault-hint { color: var(--muted); font-size: 12px; overflow-wrap: break-word; }
 .splitter-map-gps-row { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
 .splitter-map-gps-title { margin: 0 0 var(--space-1); font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
@@ -754,10 +754,10 @@ input[readonly], textarea[readonly] {
 .splitter-att-btn { margin-top: var(--space-2); }
 .optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); }
 .optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
-.optical-budget-result { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; }
+.optical-budget-result { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .optical-budget-rows p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
-.optical-budget-verdict { margin: var(--space-2-5) 0 2px; }
+.optical-budget-verdict { margin: var(--space-2-5) 0 2px; overflow-wrap: anywhere; }
 .optical-budget-note { color: var(--muted); font-size: 12px; margin: var(--space-2) 0 0; overflow-wrap: break-word; }
 .optical-budget-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 @media (max-width: 480px) {
@@ -793,7 +793,7 @@ input[readonly], textarea[readonly] {
 .dfib-core-missing { color: var(--color-overdue); overflow-wrap: anywhere; }
 .dfib-core-set { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); overflow-wrap: anywhere; }
 .dfib-swap-btn { align-self: flex-start; margin-top: 6px; }
-.dfib-history { margin-top: var(--space-2-5); }
+.dfib-history { margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .dfib-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .dfib-history ul { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .dfib-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -814,7 +814,7 @@ input[readonly], textarea[readonly] {
 .area-signal-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .area-signal-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .area-signal-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
-.area-signal-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); }
+.area-signal-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); overflow-wrap: anywhere; }
 .area-signal-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .area-signal-name { font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .area-signal-average { font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
@@ -1404,6 +1404,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin-top: 14px;
   border-top: 1px solid var(--line);
   padding-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .field-mode-package-current {
   margin: 0 0 var(--space-2);
@@ -1481,6 +1482,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin-top: 14px;
   border-top: 1px solid var(--line);
   padding-top: var(--space-3);
+  overflow-wrap: anywhere;
 }
 .field-mode-waada-label {
   margin: 0 0 var(--space-2);
@@ -1588,6 +1590,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-radius: var(--radius-md);
   padding: 14px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-receipt h3 {
   margin: 0 0 var(--space-2);
@@ -1824,7 +1827,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .daisy-tree-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .daisy-tree-summary { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .daisy-tree-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.daisy-zone { margin: 0 0 var(--space-4); }
+.daisy-zone { margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .daisy-zone h3 { color: var(--ink); font-size: 15px; margin: var(--space-3) 0 6px; overflow-wrap: anywhere; }
 .daisy-box h4 { color: var(--ink); font-size: 13px; margin: var(--space-2-5) 0 var(--space-1); overflow-wrap: anywhere; }
 .daisy-node { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); margin: var(--space-1) 0; margin-inline-start: calc((min(var(--hop, 1), 6) - 1) * var(--space-4)); width: calc(100% - (min(var(--hop, 1), 6) - 1) * var(--space-4)); color: var(--ink); font-size: 13px; cursor: pointer; }
@@ -1892,7 +1895,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-10: checksum note in the restore preview + sync-code paste block. */
 .backup-checksum-note { margin: var(--space-2) 0 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.branch-guard-delta { margin: var(--space-2-5) 0 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--modal-surface); }
+.branch-guard-delta { margin: var(--space-2-5) 0 0; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--modal-surface); overflow-wrap: anywhere; }
 .branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .branch-guard-delta-voided { margin: 6px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
@@ -2023,7 +2026,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .deposit-offset-modal input[type="number"] { width: 100%; box-sizing: border-box; }
 .hardware-recovery-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.hardware-recovery-entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); }
+.hardware-recovery-entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .hardware-recovery-head { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .hardware-recovery-entry ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .hardware-recovery-entry li { margin: 6px 0; overflow-wrap: anywhere; }

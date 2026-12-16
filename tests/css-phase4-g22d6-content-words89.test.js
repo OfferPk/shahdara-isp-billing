@@ -75,8 +75,8 @@ test('G22d6: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Nine hundred fifty-five visible entries before this slice,
   // ten added here; five hundred four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22d6: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Select Talk Set Preset');
   const meterEl = ariaEl('Close WDM Spectrum modal');
-  const otherEl = ariaEl('Select Tool');
+  const otherEl = ariaEl('Scenario Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22d6: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ٹاک سیٹ پری سیٹ منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'WDM اسپیکٹرم بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Select Talk Set Preset');
   assert.equal(meterEl.attrs['aria-label'], 'Close WDM Spectrum modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
 });

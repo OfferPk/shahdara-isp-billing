@@ -75,8 +75,8 @@ test('G22v: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22v: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred twenty-five visible entries before this slice, ten
   // added here; sixty-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22v: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('Command Palette');
   const meterEl = ariaEl('Fast Customer Search (/)');
-  const otherEl = ariaEl('Select Tool');
+  const otherEl = ariaEl('Scenario Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22v: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کمانڈ پیلیٹ');
   assert.equal(meterEl.attrs['aria-label'], 'تیز گاہک تلاش (/)');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Command Palette');
   assert.equal(meterEl.attrs['aria-label'], 'Fast Customer Search (/)');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
 });

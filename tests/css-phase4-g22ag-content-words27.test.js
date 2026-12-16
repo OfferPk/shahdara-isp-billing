@@ -76,8 +76,8 @@ test('G22ag: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred thirty-five visible entries before this slice,
   // ten added here; one hundred thirty-two aria entries before, six
   // added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ag: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('OSC Telemetry and Remote Loopback Schematic Diagram');
   const meterEl = ariaEl('MC-LAG Dual-Chassis Forwarding Topology Diagram');
-  const otherEl = ariaEl('Select Tool');
+  const otherEl = ariaEl('Scenario Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ag: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'او ایس سی خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'ایم سی لیگ خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'OSC Telemetry and Remote Loopback Schematic Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'MC-LAG Dual-Chassis Forwarding Topology Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
 });

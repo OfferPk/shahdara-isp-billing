@@ -884,6 +884,7 @@ body.field-mode-open { overflow: hidden; }
   max-width: 560px;
   min-width: 0;
   margin: 0 auto;
+  overflow-wrap: anywhere;
 }
 /* Field Mode 6 fixes (user decision 2026-12-06): the header is one
    clean 34px row — title left, three uniform 34px buttons right — with
@@ -1439,6 +1440,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .field-mode-panel {
   margin-top: var(--space-4);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-actions h3 {
   margin: 0 0 var(--space-2);
@@ -2029,7 +2031,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-deposit-settlement { border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-195: optional Roznamcha refund checkbox — token-only. */
-.profile-deposit-roznamcha { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; color: var(--ink); cursor: pointer; }
+.profile-deposit-roznamcha { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 .profile-deposit-roznamcha input { accent-color: var(--green); width: 18px; height: 18px; margin: 0; }
 /* SISP-166: active deposit-offset block + dialog — token-only, no new hex. */
 .profile-deposit-offset { border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
@@ -2491,7 +2493,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-scanner-status { color: var(--ink); font-size: 13px; margin: 0; min-height: 18px; overflow-wrap: break-word; }
 .qr-scanner-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; overflow-wrap: anywhere; }
 .qr-scanner-image-label { cursor: pointer; overflow-wrap: anywhere; }
-.qr-scanner-manual { display: grid; gap: var(--space-2); }
+.qr-scanner-manual { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .qr-scanner-manual label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 /* SISP-83: receipt verification dialog — the dialog surface itself takes
    var(--modal-surface) from the shared billing-modal rule; only token
@@ -2512,7 +2514,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-facts dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); text-align: end; overflow-wrap: anywhere; }
 .qr-scanner-manual-row { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
 .qr-scanner-manual-row .form-input { flex: 1 1 auto; min-width: 0; }
-.qr-scanner-continuous { display: grid; gap: var(--space-1); }
+.qr-scanner-continuous { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .qr-scanner-continuous label { display: flex; gap: var(--space-2); align-items: center; color: var(--ink); font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
 .qr-scanner-group-prompt { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--modal-surface); overflow-wrap: anywhere; }
 .qr-scanner-group-prompt[hidden] { display: none; }
@@ -2558,9 +2560,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .register-row > .register-customer,
 .register-row > .register-figures,
 .register-row > .register-ticket-row { grid-column: 1 / -1; }
-.register-customer-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.register-customer-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .register-customer-top .report-status { margin-inline-start: auto; overflow-wrap: anywhere; }
-.register-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.register-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); overflow-wrap: anywhere; }
 .register-ticket-row { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .register-ticket-row .report-cell-label { display: inline; margin-bottom: 0; overflow-wrap: anywhere; }
 /* SISP-194: 💎 Advance Adjusted badge on register rows whose bill was
@@ -2603,6 +2605,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
+  overflow-wrap: anywhere;
 }
 .ds-stat__icon {
   display: grid;
@@ -2626,6 +2629,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Home Dashboard polish (A1): the KPI cards are columnar — a 28px
@@ -3049,6 +3053,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
+  overflow-wrap: anywhere;
 }
 .qc-remainder-waada[hidden] {
   display: none;
@@ -3669,6 +3674,7 @@ button.expense-roznamcha-badge {
    clip, rows stack cleanly on phone widths. */
 .collection-velocity-section {
   margin-top: var(--space-2-5);
+  overflow-wrap: anywhere;
 }
 .collection-velocity-card {
   background: var(--surface);
@@ -3829,6 +3835,7 @@ button.expense-roznamcha-badge {
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-left: var(--space-1);
+  overflow-wrap: anywhere;
 }
 .defaulter-contact-picker[hidden] { display: none; }
 /* Due-list block menu (2026-12-15): option chips wrap under the

@@ -48,8 +48,8 @@ test('G13ep-2: self-test/install-gate/expense-budget lines now anywhere', () => 
 test('G13ep-3: wrap census pinned after the twelve new lines', () => {
   // G13ep: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13u4: +12 prose/container rows anywhere (770 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 770);
+  // G13u6: +12 prose/container rows anywhere (782 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 782);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

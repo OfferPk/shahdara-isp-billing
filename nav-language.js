@@ -13608,7 +13608,22 @@ export const VISIBLE_TEXT_UR = {
   'Safe Line Rate:': 'محفوظ لائن شرح:',
   'Backbone Feeder Span Name:': 'بیک بون فیڈر اسپین نام:',
   'Origin PoP / OLT Node:': 'آغاز PoP / OLT نوڈ:',
-  'Terminus Distribution Node:': 'اختتامی تقسیم نوڈ:'
+  'Terminus Distribution Node:': 'اختتامی تقسیم نوڈ:',
+  // CSS Phase 4 G22i0 (content-words slice 133): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Transmission Optical Wavelength:': 'ترسیل آپٹیکل طول موج:',
+  'Target Line Rate Application:': 'ہدف لائن شرح اطلاق:',
+  'Fiber PMD Coefficient:': 'فائبر PMD گتانک:',
+  'Field Engineer Dispersion Certification Notes:': 'فیلڈ انجینئر ڈسپرشن تصدیق نوٹس:',
+  '1310nm Loss (dB):': '1310nm نقصان (dB):',
+  '1550nm Loss (dB):': '1550nm نقصان (dB):',
+  'Δ(1550-1310) Diff:': 'Δ(1550-1310) فرق:',
+  'QA Status Verdict:': 'QA حیثیت فیصلہ:',
+  'Fiber Specification (ITU-T):': 'فائبر تفصیل (ITU-T):',
+  'Curvature Radius:': 'خم رداس:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14709,7 +14724,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Installations this month': 'اس مہینے تنصیبات',
   'Other visits this month': 'اس مہینے دیگر دورے',
   'Requester name': 'درخواست گزار نام',
-  'Paid from cash drawer': 'نقد دراز سے ادا'
+  'Paid from cash drawer': 'نقد دراز سے ادا',
+  // CSS Phase 4 G22i0 (content-words slice 133): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Linked customer': 'منسلک گاہک',
+  'Phone': 'فون',
+  'Request date': 'درخواست تاریخ',
+  'Payment reference': 'ادائیگی حوالہ',
+  'Pending request': 'زیر التوا درخواست',
+  'Router model': 'راؤٹر ماڈل'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

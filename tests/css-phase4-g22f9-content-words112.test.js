@@ -75,8 +75,8 @@ test('G22f9: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred eighty-five visible entries before
   // this slice, ten added here; six hundred forty-two aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1395); // G22h9 slice 132 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 768); // G22h9 slice 132 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1405); // G22i0 slice 133 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 774); // G22i0 slice 133 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f9: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close Armored Cable QA Modal');
   const meterEl = ariaEl('Filter subscribers by billing status');
-  const otherEl = ariaEl('Linked customer');
+  const otherEl = ariaEl('Routers used');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f9: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بکتر بند کیبل QA موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'بلنگ حالت کے مطابق صارفین فلٹر کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Linked customer', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Routers used', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close Armored Cable QA Modal');
   assert.equal(meterEl.attrs['aria-label'], 'Filter subscribers by billing status');
-  assert.equal(otherEl.attrs['aria-label'], 'Linked customer');
+  assert.equal(otherEl.attrs['aria-label'], 'Routers used');
 });

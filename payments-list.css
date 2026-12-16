@@ -120,17 +120,17 @@
   #transactionsView .transactions-pane > #transactionsList { margin-top: var(--space-2); }
 }
 
-.tx-side .transaction-amount { line-height: 18px; }
-.tx-side .tx-status-chip { min-height: 0; line-height: 16px; }
-.tx-main .transaction-customer { line-height: 18px; }
-.tx-sub { line-height: 18px; }
+.tx-side .transaction-amount { line-height: var(--leading-px-18); }
+.tx-side .tx-status-chip { min-height: 0; line-height: var(--leading-px-16); }
+.tx-main .transaction-customer { line-height: var(--leading-px-18); }
+.tx-sub { line-height: var(--leading-px-18); }
 @media (max-width: 620px) {
   .tx-compact > button.tx-row:not([hidden]) { min-height: 48px !important; padding: 5px var(--space-1-5) 5px var(--space-2); grid-template-columns: 26px minmax(0, 1fr) auto 12px; }
   .tx-avatar { width: 26px; height: 26px; font-size: var(--text-xs); }
-  .tx-main .transaction-customer, .tx-sub { line-height: 17px; font-size: var(--text-tab); }
-  .tx-side .transaction-amount { line-height: 17px; font-size: var(--text-sm); }
+  .tx-main .transaction-customer, .tx-sub { line-height: var(--leading-px-17); font-size: var(--text-tab); }
+  .tx-side .transaction-amount { line-height: var(--leading-px-17); font-size: var(--text-sm); }
   .tx-sub, .tx-method-chip, .tx-side .tx-status-chip { font-size: var(--text-xs); }
-  .tx-side .tx-status-chip { line-height: 15px; }
+  .tx-side .tx-status-chip { line-height: var(--leading-px-15); }
   #transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: var(--space-1-5); overflow-wrap: anywhere; }
   /* G22a (4x-3): short labels are real HTML spans (data-i18n), not CSS content. */
   #transactionSummaryBar .tx-summary-label-full { display: none; }

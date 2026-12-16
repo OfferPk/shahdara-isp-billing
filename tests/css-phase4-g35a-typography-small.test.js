@@ -32,7 +32,7 @@ test('G35a: raised sites use the text-xs token', () => {
 test('G35a: transaction amount on scale, bold, never clips', () => {
   const css = read('payments-list.css');
   assert.ok(css.includes('.tx-side .transaction-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }'));
-  assert.ok(css.includes('.tx-side .transaction-amount { line-height: 17px; font-size: var(--text-sm); }'));
+  assert.ok(css.includes('.tx-side .transaction-amount { line-height: var(--leading-px-17); font-size: var(--text-sm); }')); // G13m5: 17px rides its exact token, same value
 });
 
 test('G35a: text-xs token is the 12px step', () => {

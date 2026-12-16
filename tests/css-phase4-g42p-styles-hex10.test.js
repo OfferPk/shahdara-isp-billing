@@ -39,7 +39,7 @@ test('G42p: dark line and surface hex are gone from the whole sheet', () => {
 });
 
 test('G42p: every migrated site rides the line/surface tokens', () => {
-  assert.equal(raw.split('var(--ds-line)').length - 1, 139 /* G14d5 hex2: five statement borders ride ds-line */);
+  assert.equal(raw.split('var(--ds-line)').length - 1, 143 /* G14d8 hex3: thermal hover, qc fields/code and monthly divider ride ds-line */);
   assert.equal(raw.split('var(--dk-surface)').length - 1, 12);
   assert.equal((raw.match(/background:\s*var\(--dk-surface\)/g) || []).length, 12);
 });

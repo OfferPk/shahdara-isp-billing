@@ -107,8 +107,8 @@ test('cards polish: Critical risk badge has a styled class (prep-found latent fi
   assert.ok(controller.includes('class="badge badge-critical"'),
     'Critical risk badge must use .badge-critical');
   const critical = ruleBody('.badge-critical');
-  assert.ok(critical && /background:\s*#fee2e2/.test(critical) && /color:\s*#991b1b/.test(critical),
-    '.badge-critical rule must carry the #fee2e2 / #991b1b tint');
+  assert.ok(critical && /background:\s*var\(--ds-danger-bg\)/.test(critical) && /color:\s*#991b1b/.test(critical), // G14d8 hex3: bg rides its exact token
+    '.badge-critical rule must carry the danger-bg / #991b1b tint');
 });
 
 test('cards polish: rank is a "1." label and the ID is a separate pill (no double #)', () => {

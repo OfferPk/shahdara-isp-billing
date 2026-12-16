@@ -38,9 +38,10 @@ test('G33d-3: --font-sans is the Inter stack, defined once', () => {
 test('G33d-4: shorthand weight/size/leading preserved at sample sites', () => {
   // 800 stays 800 in the text (clamp behaviour unchanged; the
   // unlock decision is G33a, not this slice).
-  assert.ok(css.includes('font: 800 18px/1.25 var(--font-sans);'));
+  // G13n1: leadings ride exact-value tokens; values unchanged.
+  assert.ok(css.includes('font: 800 18px/var(--leading-1-25) var(--font-sans);'));
   assert.ok(css.includes('font: 700 var(--text-card-name) var(--font-sans);'));
-  assert.ok(css.includes('font: 600 var(--text-md)/1.3 var(--font-sans);'));
+  assert.ok(css.includes('font: 600 var(--text-md)/var(--leading-1-3) var(--font-sans);'));
 });
 
 test('G33d-5: the one longhand site rides the token too', () => {

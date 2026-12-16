@@ -41,14 +41,15 @@ test('G13j8-1: 12px shorthand sites use the exact xs token', () => {
 });
 
 test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
-  assert.match(ruleBody('.briefing-brand-name'), /font:\s*800 var\(--text-tab\)\/1\.2/);
-  assert.match(ruleBody('.modal-section-title'), /font:\s*700 var\(--text-tab\)\/1\.3/);
+  // G13n1: leadings ride exact-value tokens; values unchanged.
+  assert.match(ruleBody('.briefing-brand-name'), /font:\s*800 var\(--text-tab\)\/var\(--leading-1-2\)/);
+  assert.match(ruleBody('.modal-section-title'), /font:\s*700 var\(--text-tab\)\/var\(--leading-1-3\)/);
   assert.match(ruleBody('.power-outage-remaining'), /font:\s*700 var\(--text-tab\)/);
   assert.equal((bare.match(/var\(--text-tab\)/g) || []).length, 21);
 });
 
 test('G13j8-3: 16px shorthand site uses the exact md token', () => {
-  assert.match(ruleBody('.ltv-kpi-val'), /font:\s*800 var\(--text-md\)\/1\.2/);
+  assert.match(ruleBody('.ltv-kpi-val'), /font:\s*800 var\(--text-md\)\/var\(--leading-1-2\)/);
   assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 18);
 });
 

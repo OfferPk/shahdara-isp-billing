@@ -370,7 +370,8 @@ test('G5: .action-btn-sm, the base .secondary-button rule, the 44px floor, and t
   // .action-btn-sm (dashboard.css:628) — a different class, 11px / 4px
   // 8px / 44px; never unified with .btn-sm (T7).
   // G33d: dead Manrope stack now rides var(--font-sans); floor intent unchanged.
-  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*font: 700 var\(--text-xs\)\/1\.2 var\(--font-sans\);/, '.action-btn-sm at 12px label floor (G35c raised 11px; still never unified with .btn-sm)');
+  // G13n1: leading rides its exact-value token; value unchanged.
+  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*font: 700 var\(--text-xs\)\/var\(--leading-1-2\) var\(--font-sans\);/, '.action-btn-sm at 12px label floor (G35c raised 11px; still never unified with .btn-sm)');
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*padding: var\(--space-1\) var\(--space-2\);/, '.action-btn-sm keeps its 4px 8px padding');
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*min-height: 44px;/, '.action-btn-sm keeps its 44px min-height');
   // The base .secondary-button rule lives on the minified styles.css:1

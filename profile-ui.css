@@ -278,7 +278,7 @@
 .contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }
 .profile-completion-counter { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-tab); font-weight: 700; overflow-wrap: anywhere; }
-.profile-sticky-save { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2)); z-index: 1030; display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px color-mix(in srgb, black 18%, transparent); overflow-wrap: anywhere; }
+.profile-sticky-save { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2)); z-index: var(--z-1030); display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px color-mix(in srgb, black 18%, transparent); overflow-wrap: anywhere; }
 #profileStickySaveBar[hidden] { display: none; }
 #profileStickySaveButton { min-height: 48px; flex: 0 0 auto; }
 .customer-profile-form.has-sticky-save { padding-bottom: 96px; }
@@ -341,7 +341,7 @@
 .payment-form > .primary-button[type="submit"] {
   position: sticky;
   bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2));
-  z-index: 5;
+  z-index: var(--z-5);
   width: 100%;
   min-height: 44px;
   margin-top: var(--space-2);

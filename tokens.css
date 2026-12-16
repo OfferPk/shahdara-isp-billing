@@ -469,6 +469,16 @@
   --z-sticky: 200;
   --z-modal: 1060;
   --z-toast: 1090;
+  /* G13m3: exact small-lane z literals named at their
+     rendered values (local stacking steps + the profile
+     sticky-save bar below the bottom nav); defined once,
+     never redefined for dark. */
+  --z-2: 2;
+  --z-5: 5;
+  --z-6: 6;
+  --z-9: 9;
+  --z-20: 20;
+  --z-1030: 1030;
   /* 4b-4 radius/spacing scale completion — definitions only;
      adoption is G37-G41. Existing steps: radius xs/sm/md/lg/pill,
      space 1-6. These add the missing ends of both scales. */

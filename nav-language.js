@@ -13548,7 +13548,22 @@ export const VISIBLE_TEXT_UR = {
   'Assigned Hardware:': 'تفویض شدہ ہارڈویئر:',
   'Ticket Ref:': 'ٹکٹ حوالہ:',
   'Audit Recommendation:': 'آڈٹ سفارش:',
-  'Calculated Insertion Loss:': 'حسابی اندراج نقصان:'
+  'Calculated Insertion Loss:': 'حسابی اندراج نقصان:',
+  // CSS Phase 4 G22h6 (content-words slice 129): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Automated QA Verdict Preview:': 'خودکار QA فیصلہ جھلک:',
+  'Target Broadband Plan:': 'ہدف براڈبینڈ پلان:',
+  'Effective Date:': 'مؤثر تاریخ:',
+  'ONT LAN Port Hardware:': 'ONT LAN پورٹ ہارڈویئر:',
+  'Authorizing NOC Operator:': 'اجازت دینے والا NOC آپریٹر:',
+  'Premises Permanent Cable Run Length (Meters):': 'احاطے کی مستقل کیبل لمبائی (میٹر):',
+  'Calibrated Optical Return Loss (ORL in dB):': 'کیلیبریٹڈ آپٹیکل ریٹرن نقصان (ORL dB میں):',
+  'Real-Time Health:': 'حقیقی وقت صحت:',
+  'Subscriber Name:': 'صارف کا نام:',
+  'Distribution Sub-Area:': 'تقسیم ذیلی علاقہ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14613,7 +14628,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Cut date': 'کٹ کی تاریخ',
   'Start jacket mark in meters': 'آغاز جیکٹ نشان میٹر میں',
   'End jacket mark in meters': 'اختتام جیکٹ نشان میٹر میں',
-  'Cut note': 'کٹ نوٹ'
+  'Cut note': 'کٹ نوٹ',
+  // CSS Phase 4 G22h6 (content-words slice 129): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Supplier name': 'سپلائر کا نام',
+  'Purchase date': 'خریداری کی تاریخ',
+  'Outage source customer': 'بندش ماخذ صارف',
+  'Lineman / technician for repair tickets': 'مرمت ٹکٹوں کے لیے لائن مین / ٹیکنیشن',
+  'Filter visits by work type': 'کام کی قسم سے دورے چھانٹیں',
+  'Visit date': 'دورے کی تاریخ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

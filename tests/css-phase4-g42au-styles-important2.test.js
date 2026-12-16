@@ -27,8 +27,8 @@ const demoted = ['plan-migration', 'optical-acceptance', 'drop-safety',
 
 const blockFor = (name) => {
   const m = css.match(new RegExp(
-    '@media print \\{\\s*\\.' + name + '-modal,\\s*\\.' + name +
-    '-modal-card \\{([^{}]*)\\}'));
+    '@media print \\{\\s*\\.' + name + '-modal(?:\\.' + name + '-modal)?,\\s*\\.' + name +
+    '-modal-card(?:\\.' + name + '-modal-card)? \\{([^{}]*)\\}')); // G42d2: repeated-class print selectors
   assert.ok(m, name + ' print reset exists');
   return m[1];
 };
@@ -49,7 +49,7 @@ test('G42au: census drops from 630 to 616, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 260); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
+  assert.equal((css.match(/!important/g) || []).length, 251); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {
@@ -66,8 +66,13 @@ test('G42au: fourteen class print resets demote the shadow flag', () => {
       'dispersion-cert', 'bend-loss-cert', 'bidirectional-otdr',
       'otdr-deadzone', 'splitter-qa', 'ferrule-geometry',
       'fusion-arc-qa', 'strip-force-qa'];
+    // G42d2 demoted bg/colour in plan-migration/optical-acceptance/
+    // drop-safety (0 flags left in this block; drop-safety width
+    // pair moved to its own original-selector rule, still flagged).
+    const demotedBg = ['plan-migration', 'optical-acceptance', 'drop-safety'];
     assert.equal((body.match(/!important/g) || []).length,
-      demotedWidth.includes(name) ? 2 : 4, name);
+      demotedBg.includes(name) ? 0
+        : (demotedWidth.includes(name) ? 2 : 4), name);
   }
 });
 
@@ -76,7 +81,12 @@ test('G42au: background and color flags stay, border demoted by G42b7, width pai
     const body = blockFor(name);
     assert.match(body, /border: none;/, name);
     assert.doesNotMatch(body, /border:[^;]*!important/, name);
-    assert.match(body, /background: var\(--color-neutral-0\) !important;/, name);
+    if (['plan-migration', 'optical-acceptance', 'drop-safety'].includes(name)) {
+      assert.match(body, /background: var\(--color-neutral-0\);/, name); // G42d2: repeated class demotes bg/colour
+      assert.doesNotMatch(body, /background:[^;]*!important/, name);
+    } else {
+      assert.match(body, /background: var\(--color-neutral-0\) !important;/, name);
+    }
     // G42c6/G42c7: width/max-width demote in the eleven rules
     // whose card carries no inline max-width; the rest keep flags.
     const demotedWidth = ['plan-migration', 'optical-acceptance', 'ddmi-cert',
@@ -86,6 +96,10 @@ test('G42au: background and color flags stay, border demoted by G42b7, width pai
     if (demotedWidth.includes(name)) {
       assert.match(body, /width: 100%;/, name);
       assert.match(body, /max-width: 100%;/, name);
+    } else if (name === 'drop-safety') {
+      // G42d2: width pair sits in its own original-selector rule so
+      // it keeps losing to the phone shell exactly as before.
+      assert.match(css, /\.drop-safety-modal,\s*\.drop-safety-modal-card \{\s*width: 100% !important;\s*max-width: 100% !important;\s*\}/);
     } else {
       assert.match(body, /width: 100% !important;/, name);
       assert.match(body, /max-width: 100% !important;/, name);

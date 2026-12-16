@@ -33,13 +33,15 @@ const DEMOTED = [
 ];
 
 test('G42c6: census drops from 305 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 260); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
+  assert.equal((css.match(/!important/g) || []).length, 251); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
 });
 
 test('G42c6: seven cert print width pairs demote', () => {
   for (const name of DEMOTED) {
-    const rule = new RegExp(
-      '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
+    const sel = ['plan-migration', 'optical-acceptance'].includes(name)
+      ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
+      : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';
+    const rule = new RegExp(sel + ' \\{[^}]*' +
       'width: 100%;\\s*max-width: 100%;\\s*\\}');
     assert.match(css, rule, name);
   }
@@ -47,9 +49,16 @@ test('G42c6: seven cert print width pairs demote', () => {
 
 test('G42c6: cert print background and colour stay flagged', () => {
   for (const name of DEMOTED) {
-    const rule = new RegExp(
-      '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
-      'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;');
+    // G42d2 demoted plan-migration/optical-acceptance bg/colour
+    // under repeated-class selectors; the rest stay flagged.
+    const demotedBg = ['plan-migration', 'optical-acceptance'].includes(name);
+    const sel = demotedBg
+      ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
+      : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';
+    const bg = demotedBg
+      ? 'background: var\\(--color-neutral-0\\);\\s*color: #000;'
+      : 'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;';
+    const rule = new RegExp(sel + ' \\{[^}]*' + bg);
     assert.match(css, rule, name);
   }
 });
@@ -58,7 +67,7 @@ test('G42c6: inline-max-width cert cards keep their print flags', () => {
   for (const name of ['drop-safety', 'ethernet-cert', 'orl-cert']) {
     const rule = new RegExp(
       '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
-      'width: 100% !important;\\s*max-width: 100% !important;');
+      'width: 100% !important;\\s*max-width: 100% !important;'); // G42d2: drop-safety width pair keeps original selector
     assert.match(css, rule, name);
   }
 });

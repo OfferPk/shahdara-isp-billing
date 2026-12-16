@@ -28,7 +28,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42b7: census drops from 421 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 260); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
+  assert.equal((css.match(/!important/g) || []).length, 251); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
 });
 
 test('G42b7: cert print borders demote, background/colour stay flagged', () => {
@@ -42,13 +42,22 @@ test('G42b7: cert print borders demote, background/colour stay flagged', () => {
     'ethernet-cert', 'orl-cert', 'ddmi-cert', 'dispersion-cert',
     'bend-loss-cert', 'bidirectional-otdr', 'otdr-deadzone', 'splitter-qa',
     'ferrule-geometry', 'fusion-arc-qa', 'strip-force-qa']) {
-    const size = demotedWidth.includes(name)
-      ? 'width: 100%;\\s*max-width: 100%;\\s*\\}'
-      : 'width: 100% !important;\\s*max-width: 100% !important;\\s*\\}';
-    const re = new RegExp('\\.' + name + '-modal,\\s*\\.' + name +
-      '-modal-card \\{\\s*border: none;\\s*box-shadow: none;\\s*' +
-      'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;\\s*' +
-      size);
+    const size = name === 'drop-safety'
+      ? '\\}\\s*\\.drop-safety-modal,\\s*\\.drop-safety-modal-card \\{\\s*width: 100% !important;\\s*max-width: 100% !important;\\s*\\}'
+      : demotedWidth.includes(name)
+        ? 'width: 100%;\\s*max-width: 100%;\\s*\\}'
+        : 'width: 100% !important;\\s*max-width: 100% !important;\\s*\\}';
+    // G42d2: plan-migration/optical-acceptance/drop-safety print
+    // bg/colour demote under repeated-class selectors.
+    const demotedBg = ['plan-migration', 'optical-acceptance', 'drop-safety'];
+    const sel = demotedBg.includes(name)
+      ? '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name + '-modal-card\\.' + name + '-modal-card'
+      : '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card';
+    const bg = demotedBg.includes(name)
+      ? 'background: var\\(--color-neutral-0\\);\\s*color: #000;\\s*'
+      : 'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;\\s*';
+    const re = new RegExp(sel + ' \\{\\s*border: none;\\s*box-shadow: none;\\s*' +
+      bg + size);
     assert.match(css, re, name + ' print rule demoted border only');
   }
   assert.equal((css.match(/border: none !important/g) || []).length, 1,
@@ -60,7 +69,7 @@ test('G42b7: splice print border and shadow stay load-bearing', () => {
 });
 
 test('G42b7: lifetime estimate flags stay load-bearing both themes', () => {
-  assert.match(css, /\[data-theme="dark"\] \.customer-lifetime-estimate\{background:var\(--surface-soft\)!important;border-color:var\(--line\)!important\}/);
+  assert.match(css, /\[data-theme="dark"\] \.customer-lifetime-value \.customer-lifetime-grid>\.customer-lifetime-estimate\{background:var\(--surface-soft\);border-color:var\(--line\)\}/); // G42d2: strengthened ancestry demotes the dark pair
   assert.match(css, /\.customer-lifetime-grid>\.customer-lifetime-estimate\{grid-column:1\/-1;background:#f2faf5;border-color:#cfe5d8\}/); // G42d0: strengthened selector demotes, dark twin above stays flagged
 });
 

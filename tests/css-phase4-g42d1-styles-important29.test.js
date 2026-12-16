@@ -26,7 +26,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const nav = read('nav.css');
 
 test('G42d1: census drops from 268 to 260', () => {
-  assert.equal((css.match(/!important/g) || []).length, 260);
+  assert.equal((css.match(/!important/g) || []).length, 251); // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3)
 });
 
 test('G42d1: form-wide pair demotes together', () => {

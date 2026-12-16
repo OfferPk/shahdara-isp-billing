@@ -8560,12 +8560,12 @@ html, body {
 }
 
 @media print {
-  .plan-migration-modal,
-  .plan-migration-modal-card {
+  .plan-migration-modal.plan-migration-modal,
+  .plan-migration-modal-card.plan-migration-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8602,12 +8602,12 @@ html, body {
 }
 
 @media print {
-  .optical-acceptance-modal,
-  .optical-acceptance-modal-card {
+  .optical-acceptance-modal.optical-acceptance-modal,
+  .optical-acceptance-modal-card.optical-acceptance-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8644,12 +8644,15 @@ html, body {
 }
 
 @media print {
-  .drop-safety-modal,
-  .drop-safety-modal-card {
+  .drop-safety-modal.drop-safety-modal,
+  .drop-safety-modal-card.drop-safety-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
+  }
+  .drop-safety-modal,
+  .drop-safety-modal-card {
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -16804,7 +16807,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 [data-theme="dark"] .mom-growth-table tr.is-active-month {
-  background: rgb(14 91 77 / 22%) !important;
+  background: rgb(14 91 77 / 22%);
 }
 
 [data-theme="dark"] .mom-growth-table td {
@@ -20267,7 +20270,7 @@ section[aria-label="Welcome pack"] > p.welcome-pack-missing{display:flex;flex-wr
 }
 [data-theme="dark"] .profile-readonly-field dd,
 [data-theme="dark"] .customer-lifetime-grid dd{color:var(--dk-ink)}
-[data-theme="dark"] .customer-lifetime-estimate{background:var(--surface-soft)!important;border-color:var(--line)!important}
+[data-theme="dark"] .customer-lifetime-value .customer-lifetime-grid>.customer-lifetime-estimate{background:var(--surface-soft);border-color:var(--line)}
 [data-theme="dark"] .package-history-list{color:var(--dk-muted)}
 [data-theme="dark"] .package-history-list li strong{color:var(--dk-ink)}
 [data-theme="dark"] .detail-name-sub{color:var(--dk-muted)}

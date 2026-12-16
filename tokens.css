@@ -49,6 +49,10 @@
      values. Defined once, never redefined for dark. */
   --leading-0: 0;
   --leading-1: 1;
+  /* G13t6: the last unitless nav line-height, on the same
+     pattern (1-1 = 1.1); defined once, never redefined
+     for dark. */
+  --leading-1-1: 1.1;
   --leading-1-15: 1.15;
   --leading-1-2: 1.2;
   --leading-1-25: 1.25;
@@ -75,7 +79,12 @@
      semantic-blocked 15px sites (the only 15px tokens
      were card-name / phs-value, G13j4 audit).
      Defined once, never redefined for dark. */
+  /* G13t6: the last off-scale px font sizes nav renders
+     with, same spelling (11-5 = 11.5px, 13-5 = 13.5px);
+     defined once, never redefined for dark. */
+  --text-px-11-5: 11.5px;
   --text-px-12-5: 12.5px;
+  --text-px-13-5: 13.5px;
   /* G13r9: dashboard tail sizes on the same spelling
      (14-5 = 14.5px, 15-5 = 15.5px); defined once, never
      redefined for dark. */
@@ -111,6 +120,15 @@
   --text-rem-0-88: 0.88rem;
   --text-rem-0-9: 0.9rem;
   --text-rem-2-2: 2.2rem;
+  /* G13t6: the last exact rem font sizes nav renders
+     with, same spelling (0-72 = 0.72rem); defined once,
+     never redefined for dark. */
+  --text-rem-0-7: 0.7rem;
+  --text-rem-0-72: 0.72rem;
+  --text-rem-0-84: 0.84rem;
+  --text-rem-0-86: 0.86rem;
+  --text-rem-1-1: 1.1rem;
+  --text-rem-1-8: 1.8rem;
 
   /* Spacing — 4pt scale. G13dg half-steps: 2px and 6px are the
      two largest off-scale spacing families in dashboard.css

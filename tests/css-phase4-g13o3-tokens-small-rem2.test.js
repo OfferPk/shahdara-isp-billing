@@ -81,5 +81,7 @@ test('G13o3-5: no bare rem token spelling collides with the px scale', () => {
   for (const name of Object.keys(NEW)) {
     assert.ok(name.startsWith('--text-rem-'), name);
   }
-  assert.equal([...tokens.matchAll(/--text-rem-[\d-]+:/g)].length, 14);
+  // G13t6 names six more nav-tail rem steps on the same
+  // spelling, so the family census grows 14 -> 20.
+  assert.equal([...tokens.matchAll(/--text-rem-[\d-]+:/g)].length, 20);
 });

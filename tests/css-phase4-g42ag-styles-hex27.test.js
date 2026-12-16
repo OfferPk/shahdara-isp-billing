@@ -33,9 +33,9 @@ const tokens = strip(read('tokens.css'));
 
 test('G42ag: migrated sites ride the bare tokens', () => {
   const bare = {
-    '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 7,
-    '--bg-surface': 7, '--surface-muted': 4, '--accent': 5,
-    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 4, '--surface-secondary': 3,
+    '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 9, /* G14c8 hex1 */
+    '--bg-surface': 7, '--surface-muted': 10, /* G14c8 hex1 */ '--accent': 5,
+    '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 6, /* G14c8 hex1 */ '--surface-secondary': 3,
     '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 59, // G42aj: +56 dark border sites ride the token; G42c9: +1 split wrap arm
     '--color-neutral-100': 4, '--bg-card-subtle': 2,
     '--badge-bg': 2, '--surface-alt': 5, '--bg': 1,
@@ -106,8 +106,8 @@ test('G42ag: fallback hexes still occur outside fallbacks', () => {
 
 test('G42ag: distinct hex count holds, fallback sites drop', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 439, /* G42as dark12 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 439, /* G42as dark12 */
+  assert.equal(new Set(hexes).size, 436, /* G14c8 hex1 */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 436, /* G14c8 hex1 */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

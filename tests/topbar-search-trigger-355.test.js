@@ -11,7 +11,7 @@ test('355: .mobile-search-trigger has a base rule with themed background/border'
   const base = nav.match(/\.mobile-search-trigger \{[^}]*\}/s);
   assert.ok(base, 'base rule exists');
   assert.match(base[0], /background:\s*var\(--surface/);
-  assert.match(base[0], /border:\s*1px solid var\(--line/);
+  assert.match(base[0], /border:\s*var\(--border-width\) solid var\(--line/); // G13r3: 1px width rides the exact token
   assert.match(base[0], /border-radius:\s*var\(--radius-xs\)/); // G39a: 8px radius token
 });
 

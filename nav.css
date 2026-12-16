@@ -6755,7 +6755,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .attenuator-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6793,7 +6793,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .orl-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6831,7 +6831,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .mobile-cleaver-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6870,7 +6870,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Mobile Field Technician Tier-1 OLTS Certification Modal Styles */
 .mobile-olts-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6919,7 +6919,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .olts-metric-card {
   background: var(--surface-secondary);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-2-5) 14px;
   display: flex;
@@ -6949,7 +6949,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .olts-advisory-panel {
   background: var(--text);
-  border: 1px solid var(--roster-slate-800);
+  border: var(--border-width) solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   overflow-wrap: anywhere;
@@ -6979,7 +6979,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Mobile Field Live Fiber Identifier Modal Styles */
 .mobile-identifier-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -7019,7 +7019,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .identifier-metric-card {
   background: var(--surface-secondary);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-2-5) 14px;
   display: flex;
@@ -7049,7 +7049,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .identifier-advisory-panel {
   background: var(--text);
-  border: 1px solid var(--roster-slate-800);
+  border: var(--border-width) solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   overflow-wrap: break-word;
@@ -7080,7 +7080,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Mobile Field MPO/MTP Polarity & Pinning Modal Styles */
 .mobile-mpo-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -7120,7 +7120,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .mpo-metric-card {
   background: var(--surface-secondary);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   padding: var(--space-2-5) 14px;
   display: flex;
@@ -7150,7 +7150,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .mpo-advisory-panel {
   background: var(--text);
-  border: 1px solid var(--roster-slate-800);
+  border: var(--border-width) solid var(--roster-slate-800);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   overflow-wrap: break-word;
@@ -7424,7 +7424,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   height: 38px;
   min-height: 38px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font: 600 var(--text-tab)/var(--leading-1) var(--font-sans);
@@ -7492,7 +7492,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   min-height: 38px;
   padding: 0;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-md);
@@ -7540,7 +7540,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   left: auto;
   right: 0;
   border-right: none;
-  border-left: 1px solid var(--line);
+  border-left: var(--border-width) solid var(--line);
   transform: translateX(100%);
 }
 
@@ -7766,7 +7766,7 @@ body {
   width: 95%;
   max-width: 580px;
   border-radius: 16px;
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   background: var(--bg-surface);
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
   padding: 0;
@@ -7787,7 +7787,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   background: var(--bg-muted);
   /* Compression: the header is a flex-column child of the modal card — it
      must never give up height to the scrolling list (same pattern as the
@@ -7810,7 +7810,7 @@ body {
   border-radius: 50%;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   font-size: var(--text-md);
   flex-shrink: 0;
 }
@@ -7896,7 +7896,7 @@ body {
   flex-direction: column;
   gap: var(--space-2-5);
   padding: var(--space-3) var(--space-5);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   /* Pills fix: the toolbar is a flex-column child of the modal card — it
      must never give up height to the scrolling list (same pattern as the
      worklist-tabs fix, issue 381). */
@@ -7921,7 +7921,7 @@ body {
 
 .pending-actions-tab {
   background: var(--bg-surface);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   color: var(--text-muted);
   padding: 9px var(--space-3);
   border-radius: var(--ds-radius);
@@ -8037,7 +8037,7 @@ body {
    and nothing outside this rule changes. */
 .btn-tool-secondary {
   background: var(--color-slate-100);
-  border: 1px solid var(--color-slate-300);
+  border: var(--border-width) solid var(--color-slate-300);
   color: var(--color-slate-700);
   padding: 0 var(--space-2-5);
   border-radius: var(--radius-xs);
@@ -8085,7 +8085,7 @@ body {
 .pending-promise-form-container {
   padding: 14px var(--space-5);
   background: var(--bg-muted);
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: var(--border-width) solid var(--border-color);
   overflow-wrap: anywhere;
 }
 
@@ -8121,7 +8121,7 @@ body {
 .pending-promise-form input,
 .pending-promise-form select {
   padding: var(--space-2) var(--space-2-5);
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-xs);
   font-size: 0.88rem;
   background: var(--bg-surface);
@@ -8147,7 +8147,7 @@ body {
 }
 
 .pending-action-card {
-  border: 1px solid var(--border-color);
+  border: var(--border-width) solid var(--border-color);
   border-radius: var(--ds-radius);
   padding: var(--space-3) 14px;
   background: var(--bg-surface);

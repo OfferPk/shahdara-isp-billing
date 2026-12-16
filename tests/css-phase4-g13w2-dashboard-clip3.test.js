@@ -59,7 +59,7 @@ test('G13w2-2: containers keep their chrome and sizing', () => {
 
 test('G13w2-3: exact dashboard overflow-wrap census after clip slice 3', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 285); // G13w7: twelve more modal cards upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 297); // G13x0: twelve more modal cards upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

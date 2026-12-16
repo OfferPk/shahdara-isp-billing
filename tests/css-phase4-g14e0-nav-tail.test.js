@@ -50,6 +50,12 @@ test('G14e0-3: mono stacks audited — none matches --font-mono exactly', () => 
   const tokens = read('tokens.css');
   assert.ok(tokens.includes(
     '--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;'));
+  // G14f0 re-pin: the tokens lane named the extended
+  // and generic stacks exact; the consumer slice rides
+  // them later, so the literal census above is unmoved.
+  assert.ok(tokens.includes(
+    '--font-mono-extended: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;'));
+  assert.ok(tokens.includes('--font-mono-generic: monospace;'));
 });
 
 test('G14e0-4: remaining rgba are coloured only (G14e7 close)', () => {

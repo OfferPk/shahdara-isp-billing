@@ -20,6 +20,15 @@
      the identical value. Defined once, never redefined
      for dark. */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* G14f0: the remaining literal mono stacks the nav
+     and small-sheet tail audits accounted for, named
+     exact so those lanes ride them at the identical
+     values: the extended Monaco/Consolas stack, the
+     short ui-monospace stack and the bare generic.
+     Defined once, never redefined for dark. */
+  --font-mono-extended: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono-short: ui-monospace, monospace;
+  --font-mono-generic: monospace;
   /* G14e4: the three literal sans stacks dashboard.css
      already renders with (briefing slip, the two fluid
      SVG cards), named exact so that lane rides them at

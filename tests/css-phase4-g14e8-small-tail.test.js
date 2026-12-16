@@ -72,8 +72,13 @@ test('G14e8: payments-inbox mono stacks are not the token, stay', () => {
       .matchAll(/font-family:\s*([^;]+);/g)].map((m) => m[1].trim()),
     ['ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
       'ui-monospace, monospace']);
-  // Neither equals the token, so no ride; naming the
-  // extended/short stacks belongs to the tokens lane.
+  // Neither equals the token, so no ride here.
+  // G14f0 re-pin: the tokens lane named both stacks
+  // exact; the consumer slice rides them later.
+  assert.equal(count(tokens,
+    /--font-mono-extended: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;/g), 1);
+  assert.equal(count(tokens,
+    /--font-mono-short: ui-monospace, monospace;/g), 1);
   assert.equal(count(perSheet['payments-inbox.css'],
     /var\(--font-mono\)/g), 0);
   for (const s of SHEETS.filter((x) => x !== 'payments-inbox.css')) {

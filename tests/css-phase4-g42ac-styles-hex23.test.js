@@ -38,7 +38,8 @@ test('G42ac: border-color sites ride the bare token', () => {
 });
 
 test('G42ac: border-color token chain stays defined', () => {
-  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 1,
+  // G14c0 re-pin: the print ink reset repeats the alias.
+  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 2,
     'border-color definition moved');
   assert.ok(tokens.includes('--ds-line: #e2e8f0;'),
     'ds-line light value moved');

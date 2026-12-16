@@ -44,7 +44,8 @@ test('G42ab: text sites ride the bare tokens', () => {
 
 test('G42ab: text tokens stay defined once in the root block', () => {
   for (const t of ['--text', '--text-color', '--text-main']) {
-    assert.equal(tokens.split(t + ': var(--color-slate-900);').length - 1, 1,
+    // G14c0 re-pin: the print ink reset repeats the alias.
+    assert.equal(tokens.split(t + ': var(--color-slate-900);').length - 1, 2,
       t + ' definition moved');
   }
 });

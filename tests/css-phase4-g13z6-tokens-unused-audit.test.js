@@ -116,7 +116,10 @@ test('G13z6-4: the four scale steps still fit their scales', () => {
   // print.
   assert.equal(root.get('--color-partial'), 'var(--color-pending)');
   const print = new Map(blocks[5][1]);
-  assert.equal(print.get('--color-partial'), print.get('--color-pending'));
+  // G14c0 re-pin: the print reset aliases partial to the
+  // pending reset in the same rule; the frozen print value
+  // is unchanged.
+  assert.equal(print.get('--color-partial'), 'var(--color-pending)');
 });
 
 test('G13z6-5: audit verdict is recorded in tokens.css', () => {

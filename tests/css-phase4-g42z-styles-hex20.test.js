@@ -57,11 +57,11 @@ test('G42z: tokens stay defined in root and dark blocks', () => {
   assert.equal(tokens.split('--bg-soft: var(--surface-soft);').length - 1, 2);
   assert.equal(tokens.split('--muted: var(--color-neutral-500);').length - 1, 2); // G15a: print ink reset repeats the light value
   assert.equal(tokens.split('--muted: #8ca39a;').length - 1, 2);
-  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 1);
+  assert.equal(tokens.split('--border-color: var(--ds-line);').length - 1, 2); // G14c0: print reset repeats it
   assert.equal(tokens.split('--surface-bg-subtle: #f6f8fa;').length - 1, 2); // G15a: print ink reset repeats the light value
   // G13y2 re-pin: dark surface-bg-subtle aliases the dk surface.
   assert.equal(tokens.split('--surface-bg-subtle: var(--dk-surface);').length - 1, 2);
-  assert.equal(tokens.split('--surface-bg: var(--color-slate-50);').length - 1, 1);
+  assert.equal(tokens.split('--surface-bg: var(--color-slate-50);').length - 1, 2); // G14c0: print reset repeats it
 });
 
 test('G42z: migrated sites keep their colour roles', () => {

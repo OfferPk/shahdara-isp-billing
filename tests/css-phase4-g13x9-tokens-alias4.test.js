@@ -51,8 +51,10 @@ test('G13x9-1: twelve DS dark tokens alias their canonical token in both dark bl
     // G13z1 re-pin: --ds-warning-bg also aliases the same
     // canonical token in :root, so its declaration appears
     // three times; the other eleven stay dark-only.
+    // G14c0 re-pin: the print ink reset aliases it too, so
+    // the declaration now appears four times.
     assert.equal(tokens.split(decl).length - 1,
-      name === '--ds-warning-bg' ? 3 : 2, decl);
+      name === '--ds-warning-bg' ? 4 : 2, decl);
   }
 });
 

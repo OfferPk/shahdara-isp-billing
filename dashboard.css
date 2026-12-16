@@ -3,6 +3,17 @@
    Quick-action tiles, KPI enhancements, responsive grid, and theme support.
    ========================================================================== */
 
+/* Phase 4 G13o4 shadow audit: 31 box-shadow declarations —
+   9 ride elevation-1, 1 the shadow alias, 2 print sites ride
+   elevation-0, and 19 literal shadows match no existing token
+   exactly in either theme (elevation-1 is a larger, softer
+   step in light and a different black step in dark;
+   elevation-2 and the mohalla card shadow are larger still).
+   The literals are theme-frozen color-mix values at their own
+   geometry/alpha, so riding an elevation step would move the
+   rendered shadow; they stay literal until a tokens.css slice
+   names their exact values. No visual change in this slice. */
+
 /* Quick Actions Region */
 .dashboard-quick-actions {
   display: grid;

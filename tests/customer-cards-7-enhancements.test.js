@@ -93,7 +93,8 @@ test('cards-7e item 2: the accent bar is a 4px ::before — orange for Due, emer
   // rule at styles.css:682 — so anchor on the main rule by its
   // position: relative body.
   assert.match(styles, /\.customer-item \{[^}]*position:\s*relative;[^}]*\}/s, 'the card is positioned for the ::before bar (overflow: hidden already present)');
-  assert.match(styles, /\.customer-item::before \{[^}]*left:\s*0;[^}]*top:\s*0;[^}]*bottom:\s*0;[^}]*width:\s*4px;/s, 'the bar is 4px, full height, flush left');
+  // G13w8: bar anchored to the logical inline-start edge so Urdu/RTL mirrors it.
+  assert.match(styles, /\.customer-item::before \{[^}]*inset-inline-start:\s*0;[^}]*top:\s*0;[^}]*bottom:\s*0;[^}]*width:\s*4px;/s, 'the bar is 4px, full height, flush inline-start');
   assert.match(styles, /\.customer-card--due::before \{[^}]*background:\s*var\(--td-risk-high\);/s, 'Due cards get the warm orange bar'); // G42w: accent rides the td-risk-high token
   assert.match(styles, /\.customer-card--paid::before \{[^}]*background:\s*var\(--color-emerald\);/s, 'Paid cards get the emerald bar');
   assert.ok(!/\.customer-card--not-set::before/.test(styles), 'not-set cards get no bar');

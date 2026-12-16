@@ -240,7 +240,8 @@ test('the badge and the right block never shrink, and the row pins center', () =
   // joins the row as a third button child.
   assert.match(right, /flex-direction: column/);
   assert.match(right, /align-items: flex-end/);
-  assert.match(right, /margin-left: auto/);
+  // G13w8: flush to the logical inline end so Urdu/RTL mirrors it.
+  assert.match(right, /margin-inline-start: auto/);
   assert.match(right, /flex-shrink: 0/);
 });
 

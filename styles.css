@@ -37,7 +37,7 @@ body{font-family:var(--font-sans)}
 .report-filter-button:hover{background:#f2f8f5}
 }.report-filter-button[aria-pressed=true]{border-color:var(--green);background:var(--green);color:white}.report-row{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(4,minmax(100px,.8fr)) minmax(82px,.6fr);gap:var(--space-3);align-items:center;border:1px solid var(--line);border-radius:11px;padding:var(--space-3) 14px;overflow-wrap:anywhere}.report-customer{min-width:0}.report-customer-name{font-size:12px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}.report-cell{min-width:0}.report-cell-label{display:block;font-size: var(--text-xs);line-height:1.35;color:var(--muted);margin-bottom:3px}.report-cell-value{font-size:11px;font-weight:700;color:#36574b;overflow-wrap:anywhere}.report-status{display:inline-block;border-radius:var(--radius-pill);padding:5px var(--space-2);font-size:9px;font-weight:700;white-space:nowrap}.report-status-paid{background:var(--color-paid-bg);color:var(--color-paid)}.report-status-unpaid{background:var(--amber-bg);color:var(--amber)}.report-status-partial{background:#fff0dc;color:#8a570e}.report-status-not-set{background:#f1f4f2;color:#5c6e66}.report-not-set-note{font-size: var(--text-xs);line-height:1.5;color:#5c6e66;margin:var(--space-3) 0 0;overflow-wrap:anywhere}
 @media(max-width:1150px){.report-row{grid-template-columns:repeat(3,minmax(0,1fr))}.report-customer{grid-column:1/-1}.report-cell:first-of-type{grid-column:1}.transactions-pane,.report-pane{padding:18px}}
-@media(max-width:800px){.global-search-region,.view-nav,.transactions-view,.billing-reports-view{padding-left:14px;padding-right:14px}.global-customer-results{left:14px;right:14px}.view-nav{gap:2px}.view-nav-button{padding:9px 11px}.transaction-filters{grid-template-columns:minmax(0,1fr) 180px;gap:9px}.transaction-filter-help{grid-column:1/-1}.transactions-view,.billing-reports-view{margin-top:var(--space-3)}.transaction-card{padding:11px}.report-row{gap:9px}}
+@media(max-width:800px){.global-search-region,.view-nav,.transactions-view,.billing-reports-view{padding-inline-start:14px;padding-inline-end:14px}.global-customer-results{left:14px;right:14px}.view-nav{gap:2px}.view-nav-button{padding:9px 11px}.transaction-filters{grid-template-columns:minmax(0,1fr) 180px;gap:9px}.transaction-filter-help{grid-column:1/-1}.transactions-view,.billing-reports-view{margin-top:var(--space-3)}.transaction-card{padding:11px}.report-row{gap:9px}}
 @media(max-width:620px){.global-search-region{margin-top:var(--space-2);padding:0 var(--space-3)}.global-search-main{padding:var(--space-2-5) var(--space-3)}.global-search-control input{height:38px;font-size:16px}.global-search-help{font-size: var(--text-xs)}.global-customer-results{left:12px;right:12px;max-height:260px}.global-result-contact{display:none}.view-nav{padding:0 var(--space-3);margin-top:var(--space-2-5);gap:2px}.view-nav-button{flex:1;padding:9px 5px;font-size:10px}.transactions-view,.billing-reports-view{padding:0 var(--space-3);margin:var(--space-2-5) auto 18px}.transactions-pane,.report-pane{padding:14px 11px;border-radius:var(--ds-radius)}.transactions-heading,.report-heading{align-items:flex-start;flex-direction:column;gap:var(--space-2);margin-bottom:var(--space-3)}.transactions-heading h2,.report-heading h2{font-size:19px}.report-month-label{width:100%}.transaction-filters{grid-template-columns:1fr;gap:var(--space-2);padding:9px}.transaction-filter-help{grid-column:auto}.transaction-card{grid-template-columns:1fr;gap:9px;padding:var(--space-2-5)}.transaction-actions{justify-content:flex-end}.transaction-amount{font-size:15px}.report-filters{gap:5px}.report-filter-button{min-height:34px;padding:0 var(--space-2-5);font-size:10px}.report-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);padding:var(--space-2-5)}.report-customer{grid-column:1/-1}.report-cell:first-of-type{grid-column:auto}.report-status{font-size:8px}.payment-row{align-items:flex-start;flex-wrap:wrap}.payment-row .payment-main{flex-basis:calc(100% - 20px)}.payment-row .payment-actions{width:100%;justify-content:flex-end}}
 
 .global-result-no-match{padding:var(--space-2-5);color:var(--muted);font-size:var(--text-xs)}.global-result-option[aria-selected=true]{background:var(--mint)}.incident-section{margin-top:19px;padding:15px;background:#f8faf9;border:1px solid #e7efeb;border-radius:13px;overflow-wrap:anywhere}.incident-section-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}.incident-section-heading h3{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}.uptime-section .incident-section-heading h4{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}.uptime-section .incident-section-heading{flex-direction:row;align-items:center}.uptime-section .incident-section-heading>div{min-width:0;flex:1 1 auto}.uptime-section .incident-section-heading h4{display:inline}.incident-manual-note{font-size: var(--text-xs);line-height:1.45;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}.incident-count{display:flex;align-items:center;gap:7px;flex:0 0 auto;background:var(--color-neutral-0);border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-2-5);color:#63766e;font-size:11px}.incident-count strong{font:700 18px var(--font-sans);color:var(--green)}.incident-add-button{margin-top:11px}.incident-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2-5);margin-top:var(--space-3);padding:var(--space-3);background:var(--color-neutral-0);border:1px solid var(--line);border-radius:11px}.incident-field{display:flex;flex-direction:column;gap:5px;min-width:0;color:#4b6259;font-size:10px;font-weight:700}.incident-field input,.incident-field textarea{display:block;width:100%;min-width:0;min-height:40px;border:1px solid var(--color-neutral-200);border-radius:9px;background:var(--color-neutral-0);padding:var(--space-2) var(--space-2-5);color:var(--ink);font:500 16px var(--font-sans)}.incident-field textarea{min-height:70px;resize:vertical}.incident-field input:focus,.incident-field textarea:focus{outline:3px solid #cce9dd;border-color:#60a68d}.incident-note-field,.incident-form-error,.incident-form-actions{grid-column:1/-1}.incident-form-actions{display:flex;justify-content:flex-end;gap:7px}.incident-list{list-style:none;margin:var(--space-3) 0 0;padding:0;display:grid;gap:var(--space-2)}.incident-empty{margin:var(--space-2-5) 0 0;padding:var(--space-3);border:1px dashed #d7e3dd;border-radius:9px;color:var(--muted);font-size:10px;line-height:1.4}.incident-card{background:var(--color-neutral-0);border:1px solid var(--line);border-radius:var(--radius-sm);padding:11px var(--space-3);overflow-wrap:anywhere}.incident-card-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}.incident-card-state{border-radius:var(--radius-pill);padding:5px 9px;font-size:9px;font-weight:700}.incident-open{background:var(--amber-bg);color:var(--amber)}.incident-card-state.incident-resolved{background:var(--ds-success-bg);color:var(--ds-success)}.incident-reported{font-size:10px;color:#657970}.incident-times{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:var(--space-2-5) 0 0}.incident-times div{min-width:0}.incident-times dt{font-size:9px;color:var(--muted)}.incident-times dd{font-size:10px;font-weight:600;color:#36574b;margin:3px 0 0;overflow-wrap:anywhere}.incident-note{font-size: var(--text-xs);line-height:1.5;color:#526a61;margin:9px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.incident-audit{margin-top:9px;border-top:1px solid #edf1ef;padding-top:var(--space-2)}.incident-audit summary{font-size:10px;font-weight:700;color:#526a61;cursor:pointer}.incident-audit ol{margin:7px 0 0;padding-inline-start:18px}.incident-audit li{font-size:11px;line-height:1.5;color:#5c6e66;margin:0 0 6px;overflow-wrap:anywhere}.incident-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:var(--space-2-5)}.incident-actions .secondary-button,.incident-actions .delete-incident{min-height:34px;padding:0 var(--space-2-5)}.incident-actions .delete-incident{border:1px solid #f0dbd8;background:var(--color-neutral-0);color:#a3433a;border-radius:var(--radius-xs);font:600 10px var(--font-sans);cursor:pointer}@media (hover: hover) {
@@ -800,7 +800,7 @@ textarea { line-height: 1.5; }
   /* D-T6: bottom padding clears the fixed bottom nav + speed dial. */
   .detail-pane { padding: 18px 14px max(96px, 126px); }
   .dashboard, .global-search-region, .view-nav,
-  .transactions-view, .billing-reports-view, .phase3-view { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .transactions-view, .billing-reports-view, .phase3-view { padding-inline-start: var(--space-3); padding-inline-end: var(--space-3); }
   .summary-grid { gap: var(--space-2); }
   .summary-card, .phase3-metric { min-height: 116px; padding: var(--space-3) var(--space-2-5); }
   .summary-period { font-size: 12px; }
@@ -1241,7 +1241,7 @@ button, input:not([type="hidden"]), select, textarea { min-height: 44px; }
    border is the user-specified accent (#4f46e5), the tint is the
    --color-slate-50 token (light #f8fafc, dark-aware). */
 .staff-salary-list { display:grid; gap:var(--space-2-5); list-style:none; margin:var(--space-3) 0 0; padding:0; }
-.staff-salary-card { display:grid; gap:var(--space-2); width:100%; min-height:44px; text-align:left; padding:var(--space-3) 14px; background:var(--color-slate-50); border:1px solid var(--line); border-top:3px solid #4f46e5; border-radius:var(--ds-radius); cursor:pointer; font:inherit; color:var(--ink); }
+.staff-salary-card { display:grid; gap:var(--space-2); width:100%; min-height:44px; text-align:start; padding:var(--space-3) 14px; background:var(--color-slate-50); border:1px solid var(--line); border-top:3px solid #4f46e5; border-radius:var(--ds-radius); cursor:pointer; font:inherit; color:var(--ink); }
 .staff-salary-head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2-5); }
 .staff-salary-name { font-size:15px; font-weight:700; overflow-wrap:anywhere; }
 .staff-salary-month { flex:none; font-size:11px; font-weight:700; color:var(--muted); background:var(--qc-blue-bg); border:1px solid var(--line); border-radius:var(--radius-pill); padding:3px 9px; white-space:nowrap; }
@@ -1318,7 +1318,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-item::before {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   width: 4px;
@@ -3101,7 +3101,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
    phone widths never scroll sideways. Theme tokens only, so both light and
    dark themes stay readable. */
 .home-budget-list{list-style:none;margin:var(--space-3) 0 0;padding:0;display:grid;gap:var(--space-2-5)}
-.home-budget-item{min-width:0;padding:var(--space-3) 14px;border:1px solid var(--line);border-radius:var(--ds-radius);background:var(--surface,var(--color-neutral-0));border-left:3px solid var(--qc-indigo-text)}
+.home-budget-item{min-width:0;padding:var(--space-3) 14px;border:1px solid var(--line);border-radius:var(--ds-radius);background:var(--surface,var(--color-neutral-0));border-inline-start:3px solid var(--qc-indigo-text)}
 .home-budget-item-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);min-width:0}
 .home-budget-item-category{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;overflow-wrap:anywhere}
 .home-budget-item-amount{flex:0 0 auto;font-size:var(--text-md);font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -11867,15 +11867,15 @@ button:not([hidden]).eds-panel-dismiss {
 /* The modal's .qc-card-right is a horizontal row for the picker
    card header badges — the Recent rows need a vertical stack
    (amount above the date pill), right-aligned, so this scoped rule
-   restores the column for Recent rows only. margin-left: auto keeps
-   the amount/date block flush right once the chevron joins the row
+   restores the column for Recent rows only. margin-inline-start: auto keeps
+   the amount/date block flush at the inline end once the chevron joins the row
    as a third button child (space-between would otherwise drift it
    toward the middle). */
 #quickCollectModal .rqp-row .qc-card-right {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  margin-left: auto;
+  margin-inline-start: auto;
   flex-shrink: 0;
 }
 .rqp-chevron {
@@ -12405,7 +12405,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-badge--raast { background: #fef3c7; color: #92400e; }
 .qc-method-badge--bank { background: var(--color-info-soft); color: var(--color-info-dark); }
 .qc-method-badge--other { background: #f1f5f9; color: var(--color-slate-600); }
-.qc-method-badge--nomark { padding-left: var(--space-2); }
+.qc-method-badge--nomark { padding-inline-start: var(--space-2); }
 /* Copy buttons (I5 + I18) — modal-scoped so the 28px min-height beats the
    global 44px button floor (the unscoped rule lost on specificity). */
 #quickCollectModal.qc-success-open .qc-copy-btn { width: 28px; height: 28px; min-height: 28px !important; min-width: 28px; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; background: var(--color-neutral-0); color: var(--color-slate-500); font-size: 13px; line-height: 1; cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; }
@@ -18451,7 +18451,7 @@ dialog.modal-dialog-lg {
   #expensesView .table-scroll tbody tr::before {
     content: "";
     position: absolute;
-    left: 0;
+    inset-inline-start: 0;
     top: 0;
     bottom: 0;
     width: 3px;
@@ -21107,7 +21107,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 .analytics-link-card{display:grid;gap:var(--space-1);padding:var(--space-2-5) var(--space-3);padding-right:56px;border:1px solid var(--ds-line);border-radius:var(--ds-radius);background:var(--ds-card)}
 .analytics-link-card .chart-caption{margin:0}
 .analytics-card-summary{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
-.analytics-card-toggle{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:var(--space-2);padding:0;border:0;background:transparent;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.analytics-card-toggle{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:var(--space-2);padding:0;border:0;background:transparent;cursor:pointer;text-align:start;color:inherit;font:inherit}
 .analytics-card-titles{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
 .analytics-card-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
 .analytics-card-subtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
@@ -21119,7 +21119,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
 /* The (i) tooltip moves into the card summary row: the help-tip keeps its
  * own dropdown, the audit explainer's caption drops down below the row. */
 .analytics-card-summary .audit-explainer{position:relative;margin:0}
-.analytics-card-summary .audit-explainer .chart-caption{position:absolute;top:calc(100% + 4px);right:0;z-index:3;width:min(320px,80vw);margin:0;padding:var(--space-2) var(--space-2-5);border:1px solid var(--ds-line);border-radius:var(--radius-xs);background:var(--ds-card);box-shadow:0 2px 7px rgba(15,83,56,0.14)}
+.analytics-card-summary .audit-explainer .chart-caption{position:absolute;top:calc(100% + 4px);inset-inline-end:0;z-index:3;width:min(320px,80vw);margin:0;padding:var(--space-2) var(--space-2-5);border:1px solid var(--ds-line);border-radius:var(--radius-xs);background:var(--ds-card);box-shadow:0 2px 7px rgba(15,83,56,0.14)}
 
 /* Reports Status polish (2026-11-22): grouped Operations rows, 2x2 KPI
  * summary, compact method pills, row-header status pills, credit chips,

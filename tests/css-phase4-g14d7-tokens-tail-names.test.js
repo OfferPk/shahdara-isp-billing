@@ -70,12 +70,19 @@ test('G14d7-4: naming only — no sheet rides the new names yet', () => {
   assert.equal((comp.match(/var\(--font-mono\)/g) || []).length, 3);
   assert.equal(
     (comp.match(/var\(--qc-amber-shadow-2-8\)/g) || []).length, 1);
-  for (const f of ['dashboard.css', 'nav.css',
+  for (const f of ['dashboard.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--z-1055', '--font-mono', '--qc-amber-shadow-2-8']) {
       assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
     }
+  }
+  // G14e0 re-pin: nav profile sheet rides --z-1055 once;
+  // its mono stacks do not match --font-mono exactly.
+  const nav = strip(read('nav.css'));
+  assert.equal((nav.match(/var\(--z-1055\)/g) || []).length, 1);
+  for (const n of ['--font-mono', '--qc-amber-shadow-2-8']) {
+    assert.ok(!nav.includes('var(' + n + ')'), 'nav.css ' + n);
   }
 });
 

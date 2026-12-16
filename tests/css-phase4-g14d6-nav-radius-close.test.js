@@ -63,6 +63,7 @@ test('G14d6-5: sheet fences unmoved — hex, flagged, CRLF', () => {
   assert.equal(css.match(/#[0-9a-fA-F]{3,8}\b/g), null);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
-  assert.equal(count(/var\(--/g), 2846);
+  // G14e0 re-pin: profile sheet rides --z-1055.
+  assert.equal(count(/var\(--/g), 2847);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

@@ -75,8 +75,8 @@ test('G22c8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred seventy-five visible entries before this slice,
   // ten added here; four hundred fifty-six aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1075); // G22e7 slice 100 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 576); // G22e7 slice 100 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1085); // G22e8 slice 101 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 582); // G22e8 slice 101 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Select Cleaver Model');
   const meterEl = ariaEl('Select Carriage Height');
-  const otherEl = ariaEl('Core Scratches');
+  const otherEl = ariaEl('Inspector Name');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'کلیور ماڈل منتخب کریں');
   assert.equal(meterEl.attrs['aria-label'], 'کیریج اونچائی منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Select Cleaver Model');
   assert.equal(meterEl.attrs['aria-label'], 'Select Carriage Height');
-  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches');
+  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name');
 });

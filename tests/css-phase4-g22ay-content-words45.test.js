@@ -77,8 +77,8 @@ test('G22ay: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Five hundred fifteen visible entries before this slice,
   // ten added here; two hundred forty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1075); // G22e7 slice 100 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 576); // G22e7 slice 100 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1085); // G22e8 slice 101 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 582); // G22e8 slice 101 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22ay: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
   const meterEl = ariaEl('Edge DNS Resolution and DNSSEC Validation Chart');
-  const otherEl = ariaEl('Core Scratches');
+  const otherEl = ariaEl('Inspector Name');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22ay: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'زیر زمین ڈکٹ ہائیڈرالک دباؤ اور کیبل جیٹنگ رگڑ چارٹ');
   assert.equal(meterEl.attrs['aria-label'], 'ایج ڈی این ایس حل اور ڈی این ایس سیک تصدیق چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Underground Duct Hydraulic Pressure and Cable Jetting Friction Chart');
   assert.equal(meterEl.attrs['aria-label'], 'Edge DNS Resolution and DNSSEC Validation Chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches');
+  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name');
 });

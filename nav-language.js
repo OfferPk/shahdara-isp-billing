@@ -13081,7 +13081,22 @@ export const VISIBLE_TEXT_UR = {
   'Target CGNAT Pool:': 'ہدف CGNAT پول:',
   'Port-Block Size (Ports/Sub):': 'پورٹ بلاک سائز (پورٹس/سب):',
   'Target OLT Chassis:': 'ہدف OLT چیسس:',
-  'Cascaded Split Ratio:': 'درجہ وار تقسیم تناسب:'
+  'Cascaded Split Ratio:': 'درجہ وار تقسیم تناسب:',
+  // CSS Phase 4 G22e7 (content-words slice 100): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Target SRv6 Policy:': 'ہدف SRv6 پالیسی:',
+  'Target Flexible Algorithm:': 'ہدف لچکدار الگورتھم:',
+  'Target Optical Link:': 'ہدف آپٹیکل لنک:',
+  'Override Modulation Format:': 'ماڈیولیشن فارمیٹ تبدیلی:',
+  'Target Carrier OTN Trunk:': 'ہدف کیریئر OTN ٹرنک:',
+  'FEC Mode Override:': 'FEC موڈ تبدیلی:',
+  'Defect / Fault Injection:': 'نقص / خرابی انجیکشن:',
+  'Target MPLS-TP LSP Trunk:': 'ہدف MPLS-TP LSP ٹرنک:',
+  'G-ACh CC-V OAM Heartbeat:': 'G-ACh CC-V OAM ہارٹ بیٹ:',
+  'Simulated Fiber Cut / Command:': 'نقلی فائبر کٹ / کمانڈ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13910,7 +13925,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Fiber 2 Cleave Angle': 'فائبر 2 کٹاؤ زاویہ',
   'Butt Gap Microns': 'بٹ خلا مائیکرون',
   'Tensile Pull Newtons': 'کھچاؤ قوت نیوٹن',
-  'Splice Notes': 'اسپلائس نوٹس'
+  'Splice Notes': 'اسپلائس نوٹس',
+  // CSS Phase 4 G22e7 (content-words slice 100): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Mechanical Splice Graphical Schematic': 'مکینیکل اسپلائس گرافک خاکہ',
+  'Close Fiber Microscope modal': 'فائبر مائیکروسکوپ موڈل بند کریں',
+  'Select Microscope Preset': 'مائیکروسکوپ پری سیٹ منتخب کریں',
+  'Inspection Location': 'معائنہ مقام',
+  'Connector Type': 'کنیکٹر کی قسم',
+  'Magnification': 'میگنیفیکیشن'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

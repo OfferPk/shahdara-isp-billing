@@ -1552,6 +1552,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
+  overflow-wrap: anywhere;
 }
 /* Quick Collect polish (2026-11-17, D10): nested inside the merged
    quick-amounts row, the host needs no top margin — the 6px margin
@@ -2355,7 +2356,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .group-billing-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .group-billing-waada-panel { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-waada-panel h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
-.group-billing-waada-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.group-billing-waada-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .group-billing-collect-bar { grid-template-columns: 1fr; }
   .group-billing-actions .primary-button, .group-billing-actions .secondary-button { width: 100%; text-align: center; justify-content: center; }
@@ -2753,6 +2754,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .morning-pill {
   display: flex;
@@ -2768,6 +2770,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   text-align: start;
   cursor: pointer;
   font: inherit;
+  overflow-wrap: anywhere;
 }
 .morning-pill-label {
   font-size: var(--text-xs);
@@ -2797,6 +2800,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   display: flex;
   align-items: center;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 .backup-status-dot {
   width: 10px;
@@ -3077,6 +3081,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .qc-remwaada-chip {
   min-height: 44px;
@@ -3208,6 +3213,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .qc-shop-chip {
   flex: 1 1 auto;
@@ -3269,7 +3275,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-hint { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; overflow-wrap: break-word; }
 .bci-text { width: 100%; min-height: 140px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); padding: var(--space-2-5) var(--space-3); font-size: 13px; resize: vertical; }
 .bci-input-actions { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
-.bci-enrich-toggle { display: flex; align-items: flex-start; gap: var(--space-2); font-size: 13px; color: var(--ink); cursor: pointer; }
+.bci-enrich-toggle { display: flex; align-items: flex-start; gap: var(--space-2); font-size: 13px; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
 .bci-enrich-toggle input { margin-top: 2px; }
 .bci-status { color: var(--ink); font-size: 13px; margin: 0; overflow-wrap: break-word; }
 .bci-status[data-kind="error"] { color: var(--color-overdue); overflow-wrap: anywhere; }
@@ -3861,7 +3867,7 @@ button.expense-roznamcha-badge {
 .field-mode-contact-row { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .field-mode-contact { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .field-mode-contact-label { font-weight: 700; color: var(--ink); margin: 0 0 6px; overflow-wrap: break-word; }
-.field-mode-contact-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.field-mode-contact-chips { display: flex; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
 .field-mode-contact-chip {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill);
@@ -4131,12 +4137,14 @@ button.expense-roznamcha-badge {
   flex-direction: column;
   gap: var(--space-2);
   flex: 0 0 auto;
+  overflow-wrap: anywhere;
 }
 .roster-pill-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   flex: 0 0 auto;
+  overflow-wrap: anywhere;
 }
 /* Status summary pills alignment (2026-12-06): the revenue rows are a
  * fixed-column grid — 20px marker / 1fr label / 38px count / 104px
@@ -4319,7 +4327,7 @@ button.expense-roznamcha-badge {
 .credit-transfer-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-wrap: anywhere; }
 
 /* SISP-102: delta merge conflict rows (theme tokens / inherited colours only) */
-.delta-merge-conflict { margin-bottom: var(--space-2-5); }
+.delta-merge-conflict { margin-bottom: var(--space-2-5); overflow-wrap: anywhere; }
 .delta-merge-conflict select { display: block; margin-top: var(--space-1); min-height: 40px; max-width: 100%; }
 /* SISP-100: System Health Center dialog (token-only; the dialog itself
    uses the shared .billing-modal shell → var(--modal-surface)). */

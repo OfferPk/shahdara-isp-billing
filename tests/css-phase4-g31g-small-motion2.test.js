@@ -48,7 +48,7 @@ test('G31g: screen-router badges gain a prefers-contrast edge', () => {
 });
 
 test('G31g: toast countdown bar edged; motion census unchanged', () => {
-  assert.match(forced('ui-feedback.css'), /\.tsx-progress \{ border-top: 2px solid CanvasText; \}/);
+  assert.match(forced('ui-feedback.css'), /\.tsx-progress \{ border-top: var\(--border-width-2\) solid CanvasText; \}/ /* G13q8: exact accent token */);
   const lane = ['bulk-collect.css', 'customer-import.css', 'field-view.css',
     'new-customer-tag.css', 'payments-inbox.css', 'payments-list.css',
     'profile-ui.css', 'screen-router.css', 'ui-feedback.css'];

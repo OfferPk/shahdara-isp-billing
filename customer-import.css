@@ -46,7 +46,7 @@
 .ci-attn { color: var(--amber); font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-preview-head .text-button { min-height: 44px; overflow-wrap: anywhere; }
 .ci-rows { list-style: none; margin: 0; padding: var(--space-0-5); display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: var(--border-width) solid var(--line); border-left-width: 4px; border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: var(--border-width) solid var(--line); border-left-width: var(--border-width-4); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
 .ci-row.is-ok { border-left-color: var(--ds-success); }
 .ci-row.is-warn { border-left-color: var(--ds-warning); }
 .ci-row.is-error { border-left-color: var(--ds-danger-strong); }
@@ -143,7 +143,7 @@
   .ci-chip, .bog-chip, .ci-status[data-kind="error"], .bog-status[data-kind="error"] {
     border: var(--border-width) solid CanvasText;
   }
-  .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-left: 4px solid CanvasText; }
+  .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-left: var(--border-width-4) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .ci-row:not(.is-included) .ci-fields { opacity: 1; }

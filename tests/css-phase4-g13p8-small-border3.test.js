@@ -18,7 +18,7 @@ const profile = strip(read('profile-ui.css'));
 const ui = strip(read('ui-feedback.css'));
 const tokens = strip(read('tokens.css'));
 const widths = (css) => [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width\))/g)]
+  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 
 test('G13p8-1: profile-ui census — 12 token, no literal 1px', () => {
@@ -33,10 +33,10 @@ test('G13p8-2: ui-feedback census — 9 token, no literal 1px', () => {
   assert.equal(w.filter((v) => v === '1px').length, 0);
 });
 
-test('G13p8-3: accent widths stay literal, not approximated', () => {
-  assert.ok(widths(profile).includes('2px'));
-  assert.ok(widths(ui).includes('2px'));
-  assert.ok(widths(ui).includes('4px'));
+test('G13p8-3: accent widths ride exact tokens (G13q8)', () => {
+  assert.ok(widths(profile).includes('var(--border-width-2)'));
+  assert.ok(widths(ui).includes('var(--border-width-2)'));
+  assert.ok(widths(ui).includes('var(--border-width-4)'));
 });
 
 test('G13p8-4: token defined once at exactly 1px, samples ride it', () => {

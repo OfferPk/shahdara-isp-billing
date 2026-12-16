@@ -21,7 +21,7 @@ const nct = strip(read('new-customer-tag.css'));
 const pl = strip(read('payments-list.css'));
 const tokens = strip(read('tokens.css'));
 const widths = (css) => [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width\))/g)]
+  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 
 test('G13p4-1: customer-import census — 11 token, no literal 1px', () => {
@@ -34,7 +34,7 @@ test('G13p4-2: new-customer-tag census — 8 token, accent stays', () => {
   const w = widths(nct);
   assert.equal(w.filter((v) => v === 'var(--border-width)').length, 8);
   assert.equal(w.filter((v) => v === '1px').length, 0);
-  assert.ok(w.includes('2px'));
+  assert.ok(w.includes('var(--border-width-2)')); // G13q8: accent rides exact token
 });
 
 test('G13p4-3: payments-list census — 5 token, no literal 1px', () => {

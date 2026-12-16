@@ -53,7 +53,7 @@
   font-weight: 800;
   color: var(--ink);
   background: var(--surface);
-  border: 2px solid var(--ink);
+  border: var(--border-width-2) solid var(--ink);
   border-radius: var(--radius-sm);
   padding: var(--space-0-5) var(--space-3);
 }

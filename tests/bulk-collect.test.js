@@ -448,7 +448,7 @@ test('PIN: search focus is one clean theme border, no double ring (item 5)', () 
   // numbers are in the PR body.
   assert.ok(css.includes('#bulkCollectSearch.bc-search-input:focus-visible,'), ':focus-visible exception exists for the search');
   assert.ok(css.includes('#bulkCollectModal .bc-amount:focus-visible'), ':focus-visible exception covers the amount inputs too');
-  assert.ok(css.includes('border: 1.5px solid var(--color-success) !important;'), 'spec border via the success token');
+  assert.ok(css.includes('border: var(--border-width-1-5) solid var(--color-success) !important;') /* G13q8: exact accent token carries 1.5px */, 'spec border via the success token');
   assert.ok(css.includes('box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 14%, transparent) !important;'), 'spec ring via color-mix');
 });
 

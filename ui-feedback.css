@@ -56,7 +56,7 @@
   background: var(--color-neutral-900);
   color: var(--white);
   border: var(--border-width) solid var(--color-ink-soft);
-  border-left: 4px solid var(--tsx-accent, var(--color-emerald-light));
+  border-left: var(--border-width-4) solid var(--tsx-accent, var(--color-emerald-light));
   border-radius: var(--radius-md);
   box-shadow: 0 10px 30px color-mix(in srgb, black 28%, transparent);
   overflow: hidden;
@@ -172,7 +172,7 @@ button.profile-action-btn:not([hidden]) { min-height: var(--btn-min-h-lg) !impor
    Duration is the --motion-spin token (700ms, the old literal .7s).
    Save Payment keeps its own overlay spinner (item 38 / PR #1693)
    and is NOT wired to this pattern here. */
-.btn-spinner, #saveMohallaButton.is-saving::before { content: ''; display: inline-block; width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pf-spin var(--motion-spin) linear infinite; }
+.btn-spinner, #saveMohallaButton.is-saving::before { content: ''; display: inline-block; width: 14px; height: 14px; flex: none; box-sizing: border-box; border: var(--border-width-2) solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pf-spin var(--motion-spin) linear infinite; }
 @keyframes pf-spin { to { transform: rotate(360deg); } }
 /* Busy buttons take no taps: aria-busy is set alongside the JS
    double-tap guards (profile save, payment submit, clear dues,
@@ -365,7 +365,7 @@ body {
   .tsx-icon { border: var(--border-width) solid CanvasText; }
   .btn-spinner { border-color: CanvasText; border-right-color: transparent; }
   /* G31g: the toast countdown bar is a coloured fill alone. */
-  .tsx-progress { border-top: 2px solid CanvasText; }
+  .tsx-progress { border-top: var(--border-width-2) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .tsx-message { color: var(--white); }

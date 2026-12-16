@@ -273,7 +273,7 @@
 .profile-form-save-note{grid-column:1/-1;margin:var(--space-1-5) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:var(--leading-1-5);overflow-wrap: break-word; overflow-wrap: anywhere;}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
-.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: 2px solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: var(--border-width-2) solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .profile-form-error[hidden] { display: none; }
 .contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }

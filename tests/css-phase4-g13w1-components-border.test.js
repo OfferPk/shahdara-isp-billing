@@ -70,8 +70,10 @@ test('G13w1-4: dead font mentions zero, stacks ride var(--font-sans)', () => {
 
 test('G13w1-5: tail pinned, hex zero, important and clip census unmoved', () => {
   // 1px shorthand sites and the 3px qr frame stay literal,
-  // disclosed for their own later slices.
-  assert.equal(accentLit('1px'), 252);
+  // disclosed for their own later slices. G13w6 rode the
+  // first 24 literal sites onto var(--border-width), so the
+  // disclosed tail is now 228.
+  assert.equal(accentLit('1px'), 228);
   assert.equal(accentLit('3px'), 1);
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 16);

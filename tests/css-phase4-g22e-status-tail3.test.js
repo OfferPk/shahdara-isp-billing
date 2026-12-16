@@ -56,11 +56,13 @@ test('G22e legacy colour rules deleted, borders kept locally', () => {
     '.sla-vip-badge { background: var(--color-info); color: var(--surface); }',
     '.register-advance-badge { display: inline-block',
   ]) assert.ok(!bare.includes(gone), `legacy rule still present: ${gone}`);
+  // G13w6: these local borders ride var(--border-width)
+  // (exactly 1px); the kept-locally intent is unchanged.
   for (const kept of [
-    '.shop-aging-badge { border: 1px solid var(--ds-warning-border); overflow-wrap: break-word; }',
+    '.shop-aging-badge { border: var(--border-width) solid var(--ds-warning-border); overflow-wrap: break-word; }',
     '.shop-aging-badge--red { border-color: var(--ds-danger-border); }',
-    '.shop-aging-remind-pill { color: var(--ds-success); border: 1px solid var(--ds-success-border); text-decoration: none; }',
-    '.month-end-wizard-status { border: 1px solid var(--line); }',
+    '.shop-aging-remind-pill { color: var(--ds-success); border: var(--border-width) solid var(--ds-success-border); text-decoration: none; }',
+    '.month-end-wizard-status { border: var(--border-width) solid var(--line); }',
     '.month-end-wizard-status--pass { border-color: var(--ds-success-border); }',
     '.month-end-wizard-status--warn { border-color: var(--ds-warning-border); }',
     '.register-advance-badge { margin-left: 6px; vertical-align: middle; }',

@@ -50,8 +50,9 @@ test('G13u0-2: remaining incident/backup/filter lines now anywhere', () => {
 
 test('G13u0-3: wrap census pinned after the twelve new lines', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word/g) || []).length, 12);
-  // G13u0: +12 prose/container rows anywhere; G13u3 clip2 +12 more (138 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 138);
+  // G13u0: +12 prose/container rows anywhere; G13u3 clip2 +12 more;
+  // G13u5 clip3 +12 more (150 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 150);
   assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 47);
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });

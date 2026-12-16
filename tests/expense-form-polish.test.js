@@ -371,7 +371,9 @@ test('expense form polish: single focus ring, compact Notes, full-width Record',
   assert.match(styles, /#expenseSubmit\{width:100%;min-height:46px !important\}/); // G42d0 probe: demoting loses to the flagged 44px floor, flag stays
   assert.match(styles, /#expenseCancel\{width:100%\}/);
   assert.match(styles, /#expenseForm\{padding-bottom:var\(--space-6\)\}/);
-  assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:var\(--space-2\)\}/);
+  // G13u5 clip3: the label row also gains overflow-wrap:anywhere so a
+  // long unbroken word cannot clip the row; layout declarations kept.
+  assert.match(styles, /\.expense-date-label-row\{display:flex;align-items:center;justify-content:space-between;gap:var\(--space-2\);overflow-wrap:anywhere\}/);
   // Scoped by id, not by a compound selector on the QC chips container
   // class: the backdated-payment-helper test slices styles.css from the
   // first occurrence of that container selector, so a compound selector

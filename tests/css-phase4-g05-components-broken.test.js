@@ -59,7 +59,7 @@ test('37-3a: billing-register wrappers are real flex boxes, not display:contents
 
 test('37-6: shared fieldset base kills the groove box, class rules still win', () => {
   const body = ruleBody(componentsCss, '\nfieldset {');
-  assert.ok(body.includes('border: 1px solid var(--line);'), 'token border, not groove');
+  assert.ok(body.includes('border: var(--border-width) solid var(--line);'), 'token border, not groove'); // G13z9: width rides exact token
   assert.ok(body.includes('border-radius: var(--radius-md);'), 'shared radius');
   assert.ok(body.includes('padding: var(--space-3);'), 'shared padding');
   assert.ok(body.includes('min-width: 0;'), 'fieldset cannot force overflow');

@@ -39,14 +39,14 @@ test('G31b: faded rows at the .85 floor (4l-1)', () => {
 
 test('G31b: forced-colors edges and pressed outline (30-1)', () => {
   const block = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)[1];
-  assert.match(block, /\.ds-status[^{]*\{ border: 1px solid CanvasText; \}/);
+  assert.match(block, /\.ds-status[^{]*\{ border: var\(--border-width\) solid CanvasText; \}/); // G13z9: width rides exact token
   assert.match(block, /\.roster-pill\[aria-pressed="true"\] \{ outline: 2px solid Highlight;/);
 });
 
 test('G31b: prefers-contrast unfades, reduced-transparency drops glass blur (4d-2, 33-2)', () => {
   const contrast = css.match(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/)[1];
   assert.match(contrast, /\.daisy-node-archived[^{]*\{ opacity: 1; \}/);
-  assert.match(contrast, /\.ds-status, \.backup-health-badge \{ border: 1px solid var\(--muted\); \}/);
+  assert.match(contrast, /\.ds-status, \.backup-health-badge \{ border: var\(--border-width\) solid var\(--muted\); \}/); // G13z9: width rides exact token
   const transparency = css.match(/@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/)[1];
   assert.match(transparency, /\.btn-neon-glass, \.btn-glass-secondary \{[^}]*backdrop-filter: none;/);
   assert.match(transparency, /-webkit-backdrop-filter: none;/);

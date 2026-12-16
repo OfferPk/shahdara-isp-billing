@@ -36,7 +36,7 @@ test('G31d: forced-colors edge covers the whole status family', () => {
   for (const cls of FAMILY) {
     assert.match(forced, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(forced, /border: 1px solid CanvasText;/);
+  assert.match(forced, /border: var\(--border-width\) solid CanvasText;/); // G13z9: width rides exact token
 });
 
 test('G31d: pending/overdue dashed, pressed chip Highlight outline', () => {
@@ -50,7 +50,7 @@ test('G31d: prefers-contrast muted edge on the same family', () => {
   for (const cls of FAMILY) {
     assert.match(contrast, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(contrast, /border: 1px solid var\(--muted\);/);
+  assert.match(contrast, /border: var\(--border-width\) solid var\(--muted\);/); // G13z9: width rides exact token
 });
 
 test('G31d: prefers-contrast unfades the calendar indicator', () => {

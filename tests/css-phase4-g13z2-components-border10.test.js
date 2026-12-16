@@ -25,9 +25,11 @@ const lit = (v) => (css.match(new RegExp(
 
 test('G13z2-1: census — literal 60 to 36, token sites 192 to 216', () => {
   // G13z5 rode the next 24 literal sites (incl. the dashed
-  // welcome-slip divider) onto the token: 12 literal / 240.
-  assert.equal(lit('1px'), 12);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 240);
+  // welcome-slip divider) onto the token: 0 literal / 252.
+  // G13z9 rode the final 12 literal sites onto the token,
+  // closing the lane: 0 literal / 252 token sites.
+  assert.equal(lit('1px'), 0);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 252);
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 1);
 });

@@ -234,7 +234,7 @@ test('SPEC PIN: core rows render literal TIA swatches (dark-mode safe) with the 
   // dark modal surface; the fill itself is the recorded fiber color.
   const css = readFileSync(new URL('../components.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.jc-swatch'));
-  assert.ok(css.includes('border: 1px solid var(--line)'));
+  assert.ok(css.includes('border: var(--border-width) solid var(--line)')); // G13z9: width rides exact token
   assert.ok(css.includes('.jc-core-row'));
 });
 

@@ -13728,7 +13728,22 @@ export const VISIBLE_TEXT_UR = {
   'Left Concentricity Error (µm):': 'بائیں ہم مرکزیت خرابی (µm):',
   'Right Concentricity Error (µm):': 'دائیں ہم مرکزیت خرابی (µm):',
   'Technician / Splicer Lead:': 'ٹیکنیشن / اسپلائسر سربراہ:',
-  'Joint Location / Closure ID:': 'جوائنٹ مقام / کلوزر ID:'
+  'Joint Location / Closure ID:': 'جوائنٹ مقام / کلوزر ID:',
+  // CSS Phase 4 G22i8 (content-words slice 141): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Shahdara Field Scenario:': 'شاہدرہ فیلڈ منظرنامہ:',
+  'Sleeve Standard Type:': 'سلیو معیار قسم:',
+  'Hot-Melt Adhesive Polymer:': 'گرم پگھلنے والا چپکنے والا پولیمر:',
+  'Polyolefin Outer Condition:': 'پولی اولیفن بیرونی حالت:',
+  'EVA Adhesive End Meniscus:': 'EVA چپکنے والا سرا مینیسکس:',
+  'Oven Temp (°C):': 'اوون درجہ حرارت (°C):',
+  'Cure Duration (sec):': 'سخت ہونے کا دورانیہ (سیکنڈ):',
+  'Air Bubble Count:': 'ہوا کے بلبلوں کی تعداد:',
+  'Max Bubble Diam (mm):': 'زیادہ سے زیادہ بلبلہ قطر (mm):',
+  'Bubble Over Splice Point:': 'اسپلائس نقطے پر بلبلہ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14901,7 +14916,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Scorecard month': 'اسکور کارڈ مہینہ',
   'Wallet ledger month': 'والٹ کھاتہ مہینہ',
   'Filter by wallet': 'والٹ کے مطابق چھانٹیں',
-  'Filter by verification status': 'تصدیق حالت کے مطابق چھانٹیں'
+  'Filter by verification status': 'تصدیق حالت کے مطابق چھانٹیں',
+  // CSS Phase 4 G22i8 (content-words slice 141): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Filter reconciliation view by bucket': 'بالٹی کے مطابق مفاہمت منظر چھانٹیں',
+  'Previous day': 'پچھلا دن',
+  'Register date': 'رجسٹر تاریخ',
+  'Next day': 'اگلا دن',
+  'Daily closing actions': 'روزانہ بندش کارروائیاں',
+  'Search receipts recorded today': 'آج درج رسیدیں تلاش کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

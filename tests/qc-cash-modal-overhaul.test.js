@@ -586,9 +586,9 @@ test('picker card geometry: figures sit inline on Row 1 — the full-width KPI l
   // floor drops 140px -> 100px — the chips row took the badges, so
   // a short name needs less room.
   assert.ok(left.includes('min-width: 100px'), 'the identity column must keep a short name visible at the 100px floor');
-  // The <=360px QC-7 media block stays: it still serves Field Mode,
+  // The <=380px QC-7 media block stays (G13v8 scale alignment): it still serves Field Mode,
   // which shares .qc3-card-main with different children.
-  assert.ok(stylesSrc.includes('@media (max-width: 360px)'), 'the QC-7 360px media block must stay for Field Mode');
+  assert.ok(stylesSrc.includes('@media (max-width: 380px)'), 'the QC-7 380px media block must stay for Field Mode');
 });
 
 // --- Tokens + fences ------------------------------------------------------------

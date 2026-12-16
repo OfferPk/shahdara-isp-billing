@@ -114,8 +114,8 @@ test('KPI grid: exactly 2 balanced cards; the dropped count survives in the filt
   assert.ok(!app.includes("$('#expenseEntryCount')"), 'no unguarded write to the deleted card');
   assert.ok(styles.includes('.expense-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}'),
     'scoped 2-col rule (placed after every .phase3-metric-grid rule, so it wins at 360px too)');
-  assert.ok(styles.includes('@media(max-width:360px) { .payroll-metric-grid { grid-template-columns:1fr; } }'),
-    'payroll grid goes 1-col at 360px (Saad card above Umair card)');
+  assert.ok(styles.includes('@media(max-width:380px) { .payroll-metric-grid { grid-template-columns:1fr; } }'),
+    'payroll grid goes 1-col at 380px (G13v8) (Saad card above Umair card)');
 });
 
 test('drawing form: collapsed behind + Add Drawing / Outlay; edit opens it, submit/cancel close it', () => {

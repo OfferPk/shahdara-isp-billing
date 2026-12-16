@@ -780,7 +780,7 @@ test('redesign: Account-ID pill — monospace digits, #fffbeb / #b45309 / #fde68
   assert.ok(base.includes('font-weight: 800'), 'Account-ID digits must be weight 800');
 });
 
-test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=500px), visual only', () => {
+test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=480px), visual only', () => {
   // D-34: visual only — the modal has no drag-to-dismiss today, and
   // none is added.
   assert.ok(pageSrc.includes('<div class="qc-modal-grabber" aria-hidden="true"></div>'), 'grabber element must exist at the top of the card');
@@ -789,14 +789,17 @@ test('redesign: grabber — 36x4px #cbd5e1 999px, mobile only (<=500px), visual 
   assert.ok(grabberAt > cardAt, 'grabber must sit inside the card');
   const base = ruleBlock(stylesSrc, '.qc-modal-grabber {');
   assert.ok(base.includes('display: none'), 'grabber must hide by default (desktop)');
-  const mediaAt = stylesSrc.indexOf('@media (max-width: 500px) {');
-  assert.ok(mediaAt >= 0, 'grabber must show only at <=500px (a new breakpoint)');
+  // G13v8: 500 aligned to the 480 scale step, which already has
+  // earlier blocks — anchor on the grabber block itself, not the
+  // first 480 in the sheet.
+  const mediaAt = stylesSrc.indexOf('@media (max-width: 480px) {\n  #quickCollectModal.qc-success-open .qc-modal-grabber');
+  assert.ok(mediaAt >= 0, 'grabber must show only at <=480px (G13v8 scale alignment)');
   const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt) + 1);
   assert.ok(media.includes('width: 36px'), 'grabber must be 36px wide');
   assert.ok(media.includes('height: 4px'), 'grabber must be 4px tall');
   assert.ok(media.includes('background: var(--color-slate-300)'), 'grabber must be #cbd5e1');
   assert.ok(media.includes('border-radius: var(--radius-pill)'), 'grabber must be fully rounded');
-  assert.ok(media.includes('display: block'), 'grabber must show at <=500px');
+  assert.ok(media.includes('display: block'), 'grabber must show at <=480px');
   assert.ok(!quickCollectSrc.includes('qc-modal-grabber'), 'no drag handler may exist (visual only)');
 });
 

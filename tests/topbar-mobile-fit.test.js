@@ -138,14 +138,14 @@ test('Sharafat 90: 360px topbar width budget fits with a 32px dot (288 <= 360)',
   assert.ok(styles.includes('#navDrawerToggle,#mobileCustomerSearchTrigger,#topbarPendingActionsBtn,.topbar-actions .theme-toggle{width:38px;height:38px;'),
     'nav toggle / search / pending-actions buttons are 38px at <=620px');
   assert.match(styles, /\.brand-mark \{ flex: 0 0 30px; width: 30px; height: 30px; font-size: 15px; \}/,
-    'brand mark is 30px at <=360px');
+    'brand mark is 30px at <=380px (G13v8)');
   assert.match(styles, /\.brand-copy \{ display: none; \}/, 'brand copy is hidden at <=480px (0px at 360px)');
   assert.match(styles, /\.topbar \.backup-health-badge \{ flex: 0 0 auto; width: 38px; min-width: 38px; padding: 0; justify-content: center; \}/,
     'backup badge is icon-only 38px at <=480px');
   assert.match(styles, /\.topbar #fieldModeToggleBtn \{ width: 38px; height: 38px;/,
     'field-mode button is 38px at <=620px');
   assert.match(styles, /\.topbar \{ padding: 0 6px; gap: var\(--space-1\); \}/, 'topbar padding is 0 6px at <=480px');
-  assert.match(styles, /\.topbar-actions \{ gap: 3px; \}/, 'topbar-actions gap is 3px at <=480px (later than the <=360px 2px rule, so 3px wins)');
+  assert.match(styles, /\.topbar-actions \{ gap: 3px; \}/, 'topbar-actions gap is 3px at <=480px (later than the <=380px 2px rule (G13v8), so 3px wins)');
   const fixed = 38 + 30 + 32 + 38 + 38 + 38 + 38; // nav toggle + brand mark + network dot + backup badge + search + pending actions + field mode
   const gaps = 3 * 4 + 4 * 3; // topbar gap 4px x 3 visible gaps + actions gap 3px x 4 gaps
   const padding = 12; // padding 0 6px
@@ -159,8 +159,8 @@ test('Sharafat 90: dot colours + topbar heights unchanged', () => {
   assert.match(nav, /\.network-status-dot\.offline \{\s*background: var\(--ds-strip-amber\);/, 'offline dot is still amber (G42a exact token)');
   const block = mediaBlock620();
   assert.ok(block.includes('.topbar{height:58px;max-height:64px;'), 'topbar is still 58px at <=620px');
-  assert.match(styles, /@media \(max-width: 360px\) \{\s*\.topbar \{ gap: var\(--space-1\); padding-inline: 6px; height: 56px; max-height: 64px; \}/,
-    'topbar is still 56px at <=360px');
+  assert.match(styles, /@media \(max-width: 380px\) \{\s*\.topbar \{ gap: var\(--space-1\); padding-inline: 6px; height: 56px; max-height: 64px; \}/,
+    'topbar is still 56px at <=380px (G13v8 scale alignment; 360px fit unchanged)');
 });
 
 // ---------------------------------------------------------------------------

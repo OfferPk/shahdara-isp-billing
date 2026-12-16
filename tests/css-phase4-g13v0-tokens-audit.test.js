@@ -196,7 +196,10 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // the used census grows by three and they leave below.
   // G14d9 re-pin: components rides --z-1055, --font-mono
   // and --qc-amber-shadow-2-8, so used grows by three.
-  assert.equal(names.filter((n) => used.has(n)).length, 355);
+  // G14e6 re-pin: dashboard rides --font-system,
+  // --font-system-ui and --font-system-compact, so the
+  // used census grows by three and they leave below.
+  assert.equal(names.filter((n) => used.has(n)).length, 358);
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -221,7 +224,6 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
-    '--font-system', '--font-system-compact', '--font-system-ui',
     '--radius-xl', '--z-sticky',
   ]);
 });

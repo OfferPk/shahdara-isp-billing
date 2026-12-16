@@ -1090,11 +1090,10 @@
   border-radius: var(--radius-xs);
   padding: var(--space-5) calc(var(--space-3) + var(--space-2-5));
   box-shadow: var(--dash-shadow-4-14-black4);
-  /* G14e1 dashboard tail audit: this literal system stack has
-     no exact token; the sans token leads with Inter, so riding
-     it would change the slip's rendering. It stays literal
-     until the tokens lane names the exact stack. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* G14e6 dashboard font ride: the slip's system stack now
+     rides the exact token named for it in G14e4 (the sans
+     token leads with Inter, so it could never serve here). */
+  font-family: var(--font-system);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -7214,11 +7213,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .dash-pill-good { background: var(--ds-success-bg); color: var(--ds-success); }
 .dash-col-100 { width: 100px; }
 .dash-svg-block { height: auto; max-width: 100%; display: block; }
-/* G14e1: the two fluid diagram stacks below are likewise
-   literal with no exact token (the card sibling already rides
-   the sans token); naming them belongs to the tokens lane. */
-.dash-svg-fluid { width: 100%; height: auto; font-family: system-ui, -apple-system, sans-serif; }
-.dash-svg-fluid-alt { width: 100%; height: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+/* G14e6: the two fluid diagram stacks ride the exact tokens
+   named for them in G14e4 (the card sibling already rides
+   the sans token). */
+.dash-svg-fluid { width: 100%; height: auto; font-family: var(--font-system-ui); }
+.dash-svg-fluid-alt { width: 100%; height: auto; font-family: var(--font-system-compact); }
 .dash-svg-card { width: 100%; height: auto; background: var(--bg-card); border-radius: var(--radius-xs); font-family: var(--font-sans); }
 
 /* G43g dashboard dark tail 2: foreground text on non-flipping status

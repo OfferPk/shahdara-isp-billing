@@ -61,7 +61,14 @@ test('G14e4-3: each sits with the font family in :root, before any dark block', 
 });
 
 test('G14e4-4: naming only — no sheet rides the new names yet', () => {
-  for (const f of ['dashboard.css', 'components.css', 'nav.css',
+  // G14e6 re-pin: dashboard is the consumer slice and
+  // rides each name exactly once; every other sheet
+  // still does not ride them.
+  const dash = strip(read('dashboard.css'));
+  for (const n of ['--font-system', '--font-system-ui', '--font-system-compact']) {
+    assert.equal(dash.split('var(' + n + ')').length - 1, 1, 'dashboard.css ' + n);
+  }
+  for (const f of ['components.css', 'nav.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--font-system', '--font-system-ui', '--font-system-compact']) {
@@ -71,13 +78,15 @@ test('G14e4-4: naming only — no sheet rides the new names yet', () => {
 });
 
 test('G14e4-5: the literal sites they will serve are still there, no hex added', () => {
+  // G14e6 re-pin: the three literal sites now ride their
+  // tokens, so no literal stack spelling remains here.
   const dash = strip(read('dashboard.css'));
   for (const stack of [
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
     'system-ui, -apple-system, sans-serif',
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   ]) {
-    assert.equal(dash.split('font-family: ' + stack + ';').length - 1, 1, stack);
+    assert.equal(dash.split('font-family: ' + stack + ';').length - 1, 0, stack);
   }
   for (const line of ['--font-system:', '--font-system-ui:', '--font-system-compact:']) {
     const def = tokens.slice(tokens.indexOf(line)).split(';')[0];

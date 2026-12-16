@@ -86,7 +86,8 @@ test('connection-health polish: white cards with 3px coloured left accents', () 
   const card = navCss.match(/\.health-stat-card \{[^}]*\}/s);
   assert.ok(card, 'card rule exists');
   assert.match(card[0], /background: var\(--surface/, 'card bg is white (surface token)');
-  assert.match(card[0], /border: 1px solid var\(--ds-line\);/, 'card border is the ds-line token');
+  // G13p6: width rides --border-width (exactly 1px), colour unchanged.
+  assert.match(card[0], /border: var\(--border-width\) solid var\(--ds-line\);/, 'card border is the ds-line token');
   assert.match(navCss, /\.health-stat-card--network \{[^}]*box-shadow: inset 3px 0 0 var\(--qc-mint-strong-text\);/s, 'Network accent is emerald');
   assert.match(navCss, /\.health-stat-card--cache \{[^}]*box-shadow: inset 3px 0 0 var\(--qc-blue-text\);/s, 'Cache accent is blue');
   assert.match(navCss, /\.health-stat-card--storage \{[^}]*box-shadow: inset 3px 0 0 var\(--qc-purple-text\);/s, 'Storage accent is purple');

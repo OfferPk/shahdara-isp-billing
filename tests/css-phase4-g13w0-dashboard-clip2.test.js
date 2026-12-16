@@ -58,7 +58,7 @@ test('G13w0-2: containers keep their chrome and list reset', () => {
 
 test('G13w0-3: exact dashboard overflow-wrap census after clip slice 2', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 261); // G13w2: twelve more containers upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 273); // G13w4: twelve more containers upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

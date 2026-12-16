@@ -104,10 +104,10 @@ function mediaBlock620() {
 
 test('Sharafat 90: <=620px hide selector no longer lists #networkStatusPill', () => {
   const block = mediaBlock620();
-  assert.ok(block.includes('.privacy-pill,#commandPaletteTrigger,#shortcutsHelpButton{display:none!important}'),
+  assert.ok(block.includes('.privacy-pill,#commandPaletteTrigger,#shortcutsHelpButton{display:none}'),
     'the hide selector keeps the privacy pill + the two dead IDs, without the network pill');
-  const hidden = [...block.matchAll(/([^{}]+)\{display:none!important\}/g)].map((m) => m[1]);
-  assert.ok(hidden.length > 0, 'at least one display:none!important rule exists in the block');
+  const hidden = [...block.matchAll(/([^{}]+)\{display:none(?:!important)?\}/g)].map((m) => m[1]); // G42c2: hide demoted, intent unchanged
+  assert.ok(hidden.length > 0, 'at least one display:none rule exists in the block');
   for (const selector of hidden) {
     assert.ok(!selector.includes('#networkStatusPill'), `no hide rule may list the pill: ${selector}`);
   }

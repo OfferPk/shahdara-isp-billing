@@ -13289,7 +13289,22 @@ export const VISIBLE_TEXT_UR = {
   'Route Flap Rate:': 'روٹ فلیپ شرح:',
   'Elapsed Decay Time:': 'گزرا ہوا زوال وقت:',
   'SOP Rotation Speed:': 'SOP گردش رفتار:',
-  'Live collection list (fully written-off bills excluded):': 'لائیو وصولی فہرست (مکمل معاف شدہ بل شامل نہیں):'
+  'Live collection list (fully written-off bills excluded):': 'لائیو وصولی فہرست (مکمل معاف شدہ بل شامل نہیں):',
+  // CSS Phase 4 G22f9 (content-words slice 112): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Eligible customers:': 'اہل گاہک:',
+  'Passphrase Hint:': 'پاس فریز اشارہ:',
+  'Verification Confirmed:': 'تصدیق مکمل:',
+  'Estimated Rx Power (ONU):': 'تخمینی Rx پاور (ONU):',
+  'Link Power Margin:': 'لنک پاور مارجن:',
+  'Sensitivity Floor:': 'حساسیت حد:',
+  'Max Theoretical Download:': 'زیادہ سے زیادہ نظریاتی ڈاؤن لوڈ:',
+  'Peak Hour CIR Floor:': 'پیک آور CIR حد:',
+  'Gateway Ping Latency:': 'گیٹ وے پنگ تاخیر:',
+  'Inspecting Unit:': 'زیر معائنہ یونٹ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14216,7 +14231,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close OTDR Ghost Modal': 'OTDR گھوسٹ موڈل بند کریں',
   'Close Ribbon QA Modal': 'ربن QA موڈل بند کریں',
   'Close Fast Connector QA Modal': 'فاسٹ کنیکٹر QA موڈل بند کریں',
-  'Close ADSS Sag QA Modal': 'ADSS سیگ QA موڈل بند کریں'
+  'Close ADSS Sag QA Modal': 'ADSS سیگ QA موڈل بند کریں',
+  // CSS Phase 4 G22f9 (content-words slice 112): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close Armored Cable QA Modal': 'بکتر بند کیبل QA موڈل بند کریں',
+  'Close Cable Jetting QA Modal': 'کیبل جیٹنگ QA موڈل بند کریں',
+  'Close Tube Slitting QA Modal': 'ٹیوب سلٹنگ QA موڈل بند کریں',
+  'Close search sheet': 'تلاش شیٹ بند کریں',
+  'Clear search text': 'تلاش متن صاف کریں',
+  'Filter subscribers by billing status': 'بلنگ حالت کے مطابق صارفین فلٹر کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

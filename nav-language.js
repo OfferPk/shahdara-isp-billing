@@ -13972,7 +13972,23 @@ export const VISIBLE_TEXT_UR = {
   'Deployed Ports': 'تعینات پورٹس',
   'Total provisioned capacity': 'کل فراہم کردہ گنجائش',
   'Active + offline drops': 'فعال + آف لائن ڈراپس',
-  'Available for new connections': 'نئے کنکشنز کے لیے دستیاب'
+  'Available for new connections': 'نئے کنکشنز کے لیے دستیاب',
+  // CSS Phase 4 G22k4 (content-words slice 157): the wider
+  // census continues with the port and delinquency words,
+  // exact-match like the entries above. Proper names,
+  // emoji labels, short codes, units, value placeholders
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'Port utilization rate': 'پورٹ کے استعمال کی شرح',
+  'Capacity threshold': 'گنجائش کی حد',
+  'Near-term subscriber additions': 'قریبی مدت میں صارفین کا اضافہ',
+  'Quarterly network scaling': 'سہ ماہی نیٹ ورک کی توسیع',
+  'Annual FTTH rollout target': 'سالانہ ایف ٹی ٹی ایچ آغاز کا ہدف',
+  'Deploy secondary enclosures': 'ثانوی خانے تعینات کریں',
+  'Across all sectors': 'تمام شعبوں میں',
+  'Gross unpaid ledger': 'کل غیر ادا شدہ کھاتہ',
+  'Healthy Pacing': 'صحت مند رفتار',
+  'Total Fleet Units': 'فلیٹ کی کل اکائیاں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

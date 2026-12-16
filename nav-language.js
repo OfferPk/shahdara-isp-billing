@@ -14020,7 +14020,23 @@ export const VISIBLE_TEXT_UR = {
   'Photovoltaic Generation': 'شمسی توانائی کی پیداوار',
   'Grid Online': 'گرڈ آن لائن',
   'OUTSIDE PLANT (OSP) MECHANICAL SAFETY': 'بیرونی پلانٹ (او ایس پی) مکینیکل حفاظت',
-  'Pole Ground-line Moment': 'کھمبے کی زمینی لائن کا مومنٹ'
+  'Pole Ground-line Moment': 'کھمبے کی زمینی لائن کا مومنٹ',
+  // CSS Phase 4 G22k7 (content-words slice 160): the wider
+  // census continues with the aerial and microwave words,
+  // exact-match like the entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'Vertical Road Margin': 'عمودی سڑک کا فاصلہ',
+  'Tensile Load Ratio': 'کھچاؤ بوجھ کا تناسب',
+  'SAFE (OPTIMAL)': 'محفوظ (بہترین)',
+  'PtP Backhaul Path': 'نقطہ تا نقطہ بیک ہال راستہ',
+  'Fade Margin Headroom': 'فیڈ مارجن کی گنجائش',
+  'Adaptive Modulation': 'موافق ماڈیولیشن',
+  'FULL CAPACITY': 'مکمل گنجائش',
+  'Aerial Distribution Node': 'فضائی تقسیم کا نوڈ',
+  'Sleeve Fill Factor': 'سلیو بھرنے کا تناسب',
+  'Macro-Bend Insertion Loss': 'بڑے موڑ کا اندراج نقصان'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -323,18 +323,20 @@ test('total-install G2b: the pulse dot reuses ds-pulse, gated for reduced motion
   // ds-pulse has no reduced-motion gate of its own, so the dot's
   // animation is scoped under no-preference.
   const noPrefAt = dashboardCss.indexOf('@media (prefers-reduced-motion: no-preference)');
-  const dotAnimAt = dashboardCss.indexOf('animation: ds-pulse 1.4s ease-in-out infinite;');
+  // G13o0: pulse duration rides calc on the motion scale
+  // (spin step doubled = the old literal, exact value).
+  const dotAnimAt = dashboardCss.indexOf('animation: ds-pulse calc(var(--motion-spin) * 2) ease-in-out infinite;');
   assert.ok(noPrefAt >= 0 && dotAnimAt > noPrefAt, 'the dot pulse runs only when motion is allowed');
 });
 
 test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + tap scale', () => {
   for (const [n, delay] of [[1, '0ms'], [2, '90ms'], [3, '180ms']]) {
-    assert.ok(dashboardCss.includes(`#totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(${n}) {\n    animation: total-install-pop-in .45s ease-out ${delay} backwards;`), `tile ${n} pops in at ${delay}`);
+    assert.ok(dashboardCss.includes(`#totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(${n}) {\n    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out ${delay} backwards;`), `tile ${n} pops in at ${delay}`);
   }
   assert.ok(dashboardCss.includes('@keyframes total-install-pop-in'), 'the pop-in keyframes exist');
   // `backwards` fill (not `both`): after the pop-in ends the transform
   // must release, or the :active tap scale below could never apply.
-  assert.ok(!dashboardCss.includes('total-install-pop-in .45s ease-out 0ms both'), 'no `both` fill on the pop-in');
+  assert.ok(!dashboardCss.includes('total-install-pop-in calc(var(--motion-med) * 3) ease-out 0ms both'), 'no `both` fill on the pop-in');
   assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric:active {\n  transform: scale(.96);'), 'tap feedback scales the tile');
   assert.ok(dashboardCss.includes('#totalInstallationSection .hisaab-metric {\n  transition: transform var(--motion-fast) ease;'), 'the tap transition lives on the tile (press + release)');
   // The sheen: 5s cycle, sweep in the first ~20% then hold (no

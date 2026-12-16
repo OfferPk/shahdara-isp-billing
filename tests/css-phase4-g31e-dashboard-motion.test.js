@@ -21,7 +21,9 @@ test('G31e: exact-scale fill duration on the motion token', () => {
 
 test('G31e: no will-change, decorative animations stay gated', () => {
   assert.doesNotMatch(css, /will-change/);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?animation: ds-pulse 1\.4s ease-in-out infinite;/);
+  // G13o0: pulse duration rides calc on the motion scale
+  // (spin step doubled = the old literal, exact value).
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?animation: ds-pulse calc\(var\(--motion-spin\) \* 2\) ease-in-out infinite;/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.summary-card::before/);
 });
 

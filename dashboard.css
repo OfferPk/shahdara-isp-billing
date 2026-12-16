@@ -5444,7 +5444,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 @media (prefers-reduced-motion: no-preference) {
   #totalInstallationSection .total-install-dot {
-    animation: ds-pulse 1.4s ease-in-out infinite;
+    animation: ds-pulse calc(var(--motion-spin) * 2) ease-in-out infinite;
   }
   /* Glass sheen on the collected tile: a diagonal translucent sweep
      in the first ~20% of a 5s cycle, then hold; transform-only, so no
@@ -5469,13 +5469,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
      ends the transform must release, or the :active tap scale above
      could never apply. */
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(1) {
-    animation: total-install-pop-in .45s ease-out 0ms backwards;
+    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 0ms backwards;
   }
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(2) {
-    animation: total-install-pop-in .45s ease-out 90ms backwards;
+    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 90ms backwards;
   }
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(3) {
-    animation: total-install-pop-in .45s ease-out 180ms backwards;
+    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 180ms backwards;
   }
 }
 @keyframes total-install-sheen {

@@ -4888,7 +4888,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .btn-conflict-action {
   font: 700 var(--text-px-11-5)/var(--leading-1-2) var(--font-sans);
   padding: 5px var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   cursor: pointer;
   border: var(--border-width) solid transparent;
   /* P3-3a: the .btn-accept/.btn-keep/.btn-merge :hover rules change only the
@@ -5115,7 +5115,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 90px;
   padding: 5px var(--space-2);
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   font: 600 var(--text-md)/var(--leading-1-2) var(--font-sans);
   color: var(--ink);
@@ -5383,7 +5383,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .quick-qty-btn {
   padding: var(--space-1-5) var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: var(--border-width) solid var(--line-strong);
   background: var(--bg-subtle);
   color: var(--ink);
@@ -5519,7 +5519,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1) var(--space-2-5);
   font-size: var(--text-table-head);
   font-weight: 700;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--bg-soft);
   color: var(--ink);
   border: var(--border-width) solid var(--border);
@@ -5601,7 +5601,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
 }
 
 [data-theme="dark"] .otdr-trace-modal,
@@ -6060,7 +6060,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fdt-allocation-modal {
   width: min(94vw, 860px);
   max-height: 90vh;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
@@ -6120,7 +6120,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   gap: var(--space-1-5);
   padding: var(--space-1-5) var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--mint);
   border: var(--border-width) solid var(--line);
   font-size: var(--text-px-11-5);
@@ -6202,7 +6202,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fdt-form-group input,
 .fdt-form-group select {
   padding: var(--space-1-5) var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: var(--border-width) solid var(--line);
   font-size: var(--text-md);
   background: var(--input-bg);
@@ -6226,7 +6226,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--white);
   border: none;
   padding: 7px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-px-12-5);
   font-weight: 600;
   cursor: pointer;
@@ -6240,7 +6240,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border: var(--border-width) solid var(--line);
   color: var(--color-slate-700);
   padding: 7px var(--space-3);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   cursor: pointer;
 }
@@ -6250,7 +6250,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   color: var(--white);
   border: none;
   padding: 7px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-px-12-5);
   font-weight: 600;
   cursor: pointer;
@@ -6300,7 +6300,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .ont-diagnostics-modal {
   width: min(94vw, 840px);
   max-height: 90vh;
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
@@ -6359,7 +6359,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .ont-form-group input,
 .ont-form-group select {
   padding: var(--space-1-5) var(--space-2-5);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   border: var(--border-width) solid var(--line);
   font-size: var(--text-md);
   background: var(--input-bg);
@@ -6394,7 +6394,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-3);
   background: var(--mint);
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
@@ -6427,7 +6427,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fiber-probe-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 680px;
@@ -6488,7 +6488,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: var(--text-table-head);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   display: inline-block;
   width: fit-content;
   overflow-wrap: anywhere;
@@ -6596,7 +6596,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-2-5);
   font-size: var(--text-md);
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   background: var(--surface);
   color: var(--ink);
 }
@@ -6613,7 +6613,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--color-info);
   color: var(--white);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   padding: var(--space-2) 14px;
   font-size: var(--text-tab);
   font-weight: 700;
@@ -6656,7 +6656,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-2) var(--space-3);
   background: var(--mint);
   border: var(--border-width) solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-6);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
@@ -6705,7 +6705,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .splitter-tree-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 680px;
@@ -6744,7 +6744,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .macro-bend-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 680px;
@@ -6782,7 +6782,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .attenuator-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 680px;
@@ -6820,7 +6820,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .orl-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 680px;
@@ -6858,7 +6858,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-cleaver-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   max-width: 720px;

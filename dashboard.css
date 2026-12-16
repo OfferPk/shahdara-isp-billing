@@ -1732,9 +1732,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   background: var(--surface);
 }
 
-.ltv-modal-card,
+.ltv-modal-card {
+  max-width: 720px;
+  overflow-wrap: anywhere;
+}
+
 .incident-modal-card {
   max-width: 720px;
+  overflow-wrap: anywhere;
 }
 
 .ltv-kpi-summary-grid {
@@ -2314,6 +2319,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .solar-modal-card {
   max-width: 920px;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .chart-card-solar {
@@ -2333,6 +2339,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .aerial-modal-card {
   max-width: 940px;
+  overflow-wrap: anywhere;
 }
 
 .aerial-svg {
@@ -2359,6 +2366,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .microwave-modal-card {
   max-width: 940px;
+  overflow-wrap: anywhere;
 }
 
 .microwave-svg {
@@ -2385,6 +2393,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .splice-modal-card {
   max-width: 940px;
+  overflow-wrap: anywhere;
 }
 
 .splice-closure-svg {
@@ -2411,6 +2420,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .jetting-modal-card {
   max-width: 940px;
+  overflow-wrap: anywhere;
 }
 
 .duct-jetting-svg {
@@ -2437,6 +2447,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .pon-dba-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .pon-dba-svg {
@@ -2463,6 +2474,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .splicer-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .splicer-svg {
@@ -2489,6 +2501,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .bgp-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .bgp-svg {
@@ -2515,6 +2528,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .iptv-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .iptv-svg {
@@ -2541,6 +2555,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .dns-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .dns-compact-svg,

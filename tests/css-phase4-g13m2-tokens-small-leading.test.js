@@ -7,8 +7,9 @@
 // (1-25 = 1.25), defined once and never redefined for dark, and
 // every site rides its token at the identical value — visual
 // no-op in both themes. The 7 px line-heights in payments-list
-// (15/16/17/18px table-row absolutes) stay literal: a px token
-// name would collide with the unitless scale spelling. No new
+// (15/16/17/18px table-row absolutes) stayed literal here; G13m5
+// named them --leading-px-* (distinct spelling, no collision
+// with the unitless scale) and they ride tokens now. No new
 // hex, parity untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,10 +57,12 @@ test('G13m2-3: all 16 sites ride leading tokens, per-sheet census', () => {
   assert.equal(total, 16);
 });
 
-test('G13m2-4: px line-heights stay literal in payments-list only', () => {
+test('G13m2-4: px line-heights ride --leading-px-* tokens (G13m5)', () => {
+  // G13m5: the 7 payments-list px absolutes now ride exact-value
+  // --leading-px-* tokens; no px literal remains in any small sheet.
   for (const [f, css] of Object.entries(sheets)) {
     const n = (css.match(/line-height:\s*[0-9.]+px/g) || []).length;
-    assert.equal(n, f === 'payments-list.css' ? 7 : 0, f);
+    assert.equal(n, 0, f);
   }
 });
 

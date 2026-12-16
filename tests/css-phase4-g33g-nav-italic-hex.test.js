@@ -32,10 +32,11 @@ test('G33g: WhatsApp hex rides its exact token', () => {
 
 test('G33g: nav distinct hex census is the audited tail', () => {
   const distinct = new Set(css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
-  assert.equal(distinct.size, 2, `nav.css has ${distinct.size} distinct hex`);
+  // G13s0: 2 -> 0, both sky hexes ride their named tokens.
+  assert.equal(distinct.size, 0, `nav.css has ${distinct.size} distinct hex`);
   for (const h of ['#93c5fd', '#7dd3fc']) {
-    assert.ok(css.toLowerCase().includes(h),
-      `${h} dark-scoped, no exact token, stays disclosed`);
+    assert.ok(!css.toLowerCase().includes(h),
+      `${h} migrated to its named token in G13s0`);
   }
 });
 

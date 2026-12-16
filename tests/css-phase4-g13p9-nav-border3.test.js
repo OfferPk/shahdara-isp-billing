@@ -56,6 +56,6 @@ test('G13p9-4: converted sample sites ride the token', () => {
 
 test('G13p9-5: CRLF, hex and important census unmoved', () => {
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  assert.equal(new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).size, 2);
+  assert.equal(new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).size, 0); // G13s0: sky tokens, hex 2 -> 0
   assert.equal((css.match(/!important/g) || []).length, 21);
 });

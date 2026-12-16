@@ -39,11 +39,10 @@ test('G13r5-2: sky hues sit in :root before any dark block', () => {
   }
 });
 
-test('G13r5-3: values are the exact literals still rendered in nav.css', () => {
-  // Naming only, so both literals remain until the nav
-  // consumer slice rides the tokens.
+test('G13r5-3: values are the exact literals formerly rendered in nav.css', () => {
+  // G13s0: nav consumer slice rides the tokens, literals gone.
   for (const value of Object.values(SKY)) {
-    assert.equal(nav.split('color: ' + value + ';').length - 1, 1, value);
+    assert.equal(nav.split('color: ' + value + ';').length - 1, 0, value);
   }
 });
 
@@ -52,9 +51,12 @@ test('G13r5-4: both nav consumers are dark-scoped rules', () => {
   assert.ok(nav.includes('[data-theme="dark"] .pending-promise-note'));
 });
 
-test('G13r5-5: no sheet rides the sky tokens yet', () => {
-  for (const f of ['nav.css', 'dashboard.css', 'components.css',
-    'styles.css']) {
+test('G13r5-5: only nav.css rides the sky tokens', () => {
+  // G13s0: nav is the consumer; other sheets still do not ride.
+  for (const name of Object.keys(SKY)) {
+    assert.ok(nav.includes('var(' + name + ')'), 'nav.css ' + name);
+  }
+  for (const f of ['dashboard.css', 'components.css', 'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(SKY)) {
       assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);

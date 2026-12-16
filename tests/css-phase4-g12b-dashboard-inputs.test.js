@@ -55,7 +55,8 @@ test('4g-2: raised sites keep 44px floor and geometry', () => {
   // G33d: dead DM Sans stack now rides var(--font-sans) (Inter already
   // rendered via the body lock); weight/size/leading intent unchanged.
   assert.ok(dashboardCss.includes(
-    ".otdr-select {\n  font: 600 var(--text-md)/1.3 var(--font-sans);"));
+    // G13n1: leading rides its exact-value token; value unchanged.
+    ".otdr-select {\n  font: 600 var(--text-md)/var(--leading-1-3) var(--font-sans);"));
 });
 
 test('leftover: dashboard-modal-table-wrap styled, dark border present', () => {

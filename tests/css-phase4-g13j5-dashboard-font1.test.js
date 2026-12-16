@@ -49,7 +49,8 @@ test('G13j5-1: card titles use the exact card-name token in shorthand', () => {
 
 test('G13j5-2: stat values use the exact card-name token in shorthand', () => {
   for (const sel of VALUE_SELECTORS) {
-    assert.match(ruleBody(sel), /font:\s*800 var\(--text-card-name\)\/1\.2 var\(--font-sans\)/, sel);
+    // G13n1: leading rides its exact-value token; value unchanged.
+    assert.match(ruleBody(sel), /font:\s*800 var\(--text-card-name\)\/var\(--leading-1-2\) var\(--font-sans\)/, sel);
   }
 });
 

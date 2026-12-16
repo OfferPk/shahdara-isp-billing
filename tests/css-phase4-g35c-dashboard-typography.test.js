@@ -20,7 +20,8 @@ test('G35c no dashboard font declaration below the label floor', () => {
 });
 
 test('G35c table head keeps the deliberate table-head token', () => {
-  assert.ok(code.includes('font: 700 var(--text-table-head)/1.3'), 'modal table head uses table-head token');
+  // G13n1: leading rides its exact-value token; value unchanged.
+  assert.ok(code.includes('font: 700 var(--text-table-head)/var(--leading-1-3)'), 'modal table head uses table-head token');
 });
 
 test('G35c amounts and totals are 16px step, bold', () => {

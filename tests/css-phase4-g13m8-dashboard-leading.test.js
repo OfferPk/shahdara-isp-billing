@@ -50,11 +50,12 @@ test('G13m8-3: only the 4 unmatched longhands stay literal', () => {
 });
 
 test('G13m8-4: shorthand leadings untouched, named for next slice', () => {
+  // G13n1 took that next slice: all 23 shorthand leadings now
+  // ride the exact-value tokens (census pinned in G13n1-2), so
+  // no literal shorthand leading remains here.
   const sh = [...dash.matchAll(/font:[^;]*?\/([0-9.]+)\s/g)].map((m) => m[1]);
-  const census = {};
-  for (const v of sh) census[v] = (census[v] || 0) + 1;
-  assert.deepEqual(census, { '1': 2, '1.2': 12, '1.25': 1, '1.3': 8 });
-  assert.ok(!/font:[^;]*var\(--leading-/.test(dash));
+  assert.deepEqual(sh, []);
+  assert.equal((dash.match(/font:[^;]*\/var\(--leading-/g) || []).length, 23);
 });
 
 test('G13m8-5: sample sites keep selector, only leading spelling moves', () => {

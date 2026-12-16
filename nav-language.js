@@ -13488,7 +13488,22 @@ export const VISIBLE_TEXT_UR = {
   'Mechanical Splice Preset:': 'مکینیکل اسپلائس پیش سیٹ:',
   'Splice Element Type:': 'اسپلائس عنصر قسم:',
   'Index Matching Gel State:': 'انڈیکس میچنگ جیل حالت:',
-  'Fiber 1 Cleave Angle (°):': 'فائبر 1 کلیو زاویہ (°):'
+  'Fiber 1 Cleave Angle (°):': 'فائبر 1 کلیو زاویہ (°):',
+  // CSS Phase 4 G22h2 (content-words slice 125): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Fiber 2 Cleave Angle (°):': 'فائبر 2 کلیو زاویہ (°):',
+  'Butt Gap (µm):': 'بٹ گیپ (µm):',
+  'Tensile Pull-out (N):': 'کھنچاؤ نکالنا (N):',
+  'Area / Span Location:': 'علاقہ / اسپین مقام:',
+  'Restoration Lineman:': 'بحالی لائن مین:',
+  'Restoration Notes:': 'بحالی نوٹس:',
+  'Inspection Preset:': 'معائنہ پیش سیٹ:',
+  'Location / Port:': 'مقام / پورٹ:',
+  'Probe Magnification:': 'پروب بڑائی:',
+  'Core Scratches (Zone A):': 'کور خراشیں (زون A):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14519,7 +14534,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Claim month': 'کلیم مہینہ',
   'Box connector polish': 'باکس کنیکٹر پالش',
   'New splitter port': 'نیا اسپلٹر پورٹ',
-  'Cable label': 'کیبل لیبل'
+  'Cable label': 'کیبل لیبل',
+  // CSS Phase 4 G22h2 (content-words slice 125): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Cores': 'کورز',
+  'Cable': 'کیبل',
+  'Core': 'کور',
+  'Joint closure': 'جوائنٹ بندش',
+  'Summary language': 'خلاصہ زبان',
+  'WhatsApp monthly summary': 'واٹس ایپ ماہانہ خلاصہ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

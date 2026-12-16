@@ -1,0 +1,72 @@
+// CSS Phase 4 G13u4 — components clip + text tail 85 (components.css only).
+// The segmented control, spares toggle, field mode zone filters, field
+// mode hud, hud tile, customer button, nearby panel, badge row, id area,
+// advance toggle, waada chips and loose change row had no overflow-wrap
+// on these rules. They are prose/container rows whose long unbroken words
+// cannot shrink min-content under break-word, so they gain anywhere
+// (inherited by text descendants, twelve declarations in all).
+// Pill/badge/amount nowrap and design-pinned one-line ellipsis stay.
+// No hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../components.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+function ruleBody(selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const ms = [...bare.matchAll(new RegExp(`(?:^|[,{}])\\s*${esc}(?:\\s*,[^{]*)?\\s*\\{([^}]*)\\}`, 'gm'))];
+  assert.ok(ms.length, `${selector} rule exists`);
+  return ms.map((m) => m[1]).join('\n');
+}
+
+const ANYWHERE_SELECTORS = [
+  '.ds-segmented',
+  '.dfib-spares-toggle',
+  '.field-mode-zone-filters',
+  '.field-mode-hud',
+  '.field-mode-hud-tile',
+  '.field-mode-customer-btn',
+  '.field-mode-nearby',
+  '.field-mode-badge-row',
+  '.field-mode-id-area',
+  '.field-mode-advance-toggle',
+  '.field-mode-waada-chips',
+  '.field-mode-loose-change',
+];
+
+test('G13u4-1: card/form/section lines now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(0, 6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13u4-2: remaining container/form lines now anywhere', () => {
+  for (const sel of ANYWHERE_SELECTORS.slice(6)) {
+    assert.match(ruleBody(sel), /overflow-wrap:\s*anywhere;/, sel);
+  }
+});
+
+test('G13u4-3: wrap census pinned after the twelve new lines', () => {
+  // G13u4: break-word unchanged (376 total).
+  assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
+  // G13u4: +12 prose/container rows anywhere (770 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 770);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
+  assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
+});
+
+test('G13u4-4: design ellipsis and nowrap sites kept', () => {
+  assert.match(ruleBody('.mohalla-card-name'), /text-overflow:\s*ellipsis;/);
+  assert.match(ruleBody('.vel-row-label'), /text-overflow:\s*ellipsis;/);
+  assert.ok((bare.match(/white-space:\s*nowrap;/g) || []).length >= 50);
+});
+
+test('G13u4-5: lines keep their styling, only wrap added; no hex', () => {
+  assert.match(ruleBody('.ds-segmented'), /display:\s*flex;/);
+  assert.match(ruleBody('.field-mode-hud'), /display:\s*grid;/);
+  assert.match(ruleBody('.field-mode-zone-filters'), /flex-wrap:\s*wrap;/);
+  const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
+  assert.equal(distinct.size, 0);
+});

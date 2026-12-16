@@ -303,6 +303,7 @@ input[readonly], textarea[readonly] {
   border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius);
   background: var(--ds-tabs-bg);
+  overflow-wrap: anywhere;
 }
 .ds-segmented__button {
   flex: 1 1 0;
@@ -778,7 +779,7 @@ input[readonly], textarea[readonly] {
 .dfib-add-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .dfib-add-row .form-input { flex: 1 1 200px; min-width: 0; }
 .dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.dfib-spares-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); margin: var(--space-2) 0; }
+.dfib-spares-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .dfib-cable-list { display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .dfib-cable-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .dfib-cable-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
@@ -1057,6 +1058,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Field Mode 6 fixes: the area pills are ONE horizontal scroll strip —
    the 17 wrapped pills filled 100% of the screen and hid every
@@ -1139,6 +1141,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   grid-template-columns: 1fr 1fr;
   gap: var(--space-2-5);
   margin: var(--space-2-5) 0 var(--space-3);
+  overflow-wrap: anywhere;
 }
 .field-mode-hud-tile {
   display: flex;
@@ -1147,6 +1150,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   min-width: 0;
   border-radius: var(--ds-radius);
   padding: var(--space-2-5) var(--space-3);
+  overflow-wrap: anywhere;
 }
 .field-mode-hud-tile--remaining {
   background: linear-gradient(135deg, var(--qc-amber-bg) 0%, var(--fm-hud-amber-mid) 100%);
@@ -1201,6 +1205,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   padding: var(--space-2-5) var(--space-3);
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .field-mode-customer-btn.is-selected {
   border-color: var(--green);
@@ -1239,6 +1244,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
 }
 .field-mode-nearby-head {
   display: flex;
@@ -1313,6 +1319,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: 6px;
   flex-wrap: wrap;
   margin-top: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .field-mode-status-dot {
   flex: none;
@@ -1329,6 +1336,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: 6px;
   flex-wrap: wrap;
   margin-top: var(--space-1);
+  overflow-wrap: anywhere;
 }
 .field-mode-id-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1361,6 +1369,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 700;
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .field-mode-advance-toggle input {
   width: 22px;
@@ -1499,6 +1508,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-waada-chip {
   min-height: 44px;
@@ -1519,6 +1529,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   gap: var(--space-2);
   margin-top: var(--space-2-5);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-mode-loose-chip {
   min-height: 48px;

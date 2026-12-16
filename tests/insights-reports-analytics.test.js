@@ -100,7 +100,7 @@ test('S1: shortBarMonthLabel already yields the compact form', () => {
 test('C4: the KPI figures are explicitly left-aligned', () => {
   const rule = styles.match(/\.summary-value,\s*\.phase3-metric strong\s*\{[\s\S]*?\}/);
   assert.ok(rule, '.phase3-metric strong rule exists');
-  assert.ok(rule[0].includes('text-align:left'), 'figures are left-aligned, not floating right');
+  assert.ok(rule[0].includes('text-align:start'), 'figures are start-aligned (G13x7 logical), not floating right');
 });
 
 // ---------- C5: Business Health Score clutter ----------

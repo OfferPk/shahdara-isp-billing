@@ -114,7 +114,7 @@ test('monthly cards left-align values at phone widths; register rows untouched',
   for (const n of [2, 3, 5, 6]) {
     assert.ok(block700.includes(`.monthly-report-list .report-row > .report-cell:nth-of-type(${n}) .report-cell-value`), `nth-of-type(${n})`);
   }
-  assert.ok(block700.includes('text-align: left'));
+  assert.ok(block700.includes('text-align: start'), 'monthly values start-align (G13x7 logical)');
   assert.ok(!css.includes('.register-row .report-cell-value'), 'no override touches register rows');
 });
 

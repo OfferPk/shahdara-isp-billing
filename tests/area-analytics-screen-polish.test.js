@@ -259,9 +259,9 @@ test('I4a: link card is renamed to the ledger view (not removed — the target i
 test('I4b: link card keeps its right edge clear of the 50px speed-dial FAB zone', () => {
   const m = styles.match(/\.analytics-link-card\{([^}]*)\}/);
   assert.ok(m, 'the .analytics-link-card rule exists');
-  const pr = m[1].match(/padding-right:\s*(\d+)px/);
+  const pr = m[1].match(/padding-inline-end:\s*(\d+)px/);
   assert.ok(pr && Number(pr[1]) >= 56,
-    'the card needs padding-right >= 56px (FAB is 46px at 16px from the edge = 62px zone)');
+    'the card needs padding-inline-end >= 56px (FAB rides inset-inline-end, 46px at 16px from the edge = 62px zone; G13x7 logical)');
     // Home Billing dashboard polish (2026-12-05, item 7): the FAB
     // shrank 50px -> 46px, so the zone is 62px now; 62 - 12px card
     // offset = 50px intrusion, still under the 56px pin.

@@ -1,4 +1,4 @@
-:root{font-family:var(--font-sans);color:#182e2a;background:var(--color-neutral-100);font-synthesis:none;text-rendering:optimizeLegibility;}html{scroll-padding-top:64px;scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(ellipse at 86% -10%,#e3f2ed 0,transparent 35%),var(--color-neutral-100)}.skip-link{position:absolute;left:-999px;top:8px;background:#fff;padding:12px;z-index:5}.skip-link:focus{left:8px}.topbar{height:78px;background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 clamp(16px,4vw,56px);position:sticky;top:0;z-index:50}.brand-mark{width:40px;height:40px;border-radius:13px;background:var(--green);color:white;display:grid;place-items:center;font:800 22px var(--font-sans);box-shadow:0 5px 12px #0e5b4d30}.brand-copy h1{font:700 16px var(--font-sans);margin:0;letter-spacing:-.35px}.brand-copy p{font-size:11px;color:var(--muted);margin:2px 0 0}.brand-title-short{display:none}.brand-title-full{display:inline}.privacy-pill{margin-inline-start:auto;display:flex;align-items:center;gap:8px;border:1px solid #d7e9e1;background:#f6fbf8;color:#426559;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:600}.privacy-dot{width:7px;height:7px;border-radius:50%;background:#2a9b70;box-shadow:0 0 0 3px #2a9b7020}.app-shell{max-width:1320px;margin:26px auto 22px;padding:0 24px;min-height:calc(100vh - 172px);display:grid;grid-template-columns:330px minmax(0,1fr);gap:22px}.customer-pane,.detail-pane{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);min-width:0;overflow-wrap:anywhere}.customer-pane{height:calc(100vh - 146px);min-height:590px;position:sticky;top:100px;display:flex;flex-direction:column;overflow:hidden}.pane-heading{padding:24px 22px 16px;display:flex;align-items:center;justify-content:space-between;overflow-wrap:anywhere}.eyebrow{font-size:10px;font-weight:700;letter-spacing:1.1px;color:#5c6e66;margin:0 0 6px}.pane-heading h2,.welcome-card h2,.detail-title-row h2,.ledger-heading h3,.modal h2{font:700 21px var(--font-sans);letter-spacing:-.5px;margin:0}.count-badge{font:600 11px var(--font-sans);letter-spacing:0;vertical-align:3px;border-radius:20px;background:#eff4f1;color:#5b7068;padding:4px 7px;margin-inline-start:4px}.icon-button{border:0;background:var(--green);color:#fff;border-radius:12px;width:40px;height:40px;font:400 26px/1 var(--font-sans);cursor:pointer;box-shadow:0 4px 10px #0e5b4d25}@media (hover: hover) {
+:root{font-family:var(--font-sans);color:#182e2a;background:var(--color-neutral-100);font-synthesis:none;text-rendering:optimizeLegibility;}html{scroll-padding-top:64px;scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh;background:radial-gradient(ellipse at 86% -10%,#e3f2ed 0,transparent 35%),var(--color-neutral-100)}.skip-link{position:absolute;inset-inline-start:-999px;top:8px;background:#fff;padding:12px;z-index:5}.skip-link:focus{inset-inline-start:8px}.topbar{height:78px;background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 clamp(16px,4vw,56px);position:sticky;top:0;z-index:50}.brand-mark{width:40px;height:40px;border-radius:13px;background:var(--green);color:white;display:grid;place-items:center;font:800 22px var(--font-sans);box-shadow:0 5px 12px #0e5b4d30}.brand-copy h1{font:700 16px var(--font-sans);margin:0;letter-spacing:-.35px}.brand-copy p{font-size:11px;color:var(--muted);margin:2px 0 0}.brand-title-short{display:none}.brand-title-full{display:inline}.privacy-pill{margin-inline-start:auto;display:flex;align-items:center;gap:8px;border:1px solid #d7e9e1;background:#f6fbf8;color:#426559;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:600}.privacy-dot{width:7px;height:7px;border-radius:50%;background:#2a9b70;box-shadow:0 0 0 3px #2a9b7020}.app-shell{max-width:1320px;margin:26px auto 22px;padding:0 24px;min-height:calc(100vh - 172px);display:grid;grid-template-columns:330px minmax(0,1fr);gap:22px}.customer-pane,.detail-pane{background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);min-width:0;overflow-wrap:anywhere}.customer-pane{height:calc(100vh - 146px);min-height:590px;position:sticky;top:100px;display:flex;flex-direction:column;overflow:hidden}.pane-heading{padding:24px 22px 16px;display:flex;align-items:center;justify-content:space-between;overflow-wrap:anywhere}.eyebrow{font-size:10px;font-weight:700;letter-spacing:1.1px;color:#5c6e66;margin:0 0 6px}.pane-heading h2,.welcome-card h2,.detail-title-row h2,.ledger-heading h3,.modal h2{font:700 21px var(--font-sans);letter-spacing:-.5px;margin:0}.count-badge{font:600 11px var(--font-sans);letter-spacing:0;vertical-align:3px;border-radius:20px;background:#eff4f1;color:#5b7068;padding:4px 7px;margin-inline-start:4px}.icon-button{border:0;background:var(--green);color:#fff;border-radius:12px;width:40px;height:40px;font:400 26px/1 var(--font-sans);cursor:pointer;box-shadow:0 4px 10px #0e5b4d25}@media (hover: hover) {
 .icon-button:hover,.primary-button:hover{background:var(--green-dark)}
 }.search-box{margin:0 18px 12px;height:42px;border:1px solid var(--line);background:#fafcfb;border-radius:11px;display:flex;align-items:center;gap:9px;padding:0 12px;color:#7d8f88;font-size:23px}.search-box:focus-within{outline:3px solid #bfe3d5;border-color:#5da78d}.search-box input{border:0;outline:0;background:transparent;min-width:0;width:100%;font:500 16px var(--font-sans);color:var(--ink)}.customer-list{list-style:none;margin:0;padding:0 10px 12px;overflow:auto;flex:1}.customer-item{margin:2px 0}.customer-select{display:flex;align-items:center;gap:11px;width:100%;text-align:start;border:0;background:transparent;border-radius:10px;padding:9px 11px;min-height:43px;color:var(--ink);cursor:pointer;font:600 13px var(--font-sans)}@media (hover: hover) {
 .customer-select:hover{background:#f4f8f6}
@@ -437,7 +437,7 @@ textarea { line-height: 1.5; }
 .summary-value, .phase3-metric strong {
   max-width: 100%;
   margin: var(--space-1) 0;
-  text-align:left;
+  text-align:start;
   color: var(--green);
   font-size: clamp(19px, 1.7vw, 25px);
   line-height: 1.2;
@@ -788,7 +788,7 @@ textarea { line-height: 1.5; }
   .monthly-report-list .report-row > .report-cell:nth-of-type(3) .report-cell-value,
   .monthly-report-list .report-row > .report-cell:nth-of-type(5) .report-cell-value,
   .monthly-report-list .report-row > .report-cell:nth-of-type(6) .report-cell-value {
-    text-align: left;
+    text-align: start;
   }
   .payment-row { align-items: flex-start; flex-wrap: wrap; }
   .payment-row .payment-main { flex-basis: calc(100% - 20px); }
@@ -1012,7 +1012,7 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
    home grid) and must not move. .summary-value--negative still paints
    the PKR -4,080 red. */
 #dailyRoznamchaSection .summary-value,
-#ownerKhataSection .summary-value { text-align: left; }
+#ownerKhataSection .summary-value { text-align: start; }
 .provider-cost-list li > strong { justify-self: end; text-align: right; }
 .transaction-amount { flex: 0 0 auto; text-align: right; }
 .payment-amount { display: block; text-align: right; }
@@ -1423,7 +1423,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
      always starts at the left (dir="auto" stays on the span — pinned
      by customer-card-polish.test.js:63). */
   direction: ltr;
-  text-align: left;
+  text-align: start;
   color: var(--ink);
   font-size: var(--text-card-name);
   font-weight: 700;
@@ -2266,7 +2266,7 @@ is explicit dark slate in BOTH themes — the pill keeps its light emerald
 background on dark too, like the install pills, so inherited light
 dark-mode text would be unreadable on it. The title truncates with an
 ellipsis before the summary ever wraps. */
-.profile-connection-strip{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;margin-top:var(--space-2);padding:9px var(--space-3);border:1px solid #bbf7d0;border-radius:var(--radius-sm);background:#f0fdf4;color:#0f172a;font:600 12px/1.3 var(--font-sans);text-align:left;cursor:pointer}
+.profile-connection-strip{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;margin-top:var(--space-2);padding:9px var(--space-3);border:1px solid #bbf7d0;border-radius:var(--radius-sm);background:#f0fdf4;color:#0f172a;font:600 12px/1.3 var(--font-sans);text-align:start;cursor:pointer}
 /* 13px clipped the title to "Connection & Install…" at 360px (the
 probe measured the full title at 157px against ~139px available);
 12px fits with room to spare. The family is the app body token
@@ -3117,7 +3117,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
    exception pattern the expense-cards item uses on the expense ledger. Edit
    is soft green with a ✏️; Delete is the user-spec'd soft red with a 🗑️
    (the user's 2026-12-08 follow-up supersedes the old "no glyph" note). */
-#homeBudgetView .phase3-metric strong{text-align:left}
+#homeBudgetView .phase3-metric strong{text-align:start}
 #homeBudgetView .phase3-metric:first-child{border-top:3px solid var(--qc-indigo-text)}
 #homeBudgetView .phase3-metric:nth-child(2){border-top:3px solid var(--roster-teal-800)}
 .home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;padding:0 var(--space-3);border-radius:var(--radius-xs);font-size:12.5px;font-weight:600;background:#f0fdf4;border-color:#bbf7d0;color:#15803d}
@@ -3143,7 +3143,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 /* Home Budget 5 enhancements (D3): the month row is a <button> — reset the
    44px floor (scoped !important, same exception pattern as D9) so the row
    stays compact, and wrap the proportional bar onto its own line. */
-button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border:0;background:none;cursor:pointer;text-align:left;flex-wrap:wrap}
+button.home-budget-month-row{min-height:0 !important;width:100%;padding:0;border:0;background:none;cursor:pointer;text-align:start;flex-wrap:wrap}
 .home-budget-month-bar{display:block;flex:1 1 100%;height:4px;margin-top:6px;border-radius:var(--radius-pill);background:var(--line);overflow:hidden}
 .home-budget-month-bar>span{display:block;height:100%;border-radius:inherit;background:var(--qc-indigo-text)}
 /* Home Budget 5 enhancements (D4): compact Top Categories pills. */
@@ -19891,7 +19891,7 @@ strong.wada-kpi-val.wada-broken-val {
    (This month) + amber (Filtered) 3px top bars. Scoped to the expense
    KPI grid only — the shared .phase3-metric strong rule (income KPIs)
    is untouched. */
-.expense-kpi-grid .phase3-metric strong{text-align:left;color:var(--qc-rose-text)}
+.expense-kpi-grid .phase3-metric strong{text-align:start;color:var(--qc-rose-text)}
 .expense-kpi-grid .phase3-metric:first-child{border-top:3px solid var(--qc-rose-text)}
 .expense-kpi-grid .phase3-metric:nth-child(2){border-top:3px solid var(--qc-amber-strong-text)}
 /* Expenses 6-screens polish (2026-12-06, D1): badge + scan button on one
@@ -21104,7 +21104,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
    instead of floating 20px below it. */
 @media(max-width:620px){.analytics-tab-bar{top:58px}}
 .analytics-tab-panel{display:grid;gap:var(--space-4);min-width:0}
-.analytics-link-card{display:grid;gap:var(--space-1);padding:var(--space-2-5) var(--space-3);padding-right:56px;border:1px solid var(--ds-line);border-radius:var(--ds-radius);background:var(--ds-card)}
+.analytics-link-card{display:grid;gap:var(--space-1);padding:var(--space-2-5) var(--space-3);padding-inline-end:56px;border:1px solid var(--ds-line);border-radius:var(--ds-radius);background:var(--ds-card)}
 .analytics-link-card .chart-caption{margin:0}
 .analytics-card-summary{display:flex;align-items:center;gap:var(--space-2);min-height:44px}
 .analytics-card-toggle{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:var(--space-2);padding:0;border:0;background:transparent;cursor:pointer;text-align:start;color:inherit;font:inherit}
@@ -21126,7 +21126,7 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
  * semantic area figures and the two (i) help-tips. Radius is
  * --radius-md (14px, A3) — the spec's 16px rounded-2xl is off-scale. */
 .ops-list-card{background:var(--ds-surface);border:1px solid var(--ds-border);border-radius:var(--radius-md);overflow:hidden}
-.ops-list-row{display:flex;align-items:center;gap:var(--space-3);width:100%;padding:var(--space-2-5) var(--space-3);background:transparent;border:0;border-top:1px solid var(--ds-divider);text-align:left;cursor:pointer}
+.ops-list-row{display:flex;align-items:center;gap:var(--space-3);width:100%;padding:var(--space-2-5) var(--space-3);background:transparent;border:0;border-top:1px solid var(--ds-divider);text-align:start;cursor:pointer}
 .ops-list-row:first-child{border-top:0}
 .ops-list-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ops-list-row-text .summary-value{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

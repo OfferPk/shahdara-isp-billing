@@ -102,7 +102,7 @@ test('G44h: later sheets set no rival property on the demoted classes', () => {
   }
   // Layout-only later mentions pinned by name.
   assert.ok(strip(read('components.css'))
-    .includes('.register-customer-top .report-status { margin-inline-start: auto; overflow-wrap: anywhere; } /* G13m1: anywhere added, margin intent unchanged */'));
+    .includes('.register-customer-top .report-status { margin-inline-start: auto; overflow-wrap: anywhere; }' /* G13m1: anywhere added, margin intent unchanged */));
   assert.ok(strip(read('profile-ui.css'))
     .includes('.current-bill-stat .customer-billing-badge { white-space: nowrap; }'));
 });

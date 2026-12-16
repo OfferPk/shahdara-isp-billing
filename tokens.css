@@ -15,6 +15,11 @@
   /* Type */
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   --font-urdu: "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif;
+  /* G14d7: the exact mono stack three components rules
+     already render with, named so that lane rides it at
+     the identical value. Defined once, never redefined
+     for dark. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Plan A: --text-2xs (10px) was the one scale step the screens used
      without a token; the other sizes below already existed. */
   --text-2xs: 10px;
@@ -417,6 +422,13 @@
   --qc-amber-soft-bg: #fffbeb;
   --qc-amber-strong-border: #f59e0b;
   --qc-amber-strong-text: #d97706;
+  /* G14d7: the overheads banner shadow at its exact
+     geometry, hue and alpha, theme-frozen: defined once
+     and never redefined for dark or print, unlike the
+     strong-text token above whose dark value flips, so
+     the components consumer slice rides it without
+     moving the dark shadow. */
+  --qc-amber-shadow-2-8: 0 2px 8px rgba(217, 119, 6, 0.08);
   --qc-collect-from: #16a34a;
   --qc-high-border: #ef4444;
   --qc-low-border: #0ea5e9;
@@ -646,6 +658,10 @@
   --z-9: 9;
   --z-20: 20;
   --z-1030: 1030;
+  /* G14d7: the field-mode/profile-sheet step between the
+     nav and modal tokens, at its rendered value; defined
+     once, never redefined for dark. */
+  --z-1055: 1055;
   /* 4b-4 radius/spacing scale completion — definitions only;
      adoption was G37-G41. G13z6 audit: the xl radius step is
      still unadopted and stays as the top of the scale. */

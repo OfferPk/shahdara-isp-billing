@@ -94,9 +94,12 @@ test('G13v0-3: definition census by block', () => {
   // G14d0 re-pin: --radius-2/7/11 named in :root, so the
   // root block and the distinct-name census each grow by
   // three (354 -> 357, 362 -> 365).
+  // G14d7 re-pin: --font-mono, --qc-amber-shadow-2-8 and
+  // --z-1055 named in :root, so both grow by three again
+  // (357 -> 360, 365 -> 368).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [357, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 365);
+    [360, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 368);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -109,7 +112,8 @@ test('G13v0-3: definition census by block', () => {
   assert.deepEqual(
     ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
-    [48, 45, 33, 29, 25, 15, 15, 15, 16, 11, 10, 10]);
+    // G14d7 re-pin: qc and z families each grow by one.
+    [48, 45, 33, 30, 25, 15, 15, 15, 16, 12, 10, 10]);
 });
 
 test('G13v0-4: duplicate exact values are semantic aliases', () => {
@@ -125,7 +129,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // 7px spelling is new to :root (2px and 11px already
   // exist on other scales), so distinct spellings grow
   // by one (294 -> 295).
-  assert.equal(byValue.size, 295);
+  // G14d7 re-pin: all three tail values are new spellings
+  // to :root, so distinct spellings grow by three and no
+  // duplicate group forms (295 -> 298).
+  assert.equal(byValue.size, 298);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -198,9 +205,12 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // that lane's remaining site).
   // G14d0 re-pin: the three new radius steps join the
   // list until the components consumer slice rides them.
+  // G14d7 re-pin: the three tail names join the list
+  // until their components consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial', '--font-mono', '--qc-amber-shadow-2-8',
+    '--radius-xl', '--z-1055', '--z-sticky',
   ]);
 });

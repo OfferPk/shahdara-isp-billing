@@ -24,7 +24,7 @@
 // month flag (both beat inline styles), and the non-print families
 // not audited here. 391 stayed; G42b9 then demoted fourteen audited
 // flags, so 377 stayed; G42c0 then demoted fourteen audited
-// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stay.
+// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,8 +32,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348', () => {
-  assert.equal((css.match(/!important/g) || []).length, 348);
+test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334', () => {
+  assert.equal((css.match(/!important/g) || []).length, 334);
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {

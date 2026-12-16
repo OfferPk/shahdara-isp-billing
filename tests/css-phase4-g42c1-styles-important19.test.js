@@ -29,7 +29,7 @@
 // at (1,2,0) and the flagged phone shell), print visibility
 // guards, modal sizing, phone dialog shell, button floor, hidden
 // guards, focus baseline, reduced motion, health-pill hardening,
-// and the non-print families not audited here. 348 stay.
+// and the non-print families not audited here. 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -37,8 +37,8 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
-test('G42c1: census drops from 363 to 348', () => {
-  assert.equal((css.match(/!important/g) || []).length, 348);
+test('G42c1: census drops from 363 to 348, then G42c2 to 334', () => {
+  assert.equal((css.match(/!important/g) || []).length, 334);
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
@@ -51,7 +51,7 @@ test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
 
 test('G42c1: statement print controls hide demotes, heading-list hides stay', () => {
   assert.match(css, /body\.printing-statement \.statement-modal-controls,\s*body\.printing-statement \.modal-heading button \{\s*display: none;\s*\}/);
-  assert.match(css, /body\.printing-invoice \.modal-heading,\s*body\.printing-invoice \.invoice-modal-controls \{\s*display: none !important;\s*\}/);
+  assert.match(css, /body\.printing-invoice \.modal-heading \{\s*display: none !important;\s*\}/); // G42c2 split: controls demoted, heading stays flagged
   assert.match(css, /body\.printing-audit \.modal-heading,\s*body\.printing-audit \.audit-modal-actions \{\s*display: none !important;\s*\}/);
 });
 

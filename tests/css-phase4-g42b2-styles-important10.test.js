@@ -14,7 +14,7 @@
 // close-button flags, so 434 stayed; G42b6 then demoted
 // thirteen dark-surface flags, so 421 stayed; G42b7 then demoted fourteen
 // cert-print border flags, so 407 stayed; G42b8 then demoted sixteen audited flags, so 391 stayed; G42b9 then demoted fourteen audited flags, so 377 stayed; G42c0 then demoted fourteen audited
-// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stay.
+// flags, so 363 stayed; G42c1 then demoted fifteen audited flags, so 348 stayed; G42c2 then demoted fourteen audited flags, so 334 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,8 +28,8 @@ const blockFor = (sel) => {
   return m[1];
 };
 
-test('G42b2: census drops from 505 to 485, then G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348', () => {
-  assert.equal((css.match(/!important/g) || []).length, 348);
+test('G42b2: census drops from 505 to 485, then G42b3 to 472 G42b4 to 457 G42b5 to 434 G42b6 to 421 and G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334', () => {
+  assert.equal((css.match(/!important/g) || []).length, 334);
 });
 
 test('G42b2: batch inner containers demote five flags', () => {
@@ -92,5 +92,5 @@ test('G42b2: competitors sit below; guards stay load-bearing', () => {
   }
   // Visibility and display print guards keep their flags.
   assert.match(css, /body\.printing-batch \* \{\s*visibility: hidden !important;/);
-  assert.match(css, /body\.printing-invoice \.modal-heading,\s*body\.printing-invoice \.invoice-modal-controls \{\s*display: none !important;/);
+  assert.match(css, /body\.printing-invoice \.modal-heading \{\s*display: none !important;/); // G42c2 split: controls demoted, heading stays flagged
 });

@@ -21,15 +21,15 @@ const tokens = read('tokens.css');
 const count = (re) => (css.match(re) || []).length;
 
 test('G14e9-1: rgba census falls by the 24 ridden sites', () => {
-  assert.equal(count(/\brgba\(/g), 49);
-  assert.equal(count(/color-mix\(/g), 125);
+  assert.equal(count(/\brgba\(/g), 25); // G14f1 re-pin: next 24 coloured ride exact hues
+  assert.equal(count(/color-mix\(/g), 149); // G14f1 re-pin
   assert.equal(count(
     /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
 });
 
 test('G14e9-2: ridden hues ride their stable tokens exact', () => {
-  assert.equal(count(/color-mix\(in srgb, var\(--color-brand-600\) [\d.]+%, transparent\)/g), 17);
-  assert.equal(count(/color-mix\(in srgb, var\(--color-emerald\) [\d.]+%, transparent\)/g), 10);
+  assert.equal(count(/color-mix\(in srgb, var\(--color-brand-600\) [\d.]+%, transparent\)/g), 21) // G14f1 re-pin: four more brand sites;
+  assert.equal(count(/color-mix\(in srgb, var\(--color-emerald\) [\d.]+%, transparent\)/g), 11) // G14f1 re-pin: gps badge rides;
   assert.match(css, /\.offline-sync-banner\.is-syncing \{[^}]*background: color-mix\(in srgb, var\(--color-info-soft\) 94%, transparent\);/);
   assert.match(css, /\.offline-sync-banner\.is-online,\s*\.offline-sync-banner\.is-synced \{[^}]*background: color-mix\(in srgb, var\(--color-success-bg\) 94%, transparent\);/);
   assert.match(css, /\[data-theme="dark"\] \.tag-page \{[^}]*background: color-mix\(in srgb, var\(--ds-strip-blue\) 20%, transparent\);/);
@@ -48,15 +48,15 @@ test('G14e9-3: tokens are theme-stable exact values', () => {
 test('G14e9-4: remaining rgba are the unnamed/flipping tail', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 49);
-  assert.equal(rgba.filter((c) => c === '14,91,77').length, 4);
-  assert.equal(rgba.filter((c) => c === '16,185,129').length, 1);
+  assert.equal(rgba.length, 25); // G14f1 re-pin
+  assert.equal(rgba.filter((c) => c === '14,91,77').length, 0) // G14f1 re-pin: brand hue exhausted;
+  assert.equal(rgba.filter((c) => c === '16,185,129').length, 0) // G14f1 re-pin: emerald hue exhausted;
 });
 
 test('G14e9-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 2871);
+  assert.equal(count(/var\(--/g), 2881); // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

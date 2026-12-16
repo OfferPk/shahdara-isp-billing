@@ -28,7 +28,7 @@ test('G45o: connector diagram class carries the old values on tokens', () => {
 });
 
 test('G45o: connector audit classes ride flipping tokens', () => {
-  assert.match(nav, /\.clean-audit-item \{\s*border-bottom: 1px solid var\(--line\);/);
+  assert.match(nav, /\.clean-audit-item \{\s*border-bottom: var\(--border-width\) solid var\(--line\);/);
   assert.match(nav, /\.clean-audit-title \{\s*font-weight: 600;\s*color: var\(--ink\);/);
   assert.match(nav, /\.clean-audit-meta \{\s*color: var\(--muted\);\s*font-size: var\(--text-xs\);/);
   assert.match(nav, /\.clean-audit-badge-ok \{\s*background: var\(--color-emerald-dark\);/);

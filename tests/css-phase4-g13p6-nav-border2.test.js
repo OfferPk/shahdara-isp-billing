@@ -21,11 +21,11 @@ const widths = [...css.matchAll(
 
 // G13q2: next 24 literal sites ride the token (96 token, 71 literal 1px).
 // G13q7: next 24 literal 1px + 3 accent 2px ride tokens
-// (144 token, 23 literal 1px, 0 literal 2px) — G13r3 converted the next 24 literal sites onto the token.
-test('G13p6-1: border census — 170 total, 144 token, 23 literal', () => {
+// (167 token, 0 literal 1px, 0 literal 2px) — G13r8 converted the final 23 literal sites onto the token, closing the nav border lane.
+test('G13p6-1: border census — 170 total, 167 token, 0 literal', () => {
   assert.equal(widths.length, 170);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 144);
-  assert.equal(widths.filter((v) => v === '1px').length, 23);
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 167);
+  assert.equal(widths.filter((v) => v === '1px').length, 0);
 });
 
 test('G13p6-2: accent widths ride the exact 2px token', () => {

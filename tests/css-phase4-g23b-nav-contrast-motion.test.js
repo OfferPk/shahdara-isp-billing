@@ -39,7 +39,7 @@ test('G23b 30-1/4d-2: forced-colors and prefers-contrast nav blocks', () => {
     assert.ok(fc[1].includes(sel), `forced-colors covers ${sel}`);
   }
   assert.match(fc[1], /outline: 2px solid Highlight;/);
-  assert.match(fc[1], /border: 1px solid CanvasText;/);
+  assert.match(fc[1], /border: var\(--border-width\) solid CanvasText;/);
   assert.doesNotMatch(nav, /forced-color-adjust:\s*none/,
     'no blanket forced-color-adjust none');
   const pc = nav.match(/@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}\n/);

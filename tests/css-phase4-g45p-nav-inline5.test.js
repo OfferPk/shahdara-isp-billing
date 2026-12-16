@@ -19,7 +19,7 @@ test('G45p: diagram svg classes carry the old values', () => {
 });
 
 test('G45p: shared history classes ride flipping tokens', () => {
-  assert.match(nav, /\.nav-history-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: var\(--space-2\) var\(--space-2-5\);\s*border-bottom: 1px solid var\(--line\);\s*font-size: var\(--text-xs\);/);
+  assert.match(nav, /\.nav-history-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: var\(--space-2\) var\(--space-2-5\);\s*border-bottom: var\(--border-width\) solid var\(--line\);\s*font-size: var\(--text-xs\);/);
   assert.match(nav, /\.nav-history-title \{\s*font-weight: 700;\s*color: var\(--ink\);/);
   assert.match(nav, /\.nav-history-value \{\s*color: var\(--qc-low-text\);/);
   assert.match(nav, /\.nav-history-badge-pass \{\s*background: var\(--ds-success-bg\);\s*color: var\(--ds-success\);/);
@@ -30,7 +30,7 @@ test('G45p: shared history classes ride flipping tokens', () => {
 });
 
 test('G45p: van transfer and cleaver classes carry the old values', () => {
-  assert.match(nav, /\.van-transfer-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: var\(--space-1-5\) 0;\s*border-bottom: 1px solid var\(--line\);\s*font-size: var\(--text-xs\);/); // G13j3: 6px padding rides --space-1-5
+  assert.match(nav, /\.van-transfer-item \{\s*display: flex;\s*justify-content: space-between;\s*padding: var\(--space-1-5\) 0;\s*border-bottom: var\(--border-width\) solid var\(--line\);\s*font-size: var\(--text-xs\);/); // G13j3: 6px padding rides --space-1-5
   assert.match(nav, /\.van-stock-badge \{\s*font-size: var\(--text-xs\);\s*padding: var\(--space-0-5\) var\(--space-1-5\);/); // G13j3: 2px and 6px padding ride half-step tokens
   assert.match(read('nav-fiber-cleaver.js'), /class="nav-inline-meta">\+\$\{rec\.estimatedSpliceLossDb\}/);
   assert.match(read('nav-van-inventory.js'), /transfer-log-item van-transfer-item/);

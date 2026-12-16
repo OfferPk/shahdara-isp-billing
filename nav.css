@@ -8369,7 +8369,7 @@ body {
 .btn-secondary {
   background: var(--color-slate-100);
   color: var(--color-slate-700);
-  border: 1px solid var(--color-slate-300);
+  border: var(--border-width) solid var(--color-slate-300);
 }
 
 @media (hover: hover) {
@@ -8446,7 +8446,7 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: var(--space-3) var(--space-5);
-  border-top: 1px solid var(--border-color);
+  border-top: var(--border-width) solid var(--border-color);
   background: var(--bg-muted);
   gap: var(--space-2-5);
   flex-wrap: wrap;
@@ -8584,7 +8584,7 @@ body {
   gap: var(--space-4);
   padding: var(--space-3) 18px;
   background: linear-gradient(135deg, var(--ds-footer-good) 0%, var(--qc-mint-bg) 100%);
-  border-bottom: 1px solid var(--qc-mint-border);
+  border-bottom: var(--border-width) solid var(--qc-mint-border);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   font-family: inherit;
   position: relative;
@@ -8597,7 +8597,7 @@ body {
 
 [data-theme="dark"] .pwa-install-banner {
   background: linear-gradient(135deg, var(--dk-surface) 0%, var(--color-brand-700) 100%);
-  border-bottom: 1px solid var(--color-brand-600);
+  border-bottom: var(--border-width) solid var(--color-brand-600);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
@@ -8699,7 +8699,7 @@ body {
 .pwa-banner-dismiss-btn {
   background: transparent;
   color: var(--ds-label);
-  border: 1px solid var(--ds-border);
+  border: var(--border-width) solid var(--ds-border);
   border-radius: var(--radius-xs);
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-xs);
@@ -8758,7 +8758,7 @@ body {
 [data-theme="dark"] .pwa-status-dialog {
   background: var(--dk-bg);
   color: var(--color-slate-100);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
 }
 
 
@@ -8827,7 +8827,7 @@ body {
 
 .pwa-metric-item {
   background: var(--ds-nested);
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   border-radius: var(--radius-sm);
   padding: var(--space-3) 14px;
   display: flex;
@@ -8929,7 +8929,7 @@ body {
 
 .pwa-shortcut-btn {
   background: var(--ds-divider);
-  border: 1px solid var(--ds-border);
+  border: var(--border-width) solid var(--ds-border);
   border-radius: var(--radius-xs);
   padding: var(--space-2-5) var(--space-3);
   font-size: var(--text-xs);
@@ -8970,7 +8970,7 @@ body {
   justify-content: space-between;
   gap: var(--space-2-5);
   padding-top: 14px;
-  border-top: 1px solid var(--ds-line);
+  border-top: var(--border-width) solid var(--ds-line);
   overflow-wrap: anywhere;
 }
 
@@ -9019,7 +9019,7 @@ body {
   font: 600 var(--text-tab)/var(--leading-1-3) system-ui, sans-serif !important;
   color: var(--ink);
   background: transparent;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   text-align: start;
   overflow-wrap: anywhere;
@@ -9036,7 +9036,7 @@ body {
   bottom: 0;
   background: var(--surface);
   padding: var(--space-2-5) 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   z-index: 10;
   /* QC Step 2 polish (2026-11-19): the two footer buttons stack with a
      gap — the base rule leaves them touching. */
@@ -9054,7 +9054,7 @@ body {
 .qc-more-options {
   margin: var(--space-2-5) 0;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   padding: var(--space-2) var(--space-2-5);
   background: var(--surface-2);
   overflow-wrap: anywhere;
@@ -9079,7 +9079,7 @@ body {
   padding: 14px;
   border-radius: var(--ds-radius);
   background: var(--ds-footer-bad);
-  border: 1px solid var(--qc-rose-border);
+  border: var(--border-width) solid var(--qc-rose-border);
   color: var(--color-danger);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -9249,7 +9249,7 @@ body {
   .tab-count-pill,
   .queue-badge,
   .topbar-pending-badge {
-    border: 1px solid CanvasText;
+    border: var(--border-width) solid CanvasText;
   }
 }
 
@@ -9276,7 +9276,7 @@ body {
   .tab-count-pill,
   .queue-badge,
   .topbar-pending-badge {
-    border: 1px solid currentColor;
+    border: var(--border-width) solid currentColor;
   }
 }
 
@@ -9494,7 +9494,7 @@ body {
 }
 .macro-history-item {
   padding: var(--space-2) var(--space-2-5);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -9532,7 +9532,7 @@ body {
    to classes. Verdict colours ride the flipping ds status tokens;
    small text uses the 12px floor token. */
 .nav-audit-row {
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   font-size: var(--text-xs);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -9598,7 +9598,7 @@ body {
   overflow-wrap: anywhere;
 }
 .clean-audit-item {
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   padding: var(--space-2) var(--space-1);
   font-size: var(--text-xs);
   display: flex;
@@ -9681,7 +9681,7 @@ body {
   display: flex;
   justify-content: space-between;
   padding: var(--space-2) var(--space-2-5);
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
@@ -9738,7 +9738,7 @@ body {
   display: flex;
   justify-content: space-between;
   padding: var(--space-1-5) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
@@ -9771,7 +9771,7 @@ body {
   padding: var(--space-2) var(--space-2-5);
   background: rgba(15, 23, 42, 0.4);
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: var(--border-width) solid var(--border);
   font-size: var(--text-xs);
   display: flex;
   justify-content: space-between;
@@ -9799,7 +9799,7 @@ body {
   overflow-wrap: anywhere;
 }
 .ribbon-log-item {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 6px;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
@@ -9834,7 +9834,7 @@ body {
   overflow-wrap: anywhere;
 }
 .nav-log-item {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 6px;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);

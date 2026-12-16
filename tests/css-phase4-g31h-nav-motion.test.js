@@ -56,7 +56,7 @@ test('G31h: count badges gain a forced-colors edge', () => {
     'queue-badge', 'topbar-pending-badge', 'more-menu-badge', 'probe-status-pill']) {
     assert.match(forced, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(forced, /border: 1px solid CanvasText;/);
+  assert.match(forced, /border: var\(--border-width\) solid CanvasText;/);
 });
 
 test('G31h: count badges gain a prefers-contrast edge; hex/CRLF census', () => {
@@ -64,7 +64,7 @@ test('G31h: count badges gain a prefers-contrast edge; hex/CRLF census', () => {
     'queue-badge', 'topbar-pending-badge', 'more-menu-badge', 'probe-status-pill']) {
     assert.match(contrast, new RegExp('\\.' + cls + '(?=[,\\s{])'), cls);
   }
-  assert.match(contrast, /border: 1px solid currentColor;/);
+  assert.match(contrast, /border: var\(--border-width\) solid currentColor;/);
   const hex = new Set(nav.match(/#[0-9a-fA-F]{3,8}\b/g) || []);
   assert.equal(hex.size, 2, 'nav hex census unchanged'); // G33g: 3 -> 2, WhatsApp token
   assert.equal((navRaw.match(/\r\n/g) || []).length, 309, 'CRLF preserved');

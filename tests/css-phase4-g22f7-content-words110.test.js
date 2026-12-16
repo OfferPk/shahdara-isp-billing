@@ -75,8 +75,8 @@ test('G22f7: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred sixty-five visible entries before
   // this slice, ten added here; six hundred thirty aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1175); // G22f7 slice 110 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 636); // G22f7 slice 110 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1185); // G22f8 slice 111 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 642); // G22f8 slice 111 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f7: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close bend loss modal');
   const meterEl = ariaEl('Close Fusion Arc QA modal');
-  const otherEl = ariaEl('Close Strip Force QA modal');
+  const otherEl = ariaEl('Close Armored Cable QA Modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f7: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بینڈ لاس موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فیوژن آرک QA موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Strip Force QA modal', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Armored Cable QA Modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close bend loss modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close Fusion Arc QA modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Close Strip Force QA modal');
+  assert.equal(otherEl.attrs['aria-label'], 'Close Armored Cable QA Modal');
 });

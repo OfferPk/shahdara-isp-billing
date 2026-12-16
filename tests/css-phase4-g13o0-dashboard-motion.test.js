@@ -1,0 +1,54 @@
+// CSS Phase 4 G13o0 — dashboard motion (dashboard.css only).
+// Census at base: 21 transitions, every duration already on a
+// motion token; 9 animations — ambient flows (7s x2, 6s, 5s),
+// pulse, pop-in x3 and one `none`. The pulse and pop-in
+// durations are exact multiples of motion steps, so they ride
+// calc on the scale at identical values (G31f precedent).
+// Ambient flow durations and the pop-in delays have no exact
+// sane multiple and stay literal, disclosed. Easing keywords
+// stay: the ease token is a different curve, not `ease`.
+// No new hex, no new tokens.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = strip(read('dashboard.css'));
+const tokens = strip(read('tokens.css'));
+const decls = (prop) => [...css.matchAll(new RegExp(prop + '\\s*:\\s*([^;]+);', 'g'))]
+  .map((m) => m[1].trim());
+
+test('G13o0-1: motion steps the calc rides are exact', () => {
+  assert.match(tokens, /--motion-med: 150ms;/);
+  assert.match(tokens, /--motion-spin: 700ms;/);
+});
+
+test('G13o0-2: pulse rides calc, exact old duration', () => {
+  assert.equal(css.split('animation: ds-pulse calc(var(--motion-spin) * 2) ease-in-out infinite;').length - 1, 1);
+  assert.ok(!css.includes('ds-pulse 1.4s'));
+});
+
+test('G13o0-3: pop-in trio rides calc, delays untouched', () => {
+  for (const delay of ['0ms', '90ms', '180ms']) {
+    assert.ok(css.includes(
+      'animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out ' + delay + ' backwards;'), delay);
+  }
+  assert.ok(!css.includes('total-install-pop-in .45s'));
+});
+
+test('G13o0-4: ambient flows and none stay literal, disclosed', () => {
+  assert.equal(css.split('animation: summary-line-flow 7s linear infinite;').length - 1, 2);
+  assert.equal(css.split('animation: total-install-strip-flow 6s linear infinite;').length - 1, 1);
+  assert.equal(css.split('animation: total-install-sheen 5s linear infinite;').length - 1, 1);
+  assert.equal(decls('animation').length, 9);
+});
+
+test('G13o0-5: transitions still fully tokenized, hex zero', () => {
+  const vals = decls('transition');
+  assert.equal(vals.length, 21);
+  for (const v of vals) assert.ok(v.includes('var(--motion-'), v);
+  const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
+    .map((h) => h.toLowerCase()));
+  assert.deepEqual([...distinct].sort(), []);
+});

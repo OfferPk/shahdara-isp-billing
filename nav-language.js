@@ -13940,7 +13940,23 @@ export const VISIBLE_TEXT_UR = {
   'Quickest capital recovery': 'سرمایہ کی تیز ترین واپسی',
   'High (+20%)': 'زیادہ (+20%)',
   'Evaluating subscriber acquisition channels...': 'صارفین کے حصول کے ذرائع کا جائزہ لیا جا رہا ہے...',
-  'Provisioned Bandwidth': 'فراہم کردہ بینڈوڈتھ'
+  'Provisioned Bandwidth': 'فراہم کردہ بینڈوڈتھ',
+  // CSS Phase 4 G22k2 (content-words slice 155): the wider
+  // census continues with the shaping and baseline words,
+  // exact-match like the entries above. Proper names,
+  // emoji labels, short codes, units, value placeholders
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'Aggregate access speeds': 'مجموعی رسائی کی رفتار',
+  'Evening rush hour': 'شام کے رش کا وقت',
+  'Wholesale capacity load': 'ہول سیل گنجائش کا بوجھ',
+  'Buffer before saturation': 'بھرنے سے پہلے کا بفر',
+  'Evaluating': 'جائزہ لیا جا رہا ہے',
+  'Link stability tier': 'لنک استحکام کی سطح',
+  'Current Baseline': 'موجودہ بنیادی صورت',
+  'Active subscriber base': 'فعال صارفین کی بنیاد',
+  'Peak evening load': 'شام کا زیادہ سے زیادہ بوجھ',
+  'Link operational': 'لنک فعال ہے'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -75,8 +75,8 @@ test('G22f3: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred twenty-five visible entries before
   // this slice, ten added here; six hundred six aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1285); // G22g8 slice 121 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 702); // G22g8 slice 121 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1295); // G22g9 slice 122 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 708); // G22g9 slice 122 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f3: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close adjustment modal');
   const meterEl = ariaEl('Close agreement dialog');
-  const otherEl = ariaEl('Area collections and recovery visualizer');
+  const otherEl = ariaEl('Expense categories breakdown chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f3: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ایڈجسٹمنٹ موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'معاہدہ ڈائیلاگ بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Area collections and recovery visualizer', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Expense categories breakdown chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close adjustment modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close agreement dialog');
-  assert.equal(otherEl.attrs['aria-label'], 'Area collections and recovery visualizer');
+  assert.equal(otherEl.attrs['aria-label'], 'Expense categories breakdown chart');
 });

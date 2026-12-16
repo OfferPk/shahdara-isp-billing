@@ -116,7 +116,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .easypaisa-kpi-card.highlight-green {
-  border-left: 5px solid var(--green);
+  border-left: var(--border-width-5) solid var(--green);
   background: linear-gradient(135deg, color-mix(in srgb, var(--color-brand-600) 4%, transparent) 0%, var(--surface) 100%);
 }
 
@@ -124,7 +124,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    Slate — the KPI cards are informational, not actions. The gradient
    tint is the same slate (rgba 100,116,139 = --color-slate-500). */
 .easypaisa-kpi-card.highlight-blue {
-  border-left: 5px solid var(--color-slate-500);
+  border-left: var(--border-width-5) solid var(--color-slate-500);
   background: linear-gradient(135deg, color-mix(in srgb, var(--small-slate-frozen) 4%, transparent) 0%, var(--surface) 100%);
 }
 
@@ -602,7 +602,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   border: var(--border-width) solid var(--line);
   /* More Tab polish (Nov 2026): the blue left border becomes DS-0
      Emerald — the review card is the action surface. */
-  border-left: 5px solid var(--ds-brand);
+  border-left: var(--border-width-5) solid var(--ds-brand);
   border-radius: var(--radius-16);
   padding: var(--space-4);
   display: flex;

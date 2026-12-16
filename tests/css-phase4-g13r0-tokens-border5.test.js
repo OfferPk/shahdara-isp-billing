@@ -39,22 +39,25 @@ test('G13r0-3: it sits beside the accent widths in :root, before any dark block'
   assert.ok(at > accent && at < dark);
 });
 
-test('G13r0-4: 5px is the exact rendered literal still in payments-inbox', () => {
-  // Census at base: three literal 5px left borders in
-  // payments-inbox.css, no other sheet carries a 5px border
-  // width — naming only, so the literals remain until the
-  // consumer slice rides the token.
+test('G13r0-4: 5px literal closed in payments-inbox (G13r2)', () => {
+  // G13r2 consumer slice: the three payments-inbox edges now
+  // ride --border-width-5, so no literal 5px border remains
+  // there or in any other sheet.
   const count = (css) => (css.match(
     /border(?:-(?:top|right|bottom|left))?\s*:\s*5px\b/g) || []).length;
-  assert.equal(count(strip(read('payments-inbox.css'))), 3);
+  assert.equal(count(strip(read('payments-inbox.css'))), 0);
   for (const f of ['dashboard.css', 'nav.css', 'components.css',
     'styles.css']) {
     assert.equal(count(strip(read(f))), 0, f);
   }
 });
 
-test('G13r0-5: no sheet rides the new token yet, no hex added', () => {
-  for (const f of ['payments-inbox.css', 'dashboard.css', 'nav.css',
+test('G13r0-5: only payments-inbox rides the token (G13r2), no hex added', () => {
+  // G13r2: the consumer slice rides it at exactly three
+  // sites; no other sheet does.
+  const inbox = strip(read('payments-inbox.css'));
+  assert.equal((inbox.match(/var\(--border-width-5\)/g) || []).length, 3);
+  for (const f of ['dashboard.css', 'nav.css',
     'components.css', 'styles.css']) {
     assert.ok(!strip(read(f)).includes('var(--border-width-5)'), f);
   }

@@ -13364,7 +13364,22 @@ export const VISIBLE_TEXT_UR = {
   'Launch Cable Dummy Spool:': 'لانچ کیبل ڈمی سپول:',
   'Fiber Under Test (FUT) Span:': 'زیر ٹیسٹ فائبر (FUT) اسپین:',
   'Receive Tail Fiber Spool:': 'وصولی ٹیل فائبر سپول:',
-  'Near-End Return Loss / Reflectance:': 'قریبی سرا واپسی نقصان / عکاسی:'
+  'Near-End Return Loss / Reflectance:': 'قریبی سرا واپسی نقصان / عکاسی:',
+  // CSS Phase 4 G22g4 (content-words slice 117): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'BFA Test Setup Preset:': 'BFA ٹیسٹ سیٹ اپ پیش سیٹ:',
+  'Adapter Connector Type:': 'اڈاپٹر کنیکٹر قسم:',
+  'Index Matching Medium (IMF):': 'انڈیکس میچنگ میڈیم (IMF):',
+  'V-Groove Bed Condition:': 'V-گروو بیڈ حالت:',
+  'Fiber End-Face Cleave Quality:': 'فائبر سرے کی سطح کلیو معیار:',
+  'Field Notes / Observations:': 'فیلڈ نوٹس / مشاہدات:',
+  'Bare Glass Strip Length (Target: 12.0 mm):': 'ننگی شیشہ پٹی لمبائی (ہدف: 12.0 ملی میٹر):',
+  'Fiber Clamp Retention Force (Min: 2.0 N):': 'فائبر کلیمپ روک قوت (کم از کم: 2.0 N):',
+  'SLS Injection Preset:': 'SLS انجیکشن پیش سیٹ:',
+  'Modulation / Carrier Mode:': 'ماڈیولیشن / کیریئر موڈ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14331,7 +14346,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Loose change round-note tenders': 'کھلے پیسے راؤنڈ نوٹ ادائیگیاں',
   'Other payment method': 'دیگر ادائیگی طریقہ',
   'Override reason (no Transaction ID)': 'اوور رائیڈ وجہ (کوئی ٹرانزیکشن ID نہیں)',
-  'Payment Confirmation and Receipt': 'ادائیگی تصدیق اور رسید'
+  'Payment Confirmation and Receipt': 'ادائیگی تصدیق اور رسید',
+  // CSS Phase 4 G22g4 (content-words slice 117): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close subscriber quick profile': 'صارف فوری پروفائل بند کریں',
+  'Billing Correctness and Ledger Reconciliation QA Suite': 'بلنگ درستگی اور کھاتا مفاہمت QA سوٹ',
+  'Filter discrepancies': 'اختلافات چھانٹیں',
+  'Database Data Integrity and Safe Repair Suite': 'ڈیٹا بیس ڈیٹا سالمیت اور محفوظ مرمت سوٹ',
+  'Filter integrity findings': 'سالمیت نتائج چھانٹیں',
+  'Monthly Collection vs Target Performance': 'ماہانہ وصولی بمقابلہ ہدف کارکردگی'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

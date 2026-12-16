@@ -77,8 +77,8 @@ test('G22at: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred sixty-five visible entries before this slice,
   // ten added here; two hundred ten aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1545); // G22j4 slice 147 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 858); // G22j4 slice 147 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1555); // G22j5 slice 148 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 863); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22at: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Armored Cable QA to favorites');
   const meterEl = ariaEl('Pin FOSC Seal QA to favorites');
-  const otherEl = ariaEl('Connection fee');
+  const otherEl = ariaEl('QR code for shop counter lookup'); // G22j5 slice 148 mapped the old example
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22at: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'آرمرڈ کیبل QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'FOSC سیل QA پسندیدہ میں پن کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Armored Cable QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'Pin FOSC Seal QA to favorites');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup');
 });

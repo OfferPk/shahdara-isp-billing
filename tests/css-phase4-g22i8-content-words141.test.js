@@ -75,8 +75,8 @@ test('G22i8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand four hundred seventy-five visible entries
   // before this slice, ten added here; eight hundred
   // sixteen aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1545); // G22j4 slice 147 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 858); // G22j4 slice 147 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1555); // G22j5 slice 148 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 863); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22i8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Filter reconciliation view by bucket');
   const meterEl = ariaEl('Search receipts recorded today');
-  const otherEl = ariaEl('Connection fee');
+  const otherEl = ariaEl('QR code for shop counter lookup'); // G22j5 slice 148 mapped the old example
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22i8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بالٹی کے مطابق مفاہمت منظر چھانٹیں');
   assert.equal(meterEl.attrs['aria-label'], 'آج درج رسیدیں تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Filter reconciliation view by bucket');
   assert.equal(meterEl.attrs['aria-label'], 'Search receipts recorded today');
-  assert.equal(otherEl.attrs['aria-label'], 'Connection fee');
+  assert.equal(otherEl.attrs['aria-label'], 'QR code for shop counter lookup');
 });

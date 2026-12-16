@@ -13831,7 +13831,21 @@ export const VISIBLE_TEXT_UR = {
   'Optical Fiber Class:': 'آپٹیکل فائبر درجہ:',
   'Moisture Ingress Condition:': 'نمی داخلہ حالت:',
   'Splices:': 'اسپلائسز:',
-  'Link Name / Span Ref:': 'لنک نام / اسپین حوالہ:'
+  'Link Name / Span Ref:': 'لنک نام / اسپین حوالہ:',
+  // CSS Phase 4 G22j5 (content-words slice 148): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped, and keyed labels stay with their own
+  // translation keys.
+  'Shahdara Enclosure Presets:': 'شاہدرہ انکلوژر پری سیٹس:',
+  'Sealing Technology:': 'سیلنگ ٹیکنالوجی:',
+  'Deployment Environment:': 'تعیناتی ماحول:',
+  'Water Head (m):': 'پانی کا ہیڈ (m):',
+  'Re-entry Cycles:': 'دوبارہ داخلہ سائیکل:',
+  'P0 Initial (kPa):': 'P0 ابتدائی (kPa):',
+  'Pt Final (kPa):': 'Pt حتمی (kPa):',
+  'Duration (hrs):': 'دورانیہ (hrs):',
+  'T0 Temp (°C):': 'T0 درجہ حرارت (°C):',
+  'Tt Temp (°C):': 'Tt درجہ حرارت (°C):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -15066,7 +15080,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Per-installation rate (PKR)': 'فی تنصیب شرح (PKR)',
   'Per-visit rate (PKR)': 'فی وزٹ شرح (PKR)',
   'Field bonuses (PKR)': 'فیلڈ بونس (PKR)',
-  'Mid-month advances / Upad (PKR)': 'مہینے کے درمیان پیشگی / اپاڈ (PKR)'
+  'Mid-month advances / Upad (PKR)': 'مہینے کے درمیان پیشگی / اپاڈ (PKR)',
+  // CSS Phase 4 G22j5 (content-words slice 148): the last eligible
+  // unkeyed UI aria-labels from the census, exact-match. The two
+  // partly keyed labels stay skipped, closing the aria lane.
+  'Connection fee': 'کنکشن فیس',
+  'Router price': 'راؤٹر قیمت',
+  'Shifting fee': 'شفٹنگ فیس',
+  'Amount received for a partial group collection': 'جزوی گروپ وصولی کے لیے موصول رقم',
+  'Amount received in rupees': 'روپوں میں موصول رقم'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

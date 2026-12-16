@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2871);
+  assert.equal(count(/var\(--/g), 2881); // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -67,12 +67,12 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 416); // G14e9: emerald-dark shadow gains var
+  assert.equal(px.length, 415); // G14f1: search-highlight shadow gains var
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
     width: 62, height: 49, 'min-height': 37, 'border-radius': 8, // G14d6 close
-    'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 59, // G14e9
+    'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 58, // G14f1
     'letter-spacing': 17, gap: 11, padding: 21,
     'margin-inline-start': 2, right: 1, 'min-width': 14,
     'inset-inline-end': 1, transform: 7, 'max-width': 42,
@@ -88,7 +88,7 @@ test('G14c6: remaining px literals pinned by category', () => {
     [...new Set(values('border-radius').filter((v) => !v.includes('var(')))].sort(),
     ['20px', '20px 20px 0 0', '30px', '50%',
       '9999px']); // G14d6: every exact radius step token-ridden
-  assert.equal(values('box-shadow').filter((v) => !v.includes('var(')).length, 59);
+  assert.equal(values('box-shadow').filter((v) => !v.includes('var(')).length, 58); // G14f1
 });
 
 test('G14c6: media scale, weights, rgba and physical census', () => {
@@ -105,8 +105,8 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
     ['300', '400', '500', '600', '700', '800']);
   // G14e0+G14e3+G14e5+G14e7 re-pin: all 92 black/white
   // rgba ride color-mix; the lane is closed.
-  assert.equal(count(/\brgba\(/g), 49); // G14e9 re-pin: 24 coloured ride stable tokens
-  assert.equal(count(/color-mix\(/g), 125);
+  assert.equal(count(/\brgba\(/g), 25); // G14f1 re-pin: next 24 coloured ride exact hues
+  assert.equal(count(/color-mix\(/g), 149); // G14f1 re-pin
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
   assert.equal(values('left').length + values('right').length, 14);

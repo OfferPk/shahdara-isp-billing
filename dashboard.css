@@ -316,6 +316,7 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   box-shadow: var(--dash-shadow-4-18-tint4);
+  overflow-wrap: anywhere;
 }
 
 .dashboard-charts-header {
@@ -3525,6 +3526,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .flex-algo-modal-card {
   max-width: 860px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .flex-algo-svg {
@@ -3566,6 +3568,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .optical-evm-modal-card {
   max-width: 860px;
   width: 95vw;
+  overflow-wrap: anywhere;
 }
 
 .optical-evm-svg {
@@ -3607,6 +3610,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .otn-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .otn-svg {
@@ -3638,6 +3642,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .mpls-tp-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .mpls-tp-svg {
@@ -3669,6 +3674,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .l3vpn-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .l3vpn-svg-diagram {
@@ -3691,6 +3697,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .edfa-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .edfa-cascade-svg {
@@ -3713,6 +3720,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .ptp-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .ptp-tbc-svg {
@@ -3735,6 +3743,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .rpki-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .rpki-svg {
@@ -3757,6 +3766,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .polarization-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 .polarization-svg {
@@ -3779,6 +3789,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .rocev2-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .chart-card-rocev2 {
@@ -3794,6 +3805,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 .olp-modal-card {
   max-width: 900px;
   width: 96vw;
+  overflow-wrap: anywhere;
 }
 
 [data-theme="dark"] .chart-card-olp {

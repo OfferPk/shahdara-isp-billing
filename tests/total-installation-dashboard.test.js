@@ -330,7 +330,10 @@ test('total-install G2b: the pulse dot reuses ds-pulse, gated for reduced motion
 });
 
 test('total-install G2b: the pop-in is IO-gated with exact 0/90/180ms delays + tap scale', () => {
-  for (const [n, delay] of [[1, '0ms'], [2, '90ms'], [3, '180ms']]) {
+  // G13t7: delays ride the scoped 90ms stagger step (0 / 1x / 2x),
+  // computed stagger still exactly 0/90/180ms.
+  assert.ok(dashboardCss.includes('--total-install-pop-step: 90ms;'), 'the stagger step is named once');
+  for (const [n, delay] of [[1, '0ms'], [2, 'var(--total-install-pop-step)'], [3, 'calc(var(--total-install-pop-step) * 2)']]) {
     assert.ok(dashboardCss.includes(`#totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(${n}) {\n    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out ${delay} backwards;`), `tile ${n} pops in at ${delay}`);
   }
   assert.ok(dashboardCss.includes('@keyframes total-install-pop-in'), 'the pop-in keyframes exist');

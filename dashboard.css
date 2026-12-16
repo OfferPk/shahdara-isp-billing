@@ -4835,8 +4835,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   color: var(--dk-ink);
 }
 
-/* G13l9 audit: every flagged declaration left in this sheet is
-   load-bearing. The worklist eyebrow size beats its inline style and
+/* G13l9 audit, re-audited G13t7 (census still 19, lane closed):
+   every flagged declaration left in this sheet is load-bearing. The worklist eyebrow size beats its inline style and
    the title size beats the flagged phone modal-header rule; the dark
    chart text fill beats the higher-specificity inherit exceptions;
    the text-colour utilities beat later equal-specificity component
@@ -5474,17 +5474,24 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   /* 7. Staggered pop-in: applies ONLY under the IO-added in-view class
      (the card sits ~2,500px down Home — a load-time animation would
      finish before the user scrolls there). Delays exactly 0/90/180ms
-     via nth-child. `backwards` fill (not `both`): after the pop-in
-     ends the transform must release, or the :active tap scale above
-     could never apply. */
+     via nth-child. G13t7: the 90ms stagger step is named once, scoped
+     to this section (it has no exact sane multiple on the global
+     motion scale, and no other sheet uses it), so tile 2 waits one
+     step and tile 3 waits two — computed delays unchanged.
+     `backwards` fill (not `both`): after the pop-in ends the
+     transform must release, or the :active tap scale above could
+     never apply. */
+  #totalInstallationSection.total-install-in-view {
+    --total-install-pop-step: 90ms;
+  }
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(1) {
     animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 0ms backwards;
   }
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(2) {
-    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 90ms backwards;
+    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out var(--total-install-pop-step) backwards;
   }
   #totalInstallationSection.total-install-in-view .hisaab-metric:nth-child(3) {
-    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out 180ms backwards;
+    animation: total-install-pop-in calc(var(--motion-med) * 3) ease-out calc(var(--total-install-pop-step) * 2) backwards;
   }
 }
 @keyframes total-install-sheen {

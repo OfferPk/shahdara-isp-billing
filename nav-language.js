@@ -13440,7 +13440,23 @@ export const VISIBLE_TEXT_UR = {
   'Telemetry Samples (dBm, comma separated):': 'ٹیلی میٹری نمونے (dBm، کوما سے الگ):',
   'Inspector / Lead:': 'انسپکٹر / لیڈ:',
   'Drop Retention Preset:': 'ڈراپ گرفت پیش سیٹ:',
-  'Drop Cable Construction:': 'ڈراپ کیبل ساخت:'
+  'Drop Cable Construction:': 'ڈراپ کیبل ساخت:',
+  // CSS Phase 4 G22g9 (content-words slice 122): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys. The encoded-ampersand
+  // clamping notes label stays skipped like earlier ones.
+  'Pole Clamp / Grip Type:': 'پول کلیمپ / گرفت قسم:',
+  'Span Length (m):': 'اسپین لمبائی (m):',
+  'Mid-Span Sag (m):': 'درمیانی اسپین جھکاؤ (m):',
+  'Wind Gust (km/h):': 'ہوا کا جھونکا (km/h):',
+  'Lineman / Lead:': 'لائن مین / لیڈ:',
+  'Referencing Preset:': 'حوالہ پیش سیٹ:',
+  'Referencing Method:': 'حوالہ طریقہ:',
+  'Launch Jumper (TRC 1):': 'لانچ جمپر (TRC 1):',
+  'Receive / Tail Jumper (TRC 2):': 'وصول / ٹیل جمپر (TRC 2):',
+  'Ref Power P_ref (dBm):': 'حوالہ پاور P_ref (dBm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14447,7 +14463,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close payment proof dialog': 'ادائیگی ثبوت ڈائیلاگ بند کریں',
   'Close saved receipt image dialog': 'محفوظ رسید تصویر ڈائیلاگ بند کریں',
   'Close receipt history dialog': 'رسید تاریخ ڈائیلاگ بند کریں',
-  'Customers holding advance': 'پیشگی رقم رکھنے والے گاہک'
+  'Customers holding advance': 'پیشگی رقم رکھنے والے گاہک',
+  // CSS Phase 4 G22g9 (content-words slice 122): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Area collections and recovery visualizer': 'علاقہ وصولی اور ریکوری بصری نمائش',
+  'Hierarchy Level': 'درجہ بندی سطح',
+  'Search areas': 'علاقے تلاش کریں',
+  'Package revenue share donut visualizer': 'پیکیج آمدنی حصہ ڈونٹ بصری نمائش',
+  'Search packages': 'پیکیج تلاش کریں',
+  'Income vs expense trend chart': 'آمدنی بمقابلہ خرچ رجحان چارٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

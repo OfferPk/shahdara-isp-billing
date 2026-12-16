@@ -13424,7 +13424,23 @@ export const VISIBLE_TEXT_UR = {
   'Tube Outer Dia (mm):': 'ٹیوب بیرونی قطر (mm):',
   'Wall Thick (mm):': 'دیوار موٹائی (mm):',
   'Blade Depth (mm):': 'بلیڈ گہرائی (mm):',
-  'Express Tray Loop Radius (mm):': 'ایکسپریس ٹرے لوپ رداس (mm):'
+  'Express Tray Loop Radius (mm):': 'ایکسپریس ٹرے لوپ رداس (mm):',
+  // CSS Phase 4 G22g8 (content-words slice 121): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys. The encoded-ampersand
+  // telemetry notes label stays skipped like earlier ones.
+  'Senior Splicer / Jointer:': 'سینئر سپلائسر / جوائنٹر:',
+  'Mid-Span Splicing Notes:': 'درمیانی حصہ سپلائسنگ نوٹس:',
+  'Power Logger Telemetry Preset:': 'پاور لاگر ٹیلی میٹری پیش سیٹ:',
+  'Optical Wavelength:': 'آپٹیکل طول موج:',
+  'Sampling Rate:': 'نمونہ شرح:',
+  'ONT Rx Sensitivity (dBm):': 'ONT Rx حساسیت (dBm):',
+  'Telemetry Samples (dBm, comma separated):': 'ٹیلی میٹری نمونے (dBm، کوما سے الگ):',
+  'Inspector / Lead:': 'انسپکٹر / لیڈ:',
+  'Drop Retention Preset:': 'ڈراپ گرفت پیش سیٹ:',
+  'Drop Cable Construction:': 'ڈراپ کیبل ساخت:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14423,7 +14439,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Quick-set promise date': 'وعدہ تاریخ فوری لگائیں',
   'Custom promise date': 'اپنی وعدہ تاریخ',
   'Search help pages': 'مدد صفحات تلاش کریں',
-  'Close void dialog': 'منسوخی ڈائیلاگ بند کریں'
+  'Close void dialog': 'منسوخی ڈائیلاگ بند کریں',
+  // CSS Phase 4 G22g8 (content-words slice 121): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close owner PIN dialog': 'مالک PIN ڈائیلاگ بند کریں',
+  'Close advance payment dialog': 'پیشگی ادائیگی ڈائیلاگ بند کریں',
+  'Close payment proof dialog': 'ادائیگی ثبوت ڈائیلاگ بند کریں',
+  'Close saved receipt image dialog': 'محفوظ رسید تصویر ڈائیلاگ بند کریں',
+  'Close receipt history dialog': 'رسید تاریخ ڈائیلاگ بند کریں',
+  'Customers holding advance': 'پیشگی رقم رکھنے والے گاہک'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

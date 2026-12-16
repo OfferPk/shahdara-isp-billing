@@ -75,8 +75,8 @@ test('G22g1: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand two hundred five visible entries before
   // this slice, ten added here; six hundred fifty-four aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1275); // G22g7 slice 120 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 696); // G22g7 slice 120 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1285); // G22g8 slice 121 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 702); // G22g8 slice 121 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22g1: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Customer search results');
   const meterEl = ariaEl('Search customers for quick collection');
-  const otherEl = ariaEl('Close owner PIN dialog');
+  const otherEl = ariaEl('Area collections and recovery visualizer');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22g1: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک تلاش نتائج');
   assert.equal(meterEl.attrs['aria-label'], 'کوئک کلیکشن کے لیے گاہک تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Close owner PIN dialog', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Area collections and recovery visualizer', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Customer search results');
   assert.equal(meterEl.attrs['aria-label'], 'Search customers for quick collection');
-  assert.equal(otherEl.attrs['aria-label'], 'Close owner PIN dialog');
+  assert.equal(otherEl.attrs['aria-label'], 'Area collections and recovery visualizer');
 });

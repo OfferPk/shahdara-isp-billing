@@ -13349,7 +13349,22 @@ export const VISIBLE_TEXT_UR = {
   'Area / Distribution Zone:': 'علاقہ / تقسیم زون:',
   'Technician / Linesman:': 'ٹیکنیشن / لائن مین:',
   'Connector Type / Polish:': 'کنیکٹر قسم / پالش:',
-  'Index-Matching Gel Reservoir:': 'انڈیکس میچنگ جیل ذخیرہ:'
+  'Index-Matching Gel Reservoir:': 'انڈیکس میچنگ جیل ذخیرہ:',
+  // CSS Phase 4 G22g3 (content-words slice 116): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Insertion Micro-Bow Deflection (1.0 - 2.0mm):': 'انسرشن مائیکرو بو انحراف (1.0 - 2.0 ملی میٹر):',
+  'OTDR Launch Setup Preset:': 'OTDR لانچ سیٹ اپ پیش سیٹ:',
+  'OTDR Specialist:': 'OTDR ماہر:',
+  'OTDR Pulse Width (Dead Zone):': 'OTDR پلس چوڑائی (ڈیڈ زون):',
+  'Fiber Type:': 'فائبر قسم:',
+  'Test Wavelength:': 'ٹیسٹ طول موج:',
+  'Launch Cable Dummy Spool:': 'لانچ کیبل ڈمی سپول:',
+  'Fiber Under Test (FUT) Span:': 'زیر ٹیسٹ فائبر (FUT) اسپین:',
+  'Receive Tail Fiber Spool:': 'وصولی ٹیل فائبر سپول:',
+  'Near-End Return Loss / Reflectance:': 'قریبی سرا واپسی نقصان / عکاسی:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14308,7 +14323,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Recently collected customers': 'حال ہی میں وصول شدہ گاہک',
   'Customer filter': 'گاہک فلٹر',
   'End-of-day summary': 'دن کے اختتام کا خلاصہ',
-  'Subscribers list': 'صارفین کی فہرست'
+  'Subscribers list': 'صارفین کی فہرست',
+  // CSS Phase 4 G22g3 (content-words slice 116): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Back to customer list': 'گاہک فہرست پر واپس',
+  'Suggested quick amounts': 'تجویز کردہ فوری رقمیں',
+  'Loose change round-note tenders': 'کھلے پیسے راؤنڈ نوٹ ادائیگیاں',
+  'Other payment method': 'دیگر ادائیگی طریقہ',
+  'Override reason (no Transaction ID)': 'اوور رائیڈ وجہ (کوئی ٹرانزیکشن ID نہیں)',
+  'Payment Confirmation and Receipt': 'ادائیگی تصدیق اور رسید'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

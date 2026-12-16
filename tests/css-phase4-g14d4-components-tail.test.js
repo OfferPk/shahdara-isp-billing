@@ -56,10 +56,12 @@ test('G14d4-3: sole literal z sits between nav and modal', () => {
   assert.ok(fieldMode.slice(0, fieldMode.indexOf('}'))
     .includes('z-index: 1055;'));
   // Field mode covers the bottom nav but stays under
-  // modals; no exact step token exists for it yet.
+  // modals; no exact step token existed for it yet.
+  // G14d7 re-pin: the tokens lane named --z-1055 at the
+  // exact value; the literal site rides it next slice.
   assert.ok(tokens.includes('--z-nav: 1050;'));
   assert.ok(tokens.includes('--z-modal: 1060;'));
-  assert.equal(count(/--z-1055\s*:/g, tokens), 0);
+  assert.equal(count(/--z-1055\s*:/g, tokens), 1);
 });
 
 test('G14d4-4: three mono stacks, exact and accounted for', () => {
@@ -74,8 +76,10 @@ test('G14d4-4: three mono stacks, exact and accounted for', () => {
     assert.ok(block.slice(0, block.indexOf('}')).includes(stack),
       sel);
   }
-  // No mono token to ride; sans/urdu token reads unmoved.
-  assert.equal(count(/--font-mono\s*:/g, tokens), 0);
+  // No mono token to ride yet; sans/urdu reads unmoved.
+  // G14d7 re-pin: the tokens lane named --font-mono at
+  // the exact stack; these sites ride it next slice.
+  assert.equal(count(/--font-mono\s*:/g, tokens), 1);
   assert.equal(count(/font-family\s*:\s*var\(--font-sans\);/g), 7);
   assert.equal(count(/font-family\s*:\s*var\(--font-urdu\);/g), 1);
 });

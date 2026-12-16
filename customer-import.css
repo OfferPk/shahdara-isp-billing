@@ -21,7 +21,7 @@
 .ci-note code { overflow-wrap: anywhere; font-size: 0.8rem; padding: var(--space-0-25) 5px; border-radius: var(--radius-5); background: var(--surface-soft); color: var(--ink); }
 .ci-text {
   width: 100%; min-height: 170px; padding: var(--space-2-5) var(--space-3); box-sizing: border-box; resize: vertical;
-  font: 500 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
+  font: 500 15px/var(--leading-1-5) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
   border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
   overflow-wrap: anywhere;
 }

@@ -47,8 +47,9 @@ test('G13k6-4: animation, z and line-height censuses stay literal', () => {
   assert.equal(decls('animation').length, 9);
   assert.deepEqual(decls('z-index').sort(), ['1', '2']);
   assert.equal(decls('line-height').length, 21);
-  // No leading token exists to convert line-heights onto.
-  assert.ok(!/--leading|--line-height/.test(tokens));
+  // G13m2 added --leading-* tokens for the small lane; dashboard
+  // line-heights stay literal until their own slice rides them.
+  assert.ok(/--leading-1-5:/.test(tokens));
 });
 
 test('G13k6-5: shadow census — only the none sites converted', () => {

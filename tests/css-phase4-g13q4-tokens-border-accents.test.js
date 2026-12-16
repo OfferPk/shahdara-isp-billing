@@ -78,8 +78,14 @@ test('G13q4-5: dashboard, nav and small sheets ride, other sheets do not yet, no
   assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 3);
   assert.ok(!navCss.includes('var(--border-width-1-5)'));
   assert.ok(!navCss.includes('var(--border-width-4)'));
-  for (const f of ['components.css',
-    'styles.css']) {
+  // G13w1: components.css now rides the accent tokens at its
+  // 15 sites (1.5 x1, 2 x5, 4 x9); styles.css keeps its own
+  // later slice.
+  const compCss = strip(read('components.css'));
+  assert.equal((compCss.match(/var\(--border-width-1-5\)/g) || []).length, 1);
+  assert.equal((compCss.match(/var\(--border-width-2\)/g) || []).length, 5);
+  assert.equal((compCss.match(/var\(--border-width-4\)/g) || []).length, 9);
+  for (const f of ['styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(SCALE)) {
       assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);

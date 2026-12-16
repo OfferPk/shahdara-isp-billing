@@ -71,7 +71,7 @@ test('G13cr-4: design ellipsis and nowrap sites kept', () => {
 });
 
 test('G13cr-5: lines keep their size/colour, only wrap added; no hex', () => {
-  assert.match(ruleBody('.complaint-upchain-banner'), /border-left:\s*4px solid var\(--muted\);/);
+  assert.match(ruleBody('.complaint-upchain-banner'), /border-left:\s*var\(--border-width-4\) solid var\(--muted\);/); // G13w1: 4px accent rides the exact token
   assert.match(ruleBody('.upstream-sla-summary p'), /display:\s*flex;/);
   assert.match(ruleBody('.overheads-due-title'), /font-weight:\s*700;/);
   assert.match(ruleBody('.morning-pill-label'), /letter-spacing:\s*0\.02em;/);

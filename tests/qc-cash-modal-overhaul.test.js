@@ -599,7 +599,7 @@ test('tokens: --ds-border exists in light + dark (the spec token was undefined)'
   // render from the token. Both values already existed in the file
   // (--ds-input-border), so no new distinct hex is introduced.
   assert.ok(tokensSrc.includes('--ds-border: #cbd5e1;'), 'light --ds-border must be #cbd5e1');
-  assert.ok(tokensSrc.includes('--ds-border: #2d4a40;'), 'dark --ds-border must be #2d4a40');
+  assert.ok(tokensSrc.includes('--ds-border: var(--dk-line);'), 'dark --ds-border aliases --dk-line (G13w5, same computed value)');
 });
 
 test('fences: no new element id, no new store key, no new hex in the new rules', () => {

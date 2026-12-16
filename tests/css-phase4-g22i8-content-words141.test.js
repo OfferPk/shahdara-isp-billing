@@ -75,8 +75,8 @@ test('G22i8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand four hundred seventy-five visible entries
   // before this slice, ten added here; eight hundred
   // sixteen aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1505); // G22j0 slice 143 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 834); // G22j0 slice 143 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1515); // G22j1 slice 144 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 840); // G22j1 slice 144 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22i8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Filter reconciliation view by bucket');
   const meterEl = ariaEl('Search receipts recorded today');
-  const otherEl = ariaEl('Promise follow-up filters');
+  const otherEl = ariaEl('Cash received at');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22i8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بالٹی کے مطابق مفاہمت منظر چھانٹیں');
   assert.equal(meterEl.attrs['aria-label'], 'آج درج رسیدیں تلاش کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Promise follow-up filters', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Cash received at', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Filter reconciliation view by bucket');
   assert.equal(meterEl.attrs['aria-label'], 'Search receipts recorded today');
-  assert.equal(otherEl.attrs['aria-label'], 'Promise follow-up filters');
+  assert.equal(otherEl.attrs['aria-label'], 'Cash received at');
 });

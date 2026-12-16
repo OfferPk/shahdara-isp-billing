@@ -13773,7 +13773,22 @@ export const VISIBLE_TEXT_UR = {
   'Route Location:': 'راستہ مقام:',
   'Metrology Notes:': 'پیمائش نوٹس:',
   'Route / Span Description:': 'راستہ / اسپین تفصیل:',
-  'Mass Ribbon Splicer Model:': 'ماس ربن اسپلائسر ماڈل:'
+  'Mass Ribbon Splicer Model:': 'ماس ربن اسپلائسر ماڈل:',
+  // CSS Phase 4 G22j1 (content-words slice 144): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Continuous Feeder Span Length:': 'مسلسل فیڈر اسپین لمبائی:',
+  'Shahdara Span Route Preset:': 'شاہدرہ اسپین راستہ پیش سیٹ:',
+  'Ambient Temp (°C):': 'ماحولی درجہ حرارت (°C):',
+  'Cleave Length Delta (µm):': 'کلیو لمبائی فرق (µm):',
+  'Subscriber Name / Account:': 'صارف نام / اکاؤنٹ:',
+  'Fast Connector Model:': 'فاسٹ کنیکٹر ماڈل:',
+  'Interface Polish Standard:': 'انٹرفیس پالش معیار:',
+  'Index-Matching Gel Condition:': 'انڈیکس مماثل جیل حالت:',
+  'Fiber Cleave Gap Spacing (µm):': 'فائبر کلیو خلا فاصلہ (µm):',
+  'Tensile Proof Load (Newtons):': 'تناؤ ثبوت بوجھ (نیوٹن):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14973,7 +14988,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close pending actions': 'زیر التوا اعمال بند کریں',
   'Filter pending actions': 'زیر التوا اعمال چھانٹیں',
   'Pending actions list': 'زیر التوا اعمال فہرست',
-  'Close wada modal': 'وعدہ موڈل بند کریں'
+  'Close wada modal': 'وعدہ موڈل بند کریں',
+  // CSS Phase 4 G22j1 (content-words slice 144): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'How Saad\'s salary is calculated': 'سعد کی تنخواہ کیسے گنی جاتی ہے',
+  'Saad attendance dates for selected month': 'منتخب مہینے کی سعد حاضری تاریخیں',
+  'Umair workdays for selected month': 'منتخب مہینے کے عمیر کام دن',
+  'Promise follow-up filters': 'وعدہ پیروی چھانٹ',
+  'Promises list': 'وعدوں کی فہرست',
+  'Close welcome slip': 'خوش آمدید پرچی بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -33,7 +33,7 @@ const DEMOTED = [
 ];
 
 test('G42c6: census drops from 305 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c6: seven cert print width pairs demote', () => {

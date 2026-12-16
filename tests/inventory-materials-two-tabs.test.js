@@ -170,7 +170,7 @@ test('the 2-col item form rows share a baseline', () => {
   assert.ok(css.includes('#inventoryItemForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), 'pinned phone 2-col rule untouched');
   assert.ok(css.includes('#inventoryItemForm > label:first-of-type { grid-column: 1 / -1; }'), 'pinned item-name full-width rule untouched');
   assert.ok(css.includes('#inventoryItemForm > label:nth-of-type(2) { grid-column: 1 / -1; }'), 'pinned category full-width rule untouched');
-  assert.ok(css.includes('#inventoryItemForm .form-wide { grid-column: 1 / -1 !important; }'), 'pinned form-wide rule untouched');
+  assert.ok(css.includes('#inventoryItemForm .form-wide { grid-column: 1 / -1; }'), 'pinned form-wide rule full width (G42d1 demoted the flag, ID scope wins)');
   assert.ok(!css.includes('#inventoryItemForm { gap: 10px; padding: 12px; align-items: end; }'), 'the alignment is a separate rule, never merged into the pinned rule');
 });
 

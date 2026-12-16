@@ -24,7 +24,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c5: census drops from 312 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c5: duplicate min-height defeaters demote under flagged twins', () => {
@@ -49,6 +49,6 @@ test('G42c5: print display rules demote with no flagged rival', () => {
 test('G42c5: load-bearing neighbours stay flagged', () => {
   assert.ok(css.includes('body.printing-receipt #receiptPrintArea{display:block!important;'));
   assert.ok(css.includes('body.printing-dashboard-summary #printSummarySection{display:block!important;'));
-  assert.ok(css.includes('.table-scroll{max-height:none!important;overflow:visible}'));
+  assert.ok(css.includes('body .table-scroll{max-height:none;overflow:visible}')); // G42d1: body scope demotes, beats landscape max-height
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
 });

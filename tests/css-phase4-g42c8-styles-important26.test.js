@@ -24,7 +24,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const html = read('index.html');
 
 test('G42c8: census drops from 283 to 277, then G42c9 to 273', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c8: duplicate close minima demote under the generic flagged rule', () => {

@@ -30,11 +30,11 @@ const navCss = read('nav.css');
 const html = read('index.html');
 
 test('G42c9: census drops from 277 to 273', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c9: print background and reports display demote', () => {
-  assert.ok(css.includes('html{min-width:0;min-height:0;background:var(--color-neutral-0)!important}body{min-width:0;min-height:0;background:var(--color-neutral-0)}'));
+  assert.ok(css.includes('html:root{min-width:0;min-height:0;background:var(--color-neutral-0)}body{min-width:0;min-height:0;background:var(--color-neutral-0)}')); // G42d1: html:root demotes, beats the root background
   assert.match(css, /\[data-theme="dark"\] body \{[^}]*!important/);
   assert.match(css, /#billingReportsView\[data-report-screen="bills"\] #reportsTabStatus > #smartAlertsPanel \{\s*display: none;\s*\}/);
 });

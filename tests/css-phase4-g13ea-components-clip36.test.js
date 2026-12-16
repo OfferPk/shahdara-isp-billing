@@ -49,8 +49,8 @@ test('G13ea-2: analytics/passbook/referral/pon/splitter lines now anywhere', () 
 test('G13ea-3: wrap census pinned after the twelve new lines', () => {
   // G13ea: break-word unchanged (376 total).
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
-  // G13m1: +12 prose/container rows anywhere (494 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 494);
+  // G13m6: +12 prose/container rows anywhere (506 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 506);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });

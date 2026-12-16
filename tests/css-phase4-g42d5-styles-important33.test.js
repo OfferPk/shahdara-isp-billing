@@ -27,7 +27,7 @@ const IDS = ['spliceMfdOffsetModal', 'spliceSleeveCureModal',
   'spectralAttenuationModal', 'foscSealModal', 'thermalCyclingModal'];
 
 test('G42d5: census drops from 229 to 215', () => {
-  assert.equal((css.match(/!important/g) || []).length, 199); // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d5: ID-arm print selectors repeat the ID', () => {
@@ -58,7 +58,7 @@ test('G42d5: demoted pairs carry no flag, width pair stays flagged', () => {
 });
 
 test('G42d5: splice print border/shadow pair stays flagged', () => {
-  assert.match(css, /\.splice-modal,\s*\.splice-modal-card \{\s*border: none !important;\s*box-shadow: none !important;/);
+  assert.match(css, /\.splice-modal\.splice-modal\.splice-modal,\s*\.splice-modal-card\.splice-modal-card\.splice-modal-card \{\s*border: none;\s*box-shadow: none;/); // G42d7 re-pin
 });
 
 test('G42d5: load-bearing families stay flagged', () => {

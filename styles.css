@@ -3401,7 +3401,7 @@ button.theme-toggle:not(:disabled):active {
 }
 
 [data-theme="dark"] body {
-  background: radial-gradient(ellipse at 86% -10%, rgb(23 54 44) 0, transparent 40%), rgb(12 21 18) !important;
+  background: radial-gradient(ellipse at 86% -10%, rgb(23 54 44) 0, transparent 40%), rgb(12 21 18);
   color: var(--dk-ink);
 }
 
@@ -8344,12 +8344,15 @@ html, body {
 
 /* Print styles */
 @media print {
+  .splice-modal.splice-modal.splice-modal,
+  .splice-modal-card.splice-modal-card.splice-modal-card {
+    border: none;
+    box-shadow: none;
+    background: var(--color-neutral-0);
+    color: #000;
+  }
   .splice-modal,
   .splice-modal-card {
-    border: none !important;
-    box-shadow: none !important;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -14421,14 +14424,14 @@ dialog.help-guide-modal.billing-modal {
   justify-content: flex-end;
 }
 
-.integrity-fix-btn {
-  background: var(--color-emerald) !important;
+#applyDataIntegrityFixesBtn#applyDataIntegrityFixesBtn.integrity-fix-btn {
+  background: var(--color-emerald);
   border-color: var(--color-success);
-  color: var(--color-neutral-0) !important;
+  color: var(--color-neutral-0);
 }
 
-.integrity-fix-btn:disabled {
-  background: var(--color-slate-400) !important;
+#applyDataIntegrityFixesBtn#applyDataIntegrityFixesBtn.integrity-fix-btn:disabled {
+  background: var(--color-slate-400);
   border-color: var(--color-slate-300);
   opacity: 0.6;
   cursor: not-allowed;

@@ -32,8 +32,8 @@ const PAIRS = [
   ['printing-register', 'dailyCashRegisterModal'],
 ];
 
-test('G42d6: census drops from 215 to 199', () => {
-  assert.equal((css.match(/!important/g) || []).length, 199);
+test('G42d6: census drops from 215 to 199, then 191 (G42d7)', () => {
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print)
 });
 
 test('G42d6: hidden arms triple the body class, no flag', () => {
@@ -58,5 +58,5 @@ test('G42d6: print display guards stay flagged', () => {
 test('G42d6: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
   assert.match(css, /\.whatsapp-button \{[^}]*!important/);
-  assert.match(css, /\.splice-modal,\s*\.splice-modal-card \{[^}]*!important/);
+  assert.match(css, /\.splice-modal,\s*\.splice-modal-card \{\s*width: 100% !important;/); // G42d7 re-pin
 });

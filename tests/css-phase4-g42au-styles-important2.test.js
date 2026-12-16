@@ -27,8 +27,8 @@ const demoted = ['plan-migration', 'optical-acceptance', 'drop-safety',
 
 const blockFor = (name) => {
   const m = css.match(new RegExp(
-    '@media print \\{\\s*\\.' + name + '-modal(?:\\.' + name + '-modal)?,\\s*\\.' + name +
-    '-modal-card(?:\\.' + name + '-modal-card)? \\{([^{}]*)\\}')); // G42d2: repeated-class print selectors
+    '@media print \\{\\s*\\.' + name + '-modal(?:\\.' + name + '-modal){0,2},\\s*\\.' + name +
+    '-modal-card(?:\\.' + name + '-modal-card){0,2} \\{([^{}]*)\\}')); // G42d2/G42d7: repeated-class print selectors
   assert.ok(m, name + ' print reset exists');
   return m[1];
 };
@@ -49,7 +49,7 @@ test('G42au: census drops from 630 to 616, then G42b8 to 391, then G42b9 to 377,
   // demoted twenty-three ID close-button flags, so it was then 434; G42b6
   // demoted thirteen dark-surface flags, so it was then 421; G42b7
   // demoted fourteen cert-print border flags, so it is now 407.
-  assert.equal((css.match(/!important/g) || []).length, 199); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 191); // G42d7: eight more demote (dark body, integrity, splice print) // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6) // G42d5: fourteen more demote (ID-arm QA print bg/colour) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42au: fourteen class print resets demote the shadow flag', () => {
@@ -117,10 +117,10 @@ test('G42au: background and color flags stay, border demoted by G42b7, width pai
   assert.match(css, /\[data-theme="dark"\] \.kyc-modal-card \{[^}]*border-color:/);
 });
 
-test('G42au: splice reset keeps all six flags', () => {
+test('G42au: splice reset demotes four, width pair stays (G42d7)', () => {
   const body = blockFor('splice');
-  assert.match(body, /box-shadow: none !important;/);
-  assert.equal((body.match(/!important/g) || []).length, 6);
+  assert.match(body, /box-shadow: none;/);
+  assert.equal((body.match(/!important/g) || []).length, 0);
   // Why: the dashboard sheet loads after styles and shadows the
   // dashboard modal classes the splice elements also carry.
   const dash = read('dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');

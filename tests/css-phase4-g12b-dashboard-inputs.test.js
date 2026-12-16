@@ -63,7 +63,8 @@ test('leftover: dashboard-modal-table-wrap styled, dark border present', () => {
   assert.ok(dashboardCss.includes(
     // G28b: overscroll contain added inside the rule (31-2).
     // G22m: overflow-x auto added (wide tables scroll, G19 pattern).
-    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-x: auto;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  border: 1px solid var(--line);\n  border-radius: var(--radius-sm);\n}'));
+    // G13o7: border width rides --border-width (exact 1px).
+    '.dashboard-modal-table-wrap {\n  max-height: 380px;\n  overflow-x: auto;\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-sm);\n}'));
   assert.ok(dashboardCss.includes(
     '[data-theme="dark"] .dashboard-modal-table-wrap {\n  border-color: var(--dk-line);\n}'));
 });

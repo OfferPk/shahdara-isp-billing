@@ -76,7 +76,7 @@ test('G22j5: maps grew by exactly the migrated groups, parity unmoved', () => {
   // fifty-eight aria entries before, five added here. The
   // aria lane closes: only the two partly keyed labels
   // remain unmapped.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1685); // G22k8 slice 161 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1695); // G22k9 slice 162 grew the map
   assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 863); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });

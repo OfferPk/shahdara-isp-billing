@@ -23,8 +23,10 @@ const lit = (v) => (css.match(new RegExp(
   + v.replace('.', '\\.') + '\\b', 'g')) || []).length;
 
 test('G13y5-1: census — literal 132 to 108, token sites 120 to 144', () => {
-  assert.equal(lit('1px'), 108);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 144);
+  // G13y6 rode the next 24 literal sites onto the token, so
+  // the live census is now 84 literal / 168 token sites.
+  assert.equal(lit('1px'), 84);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 168);
   assert.equal(lit('3px'), 1);
 });
 

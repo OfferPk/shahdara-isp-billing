@@ -13259,7 +13259,22 @@ export const VISIBLE_TEXT_UR = {
   'Simulated Drop Rate:': 'نقلی ڈراپ شرح:',
   'Learned MAC Entries:': 'سیکھے گئے MAC اندراج:',
   'MAC Aging Timer:': 'MAC عمر ٹائمر:',
-  'Ingress BUM Flood Rate:': 'اندر آمد BUM فلڈ شرح:'
+  'Ingress BUM Flood Rate:': 'اندر آمد BUM فلڈ شرح:',
+  // CSS Phase 4 G22f7 (content-words slice 110): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Injected MAC Flap Rate:': 'داخل کردہ MAC فلیپ شرح:',
+  'Pump Pulse Width:': 'پمپ پلس چوڑائی:',
+  'Injected Span Tension:': 'داخل کردہ اسپین تناؤ:',
+  'Thermal Offset:': 'حرارتی آفسیٹ:',
+  'Avg Concurrent Sessions:': 'اوسط ہم وقت سیشن:',
+  'Peak Surge Multiplier:': 'عروج اضافہ ضرب:',
+  'Installed Line Cards:': 'نصب شدہ لائن کارڈ:',
+  'Drop Distance:': 'ڈراپ فاصلہ:',
+  'Customer L3 Payload:': 'کسٹمر L3 پے لوڈ:',
+  'Interface Link MTU:': 'انٹرفیس لنک MTU:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14170,7 +14185,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close ethernet cert modal': 'ایتھرنیٹ سرٹیفکیٹ موڈل بند کریں',
   'Close ORL cert modal': 'ORL سرٹیفکیٹ موڈل بند کریں',
   'Close DDMI modal': 'DDMI موڈل بند کریں',
-  'Close dispersion modal': 'ڈسپرشن موڈل بند کریں'
+  'Close dispersion modal': 'ڈسپرشن موڈل بند کریں',
+  // CSS Phase 4 G22f7 (content-words slice 110): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close bend loss modal': 'بینڈ لاس موڈل بند کریں',
+  'Close bidirectional OTDR modal': 'دو طرفہ OTDR موڈل بند کریں',
+  'Close OTDR dead zone calibration modal': 'OTDR ڈیڈ زون کیلیبریشن موڈل بند کریں',
+  'Close Splitter QA modal': 'اسپلٹر QA موڈل بند کریں',
+  'Close Ferrule Geometry QA modal': 'فیرول جیومیٹری QA موڈل بند کریں',
+  'Close Fusion Arc QA modal': 'فیوژن آرک QA موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

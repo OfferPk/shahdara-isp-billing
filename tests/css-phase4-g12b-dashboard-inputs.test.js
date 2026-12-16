@@ -1,3 +1,5 @@
+// G13p0: border width rides var(--border-width) (exactly 1px);
+// exact-rule spelling updated, intent preserved.
 // CSS Phase 4 G12b — dashboard sub-16 inputs + dashboard leftovers.
 // 4g-2 dashboard lane: the four worklist input/select rules G12 named
 // (13/13/13/12.5px) plus .otdr-select (600 12px shorthand on real
@@ -45,11 +47,11 @@ test('4g-2: no sub-16px input font-size left in dashboard.css', () => {
 
 test('4g-2: raised sites keep 44px floor and geometry', () => {
   assert.ok(dashboardCss.includes(
-    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
-    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
-    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: 1px solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
   assert.ok(dashboardCss.includes(
     "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) var(--space-1-5);\n    font-size: var(--text-md);"));
   // G33d: dead DM Sans stack now rides var(--font-sans) (Inter already

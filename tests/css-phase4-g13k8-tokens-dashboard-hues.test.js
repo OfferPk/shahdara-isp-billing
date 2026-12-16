@@ -1,3 +1,5 @@
+// G13p0: border width rides var(--border-width) (exactly 1px);
+// exact-rule spelling updated, intent preserved.
 // CSS Phase 4 G13k8 — tokens dashboard hues
 // (tokens.css + dashboard.css only). Census at base: 22 rgb()
 // alpha sites + 2 solid rgb() sites in dashboard.css, seven
@@ -91,7 +93,7 @@ test('G13k8-5: only the disclosed literals remain, hex census zero', () => {
   const sites = [...css.matchAll(/rgb\((\d+) (\d+) (\d+) \/ (\d+(?:\.\d+)?)%\)/g)];
   assert.equal(sites.length, 2);
   assert.ok(css.includes('rgb(37 99 235 / 5%)')); // dark info twin
-  assert.ok(css.includes('border: 1px solid rgb(24 46 42) !important;')); // print ink
+  assert.ok(css.includes('border: var(--border-width) solid rgb(24 46 42) !important;')); // print ink
   assert.ok(!css.includes('rgba('));
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));

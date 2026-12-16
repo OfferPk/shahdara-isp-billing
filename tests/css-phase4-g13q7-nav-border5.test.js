@@ -19,10 +19,10 @@ const widths = [...css.matchAll(
   /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width(?:-2)?\))/g)]
   .map((m) => m[1]);
 
-test('G13q7-1: border census — 170 total, 120 token, 47 literal', () => {
+test('G13q7-1: border census — 170 total, 144 token, 23 literal', () => {
   assert.equal(widths.length, 170);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 120);
-  assert.equal(widths.filter((v) => v === '1px').length, 47);
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 144);
+  assert.equal(widths.filter((v) => v === '1px').length, 23);
 });
 
 test('G13q7-2: accent widths ride the exact 2px token', () => {

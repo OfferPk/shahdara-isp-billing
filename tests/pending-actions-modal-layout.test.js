@@ -111,7 +111,7 @@ test('header buttons: Copy + close are identical 34x34 circles', () => {
   assert.match(close, /border-radius:\s*50%/, 'close is a circle');
   assert.match(close, /background:\s*var\(--color-slate-100\)/, 'close uses the sweep background token');
   assert.match(close, /color:\s*var\(--color-slate-700\)/, 'close uses the sweep glyph token');
-  assert.match(close, /border:\s*1px solid var\(--ds-line\)/, 'close uses the sweep border token');
+  assert.match(close, /border:\s*var\(--border-width\) solid var\(--ds-line\)/, 'close uses the sweep border token'); // G13r3: 1px width rides the exact token
   // Copy is icon-only: no text span in the markup, aria-label kept.
   const copyAt = pageSrc.indexOf('pendingActionsCopyDigestBtn');
   const copyBtn = pageSrc.slice(copyAt, pageSrc.indexOf('</button>', copyAt));

@@ -165,7 +165,7 @@ test('header: the close is the unified 34px soft-slate SVG X — the sweep super
   assert.ok(close.includes('min-height: 34px'), 'close min-height is 34px');
   assert.ok(close.includes('background: var(--color-slate-100)'), 'close is soft-slate, not red');
   assert.ok(close.includes('color: var(--color-slate-700)'), 'close glyph uses slate-700');
-  assert.ok(close.includes('border: 1px solid var(--ds-line)'), 'close has the sweep border');
+  assert.ok(close.includes('border: var(--border-width) solid var(--ds-line)'), 'close has the sweep border'); // G13r3: 1px width rides the exact token
   assert.ok(close.includes('font-size: var(--text-md)'), 'close glyph is 16px (G13l1: --text-md token)');
   // The universal rule is 34px soft-slate now (the sweep supersedes the
   // 48px red rule for every modal).

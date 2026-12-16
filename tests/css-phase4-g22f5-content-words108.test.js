@@ -75,8 +75,8 @@ test('G22f5: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred forty-five visible entries before
   // this slice, ten added here; six hundred eighteen aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1335); // G22h3 slice 126 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 732); // G22h3 slice 126 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1345); // G22h4 slice 127 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 738); // G22h4 slice 127 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f5: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close splicing inspection modal');
   const meterEl = ariaEl('Close optical acceptance dialog');
-  const otherEl = ariaEl('Counted cash');
+  const otherEl = ariaEl('Starting jacket mark in meters');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f5: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'سپلائسنگ معائنہ موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'آپٹیکل قبولیت ڈائیلاگ بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Counted cash', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Starting jacket mark in meters', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close splicing inspection modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close optical acceptance dialog');
-  assert.equal(otherEl.attrs['aria-label'], 'Counted cash');
+  assert.equal(otherEl.attrs['aria-label'], 'Starting jacket mark in meters');
 });

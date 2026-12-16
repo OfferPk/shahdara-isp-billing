@@ -182,9 +182,9 @@
      custom properties, so the literals in each sheet stay as
      they are; these tokens are the one registry of the scale
      for JS and future container work, defined once and never
-     redefined for dark. The rare tail still living in
-     styles.css is deliberately not named here — it is the
-     tail a later styles-lane slice aligns onto this scale. */
+     redefined for dark. G13z6 unused audit: the registry
+     mirrors the live media scale exactly; the one 320 tail
+     site in styles.css stays unnamed until it aligns. */
   --bp-380: 380px;
   --bp-480: 480px;
   --bp-620: 620px;
@@ -588,7 +588,7 @@
      it in its own lane slice. */
   --border-width-5: 5px;
   --card-bg: var(--surface);
-  --color-partial: var(--color-pending);
+  --color-partial: var(--color-pending); /* G13z6: semantic alias, unadopted */
   --ds-muted: var(--ds-label);
   --ds-surface: var(--ds-card);
   --ds-tab-active-bg: var(--ds-brand-soft);
@@ -622,8 +622,8 @@
      stack (bottom-nav 1050, sheet backdrop 1060 / sheet 1070, toast
      1090) so adoption is value-preserving; the original 100/300/400
      scale would have put sheets and toasts below the bottom nav.
-     Deliberate exceptions above this scale: mobile drawer 1200/1190,
-     delete-confirm 10000/9999, skip-link 9999. */
+     Exceptions above: drawer 1200/1190, delete-confirm 10000/9999,
+     skip-link 9999. G13z6 audit: nav/sticky steps unadopted, kept. */
   --z-nav: 1050;
   --z-sticky: 200;
   --z-modal: 1060;
@@ -642,8 +642,8 @@
   --z-20: 20;
   --z-1030: 1030;
   /* 4b-4 radius/spacing scale completion — definitions only;
-     adoption is G37-G41. Existing steps: radius xs/sm/md/lg/pill,
-     space 1-6. These add the missing ends of both scales. */
+     adoption was G37-G41. G13z6 audit: the xl radius step is
+     still unadopted and stays as the top of the scale. */
   --radius-none: 0;
   --radius-xl: 24px;
   --space-7: 28px;

@@ -1,0 +1,134 @@
+// CSS Phase 4 G13z6 — tokens unused audit (close).
+// The G13v0 audit pinned the unused names; this slice
+// re-derives the census after the border-width-3 consumer
+// slices landed and closes the lane. Thirteen names have
+// no consumer: the nine breakpoint registry steps (media
+// conditions cannot read custom properties, so the
+// registry is documentation by design) and four scale
+// steps kept for adoption. Deleting any of them would
+// undo its scale, so the audit pins the list, verifies
+// each step still fits its scale, and records the verdict
+// in tokens.css comments. No value changes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const tokens = read('tokens.css');
+const clean = strip(tokens);
+const blocks = [];
+for (const m of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const defs = [...m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)]
+    .map((d) => [d[1], d[2].trim()]);
+  if (defs.length) blocks.push([m[1].replace(/\s+/g, ' ').trim(), defs]);
+}
+const root = new Map(blocks[0][1]);
+const names = [...new Set(blocks.flatMap(([, defs]) => defs.map(([n]) => n)))].sort();
+
+const sheets = [
+  'bulk-collect.css', 'components.css', 'customer-import.css',
+  'dark-contrast.css', 'dashboard.css', 'field-view.css',
+  'inter-font.css', 'nav.css', 'new-customer-tag.css',
+  'payments-inbox.css', 'payments-list.css', 'profile-ui.css',
+  'screen-router.css', 'styles.css', 'ui-feedback.css',
+  'urdu-font.css',
+];
+const sheetText = sheets.map((f) => read(f));
+const used = new Set();
+for (const txt of [...sheetText, read('index.html')]) {
+  for (const m of txt.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(m[1]);
+}
+const selfUsed = new Set(
+  [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]));
+const unused = names.filter((n) => !used.has(n) && !selfUsed.has(n));
+
+test('G13z6-1: unused census is the registry plus four scale steps', () => {
+  assert.equal(names.length, 362);
+  assert.equal(names.filter((n) => used.has(n)).length, 348);
+  // Referenced only by other tokens (the dash shadow tint
+  // family reads it through color-mix aliases).
+  assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
+    ['--dash-shadow']);
+  assert.deepEqual(unused, [
+    '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
+    '--bp-640', '--bp-700', '--bp-800', '--bp-900',
+    '--color-partial', '--radius-xl', '--z-nav', '--z-sticky',
+  ]);
+});
+
+test('G13z6-2: no root script reads an unused name', () => {
+  // The CSS census cannot see a JS consumer reading a
+  // token by name, so scan every root script for the
+  // literal name (var() spelling or quoted string alike).
+  const rootUrl = new URL('../', import.meta.url);
+  const scripts = fs.readdirSync(rootUrl).filter((f) => f.endsWith('.js'));
+  assert.ok(scripts.length > 0, 'root scripts present');
+  for (const f of scripts) {
+    const txt = read(f);
+    for (const n of unused) {
+      assert.ok(!txt.includes(n), `${f} reads ${n}`);
+    }
+  }
+});
+
+test('G13z6-3: breakpoint registry mirrors the live media scale', () => {
+  const media = new Map();
+  for (const txt of sheetText) {
+    for (const m of txt.matchAll(/@media[^{]*\((?:min|max)-width:\s*(\d+)px\)/g)) {
+      media.set(Number(m[1]), (media.get(Number(m[1])) || 0) + 1);
+    }
+  }
+  // Every registry step is a width some sheet renders on,
+  // and the only live width without a registry step is
+  // the single held tail site.
+  const registry = unused.filter((n) => n.startsWith('--bp-'))
+    .map((n) => Number(root.get(n).replace('px', ''))).sort((a, b) => a - b);
+  assert.deepEqual(registry, [380, 480, 620, 640, 700, 800, 900, 1024, 1150]);
+  assert.deepEqual([...media.keys()].sort((a, b) => a - b),
+    [320, ...registry]);
+  assert.equal(media.get(320), 1);
+  for (const n of unused.filter((x) => x.startsWith('--bp-'))) {
+    assert.equal(root.get(n), n.slice('--bp-'.length) + 'px', n);
+  }
+});
+
+test('G13z6-4: the four scale steps still fit their scales', () => {
+  // Radius: xl is the top step above lg, and no sheet
+  // writes the literal value a consumer would ride.
+  assert.equal(root.get('--radius-xl'), '24px');
+  assert.equal(root.get('--radius-lg'), '18px');
+  const radiusLiteral = sheetText.join('').match(/border-radius:\s*24px/g) || [];
+  assert.equal(radiusLiteral.length, 0);
+  // Z: nav sits between the 1030 step and modal; two
+  // literal sites at its exact value are the adoption
+  // candidates for their own sheet lanes. Sticky has no
+  // literal site.
+  assert.equal(root.get('--z-nav'), '1050');
+  assert.equal(root.get('--z-modal'), '1060');
+  assert.equal(root.get('--z-sticky'), '200');
+  const all = sheetText.join('');
+  assert.equal((all.match(/z-index:\s*1050\b/g) || []).length, 2);
+  assert.equal((all.match(/z-index:\s*200\b/g) || []).length, 0);
+  // Partial: semantic alias of pending in root, flipping
+  // with it in dark, reset to the same frozen value in
+  // print.
+  assert.equal(root.get('--color-partial'), 'var(--color-pending)');
+  const print = new Map(blocks[5][1]);
+  assert.equal(print.get('--color-partial'), print.get('--color-pending'));
+});
+
+test('G13z6-5: audit verdict is recorded in tokens.css', () => {
+  for (const marker of [
+    'G13z6 unused audit: the registry',
+    'G13z6 audit: nav/sticky steps unadopted, kept.',
+    'G13z6 audit: the xl radius step is',
+    'G13z6: semantic alias, unadopted',
+  ]) {
+    assert.equal(tokens.split(marker).length - 1, 1, marker);
+  }
+  // Comment-only slice: definition census unmoved.
+  assert.deepEqual(blocks.map(([, defs]) => defs.length),
+    [354, 121, 121, 1, 1, 100]);
+});

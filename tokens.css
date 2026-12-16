@@ -728,40 +728,40 @@
      G13x1: the border set and the mint/collect text set below
      alias the dk tokens they always duplicated, in both dark
      blocks; computed values unchanged, print resets explicit. */
-  --qc-blue-bg: #26344d;
+  --qc-blue-bg: var(--color-info-bg);
   --qc-blue-border: var(--dk-line);
-  --qc-blue-text: #d5e2ff;
-  --qc-amber-bg: #3a2c10;
+  --qc-blue-text: var(--color-info-strong);
+  --qc-amber-bg: var(--color-warning-bg);
   --qc-amber-border: var(--dk-line);
-  --qc-amber-text: #f6cf7a;
-  --qc-amber-soft-bg: #3a2c10;
+  --qc-amber-text: var(--color-warning);
+  --qc-amber-soft-bg: var(--color-warning-bg);
   --qc-amber-strong-border: var(--dk-line);
-  --qc-amber-strong-text: #f6cf7a;
+  --qc-amber-strong-text: var(--color-warning);
   --qc-collect-from: var(--dk-accent);
   --qc-high-border: #f87171;
   --qc-low-border: var(--dk-line);
   --qc-low-bg: #182d27;
-  --qc-low-text: #d5e2ff;
+  --qc-low-text: var(--color-info-strong);
   --qc-scroll-tint: #182d27;
-  --qc-mint-bg: #16362d;
+  --qc-mint-bg: var(--color-brand-soft);
   --qc-mint-border: var(--dk-line);
   --qc-mint-strong-text: var(--dk-accent);
   /* Field Mode lower half 7 fixes: HUD dark values reuse the existing
      amber/mint dark hexes (no new distinct hex). */
-  --fm-hud-amber-mid: #3a2c10;
-  --fm-hud-amber-label: #f6cf7a;
-  --fm-hud-amber-sub: #f6cf7a;
+  --fm-hud-amber-mid: var(--color-warning-bg);
+  --fm-hud-amber-label: var(--color-warning);
+  --fm-hud-amber-sub: var(--color-warning);
   --fm-hud-mint-sub: var(--dk-accent);
   --qc-emerald-text: var(--dk-accent);
   --qc-chip-full-border: var(--dk-line);
-  --qc-rose-bg: #3a1513;
+  --qc-rose-bg: var(--color-danger-bg);
   --qc-rose-border: var(--dk-line);
-  --qc-rose-text: #ffb4a8;
-  --qc-rose-strong-text: #ffb4a8;
-  --qc-indigo-bg: #26344d;
-  --qc-indigo-text: #d5e2ff;
+  --qc-rose-text: var(--color-danger);
+  --qc-rose-strong-text: var(--color-danger);
+  --qc-indigo-bg: var(--color-info-bg);
+  --qc-indigo-text: var(--color-info-strong);
   --qc-purple-bg: #1d352e;
-  --qc-purple-text: #d5e2ff;
+  --qc-purple-text: var(--color-info-strong);
   /* Total Installation strip: dark values per the light-block comment
      above (blue/purple hold light, amber is the existing pending
      dark amber). */
@@ -784,11 +784,11 @@
      --roster-*-active tokens and --roster-slate-800 hold their light
      values here too — the pressed count pills are solid-800
      backgrounds with white text in both themes. */
-  --roster-sky-900: #d5e2ff;
-  --roster-teal-50: #16362d;
+  --roster-sky-900: var(--color-info-strong);
+  --roster-teal-50: var(--color-brand-soft);
   --roster-teal-200: var(--dk-line);
   --roster-teal-800: var(--dk-accent);
-  --roster-slate-800: #1e293b;
+  --roster-slate-800: var(--color-slate-100);
   --roster-all-active: #065f46;
   --roster-waada-active: #6d28d9;
   --roster-kist-active: #115e59;
@@ -886,40 +886,40 @@
     /* QC Modal Fix: dark values for the --qc-* family — same
        derivation as the [data-theme="dark"] block above,
        including the G13x1 dk aliases. */
-    --qc-blue-bg: #26344d;
+    --qc-blue-bg: var(--color-info-bg);
     --qc-blue-border: var(--dk-line);
-    --qc-blue-text: #d5e2ff;
-    --qc-amber-bg: #3a2c10;
+    --qc-blue-text: var(--color-info-strong);
+    --qc-amber-bg: var(--color-warning-bg);
     --qc-amber-border: var(--dk-line);
-    --qc-amber-text: #f6cf7a;
-    --qc-amber-soft-bg: #3a2c10;
+    --qc-amber-text: var(--color-warning);
+    --qc-amber-soft-bg: var(--color-warning-bg);
     --qc-amber-strong-border: var(--dk-line);
-    --qc-amber-strong-text: #f6cf7a;
+    --qc-amber-strong-text: var(--color-warning);
     --qc-collect-from: var(--dk-accent);
     --qc-high-border: #f87171;
     --qc-low-border: var(--dk-line);
     --qc-low-bg: #182d27;
-    --qc-low-text: #d5e2ff;
+    --qc-low-text: var(--color-info-strong);
     --qc-scroll-tint: #182d27;
-    --qc-mint-bg: #16362d;
+    --qc-mint-bg: var(--color-brand-soft);
     --qc-mint-border: var(--dk-line);
     --qc-mint-strong-text: var(--dk-accent);
     /* Field Mode lower half 7 fixes: HUD dark values — same reuse as
        the [data-theme="dark"] block above (no new distinct hex). */
-    --fm-hud-amber-mid: #3a2c10;
-    --fm-hud-amber-label: #f6cf7a;
-    --fm-hud-amber-sub: #f6cf7a;
+    --fm-hud-amber-mid: var(--color-warning-bg);
+    --fm-hud-amber-label: var(--color-warning);
+    --fm-hud-amber-sub: var(--color-warning);
     --fm-hud-mint-sub: var(--dk-accent);
     --qc-emerald-text: var(--dk-accent);
     --qc-chip-full-border: var(--dk-line);
-    --qc-rose-bg: #3a1513;
+    --qc-rose-bg: var(--color-danger-bg);
     --qc-rose-border: var(--dk-line);
-    --qc-rose-text: #ffb4a8;
-    --qc-rose-strong-text: #ffb4a8;
-    --qc-indigo-bg: #26344d;
-    --qc-indigo-text: #d5e2ff;
+    --qc-rose-text: var(--color-danger);
+    --qc-rose-strong-text: var(--color-danger);
+    --qc-indigo-bg: var(--color-info-bg);
+    --qc-indigo-text: var(--color-info-strong);
     --qc-purple-bg: #1d352e;
-    --qc-purple-text: #d5e2ff;
+    --qc-purple-text: var(--color-info-strong);
     /* Total Installation strip: dark values per the light-block comment
        above (blue/purple hold light, amber is the existing pending
        dark amber). */
@@ -928,11 +928,11 @@
     --ds-strip-amber: #fbbf24;
     /* Customers stat cards (2026-11-21): same --roster-* dark values
        as the [data-theme="dark"] block above. */
-    --roster-sky-900: #d5e2ff;
-    --roster-teal-50: #16362d;
+    --roster-sky-900: var(--color-info-strong);
+    --roster-teal-50: var(--color-brand-soft);
     --roster-teal-200: var(--dk-line);
     --roster-teal-800: var(--dk-accent);
-    --roster-slate-800: #1e293b;
+    --roster-slate-800: var(--color-slate-100);
     --roster-all-active: #065f46;
     --roster-waada-active: #6d28d9;
     --roster-kist-active: #115e59;

@@ -219,31 +219,51 @@ test('D5 dark: no generic dark pressed override remains; per-pill pressed states
   for (const [token, hex, ratio] of [
     ['--roster-all-active', '#065f46', 7.68],
     ['--roster-waada-active', '#6d28d9', 7.10],
-    ['--roster-slate-800', '#1e293b', 14.63],
+    // G13x4 re-pin: dark slate-800 aliases the slate-100
+    // token, whose dark value is the same hex below.
+    ['--roster-slate-800', 'var(--color-slate-100)', 14.63],
     ['--roster-kist-active', '#115e59', 7.58]
   ]) {
     assert.ok(darkTokens.includes(`${token}: ${hex}`), `dark ${token} must stay ${hex} (theme-stable pressed bg)`);
-    const measured = contrastRatio('#ffffff', hex);
+    if (hex.startsWith('var(')) {
+      assert.ok(darkTokens.includes('--color-slate-100: #1e293b'), 'slate-100 dark keeps the measured hex');
+    }
+    const measured = contrastRatio('#ffffff', hex.startsWith('var(') ? '#1e293b' : hex);
     assert.ok(measured >= 4.5, `white on ${hex} must clear 4.5:1 in dark (got ${measured.toFixed(2)}:1, expected ~${ratio}:1)`);
   }
   // Dark pressed revenue cards keep their idle dark tints + ring, so
   // the dark idle text on the dark tint background must clear 4.5:1.
   // Token resolutions are asserted so a token change trips the test
   // instead of silently changing the measured ratio.
+  // G13x4 re-pin: the dark QC/roster tokens below alias
+  // their colour token (same measured hex, asserted via
+  // the alias target), following the G13x1 mint pattern.
+  const ALIAS_HEX = {
+    'var(--dk-accent)': ['--dk-accent', '#86dcbb'],
+    'var(--color-warning-bg)': ['--color-warning-bg', '#3a2c10'],
+    'var(--color-danger)': ['--color-danger', '#ffb4a8'],
+    'var(--color-danger-bg)': ['--color-danger-bg', '#3a1513'],
+    'var(--color-brand-soft)': ['--color-brand-soft', '#16362d'],
+    'var(--color-info-strong)': ['--color-info-strong', '#d5e2ff']
+  };
+  const resolve = (v) => (v.startsWith('var(') ? ALIAS_HEX[v][1] : v);
   for (const [id, textToken, textHex, bgToken, bgHex] of [
-    ['unpaid', '--color-pending', '#fbbf24', '--qc-amber-soft-bg', '#3a2c10'],
-    ['arrears', '--qc-rose-text', '#ffb4a8', '--qc-rose-bg', '#3a1513'],
+    ['unpaid', '--color-pending', '#fbbf24', '--qc-amber-soft-bg', 'var(--color-warning-bg)'],
+    ['arrears', '--qc-rose-text', 'var(--color-danger)', '--qc-rose-bg', 'var(--color-danger-bg)'],
     // G13x1 re-pin: dark mint-strong text aliases the dk
     // accent token it always duplicated (same hex below).
-    ['paid', '--qc-mint-strong-text', 'var(--dk-accent)', '--qc-mint-bg', '#16362d'],
-    ['credit', '--roster-sky-900', '#d5e2ff', '--qc-low-bg', '#182d27']
+    ['paid', '--qc-mint-strong-text', 'var(--dk-accent)', '--qc-mint-bg', 'var(--color-brand-soft)'],
+    ['credit', '--roster-sky-900', 'var(--color-info-strong)', '--qc-low-bg', '#182d27']
   ]) {
     assert.ok(darkTokens.includes(`${textToken}: ${textHex}`), `dark ${textToken} must stay ${textHex}`);
-    if (textHex.startsWith('var(')) {
-      assert.ok(darkTokens.includes('--dk-accent: #86dcbb'), 'dk accent keeps the measured mint hex');
-    }
     assert.ok(darkTokens.includes(`${bgToken}: ${bgHex}`), `dark ${bgToken} must stay ${bgHex}`);
-    const measured = contrastRatio(textHex.startsWith('var(') ? '#86dcbb' : textHex, bgHex);
+    for (const v of [textHex, bgHex]) {
+      if (v.startsWith('var(')) {
+        const [target, hex] = ALIAS_HEX[v];
+        assert.ok(darkTokens.includes(`${target}: ${hex}`), `${target} keeps the measured hex`);
+      }
+    }
+    const measured = contrastRatio(resolve(textHex), resolve(bgHex));
     assert.ok(measured >= 4.5, `dark pressed ${id} text ${textHex} on ${bgHex} must clear 4.5:1 (got ${measured.toFixed(2)}:1)`);
   }
   // The pressed total inherits the pill's text colour in both themes.

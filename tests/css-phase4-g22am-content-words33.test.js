@@ -78,8 +78,8 @@ test('G22am: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred ninety-five visible entries before this slice,
   // ten added here; one hundred sixty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1035); // G22e3 slice 96 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 552); // G22e3 slice 96 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Interactive Outdoor FAT Enclosure Diagram');
   const meterEl = ariaEl('OTDR Dead Zone Trace Diagram');
-  const otherEl = ariaEl('Select Separation Method');
+  const otherEl = ariaEl('Select Target Core');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بیرونی ایف اے ٹی انکلوژر خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Interactive Outdoor FAT Enclosure Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'OTDR Dead Zone Trace Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
 });

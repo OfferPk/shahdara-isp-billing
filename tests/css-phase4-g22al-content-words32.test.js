@@ -78,8 +78,8 @@ test('G22al: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred eighty-five visible entries before this slice,
   // ten added here; one hundred sixty-two aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1035); // G22e3 slice 96 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 552); // G22e3 slice 96 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22al: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Splice Closure Tray Stack & Curvature Diagram');
   const meterEl = ariaEl('Carrier Optical Line Protection and Fast Optical Switch Diagram');
-  const otherEl = ariaEl('Select Separation Method');
+  const otherEl = ariaEl('Select Target Core');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22al: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'اسپلائس کلوزر خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر آپٹیکل لائن پروٹیکشن خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Splice Closure Tray Stack & Curvature Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier Optical Line Protection and Fast Optical Switch Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
 });

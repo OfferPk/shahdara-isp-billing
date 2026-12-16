@@ -9,9 +9,9 @@ const block = css.slice(css.indexOf('Home summary cards'));
 
 test('summary cards share the khulasa card geometry (radius + shadow)', () => {
   assert.ok(block.includes('border-radius: var(--radius-16)'), 'radius matches .home-today-card'); // G13l5: exact value named, site rides it
-  assert.ok(block.includes('box-shadow: 0 4px 16px color-mix(in srgb, var(--dash-shadow) 6%, transparent)'), 'light shadow matches .home-today-card'); // G13k8: hue named in tokens.css
+  assert.ok(block.includes('box-shadow: var(--dash-shadow-4-16-tint6)'), 'light shadow matches .home-today-card'); // G13t5: exact-value token, same computed shadow
   assert.ok(block.includes('[data-theme="dark"] .summary-card'), 'dark variant present');
-  assert.ok(block.includes('box-shadow: 0 4px 16px color-mix(in srgb, black 25%, transparent)'), 'dark shadow matches .home-today-card dark'); // G13ck: black shadow rides color-mix at the same alpha
+  assert.ok(block.includes('box-shadow: var(--dash-shadow-4-16-black25)'), 'dark shadow matches .home-today-card dark'); // G13t5: exact-value token, same computed shadow
 });
 
 test('every summary card gets the animated gradient line (tokens only, no new hex)', () => {

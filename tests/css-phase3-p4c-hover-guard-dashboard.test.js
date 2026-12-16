@@ -156,7 +156,7 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   const expected = [
     ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green); box-shadow: var(--dash-shadow-6-16-brand9);'], // G13t0: exact-value dash-shadow token, same computed shadow
     ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: var(--color-brand-500); box-shadow: var(--dash-shadow-6-18-black35);'], // G13t0: exact-value dash-shadow token, same computed shadow
-    ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: 0 6px 18px color-mix(in srgb, var(--color-brand-600) 12%, transparent);'], // G13bq: brand rgba rides --color-brand-600 color-mix, same computed shadow
+    ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: var(--dash-shadow-6-18-brand12);'], // G13t5: exact-value dash-shadow token, same computed shadow
     ['.worklist-item:hover', 'border-color: var(--line-strong);'],
   ];
   for (const [sel, body] of expected) {

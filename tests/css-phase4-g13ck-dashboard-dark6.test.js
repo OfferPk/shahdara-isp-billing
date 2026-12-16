@@ -26,16 +26,16 @@ test('G13ck-1: black keyword color-mix is the established codebase spelling', ()
 test('G13ck-2: no black rgba literal remains in dashboard.css', () => {
   assert.ok(!css.includes('rgba(0, 0, 0'));
   // Families with no stable token stay literal, disclosed.
-  assert.ok(css.includes('color-mix(in srgb, var(--dash-shadow) 4%, transparent)')); // G13k8: hue named in tokens.css, same value
+  assert.ok(css.includes('box-shadow: var(--dash-shadow-1-4-tint4);')); // G13t5: tint shadow rides its exact-value token, same value
   assert.ok(css.includes('rgb(37 99 235 / 5%)')); // G13cp: modern alpha spelling, same value
 });
 
 test('G13ck-3: remaining sites ride color-mix at the same alphas', () => {
-  // G13t0: five black shadow literals ride exact-value
-  // dash-shadow tokens, leaving eight black color-mix sites.
+  // G13t0/G13t5: ten black shadow literals ride exact-value
+  // dash-shadow tokens, leaving three black color-mix sites.
   const pcts = [...css.matchAll(/color-mix\(in srgb, black (\d+)%, transparent\)/g)]
     .map((m) => Number(m[1])).sort((a, b) => a - b);
-  assert.deepEqual(pcts, [4, 4, 5, 5, 6, 8, 20, 25]);
+  assert.deepEqual(pcts, [4, 5, 5]); // G13t5: shadow mixes live in token definitions
 });
 
 test('G13ck-4: migrated rules keep their geometry and properties', () => {
@@ -43,7 +43,7 @@ test('G13ck-4: migrated rules keep their geometry and properties', () => {
     'box-shadow: var(--dash-shadow-6-18-black35);', // G13t0: exact-value token spelling
     'box-shadow: var(--dash-shadow-20-48-black24);', // G13t0: exact-value token spelling
     'background: color-mix(in srgb, black 5%, transparent);',
-    'box-shadow: 0 1px 3px color-mix(in srgb, black 4%, transparent);',
+    'box-shadow: var(--dash-shadow-1-3-black4);', // G13t5: exact-value token spelling
   ]) assert.ok(css.includes(s), s);
 });
 

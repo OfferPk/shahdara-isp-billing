@@ -45,8 +45,9 @@ test('G13k8-1: each hue is named once, frozen in both themes', () => {
 
 test('G13k8-2: every alpha site rides its token at the same alpha', () => {
   const want = {
-    // G13t0: tint4/tint4/tint8 shadow mixes ride exact-value tokens.
-    '--dash-shadow': [4, 4, 5, 6],
+    // G13t0/G13t5: every tint shadow mix rides an exact-value
+    // token, so no dash-shadow mix remains in this sheet.
+    '--dash-shadow': [],
     '--dash-accent-customer': [12, 30],
     '--dash-accent-installation': [12, 30],
     '--dash-accent-collect-dark': [15, 18, 30],

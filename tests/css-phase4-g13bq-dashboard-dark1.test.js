@@ -27,9 +27,11 @@ test('G13bq-2: no translucent brand-green rgba literal remains', () => {
 test('G13bq-3: all fourteen sites ride color-mix over the brand token', () => {
   const mixes = [...css.matchAll(/color-mix\(in srgb, var\(--color-brand-600\) (\d+)%, transparent\)/g)]
     .map((m) => Number(m[1]));
-  // Four pre-existing mixes (8/16/14/8) plus the fourteen migrated.
-  assert.equal(mixes.length, 18);
-  for (const pct of [4, 5, 8, 9, 10, 12, 16, 20, 22, 30]) {
+  // Four pre-existing mixes (8/16/14/8) plus the fourteen migrated;
+  // G13t0: the brand9 shadow mix rides its exact-value token.
+  assert.equal(mixes.length, 17);
+  // G13t0: 9% shadow mix now lives in the token definition.
+  for (const pct of [4, 5, 8, 10, 12, 16, 20, 22, 30]) {
     assert.ok(mixes.includes(pct), `${pct}% mix present`);
   }
 });

@@ -3,16 +3,14 @@
    Quick-action tiles, KPI enhancements, responsive grid, and theme support.
    ========================================================================== */
 
-/* Phase 4 G13o4 shadow audit: 31 box-shadow declarations —
-   9 ride elevation-1, 1 the shadow alias, 2 print sites ride
-   elevation-0, and 19 literal shadows match no existing token
-   exactly in either theme (elevation-1 is a larger, softer
-   step in light and a different black step in dark;
-   elevation-2 and the mohalla card shadow are larger still).
-   The literals are theme-frozen color-mix values at their own
-   geometry/alpha, so riding an elevation step would move the
-   rendered shadow; they stay literal until a tokens.css slice
-   names their exact values. No visual change in this slice. */
+/* Phase 4 G13o4 shadow audit, G13t0 consumer slice:
+   31 box-shadow declarations — 9 ride elevation-1, 1 the
+   shadow alias, 2 print sites ride elevation-0, 9 ride the
+   exact-value dash-shadow tokens named in G13s8, and the
+   remaining 10 literal shadows (9 distinct theme-frozen
+   color-mix values) match no token exactly yet; they stay
+   literal until a tokens.css slice names their exact
+   values. No visual change in this slice. */
 
 /* Quick Actions Region */
 .dashboard-quick-actions {
@@ -34,7 +32,7 @@
   cursor: pointer;
   text-align: left;
   transition: transform var(--motion-med) ease, box-shadow var(--motion-med) ease, border-color var(--motion-med) ease;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
+  box-shadow: var(--dash-shadow-2-8-tint4);
   font-family: inherit;
   color: inherit;
   min-height: 58px;
@@ -45,7 +43,7 @@
   .quick-action-tile:hover {
     transform: translateY(-2px);
     border-color: var(--green);
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--color-brand-600) 9%, transparent);
+    box-shadow: var(--dash-shadow-6-16-brand9);
   }
 }
 
@@ -237,14 +235,14 @@
 [data-theme="dark"] .quick-action-tile {
   background: var(--dk-bg);
   border-color: var(--line);
-  box-shadow: 0 4px 14px color-mix(in srgb, black 25%, transparent);
+  box-shadow: var(--dash-shadow-4-14-black25);
 }
 
 @media (hover: hover) {
   [data-theme="dark"] .quick-action-tile:hover {
     background: var(--surface-soft);
     border-color: var(--color-brand-500);
-    box-shadow: 0 6px 18px color-mix(in srgb, black 35%, transparent);
+    box-shadow: var(--dash-shadow-6-18-black35);
   }
 }
 
@@ -317,7 +315,7 @@
   background: var(--surface);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
+  box-shadow: var(--dash-shadow-4-18-tint4);
 }
 
 .dashboard-charts-header {
@@ -444,7 +442,7 @@
 [data-theme="dark"] .dashboard-charts-region {
   background: var(--dk-bg);
   border-color: var(--line);
-  box-shadow: 0 6px 20px color-mix(in srgb, black 30%, transparent);
+  box-shadow: var(--dash-shadow-6-20-black30);
 }
 
 [data-theme="dark"] .dashboard-charts-header h3 {
@@ -666,7 +664,7 @@
 .chart-range-btn.is-active {
   background: var(--surface);
   color: var(--green);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--dash-shadow) 8%, transparent);
+  box-shadow: var(--dash-shadow-1-4-tint8);
 }
 
 .chart-range-btn:focus-visible {
@@ -750,7 +748,7 @@
   background: transparent;
   max-width: 680px;
   width: 92vw;
-  box-shadow: 0 20px 48px color-mix(in srgb, black 24%, transparent);
+  box-shadow: var(--dash-shadow-20-48-black24);
 }
 
 .dashboard-modal-card {
@@ -1054,7 +1052,7 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-5) calc(var(--space-3) + var(--space-2-5));
-  box-shadow: 0 4px 14px color-mix(in srgb, black 4%, transparent);
+  box-shadow: var(--dash-shadow-4-14-black4);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
 }

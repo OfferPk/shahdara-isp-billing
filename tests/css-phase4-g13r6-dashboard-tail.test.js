@@ -71,5 +71,6 @@ test('G13r6-5: ambient motion and shadow tails pinned', () => {
   const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   assert.equal(shadows.length, 31);
-  assert.equal(shadows.filter((v) => !v.startsWith('var(')).length, 19);
+  // G13t0: nine literals ride the G13s8 exact-value tokens.
+  assert.equal(shadows.filter((v) => !v.startsWith('var(')).length, 10);
 });

@@ -18,12 +18,13 @@ const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
   .map((m) => m[1].trim());
 const literal = shadows.filter((v) => !v.startsWith('var('));
 
-test('G13o4-1: shadow census — 31 total, 12 token, 19 literal', () => {
+test('G13o4-1: shadow census — 31 total, 21 token, 10 literal', () => {
+  // G13t0: nine literals ride the G13s8 exact-value tokens.
   assert.equal(shadows.length, 31);
   assert.equal(shadows.filter((v) => v === 'var(--elevation-1)').length, 9);
   assert.equal(shadows.filter((v) => v === 'var(--shadow)').length, 1);
   assert.equal(shadows.filter((v) => v === 'var(--elevation-0)').length, 2);
-  assert.equal(literal.length, 19);
+  assert.equal(literal.length, 10);
 });
 
 test('G13o4-2: existing elevation steps keep their exact values', () => {
@@ -51,9 +52,9 @@ test('G13o4-3: no literal equals an elevation step geometry', () => {
 
 test('G13o4-4: literal families stay theme-frozen color-mix', () => {
   const byHue = (hue) => literal.filter((v) => v.includes(hue)).length;
-  assert.equal(byHue('var(--dash-shadow)'), 7);
-  assert.equal(byHue('var(--color-brand-600)'), 2);
-  assert.equal(byHue('black'), 10);
+  assert.equal(byHue('var(--dash-shadow)'), 4); // G13t0: three tint literals ride tokens
+  assert.equal(byHue('var(--color-brand-600)'), 1); // G13t0: brand9 rides its token
+  assert.equal(byHue('black'), 5); // G13t0: five black literals ride tokens
   // Both hues are defined once and never redefined for dark.
   assert.equal(tokens.split('--dash-shadow:').length - 1, 1);
   assert.equal(tokens.split('--color-brand-600:').length - 1, 1);

@@ -1563,7 +1563,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 .pull-refresh-spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid var(--line);
+  border: var(--border-width-2) solid var(--line);
   border-top-color: var(--green);
   border-radius: 50%;
   transition: transform var(--motion-slow) ease;
@@ -2240,7 +2240,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   border-radius: 50%;
   background: var(--green);
   color: var(--white);
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  border: var(--border-width-2) solid rgba(255, 255, 255, 0.4);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--color-brand-600) 40%, transparent);
   display: flex;
   align-items: center;
@@ -5415,7 +5415,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .van-stock-table th {
   text-align: start;
   padding: var(--space-2) var(--space-1-5);
-  border-bottom: 2px solid var(--line);
+  border-bottom: var(--border-width-2) solid var(--line);
   color: var(--muted);
   font-size: var(--text-table-head);
   text-transform: uppercase;
@@ -5925,7 +5925,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .optical-breakdown-table td {
   padding: var(--space-1-5) var(--space-2-5);
   text-align: start;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -5981,7 +5981,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .optical-budget-history-section {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: 14px;
   overflow-wrap: anywhere;
 }
@@ -6002,7 +6002,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
@@ -6037,7 +6037,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(94vw, 860px);
   max-height: 90vh;
   border-radius: 16px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
   padding: 0;
@@ -6077,7 +6077,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   flex: 1;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-xs);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--input-bg);
   color: var(--text);
   font-weight: 600;
@@ -6098,7 +6098,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 6px;
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   font-size: 11.5px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -6118,7 +6118,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  border: 1px solid var(--color-slate-700);
+  border: var(--border-width) solid var(--color-slate-700);
   background: var(--text);
   overflow-wrap: anywhere;
 }
@@ -6130,7 +6130,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .fdt-port-edit-section {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: 14px;
   display: flex;
   flex-direction: column;
@@ -6179,7 +6179,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .fdt-form-group select {
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 6px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   font-size: var(--text-md);
   background: var(--input-bg);
   color: var(--text);
@@ -6213,7 +6213,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    rendered, and nothing outside this rule changes. */
 .fdt-actions-row .btn-secondary {
   background: transparent;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   color: var(--color-slate-700);
   padding: 7px var(--space-3);
   border-radius: 6px;
@@ -6277,7 +6277,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: min(94vw, 840px);
   max-height: 90vh;
   border-radius: 16px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
   padding: 0;
@@ -6299,7 +6299,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   width: 100%;
   border-radius: var(--ds-radius);
   overflow: hidden;
-  border: 1px solid var(--color-slate-700);
+  border: var(--border-width) solid var(--color-slate-700);
   background: var(--text);
   overflow-wrap: anywhere;
 }
@@ -6336,14 +6336,14 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .ont-form-group select {
   padding: var(--space-1-5) var(--space-2-5);
   border-radius: 6px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   font-size: var(--text-md);
   background: var(--input-bg);
   color: var(--text);
 }
 
 .ont-history-section {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: 14px;
   display: flex;
   flex-direction: column;
@@ -6369,7 +6369,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 6px;
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
@@ -6402,7 +6402,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 .fiber-probe-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6442,7 +6442,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-zone-badge {
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-2) var(--space-2-5);
   display: flex;
@@ -6485,7 +6485,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: center;
   justify-content: space-around;
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-xs);
   padding: var(--space-2-5);
   text-align: center;
@@ -6530,7 +6530,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   align-items: flex-start;
   gap: var(--space-2-5);
   background: var(--ds-footer-good);
-  border: 1px solid var(--qc-mint-border);
+  border: var(--border-width) solid var(--qc-mint-border);
   border-radius: var(--radius-xs);
   padding: var(--space-2-5) 14px;
   font-size: var(--text-xs);
@@ -6569,7 +6569,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .probe-meta-group input {
   padding: var(--space-2) var(--space-2-5);
   font-size: var(--text-md);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
@@ -6603,7 +6603,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .probe-history-section {
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   padding-top: var(--space-3);
   display: flex;
   flex-direction: column;
@@ -6629,7 +6629,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: space-between;
   padding: var(--space-2) var(--space-3);
   background: var(--mint);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 6px;
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
@@ -6678,7 +6678,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 .splitter-tree-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
@@ -6717,7 +6717,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .macro-bend-modal {
   padding: 0;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);

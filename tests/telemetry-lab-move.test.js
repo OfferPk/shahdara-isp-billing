@@ -169,7 +169,8 @@ test('Lab: lazy trigger points at the Lab, queue moved to app.js, dead cards sta
   const charts = read('../dashboard-charts.js');
   assert(!charts.includes('queueTelecomCharts('), 'dashboard still queues telecom');
   const app = read('../app.js');
-  assert(app.includes("import { queueTelecomCharts } from './lazy-telecom.js';"), 'app.js queue import missing');
+  // SK2: setLazyBusy rides the same import for QA/voice busy state.
+  assert(app.includes("import { queueTelecomCharts, setLazyBusy } from './lazy-telecom.js';"), 'app.js queue import missing');
   assert(app.includes("queueTelecomCharts(state, new Date(), {"), 'app.js queue call missing');
   assert(app.includes("labSection.addEventListener('toggle'"), 'app.js Lab toggle wiring missing');
   const dash = read('../dashboard.js');

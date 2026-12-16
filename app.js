@@ -121,7 +121,7 @@ import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
 import { calculateDashboardKpis, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
-import { queueTelecomCharts } from './lazy-telecom.js';
+import { queueTelecomCharts, setLazyBusy } from './lazy-telecom.js';
 import { setupTotalInstallAnimation, cancelTotalInstallCountUp } from './total-install-animation.js';
 import { setupNavigationDrawer, updateNavigationBadges, setupSidebarRailToggle, setupScrollToTop, setupSpeedDialScrollHide, wireDsIcons, setupNetworkStatusIndicator, setupKeyboardShortcuts, setupMobileActionSheet, triggerHaptic, setupPullToRefresh, setupCommandPalette, setupSwipeNavigation, setupOfflineSyncBanner, setupMobileSpeedDial, setupOfflineQueueModal, setupMobileBreadcrumbs, setupTabSliderIndicator, setupCustomerEnrollmentWizard, startOfflineQueueAutoRetryEngine, setupFieldDiagnosticsModal, setupFieldRouteSheet, setupFieldWorkOrderSheet, setupSyncConflictModal, setupOpticalSignalMapModal, setupVehicleTransferModal, setupAerialAlertsModal, setupMobileOtdrTraceModal, setupMobileGpsBreadcrumbsModal, setupMobileOpmTestingModal, setupMobileVflModal, setupMobileFusionSpliceModal, setupMobileWifiSurveyModal, setupMobileOpticalBudgetModal, setupMobileFdtAllocationModal, setupMobileOntDiagnosticsModal, setupMobileFiberProbeModal, setupMobileSplitterTreeModal, setupMobileMacroBendModal, setupMobileAttenuatorModal, setupMobileOrlModal, setupMobileCleaverModal, setupMobileOltsModal, setupMobileFiberIdentifierModal, setupMobileMpoModal, setupMobileFastConnectorModal, setupMobileOtdrLaunchModal, setupMobileBareFiberAdapterModal, setupMobileSlsToneModal, setupMobileFiberTalksetModal, setupMobileWdmSpectrumModal, setupMobileMidspanAccessModal, setupMobilePowerLoggerModal, setupMobileDropRetentionModal, setupMobileRefJumpersModal, setupMobileRibbonSeparatorModal, setupMobileMechanicalSpliceModal, setupMobileFiberMicroscopeModal, setupMobileConnectorCleaningModal, setupMobileOtdrDeadzoneModal, setupMobileTubeShavingModal, setupQuickCollectModal, setupFastCustomerSearchModal, setupMobileQuickProfileModal, setupLanguageToggle, setupPendingActionsModal, setupPwaInstallPrompt, setupPwaStatusModal, setupPwaShortcuts, setupSwUpdatePrompt, createLazyModalController, deferLowPriorityInit, t } from './nav.js?v=1.11.0';
 import { dsIcon } from './ds-icons.js';
@@ -7461,7 +7461,15 @@ function renderHistory(customer) {
       voiceMicBtn.hidden = !voiceSupported;
       voiceMicBtn.addEventListener('click', async () => {
         const voiceModule = './voice-payment.js';
-        const { startVoicePayment } = await import(voiceModule);
+        // SK2: busy state while the voice chunk loads (cleared in finally,
+        // so a failed import never leaves the button stuck busy).
+        setLazyBusy(voiceMicBtn, true);
+        let startVoicePayment;
+        try {
+          ({ startVoicePayment } = await import(voiceModule));
+        } finally {
+          setLazyBusy(voiceMicBtn, false);
+        }
         startVoicePayment({
           surface: 'profile',
           micButton: voiceMicBtn,
@@ -51866,7 +51874,9 @@ if (typeof document !== 'undefined') {
   if (openCorrectnessBtn && !openCorrectnessBtn.dataset.wired) {
     openCorrectnessBtn.dataset.wired = 'true';
     openCorrectnessBtn.addEventListener('click', () => {
-      ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); });
+      // SK2: busy state while the QA chunk loads; error toast unchanged.
+      setLazyBusy(openCorrectnessBtn, true);
+      ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); }).finally(() => { setLazyBusy(openCorrectnessBtn, false); });
     });
   }
   const mobileMoreCorrectnessBtn = $('#mobileMoreBillingCorrectnessBtn');
@@ -51875,7 +51885,8 @@ if (typeof document !== 'undefined') {
     mobileMoreCorrectnessBtn.addEventListener('click', () => {
       const moreMenu = $('#mobileMoreMenu');
       if (moreMenu) moreMenu.hidden = true;
-      ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); });
+      setLazyBusy(mobileMoreCorrectnessBtn, true);
+      ensureQaModals().then(() => { billingCorrectnessModalController?.open(); }).catch(() => { toast(QA_LOAD_FAILED_MESSAGE); }).finally(() => { setLazyBusy(mobileMoreCorrectnessBtn, false); });
     });
   }
   const mobileMoreTargetBtn = $('#mobileMoreCollectionTargetBtn');

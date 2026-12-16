@@ -40,7 +40,7 @@ test('G13s: inbox empty and review prose wrap', () => {
 });
 
 test('G13s: profile save note and shell empty title wrap', () => {
-  assert.ok(strip(read('profile-ui.css')).includes('line-height:1.5;overflow-wrap: break-word; overflow-wrap: anywhere;}')); // G13f1 clip41: anywhere upgrade, fallback kept;
+  assert.ok(strip(read('profile-ui.css')).includes('line-height:var(--leading-1-5);overflow-wrap: break-word; overflow-wrap: anywhere;}')); // G13f1 clip41: anywhere upgrade, fallback kept;
   assert.ok(wraps(strip(read('screen-router.css')), '.shell-empty-title'));
 });
 

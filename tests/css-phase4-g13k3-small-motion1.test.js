@@ -42,9 +42,11 @@ test('G13k3: motion durations tokenized, loading slide kept', () => {
   assert.ok(count('var(--motion-spin)') >= 1);
 });
 
-test('G13k3: line-height literals stay, no leading token', () => {
-  assert.equal(/--leading|--lh-/.test(read('tokens.css')), false);
+test('G13k3: line-height census — unitless ride leading tokens since G13m2', () => {
+  // G13m2 named the exact unitless values as --leading-* tokens;
+  // the 16 longhand declarations remain, 9 now token-spelled.
   assert.equal((lane().match(/line-height:/g) || []).length, 16);
+  assert.equal((lane().match(/line-height:\s*var\(--leading-/g) || []).length, 9);
 });
 
 test('G13k3: toast z-index rides the z-toast token', () => {

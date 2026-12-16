@@ -75,9 +75,10 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   assert.equal(bp('480px'), 32);
   assert.equal(bp('620px'), 6);
   assert.equal(bp('700px'), 19);
-  // Radius: token-ridden except twelve literal card radii.
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 164);
-  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 12);
+  // Radius: token-ridden except four literals with no exact token
+  // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16).
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 172);
+  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 4);
   // One literal stacking step between nav and modal.
   assert.deepEqual(
     [...css.matchAll(/z-index\s*:\s*([^;]+);/g)].map((m) => m[1].trim()),

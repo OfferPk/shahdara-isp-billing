@@ -126,7 +126,7 @@ test('render: Total Bill label on the first metric; single article wrapper kept'
 test('CSS: scoped article reset + single-card button + strip + bands + pills + tap feel', () => {
   assert.ok(css.includes('.mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }'), 'scoped reset kills the outer frame');
   assert.ok(css.includes('.mohalla-card { display: flex;'), 'shared .mohalla-card rule stays (dashboard cards intact)');
-  assert.ok(/\.mohalla-card-btn \{[^}]*border-radius: 16px/.test(css), 'button is the 16px card');
+  assert.ok(/\.mohalla-card-btn \{[^}]*border-radius: var\(--radius-16\)/.test(css), 'button is the 16px card'); // G14c9: exact 16px token ride
   assert.ok(/\.mohalla-card-btn \{[^}]*box-shadow: var\(--mohalla-card-shadow\)/.test(css), 'button shadow token');
   assert.ok(/\.mohalla-card-btn::before \{[^}]*width: 4px/.test(css), '4px accent bar');
   assert.ok(/\.mohalla-analytics-grid \.mohalla-card-btn:active \{[^}]*transform: scale\(0\.98\)/.test(css), 'press scale (scoped — the generic button:active 0.95 would otherwise win)');

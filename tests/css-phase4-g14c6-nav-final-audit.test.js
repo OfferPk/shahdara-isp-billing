@@ -22,7 +22,8 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   assert.equal(count(/!important/g), 11);
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
-  assert.equal(count(/var\(--/g), 2846);
+  // G14e0 re-pin: profile sheet rides --z-1055.
+  assert.equal(count(/var\(--/g), 2847);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -43,7 +44,7 @@ test('G14c6: the offline banner rides --z-nav', () => {
   // Remaining z literals are the local stacking steps.
   assert.deepEqual(values('z-index').filter((v) => !v.includes('var(')).sort(),
     ['0', '1', '10', '10', '100', '1035', '1040', '1045', '1054',
-      '1055', '1190', '1200', '2', '20', '800', '85', '90', '90',
+      '1190', '1200', '2', '20', '800', '85', '90', '90',
       '95', '9999']);
 });
 
@@ -102,8 +103,9 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
   assert.equal(count(/forced-colors/g), 1);
   assert.deepEqual([...new Set(values('font-weight'))].sort(),
     ['300', '400', '500', '600', '700', '800']);
-  assert.equal(count(/\brgba\(/g), 165);
-  assert.equal(count(/color-mix\(/g), 9);
+  // G14e0 re-pin: first 24 black/white rgba ride color-mix.
+  assert.equal(count(/\brgba\(/g), 141);
+  assert.equal(count(/color-mix\(/g), 33);
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
   assert.equal(values('left').length + values('right').length, 14);

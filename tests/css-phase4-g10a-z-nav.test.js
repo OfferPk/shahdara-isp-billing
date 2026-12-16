@@ -54,7 +54,9 @@ test('G10a action sheet and backdrop sit above the bottom nav', () => {
 
 test('G10a deliberate exceptions stay above the nav', () => {
   // Profile sheet pair (user decision 2026-12-07), drawer pair.
-  assert.ok(block(nav, '#profileSectionSheet').includes('z-index: 1055;'));
+  // G14e0 re-pin: same step, now ridden on --z-1055.
+  assert.ok(block(nav, '#profileSectionSheet')
+    .includes('z-index: var(--z-1055);'));
   assert.ok(block(nav, '#profileSectionSheetBackdrop')
     .includes('z-index: 1054;'));
   assert.ok(nav.includes('z-index: 1200;')); // G44d: no competing z-index, flag stripped

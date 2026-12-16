@@ -7862,7 +7862,7 @@ body {
 }
 
 .pending-total-badge {
-  font-size: 0.75rem;
+  font-size: var(--text-rem-0-75);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--ds-radius);
@@ -8219,7 +8219,7 @@ body {
 }
 
 .pending-card-title {
-  font-size: 0.95rem;
+  font-size: var(--text-rem-0-95);
   color: var(--text-color);
   display: flex;
   align-items: center;
@@ -8237,7 +8237,7 @@ body {
 }
 
 .pending-area-tag {
-  font-size: 0.75rem;
+  font-size: var(--text-rem-0-75);
   background: var(--bg-muted);
   padding: var(--space-0-25) var(--space-1-5);
   border-radius: 6px;

@@ -35,7 +35,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c2: census drops from 348 to 334', () => {
-  assert.equal((css.match(/!important/g) || []).length, 291); // G42c5: seven more demote; G42c6: fourteen more demote (cert print width/max-width, later same-specificity print rule over earlier bases)
+  assert.equal((css.match(/!important/g) || []).length, 283); // G42c6: fourteen more demote; G42c7: eight more demote (remaining class-arm QA cert print width/max-width)
 });
 
 test('G42c2: phone privacy-pill hide demotes', () => {

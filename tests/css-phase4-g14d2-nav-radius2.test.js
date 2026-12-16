@@ -19,10 +19,11 @@ const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const count = (re) => (css.match(re) || []).length;
 
 test('G14d2-1: next 24 exact sites ride their radius tokens', () => {
-  // Slice adds 6px x14, 16px x8, 4px x2 to the G14d1 counts.
-  assert.equal(count(/border-radius:\s*var\(--radius-6\);/g), 26);
-  assert.equal(count(/border-radius:\s*var\(--radius-16\);/g), 13);
-  assert.equal(count(/border-radius:\s*var\(--radius-4\);/g), 6);
+  // Slice adds 6px x14, 16px x8, 4px x2 to the G14d1 counts;
+  // G14d6 close adds the final 6/8/3 of the same steps.
+  assert.equal(count(/border-radius:\s*var\(--radius-6\);/g), 32);
+  assert.equal(count(/border-radius:\s*var\(--radius-16\);/g), 21);
+  assert.equal(count(/border-radius:\s*var\(--radius-4\);/g), 9);
   assert.equal(count(/border-radius:\s*var\(--radius-9\);/g), 3);
 });
 
@@ -41,9 +42,10 @@ test('G14d2-3: remaining literal radius census pinned exact', () => {
     .filter((v) => !v.includes('var('));
   const by = {};
   for (const v of vals) by[v] = (by[v] || 0) + 1;
+  // G14d6 close rode the 17 exact sites plus 11px.
   assert.deepEqual(by, {
-    '50%': 12, '16px': 8, '6px': 6, '20px': 4, '4px': 3,
-    '20px 20px 0 0': 2, '11px': 1, '9999px': 1, '30px': 1,
+    '50%': 12, '20px': 4,
+    '20px 20px 0 0': 2, '9999px': 1, '30px': 1,
   });
 });
 

@@ -20,7 +20,7 @@ test('every summary card gets the animated gradient line (tokens only, no new he
   for (const token of ['--color-brand-500', '--color-info', '--color-paid', '--color-whatsapp', '--color-pending', '--color-overdue']) {
     assert.ok(block.includes(`var(${token})`), `gradient uses ${token}`);
   }
-  assert.ok(block.includes('animation: summary-line-flow 7s linear infinite'), 'line keeps moving');
+  assert.ok(block.includes('animation: summary-line-flow var(--motion-ambient-7s) linear infinite'), 'line keeps moving');
   assert.ok(block.includes('@keyframes summary-line-flow'), 'keyframes defined');
   const hexes = block.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
   assert.deepEqual(hexes, [], `no hard-coded hex in the new block (found ${hexes}) — #230 ratchet`);

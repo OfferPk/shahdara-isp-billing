@@ -37,10 +37,12 @@ test('G13o0-3: pop-in trio rides calc, delays untouched', () => {
   assert.ok(!css.includes('total-install-pop-in .45s'));
 });
 
-test('G13o0-4: ambient flows and none stay literal, disclosed', () => {
-  assert.equal(css.split('animation: summary-line-flow 7s linear infinite;').length - 1, 2);
-  assert.equal(css.split('animation: total-install-strip-flow 6s linear infinite;').length - 1, 1);
-  assert.equal(css.split('animation: total-install-sheen 5s linear infinite;').length - 1, 1);
+test('G13o0-4: ambient flows ride the exact tokens', () => {
+  // G13s6: the consumer slice rides the G13s3 exact-value
+  // ambient tokens at identical durations; none stays.
+  assert.equal(css.split('animation: summary-line-flow var(--motion-ambient-7s) linear infinite;').length - 1, 2);
+  assert.equal(css.split('animation: total-install-strip-flow var(--motion-ambient-6s) linear infinite;').length - 1, 1);
+  assert.equal(css.split('animation: total-install-sheen var(--motion-ambient-5s) linear infinite;').length - 1, 1);
   assert.equal(decls('animation').length, 9);
 });
 

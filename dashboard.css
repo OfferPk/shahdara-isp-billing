@@ -5259,7 +5259,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     var(--color-whatsapp), var(--color-pending), var(--color-overdue),
     var(--color-brand-500));
   background-size: 300% 100%;
-  animation: summary-line-flow 7s linear infinite;
+  animation: summary-line-flow var(--motion-ambient-7s) linear infinite;
 }
 @keyframes summary-line-flow {
   from { background-position: 0% 0; }
@@ -5283,7 +5283,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     var(--color-whatsapp), var(--color-pending), var(--color-overdue),
     var(--color-brand-500));
   background-size: 300% 100%;
-  animation: summary-line-flow 7s linear infinite;
+  animation: summary-line-flow var(--motion-ambient-7s) linear infinite;
 }
 
 /* Hisaab H3 (D4(a)): the Hisaab metric rows stay 3-across at 360px —
@@ -5345,15 +5345,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
    (the home-summary-style block assert scans from the 'Home summary
    cards' comment to EOF). */
 /* 1. Strip: scoped override of the shared .home-today-card::before —
-   the shared rule + summary-line-flow + 7s duration stay exactly as
+   the shared rule + summary-line-flow + ambient duration stay exactly as
    pinned; only this section's strip flows Emerald → Blue → Purple →
-   Amber over 6s. The scoped selector MUST also sit in the
+   Amber over the ambient 6s token. The scoped selector MUST also sit in the
    reduced-motion block below (R1: a (1,1,1) override beats the
    (0,1,1) gate otherwise). */
 #totalInstallationSection .home-today-card::before {
   background: linear-gradient(90deg, var(--color-emerald), var(--ds-strip-blue), var(--ds-strip-purple), var(--ds-strip-amber), var(--color-emerald));
   background-size: 200% 100%;
-  animation: total-install-strip-flow 6s linear infinite;
+  animation: total-install-strip-flow var(--motion-ambient-6s) linear infinite;
 }
 @keyframes total-install-strip-flow {
   from { background-position: 0% 0; }
@@ -5471,7 +5471,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
     background: linear-gradient(115deg, transparent, color-mix(in srgb, var(--color-neutral-0) 35%, transparent), transparent);
     transform: translateX(0);
     pointer-events: none;
-    animation: total-install-sheen 5s linear infinite;
+    animation: total-install-sheen var(--motion-ambient-5s) linear infinite;
   }
   /* 7. Staggered pop-in: applies ONLY under the IO-added in-view class
      (the card sits ~2,500px down Home — a load-time animation would

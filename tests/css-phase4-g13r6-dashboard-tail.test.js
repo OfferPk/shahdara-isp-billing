@@ -62,12 +62,12 @@ test('G13r6-4: z tail rides --z-1', () => {
 });
 
 test('G13r6-5: ambient motion and shadow tails pinned', () => {
-  // Ambient loops keep their literal durations: the motion
-  // tokens are interaction steps (120-700ms), and a calc
-  // multiple would couple a slow ambient loop to them.
-  assert.equal(count(/animation:\s*summary-line-flow 7s /g), 2);
-  assert.equal(count(/animation:\s*total-install-strip-flow 6s /g), 1);
-  assert.equal(count(/animation:\s*total-install-sheen 5s /g), 1);
+  // G13s6: ambient loops ride the G13s3 exact-value tokens
+  // (not calc multiples of the interaction steps), closing
+  // the ambient tail at identical durations.
+  assert.equal(count(/animation:\s*summary-line-flow var\(--motion-ambient-7s\) /g), 2);
+  assert.equal(count(/animation:\s*total-install-strip-flow var\(--motion-ambient-6s\) /g), 1);
+  assert.equal(count(/animation:\s*total-install-sheen var\(--motion-ambient-5s\) /g), 1);
   const shadows = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   assert.equal(shadows.length, 31);

@@ -61,7 +61,7 @@ test('G13l1: font census drops by the 16px batch only', () => {
   }
   // Was 98 font-size / 47 shorthand / 48 generic before.
   assert.equal(fontSize, 14); // G13l7: 11px + 15px title/value families tokenised // G13l3: generic + tab families tokenised
-  assert.equal(shorthand, 10); // G13l7 // G13l3: 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
+  assert.equal(shorthand, 9); // G13n9: badge 18px leading rides --leading-px-18, no px left on that shorthand line // G13l7 // G13l3: 40 - 14 converted + 1 line-height px now first on the 10px shorthand line
   assert.equal(generic, 0); // G13l3: generic scale closed
   assert.equal(tab13, 0); // G13l3: tab role tokenised
   assert.equal(semantic15, 2); // G13l7: shortcuts button + swipe arrow stay literal

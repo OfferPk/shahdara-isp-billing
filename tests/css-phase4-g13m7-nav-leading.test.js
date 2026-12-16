@@ -44,12 +44,12 @@ test('G13m7: tokens hold the exact former literal values', () => {
   }
 });
 
-test('G13m7: shorthand slash leadings untouched this slice', () => { // G13n2 re-pin: the /1.2 family (27) now rides --leading-1-2
-  // Originally 54 slash leadings; G13n2 took the 27 /1.2 sites,
-  // leaving 27 literal; spot-check the flagged toggle shorthand.
+test('G13m7: shorthand slash leadings untouched this slice', () => { // G13n2+G13n9 re-pin: all 54 slash leadings now ride --leading-* tokens
+  // Originally 54 slash leadings; G13n2 took the 27 /1.2 sites and
+  // G13n9 the remaining 27, leaving 0 literal; spot-check toggle.
   const slash = css.match(/font:[^;]*?\/[0-9.]+(?:px)?\s/g) || [];
-  assert.equal(slash.length, 27);
-  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/);
+  assert.equal(slash.length, 0);
+  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/);
 });
 
 test('G13m7: CRLF line endings and nav census preserved', () => {

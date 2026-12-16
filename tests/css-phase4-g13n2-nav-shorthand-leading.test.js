@@ -20,15 +20,9 @@ test('G13n2: all 27 slash-1.2 shorthands ride --leading-1-2', () => {
   assert.doesNotMatch(css, /font:[^;]*?\/1\.2\s/);
 });
 
-test('G13n2: remaining literal slash leadings census', () => {
+test('G13n2: remaining literal slash leadings census', () => { // G13n9 re-pin: remaining 27 now ride tokens, 0 literal
   const slash = css.match(/font:[^;]*?\/[0-9.]+(?:px)?\s/g) || [];
-  assert.equal(slash.length, 27);
-  const count = (v) => slash.filter((d) => d.endsWith(`/${v} `)).length;
-  assert.equal(count('1.3'), 16);
-  assert.equal(count('1'), 6);
-  assert.equal(count('1.4'), 3);
-  assert.equal(count('1.25'), 1);
-  assert.equal(count('18px'), 1);
+  assert.equal(slash.length, 0);
 });
 
 test('G13n2: token holds the exact former literal value', () => {
@@ -42,8 +36,8 @@ test('G13n2: weights, sizes and families untouched at sample sites', () => {
   assert.match(css, /\.nav-drawer-title \{[^}]*font: 700 var\(--text-card-name\)\/var\(--leading-1-2\) var\(--font-sans\);/);
   assert.match(css, /\.sheet-title \{[^}]*font: 700 var\(--text-md\)\/var\(--leading-1-2\) var\(--font-sans\);/);
   assert.match(css, /\.wizard-header h2 \{[^}]*font: 700 18px\/var\(--leading-1-2\) var\(--font-sans\);/);
-  // Flagged toggle shorthand unchanged this slice.
-  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/1\.3 system-ui, sans-serif !important;/);
+  // Flagged toggle shorthand: G13n9 leading rides --leading-1-3.
+  assert.match(css, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/);
 });
 
 test('G13n2: CRLF line endings and nav census preserved', () => {

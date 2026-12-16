@@ -325,7 +325,8 @@ test('card: #ID chip + area pill, mohalla suffix + active Waada stay in the note
     assert.ok(html.includes('Waada: 15 Jan'), 'active Waada stays plain text, day-month format');
     assert.ok(!html.includes('Waada: 2027-01-15'), 'no ISO date in the subtitle');
     const idChip = cssBlock(componentsCss, '.field-mode-id-chip {');
-    assert.match(idChip, /font-family:\s*ui-monospace/, 'ID chip is monospace');
+    // G14d9: mono stack rides --font-mono (exact stack token).
+    assert.match(idChip, /font-family:\s*var\(--font-mono\)/, 'ID chip is monospace');
     assert.match(idChip, /background:\s*var\(--color-slate-100\)/, 'slate chip');
     const areaPill = cssBlock(componentsCss, '.field-mode-area-pill {');
     assert.match(areaPill, /background:\s*var\(--qc-blue-bg\)/, 'sky-blue area pill');

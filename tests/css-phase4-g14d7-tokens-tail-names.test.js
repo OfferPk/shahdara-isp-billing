@@ -63,7 +63,14 @@ test('G14d7-3: each sits with its family in :root, before any dark block', () =>
 });
 
 test('G14d7-4: naming only — no sheet rides the new names yet', () => {
-  for (const f of ['components.css', 'dashboard.css', 'nav.css',
+  // G14d9 re-pin: components now rides all three names at
+  // the five literal sites; other sheets still do not.
+  const comp = strip(read('components.css'));
+  assert.equal((comp.match(/var\(--z-1055\)/g) || []).length, 1);
+  assert.equal((comp.match(/var\(--font-mono\)/g) || []).length, 3);
+  assert.equal(
+    (comp.match(/var\(--qc-amber-shadow-2-8\)/g) || []).length, 1);
+  for (const f of ['dashboard.css', 'nav.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--z-1055', '--font-mono', '--qc-amber-shadow-2-8']) {
@@ -74,12 +81,14 @@ test('G14d7-4: naming only — no sheet rides the new names yet', () => {
 
 test('G14d7-5: the literal sites they will serve are still there, no hex added', () => {
   const comp = strip(read('components.css'));
-  assert.equal((comp.match(/z-index\s*:\s*1055;/g) || []).length, 1);
+  // G14d9 re-pin: the literal sites now ride the tokens.
+  assert.equal((comp.match(/z-index\s*:\s*1055;/g) || []).length, 0);
   assert.equal((comp.match(
     /font-family: ui-monospace, SFMono-Regular, Menlo, monospace;/g)
-    || []).length, 3);
-  assert.ok(comp.includes(
+    || []).length, 0);
+  assert.ok(!comp.includes(
     'box-shadow: 0 2px 8px rgba(217,119,6,0.08);'));
+  assert.equal((comp.match(/rgba\(/g) || []).length, 0);
   for (const line of ['--z-1055: 1055;',
     '--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;',
     '--qc-amber-shadow-2-8: 0 2px 8px rgba(217, 119, 6, 0.08);']) {

@@ -55,14 +55,14 @@ test('G13o2: px font census drops to the blocked/unmatched tail', () => {
     if (m && /-?[\d.]+px/.test(m[1].replace(/var\([^()]*\)/g, ''))) shorthand += 1;
   }
   // Was 14 font-size / 9 shorthand before G13o2.
-  assert.equal(fontSize, 2); // G13t1: 15px x2 ride --text-px-15; 11.5px, 13.5px stay
-  assert.equal(shorthand, 3); // 11.5px x3 unmatched
+  assert.equal(fontSize, 0); // G13t8: 11.5px + 13.5px ride exact tokens
+  assert.equal(shorthand, 0); // G13t8: shorthand 11.5px x3 ride --text-px-11-5
 });
 
-test('G13o2: blocked/unmatched literals stay, CRLF and hex unchanged', () => {
+test('G13o2: tail literals ride exact tokens (G13t8), CRLF and hex unchanged', () => {
   assert.equal((css.match(/font-size: var\(--text-px-15\);/g) || []).length, 2); // G13t1
-  assert.equal((css.match(/11\.5px/g) || []).length, 4);
-  assert.equal((css.match(/13\.5px/g) || []).length, 1);
+  assert.equal((css.match(/11\.5px/g) || []).length, 0); // G13t8
+  assert.equal((css.match(/13\.5px/g) || []).length, 0); // G13t8
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));
   assert.ok(hex.size <= 3, `nav hex census must not grow, got ${hex.size}`);

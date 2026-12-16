@@ -717,7 +717,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   border-radius: var(--radius-pill);
   background: var(--surface);
   border: var(--border-width) solid var(--line);
-  font: 600 11.5px/var(--leading-1) var(--font-sans);
+  font: 600 var(--text-px-11-5)/var(--leading-1) var(--font-sans);
   color: var(--ink);
   cursor: pointer;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease, outline-color var(--motion-med) ease, outline-offset var(--motion-med) ease;
@@ -773,7 +773,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   border-radius: var(--radius-xs);
   background: transparent;
   border: var(--border-width) solid transparent;
-  font: 600 11.5px/var(--leading-1-2) var(--font-sans);
+  font: 600 var(--text-px-11-5)/var(--leading-1-2) var(--font-sans);
   color: var(--muted);
   cursor: pointer;
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
@@ -1728,8 +1728,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .brand-copy h1 {
-    font-size: 13.5px;
-    line-height: 1.1;
+    font-size: var(--text-px-13-5);
+    line-height: var(--leading-1-1);
   }
 
   .brand-copy p {
@@ -4865,7 +4865,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .btn-conflict-action {
-  font: 700 11.5px/var(--leading-1-2) var(--font-sans);
+  font: 700 var(--text-px-11-5)/var(--leading-1-2) var(--font-sans);
   padding: 5px var(--space-2-5);
   border-radius: 6px;
   cursor: pointer;
@@ -6099,7 +6099,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 6px;
   background: var(--mint);
   border: var(--border-width) solid var(--line);
-  font-size: 11.5px;
+  font-size: var(--text-px-11-5);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -7752,7 +7752,7 @@ body {
   inset-inline-end: var(--space-1);
   background: var(--qc-high-border);
   color: var(--white);
-  font-size: 0.7rem;
+  font-size: var(--text-rem-0-7);
   font-weight: 700;
   padding: var(--space-0-25) 5px;
   border-radius: var(--radius-sm);
@@ -7834,7 +7834,7 @@ body {
 
 .pending-actions-header-info .eyebrow {
   margin: 0 0 var(--space-0-5) 0;
-  font-size: 0.72rem;
+  font-size: var(--text-rem-0-72);
   font-weight: 700;
   color: var(--color-brand-600);
   letter-spacing: 0.05em;
@@ -7964,7 +7964,7 @@ body {
 }
 
 .tab-count-pill {
-  font-size: 0.72rem;
+  font-size: var(--text-rem-0-72);
   font-weight: 700;
   padding: var(--space-0-25) var(--space-1-5);
   border-radius: var(--radius-sm);
@@ -8173,7 +8173,7 @@ body {
 }
 
 .pending-card-badge {
-  font-size: 0.72rem;
+  font-size: var(--text-rem-0-72);
   font-weight: 700;
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--radius-xs);
@@ -8250,7 +8250,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  font-size: 0.84rem;
+  font-size: var(--text-rem-0-84);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -8415,7 +8415,7 @@ body {
   border-radius: 50%;
   background: var(--color-success-bg);
   color: var(--color-success);
-  font-size: 1.8rem;
+  font-size: var(--text-rem-1-8);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8424,7 +8424,7 @@ body {
 
 .pending-actions-empty h3 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--text-rem-1-1);
   color: var(--text-color);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
@@ -8434,7 +8434,7 @@ body {
 
 .pending-actions-empty p {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: var(--text-rem-0-86);
   color: var(--text-muted);
   max-width: 360px;
   overflow-wrap: break-word;

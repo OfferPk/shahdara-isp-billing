@@ -12,14 +12,15 @@ const raw = fs.readFileSync(new URL('../nav.css', import.meta.url), 'utf8');
 const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
 
-test('G13m7: nav longhand leading rides tokens, one unmatched stays (G13t1)', () => {
+test('G13m7: nav longhand leading rides tokens, none unmatched (G13t8)', () => {
   const longhands = css.match(/line-height:\s*[^;]+;/g) || [];
   assert.equal(longhands.length, 27);
-  assert.equal(longhands.filter((d) => d.includes('var(--leading-')).length, 26); // G13t1: 1.35 rides --leading-1-35
+  assert.equal(longhands.filter((d) => d.includes('var(--leading-')).length, 27); // G13t8: 1.1 rides --leading-1-1 (G13t1: 1.35)
   // No exact-scale literal longhand remains.
   assert.doesNotMatch(css, /line-height:\s*(0|1|1\.25|1\.3|1\.4);/);
   // Unmatched values have no token yet and stay literal.
-  assert.match(css, /line-height:\s*1\.1;/);
+  assert.doesNotMatch(css, /line-height:\s*1\.1;/); // G13t8
+  assert.match(css, /line-height: var\(--leading-1-1\);/); // G13t8
   assert.match(css, /line-height: var\(--leading-1-35\);/); // G13t1
 });
 
@@ -31,6 +32,7 @@ test('G13m7: per-token site counts match the old literal census', () => {
   assert.equal(count('leading-1-3'), 3);
   assert.equal(count('leading-1-4'), 6);
   assert.equal(count('leading-1-35'), 1); // G13t1
+  assert.equal(count('leading-1-1'), 1); // G13t8
 });
 
 test('G13m7: tokens hold the exact former literal values', () => {

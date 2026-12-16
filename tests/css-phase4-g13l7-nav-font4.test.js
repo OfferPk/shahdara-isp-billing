@@ -69,8 +69,8 @@ test('G13l7: font census drops by the semantic batch only', () => {
   }
   // Was 38 font-size / 27 shorthand / 9 semantic-15 / 34 table-head-11.
   // G13o2: 18px/26px/12.5px sites ride --text-px-* tokens.
-  assert.equal(fontSize, 2); // G13t1: 15px x2 ride --text-px-15
-  assert.equal(shorthand, 3);
+  assert.equal(fontSize, 0); // G13t8: 11.5px + 13.5px ride exact tokens, px font census closed // G13t1: 15px x2 ride --text-px-15
+  assert.equal(shorthand, 0); // G13t8: shorthand 11.5px x3 ride --text-px-11-5
   assert.equal(generic, 0);
   assert.equal(tab13, 0);
   assert.equal(semantic15, 0); // G13t1

@@ -42,15 +42,18 @@ test('G13t1: tokens hold exact values, defined once', () => {
   }
 });
 
-test('G13t1: unmatched tail stays literal, never approximated', () => {
-  assert.equal(count(/11\.5px/g), 4);
-  assert.equal(count(/13\.5px/g), 1);
+test('G13t1: tail rides exact tokens (G13t8), never approximated', () => {
+  assert.equal(count(/11\.5px/g), 0); // G13t8
+  assert.equal(count(/var\(--text-px-11-5\)/g), 4); // G13t8
+  assert.equal(count(/13\.5px/g), 0); // G13t8
+  assert.equal(count(/var\(--text-px-13-5\)/g), 1); // G13t8
   const rem = css.match(/font-size:\s*[0-9.]+rem;/g) || [];
-  assert.equal(rem.length, 8);
+  assert.equal(rem.length, 0); // G13t8
   for (const v of ['0.7', '0.72', '0.84', '0.86', '1.1', '1.8']) {
-    assert.ok(rem.some((d) => d.includes(`${v}rem`)), `${v}rem literal`);
+    assert.ok(!rem.some((d) => d.includes(`${v}rem`)), `${v}rem tokenised`); // G13t8
   }
-  assert.match(css, /line-height:\s*1\.1;/);
+  assert.doesNotMatch(css, /line-height:\s*1\.1;/); // G13t8
+  assert.match(css, /line-height: var\(--leading-1-1\);/); // G13t8
 });
 
 test('G13t1: CRLF and nav census preserved', () => {

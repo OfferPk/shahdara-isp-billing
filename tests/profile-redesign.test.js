@@ -1,3 +1,4 @@
+// G13p8: border width spelling rides --border-width (exact 1px).
 // Profile redesign (Step 2, after DS-0) — the full-profile overhaul:
 // the stray </div> nesting fix, the derived service pill, the identity
 // line, the .ds-stat-box billing grid, the 2-column More Actions bento
@@ -272,7 +273,7 @@ test('profile redesign: progress bar sits above the field counter', () => {
 // and Add complaint is the primary action.
 test('profile redesign: complaints log renders in a clean card; Add complaint is primary', () => {
   assert.ok(app.includes('class="profile-complaints-section"'), 'complaints render in the card section');
-  assert.match(profileCss, /\.profile-complaints-section \{[^}]*border: 1px solid var\(--line\)/, 'complaints card is bordered');
+  assert.match(profileCss, /\.profile-complaints-section \{[^}]*border: var\(--border-width\) solid var\(--line\)/, 'complaints card is bordered');
   assert.ok(index.includes('id="addIncidentButton" class="primary-button incident-add-button"'), 'Add complaint is the primary button');
   assert.ok(index.includes('data-ds-icon="Plus"'), 'Add complaint carries the Plus icon');
 });

@@ -51,7 +51,7 @@
   overflow-wrap: anywhere;
 }
 .profile-more-actions-category {
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   overflow: hidden;
@@ -62,7 +62,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
   padding: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   overflow-wrap: anywhere;
 }
 .profile-more-actions-category-grid > button {
@@ -145,7 +145,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-0-5);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   cursor: pointer;
@@ -278,7 +278,7 @@
 .contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }
 .profile-completion-counter { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-tab); font-weight: 700; overflow-wrap: anywhere; }
-.profile-sticky-save { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2)); z-index: var(--z-1030); display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px color-mix(in srgb, black 18%, transparent); overflow-wrap: anywhere; }
+.profile-sticky-save { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--bottom-nav-height, 60px) + var(--space-2)); z-index: var(--z-1030); display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-2-5) var(--space-3); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); box-shadow: 0 4px 16px color-mix(in srgb, black 18%, transparent); overflow-wrap: anywhere; }
 #profileStickySaveBar[hidden] { display: none; }
 #profileStickySaveButton { min-height: 48px; flex: 0 0 auto; }
 .customer-profile-form.has-sticky-save { padding-bottom: 96px; }
@@ -317,13 +317,13 @@
  * Custom target, instead of 20+ full month cards. Token colours only;
  * the Paid pill reuses the .status-received tint. Rows run ~60px tall:
  * the Sharafat 96 44px button floor sets the height, not the padding. */
-.empty-months { border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); overflow: hidden; overflow: clip; overflow-wrap: anywhere; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
+.empty-months { border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface); overflow: hidden; overflow: clip; overflow-wrap: anywhere; } /* G03 (32-2): hidden first = no-clip fallback, clip wins where supported */
 .empty-months summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2-5); padding: var(--space-3) 15px; overflow-wrap: anywhere; }
 .empty-months summary::-webkit-details-marker { display: none; }
 .empty-months summary::after { content: '⌄'; font-size: var(--text-px-18); color: var(--muted); margin-inline-start: auto; transition: transform var(--motion-med); }
 .empty-months[open] summary::after { transform: rotate(180deg); }
 .empty-months summary .secondary-button { flex: 1; display: inline-flex; align-items: center; justify-content: center;  overflow-wrap: anywhere; }
-.empty-month-rows { border-top: 1px solid var(--line); padding: var(--space-1-5) 0; display: grid; overflow-wrap: anywhere; }
+.empty-month-rows { border-top: var(--border-width) solid var(--line); padding: var(--space-1-5) 0; display: grid; overflow-wrap: anywhere; }
 .empty-month-row { content-visibility: auto; contain-intrinsic-size: auto 44px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2-5); padding: var(--space-2) var(--space-3); min-height: 44px; overflow-wrap: anywhere; }
 .empty-month-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-tab); font-weight: 700; color: var(--ink); }
 .empty-month-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; overflow-wrap: anywhere; }
@@ -370,7 +370,7 @@
 .profile-action-group .profile-edit-button { min-height: 46px; }
 .profile-action-group .profile-delete-btn {
   background: var(--ds-footer-bad);
-  border: 1px solid var(--ds-danger-border);
+  border: var(--border-width) solid var(--ds-danger-border);
   color: var(--ds-danger-strong);
 }
 
@@ -411,7 +411,7 @@
 /* DS 8.3 - the complaints register log sits in a clean card container. */
 .profile-complaints-section {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--ds-radius);
   padding: 14px;
   margin-top: var(--space-3);
@@ -431,7 +431,7 @@
   flex-direction: column;
   gap: var(--space-0-5);
   padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: var(--text-xs);
@@ -440,10 +440,10 @@
 
 /* G46a contrast tail: paid pill edge in forced colours. */
 @media (forced-colors: active) {
-  .empty-month-paid { border: 1px solid CanvasText; }
-  .profile-complaints-list li { border: 1px solid CanvasText; }
+  .empty-month-paid { border: var(--border-width) solid CanvasText; }
+  .profile-complaints-list li { border: var(--border-width) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
-  .empty-month-paid { border: 1px solid var(--muted); }
+  .empty-month-paid { border: var(--border-width) solid var(--muted); }
   .profile-complaints-list li { border-color: var(--muted); }
 }

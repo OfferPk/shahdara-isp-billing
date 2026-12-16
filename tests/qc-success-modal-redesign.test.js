@@ -562,8 +562,8 @@ test('redesign: footer shadow + safe-area padding + compact 380px padding', () =
   const mediaAt = stylesSrc.lastIndexOf('@media (max-width: 380px) {');
   assert.ok(mediaAt >= 0, '380px breakpoint must exist');
   const media = stylesSrc.slice(mediaAt, stylesSrc.indexOf('}', mediaAt));
-  assert.ok(media.includes('padding-left: var(--space-3)'), 'small screens must compact the modal to 12px horizontal padding');
-  assert.ok(media.includes('padding-right: var(--space-3)'), 'small screens must compact the modal to 12px horizontal padding');
+  // G13z3: the symmetric pair rides padding-inline at the same 12px.
+  assert.ok(media.includes('padding-inline: var(--space-3)'), 'small screens must compact the modal to 12px horizontal padding');
 });
 
 test('redesign: focus ring — emerald ring on the inline editors; compact Save/Cancel', () => {

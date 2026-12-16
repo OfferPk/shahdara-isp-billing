@@ -37,7 +37,7 @@ test('G42c0: census drops from 377 to 363, then G42c1 to 348, then G42c2 to 334,
 });
 
 test('G42c0: phone card containment demotes', () => {
-  assert.match(css, /dialog \.pwa-status-card \{\s*width: 100%;\s*max-width: 100%;\s*min-width: 0;\s*box-sizing: border-box;\s*margin: 0;\s*padding-left: 0;\s*padding-right: 0;\s*\}/);
+  assert.match(css, /dialog \.pwa-status-card \{\s*width: 100%;\s*max-width: 100%;\s*min-width: 0;\s*box-sizing: border-box;\s*margin: 0;\s*padding-inline: 0;\s*\}/);
 });
 
 test('G42c0: phone title-group flex pair demotes', () => {

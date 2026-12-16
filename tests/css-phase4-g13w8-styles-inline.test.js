@@ -47,13 +47,15 @@ test('G13w8-1: physical census drops by the twelve converted sites', () => {
   // text-align-left 9 -> 0, padding-right 8 -> 7, left 18 -> 16.
   // G13y4 converted six symmetric pairs (twelve sites):
   // left 16 -> 13, right 7 -> 4, padding-left/right 7 -> 4.
-  assert.equal(c['padding-left'], 4);
-  assert.equal(c['padding-right'], 4);
-  assert.equal(c.left, 13);
-  assert.equal(c.right, 4);
+  // G13z3 converted the last six symmetric pairs (twelve sites):
+  // left 13 -> 10, right 4 -> 1, padding-left/right 4 -> 1.
+  assert.equal(c['padding-left'], 1);
+  assert.equal(c['padding-right'], 1);
+  assert.equal(c.left, 10);
+  assert.equal(c.right, 1);
   assert.equal(c['text-align-left'] || 0, 0);
   assert.equal(c['text-align-right'], 37, 'amount columns stay physical right');
-  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 62);
+  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 50);
 });
 
 test('G13w8-2: accent border and bars ride the inline start', () => {

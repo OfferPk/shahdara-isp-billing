@@ -51,5 +51,5 @@ test('G13p8-4: token defined once at exactly 1px, samples ride it', () => {
 
 test('G13p8-5: important census unmoved in the two sheets', () => {
   assert.equal((profile.match(/!important/g) || []).length, 0);
-  assert.equal((ui.match(/!important/g) || []).length, 20);
+  assert.equal((ui.match(/!important/g) || []).length, 12); // G13u2: 8 toast/delete flags demoted
 });

@@ -29,7 +29,7 @@ const declCount = (rel) =>
 test('G44a: small-lane important census after the tail removal', () => {
   assert.equal(declCount('bulk-collect.css'), 4);
   assert.equal(declCount('screen-router.css'), 16);
-  assert.equal(declCount('ui-feedback.css'), 20);
+  assert.equal(declCount('ui-feedback.css'), 12); // G13u2: toast pair, old-toast scale and light profile-delete flags demoted (specificity proofs in ui-feedback.css); dark delete, button floors, invalid borders and app-confirm padding stay flagged
   assert.equal(declCount('payments-list.css'), 2);
   assert.equal(declCount('payments-inbox.css'), 1);
   // G44e demoted 47 redundant dark-contrast flags (meta chips, card
@@ -69,13 +69,15 @@ test('G44a: load-bearing flags kept', () => {
   assert.ok(bulk.includes('outline: none !important;'));
   assert.ok(bulk.includes('border: var(--border-width-1-5) solid var(--color-success) !important;') /* G13q8: exact accent token, flag kept */);
   const ui = read('ui-feedback.css');
-  assert.ok(ui.includes('display: grid !important;'));
+  // G13u2: toast display pair + old-toast scale demoted together;
+  // grid/hidden/scale wins are specificity-guaranteed (see CSS).
+  assert.ok(ui.includes('display: grid;'));
   assert.ok(ui.includes(
-    '.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none !important; }'));
-  assert.ok(ui.includes('transform: scale(.98) !important;'));
+    '.tsx-stack > [hidden], .tsx-stack > #toast[hidden] { display: none; }'));
+  assert.ok(ui.includes('.tsx-stack > .tsx-old, .tsx-stack > #toast.tsx-old { opacity: .92; transform: scale(.98); }'));
   assert.ok(ui.includes('.app-confirm { width: min(420px, calc(100% - 28px)); padding: var(--space-5) !important; overflow-wrap: anywhere; }')); // G13dw clip tail 33: confirm container wraps anywhere, flag kept
   assert.equal(ui.split('min-height: var(--btn-min-h-lg) !important;').length - 1, 5);
-  assert.ok(ui.includes('.profile-delete-btn { border: var(--border-width) solid'));
+  assert.ok(ui.includes('.profile-delete-btn.profile-delete-btn.profile-delete-btn { border: var(--border-width) solid')); // G13u2: light flags demoted, class tripled past profile-ui rival
   assert.ok(ui.includes('.payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important;'));
   const pay = read('payments-list.css');
   assert.ok(pay.includes('min-height: 54px !important;'));

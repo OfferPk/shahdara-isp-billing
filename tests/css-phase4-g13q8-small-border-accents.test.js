@@ -64,5 +64,5 @@ test('G13q8-4: samples ride their exact token', () => {
 
 test('G13q8-5: radius calc untouched, important unmoved in ui', () => {
   assert.ok(sheets.profile.includes('border-radius: calc(var(--radius-sm) - 2px);'));
-  assert.equal((sheets.ui.match(/!important/g) || []).length, 20);
+  assert.equal((sheets.ui.match(/!important/g) || []).length, 12); // G13u2: 8 toast/delete flags demoted
 });

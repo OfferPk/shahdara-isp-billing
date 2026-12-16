@@ -32,7 +32,7 @@ test('G14e0-1: profile sheet rides --z-1055, backdrop stays one step below', () 
 test('G14e0-2: first 24 black/white rgba ride color-mix at identical alpha', () => {
   // G14e3+G14e5+G14e7 re-pin: all 92 black/white rgba
   // ride color-mix; the black/white lane is closed.
-  assert.equal(count(/\brgba\(/g), 25); // G14f1 re-pin: next 24 coloured ride exact hues
+  assert.equal(count(/\brgba\(/g), 0); // G14f3 re-pin: final coloured ride exact hues, lane closed // G14f1 re-pin: next 24 coloured ride exact hues
   assert.equal(count(/color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
   // No pure black/white rgba remains ahead of the wizard
   // step pill border, the 24th ridden site in file order.
@@ -43,16 +43,16 @@ test('G14e0-2: first 24 black/white rgba ride color-mix at identical alpha', () 
 });
 
 test('G14e0-3: mono stacks audited — none matches --font-mono exactly', () => {
-  assert.equal(count(/font-family: monospace;/g), 3);
+  assert.equal(count(/font-family: monospace;/g), 0); // G14f3 re-pin: generic sites ride --font-mono-generic
   assert.equal(count(
-    /font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;/g), 1);
+    /font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;/g), 0); // G14f3 re-pin: extended site rides --font-mono-extended
   assert.equal(count(/var\(--font-mono\)/g), 0);
   const tokens = read('tokens.css');
   assert.ok(tokens.includes(
     '--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;'));
   // G14f0 re-pin: the tokens lane named the extended
-  // and generic stacks exact; the consumer slice rides
-  // them later, so the literal census above is unmoved.
+  // and generic stacks exact; G14f3 rides them, so
+  // the literal census above falls to zero.
   assert.ok(tokens.includes(
     '--font-mono-extended: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;'));
   assert.ok(tokens.includes('--font-mono-generic: monospace;'));
@@ -61,7 +61,7 @@ test('G14e0-3: mono stacks audited — none matches --font-mono exactly', () => 
 test('G14e0-4: remaining rgba are coloured only (G14e7 close)', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 25); // G14f1 re-pin
+  assert.equal(rgba.length, 0); // G14f3 re-pin: lane closed // G14f1 re-pin
   assert.equal(rgba.filter((c) => c === '0,0,0').length, 0);
   assert.equal(rgba.filter((c) => c === '255,255,255').length, 0);
 });
@@ -69,7 +69,7 @@ test('G14e0-4: remaining rgba are coloured only (G14e7 close)', () => {
 test('G14e0-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 2881); // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2886); // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

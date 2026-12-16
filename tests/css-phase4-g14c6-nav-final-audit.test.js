@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2881); // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2886); // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -105,8 +105,8 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
     ['300', '400', '500', '600', '700', '800']);
   // G14e0+G14e3+G14e5+G14e7 re-pin: all 92 black/white
   // rgba ride color-mix; the lane is closed.
-  assert.equal(count(/\brgba\(/g), 25); // G14f1 re-pin: next 24 coloured ride exact hues
-  assert.equal(count(/color-mix\(/g), 149); // G14f1 re-pin
+  assert.equal(count(/\brgba\(/g), 0); // G14f3 re-pin: final coloured ride exact hues, lane closed // G14f1 re-pin: next 24 coloured ride exact hues
+  assert.equal(count(/color-mix\(/g), 174); // G14f3 re-pin // G14f1 re-pin
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
   assert.equal(values('left').length + values('right').length, 14);

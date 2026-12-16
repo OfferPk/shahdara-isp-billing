@@ -11,7 +11,8 @@ const nav = read('nav.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G45d: empty/mono/small/meta/role classes carry the old values', () => {
   assert.match(nav, /\.nav-inline-empty-cell \{\s*text-align: center;\s*color: var\(--muted\);\s*padding: var\(--space-3\);/);
-  assert.match(nav, /\.nav-inline-mono-cell \{\s*font-family: monospace;\s*font-size: var\(--text-xs\);/);
+  // G14f3 re-pin: generic mono rides its exact token.
+  assert.match(nav, /\.nav-inline-mono-cell \{\s*font-family: var\(--font-mono-generic\);\s*font-size: var\(--text-xs\);/);
   assert.match(nav, /\.nav-inline-small-cell \{\s*font-size: var\(--text-xs\);/);
   assert.match(nav, /\.nav-inline-meta \{\s*font-size: var\(--text-xs\);\s*color: var\(--muted\);/);
   assert.match(nav, /\.nav-inline-role \{\s*font-size: var\(--text-xs\);\s*font-weight: 700;\s*color: var\(--muted\);/);

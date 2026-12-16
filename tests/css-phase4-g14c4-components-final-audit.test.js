@@ -1,0 +1,90 @@
+// CSS Phase 4 G14c4 — components final audit
+// (components.css only). Every lane in this sheet has
+// closed: hex zero, clip anywhere census pinned, border
+// widths all token-ridden (G13z9), accent widths token-
+// ridden. This closing audit rides the last literal
+// widths found — ten 3px focus outlines — onto
+// var(--border-width-3), exactly 3px, defined once in
+// tokens.css and never redefined for dark, so every
+// computed ring is identical, then pins the sheet's
+// final census and accounts for all sixteen remaining
+// !important declarations by category. The two forced-
+// colors Highlight outlines stay literal 2px (system
+// colour keyword, no width token named for it in this
+// lane). No new hex/token, no visual change.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = strip(read('components.css'));
+const count = (re) => (css.match(re) || []).length;
+
+test('G14c4-1: outline widths close — ten rings ride the exact token', () => {
+  assert.equal(count(/outline\s*:\s*3px\b/g), 0);
+  assert.equal(count(/outline\s*:\s*var\(--border-width-3\)/g), 10);
+  // qr frame plus the ten rings.
+  assert.equal(count(/var\(--border-width-3\)/g), 11);
+  // Forced-colors Highlight rings stay literal by design.
+  assert.equal(count(/outline\s*:\s*2px solid Highlight;/g), 2);
+  assert.equal(count(/outline\s*:\s*none !important;/g), 1);
+});
+
+test('G14c4-2: colour census final — hex zero, three rgba stays', () => {
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  // Swatch inset shadow, overheads banner shadow and the
+  // qr frame edge carry no token; named, not hidden.
+  assert.equal(count(/rgba\(/g), 3);
+  assert.equal(count(/hsla?\(/g), 0);
+});
+
+test('G14c4-3: clip census final', () => {
+  assert.equal(count(/overflow-wrap: anywhere/g), 818);
+  assert.equal(count(/overflow-wrap: break-word/g), 376);
+  assert.equal(count(/word-break: break-all/g), 0);
+  assert.equal(count(/text-overflow: ellipsis/g), 5);
+  assert.equal(count(/white-space: nowrap/g), 57);
+});
+
+test('G14c4-4: all sixteen !important accounted for by category', () => {
+  assert.equal(count(/!important/g), 16);
+  // Readonly-field trio beats the earlier sheet's flag.
+  assert.equal(count(/background: var\(--surface-soft\) !important;/g), 1);
+  assert.equal(count(/color: var\(--muted\) !important;/g), 1);
+  assert.equal(count(/border-color: var\(--line\) !important;/g), 1);
+  // Eight min-height defeaters against the global button
+  // floor: field-mode 34, overheads 0, qc-shop 40,
+  // additional-pending 24, delete 34, help-info 40,
+  // header help-info 28, pending-header 34.
+  assert.equal(count(/min-height: \d+(?:px)? !important;/g), 8);
+  // Field-mode focus outline suppression.
+  assert.equal(count(/outline: none !important;/g), 1);
+  // Three analytics defeaters against inline styles.
+  assert.equal(count(/display: grid !important;/g), 1);
+  assert.equal(count(/width: 100% !important;/g), 1);
+  assert.equal(count(/width: auto !important;/g), 1);
+  // Collapsed ops accordion body.
+  assert.equal(count(/display: none !important;/g), 1);
+});
+
+test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
+  assert.equal(count(/@media/g), 76);
+  const bp = (v) => count(new RegExp(
+    '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
+  assert.equal(bp('480px'), 32);
+  assert.equal(bp('620px'), 6);
+  assert.equal(bp('700px'), 19);
+  // Radius: token-ridden except twelve literal card radii.
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 164);
+  assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 12);
+  // One literal stacking step between nav and modal.
+  assert.deepEqual(
+    [...css.matchAll(/z-index\s*:\s*([^;]+);/g)].map((m) => m[1].trim()),
+    ['1055']);
+  // Fonts: token stacks plus the mono stack and inherit.
+  assert.equal(count(/font-family\s*:\s*var\(--font-sans\);/g), 7);
+  assert.equal(count(/font-family\s*:\s*var\(--font-urdu\);/g), 1);
+  assert.equal(count(/font-family\s*:\s*ui-monospace/g), 3);
+  assert.equal(count(/font-family\s*:\s*inherit;/g), 3);
+});

@@ -362,9 +362,9 @@ test('G4a the single colour clears 3:1 in both themes (computed, not asserted)',
 test('G4b the D5(a) exceptions keep their own rings, each named', () => {
   // White close-button / help-info rings on dark headers.
   const closeBtn = findContaining('.close-button:focus-visible', 'components.css');
-  assert.equal(closeBtn.info.outline, '3px solid var(--color-neutral-0)');
+  assert.equal(closeBtn.info.outline, 'var(--border-width-3) solid var(--color-neutral-0)'); // G14c4: exact 3px token, same ring
   const helpInfo = findRule('.help-info-btn:focus-visible', 'components.css');
-  assert.equal(helpInfo.info.outline, '3px solid var(--color-neutral-0)');
+  assert.equal(helpInfo.info.outline, 'var(--border-width-3) solid var(--color-neutral-0)'); // G14c4: exact 3px token, same ring
   // The payment-form DS ring is a box-shadow, not an outline (different mechanism).
   assert.ok(read('styles.css').includes('box-shadow: 0 0 0 3px var(--ds-focus-ring)'),
     'the DS box-shadow ring survives (profile-payment-form:164 pins it)');

@@ -131,7 +131,7 @@ test('CSS: scoped article reset + single-card button + strip + bands + pills + t
   assert.ok(/\.mohalla-card-btn::before \{[^}]*width: 4px/.test(css), '4px accent bar');
   assert.ok(/\.mohalla-analytics-grid \.mohalla-card-btn:active \{[^}]*transform: scale\(0\.98\)/.test(css), 'press scale (scoped — the generic button:active 0.95 would otherwise win)');
   assert.ok(/\.mohalla-analytics \.mohalla-sort-pill:active \{[^}]*transform: scale\(0\.97\)/.test(css), 'pill press scale (same specificity trap)');
-  assert.ok(/\.mohalla-card-btn:focus-visible \{[^}]*outline: 3px solid var\(--green\)/.test(css), 'focus outline');
+  assert.ok(/\.mohalla-card-btn:focus-visible \{[^}]*outline: var\(--border-width-3\) solid var\(--green\)/.test(css), 'focus outline');
   assert.ok(/\.mohalla-card-metrics \{[^}]*background: var\(--ds-nested\)/.test(css), 'strip background');
   assert.ok(/\.mohalla-card-metrics strong \{[^}]*font-variant-numeric: var\(--numeric\)/.test(css), 'tabular nums on metric values');
   assert.ok(css.includes('.mohalla-card-metrics > span:last-child { text-align: end; }'), 'pending column right-aligned');

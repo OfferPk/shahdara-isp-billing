@@ -51,8 +51,10 @@ test('G13z0-4: dashboard and components consumers ride it', () => {
   for (const f of ['nav.css', 'styles.css']) {
     assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
   }
+  // G14c4 re-pin: components final audit rode its ten
+  // 3px focus outlines too — qr frame plus ten rings.
   assert.equal((strip(read('components.css'))
-    .match(/var\(--border-width-3\)/g) || []).length, 1);
+    .match(/var\(--border-width-3\)/g) || []).length, 11);
 });
 
 test('G13z0-5: the literal 3px sites it will serve are still there, no hex added', () => {

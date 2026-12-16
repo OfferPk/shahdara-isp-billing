@@ -134,7 +134,9 @@ test('field-mode 6 fixes (fixes 2+3): header is one 34px row with three uniform 
   // exception. Size + 16px SVG X are unchanged.
   assert.match(close, /background: var\(--color-slate-100\);/, 'close is soft-slate (D1 unification, G44b flag-free)');
   assert.match(close, /color: var\(--color-slate-700\);/, 'close glyph is slate-700 (D1 unification, G44b)');
-  assert.match(close, /border: 1px solid var\(--ds-line\);/, 'close border is the slate-line token (D1 unification, G44b)');
+  // G13x3: the 1px width rides var(--border-width) (exactly
+  // 1px); the slate-line colour token is unchanged.
+  assert.match(close, /border: var\(--border-width\) solid var\(--ds-line\);/, 'close border is the slate-line token (D1 unification, G44b)');
   const big = ruleBlock(comp, '#fieldModeBigViewToggleBtn {');
   assert.match(big, /height: 34px;/, 'big view pill is 34px tall');
   assert.match(big, /padding: 0 var\(--space-2-5\);/, 'big view pill padding');

@@ -75,8 +75,8 @@ test('G22g9: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand two hundred eighty-five visible entries before
   // this slice, ten added here; seven hundred two aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1345); // G22h4 slice 127 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 738); // G22h4 slice 127 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1355); // G22h5 slice 128 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 744); // G22h5 slice 128 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22g9: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Area collections and recovery visualizer');
   const meterEl = ariaEl('Income vs expense trend chart');
-  const otherEl = ariaEl('Starting jacket mark in meters');
+  const otherEl = ariaEl('Supplier name');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22g9: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'علاقہ وصولی اور ریکوری بصری نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'آمدنی بمقابلہ خرچ رجحان چارٹ');
-  assert.equal(otherEl.attrs['aria-label'], 'Starting jacket mark in meters', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Supplier name', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Area collections and recovery visualizer');
   assert.equal(meterEl.attrs['aria-label'], 'Income vs expense trend chart');
-  assert.equal(otherEl.attrs['aria-label'], 'Starting jacket mark in meters');
+  assert.equal(otherEl.attrs['aria-label'], 'Supplier name');
 });

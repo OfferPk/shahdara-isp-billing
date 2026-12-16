@@ -13533,7 +13533,22 @@ export const VISIBLE_TEXT_UR = {
   'TELCORDIA RECOMMENDED WORKFLOW STEPS:': 'TELCORDIA تجویز کردہ ورک فلو مراحل:',
   'Test Scenario Preset:': 'ٹیسٹ صورتحال پیش سیٹ:',
   'OTDR Pulse Width:': 'OTDR پلس چوڑائی:',
-  'Launch Length:': 'لانچ لمبائی:'
+  'Launch Length:': 'لانچ لمبائی:',
+  // CSS Phase 4 G22h5 (content-words slice 128): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Outage Days:': 'بندش کے دن:',
+  'Additional Hours:': 'اضافی گھنٹے:',
+  'Category:': 'زمرہ:',
+  'Subscriber:': 'صارف:',
+  'Agreement Ref:': 'معاہدہ حوالہ:',
+  'Valid Till:': 'کارآمد تا:',
+  'Assigned Hardware:': 'تفویض شدہ ہارڈویئر:',
+  'Ticket Ref:': 'ٹکٹ حوالہ:',
+  'Audit Recommendation:': 'آڈٹ سفارش:',
+  'Calculated Insertion Loss:': 'حسابی اندراج نقصان:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14589,7 +14604,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Customer name': 'گاہک کا نام',
   'Drum label': 'ڈرم لیبل',
   'Linked stock item': 'منسلک اسٹاک آئٹم',
-  'Drum length in meters': 'ڈرم لمبائی میٹر میں'
+  'Drum length in meters': 'ڈرم لمبائی میٹر میں',
+  // CSS Phase 4 G22h5 (content-words slice 128): the next unkeyed
+  // UI aria-labels from the census, exact-match. Currency note
+  // labels stay skipped for the money-format rule.
+  'Starting jacket mark in meters': 'شروعاتی جیکٹ نشان میٹر میں',
+  'Drum for the cut': 'کٹ کے لیے ڈرم',
+  'Cut date': 'کٹ کی تاریخ',
+  'Start jacket mark in meters': 'آغاز جیکٹ نشان میٹر میں',
+  'End jacket mark in meters': 'اختتام جیکٹ نشان میٹر میں',
+  'Cut note': 'کٹ نوٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

@@ -13156,7 +13156,22 @@ export const VISIBLE_TEXT_UR = {
   'Diagnostic Preset:': 'تشخیصی پری سیٹ:',
   'Inspection Sample:': 'معائنہ نمونہ:',
   'Magnification:': 'بڑائی:',
-  'Cleaning Protocol:': 'صفائی پروٹوکول:'
+  'Cleaning Protocol:': 'صفائی پروٹوکول:',
+  // CSS Phase 4 G22f2 (content-words slice 105): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Distribution Preset:': 'تقسیم پری سیٹ:',
+  'ODN Power Class:': 'ODN پاور کلاس:',
+  'Field Scenario Preset:': 'فیلڈ منظرنامہ پری سیٹ:',
+  'Fiber Glass Standard:': 'فائبر گلاس معیار:',
+  'Optical Receiver (ONU / BONT Class):': 'آپٹیکل ریسیور (ONU / BONT کلاس):',
+  'Optical Network Standard:': 'آپٹیکل نیٹ ورک معیار:',
+  'Cleaver Equipment Model:': 'کلیور آلات ماڈل:',
+  'Blade Carriage Height:': 'بلیڈ کیریج اونچائی:',
+  'Span Topology Preset:': 'اسپین ٹوپولوجی پری سیٹ:',
+  'Optical Link Name:': 'آپٹیکل لنک نام:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14025,7 +14040,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Wavelength': 'طولِ موج',
   'Launch Length': 'لانچ لمبائی',
   'Close Tube Shaving modal': 'ٹیوب شیونگ موڈل بند کریں',
-  'Buffer Tube Shaving Graphic': 'بفر ٹیوب شیونگ تصویر'
+  'Buffer Tube Shaving Graphic': 'بفر ٹیوب شیونگ تصویر',
+  // CSS Phase 4 G22f2 (content-words slice 105): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Close invoice modal': 'انوائس موڈل بند کریں',
+  'Bill invoice preview': 'بل انوائس جائزہ',
+  'Close ledger audit modal': 'لیجر آڈٹ موڈل بند کریں',
+  'Audited monthly ledger table': 'آڈٹ شدہ ماہانہ لیجر جدول',
+  'Close daily register modal': 'روزانہ رجسٹر موڈل بند کریں',
+  'Select register date': 'رجسٹر تاریخ منتخب کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

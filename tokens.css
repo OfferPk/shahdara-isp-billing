@@ -724,35 +724,38 @@
 
   /* QC Modal Fix: dark values for the --qc-* family — nearest
      existing dark token where no dark equivalent exists (DS-0
-     pattern); the light values are the user's exact palette. */
+     pattern); the light values are the user's exact palette.
+     G13x1: the border set and the mint/collect text set below
+     alias the dk tokens they always duplicated, in both dark
+     blocks; computed values unchanged, print resets explicit. */
   --qc-blue-bg: #26344d;
-  --qc-blue-border: #2d4a40;
+  --qc-blue-border: var(--dk-line);
   --qc-blue-text: #d5e2ff;
   --qc-amber-bg: #3a2c10;
-  --qc-amber-border: #2d4a40;
+  --qc-amber-border: var(--dk-line);
   --qc-amber-text: #f6cf7a;
   --qc-amber-soft-bg: #3a2c10;
-  --qc-amber-strong-border: #2d4a40;
+  --qc-amber-strong-border: var(--dk-line);
   --qc-amber-strong-text: #f6cf7a;
-  --qc-collect-from: #86dcbb;
+  --qc-collect-from: var(--dk-accent);
   --qc-high-border: #f87171;
-  --qc-low-border: #2d4a40;
+  --qc-low-border: var(--dk-line);
   --qc-low-bg: #182d27;
   --qc-low-text: #d5e2ff;
   --qc-scroll-tint: #182d27;
   --qc-mint-bg: #16362d;
-  --qc-mint-border: #2d4a40;
-  --qc-mint-strong-text: #86dcbb;
+  --qc-mint-border: var(--dk-line);
+  --qc-mint-strong-text: var(--dk-accent);
   /* Field Mode lower half 7 fixes: HUD dark values reuse the existing
      amber/mint dark hexes (no new distinct hex). */
   --fm-hud-amber-mid: #3a2c10;
   --fm-hud-amber-label: #f6cf7a;
   --fm-hud-amber-sub: #f6cf7a;
-  --fm-hud-mint-sub: #86dcbb;
-  --qc-emerald-text: #86dcbb;
-  --qc-chip-full-border: #2d4a40;
+  --fm-hud-mint-sub: var(--dk-accent);
+  --qc-emerald-text: var(--dk-accent);
+  --qc-chip-full-border: var(--dk-line);
   --qc-rose-bg: #3a1513;
-  --qc-rose-border: #2d4a40;
+  --qc-rose-border: var(--dk-line);
   --qc-rose-text: #ffb4a8;
   --qc-rose-strong-text: #ffb4a8;
   --qc-indigo-bg: #26344d;
@@ -783,8 +786,8 @@
      backgrounds with white text in both themes. */
   --roster-sky-900: #d5e2ff;
   --roster-teal-50: #16362d;
-  --roster-teal-200: #2d4a40;
-  --roster-teal-800: #86dcbb;
+  --roster-teal-200: var(--dk-line);
+  --roster-teal-800: var(--dk-accent);
   --roster-slate-800: #1e293b;
   --roster-all-active: #065f46;
   --roster-waada-active: #6d28d9;
@@ -881,35 +884,36 @@
     --ds-focus-ring: rgba(134, 220, 187, 0.12);
 
     /* QC Modal Fix: dark values for the --qc-* family — same
-       derivation as the [data-theme="dark"] block above. */
+       derivation as the [data-theme="dark"] block above,
+       including the G13x1 dk aliases. */
     --qc-blue-bg: #26344d;
-    --qc-blue-border: #2d4a40;
+    --qc-blue-border: var(--dk-line);
     --qc-blue-text: #d5e2ff;
     --qc-amber-bg: #3a2c10;
-    --qc-amber-border: #2d4a40;
+    --qc-amber-border: var(--dk-line);
     --qc-amber-text: #f6cf7a;
     --qc-amber-soft-bg: #3a2c10;
-    --qc-amber-strong-border: #2d4a40;
+    --qc-amber-strong-border: var(--dk-line);
     --qc-amber-strong-text: #f6cf7a;
-    --qc-collect-from: #86dcbb;
+    --qc-collect-from: var(--dk-accent);
     --qc-high-border: #f87171;
-    --qc-low-border: #2d4a40;
+    --qc-low-border: var(--dk-line);
     --qc-low-bg: #182d27;
     --qc-low-text: #d5e2ff;
     --qc-scroll-tint: #182d27;
     --qc-mint-bg: #16362d;
-    --qc-mint-border: #2d4a40;
-    --qc-mint-strong-text: #86dcbb;
+    --qc-mint-border: var(--dk-line);
+    --qc-mint-strong-text: var(--dk-accent);
     /* Field Mode lower half 7 fixes: HUD dark values — same reuse as
        the [data-theme="dark"] block above (no new distinct hex). */
     --fm-hud-amber-mid: #3a2c10;
     --fm-hud-amber-label: #f6cf7a;
     --fm-hud-amber-sub: #f6cf7a;
-    --fm-hud-mint-sub: #86dcbb;
-    --qc-emerald-text: #86dcbb;
-    --qc-chip-full-border: #2d4a40;
+    --fm-hud-mint-sub: var(--dk-accent);
+    --qc-emerald-text: var(--dk-accent);
+    --qc-chip-full-border: var(--dk-line);
     --qc-rose-bg: #3a1513;
-    --qc-rose-border: #2d4a40;
+    --qc-rose-border: var(--dk-line);
     --qc-rose-text: #ffb4a8;
     --qc-rose-strong-text: #ffb4a8;
     --qc-indigo-bg: #26344d;
@@ -926,8 +930,8 @@
        as the [data-theme="dark"] block above. */
     --roster-sky-900: #d5e2ff;
     --roster-teal-50: #16362d;
-    --roster-teal-200: #2d4a40;
-    --roster-teal-800: #86dcbb;
+    --roster-teal-200: var(--dk-line);
+    --roster-teal-800: var(--dk-accent);
     --roster-slate-800: #1e293b;
     --roster-all-active: #065f46;
     --roster-waada-active: #6d28d9;

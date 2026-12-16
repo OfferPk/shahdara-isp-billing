@@ -234,7 +234,7 @@ test('G1: nav.css carries 12 --primary, 8 --text, 4 --bg-muted, 8 --border-color
   // G13l1 adds 31 var(--text-md) (the 16px font family rides its token).
   // G13l3 adds 50 (13 var(--text-sm) + 3 var(--text-lg) + 1
   // var(--text-2xs) + 33 var(--text-tab): generic scale + tab role).
-  assert.equal((navCss.match(/var\(--text/g) || []).length, 321 /* G13t1: +2 var(--text-px-15) +8 var(--text-rem-*); G13o5: +3 var(--text-rem-*); G13o2: +16 var(--text-px-*); G42g: +1 var(--text) */, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i/G45l/G45o/G45p/G45q/G45r inline classes)');
+  assert.equal((navCss.match(/var\(--text/g) || []).length, 334 /* G13t8: +5 var(--text-px-*) +8 var(--text-rem-*); G13t1: +2 var(--text-px-15) +8 var(--text-rem-*); G13o5: +3 var(--text-rem-*); G13o2: +16 var(--text-px-*); G42g: +1 var(--text) */, 'prefix var(--text count (G43b dark twins deleted, G45d/G45i/G45l/G45o/G45p/G45q/G45r inline classes)');
   assert.equal(countVarUses(navCss, 'text-color'), 8, 'var(--text-color) is 8 of the 62');
   assert.equal(countVarUses(navCss, 'text-muted'), 17, // G43b: 3 redundant dark twins deleted
      'var(--text-muted) is 12 of the 62');

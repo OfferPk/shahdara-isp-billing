@@ -72,8 +72,8 @@ test('G13l3: font census drops by the generic + tab batch only', () => {
     }
   }
   // Was 74 font-size / 40 shorthand / 17 generic / 33 tab.
-  assert.equal(fontSize, 2); // G13t1: 15px x2 ride --text-px-15 // G13o2: 18/26/12.5px ride --text-px-* // G13l7: 11px + 15px title/value families tokenised
-  assert.equal(shorthand, 3); // G13o2
+  assert.equal(fontSize, 0); // G13t8: 11.5px + 13.5px ride exact tokens, px font census closed // G13t1: 15px x2 ride --text-px-15 // G13o2: 18/26/12.5px ride --text-px-* // G13l7: 11px + 15px title/value families tokenised
+  assert.equal(shorthand, 0); // G13t8: shorthand 11.5px x3 ride --text-px-11-5 // G13o2
   assert.equal(generic, 0);
   assert.equal(tab13, 0);
   assert.equal(semantic15, 0); // G13t1: shortcuts button + swipe arrow ride --text-px-15

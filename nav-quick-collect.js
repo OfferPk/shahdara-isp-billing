@@ -25,6 +25,7 @@ import {
   waiveLateFeeFromBill,
   updateCustomerProfile,
   generateMonthlyBillsThroughCurrentMonth,
+  missingCurrentMonthBillDue,
   saveBillMonth,
   autoPackageFromPayment,
   autoPackageRollbackOf,
@@ -534,6 +535,20 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       }
     }
 
+    // December-paid bug (2026-12-16): the current month bill missing
+    // or unpriced (price-schedule gap) is a real due at the known
+    // price, not a settled month — it joins totalDues so the customer
+    // leaves the Paid pool and enters the dues pool until the bill is
+    // generated/priced and paid. Genuine advance covering it nets to
+    // 0 in the helper and stays Paid.
+    const missingCurrent = missingCurrentMonthBillDue(customer, currentMonth, allocations);
+    const missingCurrentCents = missingCurrent?.amountCents ?? 0;
+    if (missingCurrentCents > 0) {
+      totalDuesCents += missingCurrentCents;
+      totalBilledCents += Math.round(missingCurrent.price * 100);
+      if (!earliestUnpaidMonth) earliestUnpaidMonth = currentMonth;
+      currentMonthBalanceCents = missingCurrentCents;
+    }
     const targetMonth = earliestUnpaidMonth || currentMonth;
     const targetSummary = allocations.forMonth(customer.id, targetMonth);
     const targetDueCents = targetSummary?.balanceDueCents ?? 0;

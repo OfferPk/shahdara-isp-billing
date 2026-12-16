@@ -101,10 +101,12 @@ test('seam: changeFieldModePackage delegates — same package is a strict no-op,
 test('owner case in Field Mode, bill not yet generated: October bill is created at 2,000 and Cash Full settles it', () => {
   const state = septemberPaidState();
   assert.equal(billOf(state, '2026-10'), undefined, 'precondition: no October bill yet');
-  // Zero dues: the sheet this customer opens is the advance sheet — the
-  // package box must be reachable from there too (markup pin below).
+  // December-paid fix (2026-12-16): October's bill is not generated
+  // yet but September is settled, so October reads as its real due
+  // (1,000) instead of zero/Paid-up — the package box stays reachable
+  // from the sheet this customer opens (markup pin below).
   const entry = entryOf(state);
-  assert.equal(entry.totalDues, 0);
+  assert.equal(entry.totalDues, 1000);
 
   const res = changeFieldModePackage(state, entry, '5mbps-200gb', OCT_03);
   assert.equal(res.changed, true);

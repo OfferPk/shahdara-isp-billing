@@ -21,7 +21,8 @@ import {
   monthsForHistory,
   whatsappPhoneFor,
   manualBaqayaOutstandingCents,
-  sanitizeCustomerBlock
+  sanitizeCustomerBlock,
+  missingCurrentMonthBillDue
 } from './core.js';
 import {
   formatWhatsAppUrl,
@@ -199,6 +200,22 @@ export function calculateTopDefaulters(state, {
           maxOverdueDays = daysOverdue;
         }
       }
+    }
+
+    // December-paid bug (2026-12-16): the current month bill missing
+    // or unpriced (price-schedule gap) after a settled previous month
+    // is a real due at the known price — list it, or the customer
+    // vanishes from the due list although the month was never paid.
+    // Genuine advance covering it nets to 0 and stays unlisted.
+    const currentMonth = refYmd.slice(0, 7);
+    const missingCurrent = missingCurrentMonthBillDue(c, currentMonth, allocations);
+    if (missingCurrent?.amountCents > 0) {
+      customerDuesCents += missingCurrent.amountCents;
+      const dueYmd = `${currentMonth}-05`;
+      const daysOverdue = Math.max(0, diffCalendarDays(refYmd, dueYmd));
+      unpaidMonthsList.push({ month: currentMonth, dueYmd, daysOverdue, balanceDue: Math.round(missingCurrent.amountCents / 100), billMissing: true });
+      if (!oldestDueDateYmd || dueYmd.localeCompare(oldestDueDateYmd) < 0) oldestDueDateYmd = dueYmd;
+      if (daysOverdue > maxOverdueDays) maxOverdueDays = daysOverdue;
     }
 
     // Due Add-amount: the card figure is the collectable total — bill

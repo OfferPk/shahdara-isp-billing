@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor
+  whatsappPhoneFor, missingCurrentMonthBillDue
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -639,7 +639,7 @@ import { categoryTagMarkup, filterTransactionsByCategoryTag, transactionCategory
 import { urduNoteMarkup } from './urdu-note.js';
 import { crossPaymentNoteMarkup, crossPaymentsMadeBy, crossPaymentsMadeSectionHtml } from './cross-payment-note.js';
 import { normalizeReceiptNumber, findTransactionByReceiptNumber, receiptNumberSearchLineText, receiptNumberSearchRowMarkup, receiptNumberOfRow } from './receipt-number-search.js';
-import { findReceipts } from './receipt-finder.js';
+import { findReceipts, customerPaymentHistory } from './receipt-finder.js';
 import { customerIdPillClass, healthScoreBandClass } from './customer-card-style.js';
 import { billMonthChoiceOf, normalizeBillMonthChoice, billMonthSelectOptions, billMonthChoiceLineText } from './bill-month-selector.js?v=1.11.0';
 import { queueEntryTime } from './offline-queue-status.js';
@@ -8427,7 +8427,9 @@ function receiptFinderRowHtml(transaction, customerIndex, imageMetaById) {
   const imageBadge = imageEntry ? ` · <button class="receipt-img-badge" type="button" data-receipt-img-open data-payment-id="${pid}" aria-label="${escapeHtml(t('receipt_img_dialog_title'))} — ${escapeHtml(transaction.customerName)}">${escapeHtml(t('receipt_img_badge'))}</button>` : '';
   const imageStateBadge = imageEntry ? (imageEntry.voided ? ` <span class="receipt-img-void">${escapeHtml(t('prof_hist_void_badge'))}</span>` : imageEntry.stale ? ` <span class="receipt-img-stale">${escapeHtml(t('receipt_img_stale'))}</span>` : '') : '';
   const meta = `${escapeHtml(humanDate(transaction.date))} · <span class="method-chip ${receiptFinderMethodChipClass(transaction.method)}">${escapeHtml(shortTransactionMethodLabel(transaction.method))}</span>${receiptBadge}${imageBadge}${imageStateBadge}`;
-  const main = `<span class="receipt-finder-main"><span class="receipt-finder-name">#${transaction.customerNumber} ${escapeHtml(transaction.customerName)}${transaction.archived === true ? ` <span class="archived-badge">${escapeHtml(t('bill_row_archived'))}</span>` : ''}</span><span class="receipt-finder-meta">${meta}</span></span><strong class="receipt-finder-amount">${escapeHtml(formatAmount(transaction.amount))}</strong>`;
+  // Receipt history (2026-12-16): the customer name is a real tap
+  // target opening that customer's month-by-month payment history.
+  const main = `<span class="receipt-finder-main"><button class="receipt-finder-name receipt-history-name" type="button" data-receipt-history-open data-customer-id="${escapeHtml(transaction.customerId)}" aria-label="${escapeHtml(t('receipt_finder_heading'))} — ${escapeHtml(transaction.customerName)}">#${transaction.customerNumber} ${escapeHtml(transaction.customerName)}${transaction.archived === true ? ` <span class="archived-badge">${escapeHtml(t('bill_row_archived'))}</span>` : ''}</button><span class="receipt-finder-meta">${meta}</span></span><strong class="receipt-finder-amount">${escapeHtml(formatAmount(transaction.amount))}</strong>`;
   // A receipt whose customer, bill or payment no longer resolves
   // still shows (it is ledger history) but carries no actions —
   // there is nothing to reopen or re-send for it.
@@ -8500,6 +8502,7 @@ function renderReceiptFinder(filteredList) {
     }
   }
   list.querySelectorAll('[data-receipt-finder-open]').forEach(button => button.addEventListener('click', () => printPaymentReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
+  list.querySelectorAll('[data-receipt-history-open]').forEach(button => button.addEventListener('click', () => openReceiptHistoryDialog(button.dataset.customerId)));
   list.querySelectorAll('[data-png-receipt]').forEach(button => button.addEventListener('click', () => downloadPngReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
   bindReceiptFinderImageActions(list);
 }
@@ -8526,6 +8529,38 @@ async function confirmDeleteReceiptImage(paymentId) {
   toast(t('receipt_img_deleted_toast'));
   renderTransactions();
   return true;
+}
+// Receipt history (2026-12-16): name tap on Recent receipts opens
+// the customer's month-by-month history — billed month, status,
+// balance, and every payment date/amount/method — including the
+// current month when its bill is missing/unpriced but due.
+function openReceiptHistoryDialog(customerId) {
+  const dialog = document.getElementById('receiptHistoryDialog');
+  const customer = state.customers.find((entry) => entry.id === customerId);
+  if (!dialog || !customer) return;
+  const allocations = calculatePaymentAllocations(state);
+  const rows = customerPaymentHistory(customer, {
+    statusForBill: (bill) => {
+      const summary = allocations.forMonth?.(customer.id, bill.month);
+      return { status: derivedBillStatus(customer, bill, allocations), balanceDueCents: summary?.balanceDueCents ?? null };
+    },
+    missingMonthDue: missingCurrentMonthBillDue(customer, pakistanMonthNow(new Date()), allocations)
+  });
+  const title = document.getElementById('receiptHistoryTitle');
+  if (title) title.textContent = `${customer.name} — ${t('receipt_finder_heading')}`;
+  const body = document.getElementById('receiptHistoryBody');
+  if (body) {
+    body.innerHTML = rows.length === 0
+      ? `<p class="field-help">${escapeHtml(t('receipt_finder_empty'))}</p>`
+      : `<ul class="receipt-history-list">${rows.map((row) => {
+        const payments = row.payments.length === 0
+          ? `<span class="receipt-history-meta">${escapeHtml(t('bill_status_pending'))}</span>`
+          : row.payments.map((payment) => `<span class="receipt-history-meta">${escapeHtml(payment.date ? humanDate(payment.date) : '')} · ${escapeHtml(formatAmount(payment.amount))}${payment.method ? ` · ${escapeHtml(shortTransactionMethodLabel(payment.method))}` : ''}${payment.voided ? ` · ${escapeHtml(t('prof_hist_void_badge'))}` : ''}</span>`).join('');
+        const balance = row.balanceDueCents > 0 ? `<span class="receipt-history-meta">${escapeHtml(t('prof_hist_balance_due'))}: ${escapeHtml(formatAmount(row.balanceDueCents / 100))}</span>` : '';
+        return `<li class="receipt-history-row"><span class="receipt-history-main"><strong>${escapeHtml(displayMonthName(row.month))}</strong><span class="report-status report-status-${escapeHtml(row.status ?? 'not-set')}">${escapeHtml(billStatusLabel(row.status))}</span></span><span class="receipt-history-meta">${escapeHtml(t('prof_hist_bill_amount'))}: ${row.billAmount === null ? escapeHtml(t('bill_status_notset')) : escapeHtml(formatAmount(row.billAmount))}</span>${balance}${payments}</li>`;
+      }).join('')}</ul>`;
+  }
+  if (typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
 }
 function reportStatusLabel(status) { return ({ paid:'Paid', pending:'Pending', unpaid:'Pending', partial:'Partial', 'not-set':'Not set' })[status] ?? 'Not set'; }
 // Urdu phase 4: Billing-screen status labels via t(). reportStatusLabel is
@@ -15476,6 +15511,11 @@ function setupReceiptImageDialog() {
   });
 }
 if (typeof document !== 'undefined') setupReceiptImageDialog();
+if (typeof document !== 'undefined') {
+  const receiptHistoryDialogEl = document.getElementById('receiptHistoryDialog');
+  document.getElementById('receiptHistoryCloseBtn')?.addEventListener('click', () => receiptHistoryDialogEl?.close?.());
+  receiptHistoryDialogEl?.addEventListener('click', (event) => { if (event.target === receiptHistoryDialogEl) receiptHistoryDialogEl.close?.(); });
+}
 
 // Owner feature 2026-10-29: Advance holders dialog (opened from the Home
 // "Advance Held" KPI card). Read-only: rows list every customer holding

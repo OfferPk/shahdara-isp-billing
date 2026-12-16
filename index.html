@@ -29509,6 +29509,19 @@
     </div>
   </dialog>
 
+  <!-- Receipt history: tapping a customer name on Recent receipts
+       opens this month-by-month payment history (billed month,
+       status, balance, payment dates). Filled by app.js. -->
+  <dialog id="receiptHistoryDialog" class="billing-modal" aria-labelledby="receiptHistoryTitle">
+    <div class="billing-modal-content">
+      <header class="billing-modal-header">
+        <h2 id="receiptHistoryTitle" data-i18n="receipt_finder_heading">Recent receipts</h2>
+        <button id="receiptHistoryCloseBtn" class="close-btn" type="button" aria-label="Close receipt history dialog"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></svg></button>
+      </header>
+      <div class="billing-modal-body" id="receiptHistoryBody"></div>
+    </div>
+  </dialog>
+
   <!-- Area-Wise Collections & Recovery Performance Modal Dialog -->
   <!-- Owner feature 2026-10-29: Advance holders dialog — opened from the
        Home "Advance Held" KPI card; lists every customer whose advance

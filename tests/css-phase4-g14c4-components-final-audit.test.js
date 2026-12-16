@@ -31,11 +31,13 @@ test('G14c4-1: outline widths close — ten rings ride the exact token', () => {
   assert.equal(count(/outline\s*:\s*none !important;/g), 1);
 });
 
-test('G14c4-2: colour census final — hex zero, three rgba stays', () => {
+test('G14c4-2: colour census final — hex zero, one rgba stays', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
-  // Swatch inset shadow, overheads banner shadow and the
-  // qr frame edge carry no token; named, not hidden.
-  assert.equal(count(/rgba\(/g), 3);
+  // G14d4 rode the swatch inset shadow and qr frame edge
+  // onto exact color-mix (black 35% / white 85%); only the
+  // overheads banner shadow stays rgba — its amber has no
+  // frozen exact token (the qc amber flips in dark).
+  assert.equal(count(/rgba\(/g), 1);
   assert.equal(count(/hsla?\(/g), 0);
 });
 

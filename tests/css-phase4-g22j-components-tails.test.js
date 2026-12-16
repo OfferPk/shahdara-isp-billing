@@ -45,7 +45,8 @@ test('G22j commission-badge rides the ds-status neutral base', () => {
   assert.equal(count('.commission-badge {'), 2);
   const at = bare.lastIndexOf('.commission-badge {');
   const rule = bare.slice(at, bare.indexOf('}', at));
-  assert.ok(rule.includes('border: 1px solid var(--line)'));
+  // G13w6: border rides var(--border-width), exactly 1px.
+  assert.ok(rule.includes('border: var(--border-width) solid var(--line)'));
   assert.ok(!rule.includes('font-size'), 'legacy 11px font must not return');
   assert.ok(!rule.includes('padding'), 'legacy padding must not return');
 });

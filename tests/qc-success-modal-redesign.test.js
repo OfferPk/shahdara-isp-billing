@@ -479,7 +479,7 @@ test('redesign: TID container — filled monospace + empty dashed state; long TI
   assert.ok(emptyBlock.includes('border-style: dashed'), 'empty TID block must be dashed');
   assert.ok(emptyBlock.includes('border-color: var(--color-slate-300)'), 'empty TID border must be the spec’d #cbd5e1');
   const emptyText = ruleBlock(stylesSrc, '.qc-tid-empty {');
-  assert.ok(emptyText.includes('font-style: italic'), 'empty TID placeholder must be italic');
+  assert.ok(!emptyText.includes('font-style: italic'), 'empty TID placeholder: dead italic deleted in G33h (no italic face, rendered upright)');
   assert.ok(emptyText.includes('color: var(--color-slate-600)'), 'empty TID placeholder must be muted #475569');
   assert.ok(empty.includes('Optional Txn ID / Ref...'), 'empty TID must show the placeholder text');
   assert.ok(!empty.includes('<code class="qc-tid-value">'), 'empty TID must carry no value element');

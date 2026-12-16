@@ -136,8 +136,8 @@ test('D4 cards: dates read "5 Dec 2026", notes read muted italic "(No note)"', (
   // duplicate of main's multi-line rule (Recorded-expenses card polish,
   // 2026-12-08) and drops at rebase — pin main's form, and that exactly
   // one note-empty rule survives.
-  assert.match(styles, /\.expense-note-empty \{\n  color: var\(--muted\);\n  font-style: italic;\n\}/, // G42ae: dead muted fallback dropped
-    'note-empty is muted italic (main multi-line form)');
+  assert.match(styles, /\.expense-note-empty \{\n  color: var\(--muted\);\n\}/, // G42ae: dead muted fallback dropped; G33h: dead italic deleted (no italic face, rendered upright)
+    'note-empty is muted (main multi-line form)');
   assert.equal((styles.match(/\.expense-note-empty/g) || []).length, 1, 'exactly one note-empty rule');
 });
 

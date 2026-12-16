@@ -385,7 +385,8 @@ test('pills: single-line full-width rows in one card — measured 274px at 360px
   assert.ok(barAt >= 0, 'base bar rule must exist');
   const bar = compCss.slice(barAt, compCss.indexOf('}', barAt));
   assert.ok(bar.includes('background: var(--surface)'), 'bar must carry the card surface');
-  assert.ok(bar.includes('border: 1px solid var(--line)'), 'bar must carry the card border');
+  // G13z2: width rides --border-width (exactly 1px).
+  assert.ok(bar.includes('border: var(--border-width) solid var(--line)'), 'bar must carry the card border');
   assert.ok(bar.includes('border-radius: var(--ds-radius)'), 'bar must carry the card radius');
   assert.ok(bar.includes('padding: var(--space-2-5) var(--space-3)'), 'bar must carry the card padding');
   // Measured section height (headless Chromium harness,

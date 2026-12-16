@@ -747,7 +747,7 @@
   --qc-amber-strong-border: var(--dk-line);
   --qc-amber-strong-text: var(--color-warning);
   --qc-collect-from: var(--dk-accent);
-  --qc-high-border: #f87171;
+  --qc-high-border: var(--ds-danger-strong);
   --qc-low-border: var(--dk-line);
   --qc-low-bg: var(--dk-surface);
   --qc-low-text: var(--color-info-strong);
@@ -777,16 +777,17 @@
   --ds-strip-blue: #3b82f6;
   --ds-strip-purple: #8b5cf6;
   --ds-strip-amber: var(--color-pending);
-  /* Area / Mohalla Analytics 6 upgrades (2026-12-05): dark band values
-     reuse existing dark hexes (--qc-high-border, --ds-strip-amber,
-     --ds-success). --qc-purple-border dark reuses the existing
-     --ds-strip-purple value (no new hex). The purple pill's dark
+  /* Area / Mohalla Analytics 6 upgrades (2026-12-05): dark band
+     values alias the canonical dark tokens they always duplicated
+     (danger-strong, pending, dk accent); --qc-purple-border dark
+     aliases --ds-strip-purple (G13y7 close slice, mirrored in the
+     prefers-color-scheme block below). The purple pill's dark
      background stays --qc-purple-bg (#1d352e, green-teal) — accepted
      and recorded in the PR body, not a new purple token. */
-  --mohalla-band-low: #f87171;
-  --mohalla-band-mid: #fbbf24;
-  --mohalla-band-high: #86dcbb;
-  --qc-purple-border: #8b5cf6;
+  --mohalla-band-low: var(--ds-danger-strong);
+  --mohalla-band-mid: var(--color-pending);
+  --mohalla-band-high: var(--dk-accent);
+  --qc-purple-border: var(--ds-strip-purple);
   --mohalla-card-shadow: 0 3px 10px rgba(0, 0, 0, .35);
   /* Customers stat cards (2026-11-21): dark values for the --roster-*
      tokens reuse existing dark hexes (0 new distinct hex). The
@@ -906,7 +907,7 @@
     --qc-amber-strong-border: var(--dk-line);
     --qc-amber-strong-text: var(--color-warning);
     --qc-collect-from: var(--dk-accent);
-    --qc-high-border: #f87171;
+    --qc-high-border: var(--ds-danger-strong);
     --qc-low-border: var(--dk-line);
     --qc-low-bg: var(--dk-surface);
     --qc-low-text: var(--color-info-strong);
@@ -936,6 +937,16 @@
     --ds-strip-blue: #3b82f6;
     --ds-strip-purple: #8b5cf6;
     --ds-strip-amber: var(--color-pending);
+    /* Area / Mohalla Analytics dark bands, purple pill border and
+       card shadow: same values as the data-theme dark block above
+       (G13y7 close slice — these five were data-theme-only, so a
+       system-dark phone without the attribute kept the light
+       band/border/shadow values; both dark paths now agree). */
+    --mohalla-band-low: var(--ds-danger-strong);
+    --mohalla-band-mid: var(--color-pending);
+    --mohalla-band-high: var(--dk-accent);
+    --qc-purple-border: var(--ds-strip-purple);
+    --mohalla-card-shadow: 0 3px 10px rgba(0, 0, 0, .35);
     /* Customers stat cards (2026-11-21): same --roster-* dark values
        as the [data-theme="dark"] block above. */
     --roster-sky-900: var(--color-info-strong);

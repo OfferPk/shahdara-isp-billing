@@ -51,7 +51,11 @@ test('G13v0-1: hex census is one spelling per colour', () => {
   // G13y2 re-pin: sixteen surface dark tokens alias their
   // canonical token in both dark blocks, removing 32 more
   // duplicate hex spellings; distinct colours unchanged.
-  assert.equal(hexes.length, 306);
+  // G13y7 re-pin: qc-high aliases danger-strong in both
+  // dark blocks and the mohalla/purple dark literals alias
+  // their canonical token, removing 6 more duplicate hex
+  // spellings; distinct colours unchanged.
+  assert.equal(hexes.length, 300);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
   assert.equal(new Set(hexes).size, 145);
@@ -73,8 +77,11 @@ test('G13v0-2: the six normalised spellings keep their colours', () => {
 });
 
 test('G13v0-3: definition census by block', () => {
+  // G13y7 re-pin: the five data-theme-only tokens are
+  // mirrored into the dark-media block (116 -> 121), so
+  // both dark paths define the same token set.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [353, 121, 116, 1, 1, 100]);
+    [353, 121, 121, 1, 1, 100]);
   assert.equal(names.length, 361);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a

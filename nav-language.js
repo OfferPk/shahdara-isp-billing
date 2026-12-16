@@ -13593,7 +13593,22 @@ export const VISIBLE_TEXT_UR = {
   'ECN Marking Threshold K_max (KB):': 'ECN مارکنگ حد K_max (KB):',
   'Left Cleave (θL):': 'بائیں کٹ (θL):',
   'Right Cleave (θR):': 'دائیں کٹ (θR):',
-  'Wavelength (λ):': 'طول موج (λ):'
+  'Wavelength (λ):': 'طول موج (λ):',
+  // CSS Phase 4 G22h9 (content-words slice 132): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Calibrated Window (λ):': 'کیلیبریٹڈ ونڈو (λ):',
+  'Bare Glass Cleave Length (Gauge: 10mm):': 'ننگے شیشے کٹ لمبائی (گیج: 10mm):',
+  'Fiber Cleave Endface Angle (≤ 1.0°):': 'فائبر کٹ اینڈ فیس زاویہ (≤ 1.0°):',
+  'Drop Cable Clamping Proof (≥ 50N):': 'ڈراپ کیبل کلیمپنگ ثبوت (≥ 50N):',
+  'Near-End Bulkhead Loss (≤ 0.50 dB):': 'قریبی سرا بلک ہیڈ نقصان (≤ 0.50 dB):',
+  'PMD DGD Jitter:': 'PMD DGD جٹر:',
+  'Safe Line Rate:': 'محفوظ لائن شرح:',
+  'Backbone Feeder Span Name:': 'بیک بون فیڈر اسپین نام:',
+  'Origin PoP / OLT Node:': 'آغاز PoP / OLT نوڈ:',
+  'Terminus Distribution Node:': 'اختتامی تقسیم نوڈ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14685,7 +14700,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Payment date': 'ادائیگی تاریخ',
   'Payment type': 'ادائیگی قسم',
   'Payment note': 'ادائیگی نوٹ',
-  'Paid from cash drawer (Roznamcha)': 'نقد دراز سے ادا (روزنامچہ)'
+  'Paid from cash drawer (Roznamcha)': 'نقد دراز سے ادا (روزنامچہ)',
+  // CSS Phase 4 G22h9 (content-words slice 132): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Settlement month': 'تصفیہ مہینہ',
+  'Paid date': 'ادا تاریخ',
+  'Installations this month': 'اس مہینے تنصیبات',
+  'Other visits this month': 'اس مہینے دیگر دورے',
+  'Requester name': 'درخواست گزار نام',
+  'Paid from cash drawer': 'نقد دراز سے ادا'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

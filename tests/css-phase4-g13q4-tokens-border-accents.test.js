@@ -51,19 +51,26 @@ test('G13q4-4: accent values are the exact rendered literals still in the lanes'
   // Census at base: dashboard 1.5x2/2/4x2, nav 2x3, small
   // sheets carry 1.5/2/4 accent edges too — naming only, so
   // the literals remain until each lane's consumer slice.
+  // G13q5: dashboard consumer slice landed — its accents now
+  // ride the tokens at the identical values, literals zero.
   const dash = strip(read('dashboard.css'));
   const nav = strip(read('nav.css'));
   const count = (css, v) => (css.match(new RegExp(
     'border(?:-(?:top|right|bottom|left))?\\s*:\\s*'
     + v.replace('.', '\\.') + '\\b', 'g')) || []).length;
-  assert.equal(count(dash, '1.5px'), 2);
-  assert.equal(count(dash, '2px'), 1);
-  assert.equal(count(dash, '4px'), 2);
+  assert.equal(count(dash, '1.5px'), 0); // G13q5
+  assert.equal(count(dash, '2px'), 0); // G13q5
+  assert.equal(count(dash, '4px'), 0); // G13q5
   // G13q7: nav accent sites now ride var(--border-width-2).
   assert.equal(count(nav, '2px'), 0);
 });
 
-test('G13q4-5: nav and small sheets ride, other sheets do not yet, no hex added', () => {
+test('G13q4-5: dashboard, nav and small sheets ride, other sheets do not yet, no hex added', () => {
+  // G13q5: dashboard.css rides the accent tokens at its 5 sites.
+  const dashCss = strip(read('dashboard.css'));
+  assert.equal((dashCss.match(/var\(--border-width-1-5\)/g) || []).length, 2);
+  assert.equal((dashCss.match(/var\(--border-width-2\)/g) || []).length, 1);
+  assert.equal((dashCss.match(/var\(--border-width-4\)/g) || []).length, 2);
   // G13q7: nav.css rides --border-width-2 at its 3 accent sites.
   // G13q8: the small sheets now ride the accent tokens too; the
   // remaining sheets keep their own later slices.
@@ -71,7 +78,7 @@ test('G13q4-5: nav and small sheets ride, other sheets do not yet, no hex added'
   assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 3);
   assert.ok(!navCss.includes('var(--border-width-1-5)'));
   assert.ok(!navCss.includes('var(--border-width-4)'));
-  for (const f of ['dashboard.css', 'components.css',
+  for (const f of ['components.css',
     'styles.css']) {
     const css = strip(read(f));
     for (const name of Object.keys(SCALE)) {

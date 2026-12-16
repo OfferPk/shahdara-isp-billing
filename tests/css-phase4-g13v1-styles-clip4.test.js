@@ -50,8 +50,8 @@ test('G13v1-2: card/meta/row/grid/toolbar/group lines now anywhere', () => {
 
 test('G13v1-3: wrap census pinned after the twelve new lines', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word/g) || []).length, 12);
-  // G13v1: +12 prose/container rows anywhere (162 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 162);
+  // G13v1: +12 prose/container rows anywhere; G13v5 clip5 +12 more (174 total).
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 174);
   assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 47);
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });

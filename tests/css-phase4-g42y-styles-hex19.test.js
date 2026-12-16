@@ -41,9 +41,11 @@ test('G42y: every migrated site rides the bare tokens', () => {
 
 test('G42y: tokens stay defined in root and dark blocks', () => {
   assert.equal(tokens.split('--surface-sunken: #f0f5f2;').length - 1, 2); // G15a: print ink reset repeats the light value
-  assert.equal(tokens.split('--surface-sunken: #14241f;').length - 1, 2);
+  // G13y2 re-pin: dark surface-sunken aliases the dk background.
+  assert.equal(tokens.split('--surface-sunken: var(--dk-bg);').length - 1, 2);
   assert.equal(tokens.split('--surface-alt: #f7fbf9;').length - 1, 2); // G15a: print ink reset repeats the light value
-  assert.equal(tokens.split('--surface-alt: #192d27;').length - 1, 2);
+  // G13y2 re-pin: dark surface-alt aliases surface-soft.
+  assert.equal(tokens.split('--surface-alt: var(--surface-soft);').length - 1, 2);
   assert.equal(tokens.split('--text-muted: var(--color-slate-500);').length - 1, 1);
 });
 

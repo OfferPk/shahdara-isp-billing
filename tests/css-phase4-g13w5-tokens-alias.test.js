@@ -79,8 +79,10 @@ test('G13w5-5: dark alias census and frozen duplicates stay put', () => {
   // G13x1 re-pin: thirteen QC/roster/fm-hud dk aliases joined.
   // G13x4 re-pin: twenty QC/roster/fm-hud colour aliases joined.
   // G13x9 re-pin: twelve DS canonical colour/line aliases joined.
-  assert.equal(darkAliases, 58);
-  assert.equal(prefersAliases, 58);
+  // G13y2 re-pin: sixteen surface dark tokens alias their
+  // canonical token in both dark blocks.
+  assert.equal(darkAliases, 74);
+  assert.equal(prefersAliases, 74);
   // Theme-frozen duplicate members are not aliased onto a
   // flipping canonical token.
   assert.ok(rootSeg.includes('--small-slate-frozen:'));

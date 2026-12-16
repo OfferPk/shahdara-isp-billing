@@ -244,7 +244,10 @@ test('D5 dark: no generic dark pressed override remains; per-pill pressed states
     'var(--color-danger)': ['--color-danger', '#ffb4a8'],
     'var(--color-danger-bg)': ['--color-danger-bg', '#3a1513'],
     'var(--color-brand-soft)': ['--color-brand-soft', '#16362d'],
-    'var(--color-info-strong)': ['--color-info-strong', '#d5e2ff']
+    'var(--color-info-strong)': ['--color-info-strong', '#d5e2ff'],
+    // G13y2 re-pin: dark qc-low-bg aliases the dk surface
+    // token it always duplicated (same measured hex).
+    'var(--dk-surface)': ['--dk-surface', '#182d27']
   };
   const resolve = (v) => (v.startsWith('var(') ? ALIAS_HEX[v][1] : v);
   for (const [id, textToken, textHex, bgToken, bgHex] of [
@@ -253,7 +256,7 @@ test('D5 dark: no generic dark pressed override remains; per-pill pressed states
     // G13x1 re-pin: dark mint-strong text aliases the dk
     // accent token it always duplicated (same hex below).
     ['paid', '--qc-mint-strong-text', 'var(--dk-accent)', '--qc-mint-bg', 'var(--color-brand-soft)'],
-    ['credit', '--roster-sky-900', 'var(--color-info-strong)', '--qc-low-bg', '#182d27']
+    ['credit', '--roster-sky-900', 'var(--color-info-strong)', '--qc-low-bg', 'var(--dk-surface)']
   ]) {
     assert.ok(darkTokens.includes(`${textToken}: ${textHex}`), `dark ${textToken} must stay ${textHex}`);
     assert.ok(darkTokens.includes(`${bgToken}: ${bgHex}`), `dark ${bgToken} must stay ${bgHex}`);

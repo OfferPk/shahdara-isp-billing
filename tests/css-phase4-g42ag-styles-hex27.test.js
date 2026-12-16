@@ -57,11 +57,13 @@ test('G42ag: token chains stay defined, primary stays live', () => {
     'bg-subtle root definition moved');
   assert.equal(tokens.split('--surface-subtle: #f8faf9;').length - 1, 2, // G15a: print ink reset repeats the light value
     'surface-subtle root definition moved');
-  assert.equal(tokens.split('--surface-subtle: #192d27;').length - 1, 2,
+  // G13y2 re-pin: dark surface-subtle aliases surface-soft.
+  assert.equal(tokens.split('--surface-subtle: var(--surface-soft);').length - 1, 2,
     'surface-subtle dark definitions moved');
   assert.equal(tokens.split('--bg-surface: #ffffff;').length - 1, 1,
     'bg-surface root definition moved');
-  assert.equal(tokens.split('--bg-surface: #1e293b;').length - 1, 2,
+  // G13y2 re-pin: dark bg-surface aliases the slate token.
+  assert.equal(tokens.split('--bg-surface: var(--color-slate-100);').length - 1, 2,
     'bg-surface dark definitions moved');
   assert.ok(!/(^|[{\s;])--primary\s*:/.test(tokens),
     'primary gained a root definition; its fallbacks would be dead');

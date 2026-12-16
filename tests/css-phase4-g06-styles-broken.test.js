@@ -46,7 +46,9 @@ test('G06 fix 3: new-customer sticky actions bar uses the surface token', () => 
     'white literal must not return');
   // Token values: light white, dark matches the dark modal background.
   assert.ok(tokens.includes('--surface: var(--color-neutral-0);'), 'light surface is white');
-  assert.ok(tokens.includes('--surface: #14241f;'), 'dark surface matches dark modal');
+  // G13y2 re-pin: dark surface aliases the dk background token
+  // it always duplicated; computed value unchanged.
+  assert.ok(tokens.includes('--surface: var(--dk-bg);'), 'dark surface matches dark modal');
 });
 
 test('G06 fix 4: sticky first column follows the theme surface', () => {

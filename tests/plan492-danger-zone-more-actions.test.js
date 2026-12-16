@@ -1,3 +1,4 @@
+// G13p8: border width spelling rides --border-width (exact 1px).
 // Plan 492 — Danger zone and action row move out of the way.
 // The profile's action row, the Technical QA list and the Danger zone
 // all sat above the tabs, so the destructive Delete button was more
@@ -147,7 +148,7 @@ test('Plan 492: disclosure grid keeps the #302 treatment inside the category gri
     /\.profile-more-actions-category-grid > \.backdated-payment-link \{[^}]*grid-column: 1 \/ -1/,
     'the back-dated entry spans the full category row',
   );
-  assert.ok(css.includes('border-top: 1px solid var(--line)'), 'grid divider uses the line token (hex-free)');
+  assert.ok(css.includes('border-top: var(--border-width) solid var(--line)'), 'grid divider uses the line token (hex-free)');
   assert.ok(!css.includes('.profile-action-group > .current-payment-shortcut'), 'no dead direct-child payment rule remains');
   assert.ok(!css.includes('.profile-action-group > button:not(.current-payment-shortcut)'), 'no dead direct-child button rule remains');
   assert.match(

@@ -1,3 +1,4 @@
+// G13p8: border width spelling rides --border-width (exact 1px).
 // CSS Phase 4 G31c — small motion + contrast tail 2. Census at
 // base: every small-lane sheet already had forced-colors and
 // prefers-contrast tails except dark-contrast.css, which had
@@ -43,7 +44,7 @@ test('G31c: leftover state rules join the existing tails', () => {
   assert.ok(strip(read('payments-inbox.css')).includes('.col-txnid .txnid-badge { border: 1px solid var(--muted); }'));
   assert.ok(strip(read('screen-router.css')).includes('.overdue-collect-link { border: 1px solid CanvasText; }'));
   assert.ok(strip(read('ui-feedback.css')).includes('.tsx-stack > .tsx-old { opacity: 1; }'));
-  assert.ok(strip(read('profile-ui.css')).includes('.profile-complaints-list li { border: 1px solid CanvasText; }'));
+  assert.ok(strip(read('profile-ui.css')).includes('.profile-complaints-list li { border: var(--border-width) solid CanvasText; }'));
 });
 
 test('G31c: motion census — only progress literals remain in lane', () => {

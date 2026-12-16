@@ -76,7 +76,8 @@ test('G31a: forced-colors keeps lane state visible (30-1)', () => {
     'bulk-collect.css': [/\.bc-cal-day\.is-selected/, /outline: 2px solid Highlight/],
     // G13p4: width spelling rides --border-width (exact 1px).
     'customer-import.css': [/\.ci-chip,/, /border: var\(--border-width\) solid CanvasText/],
-    'ui-feedback.css': [/\.tsx-icon \{ border: 1px solid CanvasText; \}/],
+    // G13p8: width spelling rides --border-width (exact 1px).
+    'ui-feedback.css': [/\.tsx-icon \{ border: var\(--border-width\) solid CanvasText; \}/],
     'screen-router.css': [/\.sr-loading-bar\.is-loading \{ outline: 2px solid Highlight; \}/],
     'payments-list.css': [/\.tx-method-chip, \.tx-status-chip \{ border: var\(--border-width\) solid CanvasText; \}/],
   };

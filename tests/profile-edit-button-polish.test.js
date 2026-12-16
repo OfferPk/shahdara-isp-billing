@@ -1,3 +1,4 @@
+// G13p8: border width spelling rides --border-width (exact 1px).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,7 +21,7 @@ test('profile Edit button is a filled primary button', () => {
   const css = read('ui-feedback.css');
   const body = ruleBody(css, /#editProfileButton\.profile-edit-button:not\(\[hidden\]\) \{([^}]*)\}/);
   assert.match(body, /background: var\(--green/);
-  assert.match(body, /border: 1px solid var\(--green/);
+  assert.match(body, /border: var\(--border-width\) solid var\(--green/);
   assert.match(body, /color: var\(--white\)/); // G42b
   assert.match(body, /font-weight: 700/);
   assert.match(body, /white-space: nowrap/);

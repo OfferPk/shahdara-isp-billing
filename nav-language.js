@@ -14052,7 +14052,23 @@ export const VISIBLE_TEXT_UR = {
   'Optical Feeder Span': 'آپٹیکل فیڈر اسپین',
   'Propagation + Queueing': 'پھیلاؤ + قطار بندی',
   'Burst Variance Horizon': 'برسٹ تغیر کی حد',
-  'FIELD HARDWARE · OPTICAL SPLICING KITS': 'فیلڈ ہارڈویئر · آپٹیکل اسپلائسنگ کٹس'
+  'FIELD HARDWARE · OPTICAL SPLICING KITS': 'فیلڈ ہارڈویئر · آپٹیکل اسپلائسنگ کٹس',
+  // CSS Phase 4 G22k9 (content-words slice 162): the wider
+  // census continues with the splicer, BGP and multicast
+  // words, exact-match like the entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The aria
+  // lane is closed, so visible words only.
+  'Field Kit Unit': 'فیلڈ کٹ یونٹ',
+  'Insertion Attenuation': 'اندراج اٹینیوایشن',
+  'Mechanical Joint Strength': 'مکینیکل جوڑ کی مضبوطی',
+  'CORE IP BACKBONE · UPSTREAM BGP ROUTING': 'کور آئی پی بیک بون · اپ اسٹریم بی جی پی روٹنگ',
+  'Selected Peer': 'منتخب پیئر',
+  'Border Session': 'بارڈر سیشن',
+  'RFC 2439 Score': 'آر ایف سی 2439 اسکور',
+  'Best-path Pacing': 'بہترین راستہ رفتار بندی',
+  'MULTICAST VIDEO · DOWNSTREAM GPON OLT': 'ملٹی کاسٹ ویڈیو · ڈاؤن اسٹریم جی پون او ایل ٹی',
+  'Channel Stream': 'چینل اسٹریم'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

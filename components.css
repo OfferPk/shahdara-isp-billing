@@ -1677,7 +1677,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-198: Daily Cash Closing note counter strip (theme tokens only). */
 .roznamcha-note-counter { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
-.roznamcha-note-toggle { align-self: flex-start; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; font-size: 13px; padding: 6px var(--space-2-5); }
+.roznamcha-note-toggle { align-self: flex-start; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); cursor: pointer; font-size: 13px; padding: 6px var(--space-2-5); overflow-wrap: anywhere; }
 .roznamcha-note-body { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); overflow-wrap: anywhere; }
 .roznamcha-note-body[hidden] { display: none; }
 .roznamcha-note-help { color: var(--muted); font-size: 12px; margin: 0; overflow-wrap: break-word; }
@@ -1968,7 +1968,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .qr-khata-note { margin: var(--space-3) 0; overflow-wrap: break-word; }
 .qr-khata-link { overflow-wrap: anywhere; font-size: 0.85em; margin: var(--space-2-5) 0 0; }
 .qr-khata-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
-.welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; }
+.welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .welcome-slip-section h4 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; }
 .welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); }
@@ -2120,10 +2120,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* G22d: mac-oui badge migrated onto .ds-status--waada (top of file);
    border stays here so geometry does not change. */
 .mac-oui-badge { border: 1px solid var(--color-info); }
-.mac-oui-warning { display: inline-block; border-radius: var(--radius-xs); padding: var(--space-1) var(--space-2); font-size: 12px; font-weight: 600; background: var(--color-pending-bg); color: var(--color-pending); border: 1px solid var(--color-pending); }
+.mac-oui-warning { display: inline-block; border-radius: var(--radius-xs); padding: var(--space-1) var(--space-2); font-size: 12px; font-weight: 600; background: var(--color-pending-bg); color: var(--color-pending); border: 1px solid var(--color-pending); overflow-wrap: anywhere; }
 /* Polish #28 Phase E: the live MAC invalid-format note — same shape as
    the amber warning, in the danger tokens (never a new hex). */
-.mac-oui-invalid { display: inline-block; border-radius: var(--radius-xs); padding: var(--space-1) var(--space-2); font-size: 12px; font-weight: 600; background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-danger); }
+.mac-oui-invalid { display: inline-block; border-radius: var(--radius-xs); padding: var(--space-1) var(--space-2); font-size: 12px; font-weight: 600; background: var(--color-danger-bg); color: var(--color-danger); border: 1px solid var(--color-danger); overflow-wrap: anywhere; }
 /* G22d: loyalty + same-name badges migrated onto .ds-status--baqaya
    (top of file); borders stay here so geometry does not change. */
 .loyalty-badge { border: 1px solid var(--ds-warning-border); }
@@ -2355,7 +2355,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: none; border: none; padding: 0; cursor: pointer; color: var(--ink); font: inherit; width: 100%; overflow-wrap: anywhere; }
 .mohalla-card-main:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .mohalla-card-name { display: block; width: 100%; font-size: 14px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mohalla-card-count { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); }
+.mohalla-card-count { font-size: 30px; line-height: 1.1; font-weight: 800; color: var(--green); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .mohalla-card-users { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .mohalla-card-stat { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; font-size: var(--text-xs); color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .mohalla-card-stat strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
@@ -2835,6 +2835,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .uptime-stat--days{background:var(--color-slate-100);border-color:var(--ds-line)}
 .uptime-stat--days>span,.uptime-stat--days strong{color:var(--color-slate-700)}
 .uptime-stat > span {
+  overflow-wrap: anywhere;
   display: block;
   font-size: var(--text-xs);
   font-weight: 700;
@@ -3063,6 +3064,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   color: var(--surface);
 }
 .qc-remwaada-set {
+  overflow-wrap: anywhere;
   margin: var(--space-2) 0 0;
   font-size: 12px;
   font-weight: 700;
@@ -3535,7 +3537,7 @@ button:not([hidden]).qc-shop-chip {
 .prelock-row-main { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .prelock-row-name { font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .prelock-row-sub { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
-.prelock-row-due { text-align: end; font-variant-numeric: var(--numeric); }
+.prelock-row-due { text-align: end; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .prelock-row-due strong { display: block; color: var(--color-overdue); font-size: var(--text-md); overflow-wrap: anywhere; }
 .prelock-row-due span { color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .prelock-row .prelock-send-btn { min-height: 38px; }
@@ -3614,7 +3616,7 @@ button.expense-roznamcha-badge {
 .daily-method-matrix-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); overscroll-behavior-x: contain; }
 .daily-method-matrix-table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: var(--text-sm); }
 .daily-method-matrix-table th, .daily-method-matrix-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; color: var(--ink); }
-.daily-method-matrix-table thead th { background: var(--surface); color: var(--muted); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .25px; }
+.daily-method-matrix-table thead th { background: var(--surface); color: var(--muted); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .25px; overflow-wrap: anywhere; }
 .daily-method-matrix-table tbody th { font-weight: 700; white-space: nowrap; }
 .daily-method-matrix-table tfoot th, .daily-method-matrix-table tfoot td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: 800; background: var(--surface); }
 .daily-method-matrix-table .dmm-num { text-align: end; white-space: nowrap; font-variant-numeric: var(--numeric); }
@@ -4313,8 +4315,8 @@ button.expense-roznamcha-badge {
 .speed-entry-rows { display: grid; gap: var(--space-2); max-height: 46dvh; overflow-y: auto; padding-right: var(--space-1); overscroll-behavior: contain; overflow-wrap: anywhere; }
 .speed-entry-row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); content-visibility: auto; contain-intrinsic-size: auto 40px; }
 .speed-entry-row-recorded { border-color: var(--green); background: var(--color-paid-bg); }
-.speed-entry-rownum { color: var(--muted); font-size: var(--text-sm); text-align: right; font-variant-numeric: var(--numeric); }
-.speed-entry-method { text-transform: uppercase; text-align: center; font-weight: 700; }
+.speed-entry-rownum { color: var(--muted); font-size: var(--text-sm); text-align: right; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
+.speed-entry-method { text-transform: uppercase; text-align: center; font-weight: 700; overflow-wrap: anywhere; }
 .speed-entry-method-name { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-status-cell { min-width: 0; }
 .speed-entry-status { font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -4747,7 +4749,7 @@ button:not([hidden]).help-info-btn {
 .bills-actions-bar .bills-action-generate { width: 100%; }
 .bills-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .bills-actions-row .secondary-button { width: 100%; min-width: 0; }
-.bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; }
+.bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; overflow-wrap: anywhere; }
 .report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .report-tag { display: inline-block; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
 .report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }

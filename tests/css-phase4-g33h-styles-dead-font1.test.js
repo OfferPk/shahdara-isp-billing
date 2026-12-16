@@ -32,9 +32,10 @@ test('G33h-1: no dead family name remains in the first section', () => {
 });
 
 test('G33h-2: dead census for the remaining section is pinned', () => {
-  // 94 mentions remain after line 4000 for slice 2 (G33i).
-  assert.equal((raw.match(/Manrope/g) || []).length, 48);
-  assert.equal((raw.match(/DM Sans/g) || []).length, 46);
+  // G33i slice 2 removed the remaining 94 mentions after line 4000;
+  // the styles.css dead census is now zero (lane close-out).
+  assert.equal((raw.match(/Manrope/g) || []).length, 0);
+  assert.equal((raw.match(/DM Sans/g) || []).length, 0);
 });
 
 test('G33h-3: converted sites ride var(--font-sans)', () => {

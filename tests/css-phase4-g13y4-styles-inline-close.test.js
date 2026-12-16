@@ -39,13 +39,15 @@ function physicalCensus() {
 
 test('G13y4-1: physical census drops by the twelve converted sites', () => {
   const c = physicalCensus();
-  assert.equal(c['padding-left'], 4);
-  assert.equal(c['padding-right'], 4);
-  assert.equal(c.left, 13);
-  assert.equal(c.right, 4);
+  // G13z3 converted the last six symmetric pairs (twelve sites):
+  // left 13 -> 10, right 4 -> 1, padding-left/right 4 -> 1.
+  assert.equal(c['padding-left'], 1);
+  assert.equal(c['padding-right'], 1);
+  assert.equal(c.left, 10);
+  assert.equal(c.right, 1);
   assert.equal(c['text-align-left'] || 0, 0);
   assert.equal(c['text-align-right'], 37, 'amount columns stay physical right');
-  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 62);
+  assert.equal(Object.values(c).reduce((a, b) => a + b, 0), 50);
 });
 
 test('G13y4-2: customer results dropdown insets ride inset-inline', () => {
@@ -68,7 +70,9 @@ test('G13y4-4: deliberate physical reserves stay', () => {
     'search input physical reserve kept');
 });
 
-test('G13y4-5: remaining symmetric pairs named for the close slice', () => {
-  assert.ok(bare.includes('.mobile-bottom-nav{position:fixed;z-index:1050;left:0;right:0;'));
-  assert.ok(bare.includes('.qos-combobox-list') && bare.includes('left:0;right:0') || bare.includes('left: 0;\n  right: 0;'));
+test('G13y4-5: remaining symmetric pairs converted by G13z3', () => {
+  // G13z3 close slice: the pairs named here now ride the logical
+  // shorthand at the same symmetric values.
+  assert.ok(bare.includes('.mobile-bottom-nav{position:fixed;z-index:1050;inset-inline:0;'));
+  assert.ok(bare.includes('.qos-combobox-list {\n  position: absolute;\n  inset-inline: 0;'));
 });

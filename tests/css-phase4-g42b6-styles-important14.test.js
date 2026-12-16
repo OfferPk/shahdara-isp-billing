@@ -41,7 +41,8 @@ test('G42b6: dark topbar and bottom-nav demote, reduced-transparency twin last',
 });
 
 test('G42b6: phone bottom-nav position and display demote after the base twin', () => {
-  assert.match(css, /\.mobile-bottom-nav\{position:fixed;z-index:1050;left:0;right:0;bottom:0;display:grid;/);
+  // G13z3: symmetric inset pair rides inset-inline at the same 0 value.
+  assert.match(css, /\.mobile-bottom-nav\{position:fixed;z-index:1050;inset-inline:0;bottom:0;display:grid;/);
   assert.ok(css.indexOf('.mobile-bottom-nav{position:fixed;') >
     css.indexOf('.mobile-bottom-nav,.mobile-more-menu{display:none}'),
     'phone rule stays after the base display-none twin');

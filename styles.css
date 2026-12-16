@@ -845,7 +845,7 @@ textarea { line-height: 1.5; }
   .brand-copy p { display: none; }
   .privacy-pill { display: none; }
   .dashboard, .global-search-region, .view-nav,
-  .transactions-view, .billing-reports-view, .phase3-view { padding-left: var(--space-2-5); padding-right: var(--space-2-5); }
+  .transactions-view, .billing-reports-view, .phase3-view { padding-inline: var(--space-2-5); }
   .summary-grid, .phase3-metric-grid, .inventory-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .summary-card, .phase3-metric { padding: 11px 9px; }
   .summary-label, .phase3-metric span { font-size: 13px; }
@@ -2871,7 +2871,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 @media (width < 900px){.owner-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.comparison-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.closing-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){
   .view-nav{display:none}
-  .mobile-bottom-nav{position:fixed;z-index:1050;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-height:64px;padding:var(--space-1) var(--space-1) calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ds-line);background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);box-shadow:0 -4px 18px rgba(22,52,43,.08)}
+  .mobile-bottom-nav{position:fixed;z-index:1050;inset-inline:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;min-height:64px;padding:var(--space-1) var(--space-1) calc(4px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ds-line);background:rgba(255,255,255,0.92);backdrop-filter:blur(12px);box-shadow:0 -4px 18px rgba(22,52,43,.08)}
   .mobile-bottom-nav button{min-width:0;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);font:700 11px var(--font-sans);cursor:pointer;padding:var(--space-1) 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
   .mobile-bottom-nav button[aria-current=page]{background:#e6f3ee;color:var(--green)}
   [data-theme="dark"] .mobile-bottom-nav{background:rgb(21 39 34 / 92%);border-top-color:var(--ds-line);box-shadow:0 -4px 18px rgb(0 0 0 / 35%)}
@@ -3353,8 +3353,7 @@ button.theme-toggle:not(:disabled):active {
   content: '';
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   height: 3px;
   background: transparent;
   transition: background .2s ease;
@@ -12450,7 +12449,7 @@ button:not([hidden]).eds-panel-dismiss {
 @keyframes qc-modal-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 /* Item 21: compact horizontal padding at <=380px. */
 @media (max-width: 380px) {
-  #quickCollectModal { padding-left: var(--space-3); padding-right: var(--space-3); }
+  #quickCollectModal { padding-inline: var(--space-3); }
 }
 /* I22: emerald focus ring on the inline editors + compact Save/Cancel
    (Change-pill look: 22px visual, 36px hit area via ::before). The base
@@ -13264,8 +13263,7 @@ dialog .modal-heading[hidden] { display: none; }
 }
 .qos-combobox-list {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   top: calc(100% + 8px);
   z-index: 20;
   max-height: 220px;
@@ -18186,8 +18184,7 @@ dialog.modal-dialog-lg {
     min-width: 0;
     box-sizing: border-box;
     margin: 0;
-    padding-left: 0;
-    padding-right: 0;
+    padding-inline: 0;
   }
 
   /* Sticky header with wrapping title and right-aligned close button */

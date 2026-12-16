@@ -32,8 +32,11 @@ test('G13q3-2: screen-router census — 19 token, no literal 1px', () => {
   assert.equal(w.filter((v) => v === '1px').length, 0);
 });
 
-test('G13q3-3: accent widths stay literal, not approximated', () => {
-  assert.equal(widths(inbox).filter((v) => v === '5px').length, 3);
+test('G13q3-3: accent widths ride their exact token (G13r2)', () => {
+  // G13r2: --border-width-5 now holds exactly 5px (G13r0), so
+  // the three accent edges ride it; no literal remains.
+  assert.equal(widths(inbox).filter((v) => v === '5px').length, 0);
+  assert.equal((inbox.match(/border-left: var\(--border-width-5\) solid/g) || []).length, 3);
 });
 
 test('G13q3-4: token defined once at exactly 1px, samples ride it', () => {

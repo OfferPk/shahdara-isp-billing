@@ -37,9 +37,12 @@ test('G13q8-1: accent census — 11 token sites, no literal accents', () => {
   }
 });
 
-test('G13q8-2: 5px stays literal, disclosed, not approximated', () => {
-  assert.equal(widths(sheets.inbox).filter((v) => v === '5px').length, 3);
-  assert.ok(sheets.inbox.includes('border-left: 5px solid var(--green);'));
+test('G13q8-2: 5px rides its exact token (G13r2)', () => {
+  // G13r2: --border-width-5 (named in G13r0) holds exactly
+  // 5px, so the disclosed literal edges now ride it.
+  assert.equal(widths(sheets.inbox).filter((v) => v === '5px').length, 0);
+  assert.equal(widths(sheets.inbox).filter((v) => v === 'var(--border-width-5)').length, 3);
+  assert.ok(sheets.inbox.includes('border-left: var(--border-width-5) solid var(--green);'));
 });
 
 test('G13q8-3: accent tokens defined once at exact values', () => {

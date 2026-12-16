@@ -45,14 +45,12 @@ test('G13k6-3: transition durations already fully tokenized', () => {
 
 test('G13k6-4: animation, z and line-height censuses stay literal', () => {
   assert.equal(decls('animation').length, 9);
-  // G13n5: the sticky tabs z rides --z-2 (exact value, named
-  // by G13m3 for the small lane); the modal-table header z 1
-  // has no exact token and stays literal.
-  assert.deepEqual(decls('z-index').sort(), ['1', 'var(--z-2)']);
+  // G13s2: the modal-table header z rides --z-1 (G13r9 exact
+  // naming); both z sites now ride tokens.
+  assert.deepEqual(decls('z-index').sort(), ['var(--z-1)', 'var(--z-2)']);
   assert.equal(decls('line-height').length, 21);
-  // G13m2 added --leading-* tokens for the small lane; G13m8
-  // rides the 17 exact-value dashboard longhands on them, the
-  // 4 unmatched (1.35 x2, 1.55, 18px) stay literal.
+  // G13s2: the last unitless longhands ride --leading-1-35
+  // and --leading-1-55 (G13r9 exact naming); none literal.
   assert.ok(/--leading-1-5:/.test(tokens));
 });
 

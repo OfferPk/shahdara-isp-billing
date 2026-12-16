@@ -30,28 +30,33 @@ test('G13r6-1: the 18px line-height rides the exact token', () => {
   assert.ok(tokens.includes('--leading-px-18: 18px;'));
 });
 
-test('G13r6-2: font tail stays literal until consumer slice', () => {
-  // G13r9 named the exact tokens; dashboard still renders
-  // the literals until its own consumer slice rides them.
-  assert.equal(count(/font-size:\s*14\.5px;/g), 1);
-  assert.equal(count(/font-size:\s*15\.5px !important;/g), 1);
+test('G13r6-2: font tail rides the exact tokens', () => {
+  // G13s2: the consumer slice rides the G13r9 exact-value
+  // tokens at the identical rendered sizes, flag kept.
+  assert.equal(count(/font-size:\s*14\.5px;/g), 0);
+  assert.equal(count(/font-size:\s*15\.5px !important;/g), 0);
+  assert.equal(count(/font-size:\s*var\(--text-px-14-5\);/g), 1);
+  assert.equal(count(/font-size:\s*var\(--text-px-15-5\) !important;/g), 1);
   assert.ok(tokens.includes('--text-px-14-5: 14.5px;'));
   assert.ok(tokens.includes('--text-px-15-5: 15.5px;'));
 });
 
-test('G13r6-3: unitless leading tail stays literal for now', () => {
-  // G13r9 named the exact tokens; literals remain until the
-  // dashboard consumer slice rides them.
-  assert.equal(count(/line-height:\s*1\.35;/g), 2);
-  assert.equal(count(/line-height:\s*1\.55;/g), 1);
+test('G13r6-3: unitless leading tail rides the tokens', () => {
+  // G13s2: the consumer slice rides the G13r9 exact-value
+  // tokens; no unitless literal longhand remains.
+  assert.equal(count(/line-height:\s*1\.35;/g), 0);
+  assert.equal(count(/line-height:\s*1\.55;/g), 0);
+  assert.equal(count(/line-height:\s*var\(--leading-1-35\);/g), 2);
+  assert.equal(count(/line-height:\s*var\(--leading-1-55\);/g), 1);
   assert.ok(tokens.includes('--leading-1-35: 1.35;'));
   assert.ok(tokens.includes('--leading-1-55: 1.55;'));
 });
 
-test('G13r6-4: z tail stays literal until consumer slice', () => {
-  // G13r9 named --z-1 at the rendered value; the literal
-  // remains until the dashboard consumer slice rides it.
-  assert.equal(count(/z-index:\s*1;/g), 1);
+test('G13r6-4: z tail rides --z-1', () => {
+  // G13s2: the consumer slice rides the G13r9 --z-1 token
+  // at the identical rendered step.
+  assert.equal(count(/z-index:\s*1;/g), 0);
+  assert.equal(count(/z-index:\s*var\(--z-1\);/g), 1);
   assert.equal(count(/z-index:\s*var\(--z-2\);/g), 1);
   assert.ok(tokens.includes('--z-1: 1;'));
 });

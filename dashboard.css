@@ -86,7 +86,7 @@
 
 .quick-action-sub {
   font-size: var(--text-xs);
-  line-height: 1.35;
+  line-height: var(--leading-1-35);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -376,7 +376,7 @@
 
 .chart-subtitle {
   font-size: var(--text-xs);
-  line-height: 1.35;
+  line-height: var(--leading-1-35);
   color: var(--muted);
   margin: 0;
   overflow-wrap: break-word;
@@ -825,7 +825,7 @@
   border-bottom: var(--border-width) solid var(--line);
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: var(--z-1);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -3994,7 +3994,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 }
 
 .home-primary-title {
-  font-size: 14.5px;
+  font-size: var(--text-px-14-5);
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.2px;
@@ -4863,13 +4863,13 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
   }
 
   #workListModal .worklist-modal-header h2 {
-    font-size: 15.5px !important;
+    font-size: var(--text-px-15-5) !important;
     line-height: var(--leading-1-3);
   }
 
   #workListModal .worklist-modal-header .urdu-subtitle {
     font-size: var(--text-px-12-5);
-    line-height: 1.55;
+    line-height: var(--leading-1-55);
     overflow-wrap: break-word;
   overflow-wrap: anywhere;
   }

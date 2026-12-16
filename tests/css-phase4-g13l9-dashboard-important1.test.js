@@ -49,5 +49,5 @@ test('G13l9: briefing print sizing and ink keep their flags', () => {
 
 test('G13l9: worklist header sizes keep their flags', () => {
   assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{\s*font-size: var\(--text-2xs\) !important;/);
-  assert.match(css, /#workListModal \.worklist-modal-header h2 \{\s*font-size: 15\.5px !important;/);
+  assert.match(css, /#workListModal \.worklist-modal-header h2 \{\s*font-size: var\(--text-px-15-5\) !important;/); // G13s2 exact token, flag kept
 });

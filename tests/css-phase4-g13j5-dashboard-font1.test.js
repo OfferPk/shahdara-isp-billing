@@ -60,12 +60,13 @@ test('G13j5-3: no 15px font shorthand literal remains', () => {
   assert.equal((bare.match(/var\(--text-card-name\)/g) || []).length, 17);
 });
 
-test('G13j5-4: non-token font-size literals stay untouched', () => {
-  // G13n8: exact-value --text-px-* tokens (G13m9) now exist, so the
-  // 12.5px/18px sites ride them; only unmatched literals stay.
+test('G13j5-4: no font-size px literal remains', () => {
+  // G13s2: the last off-scale size rides --text-px-14-5
+  // (G13r9 exact naming) at the identical rendered size.
   assert.equal((bare.match(/font-size:\s*12\.5px;/g) || []).length, 0);
   assert.equal((bare.match(/font-size:\s*18px;/g) || []).length, 0);
-  assert.equal((bare.match(/font-size:\s*14\.5px;/g) || []).length, 1);
+  assert.equal((bare.match(/font-size:\s*14\.5px;/g) || []).length, 0);
+  assert.equal((bare.match(/font-size:\s*var\(--text-px-14-5\);/g) || []).length, 1);
 });
 
 test('G13j5-5: clip census unmoved by the font slice', () => {

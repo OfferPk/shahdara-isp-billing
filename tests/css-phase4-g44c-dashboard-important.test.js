@@ -37,7 +37,7 @@ test('G44c: load-bearing flags kept (chart text, text utilities, worklist)', () 
   }
   // Eyebrow font beats its inline style; h2 beats the phone shell rule.
   assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{\s*font-size: var\(--text-2xs\) !important;/);
-  assert.match(css, /#workListModal \.worklist-modal-header h2 \{\s*font-size: 15\.5px !important;/);
+  assert.match(css, /#workListModal \.worklist-modal-header h2 \{\s*font-size: var\(--text-px-15-5\) !important;/); // G13s2 exact token, flag kept
   assert.match(css, /#workListModal \.worklist-modal-header \.eyebrow \{[^}]*margin-bottom: var\(--space-0-5\);/); // G13dg: 2px half-step token
 });
 

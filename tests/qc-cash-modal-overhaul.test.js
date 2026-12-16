@@ -149,9 +149,8 @@ test('bulk + tag share one 2-column 36px button row, found or created by class',
 test('bulk + tag buttons lose the heavy dashed border for 1px solid var(--ds-border)', () => {
   for (const [name, css] of [['bulk', bulkCss], ['tag', tagCss]]) {
     const btn = ruleBlock(css, name === 'bulk' ? '.bc-open-btn {' : '.nct-open-btn {');
-    // G13p1: bulk width rides --border-width (exact 1px); tag sheet
-    // is a later small-border slice and stays literal for now.
-    const width = name === 'bulk' ? 'var(--border-width)' : '1px';
+    // G13p1/G13p4: both widths ride --border-width (exact 1px).
+    const width = 'var(--border-width)';
     assert.ok(btn.includes(`border: ${width} solid var(--ds-border)`), `${name}: the open button must be 1px solid var(--ds-border)`);
     assert.ok(!btn.includes('dashed'), `${name}: the heavy dashed border must be gone`);
     assert.ok(btn.includes('min-height: 52px'), `${name}: the open button must be 52px`);

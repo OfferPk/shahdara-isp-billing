@@ -74,10 +74,11 @@ test('G31a: status pass/fail colours are ds tokens (36-5)', () => {
 test('G31a: forced-colors keeps lane state visible (30-1)', () => {
   const expect = {
     'bulk-collect.css': [/\.bc-cal-day\.is-selected/, /outline: 2px solid Highlight/],
-    'customer-import.css': [/\.ci-chip,/, /border: 1px solid CanvasText/],
+    // G13p4: width spelling rides --border-width (exact 1px).
+    'customer-import.css': [/\.ci-chip,/, /border: var\(--border-width\) solid CanvasText/],
     'ui-feedback.css': [/\.tsx-icon \{ border: 1px solid CanvasText; \}/],
     'screen-router.css': [/\.sr-loading-bar\.is-loading \{ outline: 2px solid Highlight; \}/],
-    'payments-list.css': [/\.tx-method-chip, \.tx-status-chip \{ border: 1px solid CanvasText; \}/],
+    'payments-list.css': [/\.tx-method-chip, \.tx-status-chip \{ border: var\(--border-width\) solid CanvasText; \}/],
   };
   for (const [f, pats] of Object.entries(expect)) {
     const css = read(f);
@@ -94,5 +95,5 @@ test('G31a: prefers-contrast firms faded lane text (4d-2, 4l-1)', () => {
   assert.match(read('ui-feedback.css'),
     /@media \(prefers-contrast: more\) \{[^@]*\.tsx-message \{ color: var\(--white\); \}/);
   assert.match(read('payments-list.css'),
-    /@media \(prefers-contrast: more\) \{[^@]*\.tx-method-chip \{ border: 1px solid currentColor; \}/);
+    /@media \(prefers-contrast: more\) \{[^@]*\.tx-method-chip \{ border: var\(--border-width\) solid currentColor; \}/);
 });

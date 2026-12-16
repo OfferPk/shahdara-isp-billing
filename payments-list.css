@@ -72,7 +72,7 @@
 .tx-filter-help-tip { grid-column: 1 / -1; justify-self: start; overflow-wrap: anywhere; }
 .tx-filter-help-tip > .transaction-filter-help { margin: var(--space-1-5) 0 0; max-width: 60ch; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-input { display: grid; gap: var(--space-1); font-size: var(--text-md); font-weight: 600; color: var(--color-ink-soft); overflow-wrap: anywhere; }
-.app-confirm-input input { min-height: 44px; padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }
+.app-confirm-input input { min-height: 44px; padding: var(--space-2) var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); font: inherit; font-weight: 400; }
 
 [data-theme="dark"] #transactionsList .tx-day-header { color: var(--dk-muted); }
 [data-theme="dark"] .tx-avatar { background: var(--color-dark-surface); color: var(--dk-ink); }
@@ -100,7 +100,7 @@
 .tx-filter-help-tip { position: relative; }
 .tx-filter-help-tip[open] > .transaction-filter-help {
   position: absolute; z-index: var(--z-6); top: calc(100% + var(--space-1-5)); left: 0; width: min(420px, 80vw);
-  padding: var(--space-2-5) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 24px color-mix(in srgb, black 12%, transparent);
+  padding: var(--space-2-5) var(--space-3); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 10px 24px color-mix(in srgb, black 12%, transparent);
 }
 [data-theme="dark"] .tx-filter-help-tip[open] > .transaction-filter-help { background: var(--dk-surface); border-color: var(--dk-line); }
 @media (min-width: 900px) {
@@ -164,9 +164,9 @@ summary.tx-day-header::marker { content: ''; }
 /* G31a contrast (small lane): method/status chips are tint-only;
    forced-colors and prefers-contrast keep a visible edge. */
 @media (forced-colors: active) {
-  .tx-method-chip, .tx-status-chip { border: 1px solid CanvasText; }
+  .tx-method-chip, .tx-status-chip { border: var(--border-width) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
-  .tx-method-chip { border: 1px solid currentColor; }
-  .tx-status-chip { border: 1px solid currentColor; }
+  .tx-method-chip { border: var(--border-width) solid currentColor; }
+  .tx-status-chip { border: var(--border-width) solid currentColor; }
 }

@@ -24,7 +24,8 @@ test('G31g: bulk added badge gains both contrast edges', () => {
 
 test('G31g: bog chip joins the ci chip in both tails', () => {
   assert.match(forced('customer-import.css'), /\.ci-chip, \.bog-chip,/);
-  assert.match(contrast('customer-import.css'), /\.ci-chip, \.bog-chip \{ border: 1px solid currentColor; \}/);
+  // G13p4: width spelling rides --border-width (exact 1px).
+  assert.match(contrast('customer-import.css'), /\.ci-chip, \.bog-chip \{ border: var\(--border-width\) solid currentColor; \}/);
 });
 
 test('G31g: screen-router badges gain a forced-colors edge', () => {

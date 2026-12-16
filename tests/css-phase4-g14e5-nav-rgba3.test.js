@@ -20,10 +20,10 @@ const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
 const count = (re) => (css.match(re) || []).length;
 
 test('G14e5-1: rgba census falls by the 24 ridden sites', () => {
-  assert.equal(count(/\brgba\(/g), 93);
+  assert.equal(count(/\brgba\(/g), 73); // G14e7 re-pin: final 20 ride, lane closed
   assert.equal(count(
-    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 72);
-  assert.equal(count(/color-mix\(/g), 81);
+    /color-mix\(in srgb, (?:black|white) [\d.]+%, transparent\)/g), 92);
+  assert.equal(count(/color-mix\(/g), 101);
 });
 
 test('G14e5-2: no black/white rgba ahead of the tab-count pill', () => {
@@ -35,8 +35,9 @@ test('G14e5-2: no black/white rgba ahead of the tab-count pill', () => {
   assert.ok(cut > 0);
   assert.equal((css.slice(0, cut)
     .match(/rgba\((?:0, 0, 0|255, 255, 255),/g) || []).length, 0);
+  // G14e7 re-pin: the pill rides color-mix too (close).
   assert.match(css.slice(cut),
-    /\.tab-count-pill \{[^}]*background: rgba\(0, 0, 0, 0\.08\);/);
+    /\.tab-count-pill \{[^}]*background: color-mix\(in srgb, black 8%, transparent\);/);
 });
 
 test('G14e5-3: ridden sites keep their exact alpha', () => {
@@ -47,12 +48,12 @@ test('G14e5-3: ridden sites keep their exact alpha', () => {
   assert.match(css, /\.pending-actions-modal \{[^}]*box-shadow: 0 20px 25px -5px color-mix\(in srgb, black 20%, transparent\), 0 10px 10px -5px color-mix\(in srgb, black 10%, transparent\);/);
 });
 
-test('G14e5-4: remaining rgba are coloured or later black/white', () => {
+test('G14e5-4: remaining rgba are coloured only (G14e7 close)', () => {
   const rgba = [...css.matchAll(/rgba\((\d+), (\d+), (\d+),/g)]
     .map((m) => m.slice(1, 4).join(','));
-  assert.equal(rgba.length, 93);
-  assert.equal(rgba.filter((c) => c === '0,0,0').length, 11);
-  assert.equal(rgba.filter((c) => c === '255,255,255').length, 9);
+  assert.equal(rgba.length, 73);
+  assert.equal(rgba.filter((c) => c === '0,0,0').length, 0);
+  assert.equal(rgba.filter((c) => c === '255,255,255').length, 0);
 });
 
 test('G14e5-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {

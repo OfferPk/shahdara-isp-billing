@@ -283,7 +283,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .amount-val {
   overflow-wrap: break-word; overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: var(--text-px-15);
   font-weight: 800;
   color: var(--ink);
   display: block;
@@ -623,7 +623,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .wallet-review-heading h3 {
   overflow-wrap: break-word; overflow-wrap: anywhere;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-px-15);
   font-weight: 800;
   color: var(--ink);
 }
@@ -688,7 +688,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 }
 
 .wallet-review-amount {
-  font-size: 15px;
+  font-size: var(--text-px-15);
   font-weight: 800;
   color: var(--ink);
   white-space: nowrap;

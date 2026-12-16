@@ -47,20 +47,21 @@ test('G13m9-3: all 21 sites ride their exact token', () => {
   const all = SMALL.map((f) => strip(read(f))).join('\n');
   const rides = {
     '--text-px-12-5': 3, '--text-px-17': 6, '--text-px-18': 6,
-    '--text-px-19': 1, '--text-px-22': 3, '--text-px-26': 1,
-    '--text-px-30': 1,
+    '--text-px-19': 1, '--text-px-22': 4, '--text-px-26': 1, // G13o6: +1 clamp floor
+    '--text-px-30': 2, // G13o6: +1 clamp cap
   };
   let total = 0;
   for (const [name, n] of Object.entries(rides)) {
     assert.equal(count(all, 'var(' + name + ')'), n, name);
     total += n;
   }
-  assert.equal(total, 21);
+  assert.equal(total, 23); // G13o6: +2 profile clamp rides
 });
 
-test('G13m9-4: semantic-blocked 15px sites stay literal', () => {
+test('G13m9-4: semantic-blocked 15px sites ride --text-px-15', () => {
   const all = SMALL.map((f) => strip(read(f))).join('\n');
-  assert.equal(count(all, 'font-size: 15px;'), 5);
+  assert.equal(count(all, 'font-size: 15px;'), 0); // G13o6
+  assert.equal(count(all, 'font-size: var(--text-px-15);'), 5); // G13o6
   // ui-feedback keeps its one pre-existing card-name site.
   assert.equal(count(all, 'font-size: var(--text-card-name)'), 1);
   assert.ok(!all.includes('font-size: var(--text-phs-value)'));

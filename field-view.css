@@ -12,7 +12,7 @@
 .field-view-toggle-btn {
   width: auto;
   padding: 0 14px;
-  font-size: 15px;
+  font-size: var(--text-px-15);
   font-weight: 700;
   overflow-wrap: break-word; overflow-wrap: anywhere;
 }
@@ -96,7 +96,7 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--text-px-15);
   font-weight: 700;
   cursor: pointer;
   overflow-wrap: break-word; overflow-wrap: anywhere;

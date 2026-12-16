@@ -42,21 +42,21 @@ test('G13j4: converted sheets use the text tokens', () => {
   assert.equal(count('profile-ui.css', '--text-tab'), 2);
 });
 
-test('G13j4: 15px sites stay literal, no card-name misuse', () => {
+test('G13j4: 15px sites ride --text-px-15, no card-name misuse', () => {
   for (const f of ['field-view.css', 'payments-inbox.css']) {
     const css = strip(read(f));
     assert.equal(css.includes('var(--text-card-name)'), false, f);
     assert.equal(css.includes('var(--text-phs-value)'), false, f);
   }
-  assert.equal(lits().filter((v) => v === 15).length, 5);
+  assert.equal(lits().filter((v) => v === 15).length, 0); // G13o6
 });
 
 test('G13j4: small-lane font census after slice 2', () => {
   const all = lits();
-  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
+  assert.equal(all.length, 0); // G13o6: 15px sites ride --text-px-15 and the profile clamp pair rides --text-px-22/30; no px font-size literal remains
   // 18 convertible by value: screen-router 13 for the
   // next slice plus the 5 semantic-blocked 15px sites.
-  assert.equal(all.filter((v) => TXT.has(v)).length, 5); // G13j6: only the 5 semantic-blocked 15px sites remain
+  assert.equal(all.filter((v) => TXT.has(v)).length, 0); // G13o6: semantic-blocked 15px sites ride --text-px-15
 });
 
 test('G13j4: hex stays 0 across the small lane', () => {

@@ -73,5 +73,5 @@ test('G13m2-5: sample sites keep size/weight, only leading spelling moves', () =
     'font: 800 var(--text-px-22)/var(--leading-1-15) var(--font-sans)', 'G13m9 exact px token'));
   assert.ok(sheets['profile-ui.css'].includes('line-height: var(--leading-0);'));
   assert.ok(sheets['customer-import.css'].includes(
-    'font: 500 15px/var(--leading-1-5) ui-monospace'));
+    'font: 500 var(--text-px-15)/var(--leading-1-5) ui-monospace'));
 });

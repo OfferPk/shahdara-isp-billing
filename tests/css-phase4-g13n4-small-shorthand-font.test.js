@@ -32,7 +32,7 @@ test('G13n4-1: scale tokens hold the exact former literals once', () => {
   }
 });
 
-test('G13n4-2: only the two semantic 15px shorthands stay literal', () => {
+test('G13n4-2: no px shorthand literal remains (15px rides --text-px-15)', () => {
   let literal = 0;
   for (const f of SMALL) {
     const css = strip(read(f));
@@ -41,7 +41,7 @@ test('G13n4-2: only the two semantic 15px shorthands stay literal', () => {
       literal += 1;
     }
   }
-  assert.equal(literal, 2);
+  assert.equal(literal, 0); // G13o6: both 15px shorthands ride --text-px-15
 });
 
 test('G13n4-3: all 17 sites ride their exact scale token', () => {

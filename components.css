@@ -2151,9 +2151,9 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    (top of file); borders stay here so geometry does not change. */
 .loyalty-badge { border: var(--border-width) solid var(--ds-warning-border); }
 .same-name-badge { border: var(--border-width) solid var(--ds-warning-border); }
-.prepay-section { border: 1px solid var(--border); border-radius: var(--ds-radius); background: var(--surface-2); padding: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+.prepay-section { border: var(--border-width) solid var(--border); border-radius: var(--ds-radius); background: var(--surface-2); padding: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .prepay-section legend { font-weight: 700; padding: 0 6px; }
-.void-payment { border: 1px solid var(--line); background: var(--surface); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.void-payment { border: var(--border-width) solid var(--line); background: var(--surface); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
 @media (hover: hover) {
   .void-payment:hover { text-decoration: underline; }
 }
@@ -2175,21 +2175,21 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    browser-default black border); the ≤480px full-width Save rule is
    deleted, so input (120px) + Save sit on one row and wrap gracefully
    instead of clipping. */
-.charity-reserve-control { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0 var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.charity-reserve-control { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); background: var(--surface-2); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0 var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .charity-reserve-label { display: grid; gap: var(--space-1); font-weight: 600; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.charity-reserve-label input { width: 120px; max-width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: 9px var(--space-2-5); }
+.charity-reserve-label input { width: 120px; max-width: 100%; min-height: 48px; border: var(--border-width) solid var(--line); border-radius: 9px; background: var(--surface); padding: 9px var(--space-2-5); }
 .charity-reserve-control .phase3-note { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .partner-settlement-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); overflow-wrap: anywhere; }
 .partner-settlement-whatsapp { text-decoration: none; display: inline-flex; align-items: center; }
-.partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.partner-settlement-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-top: var(--border-width) solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-row:first-of-type { border-top: 0; }
 .partner-settlement-row span:first-child { min-width: 0; overflow-wrap: break-word; color: var(--muted); }
 .partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .partner-settlement-receivable strong { color: var(--color-overdue); overflow-wrap: anywhere; }
-.partner-capex-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; overflow-wrap: anywhere; }
+.partner-capex-block { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; overflow-wrap: anywhere; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
 .partner-capex-toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
-.partner-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.partner-settlement-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .partner-settlement-card h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: break-word; }
 .partner-settlement-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -2213,7 +2213,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
  * and no [data-theme] override are needed. The one literal
  * rgba(217,119,6,0.08) shadow has no token; shadows carry no hex.
  * No new hex anywhere in this item. */
-.overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: 1px solid var(--ds-warning-border); border-radius: var(--radius-md); padding: var(--space-3) 14px; margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); overflow-wrap: anywhere; }
+.overheads-due-banner { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; background: linear-gradient(135deg, var(--qc-amber-soft-bg) 0%, var(--color-warning-bg) 100%); border: var(--border-width) solid var(--ds-warning-border); border-radius: var(--radius-md); padding: var(--space-3) 14px; margin: 0 0 var(--space-2-5); color: var(--ink); overflow: hidden; box-shadow: 0 2px 8px rgba(217,119,6,0.08); overflow-wrap: anywhere; }
 .overheads-due-banner::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--qc-amber-strong-text); }
 .overheads-due-top { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; overflow-wrap: anywhere; }
 .overheads-due-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--radius-xs); background: var(--ds-warning-border); color: var(--ds-warning); display: grid; place-items: center; }
@@ -2222,10 +2222,10 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .overheads-due-post { margin-inline-start: auto; flex: 0 0 auto; min-height: 0 !important; background: var(--qc-amber-strong-text); color: var(--ds-card); border: 0; border-radius: var(--radius-xs); padding: 6px var(--space-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .overheads-due-sub { margin-top: var(--space-2); font-size: 12px; line-height: 1.4; color: var(--color-warning); overflow-wrap: break-word; }
 .overheads-due-banner[hidden] { display: none; }
-.overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.overheads-template-row { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
 .overheads-template-info { flex: 1; min-width: 180px; display: grid; gap: 2px; color: var(--ink); overflow-wrap: anywhere; }
 .overheads-template-info small { color: var(--muted); overflow-wrap: anywhere; }
-.overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: 1px solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
+.overheads-posting-row { display: grid; gap: 2px; padding: var(--space-2-5) 0; border-bottom: var(--border-width) solid var(--line); color: var(--ink); overflow-wrap: anywhere; }
 .overheads-posting-row small { color: var(--muted); overflow-wrap: anywhere; }
 .overheads-stale { color: var(--color-overdue); overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -2241,7 +2241,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .relocation-timeline-note, .relocation-timeline-empty, .relocation-intro, .relocation-no-bill-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .relocation-customer-name { color: var(--ink); font-size: 14px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .relocation-timeline-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
-.relocation-timeline-row { display: flex; gap: var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.relocation-timeline-row { display: flex; gap: var(--space-2-5); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .relocation-timeline-date { flex: 0 0 auto; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .relocation-timeline-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .relocation-timeline-body strong { color: var(--ink); font-size: 14px; overflow-wrap: break-word; }
@@ -2260,7 +2260,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
@@ -2294,7 +2294,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   justify-content: center;
   box-sizing: border-box;
   padding: 0;
-  border: 1px solid var(--ds-line);
+  border: var(--border-width) solid var(--ds-line);
   border-radius: 50%;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
@@ -2342,18 +2342,18 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-35: group billing — theme tokens only, mobile-first cards. */
 .group-billing-intro, .group-billing-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .group-billing-members { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); max-height: 260px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.group-billing-member { display: flex; gap: var(--space-2-5); align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 50px; }
+.group-billing-member { display: flex; gap: var(--space-2-5); align-items: center; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); font-size: 14px; color: var(--ink); overflow-wrap: break-word; content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .group-billing-member input { width: 20px; height: 20px; flex-shrink: 0; }
 .group-billing-collect-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .group-billing-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.group-billing-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
+.group-billing-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .group-billing-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .group-billing-members p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .group-billing-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .group-billing-receipt-panel { margin-top: var(--space-4); overflow-wrap: anywhere; }
-.group-billing-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.group-billing-receipt-text { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .group-billing-waada-panel { margin-top: var(--space-3); overflow-wrap: anywhere; }
 .group-billing-waada-panel h4 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
 .group-billing-waada-chips { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
@@ -2363,12 +2363,12 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 
 /* Owner feature (2026-10-29): customer search field filter + Mohalla dashboard cards — theme tokens only, mobile-first. */
-.customer-search-field-select { flex: 0 0 auto; max-width: 132px; height: 40px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); padding: 0 var(--space-2); font: 600 16px var(--font-sans); }
+.customer-search-field-select { flex: 0 0 auto; max-width: 132px; height: 40px; border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); padding: 0 var(--space-2); font: 600 16px var(--font-sans); }
 .customer-search-field-select:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
-.mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; overflow-wrap: anywhere; }
+.mohalla-dashboard-section { margin: 14px 0; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow); padding: 14px; overflow-wrap: anywhere; }
 .mohalla-dashboard-heading h3 { margin: 2px 0 var(--space-1); color: var(--ink); font-size: 17px; overflow-wrap: break-word; }
 .mohalla-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--space-2-5); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
-.mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); color: var(--ink); min-height: 92px; overflow-wrap: anywhere; }
+.mohalla-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); padding: var(--space-2-5); color: var(--ink); min-height: 92px; overflow-wrap: anywhere; }
 @media (hover: hover) {
   .mohalla-card:hover { border-color: var(--green); }
 }
@@ -2382,7 +2382,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .mohalla-card-users { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
 .mohalla-card-stat { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; font-size: var(--text-xs); color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .mohalla-card-stat strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
-.mohalla-card-collect { margin-top: auto; align-self: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; padding: 7px var(--space-2); cursor: pointer; min-height: 36px; }
+.mohalla-card-collect { margin-top: auto; align-self: stretch; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-md); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; padding: 7px var(--space-2); cursor: pointer; min-height: 36px; }
 /* Collect Tab polish: Field Collect is the primary action (emerald
    tint + Bike icon) and Area view is the compact 32px secondary, so
    each card is ~20% shorter. */
@@ -2400,7 +2400,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .suspense-intro, .suspense-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
 .suspense-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .suspense-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
-.suspense-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
+.suspense-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .suspense-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .suspense-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .suspense-card-claimed { opacity: 0.85; }
@@ -2409,11 +2409,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 /* SISP-179: auto-match suggestion chips — theme tokens only. */
 .suspense-suggest-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .suspense-suggest-label { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.suspense-suggest-chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.suspense-suggest-chip { border: var(--border-width) solid var(--line); background: var(--surface); color: var(--ink); }
 .suspense-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); overflow-wrap: anywhere; }
 .suspense-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .suspense-receipt-panel { margin-top: var(--space-4); overflow-wrap: anywhere; }
-.suspense-receipt-text { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.suspense-receipt-text { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); font-size: 13px; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* SISP-62: Power Backup (UPS / WAPDA outage timer) modal — theme
    tokens only, so it renders correctly in dark mode. Status colours
    reuse the semantic tokens: pending = on battery, overdue = battery
@@ -2427,7 +2427,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-zones-empty { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.power-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
+.power-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .power-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .power-card-outage { border-color: var(--color-pending); }

@@ -113,7 +113,8 @@ test('SISP-87 audit: shared close rule still guarantees the 34px slate token des
   assert.ok(block.includes('min-width: 34px;') && block.includes('min-height: 34px;'), 'close target has 34px minimums');
   assert.ok(block.includes('background: var(--color-slate-100);'), 'close background is the soft-slate token');
   assert.ok(block.includes('color: var(--color-slate-700);'), 'close glyph is the slate-700 token (dark-mode safe)');
-  assert.ok(block.includes('border: 1px solid var(--ds-line);'), 'close has the 1px slate-line border');
+  // G13y5: width rides var(--border-width), still exactly 1px.
+  assert.ok(block.includes('border: var(--border-width) solid var(--ds-line);'), 'close has the 1px slate-line border');
   assert.ok(block.includes('font-size: 16px;'), 'close icon renders at 16px (the SVG is 16x16)');
   assert.ok(block.includes('border-radius: 50%;'), 'close button is a circle');
   assert.ok(!block.includes('var(--color-overdue)'), 'shared rule carries no overdue-red');

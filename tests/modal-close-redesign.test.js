@@ -62,7 +62,8 @@ test('modal close redesign: one shared soft-slate rule covers every close class'
   const block = m[1];
   assert.ok(block.includes('background: var(--color-slate-100);'), 'close background uses the soft-slate token');
   assert.ok(block.includes('color: var(--color-slate-700);'), 'close glyph uses the slate-700 token');
-  assert.ok(block.includes('border: 1px solid var(--ds-line);'), 'close has the 1px slate-line border');
+  // G13y5: width rides var(--border-width), still exactly 1px.
+  assert.ok(block.includes('border: var(--border-width) solid var(--ds-line);'), 'close has the 1px slate-line border');
   assert.ok(block.includes('border-radius: 50%;'), 'close button is a circle');
   assert.ok(block.includes('width: 34px;') && block.includes('height: 34px;'), 'close button is a 34px tap target');
   assert.ok(block.includes('font-size: 16px;'), 'close icon renders at 16px (the SVG is 16x16)');

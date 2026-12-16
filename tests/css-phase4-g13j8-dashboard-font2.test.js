@@ -63,7 +63,7 @@ test('G13j8-4: no exact-step shorthand px literal remains', () => {
 });
 
 test('G13j8-5: clip and colour census unmoved by the font slice', () => {
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 249); // G13w0: twelve more containers upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 261); // G13w2: twelve more containers upgraded
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
   assert.equal((bare.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0); // G13k2: print ink respelled, hex census zero
   assert.equal((bare.match(/rgba?\(/g) || []).length, 3); // G13k8: shadow/accent hues named in tokens.css; dark info twin pair + print ink remain

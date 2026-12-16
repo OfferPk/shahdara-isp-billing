@@ -51,7 +51,10 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14d7 re-pin: --font-mono, --qc-amber-shadow-2-8 and
   // --z-1055 named in :root (365 -> 368 names); they join
   // the unused list below the same way.
-  assert.equal(names.length, 368);
+  // G14e4 re-pin: the three dashboard sans stacks named
+  // in :root (368 -> 371 names); they join the unused
+  // list below the same way.
+  assert.equal(names.length, 371);
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so one more name has a consumer and the unused list
   // below drops it.
@@ -67,7 +70,9 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   assert.deepEqual(unused, [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial',
+    '--font-system', '--font-system-compact', '--font-system-ui',
+    '--radius-xl', '--z-sticky',
   ]);
 });
 
@@ -150,6 +155,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
   // the root block by three (354 -> 357).
   // G14d7 re-pin: the three tail names grow it by three
   // again (357 -> 360).
+  // G14e4 re-pin: the three font names grow it by three
+  // again (360 -> 363).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [360, 121, 121, 1, 1, 100]);
+    [363, 121, 121, 1, 1, 100]);
 });

@@ -49,10 +49,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // each grow by three.
   // G14d7 re-pin: --font-mono, --qc-amber-shadow-2-8 and
   // --z-1055 named in :root, so each grows by three again.
+  // G14e4 re-pin: the three dashboard sans stacks named
+  // in :root, so each grows by three again.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [360, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 704);
-  assert.equal(names.length, 368);
+    [363, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 707);
+  assert.equal(names.length, 371);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -69,15 +71,19 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   }
   // G14d7 re-pin: the three tail names are root-only, so
   // the single-definition count grows by three.
-  assert.deepEqual(counts, { 1: 217, 2: 29, 3: 59, 4: 63 });
+  // G14e4 re-pin: the three font names are root-only too,
+  // so it grows by three again.
+  assert.deepEqual(counts, { 1: 220, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
   // G14d7 re-pin: --z-1055 is numeric, --font-mono is
   // other, --qc-amber-shadow-2-8 is rgb; each kind grows
   // by one in :root and in the sheet totals below.
+  // G14e4 re-pin: the three sans stacks are other, so
+  // that kind grows by three in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 16, numeric: 125, hex: 138, rgb: 20,
+    other: 19, numeric: 125, hex: 138, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -90,7 +96,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 18, numeric: 127, hex: 258, rgb: 30,
+    other: 21, numeric: 127, hex: 258, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -181,9 +187,13 @@ test('G14c3-5: consumer census closes the sheet', () => {
     ['--dash-shadow']);
   // G14d7 re-pin: the three tail names join the unused
   // list until their components consumer slice rides them.
+  // G14e4 re-pin: the three font names join the unused
+  // list until their dashboard consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial', '--radius-xl', '--z-sticky',
+    '--color-partial',
+    '--font-system', '--font-system-compact', '--font-system-ui',
+    '--radius-xl', '--z-sticky',
   ]);
 });

@@ -8879,12 +8879,12 @@ html, body {
 }
 
 @media print {
-  .bidirectional-otdr-modal,
-  .bidirectional-otdr-modal-card {
+  .bidirectional-otdr-modal.bidirectional-otdr-modal,
+  .bidirectional-otdr-modal-card.bidirectional-otdr-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8920,12 +8920,12 @@ html, body {
 }
 
 @media print {
-  .otdr-deadzone-modal,
-  .otdr-deadzone-modal-card {
+  .otdr-deadzone-modal.otdr-deadzone-modal,
+  .otdr-deadzone-modal-card.otdr-deadzone-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -8990,12 +8990,12 @@ html, body {
 }
 
 @media print {
-  .splitter-qa-modal,
-  .splitter-qa-modal-card {
+  .splitter-qa-modal.splitter-qa-modal,
+  .splitter-qa-modal-card.splitter-qa-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -9031,12 +9031,12 @@ html, body {
 }
 
 @media print {
-  .ferrule-geometry-modal,
-  .ferrule-geometry-modal-card {
+  .ferrule-geometry-modal.ferrule-geometry-modal,
+  .ferrule-geometry-modal-card.ferrule-geometry-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -9072,12 +9072,12 @@ html, body {
 }
 
 @media print {
-  .fusion-arc-qa-modal,
-  .fusion-arc-qa-modal-card {
+  .fusion-arc-qa-modal.fusion-arc-qa-modal,
+  .fusion-arc-qa-modal-card.fusion-arc-qa-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }
@@ -9113,12 +9113,12 @@ html, body {
 }
 
 @media print {
-  .strip-force-qa-modal,
-  .strip-force-qa-modal-card {
+  .strip-force-qa-modal.strip-force-qa-modal,
+  .strip-force-qa-modal-card.strip-force-qa-modal-card {
     border: none;
     box-shadow: none;
-    background: var(--color-neutral-0) !important;
-    color: #000 !important;
+    background: var(--color-neutral-0);
+    color: #000;
     width: 100%;
     max-width: 100%;
   }

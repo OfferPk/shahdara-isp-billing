@@ -38,13 +38,14 @@ const ID_ARM = [
 ];
 
 test('G42c7: census drops from 291 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 241); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5)
+  assert.equal((css.match(/!important/g) || []).length, 229); // G42c8: six more demote // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html) // G42d2: nine more demote (mom active row, lifetime estimate, print modal bg/colour x3) // G42d3: ten more demote (cert print bg/colour x5) // G42d4: twelve more demote (QA print bg/colour x6)
 });
 
 test('G42c7: four class-arm QA print width pairs demote', () => {
   for (const name of CLASS_ARM) {
-    const rule = new RegExp(
-      '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
+    const rule = new RegExp( // G42d4: repeated-class print selectors
+      '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name +
+      '-modal-card\\.' + name + '-modal-card \\{[^}]*' +
       'width: 100%;\\s*max-width: 100%;\\s*\\}');
     assert.match(css, rule, name);
   }
@@ -61,9 +62,10 @@ test('G42c7: seven ID-arm QA print width pairs stay flagged', () => {
 
 test('G42c7: QA print background and colour stay flagged', () => {
   for (const name of CLASS_ARM) {
-    const rule = new RegExp(
-      '\\.' + name + '-modal,\\s*\\.' + name + '-modal-card \\{[^}]*' +
-      'background: var\\(--color-neutral-0\\) !important;\\s*color: #000 !important;');
+    const rule = new RegExp( // G42d4: QA print bg/colour demote, repeated class
+      '\\.' + name + '-modal\\.' + name + '-modal,\\s*\\.' + name +
+      '-modal-card\\.' + name + '-modal-card \\{[^}]*' +
+      'background: var\\(--color-neutral-0\\);\\s*color: #000;');
     assert.match(css, rule, name);
   }
   for (const id of ID_ARM) {

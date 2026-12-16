@@ -64,5 +64,5 @@ test('G42p: dk-surface rules stay dark-scoped', () => {
 test('G42p: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 434, /* G14e2 hex4: two hues fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ String(distinct.size));
 });

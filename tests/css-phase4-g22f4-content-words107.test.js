@@ -75,8 +75,8 @@ test('G22f4: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred thirty-five visible entries before
   // this slice, ten added here; six hundred twelve aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1475); // G22i7 slice 140 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 816); // G22i7 slice 140 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1485); // G22i8 slice 141 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 822); // G22i8 slice 141 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f4: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close billing dispute modal');
   const meterEl = ariaEl('Close equipment retrieval modal');
-  const otherEl = ariaEl('Filter reconciliation view by bucket');
+  const otherEl = ariaEl('Worklist telemetry chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f4: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بلنگ تنازع موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'آلات واپسی موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Worklist telemetry chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close billing dispute modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close equipment retrieval modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket');
+  assert.equal(otherEl.attrs['aria-label'], 'Worklist telemetry chart');
 });

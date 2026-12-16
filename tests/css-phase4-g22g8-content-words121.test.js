@@ -75,8 +75,8 @@ test('G22g8: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand two hundred seventy-five visible entries before
   // this slice, ten added here; six hundred ninety-six aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1475); // G22i7 slice 140 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 816); // G22i7 slice 140 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1485); // G22i8 slice 141 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 822); // G22i8 slice 141 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22g8: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close owner PIN dialog');
   const meterEl = ariaEl('Customers holding advance');
-  const otherEl = ariaEl('Filter reconciliation view by bucket');
+  const otherEl = ariaEl('Worklist telemetry chart');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22g8: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'مالک PIN ڈائیلاگ بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'پیشگی رقم رکھنے والے گاہک');
-  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Worklist telemetry chart', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close owner PIN dialog');
   assert.equal(meterEl.attrs['aria-label'], 'Customers holding advance');
-  assert.equal(otherEl.attrs['aria-label'], 'Filter reconciliation view by bucket');
+  assert.equal(otherEl.attrs['aria-label'], 'Worklist telemetry chart');
 });

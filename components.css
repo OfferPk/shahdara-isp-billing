@@ -545,14 +545,14 @@ input[readonly], textarea[readonly] {
 .complaint-register-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-49: daisy-chain alert banner on complaint cards. Theme tokens only (amber alert tint), so dark mode stays correct. */
 .complaint-chain-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
-.occupancy-risk-warning { background: var(--amber-bg); border: 1px solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; color: var(--amber); font-weight: 700; font-size: 13px; overflow-wrap: break-word; }
+.occupancy-risk-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; color: var(--amber); font-weight: 700; font-size: 13px; overflow-wrap: break-word; }
 .complaint-chain-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .complaint-register-card .complaint-chain-body { display: block; font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .complaint-chain-list { list-style: none; margin: 6px 0 var(--space-2-5); padding: 0; display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
 .complaint-chain-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .complaint-chain-list li strong { color: var(--ink); overflow-wrap: anywhere; }
 .complaint-chain-list li span { overflow-wrap: anywhere; }
-.complaint-upchain-banner { background: var(--surface); border: 1px solid var(--line); border-left: var(--border-width-4) solid var(--muted); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
+.complaint-upchain-banner { background: var(--surface); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--muted); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
 .complaint-upchain-banner-warn { background: var(--amber-bg); border-left-color: var(--amber); overflow-wrap: anywhere; }
 .complaint-upchain-title { font-size: 13px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .complaint-upchain-banner-warn .complaint-upchain-title { color: var(--amber); overflow-wrap: anywhere; }
@@ -561,12 +561,12 @@ input[readonly], textarea[readonly] {
 .complaint-register-card .complaint-upchain-body { display: block; color: var(--ink); overflow-wrap: anywhere; }
 .complaint-register-card .complaint-upchain-warning { display: block; overflow-wrap: anywhere; }
 /* SISP-177: bulk-assign bar above the register filters + material badge line on synced cards. Theme tokens only. */
-.complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
+.complaint-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-2-5) var(--space-3); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .complaint-bulk-bar[hidden] { display: none; }
 .complaint-bulk-count { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .complaint-bulk-input { flex: 1 1 160px; min-width: 0; }
 .complaint-register-card .complaint-material-line span { color: var(--ink); font-weight: 600; overflow-wrap: break-word; }
-.root-cause-banner { background: var(--amber-bg); border: 1px solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
+.root-cause-banner { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2-5) var(--space-3); margin: var(--space-2-5) 0; min-width: 0; overflow-wrap: break-word; }
 .root-cause-title { font-size: 13px; font-weight: 700; color: var(--amber); overflow-wrap: break-word; }
 .root-cause-body { font-size: 13px; color: var(--ink); margin: 6px 0; overflow-wrap: break-word; }
 .root-cause-fix { font-size: 13px; font-weight: 600; color: var(--ink); margin: 0; overflow-wrap: break-word; }
@@ -591,7 +591,7 @@ input[readonly], textarea[readonly] {
 .downtime-analytics-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .downtime-analytics-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .downtime-analytics-cause-list, .downtime-analytics-customer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.downtime-cause-card, .downtime-customer-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.downtime-cause-card, .downtime-customer-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .downtime-cause-card p, .downtime-customer-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .downtime-cause-card p strong, .downtime-customer-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .downtime-analytics-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -612,7 +612,7 @@ input[readonly], textarea[readonly] {
 .uptime-certificate-month {
   min-height: 42px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--ink);
@@ -635,11 +635,11 @@ input[readonly], textarea[readonly] {
 .profile-contributors-editor { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-contributors-editor h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .contrib-note, .contrib-save-note, .contrib-empty { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
-.contrib-warn { margin: var(--space-2) 0; font-size: 13px; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-2-5); overflow-wrap: break-word; }
+.contrib-warn { margin: var(--space-2) 0; font-size: 13px; color: var(--amber); background: var(--amber-bg); border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-2-5); overflow-wrap: break-word; }
 .contrib-rows { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.contrib-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
+.contrib-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
 .contrib-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; color: var(--muted); flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
-.contrib-field input { width: 100%; min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font-size: 16px; }
+.contrib-field input { width: 100%; min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font-size: 16px; }
 .contrib-remove-btn { flex: 0 0 auto; }
 /* SISP-117: upstream SLA & rebate claim log. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
 .upstream-sla-summary { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
@@ -650,12 +650,12 @@ input[readonly], textarea[readonly] {
 .upstream-sla-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .upstream-sla-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .upstream-sla-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.upstream-sla-total-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.upstream-sla-total-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .upstream-sla-total-card p { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-total-card p strong { color: var(--ink); font-size: 16px; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .upstream-sla-total-card p small { color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.upstream-sla-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.upstream-sla-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .upstream-sla-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .upstream-sla-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .upstream-sla-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -671,7 +671,7 @@ input[readonly], textarea[readonly] {
    the pending palette, red state the overdue token), so the card renders
    correctly in light and dark mode. */
 .pon-capacity-summary { display: grid; gap: 6px; margin-top: 6px; overflow-wrap: anywhere; }
-.pon-cap-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
+.pon-cap-row { border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: 6px var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
 .pon-cap-row p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .pon-cap-row p strong { color: var(--ink); overflow-wrap: anywhere; }
 .pon-cap-row p small { color: var(--muted); overflow-wrap: anywhere; }
@@ -692,8 +692,8 @@ input[readonly], textarea[readonly] {
 .jc-intro { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-2); overflow-wrap: break-word; }
 .jc-summary-line { color: var(--muted); font-size: 13px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: break-word; }
 .jc-core-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.jc-core-row { display: grid; grid-template-columns: 22px minmax(86px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.4fr); align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
-.jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.jc-core-row { display: grid; grid-template-columns: 22px minmax(86px, 1fr) minmax(120px, 1.2fr) minmax(120px, 1.4fr); align-items: center; gap: var(--space-2); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+.jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: var(--border-width) solid var(--line); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
 .jc-core-name { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .jc-core-name strong { color: var(--ink); overflow-wrap: anywhere; }
 .jc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -717,7 +717,7 @@ input[readonly], textarea[readonly] {
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-splitter-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.splitter-port { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .splitter-port-number { font-weight: 700; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-state { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-port-customer { font-size: 12px; color: var(--ink); overflow-wrap: break-word; }
@@ -726,19 +726,19 @@ input[readonly], textarea[readonly] {
 .splitter-weak-badge { align-self: flex-start; }
 /* SISP-167: connector polish mismatch — amber token family only (the
    Blue/Green in labels are words, never CSS colours). */
-.polish-mismatch-badge { align-self: flex-start; background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber); }
+.polish-mismatch-badge { align-self: flex-start; background: var(--amber-bg); color: var(--amber); border: var(--border-width) solid var(--amber); }
 .splitter-port-polish-mismatch { border-color: var(--amber); }
 .splitter-map-polish-hint { color: var(--muted); font-size: 12px; margin: var(--space-1) 0 var(--space-2); overflow-wrap: break-word; }
-.profile-polish-warning { background: var(--amber-bg); border: 1px solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
+.profile-polish-warning { background: var(--amber-bg); border: var(--border-width) solid var(--line); border-left: var(--border-width-4) solid var(--amber); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); color: var(--ink); overflow-wrap: break-word; }
 .profile-polish-matched { color: var(--color-paid); font-weight: 600; overflow-wrap: anywhere; }
 .splitter-port-dead { border-color: var(--color-overdue); }
 .splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
-.splitter-port-action { align-self: flex-start; margin-top: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--ink); cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
+.splitter-port-action { align-self: flex-start; margin-top: var(--space-1); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); color: var(--ink); cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
 .port-swap-lock-option { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .port-swap-error { color: var(--color-overdue); font-size: 13px; margin: var(--space-2) 0; overflow-wrap: break-word; }
 .port-swap-actions { margin-top: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .splitter-map-weak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.splitter-weak-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.splitter-weak-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .splitter-weak-card p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-weak-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 /* SISP-66: splitter cut simulation + attenuation ticket — theme tokens
@@ -746,7 +746,7 @@ input[readonly], textarea[readonly] {
 .splitter-sim-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .splitter-sim-script { display: inline-flex; gap: var(--space-1); align-items: center; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.splitter-sim-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.splitter-sim-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .splitter-sim-card p { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-sim-card p strong { color: var(--ink); overflow-wrap: break-word; }
 .splitter-sim-message { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -756,7 +756,7 @@ input[readonly], textarea[readonly] {
 .splitter-att-btn { margin-top: var(--space-2); }
 .optical-budget-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2-5) var(--space-3); margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .optical-budget-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
-.optical-budget-result { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.optical-budget-result { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .optical-budget-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .optical-budget-rows p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .optical-budget-verdict { margin: var(--space-2-5) 0 2px; overflow-wrap: anywhere; }
@@ -782,11 +782,11 @@ input[readonly], textarea[readonly] {
 .dfib-count-label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .dfib-spares-toggle { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .dfib-cable-list { display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.dfib-cable-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
+.dfib-cable-card { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }
 .dfib-cable-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .dfib-cable-meta { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 .dfib-core-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); overflow-wrap: anywhere; }
-.dfib-core { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.dfib-core { background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .dfib-core-damaged { border-color: var(--color-overdue); border-width: var(--border-width-2); }
 .dfib-core-number { font-weight: 700; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .dfib-core-color { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
@@ -809,7 +809,7 @@ input[readonly], textarea[readonly] {
 .signal-history-heading { margin: 14px 0 6px; color: var(--ink); font-size: 13px; overflow-wrap: break-word; }
 .signal-history-empty { color: var(--muted); font-size: 13px; margin: 6px 0; overflow-wrap: break-word; }
 .signal-history-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
-.signal-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.signal-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2-5); background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
 .signal-history-row strong { color: var(--ink); margin-left: auto; overflow-wrap: anywhere; }
 .signal-record-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-top: var(--space-2-5); overflow-wrap: anywhere; }
 .signal-record-row .form-input { max-width: 160px; }

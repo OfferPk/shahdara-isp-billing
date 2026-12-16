@@ -175,7 +175,7 @@ test('inactive: the rejected --muted token is never used (it would be worse than
 
 test('active light: green on the mint pill stays >= 6.5:1 and the pill is unchanged', () => {
   const active = ruleBlock(stylesSrc, '.mobile-bottom-nav button[aria-current=page]{');
-  assert.ok(active.includes('background:#e6f3ee'), 'light active pill background must stay #e6f3ee');
+  assert.ok(active.includes('background:var(--color-brand-soft)'), 'light active pill background rides brand-soft (G14c8 hex1, same value)');
   const value = colorValue(active);
   assert.equal(value, 'var(--green)', 'light active text must stay var(--green)');
   const ratio = contrastRatio(resolveToHex(value, 'light'), '#e6f3ee');

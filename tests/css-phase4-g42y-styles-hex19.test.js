@@ -65,5 +65,5 @@ test('G42y: migrated sites keep their surface and text roles', () => {
 test('G42y: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 439, /* G42as dark12 */ String(distinct.size));
+  assert.equal(distinct.size, 436, /* G14c8 hex1 */ String(distinct.size));
 });

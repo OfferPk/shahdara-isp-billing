@@ -39,7 +39,7 @@ test('G42i: short white hex is gone from the body', () => {
 });
 
 test('G42i: white rides the non-flipping neutral token', () => {
-  assert.equal(raw.split('var(--color-neutral-0)').length - 1, 309 /* receipt-history row + name button */);
+  assert.equal(raw.split('var(--color-neutral-0)').length - 1, 316 /* G14c8 hex1 */ /* receipt-history row + name button */);
 });
 
 test('G42i: the token is defined exactly once, in the light root', () => {
@@ -54,5 +54,5 @@ test('G42i: token value matches the literal it replaced', () => {
 test('G42i: distinct hex count stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 439, /* G42as dark12 */ String(distinct.size));
+  assert.equal(distinct.size, 436, /* G14c8 hex1 */ String(distinct.size));
 });

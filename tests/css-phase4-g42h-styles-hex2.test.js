@@ -43,7 +43,7 @@ test('G42h: white/neutral hex literals are gone from the body', () => {
 
 test('G42h: the family rides its non-flipping neutral tokens', () => {
   // G42i: short white slice added its sites to neutral-0.
-  const want = { '--color-neutral-0': 309 /* receipt-history row + name button ride neutral-0 */, '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
+  const want = { '--color-neutral-0': 316 /* G14c8 hex1: seven white sites ride */ /* receipt-history row + name button ride neutral-0 */, '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
     '--color-neutral-500': 5 };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);
@@ -70,5 +70,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 439, /* G42as dark12 */ String(distinct.size));
+  assert.equal(distinct.size, 436, /* G14c8 hex1 */ String(distinct.size));
 });

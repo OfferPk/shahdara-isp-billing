@@ -13892,7 +13892,23 @@ export const VISIBLE_TEXT_UR = {
   'Current month': 'رواں مہینہ',
   'Outstanding balance': 'بقایا رقم',
   'Manual active status · active subscriptions': 'دستی فعال حیثیت · فعال سبسکرپشنز',
-  'No promises recorded yet': 'ابھی کوئی وعدہ درج نہیں ہوا'
+  'No promises recorded yet': 'ابھی کوئی وعدہ درج نہیں ہوا',
+  // CSS Phase 4 G22j9 (content-words slice 152): the wider
+  // census continues with the dashboard eyebrow, loading
+  // and simulator words, exact-match like the entries
+  // above. Proper names, emoji labels, short codes and
+  // doubled labels stay skipped. The aria lane is
+  // closed, so this slice adds visible words only.
+  'AREA DRILLDOWN': 'علاقے کی تفصیل',
+  'Loading areas...': 'علاقے لوڈ ہو رہے ہیں...',
+  'OFFICIAL EXECUTIVE BRIEFING': 'باضابطہ انتظامی خلاصہ',
+  'Loading at-risk subscriber roster...': 'خطرے والے صارفین کی فہرست لوڈ ہو رہی ہے...',
+  'Wholesale Bulk (-20%)': 'ہول سیل بلک (-20%)',
+  'Upstream Hike (+15%)': 'اپ اسٹریم اضافہ (+15%)',
+  'Retail Fee (+10%)': 'ریٹیل فیس (+10%)',
+  'Projected Revenue': 'متوقع آمدنی',
+  'Calculating package profitability...': 'پیکج کے منافع کا حساب ہو رہا ہے...',
+  'Calculating cohort lifetime metrics...': 'گروہ کی زندگی بھر کی پیمائش کا حساب ہو رہا ہے...'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

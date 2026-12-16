@@ -480,7 +480,7 @@ body.drawer-open {
     transform: none !important;
     visibility: visible;
     z-index: 90;
-    box-shadow: none;
+    box-shadow: var(--elevation-0);
     border-right: 1px solid var(--line);
     transition: width var(--motion-slow) cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -595,7 +595,7 @@ body.drawer-open {
   color: var(--white);
   border: none;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(14, 91, 77, 0.35);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--color-brand-600) 35%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -747,7 +747,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 
 .network-status-dot.online {
   background: var(--color-emerald);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-emerald) 25%, transparent);
 }
 
 .network-status-dot.offline {
@@ -1018,7 +1018,7 @@ kbd {
   background: var(--green);
   color: var(--white);
   font: 700 var(--text-px-18)/var(--leading-1) system-ui, sans-serif;
-  box-shadow: 0 2px 8px rgba(14, 91, 77, 0.35);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-brand-600) 35%, transparent);
 }
 
 .mobile-action-sheet-backdrop {
@@ -1636,7 +1636,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
 .network-status-dot.syncing {
   background: var(--ds-strip-blue);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ds-strip-blue) 25%, transparent);
   animation: pulse-warn 1.2s ease-in-out infinite;
 }
 
@@ -2241,7 +2241,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   background: var(--green);
   color: var(--white);
   border: 2px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 4px 16px rgba(14, 91, 77, 0.4);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-brand-600) 40%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3136,7 +3136,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   background: var(--green);
   color: var(--white);
   border-color: var(--green);
-  box-shadow: 0 2px 8px rgba(14, 91, 77, 0.25);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-brand-600) 25%, transparent);
 }
 
 .wizard-step-pill.is-active .step-num {
@@ -3288,7 +3288,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .wizard-textarea:focus {
   border-color: var(--green);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(14, 91, 77, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-600) 15%, transparent);
 }
 
 .wizard-hint {
@@ -8585,7 +8585,7 @@ body {
   padding: var(--space-3) 18px;
   background: linear-gradient(135deg, var(--ds-footer-good) 0%, var(--qc-mint-bg) 100%);
   border-bottom: 1px solid var(--qc-mint-border);
-  box-shadow: 0 4px 12px rgba(14, 91, 77, 0.08);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   font-family: inherit;
   position: relative;
   z-index: 95;
@@ -8674,7 +8674,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
-  box-shadow: 0 2px 6px rgba(14, 91, 77, 0.25);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-brand-600) 25%, transparent);
   transition: background var(--motion-med) ease, transform calc(var(--motion-slow) / 2) ease;
   overflow-wrap: anywhere;
 }

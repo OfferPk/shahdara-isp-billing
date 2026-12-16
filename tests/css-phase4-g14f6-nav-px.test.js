@@ -50,8 +50,9 @@ test('G14f6: px census falls by the slice, fences hold', () => {
 });
 
 test('G14f6: spacing tail stays literal until named', () => {
-  // 14/18px padding/gap have no spacing token; borrowing a
-  // radius token would misname the value, so they stay.
+  // G14f9 re-pin: --space-3-5 / --space-4-5 now name the
+  // tail in tokens.css; nav sites stay literal until the
+  // nav consumer slice rides them.
   assert.match(css, /padding: 14px/);
   assert.match(css, /gap: 18px/);
 });

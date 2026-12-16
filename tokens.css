@@ -173,7 +173,13 @@
      One new token only; --text-table-head (11px) supplies the font. */
   --space-2-5: 10px;
   --space-3: 12px;
+  /* G14f9: the nav spacing tail half-steps, on the same
+     pattern as --space-2-5 above; defined once, never
+     redefined for dark, so consumer sites ride tokens at
+     identical values. */
+  --space-3-5: 14px;
   --space-4: 16px;
+  --space-4-5: 18px;
   --space-5: 20px;
   --space-6: 24px;
 

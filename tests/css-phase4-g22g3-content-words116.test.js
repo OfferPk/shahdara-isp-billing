@@ -75,8 +75,8 @@ test('G22g3: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand two hundred twenty-five visible entries before
   // this slice, ten added here; six hundred sixty-six aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1325); // G22h2 slice 125 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 726); // G22h2 slice 125 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1335); // G22h3 slice 126 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 732); // G22h3 slice 126 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22g3: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Back to customer list');
   const meterEl = ariaEl('Payment Confirmation and Receipt');
-  const otherEl = ariaEl('Closing month');
+  const otherEl = ariaEl('Counted cash');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22g3: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک فہرست پر واپس');
   assert.equal(meterEl.attrs['aria-label'], 'ادائیگی تصدیق اور رسید');
-  assert.equal(otherEl.attrs['aria-label'], 'Closing month', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Counted cash', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Back to customer list');
   assert.equal(meterEl.attrs['aria-label'], 'Payment Confirmation and Receipt');
-  assert.equal(otherEl.attrs['aria-label'], 'Closing month');
+  assert.equal(otherEl.attrs['aria-label'], 'Counted cash');
 });

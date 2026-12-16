@@ -103,7 +103,7 @@
 .bc-search-box { position: relative; overflow-wrap: anywhere; }
 .bc-search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; overflow-wrap: anywhere; }
 #bulkCollectSearch.bc-search-input {
-  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: 17px; font-weight: 600;
+  width: 100%; min-height: 52px; padding: 0 14px 0 42px; font-size: var(--text-px-17); font-weight: 600;
   border: 2px solid var(--green); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
 }
 /* Item 5: one clean theme border on focus, no double ring.
@@ -190,7 +190,7 @@
 .bc-badge-added { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bc-row-entry { display: flex; align-items: center; gap: var(--space-1-5); overflow-wrap: anywhere; }
 #bulkCollectModal .bc-amount {
-  flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 var(--space-2); font-size: 17px; font-weight: 700; text-align: right;
+  flex: 0 0 auto; width: 84px; min-width: 0; min-height: 44px; padding: 0 var(--space-2); font-size: var(--text-px-17); font-weight: 700; text-align: right;
   border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink);
 }
 .bc-amount:focus { outline: 3px solid color-mix(in srgb, var(--green) 35%, transparent); border-color: var(--green); background: var(--surface); }

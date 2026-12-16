@@ -57,9 +57,9 @@ test('G33f-4: shorthand weight/size/leading preserved at sample sites', () => {
   // 800 stays 800 in the text (clamp behaviour unchanged; the
   // unlock decision is G33a, not this slice).
   assert.ok(sheets['bulk-collect.css'].includes('font: 800 1rem var(--font-sans);'));
-  assert.ok(sheets['screen-router.css'].includes('font: 800 22px/var(--leading-1-15) var(--font-sans);'));
+  assert.ok(sheets['screen-router.css'].includes('font: 800 var(--text-px-22)/var(--leading-1-15) var(--font-sans);', 'G13m9 exact px token'));
   assert.ok(sheets['payments-list.css'].includes('font: 700 13px/var(--leading-1-3) var(--font-sans);'));
-  assert.ok(sheets['ui-feedback.css'].includes('font: 800 18px/var(--leading-1-25) var(--font-sans);'));
+  assert.ok(sheets['ui-feedback.css'].includes('font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans);', 'G13m9 exact px token'));
 });
 
 test('G33f-5: no shorthand still names a literal family in the small lane', () => {

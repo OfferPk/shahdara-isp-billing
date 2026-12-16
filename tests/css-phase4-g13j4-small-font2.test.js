@@ -53,7 +53,7 @@ test('G13j4: 15px sites stay literal, no card-name misuse', () => {
 
 test('G13j4: small-lane font census after slice 2', () => {
   const all = lits();
-  assert.equal(all.length, 26); // G13j6 font 3: 39 - 13 screen-router converted
+  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
   // 18 convertible by value: screen-router 13 for the
   // next slice plus the 5 semantic-blocked 15px sites.
   assert.equal(all.filter((v) => TXT.has(v)).length, 5); // G13j6: only the 5 semantic-blocked 15px sites remain

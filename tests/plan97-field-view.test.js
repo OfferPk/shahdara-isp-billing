@@ -102,9 +102,9 @@ test('Plan 97: field-view module is pure — no imports, no storage, no DOM', ()
 
 test('Plan 97: CSS gives large high-contrast figures and thumb-sized targets, tokens only', () => {
   const css = read('field-view.css');
-  const due = css.match(/\.field-mode-due-line strong \{[^}]*font-size: (\d+)px[^}]*border: 2px solid var\(--ink\)/s);
+  const due = css.match(/\.field-mode-due-line strong \{[^}]*font-size: var\(--text-px-(\d+)\)[^}]*border: 2px solid var\(--ink\)/s); // G13m9: exact px token carries the value
   assert.ok(due && Number(due[1]) >= 28, 'sheet due figure must be >= 28px with an ink border');
-  const listDue = css.match(/\.field-mode-customer-due \{[^}]*font-size: (\d+)px/s);
+  const listDue = css.match(/\.field-mode-customer-due \{[^}]*font-size: var\(--text-px-(\d+)\)/s); // G13m9: exact px token carries the value
   assert.ok(listDue && Number(listDue[1]) >= 24, 'list due figure must be >= 24px');
   const action = css.match(/\.field-mode-action-btn \{[^}]*min-height: (\d+)px/s);
   assert.ok(action && Number(action[1]) >= 56, 'primary actions must be >= 56px tall');

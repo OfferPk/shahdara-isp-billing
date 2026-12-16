@@ -92,7 +92,7 @@ button.toast-action-btn:not([hidden]) {
 .tsx .toast-action-btn:focus-visible, .tsx-close:focus-visible { outline: 3px solid var(--color-emerald-light); outline-offset: 2px; }
 .tsx-close {
   width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--color-neutral-200); font-size: 22px; line-height: var(--leading-1); cursor: pointer;
+  background: transparent; color: var(--color-neutral-200); font-size: var(--text-px-22); line-height: var(--leading-1); cursor: pointer;
 }
 @media (hover: hover) {
   .tsx-close:hover { background: color-mix(in srgb, var(--color-neutral-0) 8%, transparent); color: var(--white); }
@@ -120,7 +120,7 @@ button.toast-action-btn:not([hidden]) {
 .app-confirm-icon { width: 40px; height: 40px; border-radius: var(--ds-radius); display: grid; place-items: center; font-size: var(--text-lg); background: var(--mint); overflow-wrap: anywhere; }
 .app-confirm[data-tone="danger"] .app-confirm-icon { background: var(--color-danger-bg); }
 .app-confirm[data-tone="warning"] .app-confirm-icon { background: var(--amber-bg); }
-.app-confirm-title { margin: 0; font: 800 18px/var(--leading-1-25) var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
+.app-confirm-title { margin: 0; font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-subject { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-2); font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
 .app-confirm-message { margin: 0; color: var(--muted); line-height: var(--leading-1-5); font-size: var(--text-sm); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .app-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: 18px; overflow-wrap: anywhere; }
@@ -201,7 +201,7 @@ button[aria-busy="true"] { pointer-events: none; }
 .payment-form button.primary-button[type="submit"]:not([hidden]) { min-height: 48px; font-size: var(--text-sm); border-radius: var(--ds-radius); margin-top: var(--space-1-5); overflow-wrap: anywhere; }
 .payment-form .primary-button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline: 2px solid var(--ds-danger-border); }
-.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 var(--space-0-5); color: var(--ds-danger); font-size: 12.5px; font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.pf-error { grid-column: 1 / -1; margin: calc(-1 * var(--space-1)) 0 var(--space-0-5); color: var(--ds-danger); font-size: var(--text-px-12-5); font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .pf-error::before { content: '⚠ '; }
 [data-theme="dark"] .payment-form [aria-invalid="true"] { border-color: var(--ds-danger) !important; outline-color: var(--color-danger-bg); }
 

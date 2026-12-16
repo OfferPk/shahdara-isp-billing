@@ -35,7 +35,7 @@ test('G13ef: transaction filters/meta/day-header wrap anywhere', () => {
   const pl = strip(read('payments-list.css'));
   assert.ok(wraps(pl, '#transactionsView .transaction-filters'));
   assert.ok(wraps(pl, '#transactionsView .transaction-filter-actions'));
-  assert.ok(pl.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: 12.5px; overflow-wrap: break-word; overflow-wrap: anywhere; }'));
+  assert.ok(pl.includes('.tx-details .transaction-meta, .tx-details .transaction-context { margin: 0; font-size: var(--text-px-12-5); overflow-wrap: break-word; overflow-wrap: anywhere; }'));
   assert.ok(pl.includes('#transactionsList .tx-day-header { font-size: var(--text-xs); margin-top: var(--space-1-5); overflow-wrap: anywhere; }'));
 });
 
@@ -48,7 +48,7 @@ test('G13ef: detail title/save/home regions wrap anywhere', () => {
 
 test('G13ef: easypaisa KPI value and field due wrap anywhere', () => {
   const pi = strip(read('payments-inbox.css'));
-  assert.ok(pi.includes('.easypaisa-kpi-card .kpi-value {\n    font-size: 18px;\n    overflow-wrap: anywhere;'));
+  assert.ok(pi.includes('.easypaisa-kpi-card .kpi-value {\n    font-size: var(--text-px-18);\n    overflow-wrap: anywhere;'));
   assert.ok(wraps(strip(read('field-view.css')),
     '.field-mode-view.field-view-big .field-mode-customer-due'));
 });

@@ -26,11 +26,11 @@
   overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-customer-main strong {
-  font-size: 19px;
+  font-size: var(--text-px-19);
   overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-customer-due {
-  font-size: 26px;
+  font-size: var(--text-px-26);
   font-weight: 800;
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -45,11 +45,11 @@
   overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-due-line {
-  font-size: 18px;
+  font-size: var(--text-px-18);
   overflow-wrap: break-word; overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-due-line strong {
-  font-size: 30px;
+  font-size: var(--text-px-30);
   font-weight: 800;
   color: var(--ink);
   background: var(--surface);
@@ -68,13 +68,13 @@
    back to list) and the search/zone controls: thumb-sized targets. */
 .field-mode-view.field-view-big .field-mode-action-btn {
   min-height: 56px;
-  font-size: 17px;
+  font-size: var(--text-px-17);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-search {
   min-height: 56px;
-  font-size: 17px;
+  font-size: var(--text-px-17);
   overflow-wrap: anywhere;
 }
 .field-mode-view.field-view-big .field-mode-zone-chip {

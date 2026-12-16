@@ -44,12 +44,12 @@ test('G13j0: only off-token font sizes left in ui-feedback', () => {
   const css = strip(read('ui-feedback.css'));
   const vals = [...css.matchAll(/font-size\s*:\s*([\d.]+)px/g)]
     .map((m) => Number(m[1]));
-  assert.deepEqual(vals.sort((a, b) => a - b), [12.5, 22]);
+  assert.deepEqual(vals.sort((a, b) => a - b), []); // G13m9: off-scale px sizes ride --text-px-* tokens
 });
 
 test('G13j0: small-lane font census after slice 1', () => {
   const all = lits('font-size');
-  assert.equal(all.length, 26); // G13j6 font 3: 39 - 13 screen-router converted
+  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
   assert.equal(all.filter((v) => TXT.has(v)).length, 5); // G13j6: only the 5 semantic-blocked 15px sites remain
 });
 

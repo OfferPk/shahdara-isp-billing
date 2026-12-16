@@ -63,6 +63,19 @@
   --leading-px-16: 16px;
   --leading-px-17: 17px;
   --leading-px-18: 18px;
+  /* G13m9: exact off-scale px font sizes the small sheets
+     already render with, spelled --text-px-* so they can
+     never be read as the named scale steps above. The five
+     semantic-blocked 15px sites stay literal (G13j4 audit:
+     the only 15px tokens are card-name / phs-value).
+     Defined once, never redefined for dark. */
+  --text-px-12-5: 12.5px;
+  --text-px-17: 17px;
+  --text-px-18: 18px;
+  --text-px-19: 19px;
+  --text-px-22: 22px;
+  --text-px-26: 26px;
+  --text-px-30: 30px;
 
   /* Spacing — 4pt scale. G13dg half-steps: 2px and 6px are the
      two largest off-scale spacing families in dashboard.css

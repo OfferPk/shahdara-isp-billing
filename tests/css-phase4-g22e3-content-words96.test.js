@@ -75,8 +75,8 @@ test('G22e3: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand twenty-five visible entries before this slice,
   // ten added here; five hundred forty-six aria entries
   // before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1075); // G22e7 slice 100 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 576); // G22e7 slice 100 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22e3: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Reference Power P_ref');
   const meterEl = ariaEl('Select Ribbon Breakout Preset');
-  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
+  const otherEl = ariaEl('Core Scratches');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22e3: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'حوالہ پاور P_ref');
   assert.equal(meterEl.attrs['aria-label'], 'ربن بریک آؤٹ پری سیٹ منتخب کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Reference Power P_ref');
   assert.equal(meterEl.attrs['aria-label'], 'Select Ribbon Breakout Preset');
-  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
+  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches');
 });

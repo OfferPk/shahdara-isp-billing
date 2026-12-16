@@ -78,8 +78,8 @@ test('G22am: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred ninety-five visible entries before this slice,
   // ten added here; one hundred sixty-eight aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1065); // G22e6 slice 99 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 570); // G22e6 slice 99 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1075); // G22e7 slice 100 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 576); // G22e7 slice 100 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -97,7 +97,7 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Interactive Outdoor FAT Enclosure Diagram');
   const meterEl = ariaEl('OTDR Dead Zone Trace Diagram');
-  const otherEl = ariaEl('Mechanical Splice Graphical Schematic');
+  const otherEl = ariaEl('Core Scratches');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -105,10 +105,10 @@ test('G22am: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بیرونی ایف اے ٹی انکلوژر خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'او ٹی ڈی آر ڈیڈ زون خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Interactive Outdoor FAT Enclosure Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'OTDR Dead Zone Trace Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
+  assert.equal(otherEl.attrs['aria-label'], 'Core Scratches');
 });

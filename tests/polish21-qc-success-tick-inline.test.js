@@ -388,10 +388,10 @@ test('amber pending pill: success-scoped rule is gone (badge removed); global ru
   // The global rule starts at column 0 — the polish #17 C3 rule shares
   // the selector tail mid-line and would match first.
   const global = ruleBlock(stylesSrc, '\n.badge-receipt-unshared {');
-  assert.ok(global.includes('background: #f1f5f9'), 'global unshared rule must stay grey (other surfaces keep it)');
+  assert.ok(global.includes('background: var(--color-slate-100)') /* G14e2 hex4: exact-token ride, same slate */, 'global unshared rule must stay grey (other surfaces keep it)');
   assert.ok(global.includes('color: var(--color-slate-500)'), 'global unshared text must stay grey');
   const shared = ruleBlock(stylesSrc, '\n.badge-receipt-shared {');
-  assert.ok(shared.includes('background: #dcfce7'), 'sent state (green shared badge) must be untouched');
+  assert.ok(shared.includes('background: var(--ds-success-bg)') /* G14e2 hex4: exact-token ride, same green */, 'sent state (green shared badge) must be untouched');
   const badge = renderReceiptSharedBadgeHtml(false);
   assert.ok(badge.includes('WhatsApp Pending'), 'unshared badge text unchanged');
   assert.ok(badge.includes('<circle') && badge.includes('<polyline'), 'clock icon kept on the pending pill');

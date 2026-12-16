@@ -77,7 +77,7 @@ test('G42as: dark hex census zero and distinct count hold', () => {
   assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 0,
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 436, /* G14c8 hex1 */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 436, /* G14c8 hex1 */
+  assert.equal(new Set(hexes).size, 434, /* G14e2 hex4: two hues fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, /* G14e2 hex4: two hues fully ridden */
     'lowercasing distinct hex count moved');
 });

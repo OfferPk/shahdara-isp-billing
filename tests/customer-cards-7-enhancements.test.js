@@ -205,7 +205,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 436, /* G14c8 hex1 */ 'styles.css hex count 557 after G42h');
+  assert.equal(hexCount(styles), 434, /* G14e2 hex4: two hues fully ridden */ 'styles.css hex count 557 after G42h');
   assert.ok(styles.includes('var(--td-risk-high)'), 'the accent token is present'); // G42w re-pin
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

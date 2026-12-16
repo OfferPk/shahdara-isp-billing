@@ -13456,7 +13456,23 @@ export const VISIBLE_TEXT_UR = {
   'Referencing Method:': 'حوالہ طریقہ:',
   'Launch Jumper (TRC 1):': 'لانچ جمپر (TRC 1):',
   'Receive / Tail Jumper (TRC 2):': 'وصول / ٹیل جمپر (TRC 2):',
-  'Ref Power P_ref (dBm):': 'حوالہ پاور P_ref (dBm):'
+  'Ref Power P_ref (dBm):': 'حوالہ پاور P_ref (dBm):',
+  // CSS Phase 4 G22h0 (content-words slice 123): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys. The encoded-ampersand
+  // audit-log heading stays skipped like earlier ones.
+  'TRC Verification Loss (dB):': 'TRC تصدیق نقصان (dB):',
+  'Link Rx Power (dBm):': 'لنک Rx پاور (dBm):',
+  'Area / Location:': 'علاقہ / مقام:',
+  'Technician / Lead:': 'ٹیکنیشن / لیڈ:',
+  'Calibration Notes:': 'کیلیبریشن نوٹس:',
+  'Ribbon Breakout Preset:': 'ربن بریک آؤٹ پیش سیٹ:',
+  'Separation Method:': 'علیحدگی طریقہ:',
+  'Active Ribbon #:': 'فعال ربن #:',
+  'Cable Fiber Count:': 'کیبل فائبر تعداد:',
+  'Peel Length (mm):': 'چھیلنے لمبائی (mm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14471,7 +14487,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Search areas': 'علاقے تلاش کریں',
   'Package revenue share donut visualizer': 'پیکیج آمدنی حصہ ڈونٹ بصری نمائش',
   'Search packages': 'پیکیج تلاش کریں',
-  'Income vs expense trend chart': 'آمدنی بمقابلہ خرچ رجحان چارٹ'
+  'Income vs expense trend chart': 'آمدنی بمقابلہ خرچ رجحان چارٹ',
+  // CSS Phase 4 G22h0 (content-words slice 123): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Expense categories breakdown chart': 'خرچ اقسام تقسیم چارٹ',
+  'Select Evaluation Month': 'جائزہ مہینہ منتخب کریں',
+  'Month-over-Month growth and trajectory chart': 'مہینہ بہ مہینہ نمو اور رجحان چارٹ',
+  'Lineman name for bulk assign': 'اجتماعی تفویض کے لیے لائن مین نام',
+  'Filter by issue category': 'مسئلہ قسم کے مطابق فلٹر',
+  'Fault presets': 'خرابی پیش سیٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

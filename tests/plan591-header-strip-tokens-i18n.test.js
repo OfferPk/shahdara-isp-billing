@@ -288,7 +288,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // neutral fallback is dropped (it occurred exactly once in nav.css).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
-  assert.equal(hexCount('nav.css'), 3 /* G42g: 19 -> 3 */);
+  assert.equal(hexCount('nav.css'), 2 /* G42g: 19 -> 3; G33g: 3 -> 2 */);
   // tokens.css gains exactly one distinct hex: the frozen --phs-label
   // value (116 → 117). tokens.css carries no exact-count pin — this
   // records the move, it does not pin a new baseline.

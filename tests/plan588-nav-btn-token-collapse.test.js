@@ -412,7 +412,9 @@ test('G3: pending Collect Cash resolves #0e5b4d via the in-place token; pending 
 
 test('G3: fdt WhatsApp resolves #25d366 (literal, no token exists) and pending Fulfill resolves #10b981 via --color-emerald', () => {
   const wa = ruleBody(navCss, /^\.fdt-actions-row \.btn-whatsapp$/);
-  assert.match(wa, /background:\s*#25d366;/, 'fdt WhatsApp keeps its bright literal #25d366 (D4(a) — no token exists)');
+  // G33g: the bright value now rides --small-whatsapp-bright, which
+  // holds the exact former literal and never flips for dark.
+  assert.match(wa, /background:\s*var\(--small-whatsapp-bright\);/, 'fdt WhatsApp keeps its bright value via --small-whatsapp-bright (G33g)');
   const success = ruleBody(navCss, /^\.btn-success$/);
   assert.match(success, /background:\s*var\(--color-emerald\);/, 'pending Fulfill background comes from --color-emerald');
   assert.equal(resolveToken('--color-emerald', 'light'), '#10b981', '--color-emerald is #10b981');
@@ -489,7 +491,7 @@ test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fa
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
-  assert.equal(distinctHex(navCss), 3, /* G42g: nav 19 -> 3 */ 'nav.css distinct hex is exactly 162');
+  assert.equal(distinctHex(navCss), 2, /* G42g: nav 19 -> 3; G33g: 3 -> 2 */ 'nav.css distinct hex is exactly 162');
   assert.ok(distinctHex(navCss) <= 164, 'nav.css distinct hex must not exceed 164');
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead
   // baselines' #16745a/#0b624b deleted, #6caa91/#97d7bd/#1a5845

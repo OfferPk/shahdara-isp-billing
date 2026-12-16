@@ -474,7 +474,7 @@ test('plan566 G2: hex pins hold (styles.css 557 / nav.css 162 / components.css 0
   assert.equal(hexCount(styles), 439, /* G42as dark12 */ `styles.css hex count moved (${hexCount(styles)})`);
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
-  assert.equal(hexCount(navCss), 3 /* G42g nav hex 19 -> 3 */, `nav.css hex count moved (${hexCount(navCss)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
+  assert.equal(hexCount(navCss), 2 /* G42g nav hex 19 -> 3; G33g: 3 -> 2 */, `nav.css hex count moved (${hexCount(navCss)})`);  assert.equal(hexCount(components), 0, `components.css hex count moved (${hexCount(components)})`);
 });
 
 test('plan566 G3: EN and UR key sets are identical (no key added in one language only)', () => {

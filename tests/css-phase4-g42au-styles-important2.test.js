@@ -104,7 +104,8 @@ test('G42au: splice reset keeps all six flags', () => {
   // dashboard modal classes the splice elements also carry.
   const dash = read('dashboard.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(dash, /\.dashboard-modal \{[^}]*box-shadow:/);
-  assert.match(dash, /\.dashboard-modal-card \{[^}]*border: 1px/);
+  // G13o7: border width rides --border-width (exact 1px).
+  assert.match(dash, /\.dashboard-modal-card \{[^}]*border: var\(--border-width\)/);
   const html = read('index.html');
   assert.ok(html.indexOf('styles.css') < html.indexOf('dashboard.css'),
     'dashboard sheet loads after styles');

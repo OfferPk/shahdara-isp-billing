@@ -70,11 +70,12 @@ test('G22m: no-activity badge is neutral, borders re-pointed', () => {
   const body = bodyOf('.badge-no-activity');
   assert.match(body, /background: var\(--surface-soft\);/);
   assert.match(body, /color: var\(--muted\);/);
-  assert.match(body, /border: 1px solid var\(--line\);/);
+  // G13o7: border width rides --border-width (exact 1px).
+  assert.match(body, /border: var\(--border-width\) solid var\(--line\);/);
   assert.match(bodyOf('.badge-exceeded'),
-    /border: 1px solid var\(--ds-success-border\);/);
+    /border: var\(--border-width\) solid var\(--ds-success-border\);/);
   assert.match(bodyOf('.status-high'),
-    /border: 1px solid var\(--ds-danger-border\);/);
+    /border: var\(--border-width\) solid var\(--ds-danger-border\);/);
   assert.match(bodyOf('.badge-expansion'),
     /border-color: var\(--ds-success-border\);/);
 });

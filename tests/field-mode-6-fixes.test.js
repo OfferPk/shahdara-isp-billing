@@ -215,6 +215,6 @@ test('field-mode 6 fixes (fix 5): one crisp focus ring on search + panel amount 
   assert.ok(block.includes('.field-mode-advance-amount:focus-visible'), 'advance amount covered');
   assert.ok(block.includes('.field-mode-loose-change:focus-visible'), 'loose change covered');
   assert.match(block, /outline: none !important;/, 'outline removed');
-  assert.match(block, /border: 1.5px solid var\(--color-success\);/, '1.5px success border (G44b: specificity wins, flag dropped)');
+  assert.match(block, /border: var\(--border-width-1-5\) solid var\(--color-success\);/, '1.5px success border rides the exact accent token (G13w1; G44b: specificity wins, flag dropped)');
   assert.match(block, /box-shadow: 0 0 0 3px color-mix\(in srgb, var\(--color-success\) 14%, transparent\);/, '3px success ring (G44b)');
 });

@@ -41,7 +41,7 @@ test('G44b: pending icon keeps only the floor-beating min-height flag', () => {
 
 test('G44b: load-bearing flags stay (floor, focus, dark, inline)', () => {
   assert.ok(code.includes('outline: none !important'), 'focus outline vs baseline');
-  assert.ok(!rule('.field-mode-search:focus-visible,\n.field-mode-advance-amount:focus-visible,\n.field-mode-loose-change:focus-visible').includes('border: 1.5px solid var(--color-success) !important'));
+  assert.ok(!rule('.field-mode-search:focus-visible,\n.field-mode-advance-amount:focus-visible,\n.field-mode-loose-change:focus-visible').includes('border: var(--border-width-1-5) solid var(--color-success) !important')); // G13w1: accent token spelling, flag still absent
   assert.ok(code.includes('[data-theme="dark"] input[readonly]'), 'readonly dark twin');
   assert.ok(code.includes('display: grid !important'), 'analytics inline-style override');
   assert.ok(code.includes('min-height: 24px !important'), 'additional defeater');

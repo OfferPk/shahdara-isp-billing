@@ -105,7 +105,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .easypaisa-kpi-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   padding: var(--space-4);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--small-shadow-inbox) 4%, transparent);
@@ -155,7 +155,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 /* Filter & Search Toolbar */
 .easypaisa-filter-toolbar {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-3) 14px;
   display: flex;
@@ -174,7 +174,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
   color: var(--ink);
@@ -193,7 +193,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .filter-selects-group select {
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
@@ -204,7 +204,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 /* Transactions Table */
 .easypaisa-table-card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
   box-shadow: 0 4px 16px color-mix(in srgb, var(--small-shadow-inbox) 5%, transparent);
   overflow-x: auto;
@@ -229,13 +229,13 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   color: var(--color-ink-soft);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   white-space: nowrap;
 }
 
 .easypaisa-table td {
   padding: 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-width) solid var(--line);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
@@ -362,7 +362,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   max-width: 240px;
   min-height: 38px;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-xs);
   background: var(--surface);
   color: var(--ink);
@@ -412,7 +412,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   padding: 48px var(--space-4);
   text-align: center;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-16);
 }
 
@@ -464,7 +464,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   max-width: 540px;
   width: 90%;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--modal-surface);
   color: var(--ink);
   padding: var(--space-5);
@@ -492,7 +492,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .easypaisa-form .form-input {
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   font: 500 var(--text-sm) var(--font-sans);
   background: var(--surface);
@@ -525,7 +525,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 .form-textarea {
   width: 100%;
   padding: var(--space-2-5);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   font: 500 var(--text-tab) var(--font-sans);
   background: var(--surface);
@@ -536,7 +536,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .modal-separator {
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
   margin: var(--space-2) 0;
 }
 
@@ -599,7 +599,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    for review inside the Inbox. Token-only styles, no new hex. */
 .easypaisa-wallet-review {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   /* More Tab polish (Nov 2026): the blue left border becomes DS-0
      Emerald — the review card is the action surface. */
   border-left: 5px solid var(--ds-brand);
@@ -660,7 +660,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
   gap: var(--space-2-5);
   flex-wrap: wrap;
   padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--ds-radius);
   background: var(--surface-soft);
   overflow-wrap: anywhere;
@@ -713,7 +713,7 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 .wallet-review-dup {
   padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   border-radius: var(--ds-radius);
   background: var(--color-warning-bg);
   overflow-wrap: anywhere;
@@ -800,11 +800,11 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
 
 /* G46a contrast tail: inbox badges keep an edge in forced colours. */
 @media (forced-colors: active) {
-  .badge, .matched-cust-badge, .col-txnid .txnid-badge { border: 1px solid CanvasText; }
+  .badge, .matched-cust-badge, .col-txnid .txnid-badge { border: var(--border-width) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
-  .badge, .matched-cust-badge { border: 1px solid var(--muted); }
-  .col-txnid .txnid-badge { border: 1px solid var(--muted); }
+  .badge, .matched-cust-badge { border: var(--border-width) solid var(--muted); }
+  .col-txnid .txnid-badge { border: var(--border-width) solid var(--muted); }
 }
 
 /* G43h small dark: the success label rides the non-flipping success

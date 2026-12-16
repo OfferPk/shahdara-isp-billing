@@ -1,3 +1,5 @@
+// G13p0: border width rides var(--border-width) (exactly 1px);
+// exact-rule spelling updated, intent preserved.
 // CSS Phase 4 G13k2 — dashboard rgba/hex audit 1
 // (dashboard.css only). Census at base: 22 rgb() alpha sites,
 // 2 solid rgb() sites, 2 print hex values. Token-exact audit:
@@ -47,7 +49,7 @@ test('G13k2-2: daily-closing base rides the token, twin keeps the literal', () =
 });
 
 test('G13k2-3: print slip ink respelled at the same values', () => {
-  assert.ok(css.includes('border: 1px solid rgb(24 46 42) !important;'));
+  assert.ok(css.includes('border: var(--border-width) solid rgb(24 46 42) !important;'));
   assert.ok(css.includes('color: black !important;'));
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));

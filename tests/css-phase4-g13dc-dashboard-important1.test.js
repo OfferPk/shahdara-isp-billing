@@ -1,3 +1,5 @@
+// G13p0: border width rides var(--border-width) (exactly 1px);
+// exact-rule spelling updated, intent preserved.
 // CSS Phase 4 G13dc — dashboard important tail 1. Census at base: 21
 // flagged declarations (G44c load-bearing remainder). Two print border
 // flags were redundant: the equal-specificity base borders lose to the
@@ -34,5 +36,5 @@ test('G13dc: dark twins only recolour borders, never restyle them', () => {
 
 test('G13dc: remaining print flags stay load-bearing', () => {
   assert.equal((print.match(/display: none !important;/g) || []).length, 3);
-  assert.match(print, /\.briefing-slip \{[^}]*border: 1px solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
+  assert.match(print, /\.briefing-slip \{[^}]*border: var\(--border-width\) solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
 });

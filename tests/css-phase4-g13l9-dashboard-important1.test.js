@@ -1,3 +1,5 @@
+// G13p0: border width rides var(--border-width) (exactly 1px);
+// exact-rule spelling updated, intent preserved.
 // CSS Phase 4 G13l9 — dashboard important audit 1. Census at base: 19
 // flagged declarations, and the audit verdict is that every one is
 // load-bearing, so this slice demotes none and pins the reasons:
@@ -42,7 +44,7 @@ test('G13l9: briefing print sizing and ink keep their flags', () => {
   assert.match(print, /dialog#dashboardBriefingModal \{[^}]*padding: 0 !important;[^}]*margin: 0 !important;[^}]*max-width: 100% !important;[^}]*width: 100% !important;/);
   assert.match(print, /\.briefing-modal-card \{[^}]*background: transparent !important;/);
   assert.match(print, /\.briefing-slip-wrapper \{[^}]*background: transparent !important;/);
-  assert.match(print, /\.briefing-slip \{[^}]*border: 1px solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
+  assert.match(print, /\.briefing-slip \{[^}]*border: var\(--border-width\) solid rgb\(24 46 42\) !important;[^}]*background: var\(--surface\) !important;[^}]*color: black !important;/);
 });
 
 test('G13l9: worklist header sizes keep their flags', () => {

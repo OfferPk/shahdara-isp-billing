@@ -607,7 +607,7 @@ input[readonly], textarea[readonly] {
 .uptime-certificate-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .uptime-certificate-customer { margin: 0 0 var(--space-3); font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .uptime-certificate-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; overflow-wrap: anywhere; }
-.uptime-certificate-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; }
+.uptime-certificate-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 1 1 180px; overflow-wrap: anywhere; }
 .uptime-certificate-month {
   min-height: 42px;
   padding: var(--space-2) var(--space-3);
@@ -636,7 +636,7 @@ input[readonly], textarea[readonly] {
 .contrib-warn { margin: var(--space-2) 0; font-size: 13px; color: var(--amber); background: var(--amber-bg); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2) var(--space-2-5); overflow-wrap: break-word; }
 .contrib-rows { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; overflow-wrap: anywhere; }
 .contrib-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5); background: var(--surface); overflow-wrap: anywhere; }
-.contrib-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; color: var(--muted); flex: 1 1 120px; min-width: 0; }
+.contrib-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 12px; color: var(--muted); flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
 .contrib-field input { width: 100%; min-width: 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface); color: var(--ink); font-size: 16px; }
 .contrib-remove-btn { flex: 0 0 auto; }
 /* SISP-117: upstream SLA & rebate claim log. Theme tokens only — no hardcoded surfaces, so dark mode stays correct. */
@@ -732,7 +732,7 @@ input[readonly], textarea[readonly] {
 .splitter-port-dead { border-color: var(--color-overdue); }
 .splitter-port-dead-label { color: var(--color-overdue); font-weight: 700; overflow-wrap: break-word; }
 .splitter-port-action { align-self: flex-start; margin-top: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xs); color: var(--ink); cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
-.port-swap-lock-option { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 13px; color: var(--ink); }
+.port-swap-lock-option { display: flex; gap: var(--space-2); align-items: flex-start; margin: var(--space-3) 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .port-swap-error { color: var(--color-overdue); font-size: 13px; margin: var(--space-2) 0; overflow-wrap: break-word; }
 .port-swap-actions { margin-top: var(--space-3); display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .splitter-map-weak-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
@@ -791,7 +791,7 @@ input[readonly], textarea[readonly] {
 .dfib-core-status { font-size: 12px; color: var(--ink); overflow-wrap: break-word; }
 .dfib-core-box { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
 .dfib-core-missing { color: var(--color-overdue); overflow-wrap: anywhere; }
-.dfib-core-set { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); }
+.dfib-core-set { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-1); overflow-wrap: anywhere; }
 .dfib-swap-btn { align-self: flex-start; margin-top: 6px; }
 .dfib-history { margin-top: var(--space-2-5); }
 .dfib-history h4 { margin: 0 0 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
@@ -1713,11 +1713,11 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    migrated onto .ds-status--baqaya (top of file). */
 .complaint-fix-collect-row, .ticket-fix-collect-row { margin: 0; }
 .complaint-register-card .complaint-fix-collect-row { justify-content: flex-start; }
-.ticket-resolve-collect { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--amber); background: var(--amber-bg); border-radius: var(--radius-md); padding: var(--space-2); }
+.ticket-resolve-collect { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--amber); background: var(--amber-bg); border-radius: var(--radius-md); padding: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-resolve-form { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .ticket-resolve-line { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); overflow-wrap: anywhere; }
-.ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); }
+.ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .profile-tickets-warning { color: var(--amber); font-weight: 700; overflow-wrap: break-word; }
 .profile-tickets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .profile-tickets-list li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
@@ -1792,7 +1792,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-card p strong { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
 .outage-impact-card .outage-impact-message { display: block; color: var(--ink); overflow-wrap: break-word; }
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); overflow-wrap: anywhere; }
 .profile-outage-section { margin-top: var(--space-4); }
 .profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
@@ -2055,7 +2055,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    owner-month-report.js (paper black-on-white), like Owner Khata's. */
 .owner-month-report-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
 .owner-month-report-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
-.owner-month-report-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 0 1 220px; }
+.owner-month-report-field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--muted); min-width: 180px; flex: 0 1 220px; overflow-wrap: anywhere; }
 .owner-month-report-summary { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
 .owner-month-report-body .owner-month-report-section { margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .owner-month-report-body .owner-month-report-section h3 { font-size: 14px; margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
@@ -2400,7 +2400,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-form h3 { margin: 0 0 var(--space-1); color: var(--ink); overflow-wrap: anywhere; }
 .power-zones-label { font-size: 13px; color: var(--ink); overflow-wrap: break-word; }
 .power-zones { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.power-zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
+.power-zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .power-zones-empty { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .power-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .power-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -2804,6 +2804,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 700;
   color: var(--muted);
   flex: 0 0 auto;
+  overflow-wrap: anywhere;
 }
 .uptime-month-label select {
   min-height: 38px;
@@ -3133,6 +3134,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .qc-late-fee-waiver-row input[type="checkbox"] {
   width: 20px;
@@ -3245,7 +3247,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-row.is-warn { border-color: var(--amber); }
 .bci-row.is-error { border-color: var(--color-overdue); overflow-wrap: anywhere; }
 .bci-row-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
-.bci-include { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.bci-include { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .bci-line { font-weight: 700; overflow-wrap: anywhere; }
 .bci-chip { font-size: var(--text-xs); font-weight: 700; padding: 3px var(--space-2); border-radius: var(--radius-pill); background: var(--surface-soft); color: var(--muted); white-space: nowrap; }
 .bci-chip-ok { background: var(--mint); color: var(--green); }

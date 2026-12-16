@@ -13518,7 +13518,22 @@ export const VISIBLE_TEXT_UR = {
   'Inspection Observations / Notes:': 'معائنہ مشاہدات / نوٹس:',
   'Cleaning Scenario Preset:': 'صفائی صورتحال پیش سیٹ:',
   'Port / Location:': 'پورٹ / مقام:',
-  'Cleaning Tool Selected:': 'منتخب صفائی آلہ:'
+  'Cleaning Tool Selected:': 'منتخب صفائی آلہ:',
+  // CSS Phase 4 G22h4 (content-words slice 127): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Contaminant Type Identified:': 'شناخت شدہ آلودگی کی قسم:',
+  'Relative Humidity RH (%):': 'اضافی نمی RH (%):',
+  'Clicks / Swipes Applied:': 'لگائے گئے کلک / سوائپ:',
+  'Sanitation Technician:': 'صفائی ٹیکنیشن:',
+  'Field Notes:': 'فیلڈ نوٹس:',
+  'TOOL CARTRIDGE LIFE:': 'ٹول کارٹریج عمر:',
+  'TELCORDIA RECOMMENDED WORKFLOW STEPS:': 'TELCORDIA تجویز کردہ ورک فلو مراحل:',
+  'Test Scenario Preset:': 'ٹیسٹ صورتحال پیش سیٹ:',
+  'OTDR Pulse Width:': 'OTDR پلس چوڑائی:',
+  'Launch Length:': 'لانچ لمبائی:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14565,7 +14580,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Matrix month': 'میٹرکس مہینہ',
   'Roznamcha date': 'روزنامچہ تاریخ',
   'Expense amount': 'خرچ رقم',
-  'Expense note': 'خرچ نوٹ'
+  'Expense note': 'خرچ نوٹ',
+  // CSS Phase 4 G22h4 (content-words slice 127): the next unkeyed
+  // UI aria-labels from the census, exact-match. Currency note
+  // labels stay skipped for the money-format rule.
+  'Counted cash': 'گنی ہوئی نقدی',
+  'Converter side': 'کنورٹر طرف',
+  'Customer name': 'گاہک کا نام',
+  'Drum label': 'ڈرم لیبل',
+  'Linked stock item': 'منسلک اسٹاک آئٹم',
+  'Drum length in meters': 'ڈرم لمبائی میٹر میں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

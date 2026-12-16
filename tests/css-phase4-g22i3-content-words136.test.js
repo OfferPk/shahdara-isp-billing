@@ -75,8 +75,8 @@ test('G22i3: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand four hundred twenty-five visible entries
   // before this slice, ten added here; seven hundred
   // eighty-six aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1495); // G22i9 slice 142 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 828); // G22i9 slice 142 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1505); // G22j0 slice 143 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 834); // G22j0 slice 143 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22i3: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Filter cheat-sheet by zone');
   const meterEl = ariaEl('Group partial split mode');
-  const otherEl = ariaEl('Staff collection performance chart');
+  const otherEl = ariaEl('Promise follow-up filters');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22i3: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'زون کے مطابق چیٹ شیٹ فلٹر کریں');
   assert.equal(meterEl.attrs['aria-label'], 'گروپ جزوی تقسیم موڈ');
-  assert.equal(otherEl.attrs['aria-label'], 'Staff collection performance chart', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Promise follow-up filters', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Filter cheat-sheet by zone');
   assert.equal(meterEl.attrs['aria-label'], 'Group partial split mode');
-  assert.equal(otherEl.attrs['aria-label'], 'Staff collection performance chart');
+  assert.equal(otherEl.attrs['aria-label'], 'Promise follow-up filters');
 });

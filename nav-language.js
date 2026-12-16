@@ -13758,7 +13758,22 @@ export const VISIBLE_TEXT_UR = {
   'Surface Morphology Defect:': 'سطحی ساخت خرابی:',
   'Certified Specialist:': 'تصدیق شدہ ماہر:',
   'Field / Enclosure Location:': 'فیلڈ / انکلوژر مقام:',
-  'Technician Metrology Notes:': 'ٹیکنیشن پیمائش نوٹس:'
+  'Technician Metrology Notes:': 'ٹیکنیشن پیمائش نوٹس:',
+  // CSS Phase 4 G22j0 (content-words slice 143): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Span Length (km):': 'اسپین لمبائی (km):',
+  'Primary Event (km):': 'بنیادی واقعہ (km):',
+  'Primary Refl (dB):': 'بنیادی انعکاس (dB):',
+  'Candidate Event (km):': 'امیدوار واقعہ (km):',
+  'Candidate Refl (dB):': 'امیدوار انعکاس (dB):',
+  'OTDR Lead:': 'OTDR لیڈ:',
+  'Route Location:': 'راستہ مقام:',
+  'Metrology Notes:': 'پیمائش نوٹس:',
+  'Route / Span Description:': 'راستہ / اسپین تفصیل:',
+  'Mass Ribbon Splicer Model:': 'ماس ربن اسپلائسر ماڈل:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14949,7 +14964,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Filter by area': 'علاقے کے مطابق چھانٹیں',
   'Select collection period': 'وصولی مدت منتخب کریں',
   'Filter collection channel': 'وصولی چینل چھانٹیں',
-  'Search collectors': 'وصول کنندگان تلاش کریں'
+  'Search collectors': 'وصول کنندگان تلاش کریں',
+  // CSS Phase 4 G22j0 (content-words slice 143): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Staff collection performance chart': 'عملہ وصولی کارکردگی چارٹ',
+  'Copy action list': 'عمل فہرست نقل کریں',
+  'Close pending actions': 'زیر التوا اعمال بند کریں',
+  'Filter pending actions': 'زیر التوا اعمال چھانٹیں',
+  'Pending actions list': 'زیر التوا اعمال فہرست',
+  'Close wada modal': 'وعدہ موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

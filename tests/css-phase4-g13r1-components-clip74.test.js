@@ -66,7 +66,9 @@ test('G13r1-4: design ellipsis and nowrap sites kept', () => {
 
 test('G13r1-5: lines keep their styling, only wrap added; no hex', () => {
   assert.match(ruleBody('.xest-field'), /min-width:\s*0;/);
-  assert.match(ruleBody('.self-test-panel'), /border-top:\s*1px solid var\(--line\);/);
+  // G13y8 rode the width onto var(--border-width) (exactly
+  // 1px); the line colour and styling intent are unchanged.
+  assert.match(ruleBody('.self-test-panel'), /border-top:\s*var\(--border-width\) solid var\(--line\);/);
   assert.match(ruleBody('.revstream-card'), /box-shadow:\s*var\(--shadow\);/);
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.equal(distinct.size, 0);

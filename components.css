@@ -1160,8 +1160,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   text-transform: uppercase;
   overflow-wrap: break-word;
 }
-.field-mode-hud-tile--remaining .field-mode-hud-label { color: var(--fm-hud-amber-label); }
-.field-mode-hud-tile--collected .field-mode-hud-label { color: var(--qc-mint-strong-text); }
+.field-mode-hud-tile--remaining .field-mode-hud-label { color: var(--fm-hud-amber-label); overflow-wrap: anywhere; }
+.field-mode-hud-tile--collected .field-mode-hud-label { color: var(--qc-mint-strong-text); overflow-wrap: anywhere; }
 .field-mode-hud-kpi {
   font-size: 1.15rem;
   font-weight: 800;
@@ -1896,8 +1896,8 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .branch-guard-delta-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }
 .branch-guard-delta-row { margin: 2px 0; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .branch-guard-delta-voided { margin: 6px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.backup-checksum-note.checksum-verified { color: var(--ink); }
-.backup-checksum-note.checksum-unverified { color: var(--color-overdue); }
+.backup-checksum-note.checksum-verified { color: var(--ink); overflow-wrap: anywhere; }
+.backup-checksum-note.checksum-unverified { color: var(--color-overdue); overflow-wrap: anywhere; }
 .backup-checksum-note.checksum-mismatch { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 /* SISP-199: pre-action backup banner inside the billing-cycle + bulk-import
    modals. Theme tokens only (amber lineage for Due, overdue accent for
@@ -2047,7 +2047,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .owner-khata-body .owner-khata-section p small { color: var(--muted); overflow-wrap: anywhere; }
 .owner-khata-footnote { color: var(--muted); font-size: 12px; margin-top: var(--space-3); overflow-wrap: break-word; }
 @media (max-width: 700px) {
-  .owner-khata-body .owner-khata-section p strong { text-align: left; }
+  .owner-khata-body .owner-khata-section p strong { text-align: left; overflow-wrap: anywhere; }
 }
 /* M8: Month-End Owner Report dialog (token-only; the dialog itself uses
    the shared .billing-modal shell → var(--modal-surface)). The printed
@@ -3243,7 +3243,7 @@ button:not([hidden]).qc-shop-chip {
 .bci-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 50dvh; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .bci-row { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: var(--space-2-5) var(--space-3); display: grid; gap: 6px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 50px; overflow-wrap: anywhere; }
 .bci-row.is-warn { border-color: var(--amber); }
-.bci-row.is-error { border-color: var(--color-overdue); }
+.bci-row.is-error { border-color: var(--color-overdue); overflow-wrap: anywhere; }
 .bci-row-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
 .bci-include { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .bci-line { font-weight: 700; overflow-wrap: anywhere; }
@@ -4293,7 +4293,7 @@ button.expense-roznamcha-badge {
 .system-health-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .system-health-card p:last-child { margin-bottom: 0; }
 .system-health-card p strong { color: var(--ink); text-align: right; font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
-.system-health-card .system-health-note { display: block; text-align: left; }
+.system-health-card .system-health-note { display: block; text-align: left; overflow-wrap: anywhere; }
 .system-health-card-alert { border-color: var(--color-overdue); }
 /* G44b: heavier selector (0,2,2) beats .system-health-card p strong
    (0,1,2) on specificity, so no important flag is needed here. */
@@ -4320,8 +4320,8 @@ button.expense-roznamcha-badge {
 .speed-entry-method-name { font-size: var(--text-sm); color: var(--muted); overflow-wrap: break-word; }
 .speed-entry-status-cell { min-width: 0; }
 .speed-entry-status { font-size: var(--text-sm); overflow-wrap: break-word; }
-.speed-entry-status-ok { color: var(--color-paid); font-weight: 700; }
-.speed-entry-status-error { color: var(--color-overdue); font-weight: 600; }
+.speed-entry-status-ok { color: var(--color-paid); font-weight: 700; overflow-wrap: anywhere; }
+.speed-entry-status-error { color: var(--color-overdue); font-weight: 600; overflow-wrap: anywhere; }
 .speed-entry-picks { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); font-size: var(--text-sm); color: var(--ink); }
 .speed-entry-pick { border: 1px solid var(--line); background: var(--surface-soft); color: var(--ink); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-2); cursor: pointer; font-size: var(--text-sm); min-height: 48px; }
 @media (hover: hover) {
@@ -4377,7 +4377,7 @@ button.expense-roznamcha-badge {
 }
 /* SISP-80: Owner PIN dialog (token-only; the dialog itself uses the
    shared .billing-modal shell → var(--modal-surface)). */
-.owner-pin-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.owner-pin-body { display: flex; flex-direction: column; gap: var(--space-2); overflow-wrap: anywhere; }
 .owner-pin-input { letter-spacing: 0.35em; font-size: var(--text-lg); max-width: 220px; }
 .owner-pin-status { margin: 0; font-weight: 700; color: var(--ink); font-size: var(--text-sm); overflow-wrap: break-word; }
 .owner-pin-error { margin: 0; color: var(--color-overdue); font-size: var(--text-sm); font-weight: 600; overflow-wrap: break-word; }
@@ -4858,7 +4858,7 @@ button:not([hidden]).help-info-btn {
 .pending-actions-list { padding: var(--space-3) var(--space-4); }
 .pending-action-card { padding: var(--space-2-5) var(--space-3); gap: 6px; }
 .pending-card-header { flex-wrap: wrap; gap: 6px; }
-.pending-card-body { display: flex; flex-direction: column; gap: var(--space-1); }
+.pending-card-body { display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
 .pending-card-meta-line { font-size: 0.84rem; color: var(--color-slate-600); overflow-wrap: break-word; }
 /* 2026-12-06: the phone rides on its own block line below the meta
    line (the meta line used to carry it inline after a " • ", and the
@@ -4916,7 +4916,7 @@ button:not([hidden]).help-info-btn {
 .ops-accordion[data-collapsed="true"] > :not(.table-heading) { display: none !important; }
 .ops-accordion-summary { font-weight: 700; overflow-wrap: break-word; }
 .ops-accordion-toggle { white-space: nowrap; }
-.ops-info { margin: 6px 0 0; }
+.ops-info { margin: 6px 0 0; overflow-wrap: anywhere; }
 .ops-info summary { cursor: pointer; font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 .ops-info .chart-caption { max-width: none; text-align: left; margin-top: var(--space-1); overflow-wrap: break-word; }
 

@@ -32,7 +32,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c4: census drops from 323 to 312', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42c8: six more demote // G42c7: eight more demote (remaining class-arm QA cert print width/max-width) // G42c6: fourteen more demote (cert print width/max-width) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c4: duplicate early flags demote under their later flagged twins', () => {
@@ -66,7 +66,7 @@ test('G42c4: load-bearing neighbours stay flagged', () => {
   assert.match(css, /width: calc\(100vw - 16px\) !important;/);
   assert.match(css, /dialog\.quick-collect-modal \{\s*overflow-y: visible !important;\s*\}/);
   // More-menu highlight: heavier button rival keeps its flags.
-  assert.match(css, /\.more-menu-highlight-btn\{font-weight:700!important;/);
+  assert.match(css, /#mobileMoreFieldToolsBtn\.more-menu-highlight-btn\{font-weight:700;/); // G42d1: ID-scoped demotion
   // Integrity backgrounds stay flagged (G42c3 probe lesson).
   assert.match(css, /\.integrity-fix-btn:disabled \{\s*background: var\(--color-slate-400\) !important;/);
 });

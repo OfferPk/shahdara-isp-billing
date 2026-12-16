@@ -38,7 +38,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42c1: census drops from 363 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42c1: statement-58 print displays demote, modal sizing stays', () => {
@@ -56,9 +56,9 @@ test('G42c1: statement print controls hide demotes, heading-list hides stay', ()
 });
 
 test('G42c1: print table overflow and toolbar hide demote, max-height stays', () => {
-  assert.match(css, /\.table-scroll\{max-height:none!important;overflow:visible\}/);
+  assert.match(css, /body \.table-scroll\{max-height:none;overflow:visible\}/); // G42d1: body scope demotes, beats the nav landscape cap
   assert.match(css, /\.table-filter-toolbar\{display:none\}/);
-  assert.match(css, /html\{min-width:0;min-height:0;background:var\(--color-neutral-0\)!important\}body\{min-width:0;min-height:0;background:var\(--color-neutral-0\)\}/); /* G42c9: body arm demoted, html arm keeps flag vs :root */
+  assert.match(css, /html:root\{min-width:0;min-height:0;background:var\(--color-neutral-0\)\}body\{min-width:0;min-height:0;background:var\(--color-neutral-0\)\}/); /* G42d1: html:root demotes, beats the root background */
 });
 
 test('G42c1: privacy-pill, wada-btn, service-choice and dark body colour demote', () => {

@@ -33,18 +33,18 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42b8: census drops from 407 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept)
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background) // G42d0: five more demote (QC-WA minimum, lifetime/health/wada colours; expense flag probe-kept) // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {
   assert.match(css, /\.form-wide\{grid-column:1\/-1\}/);
-  assert.match(css, /#inventoryItemForm \.form-wide \{ grid-column: 1 \/ -1 !important; \}/);
-  assert.match(css, /\.phase3-form \.form-wide\{grid-column:auto!important\}/);
+  assert.match(css, /#inventoryItemForm \.form-wide \{ grid-column: 1 \/ -1; \}/); // G42d1: ID scope demotes, still beats the phone auto rule
+  assert.match(css, /form\.phase3-form \.form-wide\{grid-column:auto\}/); // G42d1: strengthened selector beats the later phone full-width rule
   assert.match(css, /\.owner-result-estimate\{color:#60736b;font-size:11px;/);
 });
 
 test('G42b8: menu margin, report size and queue button demote', () => {
-  assert.match(css, /\.more-menu-highlight-btn\{font-weight:700!important;background:rgba\(14,91,77,0\.06\)!important;border:1px solid rgba\(14,91,77,0\.18\)!important;border-radius:var\(--radius-sm\)!important;margin:var\(--space-1\) 0\}/);
+  assert.match(css, /#mobileMoreFieldToolsBtn\.more-menu-highlight-btn\{font-weight:700;background:rgba\(14,91,77,0\.06\);border:1px solid rgba\(14,91,77,0\.18\);border-radius:var\(--radius-sm\);margin:var\(--space-1\) 0\}/); // G42d1: ID scope demotes, beats menu-button and aria-current rivals
   assert.match(css, /\.report-filter-button \{\s*font-size: 12px;\s*\}/);
   assert.match(css, /\.queue-nav-btn \{\s*padding: var\(--space-1\) var\(--space-2-5\);\s*font-size: 12px;\s*min-height: 40px !important;\s*border-radius: 6px;\s*\}/);
 });

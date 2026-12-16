@@ -119,7 +119,7 @@ test('redesign: CSS compacts the filter toolbar and the item form', () => {
   assert.ok(block.includes('#inventoryItemForm { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), 'item form keeps two compact columns at phone widths');
   assert.ok(block.includes('#inventoryItemForm > label:first-of-type { grid-column: 1 / -1; }'), 'item name spans the full form width');
   assert.ok(block.includes('#inventoryItemForm > label:nth-of-type(2) { grid-column: 1 / -1; }'), 'category select spans full width so its longest option never clips');
-  assert.ok(block.includes('#inventoryItemForm .form-wide { grid-column: 1 / -1 !important; }'), 'notes and form actions stay full width in the two-column layout');
+  assert.ok(block.includes('#inventoryItemForm .form-wide { grid-column: 1 / -1; }'), 'notes and form actions stay full width in the two-column layout (G42d1 demoted the flag, ID scope wins)');
 });
 
 test('redesign: app.js renders cards from the same filtered list through one shared status helper', () => {

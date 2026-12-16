@@ -31,7 +31,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const dark = read('dark-contrast.css');
 
 test('G42d0: census drops from 273 to 268', () => {
-  assert.equal((css.match(/!important/g) || []).length, 268);
+  assert.equal((css.match(/!important/g) || []).length, 260); // G42d1: eight more demote (form-wide pair, more-menu highlight, print table/html)
 });
 
 test('G42d0: above-floor minima demote, floor stays flagged', () => {
@@ -61,6 +61,6 @@ test('G42d0: wada broken colour demotes, print headings split out unflagged', ()
 test('G42d0: load-bearing families stay flagged', () => {
   assert.match(css, /\.customer-card-health-pill\.health-risk \{[^}]*!important/);
   assert.match(css, /\.whatsapp-button \{[^}]*!important/);
-  assert.match(css, /\.more-menu-highlight-btn\{font-weight:700!important;/);
+  assert.match(css, /#mobileMoreFieldToolsBtn\.more-menu-highlight-btn\{font-weight:700;/); // G42d1: ID-scoped demotion
   assert.match(css, /\[data-analytics-card="collapsed"\]>:not\(\.analytics-card-summary\)\{display:none!important\}/);
 });

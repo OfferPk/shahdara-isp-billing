@@ -21681,3 +21681,34 @@ dialog::backdrop {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* G28a containers (styles slice): long repeated lists skip offscreen
+   rendering, and inner scrollers stop chaining scroll to the page.
+   content-visibility is screen-only so print always renders every
+   row; the auto intrinsic size remembers each card's real height
+   after first render, the length is only the first-paint estimate. */
+@media screen {
+  .customer-item { content-visibility: auto; contain-intrinsic-size: auto 132px; }
+  .archived-customer-item { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+  .transaction-card { content-visibility: auto; contain-intrinsic-size: auto 104px; }
+  .report-row { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+  .payment-row { content-visibility: auto; contain-intrinsic-size: auto 68px; }
+  .incident-card { content-visibility: auto; contain-intrinsic-size: auto 132px; }
+  .wada-card { content-visibility: auto; contain-intrinsic-size: auto 104px; }
+  .recovery-customer-card { content-visibility: auto; contain-intrinsic-size: auto 176px; }
+  .receipt-month-row { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+}
+.customer-list,
+.global-customer-results,
+.archived-customers-panel,
+.qos-combobox-list,
+.fcs-results-container,
+.wada-list-container,
+.customer-table-scroll,
+.csv-preview-table-wrap,
+.new-customers-list,
+.reminder-history-list,
+.table-scroll,
+dialog {
+  overscroll-behavior: contain;
+}

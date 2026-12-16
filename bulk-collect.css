@@ -130,7 +130,9 @@
 }
 /* G03 (32-1): browsers without color-mix drop the ring declaration
    above entirely, leaving no focus ring. Fallback is the exact rgba
-   equivalent noted above (success token at 14%), no new hex. */
+   equivalent noted above (success token at 14%), no new hex.
+   G14e8 small tail audit: this is the nine sheets' only rgba and
+   it stays — a color-mix ride would defeat the fallback. */
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
   #bulkCollectSearch.bc-search-input:focus-visible,
   #bulkCollectModal .bc-amount:focus-visible {

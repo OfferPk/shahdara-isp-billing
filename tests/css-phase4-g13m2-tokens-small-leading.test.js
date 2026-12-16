@@ -72,6 +72,8 @@ test('G13m2-5: sample sites keep size/weight, only leading spelling moves', () =
   assert.ok(sheets['screen-router.css'].includes(
     'font: 800 var(--text-px-22)/var(--leading-1-15) var(--font-sans)', 'G13m9 exact px token'));
   assert.ok(sheets['profile-ui.css'].includes('line-height: var(--leading-0);'));
+  // G14e8 re-pin: the sample stack now rides --font-mono
+  // (exact same stack); size/weight/leading unmoved.
   assert.ok(sheets['customer-import.css'].includes(
-    'font: 500 var(--text-px-15)/var(--leading-1-5) ui-monospace'));
+    'font: 500 var(--text-px-15)/var(--leading-1-5) var(--font-mono)'));
 });

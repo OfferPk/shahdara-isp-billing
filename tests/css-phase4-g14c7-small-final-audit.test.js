@@ -27,7 +27,8 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   assert.equal(count(css, /#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(css, /rgba?\(/g), 1);
   assert.equal(count(css, /!important/g), 35);
-  assert.equal(count(css, /var\(--/g), 1821);
+  // G14e8 re-pin: customer-import mono ride adds one var read.
+  assert.equal(count(css, /var\(--/g), 1822);
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']

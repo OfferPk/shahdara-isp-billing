@@ -79,6 +79,10 @@ test('G14d7-4: naming only — no sheet rides the new names yet', () => {
   }
   // G14e0 re-pin: nav profile sheet rides --z-1055 once;
   // its mono stacks do not match --font-mono exactly.
+  // G14e8 re-pin: customer-import rides --font-mono once
+  // (its textarea stack equalled the token exactly).
+  const ci = strip(read('customer-import.css'));
+  assert.equal((ci.match(/var\(--font-mono\)/g) || []).length, 1);
   const nav = strip(read('nav.css'));
   assert.equal((nav.match(/var\(--z-1055\)/g) || []).length, 1);
   for (const n of ['--font-mono', '--qc-amber-shadow-2-8']) {

@@ -55,10 +55,11 @@ test('G13j8-3: 16px shorthand site uses the exact md token', () => {
 
 test('G13j8-4: no exact-step shorthand px literal remains', () => {
   assert.equal((bare.match(/font:\s*\d+ (?:12|13|16)px/g) || []).length, 0);
-  // Non-token shorthand steps stay untouched.
-  assert.equal((bare.match(/font:\s*\d+ 12\.5px/g) || []).length, 1);
-  assert.equal((bare.match(/font:\s*\d+ 17px/g) || []).length, 1);
-  assert.equal((bare.match(/font:\s*\d+ 18px/g) || []).length, 1);
+  // G13n8: exact-value --text-px-* tokens (G13m9) now exist, so the
+  // 12.5px/17px/18px shorthand sites ride them at identical values.
+  assert.equal((bare.match(/font:\s*\d+ 12\.5px/g) || []).length, 0);
+  assert.equal((bare.match(/font:\s*\d+ 17px/g) || []).length, 0);
+  assert.equal((bare.match(/font:\s*\d+ 18px/g) || []).length, 0);
 });
 
 test('G13j8-5: clip and colour census unmoved by the font slice', () => {

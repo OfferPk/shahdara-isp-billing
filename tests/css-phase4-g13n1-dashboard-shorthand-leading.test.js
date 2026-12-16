@@ -53,8 +53,9 @@ test('G13n1-4: longhand census unmoved, unmatched stay literal', () => {
 });
 
 test('G13n1-5: sample sites keep selector, only leading spelling moves', () => {
-  assert.ok(dash.includes('.quick-action-label {\n  font: 700 12.5px/var(--leading-1-3) var(--font-sans);'));
+  // G13n8: size rides its exact-value token; weight/leading unchanged.
+  assert.ok(dash.includes('.quick-action-label {\n  font: 700 var(--text-px-12-5)/var(--leading-1-3) var(--font-sans);'));
   assert.ok(dash.includes('.closing-badge {\n  font: 700 var(--text-xs)/var(--leading-1) var(--font-sans);'));
-  assert.ok(dash.includes('.dashboard-modal-header h3 {\n  font: 800 18px/var(--leading-1-25) var(--font-sans);'));
+  assert.ok(dash.includes('.dashboard-modal-header h3 {\n  font: 800 var(--text-px-18)/var(--leading-1-25) var(--font-sans);'));
   assert.ok(dash.includes('.briefing-brand-name {\n  font: 800 var(--text-tab)/var(--leading-1-2) var(--font-sans);'));
 });

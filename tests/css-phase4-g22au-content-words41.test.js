@@ -77,8 +77,8 @@ test('G22au: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Four hundred seventy-five visible entries before this slice,
   // ten added here; two hundred sixteen aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1085); // G22e8 slice 101 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 582); // G22e8 slice 101 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Pin Thermal Cycling QA to favorites');
   const meterEl = ariaEl('All recorded payments');
-  const otherEl = ariaEl('Inspector Name');
+  const otherEl = ariaEl('Select Tool');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22au: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'تھرمل سائیکلنگ QA پسندیدہ میں پن کریں');
   assert.equal(meterEl.attrs['aria-label'], 'تمام درج شدہ ادائیگیاں');
-  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Pin Thermal Cycling QA to favorites');
   assert.equal(meterEl.attrs['aria-label'], 'All recorded payments');
-  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
 });

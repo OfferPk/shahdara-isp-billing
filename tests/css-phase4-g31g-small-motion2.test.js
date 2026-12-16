@@ -17,8 +17,9 @@ const forced = (f) => blocks(strip(read(f)), /@media \(forced-colors: active\) \
 const contrast = (f) => blocks(strip(read(f)), /@media \(prefers-contrast: more\) \{([\s\S]*?)\n\}/g);
 
 test('G31g: bulk added badge gains both contrast edges', () => {
-  assert.match(forced('bulk-collect.css'), /\.bc-badge \{ border: 1px solid CanvasText; \}/);
-  assert.match(contrast('bulk-collect.css'), /\.bc-badge \{ border: 1px solid var\(--muted\); \}/);
+  // G13p1: width spelling rides --border-width (exact 1px); intent unchanged.
+  assert.match(forced('bulk-collect.css'), /\.bc-badge \{ border: var\(--border-width\) solid CanvasText; \}/);
+  assert.match(contrast('bulk-collect.css'), /\.bc-badge \{ border: var\(--border-width\) solid var\(--muted\); \}/);
 });
 
 test('G31g: bog chip joins the ci chip in both tails', () => {

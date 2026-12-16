@@ -93,7 +93,7 @@
   box-sizing: border-box;
   padding: var(--space-2-5) var(--space-3);
   border-radius: var(--ds-radius);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
   font-size: var(--text-px-15);
@@ -110,7 +110,7 @@
 /* G46a contrast tail: outcome/zone pressed state is never colour alone. */
 @media (forced-colors: active) {
   .field-view-outcome-btn.is-active { outline: 2px solid Highlight; outline-offset: 1px; }
-  .field-view-outcome-btn { border: 1px solid CanvasText; }
+  .field-view-outcome-btn { border: var(--border-width) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .field-view-outcome-btn { border-color: var(--muted); }

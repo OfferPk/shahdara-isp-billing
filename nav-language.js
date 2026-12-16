@@ -13141,7 +13141,22 @@ export const VISIBLE_TEXT_UR = {
   'Pulse Width:': 'نبض چوڑائی:',
   'Calibrated Sensor Measurement (dBm):': 'کیلیبریٹڈ سینسر پیمائش (dBm):',
   'Lineman Inspection Notes / Pole ID:': 'لائن مین معائنہ نوٹس / پول شناخت:',
-  'Overall Cable Core Index (1 to Total):': 'مجموعی کیبل کور اشاریہ (1 سے کل):'
+  'Overall Cable Core Index (1 to Total):': 'مجموعی کیبل کور اشاریہ (1 سے کل):',
+  // CSS Phase 4 G22f1 (content-words slice 104): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Lineman Inspection Notes / Joint Closure ID:': 'لائن مین معائنہ نوٹس / جوائنٹ کلوزر شناخت:',
+  'Inbound Feeder Core (1-48):': 'اندرونی فیڈر کور (1-48):',
+  'Outbound Drop Core (1-48):': 'بیرونی ڈراپ کور (1-48):',
+  'Lineman / Splicer Notes:': 'لائن مین / اسپلائسر نوٹس:',
+  'Lineman / Wi-Fi Audit Notes:': 'لائن مین / وائی فائی آڈٹ نوٹس:',
+  'FAT Box:': 'FAT بکس:',
+  'Diagnostic Preset:': 'تشخیصی پری سیٹ:',
+  'Inspection Sample:': 'معائنہ نمونہ:',
+  'Magnification:': 'بڑائی:',
+  'Cleaning Protocol:': 'صفائی پروٹوکول:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14002,7 +14017,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Humidity RH Percent': 'نمی RH فیصد',
   'Clicks or Swipes': 'کلک یا سوائپ',
   'Tech Name': 'ٹیکنیشن کا نام',
-  'Close Dead Zone modal': 'ڈیڈ زون موڈل بند کریں'
+  'Close Dead Zone modal': 'ڈیڈ زون موڈل بند کریں',
+  // CSS Phase 4 G22f1 (content-words slice 104): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Scenario Preset': 'منظرنامہ پری سیٹ',
+  'Pulse Width': 'نبض چوڑائی',
+  'Wavelength': 'طولِ موج',
+  'Launch Length': 'لانچ لمبائی',
+  'Close Tube Shaving modal': 'ٹیوب شیونگ موڈل بند کریں',
+  'Buffer Tube Shaving Graphic': 'بفر ٹیوب شیونگ تصویر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

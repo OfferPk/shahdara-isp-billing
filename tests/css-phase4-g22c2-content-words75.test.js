@@ -75,8 +75,8 @@ test('G22c2: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Eight hundred fifteen visible entries before this slice,
   // ten added here; four hundred twenty aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1115); // G22f1 slice 104 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 600); // G22f1 slice 104 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22c2: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close fiber probe modal');
   const meterEl = ariaEl('Field Location & Technician');
-  const otherEl = ariaEl('Scenario Preset');
+  const otherEl = ariaEl('Close invoice modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22c2: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'فائبر پروب بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'فیلڈ مقام اور ٹیکنیشن');
-  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close invoice modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close fiber probe modal');
   assert.equal(meterEl.attrs['aria-label'], 'Field Location & Technician');
-  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
+  assert.equal(otherEl.attrs['aria-label'], 'Close invoice modal');
 });

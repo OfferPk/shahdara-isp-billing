@@ -13472,7 +13472,23 @@ export const VISIBLE_TEXT_UR = {
   'Separation Method:': 'علیحدگی طریقہ:',
   'Active Ribbon #:': 'فعال ربن #:',
   'Cable Fiber Count:': 'کیبل فائبر تعداد:',
-  'Peel Length (mm):': 'چھیلنے لمبائی (mm):'
+  'Peel Length (mm):': 'چھیلنے لمبائی (mm):',
+  // CSS Phase 4 G22h1 (content-words slice 124): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys. The encoded-ampersand
+  // breakout notes label stays skipped like earlier ones.
+  'Peel Force (N):': 'چھیلنے قوت (N):',
+  'Residue Matrix (µm):': 'باقیات میٹرکس (µm):',
+  'Target Core Extraction:': 'ہدف کور نکالنا:',
+  'Furcation / Tubing Kit:': 'فرکیشن / ٹیوبنگ کٹ:',
+  'Area / Distribution Node:': 'علاقہ / تقسیم نوڈ:',
+  'Splice Technician:': 'اسپلائس ٹیکنیشن:',
+  'Mechanical Splice Preset:': 'مکینیکل اسپلائس پیش سیٹ:',
+  'Splice Element Type:': 'اسپلائس عنصر قسم:',
+  'Index Matching Gel State:': 'انڈیکس میچنگ جیل حالت:',
+  'Fiber 1 Cleave Angle (°):': 'فائبر 1 کلیو زاویہ (°):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14495,7 +14511,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Month-over-Month growth and trajectory chart': 'مہینہ بہ مہینہ نمو اور رجحان چارٹ',
   'Lineman name for bulk assign': 'اجتماعی تفویض کے لیے لائن مین نام',
   'Filter by issue category': 'مسئلہ قسم کے مطابق فلٹر',
-  'Fault presets': 'خرابی پیش سیٹ'
+  'Fault presets': 'خرابی پیش سیٹ',
+  // CSS Phase 4 G22h1 (content-words slice 124): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Filter by lineman': 'لائن مین کے مطابق فلٹر',
+  'Analytics month': 'تجزیات مہینہ',
+  'Claim month': 'کلیم مہینہ',
+  'Box connector polish': 'باکس کنیکٹر پالش',
+  'New splitter port': 'نیا اسپلٹر پورٹ',
+  'Cable label': 'کیبل لیبل'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

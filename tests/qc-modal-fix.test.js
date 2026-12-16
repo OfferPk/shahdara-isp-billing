@@ -456,7 +456,7 @@ test('ratchet: styles.css stays at 557 distinct hex — the palette is tokens, n
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 434) /* G14e2 hex4: two hues fully ridden */; // G42m re-pin
+  assert.equal(distinctHex(styles).size, 433) /* G14f4 hex5: whatsapp hue fully ridden */; // G42m re-pin
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

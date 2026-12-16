@@ -1,0 +1,80 @@
+// CSS Phase 4 G14f4 — styles.css hex slice 5 (exact-token ride).
+// The next 24 literal hex sites in file order whose value has an
+// exact token AND whose rendered colour cannot move: flipping
+// selectors already carry a [data-theme="dark"] override for the
+// same property, and the WhatsApp token is stable in every theme.
+// Light rendering is the same colour; print resets restore the
+// root value inside the print modals. One hue is fully ridden
+// and leaves the distinct census. No new hex; parity untouched.
+// Pool after this slice: 16 exact-token sites.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (bare.match(re) || []).length;
+const rootValue = (name) => {
+  const m = tokens.match(new RegExp(`${name}:\\s*([^;]+);`));
+  return m && m[1].trim();
+};
+
+test('G14f4-1: hex census drops by the 24 ridden sites', () => {
+  const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 1286, 'hex occurrences');
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 447, 'distinct hex');
+  assert.equal(count(/var\(--/g), 6262, 'token reads');
+});
+
+test('G14f4-2: late-fee and defaulter reminder sites ride exact root values', () => {
+  assert.equal(rootValue('--color-warning-bg'), '#fef3c7');
+  assert.equal(rootValue('--color-warning'), '#92400e');
+  assert.equal(rootValue('--ds-warning-border'), '#fde68a');
+  assert.equal(rootValue('--ds-success-bg'), '#dcfce7');
+  assert.equal(rootValue('--small-whatsapp-bright'), '#25d366');
+  assert.match(bare, /\.late-fee-badge-applied \{[^}]*background: var\(--color-warning-bg\);\s*color: var\(--color-warning\);\s*border: 1px solid var\(--ds-warning-border\);/);
+  assert.match(bare, /\.defaulter-reminder-polite \{\s*background: var\(--ds-success-bg\);/);
+  assert.match(bare, /\.defaulter-reminder-final \{\s*background: var\(--color-warning-bg\);\s*color: var\(--color-warning\);\s*border-color: var\(--ds-warning-border\);/);
+  assert.match(bare, /linear-gradient\(90deg, var\(--small-whatsapp-bright\), #128c7e\)/);
+});
+
+test('G14f4-3: table pill and billing badge sites ride exact root values', () => {
+  assert.equal(rootValue('--qc-low-text'), '#0284c7');
+  assert.equal(rootValue('--ds-success'), '#15803d');
+  assert.equal(rootValue('--ds-danger-bg'), '#fee2e2');
+  assert.equal(rootValue('--ds-danger'), '#b91c1c');
+  assert.equal(rootValue('--color-slate-100'), '#f1f5f9');
+  assert.equal(rootValue('--ds-warning'), '#b45309');
+  assert.match(bare, /\.table-plan-badge \{[^}]*color: var\(--qc-low-text\);/);
+  assert.match(bare, /\.table-service-pill\.service-active \{\s*background: var\(--ds-success-bg\);\s*color: var\(--ds-success\);/);
+  assert.match(bare, /\.table-service-pill\.service-offline \{\s*background: var\(--ds-danger-bg\);\s*color: var\(--ds-danger\);/);
+  assert.match(bare, /\.table-service-pill\.service-not-set \{\s*background: var\(--color-slate-100\);/);
+  assert.match(bare, /\.table-billing-badge\.status-received \{\s*background: var\(--ds-success-bg\);\s*color: var\(--ds-success\);/);
+  assert.match(bare, /\.table-billing-badge\.status-pending \{\s*background: var\(--color-warning-bg\);\s*color: var\(--ds-warning\);/);
+  assert.match(bare, /\.table-billing-badge\.status-empty \{\s*background: var\(--color-slate-100\);/);
+});
+
+test('G14f4-4: roster, field-error, expense badge and sort sites ride exact root values', () => {
+  assert.match(bare, /\.export-roster-btn:hover \{\s*background: var\(--color-slate-100\);/);
+  assert.match(bare, /\.field-error \{\s*color: var\(--ds-danger\);/);
+  assert.match(bare, /\.expense-roznamcha-badge \{[^}]*background: var\(--ds-success-bg\);\s*color: var\(--ds-success\);/);
+  assert.match(bare, /th\[data-sort-expense\]:hover \{\s*background: var\(--color-slate-100\);/);
+});
+
+test('G14f4-5: flipping-token selectors keep their dark override', () => {
+  for (const sel of [
+    '.late-fee-badge-applied', '.defaulter-reminder-polite',
+    '.defaulter-reminder-final', '.table-plan-badge',
+    '.table-service-pill.service-active', '.table-service-pill.service-offline',
+    '.table-service-pill.service-not-set', '.table-billing-badge.status-received',
+    '.table-billing-badge.status-pending', '.table-billing-badge.status-empty',
+    '.export-roster-btn', '.field-error', '.expense-roznamcha-badge',
+    'th[data-sort-expense]',
+  ]) {
+    assert.ok(
+      bare.includes(`[data-theme="dark"] ${sel}`),
+      `dark override present for ${sel}`,
+    );
+  }
+});

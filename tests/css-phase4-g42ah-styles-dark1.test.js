@@ -83,7 +83,7 @@ test('G42ah: remaining dark rgba tail stays untouched', () => {
 
 test('G42ah: distinct hex count holds', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 434, /* G14e2 hex4: two hues fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, /* G14e2 hex4: two hues fully ridden */
+  assert.equal(new Set(hexes).size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 433, /* G14f4 hex5: whatsapp hue fully ridden */
     'lowercasing ratchet must stay put');
 });

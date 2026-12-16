@@ -70,5 +70,5 @@ test('G42h: token values match the literals they replaced', () => {
 test('G42h: distinct hex count dropped and stays bounded', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 434, /* G14e2 hex4: two hues fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ String(distinct.size));
 });

@@ -129,8 +129,8 @@ test('modal polish: Send Final Pre-Lock is a full-width WhatsApp-green primary b
     'the prelock button must carry the td-prelock-btn class');
   const rule = cssBodies(['.td-prelock-btn']);
   assert.ok(rule.length > 0, 'no .td-prelock-btn rule in styles.css');
-  assert.ok(/background:\s*linear-gradient\(90deg,\s*#25d366,\s*#128c7e\)/.test(rule),
-    'prelock must use the WhatsApp gradient linear-gradient(90deg, #25d366, #128c7e) — lowercase hex only');
+  assert.ok(/background:\s*linear-gradient\(90deg,\s*var\(--small-whatsapp-bright\),\s*#128c7e\)/.test(rule), // G14f4 hex5: bright stop rides its exact token
+    'prelock must use the WhatsApp gradient with the bright stop on its exact token');
   assert.ok(/width:\s*100%/.test(rule), 'prelock must be full-width');
   assert.ok(/min-height:\s*44px/.test(rule), 'prelock must be at least 44px tall');
   assert.ok(/color:\s*var\(--color-neutral-0\)/.test(rule), 'prelock text must be white');

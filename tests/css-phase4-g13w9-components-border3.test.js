@@ -52,7 +52,7 @@ test('G13w9-3: converted section sites ride the token', () => {
     '.contrib-field input { width: 100%; min-width: 0; padding: var(--space-2); border: var(--border-width) solid var(--line);',
     '.upstream-sla-total-card { background: var(--surface); border: var(--border-width) solid var(--line);',
     '.pon-cap-row { border: var(--border-width) solid var(--line);',
-    '.jc-swatch { width: 20px; height: 20px; border-radius: 6px; border: var(--border-width) solid var(--line);',
+    '.jc-swatch { width: 20px; height: 20px; border-radius: var(--radius-6); border: var(--border-width) solid var(--line);', // G14c9: exact 6px token ride
     '.splitter-port { background: var(--surface); border: var(--border-width) solid var(--line);',
     '.polish-mismatch-badge { align-self: flex-start; background: var(--amber-bg); color: var(--amber); border: var(--border-width) solid var(--amber);',
     '.splitter-weak-card { background: var(--surface); border: var(--border-width) solid var(--line);',

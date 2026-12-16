@@ -481,6 +481,11 @@
   --border-width-1-5: 1.5px;
   --border-width-2: 2px;
   --border-width-4: 4px;
+  /* G13r0: exact 5px accent border width named at its rendered
+     value (payments-inbox left edges); defined once, never
+     redefined for dark. Naming only — the consumer sheet rides
+     it in its own lane slice. */
+  --border-width-5: 5px;
   --card-bg: var(--surface);
   --color-partial: var(--color-pending);
   --ds-muted: var(--ds-label);

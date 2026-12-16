@@ -13216,7 +13216,22 @@ export const VISIBLE_TEXT_UR = {
   'Underlay Switch MTU:': 'انڈرلے سوئچ MTU:',
   'Channel Launch Power:': 'چینل لانچ پاور:',
   'Active DWDM Channels:': 'فعال DWDM چینلز:',
-  'Ingress Offered Rate:': 'اندر آنے والی پیش کردہ شرح:'
+  'Ingress Offered Rate:': 'اندر آنے والی پیش کردہ شرح:',
+  // CSS Phase 4 G22f6 (content-words slice 109): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Queue Buffer Delay:': 'قطار بفر تاخیر:',
+  'Injected Network Jitter:': 'داخل کردہ نیٹ ورک جٹر:',
+  'Playout Buffer Depth:': 'پلے آؤٹ بفر گہرائی:',
+  'Desired Min TX:': 'مطلوبہ کم از کم TX:',
+  'Required Min RX:': 'درکار کم از کم RX:',
+  'Detect Multiplier:': 'شناخت ضرب:',
+  'Simulated Drop Rate:': 'نقلی ڈراپ شرح:',
+  'Learned MAC Entries:': 'سیکھے گئے MAC اندراج:',
+  'MAC Aging Timer:': 'MAC عمر ٹائمر:',
+  'Ingress BUM Flood Rate:': 'اندر آمد BUM فلڈ شرح:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14119,7 +14134,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Fiber Splicing QA Inspection Table': 'فائبر سپلائسنگ QA معائنہ جدول',
   'Close plan migration modal': 'پلان منتقلی موڈل بند کریں',
   'Plan Migration History Audit Ledger': 'پلان منتقلی تاریخ آڈٹ لیجر',
-  'Close optical acceptance dialog': 'آپٹیکل قبولیت ڈائیلاگ بند کریں'
+  'Close optical acceptance dialog': 'آپٹیکل قبولیت ڈائیلاگ بند کریں',
+  // CSS Phase 4 G22f6 (content-words slice 109): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Optical QA Acceptance Certificates Registry': 'آپٹیکل QA قبولیت سرٹیفکیٹ رجسٹری',
+  'Drop Cable Safety QA Registry': 'ڈراپ کیبل حفاظت QA رجسٹری',
+  'Close ethernet cert modal': 'ایتھرنیٹ سرٹیفکیٹ موڈل بند کریں',
+  'Close ORL cert modal': 'ORL سرٹیفکیٹ موڈل بند کریں',
+  'Close DDMI modal': 'DDMI موڈل بند کریں',
+  'Close dispersion modal': 'ڈسپرشن موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

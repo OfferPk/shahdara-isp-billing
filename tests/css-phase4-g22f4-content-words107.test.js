@@ -75,8 +75,8 @@ test('G22f4: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred thirty-five visible entries before
   // this slice, ten added here; six hundred twelve aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1155); // G22f5 slice 108 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 624); // G22f5 slice 108 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1165); // G22f6 slice 109 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 630); // G22f6 slice 109 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f4: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close billing dispute modal');
   const meterEl = ariaEl('Close equipment retrieval modal');
-  const otherEl = ariaEl('Optical QA Acceptance Certificates Registry');
+  const otherEl = ariaEl('Close bend loss modal');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f4: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بلنگ تنازع موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'آلات واپسی موڈل بند کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical QA Acceptance Certificates Registry', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Close bend loss modal', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close billing dispute modal');
   assert.equal(meterEl.attrs['aria-label'], 'Close equipment retrieval modal');
-  assert.equal(otherEl.attrs['aria-label'], 'Optical QA Acceptance Certificates Registry');
+  assert.equal(otherEl.attrs['aria-label'], 'Close bend loss modal');
 });

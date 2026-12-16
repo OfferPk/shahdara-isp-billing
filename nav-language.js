@@ -13096,7 +13096,22 @@ export const VISIBLE_TEXT_UR = {
   'Defect / Fault Injection:': 'نقص / خرابی انجیکشن:',
   'Target MPLS-TP LSP Trunk:': 'ہدف MPLS-TP LSP ٹرنک:',
   'G-ACh CC-V OAM Heartbeat:': 'G-ACh CC-V OAM ہارٹ بیٹ:',
-  'Simulated Fiber Cut / Command:': 'نقلی فائبر کٹ / کمانڈ:'
+  'Simulated Fiber Cut / Command:': 'نقلی فائبر کٹ / کمانڈ:',
+  // CSS Phase 4 G22e8 (content-words slice 101): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Target Enterprise VRF:': 'ہدف انٹرپرائز VRF:',
+  'PE-CE Routing Protocol:': 'PE-CE روٹنگ پروٹوکول:',
+  'Cross-VRF Leak Simulation:': 'کراس VRF لیک نقالی:',
+  'Target DWDM Transmission Trunk:': 'ہدف DWDM ترسیل ٹرنک:',
+  'Automatic Gain Control (AGC):': 'خودکار گین کنٹرول (AGC):',
+  'Target Telecom PTP Clock Node:': 'ہدف ٹیلی کام PTP کلاک نوڈ:',
+  'Target BGP Border Gateway:': 'ہدف BGP بارڈر گیٹ وے:',
+  'Evaluated Route Prefix:': 'جانچا گیا روٹ پریفکس:',
+  'Prefix Announcement Condition:': 'پریفکس اعلان شرط:',
+  'Router Ingress ROV Policy:': 'راؤٹر آمد ROV پالیسی:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13933,7 +13948,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Select Microscope Preset': 'مائیکروسکوپ پری سیٹ منتخب کریں',
   'Inspection Location': 'معائنہ مقام',
   'Connector Type': 'کنیکٹر کی قسم',
-  'Magnification': 'میگنیفیکیشن'
+  'Magnification': 'میگنیفیکیشن',
+  // CSS Phase 4 G22e8 (content-words slice 101): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Core Scratches': 'کور خراشیں',
+  'Core Defects': 'کور نقائص',
+  'Cladding Scratches': 'کلیڈنگ خراشیں',
+  'Cladding Defects': 'کلیڈنگ نقائص',
+  'Epoxy Defects': 'ایپوکسی نقائص',
+  'Contact Defects': 'رابطہ نقائص'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

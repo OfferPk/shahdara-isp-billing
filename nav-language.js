@@ -13503,7 +13503,22 @@ export const VISIBLE_TEXT_UR = {
   'Inspection Preset:': 'معائنہ پیش سیٹ:',
   'Location / Port:': 'مقام / پورٹ:',
   'Probe Magnification:': 'پروب بڑائی:',
-  'Core Scratches (Zone A):': 'کور خراشیں (زون A):'
+  'Core Scratches (Zone A):': 'کور خراشیں (زون A):',
+  // CSS Phase 4 G22h3 (content-words slice 126): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Core Defects (Zone A):': 'کور نقائص (زون A):',
+  'Clad Scratches (Zone B):': 'کلیڈ خراشیں (زون B):',
+  'Clad Defects (Zone B):': 'کلیڈ نقائص (زون B):',
+  'Epoxy Defects (Zone C):': 'ایپوکسی نقائص (زون C):',
+  'Contact Defects (Zone D):': 'رابطہ نقائص (زون D):',
+  'Inspector / Tech:': 'معائنہ کار / ٹیک:',
+  'Inspection Observations / Notes:': 'معائنہ مشاہدات / نوٹس:',
+  'Cleaning Scenario Preset:': 'صفائی صورتحال پیش سیٹ:',
+  'Port / Location:': 'پورٹ / مقام:',
+  'Cleaning Tool Selected:': 'منتخب صفائی آلہ:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14542,7 +14557,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Core': 'کور',
   'Joint closure': 'جوائنٹ بندش',
   'Summary language': 'خلاصہ زبان',
-  'WhatsApp monthly summary': 'واٹس ایپ ماہانہ خلاصہ'
+  'WhatsApp monthly summary': 'واٹس ایپ ماہانہ خلاصہ',
+  // CSS Phase 4 G22h3 (content-words slice 126): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Closing month': 'اختتامی مہینہ',
+  'Monthly closing note': 'ماہانہ اختتامی نوٹ',
+  'Matrix month': 'میٹرکس مہینہ',
+  'Roznamcha date': 'روزنامچہ تاریخ',
+  'Expense amount': 'خرچ رقم',
+  'Expense note': 'خرچ نوٹ'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

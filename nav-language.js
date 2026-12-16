@@ -13111,7 +13111,22 @@ export const VISIBLE_TEXT_UR = {
   'Target BGP Border Gateway:': 'ہدف BGP بارڈر گیٹ وے:',
   'Evaluated Route Prefix:': 'جانچا گیا روٹ پریفکس:',
   'Prefix Announcement Condition:': 'پریفکس اعلان شرط:',
-  'Router Ingress ROV Policy:': 'راؤٹر آمد ROV پالیسی:'
+  'Router Ingress ROV Policy:': 'راؤٹر آمد ROV پالیسی:',
+  // CSS Phase 4 G22e9 (content-words slice 102): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Target Coherent DWDM Span:': 'ہدف مربوط DWDM اسپین:',
+  'Optical Modulation Format:': 'آپٹیکل ماڈیولیشن فارمیٹ:',
+  'DSP Adaptive Equalizer Algorithm:': 'DSP موافق ایکولائزر الگورتھم:',
+  'Target RoCEv2 Cluster:': 'ہدف RoCEv2 کلسٹر:',
+  'Link Transmission Speed:': 'لنک ترسیل رفتار:',
+  'Protected Optical Span:': 'محفوظ آپٹیکل اسپین:',
+  'Switching Mode (APS):': 'سوئچنگ موڈ (APS):',
+  'Reversion Policy:': 'واپسی پالیسی:',
+  'Message Content (Editable):': 'پیغام مواد (قابلِ ترمیم):',
+  'Source (From):': 'ماخذ (سے):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13956,7 +13971,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Cladding Scratches': 'کلیڈنگ خراشیں',
   'Cladding Defects': 'کلیڈنگ نقائص',
   'Epoxy Defects': 'ایپوکسی نقائص',
-  'Contact Defects': 'رابطہ نقائص'
+  'Contact Defects': 'رابطہ نقائص',
+  // CSS Phase 4 G22e9 (content-words slice 102): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Inspector Name': 'معائنہ کار کا نام',
+  'Inspection Notes': 'معائنہ نوٹس',
+  'Close Cleaning modal': 'صفائی موڈل بند کریں',
+  'Select Cleaning Preset': 'صفائی پری سیٹ منتخب کریں',
+  'Cleaning Location': 'صفائی مقام',
+  'Connector': 'کنیکٹر'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

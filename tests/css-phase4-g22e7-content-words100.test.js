@@ -75,8 +75,8 @@ test('G22e7: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand sixty-five visible entries before this slice,
   // ten added here; five hundred seventy aria entries
   // before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1085); // G22e8 slice 101 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 582); // G22e8 slice 101 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22e7: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Mechanical Splice Graphical Schematic');
   const meterEl = ariaEl('Magnification');
-  const otherEl = ariaEl('Inspector Name');
+  const otherEl = ariaEl('Select Tool');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22e7: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'مکینیکل اسپلائس گرافک خاکہ');
   assert.equal(meterEl.attrs['aria-label'], 'میگنیفیکیشن');
-  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Mechanical Splice Graphical Schematic');
   assert.equal(meterEl.attrs['aria-label'], 'Magnification');
-  assert.equal(otherEl.attrs['aria-label'], 'Inspector Name');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
 });

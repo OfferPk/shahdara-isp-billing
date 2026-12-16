@@ -37,7 +37,7 @@ test('G42n: slate-800 hex is gone from the whole sheet', () => {
 });
 
 test('G42n: every migrated site rides the slate-800 token', () => {
-  assert.equal(raw.split('var(--roster-slate-800)').length - 1, 64);
+  assert.equal(raw.split('var(--roster-slate-800)').length - 1, 65); /* G42c9 daily-closing wrap split */
 });
 
 test('G42n: token is theme-stable at the literal value', () => {

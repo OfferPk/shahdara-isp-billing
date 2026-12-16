@@ -30,7 +30,7 @@ const darkDecls = () => {
 
 test('G42aj: dark border colour rides the border token', () => {
   const dark = darkDecls();
-  assert.equal((dark.match(/border-color:\s*var\(--border\)/g) || []).length, 56,
+  assert.equal((dark.match(/border-color:\s*var\(--border\)/g) || []).length, 57, /* G42c9 split wrap arm */
     'dark border token count moved');
   assert.equal((dark.match(/border-color:\s*#334155/g) || []).length, 0,
     'dark border hex remains');

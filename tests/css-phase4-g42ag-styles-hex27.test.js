@@ -36,7 +36,7 @@ test('G42ag: migrated sites ride the bare tokens', () => {
     '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 7,
     '--bg-surface': 7, '--surface-muted': 4, '--accent': 5,
     '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 4, '--surface-secondary': 3,
-    '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 58, // G42aj: +56 dark border sites ride the token
+    '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 59, // G42aj: +56 dark border sites ride the token; G42c9: +1 split wrap arm
     '--color-neutral-100': 4, '--bg-card-subtle': 2,
     '--badge-bg': 2, '--surface-alt': 5, '--bg': 1,
     '--surface-bg': 2, '--bg-card': 1, '--text-primary': 1,

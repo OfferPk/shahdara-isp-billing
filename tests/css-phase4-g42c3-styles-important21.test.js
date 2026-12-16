@@ -33,7 +33,7 @@ const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const nav = read('nav.css');
 
 test('G42c3: census drops from 334 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 277); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
 });
 
 test('G42c3: class [hidden] guards demote under the nav bare guard', () => {
@@ -48,8 +48,8 @@ test('G42c3: class [hidden] guards demote under the nav bare guard', () => {
   ]) assert.ok(css.includes(rule), rule);
   assert.match(css, /#toast\[hidden\] \{\s*display: none;\s*\}/);
   // Flagged rivals keep their guards flagged.
-  assert.ok(css.includes('dialog .modal-heading[hidden] { display: none !important; }'));
-  assert.ok(css.includes('#transactionsView .transaction-filters[hidden] { display: none !important; }'));
+  assert.ok(css.includes('dialog .modal-heading[hidden] { display: none; }') /* G42c9 demoted, nav [hidden] guard covers */);
+  assert.ok(css.includes('#transactionsView .transaction-filters[hidden] { display: none; }') /* G42c9 demoted, nav [hidden] guard covers */);
 });
 
 test('G42c3: integrity backgrounds stay flagged (probe-caught)', () => {
@@ -66,5 +66,5 @@ test('G42c3: redundant reduced-motion animation kills demote, backdrop stays', (
   assert.match(css, /\*, \*::before, \*::after \{\s*scroll-behavior: auto !important;\s*transition: none !important;\s*animation: none !important;\s*\}/);
   assert.match(css, /\.page-view, \.phase3-view, \.transactions-view, \.billing-reports-view \{\s*animation: none;\s*\}/);
   assert.ok(css.includes('dialog[open]:not(#quickCollectModal) { animation: none; }'));
-  assert.ok(css.includes('dialog::backdrop { transition: none !important; }'));
+  assert.ok(css.includes('dialog::backdrop { transition: none; }') /* G42c9 demoted, later same-selector rule wins */);
 });

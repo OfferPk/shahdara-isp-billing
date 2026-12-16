@@ -14,7 +14,7 @@
 // visibility guards, modal sizing, button floor and its remaining
 // defeaters, focus baseline, health-pill hardening, WhatsApp
 // inline-style beaters, cert print card flags, and the non-audited
-// families. 277 stay.
+// families. 273 stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +23,8 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const html = read('index.html');
 
-test('G42c8: census drops from 283 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 277);
+test('G42c8: census drops from 283 to 277, then G42c9 to 273', () => {
+  assert.equal((css.match(/!important/g) || []).length, 273);
 });
 
 test('G42c8: duplicate close minima demote under the generic flagged rule', () => {

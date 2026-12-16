@@ -43,7 +43,7 @@ test('G42h: white/neutral hex literals are gone from the body', () => {
 
 test('G42h: the family rides its non-flipping neutral tokens', () => {
   // G42i: short white slice added its sites to neutral-0.
-  const want = { '--color-neutral-0': 307, '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
+  const want = { '--color-neutral-0': 308, /* G42c9: html/body print split */ '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
     '--color-neutral-500': 5 };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);

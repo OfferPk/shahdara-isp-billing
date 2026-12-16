@@ -67,11 +67,11 @@ test('4af-1: collapsed transaction filters stay hidden on desktop', () => {
     'competing desktop flex rule still present (guard necessity)',
   );
   assert.ok(
-    stylesCss.includes('#transactionsView .transaction-filters[hidden] { display: none !important; }'),
-    'mirrored guard at (1,2,0) present',
+    stylesCss.includes('#transactionsView .transaction-filters[hidden] { display: none; }'),
+    'mirrored guard at (1,2,0) present (G42c9: flag demoted, nav bare [hidden] flagged guard covers the normal flex rival)',
   );
   assert.ok(
-    !stylesCss.includes('.transaction-filters[hidden] { display: none; }'),
+    !stylesCss.includes('\n.transaction-filters[hidden] { display: none; }'),
     'old weak (0,2,0) non-important rule gone',
   );
 });
@@ -100,8 +100,8 @@ test('4af-1: QC heading children hide in both modal states', () => {
 
 test('4af-1: dialog heading guard beats the sticky-header flex rule', () => {
   assert.ok(
-    stylesCss.includes('dialog .modal-heading[hidden] { display: none !important; }'),
-    'dialog heading guard at (0,2,1) present',
+    stylesCss.includes('dialog .modal-heading[hidden] { display: none; }'),
+    'dialog heading guard at (0,2,1) present (G42c9: flag demoted, nav bare [hidden] flagged guard covers)',
   );
 });
 

@@ -28,7 +28,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42b6: census drops from 434 to 421, then G42b7 to 407, then G42b8 to 391, then G42b9 to 377, then G42c0 to 363, then G42c1 to 348, then G42c2 to 334, then G42c3 to 323, then G42c4 to 312, then G42c5 to 305, then G42c6 to 291, then G42c7 to 283, then G42c8 to 277', () => {
-  assert.equal((css.match(/!important/g) || []).length, 277); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
+  assert.equal((css.match(/!important/g) || []).length, 273); // G42c7: eight more demote; G42c8: six more demote (duplicate close minima, phone heading background)
 });
 
 test('G42b6: dark topbar and bottom-nav demote, reduced-transparency twin last', () => {
@@ -55,7 +55,7 @@ test('G42b6: daily-closing dark toolbar, header and hovers demote', () => {
 });
 
 test('G42b6: inline-beating daily-closing flags stay load-bearing', () => {
-  assert.match(css, /\[data-theme="dark"\] \.daily-closing-box,\s*\[data-theme="dark"\] \.daily-closing-receipts-wrap \{\s*background: var\(--roster-slate-800\) !important;\s*border-color: var\(--border\) !important;\s*\}/);
+  assert.match(css, /\[data-theme="dark"\] \.daily-closing-box \{\s*background: var\(--roster-slate-800\) !important;\s*border-color: var\(--border\) !important;\s*\}/); /* G42c9: wrap arm split out unflagged (no inline style), box keeps flags vs its inline background */
   assert.match(css, /\[data-theme="dark"\] #dailyClosingReceiptsCount \{\s*background: rgb\(51 65 85\) !important;/);
   assert.match(css, /\.daily-closing-receipts-toolbar \{\s*flex-direction: column;\s*align-items: stretch !important;\s*\}/);
 });

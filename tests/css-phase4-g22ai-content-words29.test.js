@@ -76,8 +76,8 @@ test('G22ai: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Three hundred fifty-five visible entries before this slice,
   // ten added here; one hundred forty-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1035); // G22e3 slice 96 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 552); // G22e3 slice 96 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1045); // G22e4 slice 97 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 558); // G22e4 slice 97 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -95,7 +95,7 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   const meterEl = ariaEl('Carrier BFD Peer Architecture and Timing Diagram');
-  const otherEl = ariaEl('Select Separation Method');
+  const otherEl = ariaEl('Select Target Core');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -103,10 +103,10 @@ test('G22ai: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'ایم پی ایل ایس ٹریفک خاکہ نمائش');
   assert.equal(meterEl.attrs['aria-label'], 'کیریئر بی ایف ڈی خاکہ نمائش');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'MPLS Traffic Engineering and Fast Reroute Protection Diagram');
   assert.equal(meterEl.attrs['aria-label'], 'Carrier BFD Peer Architecture and Timing Diagram');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Separation Method');
+  assert.equal(otherEl.attrs['aria-label'], 'Select Target Core');
 });

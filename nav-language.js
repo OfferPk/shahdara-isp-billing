@@ -13036,7 +13036,22 @@ export const VISIBLE_TEXT_UR = {
   'Disseminated Flowspec Rule:': 'پھیلایا گیا فلوسپیک اصول:',
   'Pump Injection Scheme:': 'پمپ انجیکشن منصوبہ:',
   'Pump Laser Wavelength:': 'پمپ لیزر طول موج:',
-  'Monitored SR-TE Tunnel:': 'نگرانی شدہ SR-TE سرنگ:'
+  'Monitored SR-TE Tunnel:': 'نگرانی شدہ SR-TE سرنگ:',
+  // CSS Phase 4 G22e4 (content-words slice 97): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Optimization Policy:': 'اصلاحی پالیسی:',
+  'Data Plane Encapsulation:': 'ڈیٹا پلین انکیپسولیشن:',
+  'Optical Transponder Rate:': 'آپٹیکل ٹرانسپونڈر شرح:',
+  'Symmetric IRB (Distributed Anycast L3 VNI)': 'ہم آہنگ IRB (تقسیم شدہ اینی کاسٹ L3 VNI)',
+  'BUM Replication Mode:': 'BUM نقل کا طریقہ:',
+  'Target Metro Fiber Span:': 'ہدف میٹرو فائبر اسپین:',
+  'Optical Fiber Type:': 'آپٹیکل فائبر کی قسم:',
+  'Channel Grid Spacing:': 'چینل گرڈ فاصلہ:',
+  'Target MPLS-TE LSP:': 'ہدف MPLS-TE LSP:',
+  'Fast Reroute (FRR) Protection:': 'تیز دوبارہ راستہ (FRR) حفاظت:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13841,7 +13856,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Measured Link Rx Power': 'ناپی گئی لنک Rx پاور',
   'Calibration Notes': 'کیلیبریشن نوٹس',
   'Close Ribbon Separator modal': 'ربن الگ کرنے والا موڈل بند کریں',
-  'Select Ribbon Breakout Preset': 'ربن بریک آؤٹ پری سیٹ منتخب کریں'
+  'Select Ribbon Breakout Preset': 'ربن بریک آؤٹ پری سیٹ منتخب کریں',
+  // CSS Phase 4 G22e4 (content-words slice 97): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Separation Method': 'علیحدگی کا طریقہ منتخب کریں',
+  'Active Ribbon Number': 'فعال ربن نمبر',
+  'Select Cable Fiber Count': 'کیبل فائبر تعداد منتخب کریں',
+  'Peel Length mm': 'چھیلنے کی لمبائی mm',
+  'Peel Force Newtons': 'چھیلنے کی قوت نیوٹن',
+  'Matrix Residue Microns': 'میٹرکس باقیات مائیکرون'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

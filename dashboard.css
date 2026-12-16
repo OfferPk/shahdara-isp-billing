@@ -2583,6 +2583,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .dwdm-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .dwdm-compact-svg,
@@ -2610,6 +2611,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .osc-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .osc-compact-svg,
@@ -2637,6 +2639,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .qinq-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .qinq-compact-svg,
@@ -2663,6 +2666,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .synce-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .synce-compact-svg,
@@ -2689,6 +2693,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .roadm-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .roadm-compact-svg,
@@ -2715,6 +2720,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .micro-otdr-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .micro-otdr-svg {
@@ -2741,6 +2747,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .mclag-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .mclag-svg {
@@ -2767,6 +2774,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .flowspec-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .flowspec-svg {
@@ -2822,6 +2830,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .raman-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .raman-svg {
@@ -2847,6 +2856,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .sr-mpls-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .sr-mpls-svg {
@@ -2872,6 +2882,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .pmd-modal-card {
   max-width: 960px;
+  overflow-wrap: anywhere;
 }
 
 .pmd-svg {
@@ -2897,6 +2908,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); }
 
 .evpn-modal-card {
   max-width: 980px;
+  overflow-wrap: anywhere;
 }
 
 .evpn-svg {

@@ -51,7 +51,7 @@ test('G13j1-2: break-word fallback kept before anywhere', () => {
 
 test('G13j1-3: exact dashboard overflow-wrap census after tail 17', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 106);
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 273); // G13w4: twelve more containers upgraded
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 285); // G13w7: twelve more modal cards upgraded
   assert.equal((bare.match(/overflow-wrap:\s*normal;/g) || []).length, 3);
 });
 

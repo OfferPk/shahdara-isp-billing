@@ -113,7 +113,7 @@ test('R2c: the Paid status pill sits in the card header, not its own row', () =>
   const header = segment(card, '<div class="register-customer-top">', '</div>');
   assert.ok(header.includes('report-status ${REGISTER_STATUS_CLASS[row.status]}'), 'the status pill is inside the header top row');
   assert.ok(header.includes('register-advance-badge'), 'the 💎 advance badge moves into the header with the pill');
-  assert.ok(componentsCss.includes('.register-customer-top .report-status { margin-inline-start: auto; }'), 'the pill is pushed to the right of the header');
+  assert.ok(componentsCss.includes('.register-customer-top .report-status { margin-inline-start: auto; overflow-wrap: anywhere; } /* G13m1: anywhere added, margin intent unchanged */'), 'the pill is pushed to the right of the header');
   assert.ok(!card.includes('bill_reg_col_status'), 'no separate Status cell remains in the card template');
 });
 

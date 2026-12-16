@@ -1975,6 +1975,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-vacation-hold-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .mikrotik-output-block {
   margin-top: var(--space-4);
+  overflow-wrap: anywhere;
 }
 /* SISP-14: QR Khata Card modal — theme tokens only, no new colours. The QR
  * canvas itself is drawn light-on-dark by qr-card.js (scanners need contrast);
@@ -2675,6 +2676,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .home-today-card {
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-1);
+  overflow-wrap: anywhere;
 }
 /* Load-bearing: screen-router.css paints a stronger dark shadow on
    this card; this twin keeps the summary-card shadow in dark too. */
@@ -2850,6 +2852,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border-radius: var(--radius-lg);
   padding: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .uptime-stat--online{background:var(--qc-mint-bg);border-color:var(--qc-mint-border)}
 .uptime-stat--online>span,.uptime-stat--online strong{color:var(--qc-mint-strong-text)}
@@ -2933,6 +2936,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   padding: var(--space-2-5) var(--space-3);
+  overflow-wrap: anywhere;
 }
 .uptime-period-head {
   display: flex;
@@ -3019,6 +3023,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .fleet-uptime-name {
   font-size: 13px;
@@ -4287,7 +4292,7 @@ button.expense-roznamcha-badge {
 .pole-registry-card-head { font-size: 1.02rem; overflow-wrap: break-word; }
 .pole-registry-assets { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .pole-registry-assets li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 6px var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
-.pole-registry-attach { display: grid; gap: 6px; margin-top: var(--space-2); }
+.pole-registry-attach { display: grid; gap: 6px; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .pole-registry-card-actions { display: flex; justify-content: flex-end; margin-top: var(--space-2); overflow-wrap: anywhere; }
 .pole-registry-empty { color: var(--ink); overflow-wrap: break-word; }
 @media (max-width: 700px) {
@@ -4440,6 +4445,7 @@ button.expense-roznamcha-badge {
   border-radius: var(--radius-md);
   padding: var(--space-3);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .field-dispatch-zone-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .field-dispatch-zone-name { font-weight: 800; color: var(--ink); font-size: var(--text-md); overflow-wrap: break-word; }
@@ -4453,6 +4459,7 @@ button.expense-roznamcha-badge {
   /* font-family only: a font:inherit shorthand here reset the
      --text-sm size above back to the parent size (batch 36-6). */
   font-family: inherit; width: 100%;
+  overflow-wrap: anywhere;
 }
 button.field-dispatch-item { cursor: pointer; }
 .field-dispatch-item-icon { flex-shrink: 0; }
@@ -4627,6 +4634,7 @@ button:not([hidden]).help-info-btn {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 .archive-customer-form label {
   font-size: var(--text-sm);
@@ -4654,6 +4662,7 @@ button:not([hidden]).help-info-btn {
   border-top: 1px solid var(--line);
   padding-top: var(--space-2);
   margin-top: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 /* SISP-155: lineman monthly payout settlement dialog (tokens only). */
@@ -4781,7 +4790,7 @@ button:not([hidden]).help-info-btn {
 .bills-actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); overflow-wrap: anywhere; }
 .bills-actions-row .secondary-button { width: 100%; min-width: 0; }
 .bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; overflow-wrap: anywhere; }
-.report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); overflow-wrap: anywhere; }
 .report-tag { display: inline-block; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
 .report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; overflow-wrap: anywhere; }
 .calculation-rules { margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
@@ -4868,7 +4877,7 @@ button:not([hidden]).help-info-btn {
    removed, Copy List in the header, footer removed), single-row tabs,
    compact cards with a one-line meta and right-pinned actions, so 3–4
    cards show at once instead of half a card. */
-.pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; }
+.pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; overflow-wrap: anywhere; }
 .pending-actions-header-actions { display: flex; align-items: center; gap: 6px; flex: none; overflow-wrap: anywhere; }
 .pending-header-icon-btn { background: var(--color-slate-100); border: 1px solid var(--color-slate-300); color: var(--color-slate-700); border-radius: 9px; padding: 6px var(--space-2-5); font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 36px; white-space: nowrap; }
 /* 2026-12-06: the Copy button is an icon-only 34×34 circle now (the

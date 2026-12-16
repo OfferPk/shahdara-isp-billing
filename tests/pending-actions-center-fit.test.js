@@ -130,7 +130,8 @@ test('header: 8px/12px padding + flex-shrink 0 in BOTH files (components.css win
   assert.ok(navHeader.includes('padding: var(--space-2) var(--space-3)'), 'nav.css header padding is 8px 12px (G39a spacing tokens)');
   assert.ok(navHeader.includes('align-items: center'), 'nav.css header is vertically centred');
   assert.ok(navHeader.includes('flex-shrink: 0'), 'nav.css header never gives up height to the list');
-  assert.ok(compSrc.includes('.pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; }'),
+  // G13u9 clip87: pending-actions header row gained overflow-wrap anywhere.
+  assert.ok(compSrc.includes('.pending-actions-header { padding: var(--space-2) var(--space-3); align-items: center; flex-shrink: 0; overflow-wrap: anywhere; }'),
     'components.css header rule (the winning one) matches');
   // The app-wide `dialog header` rule (styles.css, <=640px) forces
   // 4px/8px padding + flex-start with !important on every <header>

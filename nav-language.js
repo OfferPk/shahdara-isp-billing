@@ -13956,7 +13956,23 @@ export const VISIBLE_TEXT_UR = {
   'Current Baseline': 'موجودہ بنیادی صورت',
   'Active subscriber base': 'فعال صارفین کی بنیاد',
   'Peak evening load': 'شام کا زیادہ سے زیادہ بوجھ',
-  'Link operational': 'لنک فعال ہے'
+  'Link operational': 'لنک فعال ہے',
+  // CSS Phase 4 G22k3 (content-words slice 156): the wider
+  // census continues with the expansion and fiber words,
+  // exact-match like the entries above. Proper names,
+  // emoji labels, short codes, units, value placeholders
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'Near-term expansion': 'قریبی مدت کی توسیع',
+  'Headroom adequate': 'گنجائش کافی ہے',
+  'Quarterly expansion': 'سہ ماہی توسیع',
+  'None required': 'کوئی ضرورت نہیں',
+  'Annual growth milestone': 'سالانہ ترقی کا سنگِ میل',
+  'Evaluate carrier links': 'کیریئر لنکس کا جائزہ لیں',
+  'Deployed Ports': 'تعینات پورٹس',
+  'Total provisioned capacity': 'کل فراہم کردہ گنجائش',
+  'Active + offline drops': 'فعال + آف لائن ڈراپس',
+  'Available for new connections': 'نئے کنکشنز کے لیے دستیاب'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

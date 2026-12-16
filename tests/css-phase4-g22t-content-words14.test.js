@@ -75,8 +75,8 @@ test('G22t: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22t: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred five visible entries before this slice, ten
   // added here; fifty-four aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22t: the switch-time pass translates the new aria-labels and restores Eng
   };
   const closeEl = ariaEl('VFL Laser & Core Tracer');
   const meterEl = ariaEl('ONT Diagnostics');
-  const otherEl = ariaEl('Select Tool');
+  const otherEl = ariaEl('Scenario Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22t: the switch-time pass translates the new aria-labels and restores Eng
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'وی ایف ایل لیزر اور کور ٹریسر');
   assert.equal(meterEl.attrs['aria-label'], 'او این ٹی تشخیص');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'VFL Laser & Core Tracer');
   assert.equal(meterEl.attrs['aria-label'], 'ONT Diagnostics');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
 });

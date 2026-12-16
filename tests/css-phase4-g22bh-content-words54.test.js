@@ -77,8 +77,8 @@ test('G22bh: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Six hundred five visible entries before this slice,
   // ten added here; two hundred ninety-four aria entries before,
   // six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1095); // G22e9 slice 102 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 588); // G22e9 slice 102 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1105); // G22f0 slice 103 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 594); // G22f0 slice 103 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -96,7 +96,7 @@ test('G22bh: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Customer credit balance');
   const meterEl = ariaEl('Billing error correction workflow');
-  const otherEl = ariaEl('Select Tool');
+  const otherEl = ariaEl('Scenario Preset');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -104,10 +104,10 @@ test('G22bh: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'گاہک کریڈٹ بیلنس');
   assert.equal(meterEl.attrs['aria-label'], 'بلنگ غلطی تصحیح طریقہ کار');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Customer credit balance');
   assert.equal(meterEl.attrs['aria-label'], 'Billing error correction workflow');
-  assert.equal(otherEl.attrs['aria-label'], 'Select Tool');
+  assert.equal(otherEl.attrs['aria-label'], 'Scenario Preset');
 });

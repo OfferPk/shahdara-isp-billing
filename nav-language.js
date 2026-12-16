@@ -13126,7 +13126,22 @@ export const VISIBLE_TEXT_UR = {
   'Switching Mode (APS):': 'سوئچنگ موڈ (APS):',
   'Reversion Policy:': 'واپسی پالیسی:',
   'Message Content (Editable):': 'پیغام مواد (قابلِ ترمیم):',
-  'Source (From):': 'ماخذ (سے):'
+  'Source (From):': 'ماخذ (سے):',
+  // CSS Phase 4 G22f0 (content-words slice 103): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and proper-name
+  // route and payment labels stay untranslated.
+  'Destination (To):': 'منزل (کو):',
+  'Material / Hardware:': 'سامان / ہارڈویئر:',
+  'Quantity:': 'مقدار:',
+  'Reason / Work Order Notes:': 'وجہ / ورک آرڈر نوٹس:',
+  'Distribution Corridor:': 'تقسیم راہداری:',
+  'Wavelength:': 'طولِ موج:',
+  'Pulse Width:': 'نبض چوڑائی:',
+  'Calibrated Sensor Measurement (dBm):': 'کیلیبریٹڈ سینسر پیمائش (dBm):',
+  'Lineman Inspection Notes / Pole ID:': 'لائن مین معائنہ نوٹس / پول شناخت:',
+  'Overall Cable Core Index (1 to Total):': 'مجموعی کیبل کور اشاریہ (1 سے کل):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -13979,7 +13994,15 @@ export const ARIA_LABEL_TEXT_UR = {
   'Close Cleaning modal': 'صفائی موڈل بند کریں',
   'Select Cleaning Preset': 'صفائی پری سیٹ منتخب کریں',
   'Cleaning Location': 'صفائی مقام',
-  'Connector': 'کنیکٹر'
+  'Connector': 'کنیکٹر',
+  // CSS Phase 4 G22f0 (content-words slice 103): the next unkeyed
+  // UI aria-labels from the census, exact-match.
+  'Select Tool': 'اوزار منتخب کریں',
+  'Select Contaminant': 'آلودگی منتخب کریں',
+  'Humidity RH Percent': 'نمی RH فیصد',
+  'Clicks or Swipes': 'کلک یا سوائپ',
+  'Tech Name': 'ٹیکنیشن کا نام',
+  'Close Dead Zone modal': 'ڈیڈ زون موڈل بند کریں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

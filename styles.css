@@ -14400,8 +14400,8 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .badge-warning {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .badge-info {
@@ -14668,7 +14668,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .target-status-badge.badge-missed {
-  background: #fee2e2;
+  background: var(--ds-danger-bg);
   color: #991b1b;
 }
 
@@ -14832,19 +14832,19 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mqp-balance-hero.is-settled {
-  background: #f0fdf4;
+  background: var(--ds-footer-good);
   border-color: #bbf7d0;
   color: #166534;
 }
 
 .mqp-balance-hero.is-partial {
-  background: #fffbeb;
-  border-color: #fde68a;
-  color: #92400e;
+  background: var(--qc-amber-soft-bg);
+  border-color: var(--ds-warning-border);
+  color: var(--color-warning);
 }
 
 .mqp-balance-hero.is-overdue {
-  background: #fef2f2;
+  background: var(--ds-footer-bad);
   border-color: #fecaca;
   color: #991b1b;
 }
@@ -14997,8 +14997,8 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 600;
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
   border: 1px solid #bbf7d0;
 }
 
@@ -15010,9 +15010,9 @@ dialog.help-guide-modal.billing-modal {
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 600;
-  background: #f1f5f9;
+  background: var(--color-slate-100);
   color: var(--color-slate-500);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ds-line);
 }
 
 /* 48px Touch Action Grid */
@@ -15057,7 +15057,7 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .mqp-btn-whatsapp {
-  background: #25d366;
+  background: var(--small-whatsapp-bright);
   color: var(--color-neutral-0);
   border-color: #128c7e;
 }
@@ -15159,7 +15159,7 @@ dialog.help-guide-modal.billing-modal {
 .profile-prorata-preview {
   margin: var(--space-3) 0;
   padding: var(--space-3) 14px;
-  background: #f0fdf4;
+  background: var(--ds-footer-good);
   border: 1px solid #bbf7d0;
   border-radius: var(--radius-xs);
   display: flex;
@@ -15198,7 +15198,7 @@ dialog.help-guide-modal.billing-modal {
   background: var(--color-neutral-0);
   padding: var(--space-2) var(--space-2-5);
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ds-line);
 }
 
 .prorata-sum-item {
@@ -15452,20 +15452,20 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .aging-pill-moderate {
-  background: #fef3c7;
-  color: #b45309;
-  border: 1px solid #fde68a;
+  background: var(--color-warning-bg);
+  color: var(--ds-warning);
+  border: 1px solid var(--ds-warning-border);
 }
 
 .aging-pill-severe {
-  background: #ffedd5;
-  color: #c2410c;
-  border: 1px solid #fed7aa;
+  background: var(--fm-hud-amber-mid);
+  color: var(--qc-amber-text);
+  border: 1px solid var(--qc-amber-border);
 }
 
 .aging-pill-critical {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
   border: 1px solid #fecaca;
   font-weight: 700;
 }
@@ -15600,7 +15600,7 @@ dialog.help-guide-modal.billing-modal {
 
 
   .waive-late-fee-btn:hover {
-    background: #fef2f2;
+    background: var(--ds-footer-bad);
   }
 }
 

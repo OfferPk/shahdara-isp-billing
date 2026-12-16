@@ -601,7 +601,7 @@ input[readonly], textarea[readonly] {
 /* SISP-170: profile uptime certificate section + dialog (token-only;
    the dialog itself uses the shared .billing-modal shell →
    var(--modal-surface)). */
-.profile-uptime-cert-section { margin-top: var(--space-4); }
+.profile-uptime-cert-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-uptime-cert-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-uptime-cert-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .uptime-certificate-help { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: break-word; }
@@ -618,7 +618,7 @@ input[readonly], textarea[readonly] {
   font-size: var(--text-md);
 }
 .uptime-certificate-preview { margin: var(--space-3) 0 0; font-weight: 700; color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
-.profile-referral-section { margin-top: var(--space-4); }
+.profile-referral-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-referral-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-referral-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-referral-section p strong { color: var(--ink); overflow-wrap: anywhere; }
@@ -627,7 +627,7 @@ input[readonly], textarea[readonly] {
 /* SISP-158: shared-router contributor split card + profile-form editor.
    Theme tokens only (light + dark), wrapping rows so nothing overflows
    at phone widths. */
-.profile-contributors-section { margin-top: var(--space-4); }
+.profile-contributors-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-contributors-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-contributors-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-contributors-editor { margin-top: var(--space-4); }
@@ -709,7 +709,7 @@ input[readonly], textarea[readonly] {
 .splitter-map-gps-line { margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-map-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .splitter-map-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
-.profile-splitter-section { margin-top: var(--space-4); }
+.profile-splitter-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-gps-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .profile-splitter-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -1744,7 +1744,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .inventory-book-form .form-input { width: 100%; }
 .inventory-book-empty { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 /* SISP-162: WDM converter A/B matcher — token-only, inside the Stock Book modal. */
-.wdm-matcher-panel { margin: var(--space-2) 0 var(--space-4); }
+.wdm-matcher-panel { margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
 .wdm-matcher-card .wdm-matcher-pairs { font-size: 20px; overflow-wrap: anywhere; }
 .wdm-matcher-warning span { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -1797,7 +1797,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .outage-impact-empty, .outage-impact-no-phone { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .outage-impact-script { border: 0; padding: 0; margin: var(--space-3) 0; display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .outage-impact-script legend { color: var(--ink); font-weight: 600; margin-bottom: var(--space-1); overflow-wrap: anywhere; }
-.profile-outage-section { margin-top: var(--space-4); }
+.profile-outage-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-outage-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .profile-outage-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-outage-section p strong { color: var(--ink); overflow-wrap: anywhere; }
@@ -1955,7 +1955,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 }
 /* SISP-47: vacation-hold router section in the profile — same surface
  * rhythm as the other profile sections, theme tokens only. */
-.profile-vacation-hold-section { margin-top: var(--space-4); }
+.profile-vacation-hold-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-vacation-hold-section h4 { margin: 0 0 var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .mikrotik-output-block {
   margin-top: var(--space-4);
@@ -2005,7 +2005,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .saad-visits-card-actions .secondary-button, .install-tracker-card-actions .secondary-button, .saad-visits-payment-actions .secondary-button { min-height: 44px; padding: 0 var(--space-2-5); }
 .saad-visits-payment-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: var(--space-2); }
 /* SISP-19: hardware custody — token-only, no new hex colors. */
-.profile-custody-section { margin-top: var(--space-4); }
+.profile-custody-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-custody-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .profile-custody-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-custody-checklist ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
@@ -2035,7 +2035,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
   .hardware-recovery-head { flex-direction: column; }
 }
 /* SISP-94: router credential vault — token-only, no new hex colors. */
-.profile-router-cred-section { margin-top: var(--space-4); }
+.profile-router-cred-section { margin-top: var(--space-4); overflow-wrap: anywhere; }
 .profile-router-cred-section h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
 .profile-router-cred-section p { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .profile-router-cred-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
@@ -2131,7 +2131,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    (top of file); borders stay here so geometry does not change. */
 .loyalty-badge { border: 1px solid var(--ds-warning-border); }
 .same-name-badge { border: 1px solid var(--ds-warning-border); }
-.prepay-section { border: 1px solid var(--border); border-radius: var(--ds-radius); background: var(--surface-2); padding: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.prepay-section { border: 1px solid var(--border); border-radius: var(--ds-radius); background: var(--surface-2); padding: var(--space-3); margin-top: var(--space-3); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .prepay-section legend { font-weight: 700; padding: 0 6px; }
 .void-payment { border: 1px solid var(--line); background: var(--surface); color: var(--color-overdue); border-radius: 7px; padding: 7px var(--space-2-5); font-size: var(--text-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
 @media (hover: hover) {
@@ -2148,7 +2148,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .wallet-ledger-note, .wallet-ledger-empty, .wallet-ledger-summary-line { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 
 /* SISP-22: partner drawings, capital outlay & monthly settlement ledger. Theme tokens only. */
-.partner-settlement-panel { min-width: 0; }
+.partner-settlement-panel { min-width: 0; overflow-wrap: anywhere; }
 /* SISP-114: charity / sadqah reserve % control. Theme tokens only.
    Expenses 3-tab polish: the input gets the standard token border (the
    global input rule sets radius only, so it used to show the raw
@@ -2166,7 +2166,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .partner-settlement-row span:first-child { min-width: 0; overflow-wrap: break-word; color: var(--muted); }
 .partner-settlement-row strong { color: var(--ink); font-variant-numeric: var(--numeric); text-align: right; overflow-wrap: anywhere; }
 .partner-settlement-receivable strong { color: var(--color-overdue); overflow-wrap: anywhere; }
-.partner-capex-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; }
+.partner-capex-block { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); margin: var(--space-3) 0; min-width: 0; overflow-wrap: anywhere; }
 .partner-capex-toggle { display: flex; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; cursor: pointer; overflow-wrap: break-word; }
 .partner-capex-toggle input { width: 20px; height: 20px; accent-color: var(--green); flex: none; }
 .partner-settlement-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); min-width: 0; overflow-wrap: anywhere; }

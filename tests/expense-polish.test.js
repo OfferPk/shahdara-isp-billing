@@ -157,7 +157,8 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   assert.doesNotMatch(css, /#expensesView \.table-scroll tbody td:nth-child\(3\) \{[^}]*var\(--primary, #0e5b4d\)/s, 'green amount gone (light)');
   assert.doesNotMatch(css, /\[data-theme="dark"\] #expensesView \.table-scroll tbody td:nth-child\(3\) \{[^}]*#34d399/s, 'green amount gone (dark)');
   assert.match(css, /#expensesView \.table-scroll tbody tr \{[^}]*position: relative;[^}]*overflow: hidden;/s, 'card row positioned + clipped for the strip');
-  assert.match(css, /#expensesView \.table-scroll tbody tr::before \{\s*content: "";\s*position: absolute;\s*left: 0;\s*top: 0;\s*bottom: 0;\s*width: 3px;\s*background: var\(--qc-rose-text\);/s, '3px rose accent strip');
+  // G13w8: strip anchored to the logical inline-start edge so Urdu/RTL mirrors it.
+  assert.match(css, /#expensesView \.table-scroll tbody tr::before \{\s*content: "";\s*position: absolute;\s*inset-inline-start: 0;\s*top: 0;\s*bottom: 0;\s*width: 3px;\s*background: var\(--qc-rose-text\);/s, '3px rose accent strip');
 
   // Fix 3 — double dividers gone; note rides in a subtle strip; empty
   // note is a minimal muted "(No note)" (same literal #1679 uses).

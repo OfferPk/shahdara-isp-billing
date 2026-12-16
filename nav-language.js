@@ -13698,7 +13698,22 @@ export const VISIBLE_TEXT_UR = {
   'Cleave Angle Right (°):': 'کلیو زاویہ دائیں (°):',
   'Bubble Penalty (dB):': 'بلبلہ جرمانہ (dB):',
   'Splicer Serial Number:': 'اسپلائسر سیریل نمبر:',
-  'Splice Enclosure / Pole Location:': 'اسپلائس انکلوژر / پول مقام:'
+  'Splice Enclosure / Pole Location:': 'اسپلائس انکلوژر / پول مقام:',
+  // CSS Phase 4 G22i6 (content-words slice 139): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'Certified Splicing Specialist:': 'تصدیق شدہ اسپلائسنگ ماہر:',
+  'Shahdara Field Stripping Presets:': 'شاہدرہ فیلڈ اسٹرپنگ پری سیٹس:',
+  'Fiber Coating Specification:': 'فائبر کوٹنگ تفصیل:',
+  'Peak Strip Force (N):': 'زیادہ سے زیادہ اسٹرپ قوت (N):',
+  'V-Notch Gap (µm):': 'V-ناچ خلا (µm):',
+  'Strip Length (mm):': 'اسٹرپ لمبائی (mm):',
+  'Cleanliness / Residue:': 'صفائی / باقیات:',
+  'Cladding Scratches:': 'کلیڈنگ خراشیں:',
+  'Flaw Depth (nm):': 'نقص گہرائی (nm):',
+  'Tool Serial Number:': 'اوزار سیریل نمبر:'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14853,7 +14868,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Tool type': 'اوزار قسم',
   'Tool name or model': 'اوزار نام یا ماڈل',
   'Serial number or ID': 'سیریل نمبر یا ID',
-  'Tool condition': 'اوزار حالت'
+  'Tool condition': 'اوزار حالت',
+  // CSS Phase 4 G22i6 (content-words slice 139): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Lineman the tool is assigned to': 'لائن مین جسے اوزار دیا گیا ہے',
+  'Current splice count for a fusion splicer': 'فیوژن اسپلائسر کی موجودہ اسپلائس گنتی',
+  'Current blade cleaves count for a cleaver': 'کلیور کی موجودہ بلیڈ کلیو گنتی',
+  'Power node name': 'پاور نوڈ نام',
+  'Power node type': 'پاور نوڈ قسم',
+  'Rated battery backup in hours': 'درجہ بند بیٹری بیک اپ گھنٹوں میں'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

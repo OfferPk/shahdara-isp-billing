@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+import {
+  ARIA_LABEL_TEXT_UR,
+  TRANSLATIONS,
+  VISIBLE_TEXT_UR,
+  translateVisibleElements,
+  translateVisibleText
+} from '../nav-language.js';
+
+const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+
+// CSS Phase 4 G22i6 (content-words slice 139): the next census words —
+// the highest-frequency label/header words still exact-match
+// untranslated join the visible-text map, and the next unkeyed
+// UI aria-labels join the exact-match aria
+// map applied by the same switch-time pass. Neither map is a
+// TRANSLATIONS key set, so i18n parity does not move (the en and ur
+// key counts stay equal, re-derived at base).
+const G22I6 = {
+  'Certified Splicing Specialist:': 'تصدیق شدہ اسپلائسنگ ماہر:',
+  'Shahdara Field Stripping Presets:': 'شاہدرہ فیلڈ اسٹرپنگ پری سیٹس:',
+  'Fiber Coating Specification:': 'فائبر کوٹنگ تفصیل:',
+  'Peak Strip Force (N):': 'زیادہ سے زیادہ اسٹرپ قوت (N):',
+  'V-Notch Gap (µm):': 'V-ناچ خلا (µm):',
+  'Strip Length (mm):': 'اسٹرپ لمبائی (mm):',
+  'Cleanliness / Residue:': 'صفائی / باقیات:',
+  'Cladding Scratches:': 'کلیڈنگ خراشیں:',
+  'Flaw Depth (nm):': 'نقص گہرائی (nm):',
+  'Tool Serial Number:': 'اوزار سیریل نمبر:'
+};
+
+const G22I6_ARIA = {
+  'Lineman the tool is assigned to': 'لائن مین جسے اوزار دیا گیا ہے',
+  'Current splice count for a fusion splicer': 'فیوژن اسپلائسر کی موجودہ اسپلائس گنتی',
+  'Current blade cleaves count for a cleaver': 'کلیور کی موجودہ بلیڈ کلیو گنتی',
+  'Power node name': 'پاور نوڈ نام',
+  'Power node type': 'پاور نوڈ قسم',
+  'Rated battery backup in hours': 'درجہ بند بیٹری بیک اپ گھنٹوں میں'
+};
+
+test('G22i6: every migrated census word has its Urdu exact-match entry', () => {
+  for (const [en, ur] of Object.entries(G22I6)) {
+    assert.equal(VISIBLE_TEXT_UR[en], ur, `visible Urdu for ${JSON.stringify(en)}`);
+    assert.equal(translateVisibleText(en), ur);
+    assert.ok(/[؀-ۿ]/.test(ur), `${JSON.stringify(en)} translation contains Urdu script`);
+  }
+});
+
+test('G22i6: each migrated English word really occurs in index.html', () => {
+  const html = read('index.html');
+  for (const en of Object.keys(G22I6)) {
+    const inHtml = html.includes(`>${en} <`) || html.includes(`>${en}<`);
+    assert.ok(inHtml,
+      `index.html renders ${JSON.stringify(en)} as visible text`);
+  }
+});
+
+test('G22i6: every migrated aria-label occurs unkeyed in index.html and maps to Urdu', () => {
+  const html = read('index.html');
+  for (const [en, ur] of Object.entries(G22I6_ARIA)) {
+    assert.equal(ARIA_LABEL_TEXT_UR[en], ur, `aria Urdu for ${JSON.stringify(en)}`);
+    assert.ok(/[؀-ۿ]/.test(ur), `${JSON.stringify(en)} aria translation contains Urdu script`);
+    const pattern = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/&/g, '(?:&|&amp;)');
+    const tags = html.match(new RegExp(`<[^>]*aria-label="${pattern}"[^>]*>`, 'g')) || [];
+    assert.ok(tags.length > 0, `index.html carries aria-label ${JSON.stringify(en)}`);
+    assert.ok(tags.every(tag => !tag.includes('data-i18n-aria-label')),
+      `aria-label ${JSON.stringify(en)} is not already keyed`);
+  }
+});
+
+test('G22i6: maps grew by exactly the migrated groups, parity unmoved', () => {
+  // One thousand four hundred fifty-five visible entries
+  // before this slice, ten added here; eight hundred
+  // four aria entries before, six added here.
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1465); // G22i6 slice 139 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 810); // G22i6 slice 139 grew the map
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
+});
+
+test('G22i6: the switch-time pass translates the new aria-labels and restores English', () => {
+  const ariaEl = label => {
+    const attrs = { 'aria-label': label };
+    return {
+      dataset: {}, children: [], childNodes: [], textContent: '',
+      querySelectorAll: () => [],
+      getAttribute: name => (name in attrs ? attrs[name] : null),
+      setAttribute: (name, value) => { attrs[name] = value; },
+      hasAttribute: name => name in attrs,
+      attrs
+    };
+  };
+  const closeEl = ariaEl('Lineman the tool is assigned to');
+  const meterEl = ariaEl('Rated battery backup in hours');
+  const otherEl = ariaEl('Paste the QR link or code text');
+  const container = {
+    querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
+  };
+
+  translateVisibleElements('ur', container);
+  assert.equal(closeEl.attrs['aria-label'], 'لائن مین جسے اوزار دیا گیا ہے');
+  assert.equal(meterEl.attrs['aria-label'], 'درجہ بند بیٹری بیک اپ گھنٹوں میں');
+  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text', 'unmapped aria-label untouched');
+
+  translateVisibleElements('en', container);
+  assert.equal(closeEl.attrs['aria-label'], 'Lineman the tool is assigned to');
+  assert.equal(meterEl.attrs['aria-label'], 'Rated battery backup in hours');
+  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text');
+});

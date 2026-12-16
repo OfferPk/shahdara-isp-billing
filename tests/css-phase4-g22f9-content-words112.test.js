@@ -75,8 +75,8 @@ test('G22f9: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand one hundred eighty-five visible entries before
   // this slice, ten added here; six hundred forty-two aria
   // entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1455); // G22i5 slice 138 grew the map
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 804); // G22i5 slice 138 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1465); // G22i6 slice 139 grew the map
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 810); // G22i6 slice 139 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 
@@ -94,7 +94,7 @@ test('G22f9: the switch-time pass translates the new aria-labels and restores En
   };
   const closeEl = ariaEl('Close Armored Cable QA Modal');
   const meterEl = ariaEl('Filter subscribers by billing status');
-  const otherEl = ariaEl('Lineman the tool is assigned to');
+  const otherEl = ariaEl('Paste the QR link or code text');
   const container = {
     querySelectorAll: selector => (selector === '[aria-label]' ? [closeEl, meterEl, otherEl] : [])
   };
@@ -102,10 +102,10 @@ test('G22f9: the switch-time pass translates the new aria-labels and restores En
   translateVisibleElements('ur', container);
   assert.equal(closeEl.attrs['aria-label'], 'بکتر بند کیبل QA موڈل بند کریں');
   assert.equal(meterEl.attrs['aria-label'], 'بلنگ حالت کے مطابق صارفین فلٹر کریں');
-  assert.equal(otherEl.attrs['aria-label'], 'Lineman the tool is assigned to', 'unmapped aria-label untouched');
+  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text', 'unmapped aria-label untouched');
 
   translateVisibleElements('en', container);
   assert.equal(closeEl.attrs['aria-label'], 'Close Armored Cable QA Modal');
   assert.equal(meterEl.attrs['aria-label'], 'Filter subscribers by billing status');
-  assert.equal(otherEl.attrs['aria-label'], 'Lineman the tool is assigned to');
+  assert.equal(otherEl.attrs['aria-label'], 'Paste the QR link or code text');
 });

@@ -13563,7 +13563,22 @@ export const VISIBLE_TEXT_UR = {
   'Calibrated Optical Return Loss (ORL in dB):': 'کیلیبریٹڈ آپٹیکل ریٹرن نقصان (ORL dB میں):',
   'Real-Time Health:': 'حقیقی وقت صحت:',
   'Subscriber Name:': 'صارف کا نام:',
-  'Distribution Sub-Area:': 'تقسیم ذیلی علاقہ:'
+  'Distribution Sub-Area:': 'تقسیم ذیلی علاقہ:',
+  // CSS Phase 4 G22h7 (content-words slice 130): the next census
+  // words, exact-match like the entries above. Amount and fee
+  // labels stay skipped: the money-format rule bars their
+  // currency spelling anywhere in this file, and keyed labels
+  // stay with their own translation keys.
+  'ONU Hardware Model:': 'ONU ہارڈویئر ماڈل:',
+  'ONU Serial / MAC:': 'ONU سیریل / MAC:',
+  'Optical Transceiver Standard:': 'آپٹیکل ٹرانسیور معیار:',
+  'Transceiver Temperature:': 'ٹرانسیور درجہ حرارت:',
+  'DC Supply Voltage:': 'DC سپلائی وولٹیج:',
+  'Laser Tx Bias Current:': 'لیزر Tx بائس کرنٹ:',
+  'Transmitter Optical Power:': 'ٹرانسمیٹر آپٹیکل طاقت:',
+  'Receiver Optical Sensitivity Power:': 'وصول کنندہ آپٹیکل حساسیت طاقت:',
+  'Field Technician QA Certification Notes:': 'فیلڈ ٹیکنیشن QA سرٹیفیکیشن نوٹس:',
+  'Total CD (ps/nm):': 'کل CD (ps/nm):'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never
@@ -14637,7 +14652,16 @@ export const ARIA_LABEL_TEXT_UR = {
   'Outage source customer': 'بندش ماخذ صارف',
   'Lineman / technician for repair tickets': 'مرمت ٹکٹوں کے لیے لائن مین / ٹیکنیشن',
   'Filter visits by work type': 'کام کی قسم سے دورے چھانٹیں',
-  'Visit date': 'دورے کی تاریخ'
+  'Visit date': 'دورے کی تاریخ',
+  // CSS Phase 4 G22h7 (content-words slice 130): the next unkeyed
+  // UI aria-labels from the census, exact-match. Amount labels
+  // stay skipped for the money-format rule.
+  'Work type': 'کام کی قسم',
+  'Customer': 'صارف',
+  'Area or mohalla': 'علاقہ یا محلہ',
+  'Start time': 'شروع وقت',
+  'End time': 'اختتام وقت',
+  'Hours worked': 'کام کے گھنٹے'
 };
 
 export const VISIBLE_TEXT_PATTERNS_UR = [

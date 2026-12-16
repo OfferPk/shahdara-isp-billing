@@ -163,6 +163,22 @@
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);
   --elevation-2: 0 24px 80px rgba(17, 45, 36, .31);
   --shadow: var(--elevation-1); /* legacy alias used across the app */
+  /* G13s8: first nine distinct dashboard literal shadows named
+     at their exact geometry, hue and alpha (file order in
+     dashboard.css); theme-frozen color-mix values, defined
+     once, never redefined for dark. Naming only: the
+     dashboard consumer slice rides them next, and the
+     remaining nine distinct literals follow in a later
+     tokens slice. */
+  --dash-shadow-2-8-tint4: 0 2px 8px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
+  --dash-shadow-6-16-brand9: 0 6px 16px color-mix(in srgb, var(--color-brand-600) 9%, transparent);
+  --dash-shadow-4-14-black25: 0 4px 14px color-mix(in srgb, black 25%, transparent);
+  --dash-shadow-6-18-black35: 0 6px 18px color-mix(in srgb, black 35%, transparent);
+  --dash-shadow-4-18-tint4: 0 4px 18px color-mix(in srgb, var(--dash-shadow) 4%, transparent);
+  --dash-shadow-6-20-black30: 0 6px 20px color-mix(in srgb, black 30%, transparent);
+  --dash-shadow-1-4-tint8: 0 1px 4px color-mix(in srgb, var(--dash-shadow) 8%, transparent);
+  --dash-shadow-20-48-black24: 0 20px 48px color-mix(in srgb, black 24%, transparent);
+  --dash-shadow-4-14-black4: 0 4px 14px color-mix(in srgb, black 4%, transparent);
 
   /* Motion — Phase 3 P3-1: durations + easing live here (one place) so
      press/hover/spinner rules tokenize onto them. --motion-med (150ms)

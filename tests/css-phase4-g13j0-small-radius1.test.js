@@ -49,8 +49,8 @@ test('G13j0: only off-token font sizes left in ui-feedback', () => {
 
 test('G13j0: small-lane font census after slice 1', () => {
   const all = lits('font-size');
-  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
-  assert.equal(all.filter((v) => TXT.has(v)).length, 5); // G13j6: only the 5 semantic-blocked 15px sites remain
+  assert.equal(all.length, 0); // G13o6: 15px sites ride --text-px-15 and the profile clamp pair rides --text-px-22/30; no px font-size literal remains
+  assert.equal(all.filter((v) => TXT.has(v)).length, 0); // G13o6: semantic-blocked 15px sites ride --text-px-15
 });
 
 test('G13j0: radius literals have no exact token, hex stays 0', () => {

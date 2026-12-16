@@ -65,7 +65,7 @@
   min-height: 44px; padding: 0 18px;
   border: 0; border-radius: var(--ds-radius);
   background: var(--green); color: var(--white);
-  font: 800 15px var(--font-sans); white-space: nowrap; cursor: pointer;
+  font: 800 var(--text-px-15) var(--font-sans); white-space: nowrap; cursor: pointer;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--color-brand-600) 25%, transparent);
 }
 @media (hover: hover) {

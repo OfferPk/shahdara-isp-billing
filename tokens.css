@@ -65,11 +65,13 @@
   --leading-px-18: 18px;
   /* G13m9: exact off-scale px font sizes the small sheets
      already render with, spelled --text-px-* so they can
-     never be read as the named scale steps above. The five
-     semantic-blocked 15px sites stay literal (G13j4 audit:
-     the only 15px tokens are card-name / phs-value).
+     never be read as the named scale steps above. G13o6
+     names --text-px-15 for the seven formerly
+     semantic-blocked 15px sites (the only 15px tokens
+     were card-name / phs-value, G13j4 audit).
      Defined once, never redefined for dark. */
   --text-px-12-5: 12.5px;
+  --text-px-15: 15px;
   --text-px-17: 17px;
   --text-px-18: 18px;
   --text-px-19: 19px;

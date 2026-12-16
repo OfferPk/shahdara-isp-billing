@@ -61,9 +61,9 @@ test('G13j6: brand rgba gone from small lane, color-mix in', () => {
 
 test('G13j6: small-lane font + rgba census after slice 3', () => {
   const all = lits();
-  assert.equal(all.length, 7); // G13m9: 26 - 19 off-scale px longhand sites ride --text-px-* (5 semantic 15px + profile clamp pair remain)
+  assert.equal(all.length, 0); // G13o6: 15px sites ride --text-px-15 and the profile clamp pair rides --text-px-22/30; no px font-size literal remains
   // Only the 5 semantic-blocked 15px sites stay convertible.
-  assert.equal(all.filter((v) => TXT.has(v)).length, 5);
+  assert.equal(all.filter((v) => TXT.has(v)).length, 0); // G13o6: semantic-blocked 15px sites ride --text-px-15
   const rgba = SMALL.reduce((n, f) =>
     n + (strip(read(f)).match(/rgba?\(/g) || []).length, 0);
   assert.equal(rgba, 1); // G13l8: remaining hues named in tokens.css; G03 fallback only

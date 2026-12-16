@@ -77,8 +77,9 @@ test('G13w5-5: dark alias census and frozen duplicates stay put', () => {
   const prefersAliases = [...prefersSeg.matchAll(/--[a-z0-9-]+:\s*var\(/g)].length;
   // G13w5: elevation alias plus the twelve DS aliases.
   // G13x1 re-pin: thirteen QC/roster/fm-hud dk aliases joined.
-  assert.equal(darkAliases, 26);
-  assert.equal(prefersAliases, 26);
+  // G13x4 re-pin: twenty QC/roster/fm-hud colour aliases joined.
+  assert.equal(darkAliases, 46);
+  assert.equal(prefersAliases, 46);
   // Theme-frozen duplicate members are not aliased onto a
   // flipping canonical token.
   assert.ok(rootSeg.includes('--small-slate-frozen:'));

@@ -41,8 +41,15 @@ test('G42n: every migrated site rides the slate-800 token', () => {
 });
 
 test('G42n: token is theme-stable at the literal value', () => {
+  // G13x4 re-pin: the dark blocks now alias the slate-100
+  // token, whose dark value is the same literal, so the
+  // computed value is still theme-stable.
   const hits = tokens.split('--roster-slate-800: #1e293b;').length - 1;
-  assert.ok(hits >= 2, 'light and dark blocks hold the same value');
+  assert.equal(hits, 1, 'root block holds the literal value');
+  assert.equal(tokens.split('--roster-slate-800: var(--color-slate-100);').length - 1, 2,
+    'both dark blocks alias slate-100');
+  assert.equal(tokens.split('--color-slate-100: #1e293b;').length - 1, 2,
+    'slate-100 dark value is the same literal');
 });
 
 test('G42n: dark card and base text sites keep their rules', () => {

@@ -9,7 +9,7 @@
 // a print reset, so no print entry is needed; the frozen
 // roster active pills keep their light values untouched.
 // Tail: the colour-target duplicates (info, warning,
-// danger, brand-soft, slate) alias in a later slice.
+// danger, brand-soft, slate) alias in G13x4.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -79,7 +79,8 @@ test('G13x1-5: dark alias census after the QC/roster/fm-hud slice', () => {
   const darkAliases = [...darkSeg.matchAll(/--[a-z0-9-]+:\s*var\(/g)].length;
   const prefersAliases = [...prefersSeg.matchAll(/--[a-z0-9-]+:\s*var\(/g)].length;
   // Elevation alias, twelve DS aliases (G13w5), thirteen
-  // QC/roster/fm-hud aliases (this slice).
-  assert.equal(darkAliases, 26);
-  assert.equal(prefersAliases, 26);
+  // QC/roster/fm-hud aliases (this slice), twenty colour
+  // aliases (G13x4 re-pin).
+  assert.equal(darkAliases, 46);
+  assert.equal(prefersAliases, 46);
 });

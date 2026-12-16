@@ -55,7 +55,11 @@ test('G13v0-1: hex census is one spelling per colour', () => {
   // dark blocks and the mohalla/purple dark literals alias
   // their canonical token, removing 6 more duplicate hex
   // spellings; distinct colours unchanged.
-  assert.equal(hexes.length, 300);
+  // G13z1 re-pin: thirteen root tokens alias the canonical
+  // token carrying their exact light value, removing 13
+  // more duplicate hex spellings; distinct colours
+  // unchanged.
+  assert.equal(hexes.length, 287);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
   assert.equal(new Set(hexes).size, 145);
@@ -107,24 +111,34 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
     const key = v.replace(/\s+/g, ' ').toLowerCase();
     byValue.set(key, [...(byValue.get(key) || []), n]);
   }
-  assert.equal(byValue.size, 287);
+  // G13z1 re-pin: thirteen root literals became aliases of
+  // their canonical token, so distinct root value spellings
+  // grow (287 -> 294) while duplicate groups shrink.
+  assert.equal(byValue.size, 294);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
   // un-aliased), adding one duplicate group of two.
-  assert.equal(dupGroups.length, 45);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 112);
-  // Root hex-valued tokens: 151 names over 124 colours,
-  // 21 duplicate groups. They stay un-aliased because in
-  // nearly every group the members carry different dark
-  // redefinitions, so pointing one at another would move
-  // its dark value.
+  // G13z1 re-pin: the root alias slice removes the ten
+  // hex duplicate groups whose members carry their own
+  // dark (and print) overrides, so aliasing the light
+  // value cannot move any dark or print value
+  // (45 -> 37 groups, 112 -> 97 members; the alias
+  // spellings join or form their own groups).
+  assert.equal(dupGroups.length, 37);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 97);
+  // Root hex-valued tokens: 138 names over 124 colours,
+  // 11 duplicate groups. The remaining groups stay
+  // un-aliased: each pairs a frozen member (no dark
+  // override, e.g. the td-risk and roster-active scales)
+  // with a flipping one, or has no canonical target, so
+  // pointing one at another would move a dark value.
   const hexDefs = root.filter(([, v]) => /^#[0-9a-f]{6}$/.test(v));
-  assert.equal(hexDefs.length, 151);
+  assert.equal(hexDefs.length, 138);
   const byHex = new Map();
   for (const [n, v] of hexDefs) byHex.set(v, [...(byHex.get(v) || []), n]);
   assert.equal(byHex.size, 124);
-  assert.equal([...byHex.values()].filter((ns) => ns.length > 1).length, 21);
+  assert.equal([...byHex.values()].filter((ns) => ns.length > 1).length, 11);
 });
 
 test('G13v0-5: unused names are the registry and scale steps', () => {

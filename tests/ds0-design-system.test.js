@@ -32,14 +32,20 @@ function ruleBlock(css, selectorWithBrace) {
 
 // --- §1.3: the --ds-* token family -----------------------------------------
 
+// G13z1 re-pin: eight DS root values now alias the
+// canonical token carrying their exact spec value
+// (warning-bg, danger-border, canvas, card, nested,
+// input-border, label, divider); computed light values
+// are unchanged and dark values still ride their own
+// overrides below.
 const DS_TOKENS_LIGHT = [
   ['--ds-brand', '#0f5338'], ['--ds-brand-hover', '#0a3d28'], ['--ds-brand-soft', '#e8f5ee'],
   ['--ds-success', '#15803d'], ['--ds-success-bg', '#dcfce7'], ['--ds-success-border', '#86efac'],
-  ['--ds-warning', '#b45309'], ['--ds-warning-bg', '#fef3c7'], ['--ds-warning-border', '#fde68a'],
-  ['--ds-danger', '#b91c1c'], ['--ds-danger-bg', '#fee2e2'], ['--ds-danger-border', '#fca5a5'],
-  ['--ds-danger-strong', '#dc2626'], ['--ds-line', '#e2e8f0'], ['--ds-canvas', '#f4f7f5'],
-  ['--ds-card', '#ffffff'], ['--ds-nested', '#f8fafc'], ['--ds-tabs-bg', '#eef2f0'],
-  ['--ds-input-border', '#cbd5e1'], ['--ds-label', '#475569'], ['--ds-divider', '#f1f5f9'],
+  ['--ds-warning', '#b45309'], ['--ds-warning-bg', 'var(--color-warning-bg)'], ['--ds-warning-border', '#fde68a'],
+  ['--ds-danger', '#b91c1c'], ['--ds-danger-bg', '#fee2e2'], ['--ds-danger-border', 'var(--color-danger-light)'],
+  ['--ds-danger-strong', '#dc2626'], ['--ds-line', '#e2e8f0'], ['--ds-canvas', 'var(--color-neutral-100)'],
+  ['--ds-card', 'var(--color-neutral-0)'], ['--ds-nested', 'var(--color-slate-50)'], ['--ds-tabs-bg', '#eef2f0'],
+  ['--ds-input-border', 'var(--color-slate-300)'], ['--ds-label', 'var(--color-slate-600)'], ['--ds-divider', 'var(--color-slate-100)'],
   ['--ds-footer-good', '#f0fdf4'], ['--ds-footer-bad', '#fef2f2'], ['--ds-radius', '12px'],
   ['--ds-focus-ring', 'rgba(15, 83, 56, 0.12)'],
 ];

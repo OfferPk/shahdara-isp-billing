@@ -60,7 +60,11 @@ test('G42ag: token chains stay defined, primary stays live', () => {
   // G13y2 re-pin: dark surface-subtle aliases surface-soft.
   assert.equal(tokens.split('--surface-subtle: var(--surface-soft);').length - 1, 2,
     'surface-subtle dark definitions moved');
-  assert.equal(tokens.split('--bg-surface: #ffffff;').length - 1, 1,
+  // G13z1 re-pin: root value aliases the canonical
+  // neutral token at the identical light value; the
+  // print reset already spelled the same alias, so the
+  // declaration now appears twice.
+  assert.equal(tokens.split('--bg-surface: var(--color-neutral-0);').length - 1, 2,
     'bg-surface root definition moved');
   // G13y2 re-pin: dark bg-surface aliases the slate token.
   assert.equal(tokens.split('--bg-surface: var(--color-slate-100);').length - 1, 2,

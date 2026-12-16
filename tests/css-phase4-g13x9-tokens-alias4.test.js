@@ -48,7 +48,11 @@ test('G13x9-1: twelve DS dark tokens alias their canonical token in both dark bl
     const decl = name + ': var(' + target + ');';
     assert.ok(darkSeg.includes(decl), 'dark ' + decl);
     assert.ok(prefersSeg.includes(decl), 'prefers ' + decl);
-    assert.equal(tokens.split(decl).length - 1, 2, decl);
+    // G13z1 re-pin: --ds-warning-bg also aliases the same
+    // canonical token in :root, so its declaration appears
+    // three times; the other eleven stay dark-only.
+    assert.equal(tokens.split(decl).length - 1,
+      name === '--ds-warning-bg' ? 3 : 2, decl);
   }
 });
 
@@ -60,10 +64,17 @@ test('G13x9-2: canonical targets are defined in both dark blocks', () => {
 });
 
 test('G13x9-3: root light values are untouched literals', () => {
-  for (const [name] of ALIASED) {
+  for (const [name, target] of ALIASED) {
     const m = rootSeg.match(new RegExp(name + ':\\s*([^;]+);'));
     assert.ok(m, name);
-    assert.ok(m[1].trim().startsWith('#'), name + ' root stays a literal');
+    // G13z1 re-pin: --ds-warning-bg root now aliases its
+    // canonical token at the identical light value; the
+    // other eleven root values stay literals.
+    if (name === '--ds-warning-bg') {
+      assert.equal(m[1].trim(), 'var(' + target + ')', name + ' root alias');
+    } else {
+      assert.ok(m[1].trim().startsWith('#'), name + ' root stays a literal');
+    }
   }
 });
 

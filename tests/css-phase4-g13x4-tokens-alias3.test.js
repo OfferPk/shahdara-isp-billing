@@ -93,6 +93,9 @@ test('G13x4-5: dark alias census after the colour-target slice', () => {
   // (G13x9 re-pin).
   // G13y2 re-pin: sixteen surface dark tokens alias their
   // canonical token in both dark blocks.
-  assert.equal(darkAliases, 74);
-  assert.equal(prefersAliases, 74);
+  // G13y7 re-pin: the five close tokens (qc-high, mohalla
+  // bands, qc purple border) alias their canonical token
+  // in both dark blocks.
+  assert.equal(darkAliases, 79);
+  assert.equal(prefersAliases, 79);
 });

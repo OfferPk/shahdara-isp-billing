@@ -92,11 +92,16 @@ test('G13y2-5: dark alias census after the surface slice, tail literals stay', (
   // QC/roster/fm-hud dk aliases (G13x1), twenty colour
   // aliases (G13x4), twelve DS canonical aliases (G13x9),
   // sixteen surface aliases (this slice).
-  assert.equal(darkAliases, 74);
-  assert.equal(prefersAliases, 74);
+  // G13y7 re-pin: the five close tokens (qc-high, mohalla
+  // bands, qc purple border) alias their canonical token
+  // in both dark blocks.
+  assert.equal(darkAliases, 79);
+  assert.equal(prefersAliases, 79);
   // Close-slice tail: still literal in dark.
   assert.ok(darkSeg.includes('--ds-danger-strong: #'));
-  assert.ok(darkSeg.includes('--qc-high-border: #'));
-  assert.ok(darkSeg.includes('--mohalla-band-low: #'));
-  assert.ok(darkSeg.includes('--qc-purple-border: #'));
+  // G13y7 re-pin: the close slice aliased these three; only
+  // the canonical danger-strong literal above stays.
+  assert.ok(darkSeg.includes('--qc-high-border: var(--ds-danger-strong);'));
+  assert.ok(darkSeg.includes('--mohalla-band-low: var(--ds-danger-strong);'));
+  assert.ok(darkSeg.includes('--qc-purple-border: var(--ds-strip-purple);'));
 });

@@ -188,7 +188,9 @@ test('tokens: band tokens + purple border + shadow exist in both themes', () => 
   assert.ok(tokensCss.includes('--mohalla-band-mid: #f59e0b;'), 'mid light value');
   assert.ok(tokensCss.includes('--mohalla-band-high: #10b981;'), 'high light value');
   assert.ok(tokensCss.includes('--qc-purple-border: #ede9fe;'), 'purple border light value');
-  assert.ok(tokensCss.includes('--mohalla-band-low: #f87171;'), 'low dark value');
-  assert.ok(tokensCss.includes('--mohalla-band-mid: #fbbf24;'), 'mid dark value');
-  assert.ok(tokensCss.includes('--mohalla-band-high: #86dcbb;'), 'high dark value');
+  // G13y7 re-pin: dark band values alias the canonical dark
+  // tokens they always duplicated, in both dark blocks.
+  assert.ok(tokensCss.includes('--mohalla-band-low: var(--ds-danger-strong);'), 'low dark value');
+  assert.ok(tokensCss.includes('--mohalla-band-mid: var(--color-pending);'), 'mid dark value');
+  assert.ok(tokensCss.includes('--mohalla-band-high: var(--dk-accent);'), 'high dark value');
 });

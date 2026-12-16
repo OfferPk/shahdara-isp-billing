@@ -1,7 +1,7 @@
 /* Bulk Add Customers (customer-import.js). Mobile-first; matches bulk-collect.css. */
 .ci-open-btn {
   display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0 var(--space-3);
-  border: 1px solid var(--green); border-radius: var(--radius-sm); background: var(--surface);
+  border: var(--border-width) solid var(--green); border-radius: var(--radius-sm); background: var(--surface);
   color: var(--green); font: 700 var(--text-tab) var(--font-sans); cursor: pointer; white-space: nowrap;
 }
 @media (hover: hover) {
@@ -22,7 +22,7 @@
 .ci-text {
   width: 100%; min-height: 170px; padding: var(--space-2-5) var(--space-3); box-sizing: border-box; resize: vertical;
   font: 500 var(--text-px-15)/var(--leading-1-5) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink);
-  border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
+  border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
   overflow-wrap: anywhere;
 }
 .ci-text:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
@@ -46,7 +46,7 @@
 .ci-attn { color: var(--amber); font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-preview-head .text-button { min-height: 44px; overflow-wrap: anywhere; }
 .ci-rows { list-style: none; margin: 0; padding: var(--space-0-5); display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: var(--border-width) solid var(--line); border-left-width: 4px; border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
 .ci-row.is-ok { border-left-color: var(--ds-success); }
 .ci-row.is-warn { border-left-color: var(--ds-warning); }
 .ci-row.is-error { border-left-color: var(--ds-danger-strong); }
@@ -60,10 +60,10 @@
 .ci-chip-ok { background: var(--ds-success-bg); color: var(--ds-success); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-chip-warn { background: var(--amber-bg); color: var(--color-warning); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-chip-error { background: var(--color-danger-bg); color: var(--color-danger-strong); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.ci-remove { min-width: 44px; min-height: 44px; border: 1px solid var(--ds-danger-border); border-radius: var(--radius-sm); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
+.ci-remove { min-width: 44px; min-height: 44px; border: var(--border-width) solid var(--ds-danger-border); border-radius: var(--radius-sm); background: var(--ds-danger-bg); color: var(--ds-danger); font-weight: 800; cursor: pointer; overflow-wrap: anywhere; }
 .ci-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: var(--space-1-5); overflow-wrap: anywhere; }
 .ci-f { display: grid; gap: var(--space-0-5); min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
-.ci-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
+.ci-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: var(--border-width) solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .ci-f input:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
   .ci-f input:focus { outline: 3px solid var(--green); }
@@ -72,7 +72,7 @@
 .ci-row.is-warn .ci-detail { color: var(--color-warning); }
 .ci-row.is-error .ci-detail { color: var(--color-danger-strong); font-weight: 700; overflow-wrap: anywhere; }
 .ci-empty { padding: 14px; text-align: center; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.ci-footer { position: sticky; bottom: 0; display: grid; gap: var(--space-1-5); padding-top: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 24px 0 0 var(--surface); /* covers the dialog padding below the sticky footer */ overflow-wrap: anywhere; }
+.ci-footer { position: sticky; bottom: 0; display: grid; gap: var(--space-1-5); padding-top: var(--space-2); background: var(--surface); border-top: var(--border-width) solid var(--line); box-shadow: 0 24px 0 0 var(--surface); /* covers the dialog padding below the sticky footer */ overflow-wrap: anywhere; }
 .ci-footer-note { margin: 0; font-size: var(--text-rem-0-8); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 
 .ci-done { align-items: center; text-align: center; overflow-wrap: anywhere; }
@@ -112,17 +112,17 @@
 .bog-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 #bulkSetupModal.bulk-setup-modal { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 24px); padding: 0; overflow-wrap: anywhere; }
 .bog-hint { margin: 0 0 var(--space-2-5); font-size: var(--text-rem-0-85); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.bog-mohalla-select { width: 100%; min-height: 44px; margin: var(--space-0-5) 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
+.bog-mohalla-select { width: 100%; min-height: 44px; margin: var(--space-0-5) 0 var(--space-2); padding: 0 var(--space-2-5); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: var(--border-width) solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .bog-count { margin: 0 0 var(--space-2); font-size: var(--text-rem-0-9); font-weight: 700; color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bog-rows { list-style: none; margin: 0; padding: var(--space-0-5); display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.bog-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 92px; min-width: 0; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.bog-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 92px; min-width: 0; border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
 .bog-row-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .bog-mohalla { font-size: var(--text-rem-0-78); font-weight: 700; color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bog-chip { padding: 3px var(--space-2-5); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 800; white-space: nowrap; }
 .bog-chip-free { background: var(--mint); color: var(--green-dark); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .bog-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
 .bog-f { display: grid; gap: var(--space-0-5); min-width: 0; font-size: var(--text-xs); font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
-.bog-f select, .bog-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
+.bog-f select, .bog-f input { width: 100%; min-width: 0; min-height: 44px; padding: 0 var(--space-2); box-sizing: border-box; font-size: var(--text-md); color: var(--ink); border: var(--border-width) solid var(--line); border-radius: var(--radius-9); background: var(--surface); }
 .bog-f select:disabled { background: var(--surface-soft); color: var(--muted); }
 .bog-f select:focus, .bog-f input:focus { outline: 3px solid color-mix(in srgb, var(--green) 30%, transparent); border-color: var(--green); }
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
@@ -141,11 +141,11 @@
    border, prefers-contrast firms excluded-row text and chip edges. */
 @media (forced-colors: active) {
   .ci-chip, .bog-chip, .ci-status[data-kind="error"], .bog-status[data-kind="error"] {
-    border: 1px solid CanvasText;
+    border: var(--border-width) solid CanvasText;
   }
   .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-left: 4px solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .ci-row:not(.is-included) .ci-fields { opacity: 1; }
-  .ci-chip, .bog-chip { border: 1px solid currentColor; }
+  .ci-chip, .bog-chip { border: var(--border-width) solid currentColor; }
 }

@@ -4,7 +4,7 @@
 .nct-open-btn {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
   width: 100%; min-height: 52px; padding: var(--space-2) 14px;
-  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
+  border: var(--border-width) solid var(--ds-border); border-radius: var(--ds-radius);
   background: var(--mint); color: var(--green-dark);
   font: 700 var(--text-rem-0-95) var(--font-sans); cursor: pointer; overflow-wrap: anywhere;
 }
@@ -56,7 +56,7 @@
 .nct-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2-5);
   min-height: 60px; padding: var(--space-2) var(--space-2-5); min-width: 0; flex: 0 0 auto;
-  border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
+  border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink);
   cursor: pointer;
   /* G47a: offscreen pick rows skip rendering, like .bc-row (G28). */
   content-visibility: auto; contain-intrinsic-size: auto 52px;
@@ -80,13 +80,13 @@
 .nct-untag-btn { min-height: 44px; overflow-wrap: anywhere; }
 
 /* Review */
-.nct-review { display: grid; gap: var(--space-1-5); padding-top: var(--space-1); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.nct-review { display: grid; gap: var(--space-1-5); padding-top: var(--space-1); border-top: var(--border-width) solid var(--line); overflow-wrap: anywhere; }
 .nct-review-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
 .nct-review-head h3 { margin: 0; overflow-wrap: anywhere; font: 800 var(--text-rem-1) var(--font-sans); color: var(--ink); }
 .nct-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1-5); max-height: 150px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .nct-review-item {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2-5); align-items: center;
-  padding: var(--space-2) var(--space-2-5); border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
+  padding: var(--space-2) var(--space-2-5); border: var(--border-width) solid var(--line); border-radius: var(--ds-radius); background: var(--surface);
   content-visibility: auto; contain-intrinsic-size: auto 44px;
   overflow-wrap: anywhere;
 }
@@ -94,12 +94,12 @@
 .nct-review-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nct-review-meta { font-size: var(--text-xs); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .nct-review-empty { padding: var(--space-2-5); text-align: center; font-size: var(--text-rem-0-82); color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.nct-remove-btn { min-height: 44px; padding: var(--space-1-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.nct-remove-btn { min-height: 44px; padding: var(--space-1-5) var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--color-danger); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 
 /* Footer */
 .nct-footer {
   position: sticky; bottom: calc(-1 * var(--space-4)); margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-2-5) var(--space-4) var(--space-4); display: grid; gap: var(--space-1-5);
-  background: var(--surface); border-top: 1px solid var(--line);
+  background: var(--surface); border-top: var(--border-width) solid var(--line);
   overflow-wrap: anywhere;
 }
 .nct-total-line { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--muted); font-size: var(--text-rem-0-85); overflow-wrap: anywhere; }
@@ -120,10 +120,10 @@
 /* G46a contrast tail: status/badge edges survive forced colours;
    faded rows go full opacity when more contrast is asked. */
 @media (forced-colors: active) {
-  .nct-badge, .nct-status, .nct-count { border: 1px solid CanvasText; }
+  .nct-badge, .nct-status, .nct-count { border: var(--border-width) solid CanvasText; }
   .nct-view-btn.is-active { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 @media (prefers-contrast: more) {
   .nct-row.is-untaggable { opacity: 1; }
-  .nct-badge, .nct-status { border: 1px solid var(--muted); }
+  .nct-badge, .nct-status { border: var(--border-width) solid var(--muted); }
 }

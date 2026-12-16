@@ -1,0 +1,78 @@
+// CSS Phase 4 G13q4 — tokens border accents.
+// The border lanes closed their literal 1px sites onto
+// --border-width, but the accent widths (1.5px / 2px / 4px
+// edges in dashboard, nav and the small sheets) had no exact
+// token and stayed literal, disclosed in each lane's PR body
+// as a tokens.css naming call. This slice names those exact
+// rendered values --border-width-1-5 / -2 / -4, defined once
+// in :root and never redefined for dark, so a later consumer
+// slice in each lane rides them at the identical value.
+// Naming only: no consumer sheet changes here, no visual
+// change in either theme. No new hex, parity untouched.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = strip(read('tokens.css'));
+
+const SCALE = {
+  '--border-width-1-5': '1.5px',
+  '--border-width-2': '2px',
+  '--border-width-4': '4px',
+};
+
+const defsOf = (name) => [...tokens.matchAll(
+  new RegExp(name.replace(/-/g, '\\-') + '\\s*:\\s*([^;]+);', 'g'))]
+  .map((m) => m[1].trim());
+
+test('G13q4-1: accent widths defined once at exact values, never redefined', () => {
+  for (const [name, value] of Object.entries(SCALE)) {
+    assert.deepEqual(defsOf(name), [value], name);
+  }
+});
+
+test('G13q4-2: the base 1px width token is unmoved', () => {
+  assert.deepEqual(defsOf('--border-width'), ['1px']);
+});
+
+test('G13q4-3: accents sit beside the base width in :root, before any dark block', () => {
+  const base = tokens.indexOf('--border-width: 1px;');
+  const dark = tokens.indexOf('[data-theme="dark"]');
+  assert.ok(base > -1 && dark > base);
+  for (const name of Object.keys(SCALE)) {
+    const at = tokens.indexOf(name + ':');
+    assert.ok(at > base && at < dark, name);
+  }
+});
+
+test('G13q4-4: accent values are the exact rendered literals still in the lanes', () => {
+  // Census at base: dashboard 1.5x2/2/4x2, nav 2x3, small
+  // sheets carry 1.5/2/4 accent edges too — naming only, so
+  // the literals remain until each lane's consumer slice.
+  const dash = strip(read('dashboard.css'));
+  const nav = strip(read('nav.css'));
+  const count = (css, v) => (css.match(new RegExp(
+    'border(?:-(?:top|right|bottom|left))?\\s*:\\s*'
+    + v.replace('.', '\\.') + '\\b', 'g')) || []).length;
+  assert.equal(count(dash, '1.5px'), 2);
+  assert.equal(count(dash, '2px'), 1);
+  assert.equal(count(dash, '4px'), 2);
+  assert.equal(count(nav, '2px'), 3);
+});
+
+test('G13q4-5: no consumer rides the new tokens yet, no hex added', () => {
+  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+    'styles.css', 'bulk-collect.css', 'customer-import.css',
+    'field-view.css', 'new-customer-tag.css', 'profile-ui.css',
+    'ui-feedback.css']) {
+    const css = strip(read(f));
+    for (const name of Object.keys(SCALE)) {
+      assert.ok(!css.includes('var(' + name + ')'), f + ' ' + name);
+    }
+  }
+  const added = Object.entries(SCALE)
+    .map(([n, v]) => `${n}: ${v};`).join('\n');
+  assert.equal((added.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
+});

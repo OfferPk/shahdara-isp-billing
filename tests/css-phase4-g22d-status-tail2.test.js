@@ -60,16 +60,18 @@ test('G22d legacy colour rules deleted, borders kept locally', () => {
     '.free-connection-badge { border-radius',
   ]) assert.ok(!bare.includes(gone), `legacy rule still present: ${gone}`);
   // Bordered badges keep exactly their border, ds border tokens.
+  // G13y1: the 1px width rides var(--border-width) (exactly 1px);
+  // the colour tokens are unchanged.
   for (const kept of [
-    '.channel-lock-note { border: 1px solid var(--line); }',
-    '.archived-badge { border: 1px solid var(--line); }',
-    '.split-badge { border: 1px solid var(--ds-success-border); }',
-    '.prepaid-until-badge { border: 1px solid var(--ds-success-border); }',
-    '.suspension-shield-badge { border: 1px solid var(--ds-warning-border); }',
-    '.star-timely-payer-badge { border: 1px solid var(--ds-warning-border); }',
-    '.mac-oui-badge { border: 1px solid var(--color-info); }',
-    '.loyalty-badge { border: 1px solid var(--ds-warning-border); }',
-    '.same-name-badge { border: 1px solid var(--ds-warning-border); }',
+    '.channel-lock-note { border: var(--border-width) solid var(--line); }',
+    '.archived-badge { border: var(--border-width) solid var(--line); }',
+    '.split-badge { border: var(--border-width) solid var(--ds-success-border); }',
+    '.prepaid-until-badge { border: var(--border-width) solid var(--ds-success-border); }',
+    '.suspension-shield-badge { border: var(--border-width) solid var(--ds-warning-border); }',
+    '.star-timely-payer-badge { border: var(--border-width) solid var(--ds-warning-border); }',
+    '.mac-oui-badge { border: var(--border-width) solid var(--color-info); }',
+    '.loyalty-badge { border: var(--border-width) solid var(--ds-warning-border); }',
+    '.same-name-badge { border: var(--border-width) solid var(--ds-warning-border); }',
   ]) assert.ok(bare.includes(kept), `border rule missing: ${kept}`);
   // Each migrated class appears only in grouped selectors + its border
   // rule (borderless ones only in the two groups), plus the G31d

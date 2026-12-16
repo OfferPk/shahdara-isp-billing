@@ -66,7 +66,9 @@ test('G13q6-4: design ellipsis and nowrap sites kept', () => {
 test('G13q6-5: lines keep their styling, only wrap added; no hex', () => {
   assert.match(ruleBody('.optical-budget-result'), /min-width:\s*0;/);
   assert.match(ruleBody('.field-mode-receipt'), /padding:\s*14px;/);
-  assert.match(ruleBody('.hardware-recovery-entry'), /border:\s*1px solid var\(--line\);/);
+  // G13y1: the 1px width rides var(--border-width) (exactly
+  // 1px); the line colour token is unchanged.
+  assert.match(ruleBody('.hardware-recovery-entry'), /border:\s*var\(--border-width\) solid var\(--line\);/);
   const distinct = new Set(bare.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.equal(distinct.size, 0);
 });

@@ -715,7 +715,7 @@ input[readonly], textarea[readonly] {
 .profile-splitter-section p { margin: 6px 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-splitter-section p strong { color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); overflow-wrap: anywhere; }
-.splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.splitter-port { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .splitter-port-number { font-weight: 700; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .splitter-port-state { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .splitter-port-customer { font-size: 12px; color: var(--ink); overflow-wrap: break-word; }
@@ -784,7 +784,7 @@ input[readonly], textarea[readonly] {
 .dfib-cable-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); color: var(--ink); overflow-wrap: anywhere; }
 .dfib-cable-meta { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
 .dfib-core-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.dfib-core { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dfib-core { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .dfib-core-damaged { border-color: var(--color-overdue); border-width: 2px; }
 .dfib-core-number { font-weight: 700; font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
 .dfib-core-color { font-size: 12px; color: var(--muted); overflow-wrap: break-word; }
@@ -1671,7 +1671,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .roznamcha-inflows p span, .roznamcha-outflows p span { color: var(--ink); overflow-wrap: anywhere; }
 .roznamcha-inflows p strong, .roznamcha-outflows p strong { color: var(--ink); font-variant-numeric: var(--numeric); overflow-wrap: anywhere; }
 .roznamcha-empty { color: var(--muted); font-size: 13px; margin: 0; overflow-wrap: break-word; }
-.roznamcha-outflow-form { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
+.roznamcha-outflow-form { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); overflow-wrap: anywhere; }
 .roznamcha-close-block { display: flex; flex-direction: column; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
 @media (max-width: 700px) {
   .roznamcha-inflows p, .roznamcha-outflows p { flex-direction: column; }
@@ -1718,7 +1718,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .complaint-register-card .complaint-fix-collect-row { justify-content: flex-start; }
 .ticket-resolve-collect { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--amber); background: var(--amber-bg); border-radius: var(--radius-md); padding: var(--space-2); overflow-wrap: anywhere; }
 .ticket-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); overflow-wrap: anywhere; }
-.ticket-resolve-form { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.ticket-resolve-form { display: grid; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .ticket-resolve-line { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); overflow-wrap: anywhere; }
 .ticket-resolve-billing { display: flex; flex-wrap: wrap; gap: var(--space-3); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 .profile-tickets-warning { color: var(--amber); font-weight: 700; overflow-wrap: break-word; }
@@ -1974,7 +1974,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .welcome-slip-preview { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); padding: var(--space-3) 14px; text-align: left; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .welcome-slip-section h4 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .welcome-slip-section h5 { margin: var(--space-2-5) 0 2px; overflow-wrap: anywhere; }
-.welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); }
+.welcome-slip-section-ur { border-top: 1px dashed var(--line); margin-top: var(--space-2-5); padding-top: var(--space-2-5); overflow-wrap: anywhere; }
 .welcome-slip-greeting { margin: 2px 0 6px; color: var(--muted); overflow-wrap: anywhere; }
 .welcome-slip-line { margin: 3px 0; overflow-wrap: anywhere; }
 .welcome-slip-term { margin: 2px 0; color: var(--muted); font-size: 0.92em; overflow-wrap: anywhere; }
@@ -2012,16 +2012,16 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .profile-custody-checklist li { margin: 6px 0; overflow-wrap: anywhere; }
 .custody-recovered { color: var(--green); font-weight: 700; overflow-wrap: anywhere; }
 .custody-pending { color: var(--color-overdue); font-weight: 700; overflow-wrap: anywhere; }
-.profile-deposit-settlement { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.profile-deposit-settlement { border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .profile-deposit-settlement p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 /* SISP-195: optional Roznamcha refund checkbox — token-only. */
 .profile-deposit-roznamcha { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; color: var(--ink); cursor: pointer; }
 .profile-deposit-roznamcha input { accent-color: var(--green); width: 18px; height: 18px; margin: 0; }
 /* SISP-166: active deposit-offset block + dialog — token-only, no new hex. */
-.profile-deposit-offset { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.profile-deposit-offset { border-top: 1px solid var(--line); padding-top: var(--space-3); overflow-wrap: anywhere; }
 .profile-deposit-offset p { margin: var(--space-1) 0; color: var(--ink); overflow-wrap: anywhere; }
 .profile-deposit-offset h5 { margin: var(--space-3) 0 6px; overflow-wrap: anywhere; }
-.deposit-offset-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.deposit-offset-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .deposit-offset-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
 .deposit-offset-modal .billing-modal-body { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .deposit-offset-modal input[type="number"] { width: 100%; box-sizing: border-box; }
@@ -2416,7 +2416,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .power-card .power-status-outage { color: var(--color-pending); overflow-wrap: anywhere; }
 .power-card .power-status-depleted { color: var(--color-overdue); overflow-wrap: anywhere; }
 .power-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2); overflow-wrap: anywhere; }
-.power-history { margin-top: var(--space-2-5); border-top: 1px solid var(--line); padding-top: var(--space-2); }
+.power-history { margin-top: var(--space-2-5); border-top: 1px solid var(--line); padding-top: var(--space-2); overflow-wrap: anywhere; }
 .power-history-title { font-size: 12px; font-weight: 700; color: var(--ink); overflow-wrap: break-word; }
 .power-history p { margin: var(--space-1) 0 0; font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
@@ -2432,7 +2432,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    by the shared billing-modal surface. */
 .supplier-khata-intro { color: var(--muted); font-size: 13px; overflow-wrap: break-word; }
 .supplier-khata-summary-line { color: var(--ink); font-size: 13px; font-weight: 600; overflow-wrap: break-word; }
-.supplier-khata-form { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.supplier-khata-form { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
 .supplier-khata-list { display: grid; gap: var(--space-2-5); overflow-wrap: anywhere; }
 .supplier-khata-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .supplier-khata-card p { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
@@ -2449,7 +2449,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
    dialog (var(--modal-surface) via the shared billing-modal rule) and
    cards render correctly in dark mode. */
 .tool-custody-intro, .tool-custody-count-note { color: var(--muted); font-size: 13px; margin: 0 0 var(--space-3); overflow-wrap: break-word; }
-.tool-custody-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
+.tool-custody-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
 .tool-custody-list { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
 .tool-custody-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); overflow-wrap: anywhere; }
 .tool-custody-card-due { border-color: var(--color-overdue); }
@@ -2488,7 +2488,7 @@ button:not([hidden])#fieldModeBigViewToggleBtn,
 .receipt-verify-form label { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .receipt-verify-row { display: flex; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .receipt-verify-row .form-input { flex: 1 1 180px; text-transform: uppercase; }
-.receipt-verify-result { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); display: grid; gap: var(--space-2); }
+.receipt-verify-result { border: 1px solid var(--line); border-radius: var(--ds-radius); padding: var(--space-3); display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .receipt-verify-result--verified { border-color: var(--color-paid); }
 .receipt-verify-result--void, .receipt-verify-result--not_found { border-color: var(--color-overdue); }
 .receipt-verify-headline { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: break-word; }

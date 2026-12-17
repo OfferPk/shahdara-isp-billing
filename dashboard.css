@@ -64,7 +64,7 @@
   box-shadow: var(--dash-shadow-2-8-tint4);
   font-family: inherit;
   color: inherit;
-  min-height: 58px;
+  min-height: calc(var(--btn-min-h-lg) + var(--space-2-5));
   overflow-wrap: anywhere;
 }
 
@@ -301,7 +301,7 @@
   }
   .quick-action-tile {
     padding: var(--space-2-5) var(--space-3);
-    min-height: 54px;
+    min-height: calc(var(--btn-min-h-lg) + var(--space-1-5));
     gap: calc(var(--space-2) + var(--space-0-25));
   }
 }
@@ -313,17 +313,17 @@
   }
   .quick-action-tile {
     padding: calc(var(--space-2) + var(--space-0-25)) var(--space-2-5);
-    min-height: 50px;
+    min-height: calc(var(--btn-min-h-lg) + var(--space-0-5));
     gap: var(--space-2);
   }
   .quick-action-icon {
-    width: 30px;
-    height: 30px;
+    width: calc(var(--space-6) + var(--space-1-5));
+    height: calc(var(--space-6) + var(--space-1-5));
     border-radius: var(--radius-xs);
   }
   .quick-action-icon svg {
-    width: 17px;
-    height: 17px;
+    width: calc(var(--space-4) + var(--space-0-25));
+    height: calc(var(--space-4) + var(--space-0-25));
   }
   .quick-action-label {
     font-size: var(--text-xs);
@@ -1582,7 +1582,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .sim-number-input {
-  width: 90px;
+  width: calc(var(--btn-min-h-lg) + var(--space-8) + var(--space-2-5));
   padding: var(--space-1-5) var(--space-2-5);
   font-size: var(--text-sm);
   font-weight: 700;
@@ -3882,7 +3882,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-sm);
   box-shadow: var(--dash-shadow-1-4-tint4);
-  min-height: 54px;
+  min-height: calc(var(--btn-min-h-lg) + var(--space-1-5));
   overflow-wrap: anywhere;
 }
 
@@ -4121,7 +4121,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   box-shadow: var(--dash-shadow-2-10-tint5);
   font-family: inherit;
   color: inherit;
-  min-height: 62px;
+  min-height: calc(var(--btn-min-h-lg) + var(--space-3-5));
   width: 100%;
   overflow-wrap: anywhere;
 }
@@ -4146,8 +4146,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: calc(var(--space-8) + var(--space-2));
+  height: calc(var(--space-8) + var(--space-2));
   border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
@@ -4366,8 +4366,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   flex-direction: row;
   align-items: center;
   gap: var(--space-2-5);
-  height: 56px;
-  min-height: 56px;
+  height: calc(var(--btn-min-h-lg) + var(--space-2));
+  min-height: calc(var(--btn-min-h-lg) + var(--space-2));
   padding: 0 calc(var(--space-2-5) + var(--space-1));
   overflow-wrap: anywhere;
 }
@@ -4639,7 +4639,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .worklist-svg-container svg {
   display: block;
   width: 100%;
-  height: 116px;
+  height: calc(var(--btn-min-h-lg) + var(--btn-min-h-lg) + var(--space-5));
 }
 
 /* Issue 366: the customer list is the modal's one main scroll area.
@@ -4703,7 +4703,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .worklist-item {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 43px;
+  contain-intrinsic-size: auto calc(var(--btn-min-h) - var(--space-0-25));
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
@@ -4801,7 +4801,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .worklist-amount-col {
   text-align: right;
-  min-width: 90px;
+  min-width: calc(var(--btn-min-h-lg) + var(--space-8) + var(--space-2-5));
 }
 
 .worklist-amount-col .amount-label {
@@ -4842,14 +4842,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   gap: var(--space-1);
   font-size: var(--text-xs);
   padding: var(--space-1-5) var(--space-2-5);
-  min-height: 40px;
+  min-height: calc(var(--space-8) + var(--space-2));
   overflow-wrap: anywhere;
 }
 
 .worklist-mark-btn {
   font-size: var(--text-xs);
   padding: var(--space-1-5) var(--space-3);
-  min-height: 40px;
+  min-height: calc(var(--space-8) + var(--space-2));
   font-weight: 600;
   border-radius: var(--radius-xs);
   cursor: pointer;
@@ -5020,7 +5020,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    stays present; it just takes less vertical room. */
 @media (max-width: 640px) {
   #workListModal .worklist-modal-inner {
-    max-height: calc(100dvh - 68px);
+    max-height: calc(100dvh - var(--space-8) - var(--space-8) - var(--space-1));
   }
 
   #workListModal .worklist-modal-header .eyebrow {
@@ -5051,7 +5051,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
     /* 52px leaves ~14px of slack under the third row: at 64px the row
        cleared the clip by only ~2px, so font-swap timing could clip it
        (issue 366 follow-up). The graphic scales to width either way. */
-    height: 52px;
+    height: calc(var(--btn-min-h-lg) + var(--space-1));
   }
 
   #workListModal .worklist-toolbar {
@@ -5064,7 +5064,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 
   #workListModal .worklist-filter-wrap {
-    flex: 0 1 118px;
+    flex: 0 1 calc(var(--bottom-nav-height) + var(--btn-min-h-lg) + var(--space-1-5));
     min-width: 0;
   }
 
@@ -6232,7 +6232,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .upsell-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 31px;
+  contain-intrinsic-size: auto calc(var(--space-8) - var(--space-0-25));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -7214,7 +7214,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .dash-cell-emerald { color: var(--color-emerald-dark); }
 .dash-pill-info { background: var(--color-info-soft); color: var(--color-info-dark); }
 .dash-pill-good { background: var(--ds-success-bg); color: var(--ds-success); }
-.dash-col-100 { width: 100px; }
+.dash-col-100 { width: calc(var(--btn-min-h-lg) + var(--btn-min-h-lg) + var(--space-1)); }
 .dash-svg-block { height: auto; max-width: 100%; display: block; }
 /* G14e6: the two fluid diagram stacks ride the exact tokens
    named for them in G14e4 (the card sibling already rides

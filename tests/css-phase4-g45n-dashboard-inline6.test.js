@@ -64,7 +64,7 @@ test('G45n: fluid diagram sizing rides svg classes', () => {
 });
 
 test('G45n: migrated sites use the classes, inline state gone', () => {
-  assert.match(css, /\.dash-col-100 \{ width: 100px; \}/);
+  assert.match(css, /\.dash-col-100 \{ width: calc\(var\(--btn-min-h-lg\) \+ var\(--btn-min-h-lg\) \+ var\(--space-1\)\); \}/); // G14g7: scale sum, still 100px
   assert.equal((read('dashboard-worklists.js')
     .match(/dash-col-100/g) || []).length, 2);
   const dash = read('dashboard.js');

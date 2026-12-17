@@ -20,9 +20,9 @@ const rootValue = (name) => {
 
 test('G14g2-1: hex census drops by the 25 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1189, 'hex occurrences'); // G14g8 hex9
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 442, 'distinct hex'); // G14g8 hex9
-  assert.equal(count(/var\(--/g), 6359, 'token reads'); // G14g8 hex9
+  assert.equal(hexes.length, 1184, 'hex occurrences'); // G14h2 hex10
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 441, 'distinct hex'); // G14h2 hex10
+  assert.equal(count(/var\(--/g), 6364, 'token reads'); // G14h2 hex10
 });
 
 test('G14g2-2: health and profile pairs ride exact root values', () => {

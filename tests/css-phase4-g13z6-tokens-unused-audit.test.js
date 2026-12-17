@@ -60,7 +60,10 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14f9 re-pin: the two nav spacing half-steps named
   // in :root (374 -> 376 names); they join the unused
   // list below the same way.
-  assert.equal(names.length, 376);
+  // G14h0 re-pin: the thirteen dashboard modal widths
+  // named in :root (376 -> 389 names); they join the
+  // unused list below the same way.
+  assert.equal(names.length, 389);
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so one more name has a consumer and the unused list
   // below drops it.
@@ -83,6 +86,11 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    '--modal-w-540', '--modal-w-680', '--modal-w-720',
+    '--modal-w-760', '--modal-w-800', '--modal-w-820',
+    '--modal-w-840', '--modal-w-860', '--modal-w-900',
+    '--modal-w-920', '--modal-w-940', '--modal-w-960',
+    '--modal-w-980',
     '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });
@@ -172,6 +180,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
   // again (363 -> 366).
   // G14f9 re-pin: the two spacing half-steps grow it by
   // two (366 -> 368).
+  // G14h0 re-pin: the thirteen modal widths grow it by
+  // thirteen (368 -> 381).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [368, 121, 121, 1, 1, 100]);
+    [381, 121, 121, 1, 1, 100]);
 });

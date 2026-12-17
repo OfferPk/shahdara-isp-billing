@@ -55,10 +55,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // in :root, so each grows by three again.
   // G14f9 re-pin: the two nav spacing half-steps named
   // in :root, so each grows by two.
+  // G14h0 re-pin: the thirteen dashboard modal widths
+  // named in :root, so each grows by thirteen.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [368, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 712);
-  assert.equal(names.length, 376);
+    [381, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 725);
+  assert.equal(names.length, 389);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -81,7 +83,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // so it grows by three again.
   // G14f9 re-pin: the two half-steps are root-only too,
   // so it grows by two.
-  assert.deepEqual(counts, { 1: 225, 2: 29, 3: 59, 4: 63 });
+  // G14h0 re-pin: the thirteen modal widths are root-only
+  // too, so it grows by thirteen.
+  assert.deepEqual(counts, { 1: 238, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -94,8 +98,10 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // that kind grows by three in :root and below.
   // G14f9 re-pin: the two half-steps are numeric, so
   // that kind grows by two in :root and below.
+  // G14h0 re-pin: the thirteen modal widths are numeric,
+  // so that kind grows by thirteen in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 22, numeric: 127, hex: 138, rgb: 20,
+    other: 22, numeric: 140, hex: 138, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -108,7 +114,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 24, numeric: 129, hex: 258, rgb: 30,
+    other: 24, numeric: 142, hex: 258, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -153,8 +159,11 @@ test('G14c3-4: root duplicate values are closed by category', () => {
   // (37 -> 38 groups, 97 -> 100 members).
   // G14f9 re-pin: the half-steps join their cross-scale
   // groups (100 -> 102 members, groups unmoved).
-  assert.equal(dups.length, 38);
-  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 102);
+  // G14h0 re-pin: --modal-w-800/900 pair with the
+  // breakpoint steps, adding two numeric groups
+  // (38 -> 40, 102 -> 106 members).
+  assert.equal(dups.length, 40);
+  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 106);
   // Eleven hex groups (G14c2: flipping/frozen pairs),
   // twenty numeric groups (cross-scale steps sharing a
   // length, kept un-aliased so scales move independently)
@@ -167,9 +176,11 @@ test('G14c3-4: root duplicate values are closed by category', () => {
     cats[c] = (cats[c] || 0) + 1;
     members[c] = (members[c] || 0) + ns.length;
   }
-  assert.deepEqual(cats, { hex: 11, numeric: 20, alias: 7 });
+  // G14h0 re-pin: numeric groups grow by two.
+  assert.deepEqual(cats, { hex: 11, numeric: 22, alias: 7 });
   // G14f9 re-pin: numeric members grow by two.
-  assert.deepEqual(members, { hex: 25, numeric: 52, alias: 25 });
+  // G14h0 re-pin: numeric members grow by four.
+  assert.deepEqual(members, { hex: 25, numeric: 56, alias: 25 });
 });
 
 test('G14c3-5: consumer census closes the sheet', () => {
@@ -214,10 +225,17 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // list until their nav/small consumer slices ride them.
   // G14f9 re-pin: the two spacing half-steps join the
   // list until the nav consumer slice rides them.
+  // G14h0 re-pin: the thirteen modal widths join the
+  // list until the dashboard consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    '--modal-w-540', '--modal-w-680', '--modal-w-720',
+    '--modal-w-760', '--modal-w-800', '--modal-w-820',
+    '--modal-w-840', '--modal-w-860', '--modal-w-900',
+    '--modal-w-920', '--modal-w-940', '--modal-w-960',
+    '--modal-w-980',
     '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });

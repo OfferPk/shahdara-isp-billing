@@ -255,7 +255,10 @@ test('G2b no in-scope focus rule carries a literal hex or a fallback hex', () =>
       `${r.file} ${r.sel} carries a literal hex: ${r.info.outline}`);
     assert.ok(!/var\(--green\s*,/.test(r.info.outline),
       `${r.file} ${r.sel} keeps a dead #0e5b4d fallback: ${r.info.outline}`);
-    assert.equal(r.info.outlineOffset, '2px', `${r.file} ${r.sel} offset must be 2px`);
+    // G14f7: dashboard rings spell the 2px offset as the exact
+    // half-step token; every other sheet keeps the literal.
+    assert.ok(['2px', 'var(--space-0-5)'].includes(r.info.outlineOffset),
+      `${r.file} ${r.sel} offset must be 2px`);
   }
 });
 
@@ -283,7 +286,7 @@ test('G3a dashboard controls resolve to the single colour', () => {
     '.donut-slice:focus-visible', '.cohort-card:focus-visible', '.heatmap-area-row:focus-visible']) {
     const r = findRule(sel, 'dashboard.css');
     assert.equal(r.info.outline, 'var(--border-width-3) solid var(--green)', sel); // G13z4: exact 3px token, same ring
-    assert.equal(r.info.outlineOffset, '2px', sel);
+    assert.equal(r.info.outlineOffset, 'var(--space-0-5)', sel); // G14f7: exact 2px half-step
   }
   const primary = findContaining('.primary-button:focus-visible', 'styles.css');
   assert.equal(primary.info.outline, '3px solid var(--green)');

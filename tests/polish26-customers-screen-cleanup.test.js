@@ -165,7 +165,7 @@ test('Add customer primary: visible in screen mode, labelled, 44px by its own ru
 
 test('.action-btn-sm carries its own min-height 44px', () => {
   const rule = baseRule(dashboard, '.action-btn-sm');
-  assert.equal(decl(rule, 'min-height'), '44px');
+  assert.equal(decl(rule, 'min-height'), 'var(--btn-min-h)'); // G14f7: exact 44px touch step
   // Nothing else about the small action buttons changed: same 11px
   // G33d: dead Manrope stack now rides var(--font-sans); same green tint, same padding.
   // G13n1: leading rides its exact-value token; value unchanged.

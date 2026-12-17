@@ -45,13 +45,14 @@ test('4g-2: no sub-16px input font-size left in dashboard.css', () => {
   assert.deepEqual(sub16InputRules(dashboardCss), []);
 });
 
+// G14f7: the 44px floor rides var(--btn-min-h) (exact touch step).
 test('4g-2: raised sites keep 44px floor and geometry', () => {
   assert.ok(dashboardCss.includes(
-    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-search-wrap input {\n  width: 100%;\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: var(--btn-min-h);'));
   assert.ok(dashboardCss.includes(
-    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-filter-wrap select {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: var(--btn-min-h);'));
   assert.ok(dashboardCss.includes(
-    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: 44px;'));
+    '.worklist-field input {\n  padding: var(--space-2) var(--space-3);\n  border: var(--border-width) solid var(--line);\n  border-radius: var(--radius-xs);\n  font-size: var(--text-md);\n  min-height: var(--btn-min-h);'));
   assert.ok(dashboardCss.includes(
     "#workListModal .worklist-filter-wrap select {\n    width: 100%;\n    padding: var(--space-2) var(--space-1-5);\n    font-size: var(--text-md);"));
   // G33d: dead DM Sans stack now rides var(--font-sans) (Inter already

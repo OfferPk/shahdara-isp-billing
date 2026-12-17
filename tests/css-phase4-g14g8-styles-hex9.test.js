@@ -23,9 +23,9 @@ const rootValue = (name) => {
 
 test('G14g8-1: hex census drops by the 23 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 944 /* G14j1 focus-border ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, 'distinct hex' /* G14j1 focus-border fully ridden */); // G14i8 ride3 close
-  assert.equal(count(/var\(--/g), 6684, 'token reads'); // G14j1 focus-border ride +15
+  assert.equal(hexes.length, 929 /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 433, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */); // G14i8 ride3 close
+  assert.equal(count(/var\(--/g), 6699, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
 });
 
 test('G14g8-2: TID and warning pairs ride exact root values', () => {

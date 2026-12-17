@@ -72,7 +72,7 @@ test('dashboard polish 2: backup chip is a slim red alert strip with a Backup no
   assert.ok(chip.includes('padding:var(--space-2) var(--space-3)'), 'strip padding is 8px 12px');
   assert.ok(chip.includes('background:#fef2f2'), 'strip background is the spec red tint');
   assert.ok(chip.includes('border:1px solid #fecaca'), 'strip border is the spec red');
-  assert.ok(chip.includes('color:#991b1b'), 'strip text is the spec dark red');
+  assert.ok(chip.includes('color:var(--color-danger-ink-deep)'), 'strip text is the spec dark red'); // G14j2 danger-ink-deep ride
   assert.ok(chip.includes('margin:0 0 var(--space-2-5)'), 'strip margin is the 10px gap');
   // The 44px button floor forced the old chip to 62px — the chip's own
   // buttons opt out of it.

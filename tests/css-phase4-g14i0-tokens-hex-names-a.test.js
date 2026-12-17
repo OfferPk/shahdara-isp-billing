@@ -31,7 +31,7 @@ const NAMES = [
   ['--color-partial-bg', '#e5efff', 0], // G14i8 ride3 close: all 23 sites ride
   ['--color-brand-bg-soft', '#e7f2ec', 0], // G14j0 ride: all 25 sites ride the name
   ['--color-focus-border', '#60a68d', 0], // G14j1 ride: all 15 sites ride the name
-  ['--color-danger-ink-deep', '#991b1b', 15],
+  ['--color-danger-ink-deep', '#991b1b', 0], // G14j2 ride: all 15 sites ride the name
   ['--color-danger-border-soft', '#fecaca', 13],
   ['--color-success-border-soft', '#bbf7d0', 13],
   ['--color-pending-ink', '#704600', 10],
@@ -65,10 +65,10 @@ test('G14i0-3: the literals they serve still stand in styles.css at census count
     assert.equal(styles.split(v).length - 1, sites, v);
     total += sites;
   }
-  assert.equal(total, 81); // G14j1 focus-border ride: 15 fewer literals
+  assert.equal(total, 66); // G14j2 danger-ink-deep ride: 15 fewer literals
 });
 
-test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-soft and focus-border ride so far, in styles only', () => { // G14i9 brand-border-soft ride
+test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-soft, focus-border and danger-ink-deep ride so far, in styles only', () => { // G14i9 brand-border-soft ride
   for (const f of ['styles.css', 'dashboard.css', 'nav.css',
     'components.css', 'index.html']) {
     const txt = strip(read(f));
@@ -81,6 +81,8 @@ test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-sof
         assert.equal(txt.split('var(' + n + ')').length - 1, 25, f + ' ' + n); // G14j0 ride
       } else if (f === 'styles.css' && n === '--color-focus-border') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 15, f + ' ' + n); // G14j1 ride
+      } else if (f === 'styles.css' && n === '--color-danger-ink-deep') {
+        assert.equal(txt.split('var(' + n + ')').length - 1, 15, f + ' ' + n); // G14j2 ride
       } else if (f === 'styles.css' && n.startsWith('--color-partial-')) {
         assert.equal(txt.split('var(' + n + ')').length - 1,
           { '--color-partial-ink': 25, '--color-partial-border': 24,

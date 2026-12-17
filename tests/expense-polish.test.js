@@ -135,7 +135,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   // !important beats the global button floor (higher specificity).
   assert.match(css, /\.expense-actions \.edit-payment,\s*\.expense-actions \.delete-incident \{\s*min-height: 32px !important;\s*height: 32px;\s*border-radius: var\(--radius-xs\);\s*padding: 0 var\(--space-3\);\s*font-size: 12\.5px;\s*font-weight: 600;/s, 'matched 32px/8px button rule');
   assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/s, 'Edit soft slate');
-  assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid #fecaca;/s, 'Delete soft red');
+  assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid var\(--color-danger-border-soft\);/s, 'Delete soft red');
   assert.match(css, /#expensesView \.table-scroll tbody td\.expense-actions button \{\s*min-height: 32px;\s*padding: 0 var\(--space-3\);\s*font-size: 12\.5px;/s, 'mobile action buttons match too');
   // Delete on the expense row (global delete-icon sweep, 2026-12-10:
   // the button carries the 🗑️ del-emoji span like every Delete button;

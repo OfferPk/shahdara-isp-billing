@@ -20,9 +20,9 @@ const rootValue = (name) => {
 
 test('G14h2-1: hex census drops by the 5 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 929 /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 433, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
-  assert.equal(count(/var\(--/g), 6699, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
+  assert.equal(hexes.length, 916 /* G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 432 /* G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
+  assert.equal(count(/var\(--/g), 6712 /* G14j3 danger-border-soft ride +13 */, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
 });
 
 test('G14h2-2: wada today warning trio rides exact root values', () => {

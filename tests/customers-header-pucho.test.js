@@ -177,7 +177,7 @@ test('B1: hex ratchets unchanged', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles), 419, /* G14j2 danger-ink-deep fully ridden */ 'styles.css hex ratchet');
+  assert.equal(distinctHex(styles), 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css hex ratchet');
   assert.equal(distinctHex(routerCss), 0, 'screen-router.css hex ratchet (G45a hex tail)');
 });
 

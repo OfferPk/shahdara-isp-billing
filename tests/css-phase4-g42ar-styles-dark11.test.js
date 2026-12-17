@@ -76,7 +76,7 @@ test('G42ar: dark hex census and distinct count hold', () => {
   assert.equal((dark.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []).length, 0, // G42as dark12: dark hex zero
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 419, /* G14j2 danger-ink-deep fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 419, /* G14j2 danger-ink-deep fully ridden */
+  assert.equal(new Set(hexes).size, 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */
     'lowercasing distinct hex count moved');
 });

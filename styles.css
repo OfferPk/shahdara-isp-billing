@@ -1542,7 +1542,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 }
 .customer-card-meta-chip--active { background: var(--phs-dues-zero-bg); color: var(--color-emerald-dark); border-color: var(--phs-dues-zero-border); }
 .customer-card-meta-chip--offline { background: #fff1f0; color: #783631; border-color: #dfb4b1; }
-.customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: #fecaca; }
+.customer-card-meta-chip--not-set { background: #ffebea; color: #a3342d; border-color: var(--color-danger-border-soft); }
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
 .customer-card-meta-chip--package { background: var(--qc-purple-bg); color: var(--qc-purple-text); border-color: var(--color-slate-300); }
 .customer-card-meta-chip--package-not-set { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
@@ -1620,7 +1620,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
    class stays on the pill (compatibility); the category wins. All
    hexes are already in the 613-token set (no new hex). */
 .customer-card-health-pill.customer-card-health-pill.health-risk { background: var(--qc-amber-soft-bg); color: var(--ds-warning); border: 1px solid var(--ds-warning-border); }
-.customer-card-health-pill.customer-card-health-pill.health-critical { background: #ffebea; color: #a3342d; border: 1px solid #fecaca; }
+.customer-card-health-pill.customer-card-health-pill.health-critical { background: #ffebea; color: #a3342d; border: 1px solid var(--color-danger-border-soft); }
 /* BOTTOM rows: adjacent pills, never space-between (B2 — a
    space-between row leaves a dead middle). Round 2 (D2) reverses
    this for ONE row only: the health row spreads (Health pill left,
@@ -2360,7 +2360,7 @@ shortcut only; the Wada tile button keeps its existing look. */
 /* Delete-confirm polish (user decision 2026-12-05): the permanent
    deletion list lives in a compact soft-red warning box, and the undo
    window is a semibold red line directly below it. */
-.profile-delete-warning{margin:0 0 var(--space-2-5);background:#fef2f2;border:1px solid #fecaca;border-radius:var(--ds-radius);padding:var(--space-3);font-size:0.85rem;color:#7f1d1d;line-height:1.5}
+.profile-delete-warning{margin:0 0 var(--space-2-5);background:#fef2f2;border:1px solid var(--color-danger-border-soft);border-radius:var(--ds-radius);padding:var(--space-3);font-size:0.85rem;color:#7f1d1d;line-height:1.5}
 .profile-delete-undo{margin:0 0 var(--space-2-5);color:#7f1d1d;font-size:14px;font-weight:600;line-height:1.5}
 .profile-sheet-actions{display:flex;gap:var(--space-2-5);margin-top:14px}
 /* Delete-confirm polish (user decision 2026-12-05): Cancel is the
@@ -2447,7 +2447,7 @@ shortcut only; the Wada tile button keeps its existing look. */
   border-radius: 50%;
   background: #fef2f2;
   color: #dc2626;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-border-soft);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3122,7 +3122,7 @@ section[aria-labelledby="customerRankingHeading"] .owner-filter-details-body{dis
 #homeBudgetView .phase3-metric:first-child{border-top:3px solid var(--qc-indigo-text)}
 #homeBudgetView .phase3-metric:nth-child(2){border-top:3px solid var(--roster-teal-800)}
 .home-budget-item-actions [data-edit-home-budget]{min-height:32px !important;height:32px;padding:0 var(--space-3);border-radius:var(--radius-xs);font-size:12.5px;font-weight:600;background:#f0fdf4;border-color:#bbf7d0;color:#15803d}
-.home-budget-item-actions [data-delete-home-budget]{min-height:32px !important;height:32px;padding:0 var(--space-3);border-radius:var(--radius-xs);font-size:12.5px;font-weight:600;background:#fef2f2;border-color:#fecaca;color:#dc2626}@media (hover: hover) {
+.home-budget-item-actions [data-delete-home-budget]{min-height:32px !important;height:32px;padding:0 var(--space-3);border-radius:var(--radius-xs);font-size:12.5px;font-weight:600;background:#fef2f2;border-color:var(--color-danger-border-soft);color:#dc2626}@media (hover: hover) {
 
   .home-budget-item-actions [data-delete-home-budget]:hover{background:var(--ds-danger-bg)}
 }
@@ -4226,7 +4226,7 @@ html, body {
 .stock-status-pill.pill-danger {
   background: var(--ds-danger-bg);
   color: var(--color-danger-ink-deep);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-border-soft);
 }
 .stock-status-pill.pill-warning {
   background: var(--color-warning-bg);
@@ -5011,7 +5011,7 @@ html, body {
   font-weight: 700;
   color: var(--ds-danger);
   background: var(--ds-footer-bad);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-border-soft);
   border-radius: var(--radius-pill);
   white-space: nowrap;
 }
@@ -14856,7 +14856,7 @@ dialog.help-guide-modal.billing-modal {
 
 .mqp-balance-hero.is-overdue {
   background: var(--ds-footer-bad);
-  border-color: #fecaca;
+  border-color: var(--color-danger-border-soft);
   color: var(--color-danger-ink-deep);
 }
 
@@ -15477,7 +15477,7 @@ dialog.help-guide-modal.billing-modal {
 .aging-pill-critical {
   background: var(--ds-danger-bg);
   color: var(--ds-danger);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-border-soft);
   font-weight: 700;
 }
 
@@ -18299,7 +18299,7 @@ th[data-sort-expense][aria-sort="descending"] {
 .expense-actions .delete-incident {
   background: var(--ds-footer-bad);
   color: var(--ds-danger-strong);
-  border: 1px solid #fecaca;
+  border: 1px solid var(--color-danger-border-soft);
 }
 
 /* Recorded-expenses card polish (2026-12-08, fix 3): a missing note
@@ -20222,7 +20222,7 @@ strong.wada-kpi-val.wada-broken-val {
    expense actions only (incident + inventory lists keep their own
    rules). The 44px height comes from the grouped size rule; the dark
    override already covers dark mode. */
-.expense-actions .delete-incident{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border:1px solid #fecaca}
+.expense-actions .delete-incident{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border:1px solid var(--color-danger-border-soft)}
 .expense-category-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
 .expense-category-list .partner-share-row strong{flex-shrink:0;font-variant-numeric:tabular-nums}
 /* Expenses 3-tab polish: the Saad payroll card is one compact metric
@@ -21390,11 +21390,11 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
  * (scoped, !important to beat the global !important). Spec literals
  * as written (all already distinct hex in this file, so the 610 pin
  * holds); no new tokens. */
-.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);padding:var(--space-2) var(--space-3);background:#fef2f2;border:1px solid #fecaca;border-radius:var(--radius-sm);color:var(--color-danger-ink-deep);font-size:11px;line-height:1.4;}
+.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);padding:var(--space-2) var(--space-3);background:#fef2f2;border:1px solid var(--color-danger-border-soft);border-radius:var(--radius-sm);color:var(--color-danger-ink-deep);font-size:11px;line-height:1.4;}
 
 .home-backup-chip-action{flex:1 1 auto;min-width:0;min-height:0 !important;display:flex;align-items:center;gap:var(--space-2);border:0;background:transparent;padding:0;color:inherit;font:700 11px/1.4 var(--font-sans);cursor:pointer;text-align:start;}
 .home-backup-chip-icon{flex:0 0 auto;font-size:12px;line-height:1;}
-.home-backup-chip-now{flex:0 0 auto;min-height:0 !important;border:1px solid #fecaca;background:var(--color-neutral-0);color:var(--color-danger-ink-deep);border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font:600 11px var(--font-sans);cursor:pointer;white-space:nowrap;}
+.home-backup-chip-now{flex:0 0 auto;min-height:0 !important;border:1px solid var(--color-danger-border-soft);background:var(--color-neutral-0);color:var(--color-danger-ink-deep);border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font:600 11px var(--font-sans);cursor:pointer;white-space:nowrap;}
 .home-backup-chip-dismiss{flex:0 0 auto;min-height:0 !important;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer;}
 
 /* Area Analytics 4-tab: the sticky tab bar below the topbar, the tab

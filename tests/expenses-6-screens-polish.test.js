@@ -142,7 +142,7 @@ test('D4 cards: dates read "5 Dec 2026", notes read muted italic "(No note)"', (
 });
 
 test('D4 cards: Delete is soft-red via a scoped rule, not a class swap', () => {
-  assert.ok(styles.includes('.expense-actions .delete-incident{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border:1px solid #fecaca}'),
+  assert.ok(styles.includes('.expense-actions .delete-incident{background:var(--ds-footer-bad);color:var(--ds-danger-strong);border:1px solid var(--color-danger-border-soft)}'),
     'scoped soft-red Delete colours (user exact: #fef2f2 / #dc2626 / #fecaca via tokens)');
   assert.ok(app.includes('class="delete-incident" data-delete-expense'), 'Delete keeps its class (no profile-delete-btn swap)');
   assert.ok(!app.includes('profile-delete-btn" data-delete-expense'), 'no profile-delete-btn on the expense Delete');

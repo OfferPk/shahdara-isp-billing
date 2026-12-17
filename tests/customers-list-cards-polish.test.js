@@ -329,7 +329,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*#fff1f0;\s*color:\s*#783631;\s*border-color:\s*#dfb4b1/, 'Offline reuses the existing offline palette (D6)');
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
   // the true red #a3342d on #ffebea, distinct from the Offline dusty rose next to it).
-  assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*#ffebea;\s*color:\s*#a3342d;\s*border-color:\s*#fecaca/, 'Not set is the health-critical red triple');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*#ffebea;\s*color:\s*#a3342d;\s*border-color:\s*var\(--color-danger-border-soft\)/, 'Not set is the health-critical red triple');
   assert.match(cssRule(styles, '.customer-card-meta-chip--area'), /background:\s*var\(--qc-low-bg\);\s*color:\s*var\(--color-info-dark\);\s*border-color:\s*#bae6fd/, 'Area is the sky triple (D3)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--package'), /background:\s*var\(--qc-purple-bg\);\s*color:\s*var\(--qc-purple-text\);\s*border-color:\s*var\(--color-slate-300\)/, 'Package is the purple pair + slate border (D4)');
   // Package-not-set is the Area sky triple (user 2026-12-02: "Package not set" blue, not
@@ -412,7 +412,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 419, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

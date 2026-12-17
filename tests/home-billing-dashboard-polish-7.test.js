@@ -68,10 +68,10 @@ test('dashboard polish 1: Clear shows only when the input has text (JS sync, no 
 // --- Item 2: slim red backup strip -----------------------------------------
 
 test('dashboard polish 2: backup chip is a slim red alert strip with a Backup now pill', () => {
-  const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 260 /* G38d: token spelling is longer */);
+  const chip = styles.slice(styles.indexOf('.home-backup-chip{'), styles.indexOf('.home-backup-chip{') + 300 /* G14j3: danger-border-soft var spelling is longer */);
   assert.ok(chip.includes('padding:var(--space-2) var(--space-3)'), 'strip padding is 8px 12px');
   assert.ok(chip.includes('background:#fef2f2'), 'strip background is the spec red tint');
-  assert.ok(chip.includes('border:1px solid #fecaca'), 'strip border is the spec red');
+  assert.ok(chip.includes('border:1px solid var(--color-danger-border-soft)'), 'strip border is the spec red');
   assert.ok(chip.includes('color:var(--color-danger-ink-deep)'), 'strip text is the spec dark red'); // G14j2 danger-ink-deep ride
   assert.ok(chip.includes('margin:0 0 var(--space-2-5)'), 'strip margin is the 10px gap');
   // The 44px button floor forced the old chip to 62px — the chip's own

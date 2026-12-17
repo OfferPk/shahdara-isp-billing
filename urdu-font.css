@@ -70,4 +70,14 @@ html.lang-ur td *:not(.thermal-receipt):not(.thermal-receipt *),
 html.lang-ur th *:not(.thermal-receipt):not(.thermal-receipt *) {
   font-family: 'Noto Naskh Arabic', 'Noto Nastaliq Urdu', 'Urdu Typesetting', system-ui, sans-serif !important;
 }
+/* Eyebrow labels carry English tracking (styles.css .eyebrow
+   letter-spacing: 1.1px). Chromium/Firefox skip letter-spacing on
+   cursive script, but WebKit/Safari (iPhone) inserts it between Urdu
+   letters and breaks the joins, so translated eyebrows render as
+   disconnected fragments. This file loads only in Urdu mode, so
+   resetting tracking here leaves English eyebrows untouched.
+   Specificity (0,2,1) beats the base .eyebrow rule (0,1,0). */
+html.lang-ur .eyebrow {
+  letter-spacing: normal;
+}
 }

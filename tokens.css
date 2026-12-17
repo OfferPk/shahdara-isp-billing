@@ -486,6 +486,22 @@
   --color-mist-tint: #dce9e2;
   --color-slate-sage: #52685f;
 
+  /* G14k10: Naming-B hues closing the four-site
+     band and opening the three-site band: the
+     next most frequent styles.css hues with no
+     exact token (danger red and pale slate at
+     four sites each, then dim ink and mist line
+     at three sites each, file order), named at
+     their exact rendered values and ridden by
+     styles.css in this same slice; defined
+     once, never redefined for dark or print,
+     so no rendered colour changes in either
+     theme. No near token is aliased. */
+  --color-danger-red: #c53030;
+  --color-pale-slate: #edf2f7;
+  --color-dim-ink: #657970;
+  --color-mist-line: #edf2ef;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

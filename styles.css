@@ -9848,6 +9848,16 @@ html, body {
   display: none;
 }
 
+/* QC filter pills RTL fade (2026-12-17): mirror of the expense-tabs
+   fix (#2603). In Urdu/RTL mode the pill row overflows to the left,
+   so the base right-edge fade would cut the first pill and give no
+   scroll hint on the hidden side. Mirror the gradient to the left
+   edge; black keyword, no hex, so the styles hex census is unmoved. */
+[dir="rtl"] .qc-filter-pills {
+  mask-image: linear-gradient(to left, black 96%, transparent);
+  -webkit-mask-image: linear-gradient(to left, black 96%, transparent);
+}
+
 /* QC-7: at phone widths (<= 620px) the QC filter pills stay on ONE
    row — Quick Collect polish (2026-11-17, D4): the four pills scroll
    horizontally instead of wrapping, so Paid no longer drops to a

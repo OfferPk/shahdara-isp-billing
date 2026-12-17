@@ -623,6 +623,25 @@
 }
 [data-theme="dark"] :is(.receipt-finder-meta, .receipt-history-meta) { color: var(--dk-muted); }
 
+/* December item22 fix 3: the batch receipt slip's dark block in
+   styles.css flips the slip surface dark but leaves two
+   inner colours on their light values — the brand sub-line
+   (--color-sage-ink, no dark flip, about 2.84:1) and the balance due
+   (deep red literal, about 2.33:1) — so both wash out in dark mode. The
+   footer/note slate token already flips (about 5.87:1), so only
+   these two need the house dark tokens: --dk-muted (about 8.84:1)
+   and the flipping --color-danger (about 8.85:1). Existing tokens
+   only, no new hex and no important flags: the (0,2,1)/(0,2,0)
+   dark selectors outrank the (0,1,1)/(0,1,0) light rules in
+   styles.css, and this sheet loads after it. Screen only: batch
+   printing forces a white slip with black text in styles.css, and
+   the print token reset does not cover the batch flow, so these
+   pale dark colours must never reach paper. Light mode unchanged. */
+@media screen {
+  [data-theme="dark"] .batch-slip-brand span { color: var(--dk-muted); }
+  [data-theme="dark"] .batch-balance { color: var(--color-danger); }
+}
+
 /* G31c contrast tail: this sheet was the last small-lane file with
    no forced-colors / prefers-contrast block. Its dark status
    badges carry meaning by tint alone; forced colours keep an edge

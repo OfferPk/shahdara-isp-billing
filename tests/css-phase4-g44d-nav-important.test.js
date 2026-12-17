@@ -27,7 +27,7 @@ test('G44d: reduced-motion and focus flags ride the global kills', () => {
   assert.match(styles, /:focus-visible \{\s*outline: 3px solid var\(--green\) !important;/);
   assert.ok(!/transition: none !important/.test(nav));
   assert.ok(!/animation: none !important/.test(nav));
-  assert.match(nav, /\.view-nav-button:focus-visible,[\s\S]*?outline: 3px solid var\(--green\);/);
+  assert.match(nav, /\.view-nav-button:focus-visible,[\s\S]*?outline: var\(--border-width-3\) solid var\(--green\);/); // G14i3: 3px rides the border token
 });
 
 test('G44d: desktop sidebar and drawer flags stripped, values kept', () => {

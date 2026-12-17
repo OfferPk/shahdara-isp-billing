@@ -36,11 +36,12 @@ test('G14i2: tracking sites ride their tracking token', () => {
   assert.equal(count(/letter-spacing: var\(--tracking-neg-0-2\);/g), 1);
   assert.equal(count(/letter-spacing: 0\.5px;/g), 0);
   assert.equal(count(/letter-spacing: -0\.[23]px;/g), 0);
-  // Unnamed tracking steps stay literal.
-  assert.equal(count(/letter-spacing: 0\.3px;/g), 3);
-  assert.equal(count(/letter-spacing: 0\.8px;/g), 2);
-  assert.equal(count(/letter-spacing: 0\.2px;/g), 2);
-  assert.equal(count(/letter-spacing: 0\.4px;/g), 1);
+  // G14i5 re-pin: unnamed tracking steps named and ridden.
+  assert.equal(count(/letter-spacing: 0\.[2348]px;/g), 0);
+  assert.equal(count(/letter-spacing: var\(--tracking-0-3\);/g), 3);
+  assert.equal(count(/letter-spacing: var\(--tracking-0-8\);/g), 2);
+  assert.equal(count(/letter-spacing: var\(--tracking-0-2\);/g), 2);
+  assert.equal(count(/letter-spacing: var\(--tracking-0-4\);/g), 1);
 });
 
 test('G14i2: geometry sites ride their geom token', () => {
@@ -65,11 +66,11 @@ test('G14i2: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 222);
-  assert.equal(px.filter(([p]) => p === 'letter-spacing').length, 8);
-  assert.equal(px.filter(([p]) => p === 'transform').length, 1);
+  assert.equal(px.length, 198) // G14i4-i5: 24 census rides;
+  assert.equal(px.filter(([p]) => p === 'letter-spacing').length, 0); // G14i5
+  assert.equal(px.filter(([p]) => p === 'transform').length, 0); // G14i4
   assert.equal(px.filter(([p]) => p === 'vertical-align').length, 0);
-  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */;
+  assert.equal(count(/var\(--/g), 3210) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

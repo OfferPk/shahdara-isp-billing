@@ -45,12 +45,14 @@ test('G13z0-3: it sits in scale order in :root, before any dark block', () => {
 test('G13z0-4: dashboard and components consumers ride it', () => {
   // G13z2 + G13z4 re-pin (collision merge): the components
   // qr frame rides it once and the dashboard focus rings
-  // ride it seven times; nav/styles still do not.
+  // ride it seven times; styles still does not.
+  // G14i3 re-pin: nav focus outlines ride it eleven
+  // times plus one inline-start accent bar.
   assert.equal((strip(read('dashboard.css'))
     .match(/var\(--border-width-3\)/g) || []).length, 7);
-  for (const f of ['nav.css', 'styles.css']) {
-    assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
-  }
+  assert.equal((strip(read('nav.css'))
+    .match(/var\(--border-width-3\)/g) || []).length, 12);
+  assert.ok(!strip(read('styles.css')).includes('var(--border-width-3)'), 'styles.css');
   // G14c4 re-pin: components final audit rode its ten
   // 3px focus outlines too — qr frame plus ten rings.
   assert.equal((strip(read('components.css'))

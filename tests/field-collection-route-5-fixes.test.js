@@ -63,7 +63,7 @@ test('route footer is one row: WhatsApp flex:1 + Handover + ⋯, Print/Copy/Rese
   assert.match(footerRule[0], /flex-direction: row;/, 'footer is a row');
   assert.match(footerRule[0], /flex-wrap: nowrap !important;/, 'footer defeats the sticky wrap !important');
   assert.match(css, /#fieldRouteModal #shareRouteWhatsappBtn \{[^}]*flex: 1 1 auto;/s, 'WhatsApp Dispatch is flex:1');
-  assert.match(css, /#fieldRouteModal #routeFooterMenuBtn \{[^}]*flex: 0 0 44px;/s, '⋯ is a fixed 44px button');
+  assert.match(css, /#fieldRouteModal #routeFooterMenuBtn \{[^}]*flex: 0 0 var\(--btn-min-h\);/s, '⋯ is a fixed 44px (--btn-min-h) button');
 });
 
 // --- (2) view toggle defaults to Stops; (menu) functional, single setup ---

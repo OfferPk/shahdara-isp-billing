@@ -14600,7 +14600,23 @@ export const VISIBLE_TEXT_UR = {
   'PAYMENT REVIEW': 'ادائیگی جائزہ',
   'Unusual payment flag for review': 'جائزے کے لیے غیر معمولی ادائیگی نشاندہی',
   'Payments that differ from their bill, flagged.': 'بل سے مختلف ادائیگیاں، نشان زد۔',
-  'All rules': 'تمام اصول'
+  'All rules': 'تمام اصول',
+  // CSS Phase 4 G22o2 (content-words slice 195): the wider
+  // census continues with the payment-review rule and
+  // pattern-watch words, like entries above. Proper names,
+  // emoji labels, short codes, units, value placeholders,
+  // amount labels and doubled labels stay skipped. The aria
+  // lane is closed, so visible only.
+  'Amount far from the bill': 'بل سے بہت مختلف رقم',
+  'Payment with no bill': 'بغیر بل ادائیگی',
+  'Several payments on one day': 'ایک دن میں کئی ادائیگیاں',
+  'Save tolerances': 'برداشت محفوظ کریں',
+  'REVIEW LIST': 'جائزہ فہرست',
+  'Void and correction pattern watch': 'منسوخی اور تصحیح نمونہ نگرانی',
+  'Read-only view of void and correction concentrations.': 'منسوخی اور تصحیح ارتکاز کا صرف پڑھنے والا منظر۔',
+  'All groups': 'تمام گروپ',
+  'One day': 'ایک دن',
+  'One operator': 'ایک آپریٹر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

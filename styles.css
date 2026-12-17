@@ -8307,8 +8307,8 @@ html, body {
 }
 
 .splice-status-badge.status-failed {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
 }
 
 /* Dark mode styles */
@@ -9991,8 +9991,8 @@ html, body {
   font-weight: 700;
   padding: var(--space-1) 6px;
   border-radius: 6px;
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   white-space: nowrap;
 }
 
@@ -10095,8 +10095,8 @@ html, body {
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
   /* QC DUE-badge emoji (user, 2026-11-21): the badge carries an emoji
      prefix now, so it is inline-flex with a 4px gap and never wraps —
      the app equivalent of `inline-flex items-center gap-1
@@ -10331,8 +10331,8 @@ html, body {
   align-items: center;
   padding: var(--space-3);
   border-radius: var(--radius-xs);
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--color-slate-50);
+  border: 1px solid var(--ds-line);
   margin-bottom: var(--space-2);
 }
 
@@ -10808,8 +10808,8 @@ html, body {
   white-space: nowrap;
   border-radius: 6px;
   border: 1px solid var(--color-slate-300);
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   cursor: pointer;
 }@media (hover: hover) {
 
@@ -10830,8 +10830,8 @@ html, body {
   font-weight: 600;
   border-radius: 6px;
   border: 1px solid var(--color-slate-300);
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   cursor: pointer;
 }@media (hover: hover) {
 
@@ -10858,8 +10858,8 @@ html, body {
   font-weight: 700;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-slate-300);
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   cursor: pointer;
   touch-action: manipulation;
 }@media (hover: hover) {
@@ -10965,8 +10965,8 @@ button:not([hidden]).qc-date-chip {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #dcfce7;
-  color: #16a34a;
+  background: var(--ds-success-bg);
+  color: var(--qc-collect-from);
   font-size: 1.6rem;
   font-weight: 900;
   margin-bottom: var(--space-2);
@@ -10975,8 +10975,8 @@ button:not([hidden]).qc-date-chip {
 .osb-saved-badge {
   margin: 0 0 var(--space-3);
   padding: var(--space-2-5) var(--space-3);
-  background: #dcfce7;
-  color: #16a34a;
+  background: var(--ds-success-bg);
+  color: var(--qc-collect-from);
   border-radius: 9px;
   font-size: 12px;
   font-weight: 700;
@@ -10984,8 +10984,8 @@ button:not([hidden]).qc-date-chip {
 }
 
 .qc-receipt-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--color-slate-50);
+  border: 1px solid var(--ds-line);
   border-radius: var(--radius-xs);
   padding: 14px;
   display: flex;
@@ -12356,7 +12356,7 @@ button:not([hidden]).eds-panel-dismiss {
 /* Hero (16:18 item 2, option b): replaces the Amount + Receipt rows. */
 .qc-hero { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .qc-hero-amount { font-size: 1.75rem; font-weight: 800; color: var(--color-success); font-variant-numeric: tabular-nums; }
-.qc-receipt-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e2e8f0; border-radius: var(--radius-xs); padding: 2px var(--space-2); font-size: 12px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qc-receipt-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ds-line); border-radius: var(--radius-xs); padding: 2px var(--space-2); font-size: 12px; font-weight: 600; color: var(--color-slate-900); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Container (16:15 item 1) + hierarchy (16:18 item 1) + row flex (item 17). */
 .qc-summary-container { background: var(--color-neutral-0); border: 1px solid var(--color-success-bg); border-radius: var(--radius-md); padding: var(--space-1) 14px; }
 #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { padding: var(--space-2-5) 0; border-bottom: 1px solid #f1f5f9; gap: var(--space-2); }
@@ -12401,7 +12401,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-badge--easypaisa { background: var(--color-success-bg); color: var(--roster-all-active); }
 .qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
-.qc-method-badge--raast { background: #fef3c7; color: #92400e; }
+.qc-method-badge--raast { background: var(--color-warning-bg); color: var(--color-warning); }
 .qc-method-badge--bank { background: var(--color-info-soft); color: var(--color-info-dark); }
 .qc-method-badge--other { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--nomark { padding-inline-start: var(--space-2); }

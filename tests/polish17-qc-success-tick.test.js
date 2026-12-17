@@ -148,7 +148,7 @@ test('tick colours: zero new hex — only the existing circle colours', () => {
   // The circle background + check stroke are the existing colours, reused
   // (background #dcfce7 in the base .qc-success-check rule, stroke #16a34a
   // in the SVG markup) — both already present in styles.css / index.html.
-  assert.ok(stylesSrc.includes('background: #dcfce7'), 'circle background must stay the existing #dcfce7');
+  assert.ok(stylesSrc.includes('background: var(--ds-success-bg)'), 'circle background rides the exact success-bg token'); // G14g4 hex8
 });
 
 test('small ticks stay static text: the saved badge keeps its ✓ text; the settled state is static text, not a badge', () => {

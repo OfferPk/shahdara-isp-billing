@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'shahdara-isp-billing-';
 // build.mjs rewrites CACHE_NAME (adds a content hash) and APP_FILES (every file in dist/) in dist/sw.js (#210).
 const CACHE_NAME = 'shahdara-isp-billing-v37';
-const APP_FILES = ['./','./index.html','./styles.css','./dashboard.css','./nav.css','./app.js','./dashboard.js','./dashboard-charts.js','./nav.js','./form-validation.js','./profile-labels.js','./profile-ui.js','./receipt.js','./package-catalog.js','./core.js','./phase3.js','./owner-insights.js','./owner-ui.js','./backup-store.js','./duplicate-detection.js','./manifest.webmanifest','./icon.svg'];
+const APP_FILES = ['./','./index.html','./styles.css','./dashboard.css','./nav.css','./app.js','./dashboard.js','./dashboard-charts.js','./nav.js','./form-validation.js','./profile-labels.js','./profile-ui.js','./receipt.js','./package-catalog.js','./core.js','./phase3.js','./owner-insights.js','./owner-ui.js','./backup-store.js','./duplicate-detection.js','./manifest.webmanifest','./icon-192.png'];
 
 // Bypass the HTTP cache while precaching so a new worker never stores files from the previous deploy.
 const freshRequest = url => (typeof Request === 'function' ? new Request(url, { cache:'reload' }) : url);

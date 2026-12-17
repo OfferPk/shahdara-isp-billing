@@ -129,7 +129,11 @@ test('#219 bundle ceiling: the build ships exactly 23 files, within the perf bud
     // first-load set, not every file in dist. The budget check above
     // (<= 25) is unchanged — 25 is AT the ceiling, this is not a
     // loosened budget.
-    assert.equal(firstLoadFiles.length, 25, 'dist currently ships exactly 25 first-load bundled files (pin updated 23 -> 25 by Photo se Hisaab: the lazy Tesseract engine chunk + the shared payments-inbox chunk; total stays within the pinned 25-request perf budget)');
+    // WHY (final-logo favicon follow-up): pin updated 25 -> 24. The old
+    // icon.svg left ENTRY_FILES; the favicon is now icon-192.png, an
+    // install icon excluded from this first-load set, so dist ships one
+    // fewer first-load file. Budget check above (<= 25) unchanged.
+    assert.equal(firstLoadFiles.length, 24, 'dist currently ships exactly 24 first-load bundled files (pin updated 25 -> 24 by final-logo favicon follow-up: icon.svg retired, favicon icon-192.png is an install icon; total stays within the pinned 25-request perf budget)');
     assert.deepEqual(await listFilesRecursive(dist), [...distFiles].sort(), 'files on disk in dist match the count the build itself reports');
     assert.deepEqual(await listFilesRecursive(dist), [...distFiles].sort(), 'files on disk in dist match the count the build itself reports');
   } finally {

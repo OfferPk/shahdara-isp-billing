@@ -60,7 +60,7 @@
   border: var(--border-width) solid var(--line);
   border-radius: var(--ds-radius);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   transition: transform var(--motion-med) ease, box-shadow var(--motion-med) ease, border-color var(--motion-med) ease;
   box-shadow: var(--dash-shadow-2-8-tint4);
   font-family: inherit;
@@ -865,7 +865,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: var(--space-2-5) var(--space-3);
-  text-align: left;
+  text-align: start;
   border-bottom: var(--border-width) solid var(--line);
   position: sticky;
   top: 0;
@@ -4108,7 +4108,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 .home-share-menu-item {
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 
 /* Big Primary Actions */
@@ -4129,7 +4129,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border: var(--border-width-1-5) solid var(--line);
   border-radius: var(--radius-md);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   transition: transform var(--motion-med) ease, box-shadow var(--motion-med) ease, border-color var(--motion-med) ease, background var(--motion-med) ease;
   box-shadow: var(--dash-shadow-2-10-tint5);
   font-family: inherit;
@@ -5344,7 +5344,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   color: var(--color-brand-600);
   font-size: var(--text-xs);
   font-weight: 800;
-  margin-right: var(--space-1-5);
+  margin-inline-end: var(--space-1-5);
 }
 
 .collector-role-badge {
@@ -5924,7 +5924,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0 calc(var(--space-0-5) + var(--space-0-25));
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -5946,7 +5946,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    tap-to-expand toggle so the row stays a single compact line;
    opening it shows the same WhatsApp / Receipt / PNG actions. */
 .recent-payment-actions-menu {
-  text-align: right;
+  text-align: end;
 }
 .recent-payment-actions-menu > summary {
   display: inline-block;
@@ -6262,7 +6262,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0 var(--space-1);
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -6451,7 +6451,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -6553,7 +6553,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -6689,7 +6689,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -6786,7 +6786,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   padding: calc(var(--space-2) + var(--space-0-25)) 0;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -7226,7 +7226,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .dash-strong { font-weight: 700; }
 .dash-semibold { font-weight: 600; }
 .dash-cursor { cursor: pointer; }
-.table-link-btn { border: none; background: none; color: var(--green); cursor: pointer; text-decoration: underline; font-weight: 600; text-align: left; padding: 0; }
+.table-link-btn { border: none; background: none; color: var(--green); cursor: pointer; text-decoration: underline; font-weight: 600; text-align: start; padding: 0; }
 
 /* G45n dashboard inline slice 6: remaining on-screen static and
    conditional inline styles (metric/cell colours, stage and health

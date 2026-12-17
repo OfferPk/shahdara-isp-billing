@@ -778,5 +778,20 @@
   border: 1px solid var(--dk-line); border-radius: .5rem;
   background: var(--dk-surface); color: var(--dk-ink); font-size: 1rem;
 }
+/* Slot4 dark pills/buttons (css bug log 2026-12-18): the Due List
+   Collect button and the selected Expenses source chip kept white
+   text on the bright dark green at 2.52:1, the same pairing the
+   primary-button rule above already corrects; dark text reads at
+   6.41:1. */
+[data-theme="dark"] :is(.defaulter-collect-btn, .expense-source-chip.is-active) { color: var(--dk-bg); }
+/* The empty ops-card pill and the PON capacity value pill kept the
+   light pill-faint background in dark (muted text 2.42:1, green
+   value 2.27:1); the surface-soft token flips dark, so both read
+   above 5:1. The empty pill only exists at phone width, so its
+   dark rule stays inside the same media query. */
+@media (max-width: 620px) {
+  [data-theme="dark"] .ds-card-metric--empty { background: var(--surface-soft); }
+}
+[data-theme="dark"] #dashboardPonCapacityValue { background: var(--surface-soft); }
 
 }

@@ -56,9 +56,13 @@
  *     `partnerSettings`, `charityReserve`, `receiptFooter` and
  *     `emergencyRunbook` — one settings object each, not record
  *     families; the shipped safe-merge rule governs them.
- *   - the five Backup Tier-1 money registers (advanceAllocations,
+ *   - the fifteen Backup Tier-1 money registers (advanceAllocations,
  *     partPaymentAllocations, splitReceipts, bankCredits,
- *     collectorSettlements) — they travel in the backup and restore
+ *     collectorSettlements, cashReconciliations,
+ *     dailyCashHandovers, pettyCash, fieldExpenses,
+ *     arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue,
+ *     paymentClaims, creditEntries, creditApplications) — they
+ *     travel in the backup and restore
  *     through the shipped safe-merge rule; delta registration is a
  *     named follow-up because family labels live in nav-language.js
  *     (content-words lane), and registering without labels would

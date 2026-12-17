@@ -14536,7 +14536,23 @@ export const VISIBLE_TEXT_UR = {
   'Reopen to pending': 'زیر التوا کی حالت میں دوبارہ کھولیں',
   'CUSTOMER HOLDS': 'کسٹمر ہولڈز',
   'Customer-requested vacation and seasonal hold': 'کسٹمر کی درخواست پر چھٹی اور موسمی ہولڈ',
-  'Active Holds': 'فعال ہولڈز'
+  'Active Holds': 'فعال ہولڈز',
+  // CSS Phase 4 G22n8 (content-words slice 191): the wider
+  // census continues with the remove return, end-of-service
+  // recovery and customer holds words, like entries above.
+  // Proper names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  '+ Add Customer Hold': '+ کسٹمر ہولڈ شامل کریں',
+  'Record hold': 'ہولڈ ریکارڈ کریں',
+  'End hold': 'ہولڈ ختم کریں',
+  'Reopen hold': 'ہولڈ دوبارہ کھولیں',
+  'Remove hold': 'ہولڈ ہٹائیں',
+  'Check month treatment': 'مہینے کا معاملہ جانچیں',
+  'HOLD RETURNS': 'ہولڈ واپسی',
+  'Hold expiry and resume queue': 'ہولڈ ختم ہونے اور بحالی کی قطار',
+  'Holds ending in the picked window, plus every overdue resume.': 'منتخب مدت میں ختم ہونے والے ہولڈز، اور ہر تاخیر شدہ بحالی۔',
+  'Confirm resumption': 'بحالی کی تصدیق کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

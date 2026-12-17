@@ -14616,7 +14616,23 @@ export const VISIBLE_TEXT_UR = {
   'Read-only view of void and correction concentrations.': 'منسوخی اور تصحیح ارتکاز کا صرف پڑھنے والا منظر۔',
   'All groups': 'تمام گروپ',
   'One day': 'ایک دن',
-  'One operator': 'ایک آپریٹر'
+  'One operator': 'ایک آپریٹر',
+  // CSS Phase 4 G22o3 (content-words slice 196): the wider
+  // census continues with the pattern-watch group and
+  // receipt-gap audit words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'One customer': 'ایک گاہک',
+  'RECEIPT AUDIT': 'رسید آڈٹ',
+  'Receipt-number gap audit': 'رسید نمبر خلا آڈٹ',
+  'Read-only check for missing receipt numbers.': 'غائب رسید نمبروں کی صرف پڑھنے والی جانچ۔',
+  'All gaps': 'تمام خلاء',
+  'Voided': 'منسوخ',
+  'Explained': 'وضاحت شدہ',
+  'Unexplained': 'غیر واضح',
+  'Explain gap': 'خلا کی وضاحت کریں',
+  'Remove explanation': 'وضاحت ہٹائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

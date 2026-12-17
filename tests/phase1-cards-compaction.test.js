@@ -495,9 +495,9 @@ test('p1 G3a: a Risk pill carries the amber category class AND the band class (D
 test('p1 G3b: the category rules are hardened (tripled class, G42d8) so they beat the band regardless of order', () => {
   const risk = styles.match(/\.customer-card-health-pill\.customer-card-health-pill\.health-risk\s*\{([^}]*)\}/);
   assert.ok(risk, 'the hardened Risk rule exists');
-  assert.match(risk[1], /background:\s*#fffbeb;/, 'Risk background is amber');
-  assert.match(risk[1], /color:\s*#b45309;/, 'Risk text is amber');
-  assert.match(risk[1], /border:\s*1px solid #fde68a;/, 'Risk border is amber');
+  assert.match(risk[1], /background:\s*var\(--qc-amber-soft-bg\);/, 'Risk background is amber');
+  assert.match(risk[1], /color:\s*var\(--ds-warning\);/, 'Risk text is amber');
+  assert.match(risk[1], /border:\s*1px solid var\(--ds-warning-border\);/, 'Risk border is amber');
   const crit = styles.match(/\.customer-card-health-pill\.customer-card-health-pill\.health-critical\s*\{([^}]*)\}/);
   assert.ok(crit, 'the hardened Critical rule exists');
   assert.match(crit[1], /background:\s*#ffebea;/, 'Critical background is rose');
@@ -526,7 +526,7 @@ test('p1 G3d: the category rules use only hexes already in the 557-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

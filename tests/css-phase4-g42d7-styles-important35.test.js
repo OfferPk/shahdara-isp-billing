@@ -49,5 +49,5 @@ test('G42d7: splice print tripled class demotes, width stays', () => {
 test('G42d7: load-bearing families stay flagged', () => {
   assert.match(css, /button:not\(\[hidden\]\) \{ min-height: 44px !important; \}/);
   assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
-  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: #fffbeb; color: #b45309;/); // G42d8: tripled class demotes
+  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: var\(--qc-amber-soft-bg\); color: var\(--ds-warning\);/); // G42d8: tripled class demotes
 });

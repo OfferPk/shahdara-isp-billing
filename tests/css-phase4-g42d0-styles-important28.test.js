@@ -59,7 +59,7 @@ test('G42d0: wada broken colour demotes, print headings split out unflagged', ()
 });
 
 test('G42d0: load-bearing families stay flagged', () => {
-  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: #fffbeb; color: #b45309;/); // G42d8: tripled class demotes
+  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: var\(--qc-amber-soft-bg\); color: var\(--ds-warning\);/); // G42d8 tripled class; G14f8 pair ride
   assert.match(css, /\.whatsapp-button\.whatsapp-button\.whatsapp-button \{[^}]*background: var\(--color-whatsapp\);/); // G42d8: tripled class demotes
   assert.match(css, /#mobileMoreFieldToolsBtn\.more-menu-highlight-btn\{font-weight:700;/); // G42d1: ID-scoped demotion
   assert.match(css, /\[data-analytics-card="collapsed"\]>:not\(\.analytics-card-summary\)\{display:none!important\}/);

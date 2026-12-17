@@ -459,7 +459,7 @@ test('r2 R4a: Risk (60–79) renders the warm amber triple by CATEGORY', () => {
   assert.ok(cls && cls.includes('health-risk'), `Risk pill carries .health-risk: ${cls}`);
   // Phase 1 (D6): the category rules are hardened with !important, so
   // the regex allows the optional `!important` after each value.
-  assert.match(styles, /\.customer-card-health-pill\.health-risk \{[^}]*background: #fffbeb(?: !important)?;[^}]*color: #b45309(?: !important)?;[^}]*border: 1px solid #fde68a(?: !important)?;/s, 'Risk rule is the warm amber triple, background → color → border');
+  assert.match(styles, /\.customer-card-health-pill\.health-risk \{[^}]*background: var\(--qc-amber-soft-bg\)(?: !important)?;[^}]*color: var\(--ds-warning\)(?: !important)?;[^}]*border: 1px solid var\(--ds-warning-border\)(?: !important)?;/s, 'Risk rule is the warm amber triple, background → color → border');
   assert.ok(html.includes('Risk'), 'pill text still says Risk');
 });
 

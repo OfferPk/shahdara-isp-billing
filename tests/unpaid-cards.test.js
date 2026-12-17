@@ -71,7 +71,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
   // (-0 solid black -> soft slate grey, -4 dark slate -> deeper slate
   // grey-blue); the other six pairs are unchanged.
   const expected = [
-    ['.customer-id-pill-0', '#f1f5f9', '#334155'],
+    ['.customer-id-pill-0', 'var(--color-slate-100)', 'var(--color-slate-700)'], // G14f8 pair ride
     ['.customer-id-pill-1', '#fef3c7', '#704600'],
     ['.customer-id-pill-2', '#dcfce7', '#145b38'],
     ['.customer-id-pill-3', '#e5efff', '#174b87'],
@@ -81,7 +81,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-7', '#fff0e8', '#8a2b12']
   ];
   for (const [cls, bg, color] of expected) {
-    const rule = new RegExp(`${cls.replace(/\./g, '\\.')} \\{[^}]*background: ${bg.replace('#', '\\#')};[^}]*color: ${color.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};`, 's');
+    const rule = new RegExp(`${cls.replace(/\./g, '\\.')} \\{[^}]*background: ${bg.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};[^}]*color: ${color.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};`, 's');
     assert.match(styles, rule, `${cls} is ${bg} / ${color}`);
   }
   assert.ok(app.includes('customerIdPillClass(customer.customerNumber)'), 'card uses the pill helper');

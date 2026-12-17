@@ -39,7 +39,7 @@ test('G42p: dark line and surface hex are gone from the whole sheet', () => {
 });
 
 test('G42p: every migrated site rides the line/surface tokens', () => {
-  assert.equal(raw.split('var(--ds-line)').length - 1, 145 /* G14e2 hex4: unshared badge border and prorata summary border ride ds-line */);
+  assert.equal(raw.split('var(--ds-line)').length - 1, 146 /* G14f8 hex6: expense edit border rides ds-line */);
   assert.equal(raw.split('var(--dk-surface)').length - 1, 12);
   assert.equal((raw.match(/background:\s*var\(--dk-surface\)/g) || []).length, 12);
 });
@@ -64,5 +64,5 @@ test('G42p: dk-surface rules stay dark-scoped', () => {
 test('G42p: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ String(distinct.size));
 });

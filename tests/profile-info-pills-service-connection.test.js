@@ -325,7 +325,7 @@ test('B1 hex: styles.css stays at 557 distinct hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesSrc), 433, /* G14f4 hex5: whatsapp hue fully ridden */ 'no new hex may appear');
+  assert.equal(distinctHex(stylesSrc), 432, /* G14f8 hex6: emerald-light hue fully ridden */ 'no new hex may appear');
 });
 
 // B2: the Service tenure section is a separate component and is untouched.

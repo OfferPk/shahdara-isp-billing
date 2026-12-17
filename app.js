@@ -896,14 +896,14 @@ ${t("ur")}`}function l5e(e=document,t){if(!e||!t||!e.getElementById("morningBrie
               <div class="defaulter-card-top">
                 <div class="defaulter-card-id">
                   <span class="defaulter-card-rank">${Oe.rank}.</span>
-                  <span class="defaulter-card-id-pill">#${Oe.customerNumber}</span> ${ot(Oe.name)}${hn?` <span class="defaulter-card-mohalla">(${ot(hn)})</span>`:""}
+                  <span class="defaulter-card-id-pill">#${Oe.customerNumber}</span> <span class="defaulter-card-name">${ot(Oe.name)}</span>${hn?` <span class="defaulter-card-mohalla">(${ot(hn)})</span>`:""}
                 </div>
                 <div class="defaulter-card-due">
                   <strong>PKR ${Oe.totalOutstanding.toLocaleString()}</strong>
                   <small>${Oe.oldestOverdueDays}d overdue</small>
-                  ${Oe.manualBaqaya>0?`<small>${ot(f("addpend_breakdown",null,{bill:F(Oe.billOutstanding),additional:F(Oe.manualBaqaya)}))}</small>`:""}
                 </div>
               </div>
+              ${Oe.manualBaqaya>0?`<div class="defaulter-card-breakdown">${ot(f("addpend_breakdown",null,{bill:F(Oe.billOutstanding),additional:F(Oe.manualBaqaya)}))}</div>`:""}
               <div class="defaulter-card-meta">
                 <div class="defaulter-months-tags">${le}</div>
                 <span class="defaulter-card-lastpay">${Xo}</span>
@@ -931,15 +931,13 @@ ${t("ur")}`}function l5e(e=document,t){if(!e||!t||!e.getElementById("morningBrie
                   \u{1F4B5} Collect
                 </button>
               </div>
-              <div class="defaulter-card-actions">
+              <div class="defaulter-card-actions defaulter-card-actions-pair">
+                ${gT(Oe,"defaulter-reminder-btn defaulter-bill-reminder-btn")}
                 <button type="button" class="defaulter-reminder-btn defaulter-add-amount-btn" data-cust-id="${ot(Oe.id)}" title="${ot(f("addpend_edit"))}">
                   ${ot(f("recovery_add_amount"))}
                 </button>
               </div>
-              <div class="defaulter-card-actions">
-                ${gT(Oe,"defaulter-reminder-btn")}
-              </div>
-              <div class="defaulter-card-actions">
+              <div class="defaulter-card-actions defaulter-card-actions-block">
                 <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${ot(Oe.id)}" aria-expanded="false" title="${ot(f("due_block_btn"))}">
                   ${ot(f("due_block_btn"))}
                 </button>

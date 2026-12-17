@@ -44,11 +44,11 @@ test('G14f7: ridden tokens exact, defined once, never flipped', () => {
 
 test('G14f7: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 80); // G14g7: twenty-four more ride
+  assert.equal(px.length, 17); // G14h1: modal widths ride tokens // G14g7: twenty-four more ride
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'max-width': 64, 'grid-template-columns': 5,
+    'max-width': 1, 'grid-template-columns': 5, // G14h1: modal widths ride tokens
     'letter-spacing': 4, flex: 2, 'min-width': 2,
     'min-height': 1, 'max-height': 1, width: 1, // G14g7: geometry rides
   });
@@ -66,7 +66,7 @@ test('G14f7: no spacing px literal hides in the tail', () => {
 });
 
 test('G14f7: sheet fences — var reads up twenty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2402); // G14g7: px rides add var reads
+  assert.equal(count(/var\(--/g), 2465); // G14g7: px rides add var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

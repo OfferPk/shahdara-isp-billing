@@ -44,21 +44,21 @@ test('G13x0-1: modal cards wrap anywhere', () => {
 
 test('G13x0-2: modal cards keep their sizing', () => {
   const widths = {
-    '.kerr-modal-card': '980px',
-    '.mpls-te-modal-card': '980px',
-    '.mef-ethernet-modal-card': '960px',
-    '.erps-modal-card': '820px',
-    '.y1731-modal-card': '820px',
-    '.pseudowire-modal-card': '820px',
-    '.bfd-modal-card': '820px',
-    '.vpls-modal-card': '820px',
-    '.botda-modal-card': '840px',
-    '.cgnat-modal-card': '840px',
-    '.olt-chassis-modal-card': '840px',
-    '.srv6-modal-card': '860px',
+    '.kerr-modal-card': 'var(--modal-w-980)',
+    '.mpls-te-modal-card': 'var(--modal-w-980)',
+    '.mef-ethernet-modal-card': 'var(--modal-w-960)',
+    '.erps-modal-card': 'var(--modal-w-820)',
+    '.y1731-modal-card': 'var(--modal-w-820)',
+    '.pseudowire-modal-card': 'var(--modal-w-820)',
+    '.bfd-modal-card': 'var(--modal-w-820)',
+    '.vpls-modal-card': 'var(--modal-w-820)',
+    '.botda-modal-card': 'var(--modal-w-840)',
+    '.cgnat-modal-card': 'var(--modal-w-840)',
+    '.olt-chassis-modal-card': 'var(--modal-w-840)',
+    '.srv6-modal-card': 'var(--modal-w-860)',
   };
   for (const [sel, w] of Object.entries(widths)) {
-    assert.match(ruleBody(sel), new RegExp(`max-width:\\s*${w};`), sel);
+    assert.match(ruleBody(sel), new RegExp(`max-width:\\s*${w.replace(/([()])/g, '\\$1')};`), sel); // G14h1: widths ride modal tokens
   }
 });
 

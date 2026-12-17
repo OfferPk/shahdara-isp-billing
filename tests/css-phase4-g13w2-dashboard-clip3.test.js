@@ -47,14 +47,14 @@ test('G13w2-2: containers keep their chrome and sizing', () => {
   assert.match(ruleBody('.chart-card-header'), /margin-bottom:\s*var\(--space-3\);/);
   assert.match(ruleBody('.briefing-slip-header'), /text-align:\s*center;/);
   assert.match(ruleBody('.cohort-card'), /cursor:\s*default;/);
-  assert.match(ruleBody('.acquisition-modal-card'), /max-width:\s*820px;/);
-  assert.match(ruleBody('.shaping-modal-card'), /max-width:\s*800px;/);
-  assert.match(ruleBody('.fiber-modal-card'), /max-width:\s*840px;/);
-  assert.match(ruleBody('.delinquency-modal-card'), /max-width:\s*860px;/);
-  assert.match(ruleBody('.cpe-modal-card'), /max-width:\s*860px;/);
-  assert.match(ruleBody('.power-modal-card'), /max-width:\s*900px;/);
-  assert.match(ruleBody('.route-density-modal-card'), /max-width:\s*900px;/);
-  assert.match(ruleBody('.otdr-modal-card'), /max-width:\s*920px;/);
+  assert.match(ruleBody('.acquisition-modal-card'), /max-width:\s*var\(--modal-w-820\);/);
+  assert.match(ruleBody('.shaping-modal-card'), /max-width:\s*var\(--modal-w-800\);/);
+  assert.match(ruleBody('.fiber-modal-card'), /max-width:\s*var\(--modal-w-840\);/);
+  assert.match(ruleBody('.delinquency-modal-card'), /max-width:\s*var\(--modal-w-860\);/);
+  assert.match(ruleBody('.cpe-modal-card'), /max-width:\s*var\(--modal-w-860\);/);
+  assert.match(ruleBody('.power-modal-card'), /max-width:\s*var\(--modal-w-900\);/);
+  assert.match(ruleBody('.route-density-modal-card'), /max-width:\s*var\(--modal-w-900\);/);
+  assert.match(ruleBody('.otdr-modal-card'), /max-width:\s*var\(--modal-w-920\);/);
 });
 
 test('G13w2-3: exact dashboard overflow-wrap census after clip slice 3', () => {

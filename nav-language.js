@@ -14504,7 +14504,23 @@ export const VISIBLE_TEXT_UR = {
   'INSTALLATION COSTING': 'تنصیب کی لاگت',
   'Installation job cost sheet': 'تنصیب کام لاگت شیٹ',
   'Record job sheet': 'کام شیٹ درج کریں',
-  'Add material': 'سامان شامل کریں'
+  'Add material': 'سامان شامل کریں',
+  // CSS Phase 4 G22n6 (content-words slice 189): the wider
+  // census continues with the update costs and warranty
+  // returns words, like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders, amount
+  // labels and doubled labels stay skipped. The aria lane
+  // is closed, so visible only.
+  'Update costs': 'لاگت تازہ کریں',
+  'Complete sheet': 'شیٹ مکمل کریں',
+  'Reopen to draft': 'مسودے کی حالت میں دوبارہ کھولیں',
+  'WARRANTY RETURNS': 'وارنٹی واپسی',
+  'One record per faulty unit sent back to a supplier.': 'سپلائر کو واپس بھیجے گئے ہر خراب یونٹ کا ایک ریکارڈ۔',
+  'Mark awaiting decision': 'فیصلے کے منتظر کے طور پر نشان لگائیں',
+  'Mark replaced': 'تبدیل شدہ کے طور پر نشان لگائیں',
+  'Mark returned repaired': 'مرمت کے بعد واپس کے طور پر نشان لگائیں',
+  'Mark rejected': 'مسترد کے طور پر نشان لگائیں',
+  'Reopen to awaiting': 'منتظر کی حالت میں دوبارہ کھولیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -66,7 +66,10 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14h3 re-pin: the three dashboard grid minimums
   // named in :root (389 -> 392 names); they join the
   // unused list below the same way.
-  assert.equal(names.length, 392);
+  // G14h6 re-pin: the twelve dashboard tracking and
+  // geometry names in :root (392 -> 404 names); they
+  // join the unused list below the same way.
+  assert.equal(names.length, 404);
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so one more name has a consumer and the unused list
   // below drops it.
@@ -89,9 +92,17 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    // G14h6: geometry names join the unused list until
+    // the dashboard consumer slice rides them
+    '--geom-170', '--geom-180', '--geom-190', '--geom-200',
+    '--geom-220', '--geom-280', '--geom-380', '--geom-480',
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list
-    '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
+    '--radius-xl',
+    // G14h6: tracking names join the unused list too
+    '--tracking-0-5', '--tracking-0-6',
+    '--tracking-neg-0-2', '--tracking-neg-0-3',
+    '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });
 
@@ -184,6 +195,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
   // thirteen (368 -> 381).
   // G14h3 re-pin: the three grid minimums grow it by
   // three (381 -> 384).
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names grow it by twelve (384 -> 396).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [384, 121, 121, 1, 1, 100]);
+    [396, 121, 121, 1, 1, 100]);
 });

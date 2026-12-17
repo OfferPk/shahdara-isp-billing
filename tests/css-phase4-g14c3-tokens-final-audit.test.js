@@ -59,10 +59,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // named in :root, so each grows by thirteen.
   // G14h3 re-pin: the three grid minimums named in
   // :root, so each grows by three.
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names in :root, so each grows by twelve.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [384, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 728);
-  assert.equal(names.length, 392);
+    [396, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 740);
+  assert.equal(names.length, 404);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -89,7 +91,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // too, so it grows by thirteen.
   // G14h3 re-pin: the three grid minimums are root-only
   // too, so it grows by three.
-  assert.deepEqual(counts, { 1: 241, 2: 29, 3: 59, 4: 63 });
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names are root-only too, so it grows by twelve.
+  assert.deepEqual(counts, { 1: 253, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -106,8 +110,11 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // so that kind grows by thirteen in :root and below.
   // G14h3 re-pin: the three grid minimums are numeric,
   // so that kind grows by three in :root and below.
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names are numeric, so that kind grows by twelve
+  // in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 22, numeric: 143, hex: 138, rgb: 20,
+    other: 22, numeric: 155, hex: 138, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -120,7 +127,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 24, numeric: 145, hex: 258, rgb: 30,
+    other: 24, numeric: 157, hex: 258, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -168,8 +175,11 @@ test('G14c3-4: root duplicate values are closed by category', () => {
   // G14h0 re-pin: --modal-w-800/900 pair with the
   // breakpoint steps, adding two numeric groups
   // (38 -> 40, 102 -> 106 members).
-  assert.equal(dups.length, 40);
-  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 106);
+  // G14h6 re-pin: four geometry widths pair with the
+  // breakpoint and grid steps, adding four numeric
+  // groups (40 -> 44, 106 -> 114 members).
+  assert.equal(dups.length, 44);
+  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 114);
   // Eleven hex groups (G14c2: flipping/frozen pairs),
   // twenty numeric groups (cross-scale steps sharing a
   // length, kept un-aliased so scales move independently)
@@ -183,10 +193,12 @@ test('G14c3-4: root duplicate values are closed by category', () => {
     members[c] = (members[c] || 0) + ns.length;
   }
   // G14h0 re-pin: numeric groups grow by two.
-  assert.deepEqual(cats, { hex: 11, numeric: 22, alias: 7 });
+  // G14h6 re-pin: numeric groups grow by four.
+  assert.deepEqual(cats, { hex: 11, numeric: 26, alias: 7 });
   // G14f9 re-pin: numeric members grow by two.
   // G14h0 re-pin: numeric members grow by four.
-  assert.deepEqual(members, { hex: 25, numeric: 56, alias: 25 });
+  // G14h6 re-pin: numeric members grow by eight.
+  assert.deepEqual(members, { hex: 25, numeric: 64, alias: 25 });
 });
 
 test('G14c3-5: consumer census closes the sheet', () => {
@@ -235,12 +247,22 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // list until the dashboard consumer slice rides them.
   // G14h3 re-pin: the three grid minimums join the
   // list the same way.
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names join the list the same way.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    // G14h6: geometry names join the unused list until
+    // the dashboard consumer slice rides them
+    '--geom-170', '--geom-180', '--geom-190', '--geom-200',
+    '--geom-220', '--geom-280', '--geom-380', '--geom-480',
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list
-    '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
+    '--radius-xl',
+    // G14h6: tracking names join the unused list too
+    '--tracking-0-5', '--tracking-0-6',
+    '--tracking-neg-0-2', '--tracking-neg-0-3',
+    '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });

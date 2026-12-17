@@ -55,7 +55,8 @@ test('G14f2-3: no literal mono stack remains in the small sheets', () => {
 });
 
 test('G14f2-4: var census gains exactly the two rides', () => {
-  assert.equal(count(css, /var\(--/g), 1824);
+  // QC dark/date-chip overrides in bulk-collect add eight var reads.
+  assert.equal(count(css, /var\(--/g), 1832);
   assert.equal(count(css, /var\(--font-mono-extended\)/g), 1);
   assert.equal(count(css, /var\(--font-mono-short\)/g), 1);
   assert.equal(count(css, /var\(--font-mono\)/g), 1);

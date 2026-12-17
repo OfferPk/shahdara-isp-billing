@@ -27,7 +27,7 @@ const lit = (v) => (css.match(new RegExp(
 
 test('G13z9-1: census — literal 12 to 0, token sites 240 to 252, lane closed', () => {
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 253); // Slot5 re-pin: due-list chips add one token site (2026-12-17).
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 255); // Slot5 re-pin: due-list chips add one token site (2026-12-17), item26 payroll Remove / partner text-button add two (2026-12-18).
   assert.equal(lit('3px'), 0);
   assert.equal((css.match(/var\(--border-width-3\)/g) || []).length, 11); // G14c4 re-pin: ten focus outlines rode it too
 });

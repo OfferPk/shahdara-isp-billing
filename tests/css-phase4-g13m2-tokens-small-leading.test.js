@@ -43,8 +43,8 @@ test('G13m2-2: no unitless line-height literal remains in any small sheet', () =
   }
 });
 
-test('G13m2-3: all 16 sites ride leading tokens, per-sheet census', () => {
-  const want = { 'bulk-collect.css': 0, 'customer-import.css': 1,
+test('G13m2-3: all 17 sites ride leading tokens, per-sheet census', () => {
+  const want = { 'bulk-collect.css': 1, 'customer-import.css': 1,
     'field-view.css': 0, 'new-customer-tag.css': 0,
     'payments-inbox.css': 2, 'payments-list.css': 1,
     'profile-ui.css': 3, 'screen-router.css': 3, 'ui-feedback.css': 6 };
@@ -54,7 +54,7 @@ test('G13m2-3: all 16 sites ride leading tokens, per-sheet census', () => {
     assert.equal(n, want[f], f);
     total += n;
   }
-  assert.equal(total, 16);
+  assert.equal(total, 17);
 });
 
 test('G13m2-4: px line-heights ride --leading-px-* tokens (G13m5)', () => {

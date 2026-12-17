@@ -72,7 +72,8 @@ test('G13w3: easypaisa table already wraps at card and cell level', () => {
 
 test('G13w3: remaining unwrapped single-class rules, by sheet', () => {
   assert.deepEqual(unwrapped('bulk-collect.css'),
-    ['.bc-dup-confirm', '.qc-one-screen-save']);
+    ['.bc-dup-confirm', '.qc-method-badge--cash',
+     '.qc-method-badge--other', '.qc-one-screen-save', '.qc-step-badge']);
   assert.deepEqual(unwrapped('customer-import.css'),
     ['.bog-file', '.bog-mohalla-select', '.ci-f-name', '.ci-f-pkg', '.ci-file']);
   assert.deepEqual(unwrapped('field-view.css'), []);
@@ -103,7 +104,7 @@ test('G13w3: no prose candidate hides in the remaining rules', () => {
   // hidden rule, separator, grid cell, or a media-only container
   // override; none is a text line a long word could clip.
   const all = SMALL.flatMap(unwrapped);
-  assert.equal(all.length, 43);
+  assert.equal(all.length, 46);
   for (const prose of ['-title', '-label', '-note', '-text',
     '-meta', '-summary', '-desc', '-message', '-content', '-body'])
     assert.ok(!all.some((s) => s.endsWith(prose)), prose);

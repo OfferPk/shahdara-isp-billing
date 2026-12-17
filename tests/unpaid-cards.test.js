@@ -79,7 +79,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],
     ['.customer-id-pill-6', 'var(--color-brand-bg-soft)', // G14j0 brand-bg-soft ride
      'var(--color-brand-600)'],
-    ['.customer-id-pill-7', '#fff0e8', '#8a2b12']
+    ['.customer-id-pill-7', '#fff0e8', 'var(--color-rust-ink)'] // G14k9 rust-ink ride, same colour
   ];
   for (const [cls, bg, color] of expected) {
     const rule = new RegExp(`${cls.replace(/\./g, '\\.')} \\{[^}]*background: ${bg.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};[^}]*color: ${color.replace('#', '\\#').replace(/\(/g, '\\(').replace(/\)/g, '\\)')};`, 's');

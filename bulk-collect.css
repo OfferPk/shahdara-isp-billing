@@ -417,4 +417,40 @@
    success token (under 4:1 on the dark sheet); the flipping
    ds-success twin reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .bc-sheet-option-check { color: var(--ds-success); }
+
+/* Quick Collect phone/dark fixes (bug-log 2026-12-17): bulk-collect
+   already hosts QC rules (Plan 548) and loads after styles.css, so
+   these scoped overrides win their ties without touching the busy
+   styles sheet. (1) Date chips: nowrap pushed "Prev Month" past
+   its 4-column cell at 360px; wrap to two lines on phones, the
+   grid row keeps all chips one height. (2) Step + Cash/Other
+   method badges sat on a fixed light fill whose slate text flips
+   light in dark; the slate-100 token is that same fill in light
+   and a dark surface in dark. (3) The Other method button fill
+   token never flips in dark while its ink does (white on white);
+   ride the dark chip surface/ink, active state untouched.
+   (4) Dark filter-pill tints later in styles.css outranked the
+   selected state at equal specificity, so High/All/Paid looked
+   unselected in dark; re-asserting the active rule in this
+   later sheet restores the brand fill. Token-only, no new hex. */
+@media (max-width: 480px) {
+  #quickCollectModal .qc-date-chip {
+    white-space: normal;
+    line-height: var(--leading-1-15);
+    padding-inline: var(--space-1);
+  }
+}
+.qc-step-badge, .qc-method-badge--cash, .qc-method-badge--other {
+  background: var(--color-slate-100);
+}
+[data-theme="dark"] .bwb-other:not(.is-active) {
+  background: var(--dk-bg);
+  color: var(--dk-ink);
+}
+[data-theme="dark"] #quickCollectModal .quick-collect-filter-chip.is-active {
+  background: var(--ds-brand);
+  border-color: var(--ds-brand);
+  color: var(--color-neutral-0);
+}
+
 }

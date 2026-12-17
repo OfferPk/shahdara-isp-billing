@@ -6,7 +6,9 @@
 // redefined for dark), so the 5 accent sites ride them at the
 // identical values and the dashboard border lane closes at
 // zero literal border widths. No new hex/token, no visual
-// change.
+// change. Slot4 RTL: the two worklist accent bars moved to
+// border-inline-start (Urdu start edge); census regex covers
+// the logical side so the 95 count is unmoved.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +18,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = strip(read('dashboard.css'));
 const tokens = strip(read('tokens.css'));
 const widths = [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
+  /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
   .map((m) => m[1]);
 
 test('G13q5-1: border census — 95 total, 95 token, 0 literal', () => {
@@ -47,9 +49,9 @@ test('G13q5-4: converted accent sites ride the tokens', () => {
   assert.ok(css.includes(
     'border: var(--border-width-1-5) solid var(--line);'));
   assert.ok(css.includes(
-    'border-left: var(--border-width-4) solid var(--color-overdue);'));
+    'border-inline-start: var(--border-width-4) solid var(--color-overdue);'));
   assert.ok(css.includes(
-    'border-left: var(--border-width-4) solid var(--color-emerald);'));
+    'border-inline-start: var(--border-width-4) solid var(--color-emerald);'));
   assert.ok(css.includes(
     'border-bottom: var(--border-width-2) solid var(--line);'));
 });

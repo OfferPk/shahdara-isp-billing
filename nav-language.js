@@ -14984,7 +14984,39 @@ export const VISIBLE_TEXT_UR = {
   'Running hours': 'چلنے کے گھنٹے',
   'Record fill': 'بھرائی درج کریں',
   'Site page': 'سائٹ صفحہ',
-  'Show site': 'سائٹ دکھائیں'
+  'Show site': 'سائٹ دکھائیں',
+  // CSS Phase 4 G22q6 (content-words slice 219): the wider
+  // census continues with spare-parts reorder and ONU signal trend
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Spare-parts reorder from stock levels': 'اسٹاک سطحوں سے اضافی پرزوں کا دوبارہ آرڈر',
+  'Record a reorder rule': 'دوبارہ آرڈر قاعدہ درج کریں',
+  'Minimum level': 'کم از کم سطح',
+  'Reorder quantity': 'دوبارہ آرڈر مقدار',
+  'Level on hand': 'موجود سطح',
+  'Reorder rules': 'دوبارہ آرڈر قواعد',
+  'Mark ordered rule id': 'آرڈر شدہ نشان قاعدہ شناخت',
+  'Mark ordered': 'آرڈر شدہ نشان لگائیں',
+  'Hand-recorded ONU signal (dBm) trend alerts': 'ہاتھ سے درج ONU سگنل (dBm) رجحان انتباہات',
+  'Record a signal reading': 'سگنل ریڈنگ درج کریں',
+  // CSS Phase 4 G22q7 (content-words slice 220): the wider
+  // census continues with signal-reading removal and field attachment
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Signal (dBm)': 'سگنل (dBm)',
+  'Record reading': 'ریڈنگ درج کریں',
+  'Remove reading id': 'ریڈنگ شناخت حذف کریں',
+  'Customers showing a falling trend': 'گراوٹ رجحان دکھانے والے گاہک',
+  'Field photo/note attachment record (metadata only)': 'فیلڈ تصویر/نوٹ منسلک ریکارڈ (صرف میٹا ڈیٹا)',
+  'Record an attachment': 'منسلک درج کریں',
+  'Ticket': 'ٹکٹ',
+  'Photo': 'تصویر',
+  'File reference (on phone)': 'فائل حوالہ (فون پر)',
+  'Record attachment': 'منسلکہ درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

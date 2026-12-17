@@ -14350,7 +14350,24 @@ export const VISIBLE_TEXT_UR = {
   'Search recovery list': 'وصولی فہرست تلاش کریں',
   'Waada Due': 'وعدہ واجب',
   'No drawer yet': 'ابھی کوئی دراز نہیں',
-  'Cash drawer, shop handovers and petty expenses': 'نقد دراز، دکان حوالگیاں اور چھوٹے اخراجات'
+  'Cash drawer, shop handovers and petty expenses': 'نقد دراز، دکان حوالگیاں اور چھوٹے اخراجات',
+  // CSS Phase 4 G22m7 (content-words slice 180): the wider
+  // census continues with the daily-closing, owner-khata,
+  // annual-summary and dashboard summary words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'No Activity': 'کوئی سرگرمی نہیں',
+  'No payment entries': 'کوئی ادائیگی اندراج نہیں',
+  'No activity': 'کوئی سرگرمی نہیں',
+  'YEAR VIEW': 'سالانہ منظر',
+  'Annual owner summary': 'سالانہ مالک خلاصہ',
+  'No cycle run yet': 'ابھی کوئی سائیکل نہیں چلا',
+  'No field tickets': 'کوئی فیلڈ ٹکٹ نہیں',
+  'No groups yet': 'ابھی کوئی گروپ نہیں',
+  'Family / landlord groups': 'خاندانی / مالک مکان گروپ',
+  'No visits yet': 'ابھی کوئی دورہ نہیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

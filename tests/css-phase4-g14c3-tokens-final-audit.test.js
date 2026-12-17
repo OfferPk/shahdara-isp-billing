@@ -61,10 +61,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // :root, so each grows by three.
   // G14h6 re-pin: the twelve tracking and geometry
   // names in :root, so each grows by twelve.
+  // G14i0 re-pin: the fourteen styles hex names in
+  // :root, so each grows by fourteen.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [396, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 740);
-  assert.equal(names.length, 404);
+    [410, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 754);
+  assert.equal(names.length, 418);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -93,7 +95,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // too, so it grows by three.
   // G14h6 re-pin: the twelve tracking and geometry
   // names are root-only too, so it grows by twelve.
-  assert.deepEqual(counts, { 1: 253, 2: 29, 3: 59, 4: 63 });
+  // G14i0 re-pin: the fourteen hex names are root-only
+  // too, so it grows by fourteen.
+  assert.deepEqual(counts, { 1: 267, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -114,7 +118,9 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // names are numeric, so that kind grows by twelve
   // in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 22, numeric: 155, hex: 138, rgb: 20,
+    // G14i0 re-pin: hex kind grows by fourteen in
+    // :root and in the sheet totals below.
+    other: 22, numeric: 155, hex: 152, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -127,12 +133,12 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 24, numeric: 157, hex: 258, rgb: 30,
+    other: 24, numeric: 157, hex: 272, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
-  assert.equal((clean.match(/#[0-9a-fA-F]+\b/g) || []).length, 258);
-  assert.equal(new Set(clean.match(/#[0-9a-f]{6}\b/g)).size, 145);
+  assert.equal((clean.match(/#[0-9a-fA-F]+\b/g) || []).length, 272); // G14i0: fourteen named styles hues
+  assert.equal(new Set(clean.match(/#[0-9a-f]{6}\b/g)).size, 159); // G14i0: fourteen new colours
 });
 
 test('G14c3-3: dark paths are identical, print stays inside root plus dk', () => {
@@ -252,7 +258,16 @@ test('G14c3-5: consumer census closes the sheet', () => {
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial',
+    // G14i0: the fourteen styles hex names join the
+    // unused list until the styles consumer rides
+    '--color-brand-bg-soft', '--color-brand-border-soft',
+    '--color-danger-border-soft', '--color-danger-ink-deep',
+    '--color-focus-border', '--color-muted-ink',
+    '--color-partial', '--color-partial-bg',
+    '--color-partial-border', '--color-partial-ink',
+    '--color-pending-border', '--color-pending-ink',
+    '--color-success-border-soft', '--color-success-ink-deep',
+    '--color-warning-border-soft',
     // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list

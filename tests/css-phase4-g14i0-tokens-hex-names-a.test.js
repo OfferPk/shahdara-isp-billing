@@ -1,0 +1,93 @@
+// CSS Phase 4 G14i0 — tokens hex names A.
+// The styles hex tail census found the pair lane
+// closed: the remaining frequent hues have no exact
+// token, so naming is the unlock. This slice names
+// the fourteen hues at ten or more declaration sites
+// in styles.css (three hundred twenty-one sites in
+// all, muted ink alone at a hundred), each at its
+// exact rendered value, defined once in :root beside
+// the geometry names and never redefined for dark or
+// print. Root-only names mean the styles consumer
+// rides change no rendered colour in either theme.
+// No near token is aliased: a close value is a
+// different colour, so every name carries the exact
+// literal it serves. Naming only: no consumer sheet
+// changes, no visual change, parity untouched.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const tokens = strip(read('tokens.css'));
+const styles = strip(read('styles.css')).toLowerCase();
+
+// [name, exact value, styles.css declaration sites]
+const NAMES = [
+  ['--color-muted-ink', '#5c6e66', 100],
+  ['--color-brand-border-soft', '#9acbad', 28],
+  ['--color-partial-ink', '#174b87', 25],
+  ['--color-partial-border', '#adc9f1', 24],
+  ['--color-partial-bg', '#e5efff', 23],
+  ['--color-brand-bg-soft', '#e7f2ec', 25],
+  ['--color-focus-border', '#60a68d', 15],
+  ['--color-danger-ink-deep', '#991b1b', 15],
+  ['--color-danger-border-soft', '#fecaca', 13],
+  ['--color-success-border-soft', '#bbf7d0', 13],
+  ['--color-pending-ink', '#704600', 10],
+  ['--color-pending-border', '#e7c77e', 10],
+  ['--color-warning-border-soft', '#dc9478', 10],
+  ['--color-success-ink-deep', '#166534', 10],
+];
+
+const defsOf = (name) => [...tokens.matchAll(
+  new RegExp(name.replace(/-/g, '\\-') + '\\s*:\\s*([^;]+);', 'g'))]
+  .map((m) => m[1].trim());
+
+test('G14i0-1: the fourteen names are defined once at exact values, never redefined', () => {
+  for (const [n, v] of NAMES) assert.deepEqual(defsOf(n), [v], n);
+});
+
+test('G14i0-2: each sits in order in :root, after the geometry names, before any dark block', () => {
+  const at = (s) => tokens.indexOf(s);
+  const dark = at('[data-theme="dark"]');
+  assert.ok(at('--geom-480:') < at('--color-muted-ink:'));
+  for (let i = 1; i < NAMES.length; i++) {
+    assert.ok(at(NAMES[i - 1][0] + ':') < at(NAMES[i][0] + ':'),
+      NAMES[i][0]);
+  }
+  for (const [n] of NAMES) assert.ok(dark > at(n + ':'), n);
+});
+
+test('G14i0-3: the literals they serve still stand in styles.css at census counts', () => {
+  let total = 0;
+  for (const [, v, sites] of NAMES) {
+    assert.equal(styles.split(v).length - 1, sites, v);
+    total += sites;
+  }
+  assert.equal(total, 321);
+});
+
+test('G14i0-4: no sheet rides the new names yet', () => {
+  for (const f of ['styles.css', 'dashboard.css', 'nav.css',
+    'components.css', 'index.html']) {
+    const txt = strip(read(f));
+    for (const [n] of NAMES) {
+      assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
+    }
+  }
+});
+
+test('G14i0-5: neighbouring registry and near tokens unmoved, no aliasing', () => {
+  assert.deepEqual(defsOf('--geom-480'), ['480px']);
+  assert.deepEqual(defsOf('--modal-w-980'), ['980px']);
+  // The near muted token keeps its own different value:
+  // the new muted ink is exact, not an alias of it.
+  assert.deepEqual(defsOf('--color-neutral-500'), ['#586e65']);
+  assert.notEqual(defsOf('--color-muted-ink')[0],
+    defsOf('--color-neutral-500')[0]);
+  // Every new definition is a bare exact hex literal.
+  for (const [n] of NAMES) {
+    assert.match(defsOf(n)[0], /^#[0-9a-f]{6}$/, n);
+  }
+});

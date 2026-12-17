@@ -84,8 +84,10 @@ test('G13z1-4: root alias census and hex census move together', () => {
   const hexes = tokens.match(/#[0-9a-f]{6}\b/g) || [];
   // G14c0 re-pin: print-reset duplicate literals alias their
   // canonical reset token, 29 fewer hex spellings.
-  assert.equal(hexes.length, 258);
-  assert.equal(new Set(hexes).size, 145);
+  // G14i0 re-pin: fourteen styles hues named in
+  // :root at exact values (258 -> 272, 145 -> 159).
+  assert.equal(hexes.length, 272);
+  assert.equal(new Set(hexes).size, 159);
 });
 
 test('G13z1-5: remaining root hex duplicates are the frozen/flipping pairs', () => {

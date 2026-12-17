@@ -280,6 +280,30 @@
   --geom-380: 380px;
   --geom-480: 480px;
 
+  /* G14i0: the fourteen most frequent styles.css
+     hues that have no exact token, named at their
+     exact rendered values (the styles hex tail
+     census: three hundred twenty-one declaration
+     sites); defined once, never redefined for
+     dark or print, so the styles consumer rides
+     change no rendered colour in either theme.
+     No near token is aliased: a close value is a
+     different colour. Naming only. */
+  --color-muted-ink: #5c6e66;
+  --color-brand-border-soft: #9acbad;
+  --color-partial-ink: #174b87;
+  --color-partial-border: #adc9f1;
+  --color-partial-bg: #e5efff;
+  --color-brand-bg-soft: #e7f2ec;
+  --color-focus-border: #60a68d;
+  --color-danger-ink-deep: #991b1b;
+  --color-danger-border-soft: #fecaca;
+  --color-success-border-soft: #bbf7d0;
+  --color-pending-ink: #704600;
+  --color-pending-border: #e7c77e;
+  --color-warning-border-soft: #dc9478;
+  --color-success-ink-deep: #166534;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

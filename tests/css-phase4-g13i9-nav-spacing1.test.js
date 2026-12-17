@@ -24,7 +24,7 @@ test('G13i9: no half-step literal gap remains in nav.css', () => {
 });
 
 test('G13i9: token gaps replace the literal gaps one for one', () => {
-  assert.equal((css.match(/(?<![-\w])gap:\s*var\(--space-1-5\);/g) || []).length, 34);
+  assert.equal((css.match(/(?<![-\w])gap:\s*var\(--space-1-5\);/g) || []).length, 35); // topbar-icons actions gap
   assert.equal((css.match(/(?<![-\w])gap:\s*var\(--space-0-5\);/g) || []).length, 8);
 });
 

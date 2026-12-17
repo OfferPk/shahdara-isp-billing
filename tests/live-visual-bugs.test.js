@@ -246,7 +246,7 @@ test('live bugs: the topbar QR / language / field-mode buttons use ds-icons, not
   assert.ok(qr.includes('data-ds-icon="QrCode"'), 'QR button carries the QrCode hook');
   assert.ok(!qr.includes('📷'), 'QR button has no camera emoji left');
   const field = html.slice(html.indexOf('id="fieldModeToggleBtn"'), html.indexOf('</button>', html.indexOf('id="fieldModeToggleBtn"')));
-  assert.ok(field.includes('data-ds-icon="Bike"'), 'field-mode button carries the Bike hook');
+  assert.ok(field.includes('data-ds-icon="HandCoins"'), 'field-mode button carries the HandCoins hook (babar 2026-12-18: Bike read as a motorcycle, not collection)');
   assert.ok(!field.includes('🏍️'), 'field-mode button has no motorcycle emoji left');
   // Home Dashboard overhaul: the language toggle moved from the
   // topbar into the nav drawer header — only ONE Globe hook
@@ -254,9 +254,9 @@ test('live bugs: the topbar QR / language / field-mode buttons use ds-icons, not
   // nav-language.js but has no element in the markup).
   assert.equal((html.match(/class="lang-icon" data-ds-icon="Globe"/g) || []).length, 1, 'the drawer language toggle carries the Globe hook');
   assert.ok(!html.includes('<span class="lang-icon" aria-hidden="true">🌐</span>'), 'no globe-emoji language icon survives');
-  assert.ok(isDsIconName('QrCode') && isDsIconName('Globe') && isDsIconName('Bike'), 'all three names resolve in ds-icons.js');
+  assert.ok(isDsIconName('QrCode') && isDsIconName('Globe') && isDsIconName('HandCoins'), 'all three names resolve in ds-icons.js');
   assert.ok(dsIcon('Globe', 20).includes('<svg'), 'Globe renders an SVG');
-  assert.ok(dsIcon('Bike', 20).includes('<svg'), 'Bike renders an SVG');
+  assert.ok(dsIcon('HandCoins', 20).includes('<svg'), 'HandCoins renders an SVG');
 });
 
 test('live bugs: the topbar cannot crush at phone widths — operator toggle lives in the drawer, backup pins to 38px', () => {

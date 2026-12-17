@@ -23,8 +23,8 @@ const widths = [...css.matchAll(
 // G13q7: next 24 literal 1px + 3 accent 2px ride tokens
 // (167 token, 0 literal 1px, 0 literal 2px) — G13r8 converted the final 23 literal sites onto the token, closing the nav border lane.
 test('G13p9-1: border census — 170 total, 167 token, 0 literal', () => {
-  assert.equal(widths.length, 170);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 167);
+  assert.equal(widths.length, 171); // topbar-icons shared border
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 168);
   assert.equal(widths.filter((v) => v === '1px').length, 0);
 });
 

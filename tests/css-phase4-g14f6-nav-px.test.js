@@ -27,7 +27,7 @@ test('G14f6: tokens defined once, exact values', () => {
 });
 
 test('G14f6: touch-target sizes ride the button tokens', () => {
-  assert.equal(count(/var\(--btn-min-h\)/g), 19);
+  assert.equal(count(/var\(--btn-min-h\)/g), 24); // topbar-icons 44px box
   assert.equal(count(/var\(--btn-min-h-lg\)/g), 3);
   assert.equal(count(/: 44px;/g), 0);
   assert.equal(count(/: 48px;/g), 0);
@@ -43,7 +43,7 @@ test('G14f6: px census falls by the slice, fences hold', () => {
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 222) // G14i2: 22 tracking/geom/space rides // G14i1: 6 grid tracks ride --grid-min-* // G14h9: remaining 20 covered modal widths ride --modal-w-* // G14h7: 22 modal widths ride --modal-w-* // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5 re-pin: spacing close // G14g3 re-pin: spacing rides // G14g0 re-pin: spacing rides
-  assert.equal(count(/var\(--/g), 3129) // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space reads
+  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);

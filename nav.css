@@ -9982,4 +9982,117 @@ body {
   color: var(--ink);
   cursor: pointer;
 }
+/* Topbar icons uniform (babar 2026-12-18): every topbar button is the
+   same rounded square at the 44px tap floor with one border, surface
+   and gap. Network and backup keep their desktop labels and carry a
+   Wifi / Archive icon; their status dot becomes a corner badge, so a
+   phone shows icon plus badge instead of a bare oval dot pill. The
+   bell and its count badge are untouched apart from the shared box.
+   Tokens only; id selectors beat the older per-button sizes in the
+   earlier sheets and the later components sheet. */
+.topbar {
+  gap: var(--space-2);
+}
+.topbar-actions {
+  gap: var(--space-1-5);
+}
+.topbar #navDrawerToggle,
+.topbar #networkStatusPill,
+.topbar #backupHealthBadge,
+.topbar #mobileCustomerSearchTrigger,
+.topbar #topbarPendingActionsBtn,
+.topbar #fieldModeToggleBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--btn-min-h);
+  min-width: var(--btn-min-h);
+  min-height: var(--btn-min-h);
+  margin-inline-end: 0;
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.topbar #navDrawerToggle,
+.topbar #mobileCustomerSearchTrigger,
+.topbar #topbarPendingActionsBtn,
+.topbar #fieldModeToggleBtn {
+  width: var(--btn-min-h);
+  padding: 0;
+  flex-shrink: 0;
+}
+.topbar :is(#navDrawerToggle, #networkStatusPill, #backupHealthBadge,
+  #mobileCustomerSearchTrigger, #topbarPendingActionsBtn,
+  #fieldModeToggleBtn) svg {
+  width: var(--space-5);
+  height: var(--space-5);
+  flex-shrink: 0;
+}
+@media (hover: hover) {
+  .topbar :is(#navDrawerToggle, #networkStatusPill, #backupHealthBadge,
+    #mobileCustomerSearchTrigger, #topbarPendingActionsBtn,
+    #fieldModeToggleBtn):hover {
+    background: var(--mint);
+    border-color: var(--green);
+    color: var(--green);
+  }
+}
+.topbar #fieldModeToggleBtn.is-active {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--surface);
+}
+.topbar #networkStatusText,
+.topbar #backupHealthLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar #networkStatusDot,
+.topbar #backupHealthEmoji {
+  position: absolute;
+  top: var(--space-1);
+  inset-inline-end: var(--space-1);
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 var(--border-width) var(--surface);
+  overflow: hidden;
+  text-align: center;
+}
+.topbar #backupHealthBadge #backupHealthEmoji {
+  background: var(--color-danger);
+}
+.topbar #backupHealthBadge.health-due #backupHealthEmoji {
+  background: var(--ds-strip-amber);
+}
+.topbar #backupHealthBadge.health-safe #backupHealthEmoji {
+  background: var(--color-emerald);
+}
+@media (max-width: 620px) {
+  .topbar {
+    gap: var(--space-1);
+  }
+  .topbar-actions {
+    gap: var(--space-1);
+  }
+  .topbar #networkStatusPill,
+  .topbar #backupHealthBadge {
+    width: var(--btn-min-h);
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .topbar #networkStatusText,
+  .topbar #backupHealthLabel {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    opacity: 0;
+  }
+}
 }

@@ -172,7 +172,7 @@ test('P3-4a: no hover body reveals anything (touch-reachability)', () => {
 });
 
 test('P3-4a: other files untouched — nav 69, dashboard 36, components 22 raw :hover, components now guarded', () => {
-  assert.equal(occurrences(navCss, ':hover'), 69);
+  assert.equal(occurrences(navCss, ':hover'), 70) /* topbar-icons guarded hover */;
   assert.equal(occurrences(dashboardCss, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   // P3-4b (2026-12-11): nav.css now HAS its hover guard (66 guarded rules),

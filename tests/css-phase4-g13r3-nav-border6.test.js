@@ -20,8 +20,8 @@ const widths = [...css.matchAll(
 
 // G13r8: census re-pinned — final 23 literal sites ride the token, lane closed.
 test('G13r3-1: border census — 170 total, 167 token, 0 literal', () => {
-  assert.equal(widths.length, 170);
-  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 167);
+  assert.equal(widths.length, 171); // topbar-icons shared border
+  assert.equal(widths.filter((v) => v === 'var(--border-width)').length, 168);
   assert.equal(widths.filter((v) => v === '1px').length, 0);
 });
 

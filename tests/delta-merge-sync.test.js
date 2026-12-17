@@ -422,6 +422,10 @@ test('M5: every settings section a backup can emit is delta-registered or a docu
     paymentClaims: [{ id: 'CLM-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', dateClaimed: '2026-10-08', amount: 1500, amountCents: 150000, channel: 'easypaisa', reference: 'TID-TEST-9', outcome: 'pending', linkedId: '', followUpNote: '', closed: false, closeReason: '', mohalla: '' }],
     creditEntries: [{ id: 'CE-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', source: 'overpayment', sourcePaymentId: 'pay-m15-1', amountCents: 50000, date: '2026-10-08', note: '' }],
     creditApplications: [{ id: 'CA-M15-1', creditEntryId: 'CE-M15-1', customerId: 'cust-x', billId: 'bill-2026-10', billLabel: '2026-10', amountCents: 20000, date: '2026-10-09', note: '' }],
+    loanTracker: [{ id: 'LOAN-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', ticketId: '', connectionId: '', deviceType: 'onu', loanSerial: 'ONU-M15-1', originalSerial: '', dateIssued: '2026-10-05', expectedReturnDate: '2026-10-20', returnDate: '', status: 'out', note: '', mohalla: '' }],
+    connectionCreditTransfers: [{ id: 'CCT-M15-1', customer: 'cust-x', fromConnection: 'conn-a', toConnection: 'conn-b', amountCents: 50000, date: '2026-10-06', operator: 'Test Owner', note: '' }],
+    offlineSyncQueue: [{ id: 'sync_m15_1', type: 'record_payment', action: 'record_payment', summary: 'Queued drill payment', timestamp: '2026-10-08T09:00:00.000Z', payload: { amount: 1500 }, status: 'pending', retryCount: 0, nextRetryAt: null, lastError: null, retryHistory: [] }],
+    easypaisaInboxSettings: { sheetUrl: 'https://example.invalid/sheet', ownerNumber: '03000000001', autoMatchPhone: false },
     digitalPaymentsSettings: { ownerRaastId: 'TEST-RAAST-1' },
     receiptFooter: { footerText: 'Test footer' },
     partnerSettings: { includeInstallationCapexInSplit: true },
@@ -431,18 +435,18 @@ test('M5: every settings section a backup can emit is delta-registered or a docu
   });
   const emitted = Object.keys(JSON.parse(backupText).settings ?? {}).sort();
   // The full emission surface of createJsonBackup on current main: 38
-  // record families + 6 single-object + 15 Tier-1 safe-merge sections
+  // record families + 6 single-object + 19 Tier-1 safe-merge sections
   // (upstreamProviders is not in this kitchen sink). A future new section
   // fails this pin until it is registered below or excluded on purpose.
   assert.deepEqual(emitted, [
     'advanceAllocations', 'arrearsWriteoffs', 'badDebts', 'bankCredits', 'billingGroups',
     'branchGuard', 'cashReconciliations', 'charityReserve', 'collectorSettlements',
-    'commissionRules', 'complaints', 'converterSides', 'creditApplications',
+    'commissionRules', 'complaints', 'connectionCreditTransfers', 'converterSides', 'creditApplications',
     'creditEntries', 'creditTransfers', 'dailyCashHandovers', 'deadPorts',
-    'digitalPayments', 'easypaisaInbox', 'emergencyRunbook', 'expenseBudgets',
+    'digitalPayments', 'easypaisaInbox', 'easypaisaInboxSettings', 'emergencyRunbook', 'expenseBudgets',
     'feederCables', 'fiberDrums', 'fieldBagMovements', 'fieldExpenses',
     'fieldTools', 'homeBudget', 'installRequests', 'inventory',
-    'linemanPayouts', 'loans', 'monthlyClosingNotes', 'offlinePaymentQueue',
+    'linemanPayouts', 'loanTracker', 'loans', 'monthlyClosingNotes', 'offlinePaymentQueue', 'offlineSyncQueue',
     'overheads', 'partPaymentAllocations', 'partnerLedger', 'partnerSettings',
     'partnerSettlements', 'paymentClaims', 'pendingWorks', 'pettyCash', 'polesRegistry',
     'receiptFooter', 'referralCredits', 'roznamchaDays', 'saadPayments',
@@ -453,7 +457,7 @@ test('M5: every settings section a backup can emit is delta-registered or a docu
   // Single-object sections and the lineage stamp are deliberately NOT
   // record families (see the delta-merge-sync.js header): the shipped
   // safe-merge rule governs them, and the stamp is never merged.
-  const EXCLUDED = ['branchGuard', 'charityReserve', 'digitalPayments', 'emergencyRunbook', 'partnerSettings', 'receiptFooter', 'advanceAllocations', 'partPaymentAllocations', 'splitReceipts', 'bankCredits', 'collectorSettlements', 'cashReconciliations', 'dailyCashHandovers', 'pettyCash', 'fieldExpenses', 'arrearsWriteoffs', 'easypaisaInbox', 'offlinePaymentQueue', 'paymentClaims', 'creditEntries', 'creditApplications'];
+  const EXCLUDED = ['branchGuard', 'charityReserve', 'digitalPayments', 'emergencyRunbook', 'partnerSettings', 'receiptFooter', 'advanceAllocations', 'partPaymentAllocations', 'splitReceipts', 'bankCredits', 'collectorSettlements', 'cashReconciliations', 'dailyCashHandovers', 'pettyCash', 'fieldExpenses', 'arrearsWriteoffs', 'easypaisaInbox', 'offlinePaymentQueue', 'paymentClaims', 'creditEntries', 'creditApplications', 'loanTracker', 'connectionCreditTransfers', 'offlineSyncQueue', 'easypaisaInboxSettings'];
   const registered = DELTA_MERGE_FAMILIES.map((family) => family.key).sort();
   assert.deepEqual(emitted.filter((key) => !EXCLUDED.includes(key)), registered,
     'every emitted record family is in the delta registry');

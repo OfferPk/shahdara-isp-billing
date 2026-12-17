@@ -24,7 +24,7 @@ test('G14j1-1: census — focus border closes, distinct falls by one', () => {
 
 test('G14j1-2: every focus border site rides its name', () => {
   assert.equal(styles.split('var(--color-focus-border)').length - 1, 15);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6684 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

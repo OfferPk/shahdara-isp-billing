@@ -25,7 +25,7 @@ test('G14i5-1: census — sites and distinct both fall, hue closed', () => {
 
 test('G14i5-2: all one hundred sites ride the muted-ink name', () => {
   assert.equal(styles.split('var(--color-muted-ink)').length - 1, 100);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6684 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

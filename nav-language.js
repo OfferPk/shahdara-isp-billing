@@ -14299,7 +14299,24 @@ export const VISIBLE_TEXT_UR = {
   'No matching customers.': 'کوئی مماثل کسٹمر نہیں۔',
   'Not chosen': 'منتخب نہیں',
   'Profile: Active': 'پروفائل: فعال',
-  'No changes yet': 'ابھی کوئی تبدیلی نہیں'
+  'No changes yet': 'ابھی کوئی تبدیلی نہیں',
+  // CSS Phase 4 G22m4 (content-words slice 177): the wider
+  // census continues with the profile connection,
+  // transaction-history and shop-settlement words,
+  // exact-match like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders, amount
+  // labels and doubled labels stay skipped. The aria lane
+  // is closed, so visible words only.
+  'Direct feed — no upstream house': 'براہ راست فیڈ — کوئی اپ اسٹریم گھر نہیں',
+  'FULL TRANSACTION HISTORY': 'مکمل لین دین کی تاریخ',
+  'Every payment, charge, credit and refund': 'ہر ادائیگی، چارج، کریڈٹ اور واپسی',
+  'LOCAL PAYMENT HISTORY': 'مقامی ادائیگی کی تاریخ',
+  'Every recorded payment · newest first': 'ہر درج شدہ ادائیگی · نئی پہلے',
+  'All collectors': 'تمام وصول کنندگان',
+  'All receipt books': 'تمام رسید کتابیں',
+  'No recorded payments match these filters.': 'کوئی درج شدہ ادائیگی ان فلٹرز سے مطابقت نہیں رکھتی۔',
+  'No shop collections': 'کوئی دکان وصولی نہیں',
+  'Unsettled cash sitting at shops': 'دکانوں پر پڑی غیر طے شدہ نقدی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

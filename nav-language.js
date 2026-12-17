@@ -14248,7 +14248,24 @@ export const VISIBLE_TEXT_UR = {
   'Max Absolute Time Error': 'زیادہ سے زیادہ مطلق وقت کی خرابی',
   'Constant Time Error (cTE)': 'مستقل وقت کی خرابی (cTE)',
   'Dynamic Time Error (dTE)': 'متحرک وقت کی خرابی (dTE)',
-  'Synchronization Health': 'ہم آہنگی کی صحت'
+  'Synchronization Health': 'ہم آہنگی کی صحت',
+  // CSS Phase 4 G22m1 (content-words slice 174): the wider
+  // census continues with the PTP locked badge, RPKI
+  // validation, polarization and lossless-fabric words,
+  // exact-match like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders, amount
+  // labels and doubled labels stay skipped. The aria lane
+  // is closed, so visible words only.
+  'Optimal (Locked to PRTC)': 'بہترین (PRTC سے مقفل)',
+  'Prefix Hijack (Attacker AS 65530 Announcement)': 'پریفکس ہائی جیک (حملہ آور AS 65530 اعلان)',
+  'Unsigned Legacy Route (Not Found / No ROA)': 'غیر دستخط شدہ پرانا راستہ (نہیں ملا / کوئی ROA نہیں)',
+  'Permissive Audit-Only (Install into FIB and Log Warning)': 'اجازت دینے والا صرف آڈٹ (FIB میں نصب کریں اور انتباہ درج کریں)',
+  'ROV Validation State': 'ROV توثیق کی حالت',
+  'Constant Modulus Algorithm (Blind Pre-Convergence)': 'مستقل ماڈیولس الگورتھم (بلائنڈ پری کنورجنس)',
+  'Radius-Directed Equalizer (Multi-ring 16/64QAM)': 'ریڈیس ہدایت شدہ ایکولائزر (ملٹی رنگ 16/64QAM)',
+  'Degree of Polarization (DOP)': 'پولرائزیشن کی ڈگری (DOP)',
+  'Lossless Fabric Status': 'بے نقص فیبرک کی حالت',
+  'Lossless Fabric Optimal': 'بے نقص فیبرک بہترین'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

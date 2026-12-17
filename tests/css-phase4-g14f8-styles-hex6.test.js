@@ -22,9 +22,9 @@ const rootValue = (name) => {
 
 test('G14f8-1: hex census drops by the 25 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 903 /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 431 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */); // G14i8 ride3 close: partial trio fully ridden
-  assert.equal(count(/var\(--/g), 6725 /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
+  assert.equal(hexes.length, 883 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 429 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */); // G14i8 ride3 close: partial trio fully ridden
+  assert.equal(count(/var\(--/g), 6745 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
 });
 
 test('G14f8-2: pair rules ride background, text and border together', () => {

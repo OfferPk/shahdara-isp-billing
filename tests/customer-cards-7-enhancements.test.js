@@ -111,7 +111,7 @@ test('cards-7e item 3: the Outstanding row is the full-width soft-amber bar', ()
   assert.match(row, /justify-content:\s*space-between/, 'label left, amount right');
   assert.match(row, /align-items:\s*center/, 'vertically centred');
   const amount = cssRule(styles, '.customer-card-row-amount strong');
-  assert.match(amount, /color:\s*#704600/, 'the amount keeps the #704600 text colour');
+  assert.match(amount, /color:\s*var\(--color-pending-ink\)/, 'the amount keeps the pending-ink text colour (G14j5 ride)');
   assert.match(amount, /font-size:\s*var\(--text-md\)/, 'the amount is at the 16px step (G35e)');
   assert.ok(app.includes('<strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong>'), 'the amount is plain bold text — the T8 yellow pill is gone from the row');
 });
@@ -205,7 +205,7 @@ test('cards-7e ratchets: hex moves 610 → 611 — the Monthly staff salary card
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 417 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css hex count 557 after G42h');
+  assert.equal(hexCount(styles), 415 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css hex count 557 after G42h');
   assert.ok(styles.includes('var(--td-risk-high)'), 'the accent token is present'); // G42w re-pin
   assert.ok(!styles.includes('#b8d7c8'), 'the old hover hex is gone (the cancel)');
   assert.equal(hexCount(dark), 1, 'dark stays 1 (G45a hex tail; the bar override is token-only)');

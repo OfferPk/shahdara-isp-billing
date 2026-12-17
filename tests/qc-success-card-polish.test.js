@@ -200,9 +200,9 @@ test('customer: orange number badge above the label, golden name + crown badge l
 
 test('customer: golden CSS reuses the ID-pill gold — no new hex', () => {
   const golden = ruleBlock(stylesSrc, '.qc-customer-golden {');
-  assert.ok(golden.includes('color: #704600'), 'golden name must use the existing ID-pill gold');
+  assert.ok(golden.includes('color: var(--color-pending-ink)'), 'golden name must use the existing ID-pill gold (G14j5 pending-ink ride)');
   const hexes = golden.match(/#[0-9a-fA-F]{3,8}/g) || [];
-  assert.deepEqual(hexes, ['#704600'], 'golden rule must carry no hex beyond the existing gold');
+  assert.deepEqual(hexes, [], 'golden rule must carry no hex; the gold rides pending-ink (G14j5)');
 });
 
 test('customer: number badge CSS — solid orange fill, white digit, no new hex', () => {

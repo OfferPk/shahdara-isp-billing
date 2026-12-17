@@ -264,7 +264,7 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 401) /* G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 403) /* G14j5: pending ink+border gain first consumers; G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -303,7 +303,6 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
     // G14j3: danger-border-soft leaves the unused list
     // G14j1: focus-border leaves the unused list
     '--color-partial', // G14i6: partial trio leaves the unused list
-    '--color-pending-border', '--color-pending-ink',
     '--color-success-ink-deep', // G14j4: success-border-soft leaves the unused list
     '--color-warning-border-soft',
     // G14h8: geometry names leave the unused list

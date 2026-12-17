@@ -20282,7 +20282,7 @@ badly; the no-changes note and the tenure line are short, so they are
 real pills. No new hex anywhere. */
 .phv-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--ds-radius);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;line-height:1.5}
 .phv-none{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px}
-.stv-primary{display:inline-flex;align-items:center;justify-self:start;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px}
+.stv-primary{display:inline-flex;align-items:center;justify-self:start;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px}
 /* Profile Polish D (16)–(17) — Service & Package in pill style.
  * (16) The Service and lifecycle groups share ONE pill in the service
  * teal (the ID-pill slot-6 palette #e7f2ec / #0e5b4d / #9acbad — no new
@@ -20306,9 +20306,9 @@ real pills. No new hex anywhere. */
 .profile-boost-section .profile-boost-list li span{color:var(--color-brand-600)}
 .profile-boost-section .profile-boost-list li span:first-child{color:var(--color-brand-600)}
 .boost-add-form #profileBoostAddBtn{justify-self:start}
-.pcp-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid #adc9f1;border-radius:var(--ds-radius);background:#e5efff;color:#174b87;font-size:12px;line-height:1.5}
-.pcp-kept-pill{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;white-space:normal;overflow-wrap:anywhere}
-.pcp-field-pill{display:inline-flex;align-items:center;padding:2px var(--space-2);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;font-weight:700}
+.pcp-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--ds-radius);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;line-height:1.5}
+.pcp-kept-pill{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.pcp-field-pill{display:inline-flex;align-items:center;padding:2px var(--space-2);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;font-weight:700}
 /* Profile Polish E (18)–(20): the package-change preview form, the
  * speed/service-quality log form and the info-card form share ONE
  * consistent button/chip treatment — the .pcp-field-pill chips from
@@ -20326,11 +20326,11 @@ real pills. No new hex anywhere. */
  * stack above their inputs instead of sitting beside them and clipping
  * at the edge; each label takes a full row. */
 @media(max-width:620px){.pcp-form label{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);flex-basis:100%}.pcp-form label select,.pcp-form label input{width:100%}}
-#packageChangePreviewResult .package-change-preview-incomplete{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid #adc9f1;border-radius:var(--ds-radius);background:#e5efff;color:#174b87;font-size:12px;line-height:1.5}
-.ql-summary-pill{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;white-space:normal;overflow-wrap:anywhere}
-#qualityLogList .empty-state{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+#packageChangePreviewResult .package-change-preview-incomplete{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--ds-radius);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;line-height:1.5}
+.ql-summary-pill{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;white-space:normal;overflow-wrap:anywhere}
+#qualityLogList .empty-state{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;white-space:normal;overflow-wrap:anywhere}
 #infoCardResult ul{list-style:none;margin:var(--space-2) 0;padding:0;display:grid;gap:6px}
-#infoCardResult ul li{padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;overflow-wrap:anywhere}
+#infoCardResult ul li{padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;overflow-wrap:anywhere}
 #infoCardResult .empty-state{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px;white-space:normal;overflow-wrap:anywhere}
 /* Profile Polish F (22) BLANKET RULE: every remaining profile section in
  * the same pill style, or a matching colourful style where a pill does not

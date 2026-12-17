@@ -1,0 +1,66 @@
+// CSS Phase 4 G14i7 — styles partial trio ride 2.
+// The next eight coherent partial rules (twenty-four
+// declaration sites) ride the root-only exact names
+// from G14i0: ink, border and background move together
+// so the trio never half-flips. Defined once and never
+// redefined for dark or print, so every ridden site
+// renders the identical colour in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14i7-1: census — sites fall, distinct unmoved mid-hue', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 1036, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 440, 'distinct hex');
+  assert.equal(lower.split('#174b87').length - 1, 9, 'partial ink literals left');
+  assert.equal(lower.split('#adc9f1').length - 1, 8, 'partial border literals left');
+  assert.equal(lower.split('#e5efff').length - 1, 7, 'partial bg literals left');
+});
+
+test('G14i7-2: sixteen rules ride each partial name coherently', () => {
+  assert.equal(styles.split('var(--color-partial-ink)').length - 1, 16);
+  assert.equal(styles.split('var(--color-partial-border)').length - 1, 16);
+  assert.equal(styles.split('var(--color-partial-bg)').length - 1, 16);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6577 /* G14i7 partial ride2 +24 */,
+    'token reads');
+});
+
+test('G14i7-3: the names are root-only at the exact literal values', () => {
+  for (const [name, value] of [['--color-partial-ink', '#174b87'],
+    ['--color-partial-border', '#adc9f1'], ['--color-partial-bg', '#e5efff']]) {
+    const defs = [...tokens.matchAll(new RegExp(name + '\\s*:\\s*([^;]+);', 'g'))]
+      .map((m) => m[1].trim());
+    assert.deepEqual(defs, [value], name);
+    assert.ok(tokens.indexOf(name + ':') < tokens.indexOf('[data-theme="dark"]'), name);
+  }
+});
+
+test('G14i7-4: the ridden selectors carry all three names, no literal', () => {
+  for (const sel of ['.stv-primary{display:inline-flex', '.pcp-explainer{',
+    '.pcp-kept-pill{', '.pcp-field-pill{',
+    '#packageChangePreviewResult .package-change-preview-incomplete{',
+    '.ql-summary-pill{', '#qualityLogList .empty-state{',
+    '#infoCardResult ul li{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    for (const name of ['--color-partial-ink', '--color-partial-border',
+      '--color-partial-bg']) {
+      assert.ok(rule.includes('var(' + name + ')'), sel + ' ' + name);
+    }
+    for (const hex of ['#174b87', '#adc9f1', '#e5efff']) {
+      assert.ok(!rule.toLowerCase().includes(hex), sel + ' ' + hex);
+    }
+  }
+});
+
+test('G14i7-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

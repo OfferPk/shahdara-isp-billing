@@ -280,7 +280,7 @@ test('Polish D (17): the package-change preview explainer is an info note, wordi
   assert.ok(TRANSLATIONS.en.prv_pc_explainer.startsWith('Before agreeing a faster or cheaper package,'), 'the explainer wording is unchanged');
   assert.ok(TRANSLATIONS.en.prv_pc_explainer.includes('This preview applies nothing; the change itself is still made through the profile Edit form, and a ready preview shown here is kept as a note on that change.'), 'the explainer wording is unchanged');
   const rule = styles.match(/\.pcp-explainer\{[^}]*\}/);
-  assert.ok(rule && rule[0].includes('background:#e5efff'), 'the explainer takes the info blue');
+  assert.ok(rule && rule[0].includes('background:var(--color-partial-bg)'), 'the explainer takes the info blue');
   assert.ok(rule && rule[0].includes('border-radius:var(--ds-radius)'), 'the long explainer is an info note, not a one-line pill');
 });
 
@@ -291,7 +291,7 @@ test('Polish D (17): the kept-preview line is a real pill — "No package change
   assert.ok(app.includes('<p id="packageChangePreviewKept" class="pcp-kept-pill" role="status" aria-live="polite">'), 'the kept-preview line carries its pill class');
   const rule = styles.match(/\.pcp-kept-pill\{[^}]*\}/);
   assert.ok(rule && rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill');
-  assert.ok(rule && rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
+  assert.ok(rule && rule[0].includes('background:var(--color-partial-bg)') && rule[0].includes('color:var(--color-partial-ink)') && rule[0].includes('border:1px solid var(--color-partial-border)'), 'the info-blue palette');
   assert.ok(rule && rule[0].includes('overflow-wrap:anywhere'), 'the kept line wraps instead of clipping');
 });
 
@@ -301,7 +301,7 @@ test('Polish D (17): "Proposed package" is a compact pill chip on the preview fo
   assert.equal(TRANSLATIONS.en.prv_pc_proposed_package, 'Proposed package', 'the label wording is unchanged');
   const rule = styles.match(/\.pcp-field-pill\{[^}]*\}/);
   assert.ok(rule && rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill chip');
-  assert.ok(rule && rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
+  assert.ok(rule && rule[0].includes('background:var(--color-partial-bg)') && rule[0].includes('color:var(--color-partial-ink)') && rule[0].includes('border:1px solid var(--color-partial-border)'), 'the info-blue palette');
   // The form controls themselves are untouched here — item (19) in
   // Polish E gives them the one consistent button style.
   assert.ok(app.includes('id="packageChangePreviewDate"'), 'the Effective date control is unchanged');

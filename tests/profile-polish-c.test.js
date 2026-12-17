@@ -193,12 +193,12 @@ test('Polish C (15): the info texts share one info-blue pill palette, all pre-ex
   assert.ok(explainerRule && explainerRule[0].includes('border-radius:var(--ds-radius)'), 'the long explainer is an info note, not a one-line pill');
   const noneRule = styles.match(/\.phv-none\{[^}]*background:var\(--color-partial-bg\)[^}]*\}/); // G14i6 partial trio ride1
   assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)'), 'the no-changes note is a real pill');
-  const tenureRule = styles.match(/\.stv-primary\{[^}]*background:#e5efff[^}]*\}/);
+  const tenureRule = styles.match(/\.stv-primary\{[^}]*background:var\(--color-partial-bg\)[^}]*\}/); // G14i7 partial trio ride2
   assert.ok(tenureRule && tenureRule[0].includes('border-radius:var(--radius-pill)'), 'the tenure line is a real pill');
   for (const rule of [explainerRule[0], noneRule[0]]) { // G14i6: ridden pair carries the partial names
     assert.ok(rule.includes('color:var(--color-partial-ink)') && rule.includes('border:1px solid var(--color-partial-border)'), 'ridden pair shares the partial palette names');
   }
-  assert.ok(tenureRule[0].includes('color:#174b87') && tenureRule[0].includes('border:1px solid #adc9f1'), 'unridden tenure line keeps the literal palette');
+  assert.ok(tenureRule[0].includes('color:var(--color-partial-ink)') && tenureRule[0].includes('border:1px solid var(--color-partial-border)'), 'tenure line rides the partial palette names'); // G14i7 ride2
 });
 
 // ------------------------------------------------------------ ratchet

@@ -17,18 +17,18 @@ const lower = styles.toLowerCase();
 
 test('G14i6-1: census — sites fall, distinct unmoved mid-hue', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1060, 'hex occurrences');
+  assert.equal(hexes.length, 1036, 'hex occurrences');
   assert.equal(new Set(hexes).size, 440, 'distinct hex');
-  assert.equal(lower.split('#174b87').length - 1, 17, 'partial ink literals left');
-  assert.equal(lower.split('#adc9f1').length - 1, 16, 'partial border literals left');
-  assert.equal(lower.split('#e5efff').length - 1, 15, 'partial bg literals left');
+  assert.equal(lower.split('#174b87').length - 1, 9, 'partial ink literals left');
+  assert.equal(lower.split('#adc9f1').length - 1, 8, 'partial border literals left');
+  assert.equal(lower.split('#e5efff').length - 1, 7, 'partial bg literals left');
 });
 
 test('G14i6-2: eight rules ride each partial name coherently', () => {
-  assert.equal(styles.split('var(--color-partial-ink)').length - 1, 8);
-  assert.equal(styles.split('var(--color-partial-border)').length - 1, 8);
-  assert.equal(styles.split('var(--color-partial-bg)').length - 1, 8);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6553 /* G14i6 partial ride1 +24 */,
+  assert.equal(styles.split('var(--color-partial-ink)').length - 1, 16);
+  assert.equal(styles.split('var(--color-partial-border)').length - 1, 16);
+  assert.equal(styles.split('var(--color-partial-bg)').length - 1, 16);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6577 /* G14i7 partial ride2 +24 */,
     'token reads');
 });
 

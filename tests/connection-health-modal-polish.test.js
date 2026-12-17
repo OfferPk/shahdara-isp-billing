@@ -48,7 +48,7 @@ test('connection-health polish: three 38px tinted SVG icon chips, no raw emoji l
   assert.ok(chip, 'icon chip rule exists');
   assert.match(chip[0], /width: 38px;/, 'chip is 38px wide');
   assert.match(chip[0], /height: 38px;/, 'chip is 38px tall');
-  assert.match(navCss, /\.health-stat-icon svg \{[^}]*width: 18px;[^}]*\}/s, 'chip icon is 18px');
+  assert.match(navCss, /\.health-stat-icon svg \{[^}]*width: var\(--space-4-5\);[^}]*\}/s, 'chip icon is 18px'); // G14g9: 18px rides --space-4-5);
   assert.match(navCss, /\.health-stat-card--network \.health-stat-icon \{[^}]*background: var\(--qc-mint-bg\);[^}]*color: var\(--qc-mint-strong-text\);/s, 'Network chip is mint');
   assert.match(navCss, /\.health-stat-card--cache \.health-stat-icon \{[^}]*background: var\(--qc-blue-bg\);[^}]*color: var\(--qc-blue-text\);/s, 'Cache chip is blue');
   assert.match(navCss, /\.health-stat-card--storage \.health-stat-icon \{[^}]*background: var\(--qc-purple-bg\);[^}]*color: var\(--qc-purple-text\);/s, 'Storage chip is purple');

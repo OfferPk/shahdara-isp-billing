@@ -1,0 +1,58 @@
+// CSS Phase 4 G14g9 — nav px 3. G14g6 rode the first 24
+// exact-scale sizes; this slice rides the next 24 in file
+// order: 32px control sizes, 18/16px icons, outline
+// offsets and progress-track heights. Each token is
+// defined once in :root and never redefined for dark, so
+// no rendered size can move in either theme.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (css.match(re) || []).length;
+
+test('G14g9: tokens defined once, exact values', () => {
+  const tokens = read('tokens.css');
+  for (const t of ['--space-0-5: 2px;', '--space-1: 4px;',
+    '--space-2: 8px;', '--space-4: 16px;', '--space-4-5: 18px;',
+    '--space-8: 32px;']) {
+    assert.equal(tokens.split(t).length - 1, 1, t);
+  }
+});
+
+test('G14g9: control sizes ride the space scale', () => {
+  assert.equal(count(/var\(--space-8\)/g), 11);
+  assert.equal(count(/height: 32px;/g), 0);
+  assert.ok(css.includes('min-height: var(--space-8);'));
+});
+
+test('G14g9: icon and track sizes ride the space scale', () => {
+  assert.equal(count(/var\(--space-4-5\)/g), 21);
+  assert.equal(count(/var\(--space-4\)/g), 69);
+  assert.equal(count(/var\(--space-1\)/g), 66);
+  assert.equal(count(/var\(--space-2\)/g), 124);
+});
+
+test('G14g9: outline offsets ride the half step', () => {
+  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 10);
+  assert.equal(count(/var\(--space-0-5\)/g), 53);
+});
+
+test('G14g9: px census falls by the slice, fences hold', () => {
+  const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+    .map((m) => [m[1], m[2].trim()]);
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 302);
+  assert.equal(count(/var\(--/g), 3037);
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal(count(/rgba\(/g), 0);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+  // Tail: 10 exact-scale sizes remain (14/12px icons,
+  // 18px easypaisa mark, forced-colours offsets), plus
+  // one-off geometry with no exact token.
+  assert.ok(count(/width: 14px;/g) > 0);
+  assert.ok(count(/width: 36px;/g) > 0);
+});

@@ -350,7 +350,10 @@
 }
 
 .dashboard-charts-header {
-  margin-bottom: calc(var(--space-2-5) + var(--space-2));
+  /* The tab bar now sits between header and grid (sticky fix
+     below): 6px here + the bar's 4px top padding keeps the old
+     10px sub-to-tabs gap. */
+  margin-bottom: calc(var(--space-2-5) - var(--space-1));
   overflow-wrap: anywhere;
 }
 
@@ -551,7 +554,15 @@
   gap: var(--space-1);
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  margin-top: var(--space-2-5);
+  /* Sticky fix: the bar is a direct child of the charts region
+     (index.html), not of the short header, so it can travel the
+     full grid height. Surface background + block padding keep
+     cards from showing through the gaps while stuck; the 14px
+     bottom margin + 4px padding keeps the old 18px tabs-to-grid
+     gap. */
+  background: var(--surface);
+  padding-block: var(--space-1);
+  margin-bottom: calc(var(--space-2-5) + var(--space-2) - var(--space-1));
   position: sticky;
   top: var(--topbar-height);
   z-index: var(--z-2);
@@ -5761,7 +5772,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: var(--space-1) calc(var(--space-8) + var(--space-8) + var(--space-2)) var(--space-1) 0;
+  /* Logical end padding: the FAB sits at inset-inline-end, so in
+     RTL the clearance must flip to the left with it. */
+  padding-block: var(--space-1);
+  padding-inline-start: 0;
+  padding-inline-end: calc(var(--space-8) + var(--space-8) + var(--space-2));
   list-style: none;
 }
 .hisaab-provider-summary::-webkit-details-marker {
@@ -5879,8 +5894,6 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    never nested inside it (the SISP-174 rule). */
 .recent-payment-row {
   display: flex;
-  content-visibility: auto;
-  contain-intrinsic-size: auto var(--space-6);
   flex-direction: row;
   align-items: center;
   gap: var(--space-2-5);

@@ -1,13 +1,16 @@
 /**
- * M15 — Full Backup Round-Trip Drill: All 44 Sections (test-only).
+ * M15 — Full Backup Round-Trip Drill: All 45 Sections (test-only).
  *
  * M5's completeness pin proves every section a backup can emit is
  * registered (38 DELTA_MERGE_FAMILIES record families) or a documented
  * single-object exclusion (digitalPayments, partnerSettings,
- * charityReserve, receiptFooter, emergencyRunbook, branchGuard). This
+ * charityReserve, receiptFooter, emergencyRunbook, branchGuard,
+ * upstreamProviders — added by Hisaab H1 after this drill was
+ * written at 44; the finish-list backup audit folded it in so the
+ * count pin covers every section a backup can emit). This
  * drill proves the whole journey loses nothing:
  *
- *   kitchen-sink state + all 44 settings sections
+ *   kitchen-sink state + all 45 settings sections
  *     -> createJsonBackup (core.js, the app's real export)
  *     -> JSON text (serialize -> parse, exactly as a file transfer)
  *     -> previewJsonBackupMerge into a FRESH state (core.js — the
@@ -17,13 +20,13 @@
  *        *Stored flag is false, which is exactly the option shape used
  *        here: no current sections supplied, plus a real branch-guard
  *        record so the lineage classification runs as the app runs it)
- *     -> every one of the 44 sections deep-equals the section the
+ *     -> every one of the 45 sections deep-equals the section the
  *        backup file actually carries, and the restored ledger state
  *        deep-equals the original state (modulo the restore-side
  *        default fills the SISP-200 certification documents).
  *
  * Sections are enumerated FROM the backup document itself, with the
- * count pinned at 44: a future section added to createJsonBackup
+ * count pinned at 45: a future section added to createJsonBackup
  * without drill coverage fails this file loudly. Each fixture carries
  * a distinctive marker value, and every emitted section is asserted
  * non-empty, so a section silently restoring empty/default is caught.
@@ -43,12 +46,12 @@ import {
 const REF = new Date('2026-10-15T12:00:00+05:00');
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-// The six single-object sections: deliberately NOT delta-merged record
+// The seven single-object sections: deliberately NOT delta-merged record
 // families (the shipped safe-merge rule governs five of them; the
 // branchGuard stamp is never merged — it classifies the restore).
 const SINGLE_OBJECT_SECTIONS = [
   'branchGuard', 'charityReserve', 'digitalPayments',
-  'emergencyRunbook', 'partnerSettings', 'receiptFooter'
+  'emergencyRunbook', 'partnerSettings', 'receiptFooter', 'upstreamProviders'
 ];
 
 // ---------------------------------------------------------------------------
@@ -137,6 +140,7 @@ function kitchenSink() {
     partnerSettings: { includeInstallationCapexInSplit: true },
     charityReserve: { charityReservePct: 5 },
     emergencyRunbook: { upstreamNoc: { label: 'Test NOC', phone: '0300-0000000' } },
+    upstreamProviders: { providers: [{ id: 'prov-m15', name: 'Nayatel', active: true, bills: [{ id: 'pb-m15-1', date: '2026-10-01', amount: 12345, billMonth: '2026-10', method: '', note: 'M15 drill bill', seeded: false, mirrored: false }], pendingBill: { month: '2026-11', amount: 12345, issuedDate: '2026-11-01' } }] },
     branchGuard: stamp
   };
   const backupText = createJsonBackup(state, REF, options);
@@ -181,11 +185,11 @@ const sectionIsNonEmpty = (value) => (Array.isArray(value)
   ? value.length > 0
   : (value && typeof value === 'object' ? Object.keys(value).length > 0 : Boolean(value)));
 
-test('M15: the kitchen-sink backup emits exactly the 44 sections, enumerated from the document itself', () => {
+test('M15: the kitchen-sink backup emits exactly the 45 sections, enumerated from the document itself', () => {
   const { backupText } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = Object.keys(document.settings ?? {}).sort();
-  assert.equal(emitted.length, 44, 'the backup carries exactly 44 settings sections');
+  assert.equal(emitted.length, 45, 'the backup carries exactly 45 settings sections');
   assert.deepEqual(emitted, [
     'badDebts', 'billingGroups', 'branchGuard', 'charityReserve', 'commissionRules',
     'complaints', 'converterSides', 'creditTransfers', 'deadPorts', 'digitalPayments',
@@ -195,8 +199,8 @@ test('M15: the kitchen-sink backup emits exactly the 44 sections, enumerated fro
     'partnerSettlements', 'pendingWorks', 'polesRegistry', 'receiptFooter', 'referralCredits',
     'roznamchaDays', 'saadPayments', 'saadVisits', 'shopSettlements', 'spliceClosures',
     'splitterBoxGps', 'splitterPolish', 'stormInspections', 'supplierKhata', 'suspensePayments',
-    'tickets', 'upsNodes', 'voidPayments', 'waTemplates'
-  ], 'the emission surface is the known 44 (38 families + 6 single-object sections)');
+    'tickets', 'upsNodes', 'upstreamProviders', 'voidPayments', 'waTemplates'
+  ], 'the emission surface is the known 45 (38 families + 7 single-object sections)');
   // Every emitted section is either a registered record family or one
   // of the six documented single-object sections — no third category.
   const registered = DELTA_MERGE_FAMILIES.map((family) => family.key);
@@ -211,7 +215,7 @@ test('M15: the kitchen-sink backup emits exactly the 44 sections, enumerated fro
   }
 });
 
-test('M15: full round-trip — all 44 sections restore deep-identical onto a fresh device', () => {
+test('M15: full round-trip — all 45 sections restore deep-identical onto a fresh device', () => {
   const { backupText, guardAfter } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = document.settings ?? {};
@@ -225,7 +229,7 @@ test('M15: full round-trip — all 44 sections restore deep-identical onto a fre
   assert.equal(preview.branchGuard.blocked, false);
 
   const keys = Object.keys(emitted).sort();
-  assert.equal(keys.length, 44, 'the drill asserts all 44 sections individually');
+  assert.equal(keys.length, 45, 'the drill asserts all 45 sections individually');
   for (const key of keys) {
     const restored = restoredSection(preview, key);
     assert.ok(restored !== null && restored !== undefined,
@@ -247,6 +251,8 @@ test('M15: full round-trip — all 44 sections restore deep-identical onto a fre
   assert.equal(preview.receiptFooter.footerText, 'Test footer');
   assert.equal(preview.charityReserve.charityReservePct, 5);
   assert.equal(preview.partnerSettings.includeInstallationCapexInSplit, true);
+  assert.equal(preview.upstreamProviders.providers[0].id, 'prov-m15');
+  assert.equal(preview.upstreamProviders.providers[0].bills[0].id, 'pb-m15-1');
   assert.equal(preview.branchGuard.stamp.lineageId, emitted.branchGuard.lineageId);
 });
 
@@ -279,7 +285,7 @@ test('M15: the restored device re-exports an identical backup (the journey is st
   const secondText = createJsonBackup(preview.state, REF, options);
   const second = JSON.parse(secondText);
   assert.deepEqual(Object.keys(second.settings ?? {}).sort(), Object.keys(first.settings ?? {}).sort(),
-    'the re-export carries the same 44 sections');
+    'the re-export carries the same 45 sections');
   assert.deepEqual(second.settings, first.settings,
     'every section is byte-stable across export -> restore -> export');
   assert.deepEqual(

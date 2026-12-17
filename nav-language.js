@@ -14873,7 +14873,55 @@ export const VISIBLE_TEXT_UR = {
   'Allocate a payment across the connections': 'ادائیگی کنکشنوں میں تقسیم کریں',
   'Allocate payment': 'ادائیگی تقسیم کریں',
   'Balance confirmation acknowledgement record': 'بیلنس تصدیق اعتراف ریکارڈ',
-  'Record a confirmation': 'تصدیق درج کریں'
+  'Record a confirmation': 'تصدیق درج کریں',
+  // CSS Phase 4 G22p9 (content-words slice 212): the wider
+  // census continues with the balance-confirmation remainder
+  // and collector settlement statement words, like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'On paper kept at the shop': 'دکان پر رکھے کاغذ پر',
+  'Record confirmation': 'تصدیق درج کریں',
+  'Confirmations': 'تصدیقات',
+  'Collector settlement statement': 'وصول کنندہ تصفیہ بیان',
+  'Record a statement': 'بیان درج کریں',
+  'Statement date': 'بیان تاریخ',
+  'Prepared by': 'تیار کنندہ',
+  'Record statement': 'بیان درج کریں',
+  'Statements': 'بیانات',
+  'Sign statement id': 'دستخط کے لیے بیان شناخت',
+  // CSS Phase 4 G22q0 (content-words slice 213): the wider
+  // census continues with the settlement-signing remainder,
+  // split-receipt and field-visit scheduling words, like
+  // entries above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'Signed date': 'دستخط تاریخ',
+  'Sign': 'دستخط کریں',
+  'Remove statement id': 'بیان شناخت حذف کریں',
+  'Split payment across methods on one receipt': 'ایک رسید پر ادائیگی طریقوں میں تقسیم',
+  'Record a split receipt': 'تقسیم رسید درج کریں',
+  'Record split receipt': 'تقسیم رسید درج کریں',
+  'Split receipts': 'تقسیم رسیدیں',
+  'Show receipt number': 'رسید نمبر دکھائیں',
+  'Field visit scheduling by day part': 'دن کے حصے کے مطابق فیلڈ دورہ شیڈول',
+  'Book a visit': 'دورہ بک کریں',
+  // CSS Phase 4 G22q1 (content-words slice 214): the wider
+  // census continues with the field-visit day-part and booking words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Day part': 'دن کا حصہ',
+  'Morning': 'صبح',
+  'Afternoon': 'دوپہر',
+  'Evening': 'شام',
+  'Book visit': 'دورہ بک کریں',
+  'Day-part list': 'دن کے حصے کی فہرست',
+  'All parts': 'تمام حصے',
+  'Missed visits waiting to be rebooked': 'رہ گئے دورے دوبارہ بکنگ کے منتظر',
+  'Move a booking': 'بکنگ منتقل کریں',
+  'Done visit id': 'مکمل دورہ شناخت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -340,7 +340,7 @@ test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', ()
   assert.ok(!pendingSrc.includes('📱 Unshared Receipt'), 'no 📱 emoji left in the badge');
   const badgeSvg = rule(navSrc, '.pending-card-badge svg {');
   assert.ok(badgeSvg.includes('width: var(--space-3)'), 'badge icon renders at 12px (G14h5 space token)');
-  assert.ok(badgeSvg.includes('vertical-align: -2px'), 'badge icon sits on the text baseline');
+  assert.ok(badgeSvg.includes('vertical-align: calc(-1 * var(--space-0-5))'), 'badge icon sits on the text baseline (G14i2: -2px rides --space-0-5)');
 });
 
 // --- ratchets ---
@@ -363,7 +363,7 @@ test('ratchet: styles.css 608 -> 610 is ONLY the Customers List Cards polish add
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(stylesSrc), 392 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(hexCount(stylesSrc), 389 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
   // nav.css 162 -> 164: the two new hex are the fallbacks the spec
   // itself mandates — var(--ds-brand, #0F5338) on .pending-wa-btn and
   // var(--color-neutral-100, #f0f4f2) on the close override. Both values

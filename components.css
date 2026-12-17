@@ -3650,6 +3650,35 @@ button.expense-roznamcha-badge {
   font-family: inherit;
   cursor: pointer;
 }
+/* Expenses mobile toolbar (2026-12-17): at 360px the nested card +
+   toolbar padding leaves ~284px inside, so each of the 3 action
+   buttons (styles.css .expense-filter-actions grid) is ~89px wide
+   with a ~61px content box — the 20px icon plus "Letterhead" /
+   "Voucher Book" cannot share a line, the icon strands on its own
+   row and the label breaks mid-word (overflow-wrap:anywhere is
+   inherited). Stack icon over label and trim the inline padding so
+   the longest word fits whole. Same squeeze on the source chips:
+   "Roznamcha" at 14px/600 measures ~78px against a ~63px content
+   box and nowrap pushes it past the pill edge; 12px + 6px inline
+   padding gives ~75px for a ~67px label. components.css loads
+   after styles.css, so these win at equal specificity; the 3-col
+   grids themselves are untouched. Token-only, no new colour. */
+@media (max-width: 480px) {
+  .expense-filter-actions .secondary-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-1-5);
+    overflow-wrap: normal;
+    text-align: center;
+  }
+  .expense-source-chip {
+    font-size: var(--text-xs);
+    padding-inline: var(--space-1-5);
+  }
+}
 /* SISP-154: Daily Collection Method Matrix dialog (token-only; the
    dialog itself uses the shared .billing-modal shell →
    var(--modal-surface)). The matrix is wide, so the table scrolls
@@ -3864,7 +3893,24 @@ button.expense-roznamcha-badge {
 .defaulter-block-btn { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
 .defaulter-block-menu { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-1); overflow-wrap: anywhere; }
 .defaulter-block-menu[hidden] { display: none; }
-.defaulter-block-option { min-height: 36px; }
+/* The block-menu options and contact-picker chips carried only the
+   unstyled .btn-xs class (no rule anywhere), so they rendered as
+   browser-default grey buttons — light grey even on the dark card.
+   Scoped token style matching .field-mode-contact-chip below; the
+   old min-height:36px here was dead (the styles.css 44px button
+   floor wins with !important), so it is gone and the 44px tap
+   target stands. Global .btn-xs stays unstyled on purpose. */
+.defaulter-block-option, .defaulter-contact-chip {
+  padding: var(--space-1) var(--space-2-5);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
 .due-block-badge { font-weight: 700; }
 .field-mode-contact-row { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .field-mode-contact { margin-top: var(--space-3); overflow-wrap: anywhere; }

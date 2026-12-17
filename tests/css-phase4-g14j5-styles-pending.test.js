@@ -17,8 +17,8 @@ const lower = styles.toLowerCase();
 
 test('G14j5-1: census — pending pair closes, distinct falls by two', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 731 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 406 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'distinct hex');
+  assert.equal(hexes.length, 716 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 403 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'distinct hex');
   assert.equal(lower.split('#704600').length - 1, 0, 'pending ink literals left');
   assert.equal(lower.split('#e7c77e').length - 1, 0, 'pending border literals left');
 });
@@ -26,7 +26,7 @@ test('G14j5-1: census — pending pair closes, distinct falls by two', () => {
 test('G14j5-2: every pending site rides its name', () => {
   assert.equal(styles.split('var(--color-pending-ink)').length - 1, 10);
   assert.equal(styles.split('var(--color-pending-border)').length - 1, 10);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6897 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6912 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
     'token reads');
 });
 

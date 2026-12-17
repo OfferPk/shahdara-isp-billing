@@ -43,7 +43,7 @@ test('G13w2-1: containers wrap anywhere', () => {
 });
 
 test('G13w2-2: containers keep their chrome and sizing', () => {
-  assert.match(ruleBody('.dashboard-charts-header'), /margin-bottom:\s*calc\(var\(--space-2-5\) \+ var\(--space-2\)\);/);
+  assert.match(ruleBody('.dashboard-charts-header'), /margin-bottom:\s*calc\(var\(--space-2-5\) - var\(--space-1\)\);/); // sticky tab-bar move: 6px + bar padding = old 10px gap
   assert.match(ruleBody('.chart-card-header'), /margin-bottom:\s*var\(--space-3\);/);
   assert.match(ruleBody('.briefing-slip-header'), /text-align:\s*center;/);
   assert.match(ruleBody('.cohort-card'), /cursor:\s*default;/);

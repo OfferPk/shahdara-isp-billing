@@ -328,8 +328,8 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*var\(--phs-dues-zero-bg\);\s*color:\s*var\(--color-emerald-dark\);\s*border-color:\s*var\(--phs-dues-zero-border\)/, 'Active is the emerald triple (dues-zero tokens, G42r)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*#fff1f0;\s*color:\s*var\(--color-offline-ink\);\s*border-color:\s*#dfb4b1/, 'Offline reuses the existing offline palette (D6; G14k3 offline-ink ride, same colour)');
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
-  // the true red #a3342d on #ffebea, distinct from the Offline dusty rose next to it).
-  assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*#ffebea;\s*color:\s*#a3342d;\s*border-color:\s*var\(--color-danger-border-soft\)/, 'Not set is the health-critical red triple');
+  // the true red health-critical ink on its bg, distinct from the Offline dusty rose next to it; G14k4 named the pair).
+  assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*var\(--color-health-critical-bg\);\s*color:\s*var\(--color-health-critical-ink\);\s*border-color:\s*var\(--color-danger-border-soft\)/, 'Not set is the health-critical red triple (G14k4 ride, same colours)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--area'), /background:\s*var\(--qc-low-bg\);\s*color:\s*var\(--color-info-dark\);\s*border-color:\s*#bae6fd/, 'Area is the sky triple (D3)');
   assert.match(cssRule(styles, '.customer-card-meta-chip--package'), /background:\s*var\(--qc-purple-bg\);\s*color:\s*var\(--qc-purple-text\);\s*border-color:\s*var\(--color-slate-300\)/, 'Package is the purple pair + slate border (D4)');
   // Package-not-set is the Area sky triple (user 2026-12-02: "Package not set" blue, not
@@ -412,7 +412,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 392 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 389 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

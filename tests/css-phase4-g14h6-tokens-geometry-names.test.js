@@ -81,12 +81,20 @@ test('G14h6-3: the twelve literals they served now ride in dashboard.css', () =>
 test('G14h6-4: only the dashboard consumer rides the new names', () => {
   // G14h8 re-pin: dashboard.css is the consumer; every
   // other sheet still leaves the names alone.
-  for (const f of ['nav.css', 'components.css',
+  // G14i2 re-pin: nav.css now also rides the tracking
+  // and geom steps its own census held (0.5/-0.3/-0.2,
+  // 180/220/380); the remaining names stay dashboard-only.
+  for (const f of ['components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of NAMES) {
       assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
     }
+  }
+  const nav = strip(read('nav.css'));
+  for (const n of ['--tracking-0-6', '--geom-170', '--geom-190',
+    '--geom-200', '--geom-280', '--geom-480']) {
+    assert.ok(!nav.includes('var(' + n + ')'), 'nav.css ' + n);
   }
 });
 

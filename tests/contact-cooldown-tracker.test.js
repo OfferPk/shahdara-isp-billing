@@ -319,3 +319,21 @@ test('SISP-138: wiring pins — surfaces, toggles, and the perf budget seam', ()
   assert.ok(block.includes('.contact-cooldown-badge'));
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(block), 'SISP-138 CSS is token-only (no hex)');
 });
+
+test('due-list chips (2026-12-17): block options + contact chips carry scoped token style', () => {
+  // Both chip kinds rendered as browser-default grey buttons: .btn-xs
+  // has no rule anywhere and the only .defaulter-block-option rule
+  // was a dead min-height:36px under the 44px !important floor.
+  const css = read('components.css');
+  const ruleAt = css.indexOf('.defaulter-block-option, .defaulter-contact-chip {');
+  assert.ok(ruleAt > -1, 'scoped chip rule exists in components.css');
+  const rule = css.slice(ruleAt, css.indexOf('}', ruleAt));
+  assert.ok(rule.includes('background: var(--surface-soft)'), 'token background (dark follows)');
+  assert.ok(rule.includes('color: var(--ink)'), 'token ink');
+  assert.ok(rule.includes('border: var(--border-width) solid var(--line)'), 'token border');
+  assert.ok(rule.includes('border-radius: var(--radius-pill)'), 'pill shape like field-mode chips');
+  assert.ok(rule.includes('font-family: inherit'), 'app font, not browser default');
+  assert.ok(!rule.includes('min-height'), 'dead 36px min-height gone; 44px floor stands');
+  assert.ok(!css.includes('.defaulter-block-option { min-height: 36px; }'), 'old dead rule removed');
+  assert.ok(!/\.btn-xs\s*\{/.test(css), 'global .btn-xs stays unstyled (scoped fix only)');
+});

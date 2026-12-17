@@ -33,7 +33,7 @@ test('G13cy-2: no 18/22/30px literal remains in spacing declarations', () => {
 
 test('G13cy-3: eight sites ride the scale sums (3 + 4 + 1)', () => {
   const count = (re) => spacing.flatMap(([, v]) => v.match(re) || []).length;
-  assert.equal(count(/calc\(var\(--space-2-5\) \+ var\(--space-2\)\)/g), 3);
+  assert.equal(count(/calc\(var\(--space-2-5\) \+ var\(--space-2\)\)/g), 2); // charts header margin reworked for sticky tab bar
   assert.equal(count(/calc\(var\(--space-3\) \+ var\(--space-2-5\)\)/g), 4);
   assert.equal(count(/calc\(var\(--space-5\) \+ var\(--space-2-5\)\)/g), 1);
 });

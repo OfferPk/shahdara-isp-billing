@@ -601,6 +601,28 @@
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .secondary-button,
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-phone-actions .text-button { background: var(--qc-mint-bg); color: var(--qc-emerald-text); border-color: var(--dk-line); }
 
+/* December item22 fix 1: the receipt finder rows (Transactions) and
+   the month-by-month receipt history rows (dialog) kept the light
+   card background var(--color-neutral-0) in dark mode, while their
+   inherited text flips light with the theme — the customer name and
+   amount read at about 1.14:1 on the white card and the meta line
+   (dark --muted) at about 2.69:1, effectively invisible. Give both
+   rows the house dark card surface (darker than the finder's
+   --ds-nested container, so each row still reads as a card), the
+   dark line token for the border, and explicit dark ink / muted
+   text (about 12.8:1 and 8.6:1 on --dk-surface). Existing tokens
+   only, no new hex and no important flags: the (0,2,0) dark
+   selectors outrank the (0,1,0) light row rules in styles.css, no
+   later sheet mentions these rows, and the action buttons inside
+   the finder row keep their own dark rules above. Light mode is
+   unchanged. */
+[data-theme="dark"] :is(.receipt-finder-row, .receipt-history-row) {
+  background: var(--dk-surface);
+  border-color: var(--dk-line);
+  color: var(--dk-ink);
+}
+[data-theme="dark"] :is(.receipt-finder-meta, .receipt-history-meta) { color: var(--dk-muted); }
+
 /* G31c contrast tail: this sheet was the last small-lane file with
    no forced-colors / prefers-contrast block. Its dark status
    badges carry meaning by tint alone; forced colours keep an edge

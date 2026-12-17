@@ -19,6 +19,7 @@ const styles = read('styles.css');
 const navCss = read('nav.css');
 const navJs = read('nav.js');
 const routerCss = read('screen-router.css');
+const darkCss = read('dark-contrast.css');
 
 test('transactions screen: the count line is the first content in the view, before the search bar', () => {
   // §1 acceptance: the count line immediately follows the header card
@@ -90,4 +91,25 @@ test('scroll-top FAB: hide-while-scrolling + ~1s idle-show, and the >400px thres
   assert.ok(!navJs.includes('scheduleIdleHide'), 'the old idle-hide scheduler is gone');
   assert.ok(navJs.includes('scrollY > 400'), '>400px appearance threshold is unchanged');
   assert.match(navCss, /\.scroll-top-button\.is-visible\s*\{[^}]*opacity:\s*0\.85/, 'visible button is semi-transparent');
+});
+
+test('finder + history rows: dark twin replaces the white card (December item22 fix 1)', () => {
+  // The light rows ride var(--color-neutral-0) (#ffffff, never flips);
+  // inherited text flips light in dark mode, so name/amount were
+  // ~1.14:1 and meta ~2.69:1 on the white card. The dark twin in
+  // dark-contrast.css must carry both rows on the house dark surface
+  // with explicit ink/muted tokens — no new hex, no important flag
+  // (the dark-contrast important census is pinned elsewhere).
+  assert.match(styles, /\.receipt-finder-row \{[^}]*background: var\(--color-neutral-0\)/, 'light finder row stays neutral-0');
+  assert.match(styles, /\.receipt-history-row \{[^}]*background: var\(--color-neutral-0\)/, 'light history row stays neutral-0');
+  const rowRule = darkCss.match(/\[data-theme="dark"\] :is\(\.receipt-finder-row, \.receipt-history-row\) \{([^}]*)\}/);
+  assert.ok(rowRule, 'dark row rule exists for both rows');
+  assert.match(rowRule[1], /background: var\(--dk-surface\)/, 'dark rows ride --dk-surface');
+  assert.match(rowRule[1], /border-color: var\(--dk-line\)/, 'dark rows ride --dk-line border');
+  assert.match(rowRule[1], /color: var\(--dk-ink\)/, 'dark row text rides --dk-ink');
+  assert.ok(!rowRule[1].includes('!important'), 'no important flag spent');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(rowRule[1]), 'no new hex literal');
+  const metaRule = darkCss.match(/\[data-theme="dark"\] :is\(\.receipt-finder-meta, \.receipt-history-meta\) \{([^}]*)\}/);
+  assert.ok(metaRule, 'dark meta rule exists for both rows');
+  assert.match(metaRule[1], /color: var\(--dk-muted\)/, 'dark meta rides --dk-muted');
 });

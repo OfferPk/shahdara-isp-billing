@@ -73,3 +73,32 @@ test('G04-5: .chart-range-group shares the time-range track style', () => {
   const uses = (page.match(/class="chart-range-group"/g) || []).length;
   assert.ok(uses >= 1, `chart-range-group is used in index.html (${uses} sites)`);
 });
+
+test('G04-6: chart tab bar can actually stick (region child, not header child)', () => {
+  // Sticky travel is bounded by the parent box: inside the short
+  // header the bar could not move at all. It now sits between the
+  // header and the grid as a direct child of the region.
+  const region = page.indexOf('class="dashboard-charts-region"');
+  const header = page.indexOf('class="dashboard-charts-header"');
+  const sub = page.indexOf('class="dashboard-charts-sub"');
+  const headerClose = page.indexOf('</div>', sub);
+  const tabBar = page.indexOf('id="dashboardChartsTabBar"');
+  const grid = page.indexOf('class="dashboard-charts-grid"');
+  assert.ok(region > -1 && header > region && sub > header, 'header inside region');
+  assert.ok(tabBar > headerClose, 'tab bar after the header close, not inside it');
+  assert.ok(grid > tabBar, 'tab bar before the charts grid');
+  // While stuck, cards must not show through the gaps.
+  const m = bare.match(/\.dashboard-charts-tabs\s*\{([^}]*)\}/);
+  assert.ok(m, 'tab bar rule exists');
+  assert.match(m[1], /background:\s*var\(--surface\);/);
+  assert.match(m[1], /padding-block:\s*var\(--space-1\);/);
+});
+
+test('G04-7: recent payment rows reserve no wrong height', () => {
+  // The row is ~56px tall but reserved 24px offscreen, jumping
+  // ~96px on scroll-in; with only 3 rows the pair is dropped.
+  const m = bare.match(/\.recent-payment-row\s*\{([^}]*)\}/);
+  assert.ok(m, 'row rule exists');
+  assert.doesNotMatch(m[1], /content-visibility/);
+  assert.doesNotMatch(m[1], /contain-intrinsic-size/);
+});

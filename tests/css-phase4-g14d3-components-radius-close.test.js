@@ -48,7 +48,7 @@ test('G14d3-3: the four consumer rules carry the token spelling', () => {
 });
 
 test('G14d3-4: radius census closed — token reads up, literals zero', () => {
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 176);
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 177); // Slot5 re-pin: due-list chip pill radius (2026-12-17).
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // Shapes stay: circles and square resets.
   assert.equal(count(/border-radius:\s*50%;/g), 8);

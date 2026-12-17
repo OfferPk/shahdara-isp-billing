@@ -46,7 +46,7 @@ test('G21: palette input is the one-search-box shape', () => {
   assert.match(rule, /font: 600 var\(--text-md\)\/var\(--leading-1-3\) var\(--font-sans\)/); // no tap-zoom (G13l1: --text-md is exact 16px; G33e dead-name cleanup; G13n9: 1.3 leading rides --leading-1-3)
   assert.match(noComments, /\.command-palette-search-row \{[^}]*display: flex;/);
   assert.match(noComments, /\.command-palette-search-row:focus-within \{/);
-  assert.match(noComments, /\.command-palette-results \{[^}]*max-height: 380px;/);
+  assert.match(noComments, /\.command-palette-results \{[^}]*max-height: var\(--geom-380\);/); // G14i2: 380px rides --geom-380
   assert.match(noComments, /\.command-palette-footer \{[^}]*display: flex;/);
 });
 

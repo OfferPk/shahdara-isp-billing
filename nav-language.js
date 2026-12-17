@@ -14333,7 +14333,24 @@ export const VISIBLE_TEXT_UR = {
   'LOCAL MONTH CLOSE': 'مقامی مہینہ اختتام',
   'LOCAL BUSINESS COMPARISON': 'مقامی کاروباری موازنہ',
   'Package distribution': 'پیکیج تقسیم',
-  'Explain change in': 'تبدیلی کی وضاحت کریں'
+  'Explain change in': 'تبدیلی کی وضاحت کریں',
+  // CSS Phase 4 G22m6 (content-words slice 179): the wider
+  // census continues with the local customer-rankings,
+  // recovery-list and cash-drawer words, exact-match like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible words only.
+  'LOCAL CUSTOMER RANKINGS': 'مقامی گاہک درجہ بندی',
+  'Customer rankings': 'گاہک درجہ بندی',
+  'Ranking': 'درجہ بندی',
+  'All recorded packages': 'تمام درج شدہ پیکیج',
+  'Manual status': 'دستی حالت',
+  'NO AUTOMATIC CONTACT': 'کوئی خودکار رابطہ نہیں',
+  'Search recovery list': 'وصولی فہرست تلاش کریں',
+  'Waada Due': 'وعدہ واجب',
+  'No drawer yet': 'ابھی کوئی دراز نہیں',
+  'Cash drawer, shop handovers and petty expenses': 'نقد دراز، دکان حوالگیاں اور چھوٹے اخراجات'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

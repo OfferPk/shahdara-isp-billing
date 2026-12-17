@@ -160,10 +160,10 @@ test('header: the close is the unified 34px soft-slate SVG X — the sweep super
   // (nav.css hex 163 → 162); the PR body states it.
   // G44d: double-id specificity wins without important flags.
   const close = rule(navSrc, '#pendingActionsModal #closePendingActionsModalBtn {');
-  assert.ok(close.includes('width: 34px'), 'close is 34px wide');
-  assert.ok(close.includes('height: 34px'), 'close is 34px tall');
-  assert.ok(close.includes('min-width: 34px'), 'close min-width is 34px');
-  assert.ok(close.includes('min-height: 34px'), 'close min-height is 34px');
+  assert.ok(close.includes('width: var(--control-34)'), 'close is 34px wide');
+  assert.ok(close.includes('height: var(--control-34)'), 'close is 34px tall');
+  assert.ok(close.includes('min-width: var(--control-34)'), 'close min-width is 34px');
+  assert.ok(close.includes('min-height: var(--control-34)'), 'close min-height is 34px');
   assert.ok(close.includes('background: var(--color-slate-100)'), 'close is soft-slate, not red');
   assert.ok(close.includes('color: var(--color-slate-700)'), 'close glyph uses slate-700');
   assert.ok(close.includes('border: var(--border-width) solid var(--ds-line)'), 'close has the sweep border'); // G13r3: 1px width rides the exact token
@@ -256,14 +256,14 @@ test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark Al
   assert.ok(tools.includes('grid-template-columns: 1fr 1fr'), 'tools grid is 2 equal columns');
   assert.ok(tools.includes('gap: var(--space-2)'), 'tools grid gap is 8px (G35b spacing token)');
   const chip = rule(navSrc, '.btn-tool-secondary {');
-  assert.ok(chip.includes('min-height: 34px'), 'bulk chips are 34px tall');
-  assert.ok(chip.includes('height: 34px'), 'bulk chips are 34px tall (height, not just min-height)');
+  assert.ok(chip.includes('min-height: var(--control-34)'), 'bulk chips are 34px tall');
+  assert.ok(chip.includes('height: var(--control-34)'), 'bulk chips are 34px tall (height, not just min-height)');
   assert.ok(chip.includes('padding: 0 var(--space-2-5)'), 'bulk chips use compact padding (G39a: 10px spacing token)');
   assert.ok(chip.includes('font-size: var(--text-xs)'), 'bulk chips use 12px labels (G13k5: --text-xs token)');
   assert.ok(chip.includes('white-space: nowrap'), 'bulk chip labels never wrap mid-label');
   const scopedChip = rule(navSrc, '#pendingActionsModal .btn-tool-secondary {');
-  assert.ok(scopedChip.includes('min-height: 34px !important'), 'scoped bulk chips beat the app-wide 44px !important floor');
-  assert.ok(scopedChip.includes('height: 34px !important'), 'scoped bulk chips beat the app-wide 44px !important floor (height too)');
+  assert.ok(scopedChip.includes('min-height: var(--control-34) !important'), 'scoped bulk chips beat the app-wide 44px !important floor');
+  assert.ok(scopedChip.includes('height: var(--control-34) !important'), 'scoped bulk chips beat the app-wide 44px !important floor (height too)');
   // Clear spans the full width on row 2, label centred.
   const clear = rule(navSrc, '#pendingActionsModal #pendingActionsClearNoPhoneBtn {');
   assert.ok(clear.includes('grid-column: 1 / -1'), 'Clear spans both columns');
@@ -302,7 +302,7 @@ test('card actions: [Mark Shared] left, [Send WhatsApp] right, on ONE nowrap row
   assert.ok(wa.includes('background: var(--ds-brand)'), 'Send WhatsApp uses the brand fill (scoped — the promise Collect Cash button keeps its teal)');
   assert.ok(wa.includes('white-space: nowrap'), 'Send WhatsApp label never wraps');
   const rowBtn = rule(navSrc, '.pending-card-receipt .pending-card-actions button {');
-  assert.ok(rowBtn.includes('min-height: 38px !important'), 'receipt action buttons are 38px (components.css pins 36px and loads later, so this must be restated — and the !important beats the app-wide 44px button floor)');
+  assert.ok(rowBtn.includes('min-height: var(--control-38) !important'), 'receipt action buttons are 38px (components.css pins 36px and loads later, so this must be restated — and the !important beats the app-wide 44px button floor)');
   // Promise cards keep wrap — the nowrap rule is receipt-scoped only.
   assert.ok(!navSrc.includes('.pending-card-promise .pending-card-actions'), 'no promise-card actions override exists');
   assert.ok(pendingSrc.includes("${dsIcon('MessageCircle', 14)} Send WhatsApp"),

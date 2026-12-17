@@ -35,9 +35,9 @@ test('G13m4: load-bearing families keep their flags', () => {
     // Inline body overflow locks must keep losing on desktop.
     /body\.drawer-open \{\s*overflow: auto !important;/,
     // Flagged 44px floor defeaters.
-    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
-    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
-    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
+    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: var\(--control-40\) !important;/,
+    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: var\(--control-34\) !important;/,
+    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: var\(--control-38\) !important;/,
     // G13v3: dark tools twin tripled (0,4,0), flags demoted.
     /\[data-theme="dark"\] \.speed-dial-action-tools\.speed-dial-action-tools\.speed-dial-action-tools \{\s*background: var\(--ds-footer-good\);\s*border-color: var\(--green\);\s*color: var\(--green\);/,
     // Global font-family flag would swap the toggle family.

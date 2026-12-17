@@ -104,10 +104,10 @@ test('header buttons: Copy + close are identical 34x34 circles', () => {
   assert.match(copy, /border:\s*var\(--border-width\) solid var\(--ds-line\)/, 'Copy uses the sweep border token'); // G13z5: width rides exact token
   // G44d: double-id specificity wins without important flags.
   const close = rule(navSrc, '#pendingActionsModal #closePendingActionsModalBtn {');
-  assert.match(close, /width:\s*34px/, 'close is 34px wide');
-  assert.match(close, /height:\s*34px/, 'close is 34px tall');
-  assert.match(close, /min-width:\s*34px/, 'close min-width 34px');
-  assert.match(close, /min-height:\s*34px/, 'close min-height 34px');
+  assert.match(close, /width:\s*var\(--control-34\)/, 'close is 34px wide');
+  assert.match(close, /height:\s*var\(--control-34\)/, 'close is 34px tall');
+  assert.match(close, /min-width:\s*var\(--control-34\)/, 'close min-width 34px');
+  assert.match(close, /min-height:\s*var\(--control-34\)/, 'close min-height 34px');
   assert.match(close, /border-radius:\s*50%/, 'close is a circle');
   assert.match(close, /background:\s*var\(--color-slate-100\)/, 'close uses the sweep background token');
   assert.match(close, /color:\s*var\(--color-slate-700\)/, 'close uses the sweep glyph token');

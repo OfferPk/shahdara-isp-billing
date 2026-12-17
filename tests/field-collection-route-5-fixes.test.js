@@ -249,7 +249,7 @@ test('contact links are 36px with no underline (anchors only)', () => {
   const css = navCss();
   const rule = css.match(/#fieldRouteModal \.route-card-contact-row a\.action-btn-sm \{[^}]*\}/s);
   assert.ok(rule, 'modal-scoped contact-link rule exists');
-  assert.match(rule[0], /min-height: 36px;/, 'contact links are 36px');
+  assert.match(rule[0], /min-height: var\(--control-36\);/, 'contact links are 36px');
   assert.match(rule[0], /text-decoration: none;/, 'contact links are not underlined');
   assert.ok(!rule[0].includes('!important'), 'the 36px rule needs no !important (anchors are outside the button-only floor)');
 });

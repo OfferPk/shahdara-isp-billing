@@ -36,9 +36,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: var(--control-40);
+  height: var(--control-40);
+  min-height: var(--control-40);
   padding: 0;
   border: var(--border-width) solid var(--line);
   background: var(--surface);
@@ -161,9 +161,9 @@ body.drawer-open {
 }
 
 .nav-drawer-close {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: var(--control-36);
+  height: var(--control-36);
+  min-height: var(--control-36);
   border: var(--border-width) solid var(--line);
   background: transparent;
   color: var(--muted);
@@ -456,7 +456,7 @@ body.drawer-open {
 
 .nav-drawer-sublist .nav-drawer-item button {
   padding: var(--space-2) var(--space-2-5);
-  min-height: 36px;
+  min-height: var(--control-36);
   font-size: var(--text-xs);
 }
 
@@ -597,8 +597,8 @@ body.drawer-open {
      16px gap + 46px dial trigger + 12px clearance. */
   bottom: calc(var(--bottom-nav-height, 60px) + var(--space-4) + 46px + var(--space-3));
   inset-inline-end: var(--space-4-5);
-  width: 40px;
-  height: 40px;
+  width: var(--control-40);
+  height: var(--control-40);
   border-radius: 50%;
   background: var(--ds-brand);
   color: var(--white);
@@ -629,7 +629,7 @@ body.drawer-open {
    this override needs !important at higher specificity to win in the
    visible state. */
 .scroll-top-button:not([hidden]) {
-  min-height: 40px !important;
+  min-height: var(--control-40) !important;
 }
 
 /* Transactions & Recent Receipts Polish §5: the visible button is
@@ -833,7 +833,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 .nav-drawer-footer-mode-row > * {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--control-36);
 }
 /* The Mode toggle carries flex: none + 18px text from its toggle rule
    (components.css, loaded after nav.css, same specificity), so the row
@@ -848,9 +848,9 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .nav-drawer-shortcuts-btn {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: var(--control-36);
+  height: var(--control-36);
+  min-height: var(--control-36);
   border-radius: var(--radius-xs);
   border: var(--border-width) solid var(--line);
   background: transparent;
@@ -872,8 +872,8 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--control-36);
+  height: var(--control-36);
   border-radius: var(--radius-9);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
@@ -1090,7 +1090,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .sheet-handle {
-  width: 38px;
+  width: var(--control-38);
   height: var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--line);
@@ -1792,7 +1792,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   .mobile-bottom-nav button {
     font-size: var(--text-table-head);
-    min-height: 38px;
+    min-height: var(--control-38);
     padding: var(--space-0-5) var(--space-1);
       overflow-wrap: anywhere;
 }
@@ -1804,9 +1804,9 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   }
 
   .mobile-action-toggle-btn {
-    width: 36px;
-    height: 36px;
-    min-height: 36px;
+    width: var(--control-36);
+    height: var(--control-36);
+    min-height: var(--control-36);
     margin-top: calc(-1 * var(--space-3));
   }
 
@@ -1865,8 +1865,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   .scroll-top-button {
     bottom: calc(var(--bottom-nav-height, 64px) + var(--space-4) + 46px + var(--space-3));
     inset-inline-end: var(--space-3);
-    width: 34px;
-    height: 34px;
+    width: var(--control-34);
+    height: var(--control-34);
   }
 
   .swipe-nav-indicator {
@@ -1937,8 +1937,8 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 }
 
 .health-stat-icon {
-  width: 38px;
-  height: 38px;
+  width: var(--control-38);
+  height: var(--control-38);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -2396,8 +2396,8 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .field-tools-close-btn {
-  width: 36px;
-  height: 36px;
+  width: var(--control-36);
+  height: var(--control-36);
   border-radius: 50%;
   border: var(--border-width) solid var(--line);
   background: var(--ds-canvas);
@@ -3843,7 +3843,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: var(--text-xs);
   font-weight: 700;
   cursor: pointer;
-  min-height: 36px;
+  min-height: var(--control-36);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -3995,7 +3995,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    id-scoped rule wins without !important. (The WhatsApp Reminder
    fallback is a real <button>, so it stays 44px.) */
 #fieldRouteModal .route-card-contact-row a.action-btn-sm {
-  min-height: 36px;
+  min-height: var(--control-36);
   text-decoration: none;
 }
 
@@ -4142,7 +4142,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-size: var(--text-tab);
   font-weight: 700;
   cursor: pointer;
-  min-height: 40px;
+  min-height: var(--control-40);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7448,8 +7448,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: center;
   gap: var(--space-1-5);
   padding: 0 var(--space-2-5);
-  height: 38px;
-  min-height: 38px;
+  height: var(--control-38);
+  min-height: var(--control-38);
   border-radius: var(--radius-xs);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
@@ -7488,8 +7488,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .drawer-language-toggle-btn {
-  height: 34px;
-  min-height: 34px;
+  height: var(--control-34);
+  min-height: var(--control-34);
   padding: 0 var(--space-2);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
@@ -7514,9 +7514,9 @@ button.breadcrumb-back-btn:not(:disabled):active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  min-height: 38px;
+  width: var(--control-38);
+  height: var(--control-38);
+  min-height: var(--control-38);
   padding: 0;
   border-radius: var(--radius-xs);
   border: var(--border-width) solid var(--line);
@@ -7743,10 +7743,10 @@ body {
   }
 
   .nav-drawer-close {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
+    width: var(--control-36);
+    height: var(--control-36);
+    min-width: var(--control-36);
+    min-height: var(--control-36);
     flex-shrink: 0;
   }
 
@@ -7839,10 +7839,10 @@ body {
    (now 34px slate, components.css). Mirrors the Quick Collect Cash
    precedent (styles.css:12424). QC's effective close is 34px too. */
 #pendingActionsModal #closePendingActionsModalBtn {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
+  width: var(--control-34);
+  height: var(--control-34);
+  min-width: var(--control-34);
+  min-height: var(--control-34);
   border-radius: 50%;
   background: var(--color-slate-100);
   color: var(--color-slate-700);
@@ -7970,7 +7970,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1-5);
-  min-height: 36px;
+  min-height: var(--control-36);
   transition: background-color var(--motion-med) ease, border-color var(--motion-med) ease, color var(--motion-med) ease, transform var(--motion-med) ease, filter var(--motion-med) ease;
   /* 2026-12-06: the tile is a grid item now (2×2 grid) — flex-shrink
      is inert on a grid item, so it is gone. The label never clips
@@ -8088,8 +8088,8 @@ body {
      Mark All Shared on row 1, Clear full-width on row 2). The old
      "three buttons total ~438px, so they land on TWO rows" note is
      superseded — the grid places them deliberately now. */
-  min-height: 34px;
-  height: 34px;
+  min-height: var(--control-34);
+  height: var(--control-34);
   white-space: nowrap;
 }
 
@@ -8098,8 +8098,8 @@ body {
    need this modal-scoped !important override. The class is used only
    by these three buttons, in this modal. */
 #pendingActionsModal .btn-tool-secondary {
-  min-height: 34px !important;
-  height: 34px;
+  min-height: var(--control-34) !important;
+  height: var(--control-34);
 }
 
 /* Compression: the Clear icon is a [data-ds-icon] hook wired at a fixed
@@ -8333,7 +8333,7 @@ body {
   padding: var(--space-1-5) var(--space-3);
   border-radius: var(--radius-xs);
   cursor: pointer;
-  min-height: 38px;
+  min-height: var(--control-38);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8378,7 +8378,7 @@ body {
   /* The app-wide `button:not([hidden])` rule (styles.css) floors every
      button at 44px with !important — the spec's 38px row needs the
      !important here, or the row measures 44px. */
-  min-height: 38px !important;
+  min-height: var(--control-38) !important;
 }
 
 /* Plan 588 (D1(b)): --primary is undefined repo-wide. The in-place

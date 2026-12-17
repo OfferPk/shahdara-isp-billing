@@ -377,7 +377,7 @@ test('C2 user-specified Pending Actions close is 34px (modal layout 2026-12-06 �
   // The old 32px was user-specified (modal-close-audit:242) and this
   // item's 34px is ALSO user-specified — the newer decision wins.
   // The universal rule is 34px soft-slate now (the sweep supersedes the 48px red rule for every modal).
-  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: 34px;'), // G44d: double-id wins without the flag
+  assert.ok(ruleBodies(navNC, '#pendingActionsModal #closePendingActionsModalBtn').join(' ').includes('width: var(--control-34);'), // G44d: double-id wins without the flag
     'the 34px neutral x close is user-specified (modal layout 2026-12-06) — the 32px is superseded');
 });
 
@@ -405,8 +405,8 @@ test('C6 universal close rule is 34px soft-slate (sweep SUPERSEDES the 48px red 
 });
 
 test('C7 spec-d Pending Actions rows stay 34px / 38px (EXCLUDED)', () => {
-  assert.ok(hasProp(ruleBodies(navNC, '#pendingActionsModal .btn-tool-secondary'), /min-height\s*:\s*34px !important/)
-    && hasProp(ruleBodies(navNC, '.pending-card-receipt .pending-card-actions button'), /min-height\s*:\s*38px !important/),
+  assert.ok(hasProp(ruleBodies(navNC, '#pendingActionsModal .btn-tool-secondary'), /min-height\s*:\s*var\(--control-34\) !important/)
+    && hasProp(ruleBodies(navNC, '.pending-card-receipt .pending-card-actions button'), /min-height\s*:\s*var\(--control-38\) !important/),
     'the 34px bulk chips and the spec 38px row are deliberate compression, not this item');
 });
 

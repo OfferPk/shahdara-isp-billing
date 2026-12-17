@@ -269,7 +269,7 @@ test('drawer footer: three ds-icon hooks, Mode + Backup in their own row', () =>
   // Mode left the icon tools row: it now sits after the mode-row opens.
   assert.ok(footer.indexOf('id="operatorModeToggleBtn"') > modeRow);
   const css = read('nav.css');
-  assert.match(css, /\.nav-drawer-footer-mode-row > \* \{[^}]*flex: 1 1 0;[^}]*min-height: 36px/);
+  assert.match(css, /\.nav-drawer-footer-mode-row > \* \{[^}]*flex: 1 1 0;[^}]*min-height: var\(--control-36\)/); // G14i6
 });
 
 test('export buttons + pack heading: Lucide icons replace the emoji (Print A4 untouched)', () => {

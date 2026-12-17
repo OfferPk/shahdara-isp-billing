@@ -562,6 +562,18 @@
      same-file PR, its selector/!important untouched. */
   --btn-min-h: 44px;
   --btn-min-h-lg: 48px;
+  /* G14i6: the nav control sizes below the 44px tap
+     floor at their exact rendered values (fifty-two
+     width/height/min-width/min-height declarations on
+     four steps, G14i5 census); defined once, never
+     redefined for dark or print, so the nav consumer
+     slice rides them at identical values. The 38px
+     search padding and the 40px shadow blur share a
+     value only and stay literal for their own slices. */
+  --control-34: 34px;
+  --control-36: 36px;
+  --control-38: 38px;
+  --control-40: 40px;
 
   /* Brand — Shahdara green family */
   --color-brand-700: #094338;

@@ -383,12 +383,12 @@ test('DS-0 tabs: equal-flex segmented control, sticky under the topbar', () => {
 
 test('DS-0 floating buttons: scroll-top is 40x40 on the inline-end, shown only past 400px', () => {
   const button = ruleBlock(navSrc, '.scroll-top-button {');
-  assert.ok(button.includes('width: 40px') && button.includes('height: 40px'), 'scroll-top must be 40x40');
+  assert.ok(button.includes('width: var(--control-40)') && button.includes('height: var(--control-40)'), 'scroll-top must be 40x40');
   // The 40px height needs its own override rule: the global
   // button:not([hidden]) floor carries !important, so a plain
   // min-height in the base rule loses once the button is shown.
   const shown = ruleBlock(navSrc, '.scroll-top-button:not([hidden]) {');
-  assert.ok(shown.includes('min-height: 40px !important'), 'scroll-top must clear the global 44px !important button floor when shown');
+  assert.ok(shown.includes('min-height: var(--control-40) !important'), 'scroll-top must clear the global 44px !important button floor when shown');
   // Pucho + Profile Header Polish: the scroll-top moved ABOVE the
   // speed-dial trigger (their boxes overlapped; the dial paints above at
   // z-index 1040). Bottom is now a calc (60px nav + 16 gap + 46 dial +

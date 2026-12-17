@@ -77,7 +77,7 @@ test('G13y7-5: dark alias census closes, duplicate values exhausted', () => {
   // Seventy-four after the surface slice (G13y2), plus the
   // five close aliases in each dark block.
   assert.equal(darkAliases, 79);
-  assert.equal(prefersAliases, 79);
+  assert.equal(prefersAliases, 160); // CT1: prefers segment now also holds the three contrast blocks
   // No literal value is defined twice inside either dark
   // block any more.
   for (const seg of [darkSeg, prefersSeg]) {

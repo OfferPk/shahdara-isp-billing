@@ -122,8 +122,10 @@ test('G13v0-3: definition census by block', () => {
   // G14i0 re-pin: the fourteen styles hex names in
   // :root, so both grow by fourteen
   // (396 -> 410, 404 -> 418).
+  // CT1 re-pin: three contrast override blocks join
+  // before print; distinct names unmoved.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [410, 121, 121, 1, 1, 100]);
+    [410, 121, 121, 1, 1, 27, 27, 27, 100]);
   assert.equal(names.length, 418);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a

@@ -47,7 +47,8 @@ test('G13w5-1: twelve DS dark tokens alias their dk token in both dark blocks', 
     const decl = name + ': var(' + target + ');';
     assert.ok(darkSeg.includes(decl), 'dark ' + decl);
     assert.ok(prefersSeg.includes(decl), 'prefers ' + decl);
-    assert.equal(tokens.split(decl).length - 1, 2, decl);
+    // CT1 re-pin: ds-canvas repeats in dark contrast blocks.
+    assert.equal(tokens.split(decl).length - 1, name === '--ds-canvas' ? 4 : 2, decl);
   }
 });
 
@@ -85,7 +86,7 @@ test('G13w5-5: dark alias census and frozen duplicates stay put', () => {
   // bands, qc purple border) alias their canonical token
   // in both dark blocks.
   assert.equal(darkAliases, 79);
-  assert.equal(prefersAliases, 79);
+  assert.equal(prefersAliases, 160); // CT1: prefers segment now also holds the three contrast blocks
   // Theme-frozen duplicate members are not aliased onto a
   // flipping canonical token.
   assert.ok(rootSeg.includes('--small-slate-frozen:'));

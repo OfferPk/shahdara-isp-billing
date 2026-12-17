@@ -111,9 +111,11 @@ test('G07 literal-pair tokens carry dark values in both dark blocks', () => {
   };
   for (const [token, value] of Object.entries(darkPairs)) {
     const occurrences = tokens.split(`${token}: ${value};`).length - 1;
+    // CT1 re-pin: surface-sunken also repeats in the
+    // two dark contrast blocks.
     assert.equal(
       occurrences,
-      2,
+      token === '--surface-sunken' ? 4 : 2,
       `${token}: ${value} must appear in [data-theme=dark] and prefers-color-scheme blocks`,
     );
   }

@@ -41,8 +41,10 @@ test('G14c2-1: hex census by block adds up', () => {
   // root block at exact values, root-only, so the
   // root hex count, census and distinct colours
   // each grow by fourteen.
+  // CT1 re-pin: contrast blocks are alias-only, so
+  // their hex counts are zero and totals unmoved.
   assert.deepEqual(blocks.map((_, i) => hexDefs(i).length),
-    [152, 38, 38, 0, 0, 44]);
+    [152, 38, 38, 0, 0, 0, 0, 0, 44]);
   const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
   assert.equal(hexes.length, 272);
   assert.equal(new Set(hexes).size, 159);
@@ -54,7 +56,7 @@ test('G14c2-1: hex census by block adds up', () => {
 });
 
 test('G14c2-2: no block outside the root repeats a colour', () => {
-  for (const i of [1, 2, 5]) {
+  for (const i of [1, 2, 8]) {
     const values = hexDefs(i).map(([, v]) => v);
     assert.equal(new Set(values).size, values.length, `block ${i}`);
   }

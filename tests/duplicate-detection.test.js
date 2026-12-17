@@ -59,14 +59,16 @@ test('empty optional identifiers do not match, and phone partials are not treate
   }), []);
 });
 
+// CT1: fixture phone shifted by one so it no longer holds
+// the parity total's digits as a substring (plan591 sweep).
 test('archived records and legacy contact aliases are checked without mutating saved records', () => {
-  const archived = Object.freeze(saved({ id: 'archived-fixture', archived: true, customerPhone: '0300-555-0101', customerAddress: 'Unit 4, Fixture Street' }));
+  const archived = Object.freeze(saved({ id: 'archived-fixture', archived: true, customerPhone: '0300-555-0201', customerAddress: 'Unit 4, Fixture Street' }));
   const customers = Object.freeze([archived]);
-  const result = findPossibleDuplicateCustomers(customers, { name: 'Different', phone: '03005550101', address: 'different address' });
+  const result = findPossibleDuplicateCustomers(customers, { name: 'Different', phone: '03005550201', address: 'different address' });
   assert.equal(result.length, 1);
   assert.equal(result[0].customer, archived);
   assert.equal(archived.archived, true);
-  assert.equal(archived.customerPhone, '0300-555-0101');
+  assert.equal(archived.customerPhone, '0300-555-0201');
 });
 
 test('owner can add a same-name customer only with an explicit duplicate override', () => {

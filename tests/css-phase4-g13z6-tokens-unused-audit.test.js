@@ -171,7 +171,7 @@ test('G13z6-4: the four scale steps still fit their scales', () => {
   // with it in dark, reset to the same frozen value in
   // print.
   assert.equal(root.get('--color-partial'), 'var(--color-pending)');
-  const print = new Map(blocks[5][1]);
+  const print = new Map(blocks[8][1]); // CT1: contrast blocks sit before print
   // G14c0 re-pin: the print reset aliases partial to the
   // pending reset in the same rule; the frozen print value
   // is unchanged.
@@ -206,6 +206,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
   // names grow it by twelve (384 -> 396).
   // G14i0 re-pin: the fourteen styles hex names grow
   // it by fourteen (396 -> 410).
+  // CT1 re-pin: three contrast override blocks join
+  // before the print reset.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [410, 121, 121, 1, 1, 100]);
+    [410, 121, 121, 1, 1, 27, 27, 27, 100]);
 });

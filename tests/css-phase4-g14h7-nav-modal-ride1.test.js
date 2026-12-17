@@ -1,0 +1,58 @@
+// CSS Phase 4 G14h7 — nav modal ride 1. The nav sheet's
+// 680/760 modal widths (22 sites) ride the --modal-w-*
+// names G14h0 named for the dashboard, and the min()
+// gutters ride --space-6. Each token is defined once in
+// :root and never redefined for dark or print, so no
+// rendered width can move in either theme. The remaining
+// covered modal widths wait for the next slice.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (css.match(re) || []).length;
+
+test('G14h7: tokens defined once, exact values', () => {
+  const tokens = read('tokens.css');
+  for (const t of ['--modal-w-680: 680px;',
+    '--modal-w-760: 760px;', '--space-6: 24px;']) {
+    assert.equal(tokens.split(t).length - 1, 1, t);
+  }
+});
+
+test('G14h7: 680 family rides the modal token', () => {
+  assert.equal(count(/var\(--modal-w-680\)/g), 14);
+  assert.equal(count(/max-width: var\(--modal-w-680\);/g), 8);
+  assert.equal(count(/680px/g), 0);
+});
+
+test('G14h7: 760 family rides the modal token', () => {
+  assert.equal(count(/var\(--modal-w-760\)/g), 8);
+  assert.equal(count(/max-width: var\(--modal-w-760\);/g), 5);
+  assert.equal(count(/760px/g), 0);
+});
+
+test('G14h7: min() widths ride token and gutter', () => {
+  assert.equal(count(/width: min\(var\(--modal-w-680\), calc\(100vw - var\(--space-6\)\)\);/g), 5);
+  assert.equal(count(/width: min\(var\(--modal-w-680\), calc\(100% - var\(--space-6\)\)\);/g), 1);
+  assert.equal(count(/width: min\(var\(--modal-w-760\), calc\(100vw - var\(--space-6\)\)\);/g), 3);
+  assert.equal(count(/var\(--space-6\)/g), 20);
+});
+
+test('G14h7: px census falls by the slice, fences hold', () => {
+  const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+    .map((m) => [m[1], m[2].trim()]);
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 270);
+  assert.equal(count(/var\(--/g), 3078);
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal(count(/rgba\(/g), 0);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+  // Remaining covered modal widths stay literal for the
+  // next slice; no breakpoint token is borrowed.
+  assert.ok(count(/max-width: 860px;/g) > 0);
+  assert.equal(count(/var\(--bp-/g), 0);
+});

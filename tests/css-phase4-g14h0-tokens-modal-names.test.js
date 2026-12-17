@@ -57,12 +57,19 @@ test('G14h0-3: the literal modal widths they will serve are still there', () => 
 test('G14h0-4: naming only — no sheet rides the new names yet', () => {
   // G14h1 re-pin: dashboard.css is the consumer slice and
   // now rides them; the other sheets still do not.
-  for (const f of ['nav.css', 'components.css',
+  // G14h7 re-pin: nav.css rides the 680/760 families only;
+  // its remaining covered widths wait for the next slice.
+  for (const f of ['components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const w of WIDTHS) {
       assert.ok(!txt.includes('var(--modal-w-' + w + ')'), f + ' ' + w);
     }
+  }
+  const nav = strip(read('nav.css'));
+  for (const w of WIDTHS) {
+    const rides = nav.includes('var(--modal-w-' + w + ')');
+    assert.equal(rides, w === 680 || w === 760, 'nav.css ' + w);
   }
   // No breakpoint token is borrowed for a modal width.
   assert.equal((dash.match(/var\(--bp-/g) || []).length, 0);

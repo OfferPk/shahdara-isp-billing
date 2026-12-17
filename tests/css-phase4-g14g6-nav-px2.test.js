@@ -33,7 +33,7 @@ test('G14g6: exact sizes ride the space scale', () => {
   assert.equal(count(/var\(--space-2\)/g), 124) // G14g9;
   assert.equal(count(/var\(--space-4-5\)/g), 22) // G14h5 size ride // G14g9 size rides;
   assert.equal(count(/var\(--space-5\)/g), 34);
-  assert.equal(count(/var\(--space-6\)/g), 11);
+  assert.equal(count(/var\(--space-6\)/g), 20); // G14h7 re-pin: 9 modal gutters ride --space-6
   assert.equal(count(/var\(--space-7\)/g), 4);
   assert.equal(count(/var\(--space-8\)/g), 11) // G14g9;
   assert.ok(css.includes('width: var(--space-5);'));
@@ -45,8 +45,8 @@ test('G14g6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 292) // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens;
-  assert.equal(count(/var\(--/g), 3047) // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads;
+  assert.equal(px.length, 270) // G14h7: 22 modal widths ride --modal-w-* // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens;
+  assert.equal(count(/var\(--/g), 3078) // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

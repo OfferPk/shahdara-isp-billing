@@ -25,7 +25,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(ROOT, 'dist');
 
 // Entry points plus files that must always ship (kept from the original list).
-export const ENTRY_FILES = ['index.html','tokens.css','components.css','styles.css','dashboard.css','nav.css','payments-inbox.css','urdu-font.css','inter-font.css','app.js','home-today.js','dashboard.js','dashboard-charts.js','dashboard-collection-target.js','dashboard-dues-aging.js','nav.js','nav-collection-rounds.js','nav-quick-collect.js','nav-customer-search.js','nav-quick-profile.js','nav-pending-actions.js','reminder-queue.js','waada-queue.js','whatsapp-templates.js','digital-payments-settings.js','payments-inbox.js','easypaisa-parser.js','form-validation.js','profile-labels.js','profile-ui.js','receipt.js','package-catalog.js','core.js','phase3.js','owner-insights.js','owner-ui.js','backup-store.js','branch-guard.js','shop-settlement.js','billing-cycle.js','complaint-register.js','downtime-analytics.js','uptime-tracking.js','monthly-complaint-report.js','roznamcha.js','complaint-tickets.js','complaint-ticket-sync.js','inventory-book.js','loan-ledger.js','outage-impact.js','saad-visits.js','duplicate-detection.js','qa-backup-csv-import.js','pause-billing.js','backup-health.js','install-tracker.js','installation-cost.js','mikrotik-generator.js','qr-card.js','qr-scanner.js','pending-works.js','group-billing.js','suspense-payments.js','qa-khata-doctor.js','recent-payments.js','lineman-scorecard.js','referral-credits.js','default-customers.js','hardware-custody.js','home-budget.js','owner-khata.js','monthly-closing-notes.js','wallet-reconciliation.js','partner-settlement.js','relocation-log.js','concession-helper.js','billing-register.js','advance-payment.js','advance-dashboard.js','voice-payment.js','voice-transcribe-worker.js','sw.js','manifest.webmanifest','icon.svg'];// Performance budget for issue #219: the first load of Home must need no more// than this many requests (HTML + one CSS bundle + JS entries/shared chunks +// manifest + icon + service worker). Enforced by tests/perf-budget-219.test.js// and tests/e2e/perf-budget-219.spec.mjs.
+export const ENTRY_FILES = ['index.html','tokens.css','components.css','styles.css','dashboard.css','nav.css','payments-inbox.css','urdu-font.css','inter-font.css','app.js','home-today.js','dashboard.js','dashboard-charts.js','dashboard-collection-target.js','dashboard-dues-aging.js','nav.js','nav-collection-rounds.js','nav-quick-collect.js','nav-customer-search.js','nav-quick-profile.js','nav-pending-actions.js','reminder-queue.js','waada-queue.js','whatsapp-templates.js','digital-payments-settings.js','payments-inbox.js','easypaisa-parser.js','form-validation.js','profile-labels.js','profile-ui.js','receipt.js','package-catalog.js','core.js','phase3.js','owner-insights.js','owner-ui.js','backup-store.js','branch-guard.js','shop-settlement.js','billing-cycle.js','complaint-register.js','downtime-analytics.js','uptime-tracking.js','monthly-complaint-report.js','roznamcha.js','complaint-tickets.js','complaint-ticket-sync.js','inventory-book.js','loan-ledger.js','outage-impact.js','saad-visits.js','duplicate-detection.js','qa-backup-csv-import.js','pause-billing.js','backup-health.js','install-tracker.js','installation-cost.js','mikrotik-generator.js','qr-card.js','qr-scanner.js','pending-works.js','group-billing.js','suspense-payments.js','qa-khata-doctor.js','recent-payments.js','lineman-scorecard.js','referral-credits.js','default-customers.js','hardware-custody.js','home-budget.js','owner-khata.js','monthly-closing-notes.js','wallet-reconciliation.js','partner-settlement.js','relocation-log.js','concession-helper.js','billing-register.js','advance-payment.js','advance-dashboard.js','voice-payment.js','voice-transcribe-worker.js','sw.js','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png'];// Performance budget for issue #219: the first load of Home must need no more// than this many requests (HTML + one CSS bundle + JS entries/shared chunks +// manifest + icon + service worker). Enforced by tests/perf-budget-219.test.js// and tests/e2e/perf-budget-219.spec.mjs.
 // CSS bundle size budget (G29a measure-and-pin): measured 2026-12-16 at
 // 1,321,804 minified / 229,158 gzip-9 bytes for the 16 linked sheets.
 // Caps carry ~5% headroom so ordinary CSS slices do not churn the pin,
@@ -68,6 +68,14 @@ export const VOICE_WASM_MJS_FILE = 'node_modules/@huggingface/transformers/dist/
 export const VOICE_WASM_MJS_DIST = 'wasm/ort-wasm-simd-threaded.jsep.mjs';
 export const VOICE_LAZY_FILES = ['voice-payment.js', 'voice-transcribe-worker.js'];
 export const isVoiceLazyFile = (file) => file.startsWith('models/') || file.startsWith('wasm/') || VOICE_LAZY_FILES.includes(file);
+// Final-logo install icons (finish-list d): the browser fetches manifest
+// icons at install time, never during page load, so they are not
+// first-load requests and must not eat the #219 25-file budget or the
+// service-worker precache (276 KB of PNG). Same treatment as the lazy
+// voice files above: shipped in dist/, excluded from first load +
+// precache, fetched on demand by the install prompt / home screen.
+export const INSTALL_ICON_FILES = ['icon-192.png', 'icon-512.png'];
+export const isInstallIconFile = (file) => INSTALL_ICON_FILES.includes(file);
 
 const stripComments = (source, ext) => {
   if (ext === '.html') return source.replace(/<!--[\s\S]*?-->/g, '');
@@ -526,7 +534,7 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
   //    entry + worker are cached on first use instead (fetchAndCache).
   const distFiles = [...await listDistFiles(dist), 'sw.js'].sort();
   if (files.includes('sw.js')) {
-    await writeServiceWorker({ root, dist, files: distFiles.filter((f) => !isVoiceLazyFile(f)) });
+    await writeServiceWorker({ root, dist, files: distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f)) });
   }
   if (!quiet) console.log(`Built static app in dist/ (${distFiles.length} bundled files, ${files.length} source runtime files)`);
   return distFiles;

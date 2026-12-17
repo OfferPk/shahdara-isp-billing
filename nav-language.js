@@ -14952,7 +14952,23 @@ export const VISIBLE_TEXT_UR = {
   'Fault date': 'خرابی کی تاریخ',
   'Record fault': 'خرابی درج کریں',
   'Show segment id or name': 'سیگمنٹ شناخت یا نام دکھائیں',
-  'Repeat counts per segment': 'ہر سیگمنٹ کی تکرار گنتی'
+  'Repeat counts per segment': 'ہر سیگمنٹ کی تکرار گنتی',
+  // CSS Phase 4 G22q4 (content-words slice 217): the wider
+  // census continues with planned and unplanned outage words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Planned vs unplanned outages': 'منصوبہ بند بمقابلہ غیر منصوبہ بند بندشیں',
+  'Record an outage': 'ایک بندش درج کریں',
+  'Planned': 'منصوبہ بند',
+  'Unplanned': 'غیر منصوبہ بند',
+  'Mohallas, comma separated': 'محلے، کوما سے الگ',
+  'Notice given': 'نوٹس دیا گیا',
+  'Notice note': 'نوٹس کا نوٹ',
+  'Record outage': 'بندش درج کریں',
+  'Outages by type': 'قسم کے مطابق بندشیں',
+  'Show type': 'قسم دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -412,6 +412,11 @@ test('M5: every settings section a backup can emit is delta-registered or a docu
     splitReceipts: [{ id: 'SP-M15-1', receiptNumber: 'RCP-M15-900', customer: 'cust-x', customerName: 'M15 Drill Customer', date: '2026-10-07', parts: [{ method: 'Cash', amountCents: 60000 }, { method: 'Easypaisa', amountCents: 40000 }], note: '' }],
     bankCredits: [{ id: 'BC-M15-1', date: '2026-10-08', amountCents: 250000, reference: 'TEST-REF-1', candidates: [], status: 'unmatched' }],
     collectorSettlements: [{ id: 'CS-M15-1', collector: 'collector-x', collectorName: 'Test Collector', period: '2026-09', statementDate: '2026-10-01', collectedCents: 500000, handedOverCents: 480000, pendingCents: 20000, cashInHandCents: 20000, preparedBy: 'Test Owner', signedBy: '', signedDate: '', note: '' }],
+    cashReconciliations: [{ id: 'CR-M15-1', month: '2026-09', ledgerCashCents: 500000, countedCents: 200000, depositedCents: 250000, inHandCents: 50000, explanation: '', operator: 'Test Owner', date: '2026-10-01', closeRef: '', snapshotRef: '', status: 'open', lockedDate: null }],
+    dailyCashHandovers: [{ id: 'handover-2026-10-05-test', date: '2026-10-05', collectorName: 'Test Collector', expectedCash: 5000, countedCash: 5000, variance: 0, status: 'balanced', handedOverTo: 'Test Owner', notes: '', supervisorSignature: '', handedOverAt: '2026-10-05T18:00:00.000Z', corrections: [] }],
+    pettyCash: { advances: [{ id: 'PC-M15-1', holder: 'Test Holder', amountGiven: 2000, dateGiven: '2026-10-03', note: null, status: 'open', returnedAmount: null, closeReason: null, closedDate: null }], spends: [{ id: 'PCS-M15-1', advanceId: 'PC-M15-1', date: '2026-10-04', purpose: 'Test cable', mohalla: null, amount: 500 }] },
+    fieldExpenses: [{ id: 'FE-M15-1', visitRef: 'VISIT-M15-1', expense: 'Test fare', amount: 300, date: '2026-10-04', paidBy: 'Test Holder', followups: [] }],
+    arrearsWriteoffs: [{ id: 'WO-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', bills: [{ billId: 'bill-2026-08', amountCents: 150000 }], amountCents: 150000, reason: 'Test write-off', approver: 'Test Owner', approvalId: 'APR-M15-1', writeOffDate: '2026-10-02' }],
     digitalPaymentsSettings: { ownerRaastId: 'TEST-RAAST-1' },
     receiptFooter: { footerText: 'Test footer' },
     partnerSettings: { includeInstallationCapexInSplit: true },
@@ -421,25 +426,28 @@ test('M5: every settings section a backup can emit is delta-registered or a docu
   });
   const emitted = Object.keys(JSON.parse(backupText).settings ?? {}).sort();
   // The full emission surface of createJsonBackup on current main: 38
-  // record families + 6 single-object + 5 Tier-1 safe-merge sections
+  // record families + 6 single-object + 10 Tier-1 safe-merge sections
   // (upstreamProviders is not in this kitchen sink). A future new section
   // fails this pin until it is registered below or excluded on purpose.
   assert.deepEqual(emitted, [
-    'advanceAllocations', 'badDebts', 'bankCredits', 'billingGroups', 'branchGuard',
-    'charityReserve', 'collectorSettlements', 'commissionRules', 'complaints', 'converterSides',
-    'creditTransfers', 'deadPorts', 'digitalPayments', 'emergencyRunbook', 'expenseBudgets',
-    'feederCables', 'fiberDrums', 'fieldBagMovements', 'fieldTools', 'homeBudget',
-    'installRequests', 'inventory', 'linemanPayouts', 'loans', 'monthlyClosingNotes',
-    'overheads', 'partPaymentAllocations', 'partnerLedger', 'partnerSettings',
-    'partnerSettlements', 'pendingWorks', 'polesRegistry', 'receiptFooter', 'referralCredits', 'roznamchaDays',
-    'saadPayments', 'saadVisits', 'shopSettlements', 'spliceClosures', 'splitReceipts',
-    'splitterBoxGps', 'splitterPolish', 'stormInspections', 'supplierKhata', 'suspensePayments',
-    'tickets', 'upsNodes', 'voidPayments', 'waTemplates'
+    'advanceAllocations', 'arrearsWriteoffs', 'badDebts', 'bankCredits', 'billingGroups',
+    'branchGuard', 'cashReconciliations', 'charityReserve', 'collectorSettlements',
+    'commissionRules', 'complaints', 'converterSides', 'creditTransfers',
+    'dailyCashHandovers', 'deadPorts', 'digitalPayments', 'emergencyRunbook',
+    'expenseBudgets', 'feederCables', 'fiberDrums', 'fieldBagMovements',
+    'fieldExpenses', 'fieldTools', 'homeBudget', 'installRequests', 'inventory',
+    'linemanPayouts', 'loans', 'monthlyClosingNotes', 'overheads',
+    'partPaymentAllocations', 'partnerLedger', 'partnerSettings',
+    'partnerSettlements', 'pendingWorks', 'pettyCash', 'polesRegistry',
+    'receiptFooter', 'referralCredits', 'roznamchaDays', 'saadPayments',
+    'saadVisits', 'shopSettlements', 'spliceClosures', 'splitReceipts',
+    'splitterBoxGps', 'splitterPolish', 'stormInspections', 'supplierKhata',
+    'suspensePayments', 'tickets', 'upsNodes', 'voidPayments', 'waTemplates'
   ]);
   // Single-object sections and the lineage stamp are deliberately NOT
   // record families (see the delta-merge-sync.js header): the shipped
   // safe-merge rule governs them, and the stamp is never merged.
-  const EXCLUDED = ['branchGuard', 'charityReserve', 'digitalPayments', 'emergencyRunbook', 'partnerSettings', 'receiptFooter', 'advanceAllocations', 'partPaymentAllocations', 'splitReceipts', 'bankCredits', 'collectorSettlements'];
+  const EXCLUDED = ['branchGuard', 'charityReserve', 'digitalPayments', 'emergencyRunbook', 'partnerSettings', 'receiptFooter', 'advanceAllocations', 'partPaymentAllocations', 'splitReceipts', 'bankCredits', 'collectorSettlements', 'cashReconciliations', 'dailyCashHandovers', 'pettyCash', 'fieldExpenses', 'arrearsWriteoffs'];
   const registered = DELTA_MERGE_FAMILIES.map((family) => family.key).sort();
   assert.deepEqual(emitted.filter((key) => !EXCLUDED.includes(key)), registered,
     'every emitted record family is in the delta registry');

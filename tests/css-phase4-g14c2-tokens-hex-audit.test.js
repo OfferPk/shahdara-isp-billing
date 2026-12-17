@@ -37,11 +37,15 @@ blocks.forEach((defs, i) => {
 test('G14c2-1: hex census by block adds up', () => {
   // Root light palette, dark-attribute, dark-media, two
   // single-token blocks, print reset.
+  // G14i0 re-pin: fourteen styles hues named in the
+  // root block at exact values, root-only, so the
+  // root hex count, census and distinct colours
+  // each grow by fourteen.
   assert.deepEqual(blocks.map((_, i) => hexDefs(i).length),
-    [138, 38, 38, 0, 0, 44]);
+    [152, 38, 38, 0, 0, 44]);
   const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
-  assert.equal(hexes.length, 258);
-  assert.equal(new Set(hexes).size, 145);
+  assert.equal(hexes.length, 272);
+  assert.equal(new Set(hexes).size, 159);
   // One spelling per colour: lowercase six-digit only,
   // no short or alpha hex anywhere in the sheet.
   assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
@@ -64,7 +68,7 @@ test('G14c2-2: no block outside the root repeats a colour', () => {
   const darkColours = new Set(hexDefs(1).map(([, v]) => v));
   assert.equal([...darkColours].filter((v) => !rootColours.has(v)).length, 21);
   assert.equal(hexDefs(5).filter(([, v]) => !rootColours.has(v)).length, 0);
-  assert.equal(rootColours.size, 124);
+  assert.equal(rootColours.size, 138); // G14i0: fourteen new root colours
 });
 
 test('G14c2-3: the eleven root duplicate groups are exact', () => {

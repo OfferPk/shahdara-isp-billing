@@ -63,11 +63,15 @@ test('G13v0-1: hex census is one spelling per colour', () => {
   // light literals to the canonical reset token in the same
   // rule, removing 29 more duplicate hex spellings; distinct
   // colours unchanged.
-  assert.equal(hexes.length, 258);
+  // G14i0 re-pin: the fourteen most frequent styles
+  // hues are named in :root at exact values, so the
+  // hex census and distinct colours each grow by
+  // fourteen (258 -> 272, 145 -> 159).
+  assert.equal(hexes.length, 272);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
-  assert.equal(new Set(hexes).size, 145);
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 145);
+  assert.equal(new Set(hexes).size, 159);
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 159);
   assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
 });
 
@@ -115,9 +119,12 @@ test('G13v0-3: definition census by block', () => {
   // G14h6 re-pin: the twelve dashboard tracking and
   // geometry names in :root, so both grow by twelve
   // (384 -> 396, 392 -> 404).
+  // G14i0 re-pin: the fourteen styles hex names in
+  // :root, so both grow by fourteen
+  // (396 -> 410, 404 -> 418).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [396, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 404);
+    [410, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 418);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -135,7 +142,8 @@ test('G13v0-3: definition census by block', () => {
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
     // G14d7 re-pin: qc and z families each grow by one.
     // G14f9 re-pin: the space family grows by two.
-    [48, 45, 33, 30, 25, 15, 17, 15, 16, 12, 10, 10]);
+    // G14i0 re-pin: the color family grows by fourteen.
+    [48, 59, 33, 30, 25, 15, 17, 15, 16, 12, 10, 10]);
 });
 
 test('G13v0-4: duplicate exact values are semantic aliases', () => {
@@ -174,7 +182,11 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // other four already exist on the breakpoint and
   // grid scales), so distinct spellings grow by
   // eight (318 -> 326).
-  assert.equal(byValue.size, 326);
+  // G14i0 re-pin: all fourteen hex values are new
+  // spellings to :root, so distinct spellings grow
+  // by fourteen and no duplicate group forms
+  // (326 -> 340).
+  assert.equal(byValue.size, 340);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -207,11 +219,13 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // override, e.g. the td-risk and roster-active scales)
   // with a flipping one, or has no canonical target, so
   // pointing one at another would move a dark value.
+  // G14i0 re-pin: fourteen root-only hex names join,
+  // each a new colour, duplicate groups unmoved.
   const hexDefs = root.filter(([, v]) => /^#[0-9a-f]{6}$/.test(v));
-  assert.equal(hexDefs.length, 138);
+  assert.equal(hexDefs.length, 152);
   const byHex = new Map();
   for (const [n, v] of hexDefs) byHex.set(v, [...(byHex.get(v) || []), n]);
-  assert.equal(byHex.size, 124);
+  assert.equal(byHex.size, 138);
   assert.equal([...byHex.values()].filter((ns) => ns.length > 1).length, 11);
 });
 
@@ -282,7 +296,16 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial',
+    // G14i0: the fourteen styles hex names join the
+    // unused list until the styles consumer rides
+    '--color-brand-bg-soft', '--color-brand-border-soft',
+    '--color-danger-border-soft', '--color-danger-ink-deep',
+    '--color-focus-border', '--color-muted-ink',
+    '--color-partial', '--color-partial-bg',
+    '--color-partial-border', '--color-partial-ink',
+    '--color-pending-border', '--color-pending-ink',
+    '--color-success-border-soft', '--color-success-ink-deep',
+    '--color-warning-border-soft',
     // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list

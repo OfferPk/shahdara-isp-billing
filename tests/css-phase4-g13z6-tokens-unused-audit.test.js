@@ -69,7 +69,10 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14h6 re-pin: the twelve dashboard tracking and
   // geometry names in :root (392 -> 404 names); they
   // join the unused list below the same way.
-  assert.equal(names.length, 404);
+  // G14i0 re-pin: the fourteen styles hex names in
+  // :root (404 -> 418 names); they join the unused
+  // list below the same way.
+  assert.equal(names.length, 418);
   // G14c6 re-pin: the nav offline banner adopted --z-nav,
   // so one more name has a consumer and the unused list
   // below drops it.
@@ -91,7 +94,16 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   assert.deepEqual(unused, [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
-    '--color-partial',
+    // G14i0: the fourteen styles hex names join the
+    // unused list until the styles consumer rides
+    '--color-brand-bg-soft', '--color-brand-border-soft',
+    '--color-danger-border-soft', '--color-danger-ink-deep',
+    '--color-focus-border', '--color-muted-ink',
+    '--color-partial', '--color-partial-bg',
+    '--color-partial-border', '--color-partial-ink',
+    '--color-pending-border', '--color-pending-ink',
+    '--color-success-border-soft', '--color-success-ink-deep',
+    '--color-warning-border-soft',
     // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list
@@ -192,6 +204,8 @@ test('G13z6-5: audit verdict is recorded in tokens.css', () => {
   // three (381 -> 384).
   // G14h6 re-pin: the twelve tracking and geometry
   // names grow it by twelve (384 -> 396).
+  // G14i0 re-pin: the fourteen styles hex names grow
+  // it by fourteen (396 -> 410).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [396, 121, 121, 1, 1, 100]);
+    [410, 121, 121, 1, 1, 100]);
 });

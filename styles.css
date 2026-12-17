@@ -1203,6 +1203,15 @@ button:disabled, button[aria-disabled="true"],
   .global-search-control input::placeholder { font-size: 16px; letter-spacing: -0.1px; }
 }
 
+/* Babar phone bug (2026-12-18): at 360px the dashboard search
+   placeholder clipped at "methoc" against the search icon. The
+   input itself stays 16px (iOS zoom floor); only the placeholder
+   shrinks on small phones so the full hint fits beside the icon,
+   in English and Urdu alike. */
+@media (max-width: 480px) {
+  #globalCustomerSearch::placeholder { font-size: var(--text-sm); letter-spacing: 0;}
+}
+
 
 /* Manual status choices remain full-size controls on desktop as well as mobile. */
 .service-choice { min-height: 44px; padding: 7px 9px; font-size: 13px; }

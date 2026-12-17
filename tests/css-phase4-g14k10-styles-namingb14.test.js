@@ -39,7 +39,7 @@ test('G14k10-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-pale-slate)').length - 1, 4);
   assert.equal(styles.split('var(--color-dim-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-mist-line)').length - 1, 3);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6988,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6989 /* search-placeholder 14px hint +1 */, 
     'token reads');
 });
 

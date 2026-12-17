@@ -47,11 +47,11 @@ test('G14h1: modal tokens exact, defined once, never flipped', () => {
 
 test('G14h1: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 17);
+  assert.equal(px.length, 12); // G14h4: grid minimums ride tokens
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'max-width': 1, 'grid-template-columns': 5,
+    'max-width': 1, // G14h4: grid tracks leave the px tail
     'letter-spacing': 4, flex: 2, 'min-width': 2,
     'min-height': 1, 'max-height': 1, width: 1,
   });
@@ -67,7 +67,7 @@ test('G14h1: tail is tracks, fractions and one-off geometry only', () => {
 });
 
 test('G14h1: sheet fences — var reads up sixty-three, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2465);
+  assert.equal(count(/var\(--/g), 2470) // G14h4: grid rides add five var reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

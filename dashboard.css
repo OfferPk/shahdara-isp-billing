@@ -44,7 +44,7 @@
 /* Quick Actions Region */
 .dashboard-quick-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-170), 1fr));
   gap: var(--space-2-5);
   margin: calc(var(--space-2-5) + var(--space-1)) 0 var(--space-4);
   overflow-wrap: anywhere;
@@ -3503,7 +3503,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .srv6-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2-5);
   margin: var(--space-3) 0;
   overflow-wrap: anywhere;
@@ -4465,7 +4465,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .worklists-card-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2-5);
   margin: var(--space-1) 0;
   overflow-wrap: anywhere;
@@ -4909,7 +4909,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 /* Rules Form Pane */
 .worklist-rules-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-200), 1fr));
   gap: calc(var(--space-2-5) + var(--space-1));
   margin: var(--space-2-5) 0;
   overflow-wrap: anywhere;
@@ -5224,7 +5224,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .staff-perf-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2);
   overflow-wrap: anywhere;
 }

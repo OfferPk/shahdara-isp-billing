@@ -4268,15 +4268,16 @@ button.expense-roznamcha-badge {
 .expense-budget-editor-title { margin: 0 0 var(--space-1); font-size: var(--text-md); color: var(--ink); overflow-wrap: break-word; }
 .expense-budget-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .expense-budget-editor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
+.expense-budget-editor-name { min-width: 0; }
 .expense-budget-editor-input {
   width: 110px;
-  min-height: 36px;
+  min-height: 44px;
   padding: var(--space-1) var(--space-2);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--ink);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-variant-numeric: var(--numeric);
 }
 .expense-budget-alerts { margin: var(--space-3) 0; padding: var(--space-3); border: var(--border-width) solid var(--amber); border-radius: var(--radius-md); background: var(--amber-bg); overflow-wrap: break-word; }

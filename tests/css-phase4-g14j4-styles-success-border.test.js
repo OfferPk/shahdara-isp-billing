@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j4-1: census — success border closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 797 /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 418 /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'distinct hex');
+  assert.equal(hexes.length, 779 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 415 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */, 'distinct hex');
   assert.equal(lower.split('#bbf7d0').length - 1, 0, 'success border literals left');
 });
 
 test('G14j4-2: every success border site rides its name', () => {
   assert.equal(styles.split('var(--color-success-border-soft)').length - 1, 13);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6831 /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6849 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
     'token reads');
 });
 

@@ -174,7 +174,7 @@ test('Polish E (21): the Wada banner rows are real pills with state borders', ()
   const onTrack = styles.match(/\.wada-banner-on-track\{[^}]*\}/);
   assert.ok(onTrack && onTrack[0].includes('background:var(--color-paid-bg)') /* G42aa */ && onTrack[0].includes('border:1px solid #b7e1cd'), 'on-track keeps its green with a matching border');
   const overdue = styles.match(/\.wada-banner-overdue\{[^}]*\}/);
-  assert.ok(overdue && overdue[0].includes('background:#fdeceb') && overdue[0].includes('border:1px solid #f0dbd8'), 'overdue keeps its red with a matching border');
+  assert.ok(overdue && overdue[0].includes('background:#fdeceb') && overdue[0].includes('border:1px solid var(--color-danger-border-faint)'), 'overdue keeps its red with a matching border');
 });
 
 test('Polish E (21): the Wada none line, health line and history rows are pills; the quick-form labels are plain text', () => {
@@ -252,7 +252,7 @@ test('Polish E ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 404 /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 401 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

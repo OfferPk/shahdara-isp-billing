@@ -21,6 +21,11 @@ import { sanitizeInstallRequests } from './install-tracker.js';
 import { sanitizePendingWorks } from './pending-works.js';
 import { sanitizeBillingGroups } from './group-billing.js';
 import { sanitizeSuspensePayments } from './suspense-payments.js';
+import { normalizeAdvanceAllocationList } from './advance-allocation.js';
+import { normalizePartPaymentAllocationList } from './part-payment-rules.js';
+import { normalizeSplitReceiptList } from './split-payments.js';
+import { normalizeBankCreditList } from './bank-credits.js';
+import { normalizeSettlementList } from './collector-settlements.js';
 import { sanitizeDeadPorts } from './splitter-port-swap.js';
 import { sanitizeFeederCables } from './dark-fiber-finder.js';
 import { sanitizeFieldBagMovements } from './field-bag-stock.js';
@@ -5354,6 +5359,46 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     const cleaned = sanitizeSuspensePayments(options.suspensePayments);
     if (cleaned.length) document.settings = { ...(document.settings || {}), suspensePayments: cleaned };
   }
+  // Backup Tier-1: advance allocations (money paid ahead for future months) live outside the ledger state
+  // (localStorage key shahdara_advance_allocations_v1), so they travel in an optional
+  // `settings.advanceAllocations` section. Written only when at least one record
+  // exists; readers that predate it ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.advanceAllocations) && options.advanceAllocations.length) {
+    const cleaned = normalizeAdvanceAllocationList(options.advanceAllocations);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), advanceAllocations: cleaned };
+  }
+  // Backup Tier-1: part-payment allocations (how a part payment was spread over bills) live outside the ledger state
+  // (localStorage key shahdara_part_payment_allocations_v1), so they travel in an optional
+  // `settings.partPaymentAllocations` section. Written only when at least one record
+  // exists; readers that predate it ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.partPaymentAllocations) && options.partPaymentAllocations.length) {
+    const cleaned = normalizePartPaymentAllocationList(options.partPaymentAllocations);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), partPaymentAllocations: cleaned };
+  }
+  // Backup Tier-1: split receipts (one receipt paid across methods) live outside the ledger state
+  // (localStorage key shahdara_split_receipts_v1), so they travel in an optional
+  // `settings.splitReceipts` section. Written only when at least one record
+  // exists; readers that predate it ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.splitReceipts) && options.splitReceipts.length) {
+    const cleaned = normalizeSplitReceiptList(options.splitReceipts);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), splitReceipts: cleaned };
+  }
+  // Backup Tier-1: bank credits (money that arrived in the bank) live outside the ledger state
+  // (localStorage key shahdara_bank_credits_v1), so they travel in an optional
+  // `settings.bankCredits` section. Written only when at least one record
+  // exists; readers that predate it ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.bankCredits) && options.bankCredits.length) {
+    const cleaned = normalizeBankCreditList(options.bankCredits);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), bankCredits: cleaned };
+  }
+  // Backup Tier-1: collector settlement statements live outside the ledger state
+  // (localStorage key shahdara_collector_settlements_v1), so they travel in an optional
+  // `settings.collectorSettlements` section. Written only when at least one record
+  // exists; readers that predate it ignore the field.
+  if (options && typeof options === 'object' && Array.isArray(options.collectorSettlements) && options.collectorSettlements.length) {
+    const cleaned = normalizeSettlementList(options.collectorSettlements);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), collectorSettlements: cleaned };
+  }
   // SISP-152: dead splitter-port lockouts live outside the ledger state
   // (localStorage key sisp_dead_ports_v1), so they travel in an optional
   // `settings.deadPorts` section. Written only when at least one port is
@@ -6338,6 +6383,136 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       conflicts.push({ customerNumber:null, name:'', field:'Suspense payment records differ from this device' });
     }
   }
+  // Backup Tier-1 advanceAllocations: optional register section (see
+  // createJsonBackup). Safe-merge rule, same as suspense payments:
+  // adopt the backup's records only when this device has none
+  // stored yet; when both sides hold different real records, keep
+  // existing + conflict (money records are never silently
+  // overwritten). A backup that predates the section leaves the
+  // device's records untouched.
+  let advanceAllocations = null;
+  const rawIncomingAdvanceAllocations = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.advanceAllocations
+    : undefined;
+  if (Array.isArray(rawIncomingAdvanceAllocations) && rawIncomingAdvanceAllocations.length) {
+    const incomingAdvanceAllocations = normalizeAdvanceAllocationList(rawIncomingAdvanceAllocations);
+    const currentAdvanceAllocations = (options && typeof options === 'object' && Array.isArray(options.currentAdvanceAllocations))
+      ? normalizeAdvanceAllocationList(options.currentAdvanceAllocations)
+      : [];
+    if (incomingAdvanceAllocations.length && sameJson(incomingAdvanceAllocations, currentAdvanceAllocations)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingAdvanceAllocations.length && (!options?.currentAdvanceAllocationsStored || currentAdvanceAllocations.length === 0)) {
+      advanceAllocations = incomingAdvanceAllocations;
+      counts.advanceAllocationsRestored = 1;
+      counts.changes++;
+    } else if (incomingAdvanceAllocations.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Advance allocation records differ from this device' });
+    }
+  }
+  // Backup Tier-1 partPaymentAllocations: optional register section (see
+  // createJsonBackup). Safe-merge rule, same as suspense payments:
+  // adopt the backup's records only when this device has none
+  // stored yet; when both sides hold different real records, keep
+  // existing + conflict (money records are never silently
+  // overwritten). A backup that predates the section leaves the
+  // device's records untouched.
+  let partPaymentAllocations = null;
+  const rawIncomingPartPaymentAllocations = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.partPaymentAllocations
+    : undefined;
+  if (Array.isArray(rawIncomingPartPaymentAllocations) && rawIncomingPartPaymentAllocations.length) {
+    const incomingPartPaymentAllocations = normalizePartPaymentAllocationList(rawIncomingPartPaymentAllocations);
+    const currentPartPaymentAllocations = (options && typeof options === 'object' && Array.isArray(options.currentPartPaymentAllocations))
+      ? normalizePartPaymentAllocationList(options.currentPartPaymentAllocations)
+      : [];
+    if (incomingPartPaymentAllocations.length && sameJson(incomingPartPaymentAllocations, currentPartPaymentAllocations)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingPartPaymentAllocations.length && (!options?.currentPartPaymentAllocationsStored || currentPartPaymentAllocations.length === 0)) {
+      partPaymentAllocations = incomingPartPaymentAllocations;
+      counts.partPaymentAllocationsRestored = 1;
+      counts.changes++;
+    } else if (incomingPartPaymentAllocations.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Part-payment allocation records differ from this device' });
+    }
+  }
+  // Backup Tier-1 splitReceipts: optional register section (see
+  // createJsonBackup). Safe-merge rule, same as suspense payments:
+  // adopt the backup's records only when this device has none
+  // stored yet; when both sides hold different real records, keep
+  // existing + conflict (money records are never silently
+  // overwritten). A backup that predates the section leaves the
+  // device's records untouched.
+  let splitReceipts = null;
+  const rawIncomingSplitReceipts = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.splitReceipts
+    : undefined;
+  if (Array.isArray(rawIncomingSplitReceipts) && rawIncomingSplitReceipts.length) {
+    const incomingSplitReceipts = normalizeSplitReceiptList(rawIncomingSplitReceipts);
+    const currentSplitReceipts = (options && typeof options === 'object' && Array.isArray(options.currentSplitReceipts))
+      ? normalizeSplitReceiptList(options.currentSplitReceipts)
+      : [];
+    if (incomingSplitReceipts.length && sameJson(incomingSplitReceipts, currentSplitReceipts)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingSplitReceipts.length && (!options?.currentSplitReceiptsStored || currentSplitReceipts.length === 0)) {
+      splitReceipts = incomingSplitReceipts;
+      counts.splitReceiptsRestored = 1;
+      counts.changes++;
+    } else if (incomingSplitReceipts.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Split receipt records differ from this device' });
+    }
+  }
+  // Backup Tier-1 bankCredits: optional register section (see
+  // createJsonBackup). Safe-merge rule, same as suspense payments:
+  // adopt the backup's records only when this device has none
+  // stored yet; when both sides hold different real records, keep
+  // existing + conflict (money records are never silently
+  // overwritten). A backup that predates the section leaves the
+  // device's records untouched.
+  let bankCredits = null;
+  const rawIncomingBankCredits = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.bankCredits
+    : undefined;
+  if (Array.isArray(rawIncomingBankCredits) && rawIncomingBankCredits.length) {
+    const incomingBankCredits = normalizeBankCreditList(rawIncomingBankCredits);
+    const currentBankCredits = (options && typeof options === 'object' && Array.isArray(options.currentBankCredits))
+      ? normalizeBankCreditList(options.currentBankCredits)
+      : [];
+    if (incomingBankCredits.length && sameJson(incomingBankCredits, currentBankCredits)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingBankCredits.length && (!options?.currentBankCreditsStored || currentBankCredits.length === 0)) {
+      bankCredits = incomingBankCredits;
+      counts.bankCreditsRestored = 1;
+      counts.changes++;
+    } else if (incomingBankCredits.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Bank credit records differ from this device' });
+    }
+  }
+  // Backup Tier-1 collectorSettlements: optional register section (see
+  // createJsonBackup). Safe-merge rule, same as suspense payments:
+  // adopt the backup's records only when this device has none
+  // stored yet; when both sides hold different real records, keep
+  // existing + conflict (money records are never silently
+  // overwritten). A backup that predates the section leaves the
+  // device's records untouched.
+  let collectorSettlements = null;
+  const rawIncomingCollectorSettlements = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.collectorSettlements
+    : undefined;
+  if (Array.isArray(rawIncomingCollectorSettlements) && rawIncomingCollectorSettlements.length) {
+    const incomingCollectorSettlements = normalizeSettlementList(rawIncomingCollectorSettlements);
+    const currentCollectorSettlements = (options && typeof options === 'object' && Array.isArray(options.currentCollectorSettlements))
+      ? normalizeSettlementList(options.currentCollectorSettlements)
+      : [];
+    if (incomingCollectorSettlements.length && sameJson(incomingCollectorSettlements, currentCollectorSettlements)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingCollectorSettlements.length && (!options?.currentCollectorSettlementsStored || currentCollectorSettlements.length === 0)) {
+      collectorSettlements = incomingCollectorSettlements;
+      counts.collectorSettlementsRestored = 1;
+      counts.changes++;
+    } else if (incomingCollectorSettlements.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Collector settlement records differ from this device' });
+    }
+  }
   // SISP-152 dead ports: optional lockout section (see createJsonBackup).
   // Safe-merge rule, same as suspense payments: adopt the backup's
   // lockouts only when this device has none stored yet; when both sides
@@ -6961,5 +7136,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

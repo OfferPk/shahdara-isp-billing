@@ -24,11 +24,11 @@ test('G14f7: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/translateX\(var\(--space-0-5\)\)/g), 2);
   assert.equal(count(/text-underline-offset: var\(--space-0-5\)/g), 1);
   assert.equal(count(/contain-intrinsic-size: auto var\(--space-6\)/g), 3);
-  assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 1);
-  // The ridden literals are gone; one 1px offset is the tail.
+  assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 2); // G14g1: second offset rides too
+  // The ridden literals are gone; G14g1 rides the last 1px offset too.
   assert.equal(count(/min-height: 44px/g), 0);
   assert.equal(count(/outline-offset: 2px/g), 0);
-  assert.equal(count(/outline-offset: 1px/g), 1);
+  assert.equal(count(/outline-offset: 1px/g), 0); // G14g1: rides --space-0-25
   assert.equal(count(/contain-intrinsic-size: auto 24px/g), 0);
 });
 
@@ -44,14 +44,14 @@ test('G14f7: ridden tokens exact, defined once, never flipped', () => {
 
 test('G14f7: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 128);
+  assert.equal(px.length, 104); // G14g1: twenty-four more ride
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'max-width': 64, height: 11, width: 11, 'min-height': 11,
-    'contain-intrinsic-size': 6, 'grid-template-columns': 5,
-    'letter-spacing': 4, transform: 3, top: 3, flex: 3,
-    'min-width': 3, 'max-height': 2, 'outline-offset': 2,
+    'max-width': 64, height: 6, width: 6, 'min-height': 9,
+    'contain-intrinsic-size': 2, 'grid-template-columns': 5,
+    'letter-spacing': 4, flex: 3,
+    'min-width': 3, 'max-height': 2, // G14g1: top/transform/outline lanes closed
   });
 });
 
@@ -67,7 +67,7 @@ test('G14f7: no spacing px literal hides in the tail', () => {
 });
 
 test('G14f7: sheet fences — var reads up twenty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2316);
+  assert.equal(count(/var\(--/g), 2348); // G14g1: +32 var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

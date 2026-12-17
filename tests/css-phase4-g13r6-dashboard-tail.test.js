@@ -22,7 +22,7 @@ const count = (re) => [...css.matchAll(re)].length;
 test('G13r6-1: the 18px line-height rides the exact token', () => {
   assert.ok(css.includes(
     '.collector-rank-tag {\n  display: inline-block;\n' +
-    '  width: 18px;\n  height: 18px;\n' +
+    '  width: var(--space-4-5);\n  height: var(--space-4-5);\n' + // G14g1: icon size rides the step
     '  line-height: var(--leading-px-18);'));
   assert.equal(count(/line-height:\s*18px;/g), 0);
   // Defined once at the identical value, never redefined.

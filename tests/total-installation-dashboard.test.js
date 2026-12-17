@@ -376,7 +376,7 @@ test('total-install G2b: the scoped strip override is in a reduced-motion block 
   assert.equal(hiddenStates.length, 1, 'exactly one opacity: 0 in the file (the pop-in from-state)');
   const popInAt = dashboardCss.indexOf('@keyframes total-install-pop-in');
   assert.ok(popInAt >= 0, 'the pop-in keyframes exist');
-  assert.ok(dashboardCss.indexOf('from { opacity: 0; transform: translateY(10px); }', popInAt) > popInAt, 'that one sits in the pop-in from-state');
+  assert.ok(dashboardCss.indexOf('from { opacity: 0; transform: translateY(var(--space-2-5)); }', popInAt) > popInAt, 'that one sits in the pop-in from-state'); // G14g1: 10px rides the step
 });
 
 test('total-install G2b: the strip tokens exist with the decided light + dark values', () => {

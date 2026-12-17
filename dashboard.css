@@ -70,7 +70,7 @@
 
 @media (hover: hover) {
   .quick-action-tile:hover {
-    transform: translateY(-2px);
+    transform: translateY(calc(-1 * var(--space-0-5)));
     border-color: var(--green);
     box-shadow: var(--dash-shadow-6-16-brand9);
   }
@@ -89,8 +89,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: calc(var(--space-8) + var(--space-1));
+  height: calc(var(--space-8) + var(--space-1));
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   color: var(--green);
@@ -552,7 +552,7 @@
   overscroll-behavior-x: contain;
   margin-top: var(--space-2-5);
   position: sticky;
-  top: 78px;
+  top: var(--topbar-height);
   z-index: var(--z-2);
   /* Home Tab M3 polish (user decision 2026-11-22): hide the gray
      scrollbar under the 4 tabs — same shape as .profile-tabs /
@@ -566,10 +566,10 @@
    (78px) at every width, floating 20-22px below the phone topbar
    (58px at <=620, 56px at <=380). Match the .profile-tabs pattern. */
 @media (max-width: 620px) {
-  .dashboard-charts-tabs { top: 58px; }
+  .dashboard-charts-tabs { top: var(--topbar-height); }
 }
 @media (max-width: 380px) {
-  .dashboard-charts-tabs { top: 56px; }
+  .dashboard-charts-tabs { top: var(--topbar-height); }
 }
 
 .dashboard-charts-tab-button {
@@ -2062,8 +2062,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: var(--btn-min-h-lg);
+  height: var(--btn-min-h-lg);
   border-radius: 50%;
   background: color-mix(in srgb, var(--color-brand-600) 8%, transparent);
   color: var(--color-brand-600);
@@ -4077,8 +4077,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 /* Home Dashboard polish (A2): the Share2 SVG next to the label
    (18px, the QC-modal precedent for an 18px icon beside 14px text). */
 .home-share-menu-summary svg {
-  width: 18px;
-  height: 18px;
+  width: var(--space-4-5);
+  height: var(--space-4-5);
 }
 .home-share-menu-summary::-webkit-details-marker {
   display: none;
@@ -4128,7 +4128,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 @media (hover: hover) {
   .home-primary-btn:hover {
-    transform: translateY(-2px);
+    transform: translateY(calc(-1 * var(--space-0-5)));
     box-shadow: var(--dash-shadow-6-18-brand12);
   }
 }
@@ -4336,7 +4336,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
   .home-primary-btn {
     padding: var(--space-2) var(--space-2-5);
-    min-height: 52px;
+    min-height: calc(var(--btn-min-h-lg) + var(--space-1));
     gap: var(--space-2);
   }
   .home-primary-icon {
@@ -5318,8 +5318,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .collector-rank-tag {
   display: inline-block;
-  width: 18px;
-  height: 18px;
+  width: var(--space-4-5);
+  height: var(--space-4-5);
   line-height: var(--leading-px-18);
   text-align: center;
   border-radius: var(--radius-pill);
@@ -5680,7 +5680,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   100% { transform: translateX(420%); }
 }
 @keyframes total-install-pop-in {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(var(--space-2-5)); }
   to { opacity: 1; transform: translateY(0); }
 }
 /* Clip family G13a (4b-6 + 4ad-3): dashboard text, name, label and
@@ -6130,8 +6130,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   overflow-wrap: anywhere;
 }
 .expired-hold-check {
-  width: 18px;
-  height: 18px;
+  width: var(--space-4-5);
+  height: var(--space-4-5);
   flex-shrink: 0;
   accent-color: var(--green);
 }
@@ -6421,7 +6421,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .hwaudit-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 26px;
+  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6524,7 +6524,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .revleak-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 26px;
+  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6659,7 +6659,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .winback-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 26px;
+  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6757,7 +6757,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .advance-holder-row {
   display: flex;
   content-visibility: auto;
-  contain-intrinsic-size: auto 26px;
+  contain-intrinsic-size: auto calc(var(--space-6) + var(--space-0-5));
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -6896,7 +6896,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border-radius: var(--radius-sm);
   padding: var(--space-1-5) var(--space-2);
   font: inherit;
-  min-height: 36px;
+  min-height: calc(var(--space-8) + var(--space-1));
   /* Home Dashboard overhaul: a month input with no width clips
      "November 2026" as "November 20" — 170px fits the full month
      name plus the native picker affordance at 360px. */
@@ -7255,7 +7255,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
   .selected-row, .active-row {
     outline: var(--border-width-2) solid Highlight;
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--space-0-5));
   }
 }
 @media (prefers-contrast: more) {
@@ -7282,7 +7282,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   .chart-range-btn.is-active,
   .heatmap-filter-btn.is-active {
     outline: var(--border-width-2) solid Highlight;
-    outline-offset: 1px;
+    outline-offset: var(--space-0-25);
   }
 }
 @media (prefers-contrast: more) {

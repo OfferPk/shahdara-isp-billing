@@ -14552,7 +14552,23 @@ export const VISIBLE_TEXT_UR = {
   'HOLD RETURNS': 'ہولڈ واپسی',
   'Hold expiry and resume queue': 'ہولڈ ختم ہونے اور بحالی کی قطار',
   'Holds ending in the picked window, plus every overdue resume.': 'منتخب مدت میں ختم ہونے والے ہولڈز، اور ہر تاخیر شدہ بحالی۔',
-  'Confirm resumption': 'بحالی کی تصدیق کریں'
+  'Confirm resumption': 'بحالی کی تصدیق کریں',
+  // CSS Phase 4 G22n9 (content-words slice 192): the wider
+  // census continues with the non-payment suspension words,
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible only.
+  'NON-PAYMENT': 'عدم ادائیگی',
+  'Non-payment suspension record and reconnection checklist': 'عدم ادائیگی پر معطلی کا ریکارڈ اور بحالی کی چیک لسٹ',
+  'Dated suspensions with a reconnection checklist.': 'تاریخ والی معطلیاں، بحالی کی چیک لسٹ کے ساتھ۔',
+  '+ Record Suspension': '+ معطلی ریکارڈ کریں',
+  'Record suspension': 'معطلی ریکارڈ کریں',
+  'Mark checklist complete': 'چیک لسٹ مکمل نشان لگائیں',
+  'Reconnect customer': 'کسٹمر بحال کریں',
+  'Reopen suspension': 'معطلی دوبارہ کھولیں',
+  'Remove suspension': 'معطلی ہٹائیں',
+  'MOVES': 'منتقلی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

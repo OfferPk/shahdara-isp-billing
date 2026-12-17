@@ -14841,7 +14841,23 @@ export const VISIBLE_TEXT_UR = {
   'Explain a credit instead of matching it': 'ملانے کے بجائے کریڈٹ کی وضاحت کریں',
   'Record explanation': 'وضاحت درج کریں',
   'Closed-period posting and backdating guard': 'بند مدت اندراج اور پرانی تاریخ محافظ',
-  'Closed periods': 'بند مدتیں'
+  'Closed periods': 'بند مدتیں',
+  // CSS Phase 4 G22p7 (content-words slice 210): the wider
+  // census continues with the held-posting and
+  // closed-period guard words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Held for review': 'جائزے کے لیے روکا گیا',
+  'Record a closed period here': 'یہاں بند مدت درج کریں',
+  'Record closed period': 'بند مدت درج کریں',
+  'Check a date against the guard': 'محافظ کے مقابل تاریخ جانچیں',
+  'Hold an entry dated in a closed period': 'بند مدت کی تاریخ والا اندراج روکیں',
+  'Hold for review': 'جائزے کے لیے روکیں',
+  'Approve a held entry': 'روکا گیا اندراج منظور کریں',
+  'Approve and post': 'منظور کر کے درج کریں',
+  'Due-date weekend and holiday shift rule': 'آخری تاریخ اختتام ہفتہ اور تعطیل منتقلی اصول',
+  'Shift rules': 'منتقلی اصول'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

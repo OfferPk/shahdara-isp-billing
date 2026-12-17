@@ -4824,7 +4824,20 @@ button:not([hidden]).help-info-btn {
   .qc-date-chip { min-height: 38px; display: inline-flex; align-items: center; }
   .loose-change-chip { min-height: 44px; }
   .qc-search-clear { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  .qc-search-input { padding-right: 56px; }
+  /* RTL clear-button clearance (2026-12-17): the 44px clear button sits
+     at inset-inline-end:10px, so text needs 56px on the inline-end
+     side in BOTH directions. The old physical padding-right:56px was
+     the wrong side in Urdu/RTL, and nav.css's RTL rule
+     ([dir="rtl"] .qc-search-input, specificity 0,2,0) capped the end
+     side at 38px, sliding the last ~16px of a long search under the
+     ×. Scoping to #quickCollectModal (1,1,0) beats that rule without
+     touching nav.css, and padding-inline-end follows direction. The
+     collect-setup search shares .qc-search-input but has no clear
+     button, so it no longer carries the dead 56px either. With the
+     voice mic shown the clear button shifts to inset-inline-end:52px
+     past the 36px mic + 6px gap, which still lands its inner edge
+     54px from the input's end edge — 56px covers both states. */
+  #quickCollectModal .qc-search-input { padding-inline-end: 56px; }
   /* Quick Collect polish (2026-11-17, D11): the Step 2 header is one
      line now — the bar never wraps, the identity truncates with an
      ellipsis (full name in the title attr), and the due box never

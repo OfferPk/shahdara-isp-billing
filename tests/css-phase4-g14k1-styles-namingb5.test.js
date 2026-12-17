@@ -20,8 +20,8 @@ const lower = styles.toLowerCase();
 
 test('G14k1-1: census — Naming-B next hues close, distinct falls by three', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 666 /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 391 /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 654 /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 388 /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */, 'distinct hex');
   assert.equal(lower.split('#426459').length - 1, 0, 'action ink literals left');
   assert.equal(lower.split('#fbfdfc').length - 1, 0, 'surface card literals left');
   assert.equal(lower.split('#60736b').length - 1, 0, 'muted ink literals left');
@@ -31,7 +31,7 @@ test('G14k1-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-action-ink-green)').length - 1, 6);
   assert.equal(styles.split('var(--color-surface-card-faint)').length - 1, 6);
   assert.equal(styles.split('var(--color-muted-ink-green)').length - 1, 6);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6962 /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6974 /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */,
     'token reads');
 });
 

@@ -3572,7 +3572,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border-color: var(--line);
 }
 
-[data-theme="dark"] .srv6-stat-val {
+[data-theme="dark"] .srv6-stat-val:not(.optimal):not(.degraded):not(.critical) {
   color: var(--dk-ink);
 }
 
@@ -5224,7 +5224,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border: var(--border-width) solid var(--line, var(--border-color));
   background: var(--surface);
   color: var(--ink);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
 }
 
 .staff-perf-search-wrap {

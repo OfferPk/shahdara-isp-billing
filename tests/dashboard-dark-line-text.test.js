@@ -18,7 +18,7 @@ const DARK_TEXT_RULES = [
   '.sim-number-input',
   '.ltv-kpi-val',
   '.modal-section-title',
-  '.srv6-stat-val',
+  '.srv6-stat-val:not(.optimal):not(.degraded):not(.critical)',
 ];
 
 test('dashboard dark text rules use var(--dk-ink), never the border token', () => {
@@ -36,4 +36,16 @@ test('dashboard.css has no bare color: var(--line) declaration left', () => {
   assert.doesNotMatch(css, /(^|[;{]\s*)color:\s*var\(--line\)/m);
   // border uses of the token stay exactly as they were
   assert.match(css, /border-color: var\(--line\);/);
+});
+
+test('SRv6 status tints survive dark mode (scope follow-up)', () => {
+  // The unscoped dark rule sat after the status rules at equal
+  // specificity, so Optimal/Degraded/Critical all rendered dk-ink in
+  // dark and the health tint was lost. The dark rule now excludes the
+  // three status classes; degraded/critical ride tokens that flip in
+  // dark, optimal keeps the Plan 590 D4(a) 4.28:1 success near-miss.
+  assert.match(css, /\.srv6-stat-val\.optimal \{[^}]*color: var\(--color-success\);/);
+  assert.match(css, /\.srv6-stat-val\.degraded \{[^}]*color: var\(--color-warning\);/);
+  assert.match(css, /\.srv6-stat-val\.critical \{[^}]*color: var\(--color-danger\);/);
+  assert.doesNotMatch(css, /\[data-theme="dark"\] \.srv6-stat-val \{/);
 });

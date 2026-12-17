@@ -14696,7 +14696,23 @@ export const VISIBLE_TEXT_UR = {
   'Record application': 'درخواست درج کریں',
   'Remove promotion': 'پروموشن ہٹائیں',
   'Remove application': 'درخواست ہٹائیں',
-  'FIELD ROUTES': 'فیلڈ راستے'
+  'FIELD ROUTES': 'فیلڈ راستے',
+  // CSS Phase 4 G22o8 (content-words slice 201): the wider
+  // census continues with the field-route assignment and
+  // loyalty words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Mohalla-to-collector assignment': 'محلے سے وصول کنندہ کی ذمہ داری',
+  'Assign mohalla': 'محلہ مقرر کریں',
+  'Unassign mohalla': 'محلے کی ذمہ داری ختم کریں',
+  'LOYALTY': 'وفاداری',
+  'Long-standing customer recognition list': 'دیرینہ گاہکوں کی قدر دانی فہرست',
+  'Save milestone': 'سنگ میل محفوظ کریں',
+  'Record restart': 'دوبارہ آغاز درج کریں',
+  'Remove restart': 'دوبارہ آغاز ہٹائیں',
+  'Log thank-you sent': 'شکریہ بھیجنے کا اندراج کریں',
+  'ADVANCE PAYMENTS': 'پیشگی ادائیگیاں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

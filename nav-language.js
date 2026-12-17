@@ -14282,7 +14282,24 @@ export const VISIBLE_TEXT_UR = {
   'Customer Profiles': 'کسٹمر پروفائلز',
   'No records yet': 'ابھی کوئی ریکارڈ نہیں',
   'All ledgers · counts · storage size': 'تمام کھاتے · گنتیاں · اسٹوریج سائز',
-  'Dated operational cost': 'تاریخ شدہ آپریشنل لاگت'
+  'Dated operational cost': 'تاریخ شدہ آپریشنل لاگت',
+  // CSS Phase 4 G22m3 (content-words slice 176): the wider
+  // census continues with the safekeep, quick-action,
+  // voice-language, customer-search and profile words,
+  // exact-match like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders, amount
+  // labels and doubled labels stay skipped. The aria lane
+  // is closed, so visible words only.
+  'Safekeep JSON copy': 'حفاظتی JSON نقل',
+  'Copy summary slip': 'خلاصہ پرچی نقل کریں',
+  'Technician swipe wizard': 'ٹیکنیشن سوائپ وزرڈ',
+  'Billed vs Cash vs Dues': 'بل بمقابلہ نقد بمقابلہ بقایا',
+  'Cash vs Expenses': 'نقد بمقابلہ اخراجات',
+  'Voice language': 'آواز کی زبان',
+  'No matching customers.': 'کوئی مماثل کسٹمر نہیں۔',
+  'Not chosen': 'منتخب نہیں',
+  'Profile: Active': 'پروفائل: فعال',
+  'No changes yet': 'ابھی کوئی تبدیلی نہیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

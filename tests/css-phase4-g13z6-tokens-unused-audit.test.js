@@ -86,7 +86,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 399); // G14j2: danger-ink-deep gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 400) /* G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
   // Referenced only by other tokens (the dash shadow tint
   // family reads it through color-mix aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
@@ -96,7 +96,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     // G14i0: the fourteen styles hex names join the
     // unused list until the styles consumer rides
-    '--color-danger-border-soft', // G14j2: danger-ink-deep leaves the unused list
+    // G14j3: danger-border-soft leaves the unused list
     // G14j1: focus-border leaves the unused list
     '--color-partial', // G14i6: partial trio leaves the unused list
     '--color-pending-border', '--color-pending-ink',

@@ -276,7 +276,7 @@ test('delete confirm polish: the top-right ✕ becomes a decorative soft-red tra
   assert.ok(badge.includes('min-width: 44px') && badge.includes('min-height: 44px'), 'the badge overrides the global 34px min-size (components.css) — without this the used width is 34px');
   assert.ok(badge.includes('background: #fef2f2'), 'the badge background is #fef2f2');
   assert.ok(badge.includes('color: #dc2626'), 'the badge colour is #dc2626');
-  assert.ok(badge.includes('border: 1px solid #fecaca'), 'the badge border is 1px #fecaca');
+  assert.ok(badge.includes('border: 1px solid var(--color-danger-border-soft)'), 'the badge border is 1px #fecaca');
   const badgeDisabled = centredBlock('.mobile-action-sheet.profile-delete-centered .sheet-close-btn:disabled {');
   assert.ok(badgeDisabled.includes('opacity: 1'), 'the disabled badge must stay fully opaque (the global disabled rule dims to .58)');
 });
@@ -294,7 +294,7 @@ test('delete confirm polish: duplicate paragraph gone — warning box + undo lin
   // the colon, matching the file's minified style).
   const warning = centredBlock('.profile-delete-warning{');
   assert.ok(warning.includes('background:#fef2f2'), 'the warning box background is #fef2f2');
-  assert.ok(warning.includes('border:1px solid #fecaca'), 'the warning box border is 1px #fecaca');
+  assert.ok(warning.includes('border:1px solid var(--color-danger-border-soft)'), 'the warning box border is 1px #fecaca');
   assert.ok(warning.includes('border-radius:var(--ds-radius)'), 'the warning box radius is 12px');
   assert.ok(warning.includes('padding:var(--space-3)'), 'the warning box padding is 12px');
   assert.ok(warning.includes('font-size:0.85rem'), 'the warning box font is 0.85rem');

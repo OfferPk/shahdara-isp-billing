@@ -472,7 +472,7 @@ test('r2 R4b: Critical renders rose/red by CATEGORY', () => {
   assert.ok(cls && cls.includes('health-critical'), `Critical pill carries .health-critical: ${cls}`);
   // Phase 1 (D6): the category rules are hardened with !important, so
   // the regex allows the optional `!important` after each value.
-  assert.match(styles, /\.customer-card-health-pill\.health-critical \{[^}]*background: #ffebea(?: !important)?;[^}]*color: #a3342d(?: !important)?;[^}]*border: 1px solid #fecaca(?: !important)?;/s, 'Critical rule is rose with the #fecaca border (D12)');
+  assert.match(styles, /\.customer-card-health-pill\.health-critical \{[^}]*background: #ffebea(?: !important)?;[^}]*color: #a3342d(?: !important)?;[^}]*border: 1px solid var\(--color-danger-border-soft\)(?: !important)?;/s, 'Critical rule is rose with the #fecaca border (D12)');
 });
 
 test('r2 R4c: Good (≥80) stays green — no category class', () => {
@@ -570,7 +570,7 @@ test('r2 R6a: card padding is 10px 12px in BOTH the base rule and the ≤620px m
 test('r2 R6b: hex cap 613 holds — the Risk/Critical hexes are already in the set (no new hex)', () => {
   const distinct = new Set(styles.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   assert.ok(distinct.size <= 613, `styles.css has ${distinct.size} distinct hex colours, cap is 613 — no new hex`);
-  for (const hex of ['#fffbeb', '#b45309', '#fde68a', '#fecaca', '#475569']) {
+  for (const hex of ['#fffbeb', '#b45309', '#fde68a', '#475569'] /* G14j3: danger border rides its name */) {
     assert.ok(styles.toLowerCase().includes(hex), `Risk/Critical/muted hex ${hex} is in the token set`);
   }
   const compDistinct = new Set(comp.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);

@@ -1,0 +1,55 @@
+// CSS Phase 4 G14j3 — styles danger-border-soft ride.
+// All thirteen danger border declaration sites ride the
+// root-only exact name from G14i0, so no literal
+// remains in styles.css declarations. The name is
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14j3-1: census — danger border closes, distinct falls by one', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 916, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 432, 'distinct hex');
+  assert.equal(lower.split('#fecaca').length - 1, 0, 'danger border literals left');
+});
+
+test('G14j3-2: every danger border site rides its name', () => {
+  assert.equal(styles.split('var(--color-danger-border-soft)').length - 1, 13);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6712,
+    'token reads');
+});
+
+test('G14j3-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-danger-border-soft\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#fecaca']);
+  assert.ok(tokens.indexOf('--color-danger-border-soft:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14j3-4: sample rules carry the name, no literal', () => {
+  for (const sel of ['.customer-card-meta-chip--not-set {',
+    '.profile-delete-warning{',
+    '.expense-actions .delete-incident{',
+    '.home-backup-chip{',
+    '.home-backup-chip-now{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-danger-border-soft)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#fecaca'), sel);
+  }
+});
+
+test('G14j3-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

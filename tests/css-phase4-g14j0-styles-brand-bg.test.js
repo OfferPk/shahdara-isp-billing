@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j0-1: census — brand bg closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 929 /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 433, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
+  assert.equal(hexes.length, 916 /* G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 432 /* G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
   assert.equal(lower.split('#e7f2ec').length - 1, 0, 'brand bg literals left');
 });
 
 test('G14j0-2: every brand bg site rides its name', () => {
   assert.equal(styles.split('var(--color-brand-bg-soft)').length - 1, 25);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6699 /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6712 /* G14j3 danger-border-soft ride +13 */ /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
     'token reads');
 });
 

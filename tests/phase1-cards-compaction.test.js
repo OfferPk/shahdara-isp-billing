@@ -502,7 +502,7 @@ test('p1 G3b: the category rules are hardened (tripled class, G42d8) so they bea
   assert.ok(crit, 'the hardened Critical rule exists');
   assert.match(crit[1], /background:\s*#ffebea;/, 'Critical background is rose');
   assert.match(crit[1], /color:\s*#a3342d;/, 'Critical text is rose');
-  assert.match(crit[1], /border:\s*1px solid #fecaca;/, 'Critical border is rose');
+  assert.match(crit[1], /border:\s*1px solid var\(--color-danger-border-soft\);/, 'Critical border is rose');
 });
 
 test('p1 G3c: a Critical pill carries health-critical + the rose palette', () => {
@@ -526,7 +526,7 @@ test('p1 G3d: the category rules use only hexes already in the 557-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 419, /* G14j2 danger-ink-deep fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

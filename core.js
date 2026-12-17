@@ -2367,7 +2367,7 @@ export function updateManualBaqayaEntry(state, customerId, entryId, fields, refe
   if (existing.settledCents > 0 && moneyCents(clean.amount) !== moneyCents(existing.amount)) throw new Error('This baqaya entry already has payments against it — the amount is locked. Void the payment first to change the amount.');
   const nextEntries = sanitizeManualBaqayaEntries(customer.manualBaqaya)
     .map(entry => entry.id === entryId ? { ...entry, ...clean } : entry);
-  return replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries });
+  return autoUnblockCustomerIfSettled(replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries }), customerId, referenceDate);
 }
 
 /**
@@ -2394,7 +2394,7 @@ export function setManualBaqayaOutstanding(state, customerId, fields, referenceD
   if (!Number.isFinite(amount) || amount < 0) throw new Error('Enter an additional pending amount of zero or more.');
   const targetCents = moneyCents(amount);
   const currentCents = manualBaqayaOutstandingCents(customer);
-  if (targetCents === currentCents) return state;
+  if (targetCents === currentCents) return autoUnblockCustomerIfSettled(state, customerId, referenceDate);
   const date = fields?.date ? checkOptionalDate(fields.date, 'Additional pending date') : dateKey(referenceDate);
   if (!date) throw new Error('Enter the date this additional pending belongs to.');
   if (date > dateKey(referenceDate)) throw new Error('Additional pending date cannot be in the future.');
@@ -2424,7 +2424,10 @@ export function setManualBaqayaOutstanding(state, customerId, fields, referenceD
     if (!adjustment) return entry;
     return { ...entry, adjustments: [...(entry.adjustments ?? []), adjustment] };
   });
-  return replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries });
+  return autoUnblockCustomerIfSettled(
+    replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries }),
+    customerId, referenceDate
+  );
 }
 
 /**
@@ -2494,7 +2497,44 @@ export function clearAllCustomerDue(state, customerId, referenceDate = new Date(
     }, referenceDate);
   }
   next = setManualBaqayaOutstanding(next, customerId, { amount: 0, note: CLEAR_ALL_DUE_NOTE }, referenceDate);
-  return next;
+  return autoUnblockCustomerIfSettled(next, customerId, referenceDate);
+}
+
+/**
+ * Auto-unblock on settlement (2026-12-17, owner request): when a
+ * blocked / temporary-blocked customer's whole collectable due —
+ * open bill balances PLUS manual baqaya PLUS a missing current-month
+ * bill due, the exact figure the due list shows — reaches zero, the
+ * block stamp clears and the service returns to 'active' by itself.
+ * Partial payment keeps the block. The status history keeps the
+ * offline -> active trail (setCustomerBlockState appends it); no
+ * payment or concession history is touched. Archived / FREE records
+ * are frozen and never auto-unblocked. Every money-in write path
+ * that can zero the due routes its result through here: addPayment
+ * (Quick Collect, Field Mode, profile, advance/prepay, suspense,
+ * inbox, shop — all land there), correctPayment, concessions,
+ * first-month waiver, manual-baqaya edits and Clear All Due.
+ */
+export function customerCollectableOutstandingCents(state, customerId, referenceDate = new Date()) {
+  const customer = (state?.customers ?? []).find((entry) => entry.id === customerId);
+  if (!customer) return 0;
+  const allocations = calculatePaymentAllocations(state);
+  let cents = manualBaqayaOutstandingCents(customer);
+  for (const bill of customer.bills ?? []) {
+    const balanceCents = allocations.forMonth?.(customerId, bill.month)?.balanceDueCents;
+    if (Number.isFinite(balanceCents) && balanceCents > 0) cents += balanceCents;
+  }
+  const missingCurrent = missingCurrentMonthBillDue(customer, dateKey(referenceDate).slice(0, 7), allocations);
+  if (missingCurrent?.amountCents > 0) cents += missingCurrent.amountCents;
+  return cents;
+}
+
+export function autoUnblockCustomerIfSettled(state, customerId, referenceDate = new Date()) {
+  const customer = (state?.customers ?? []).find((entry) => entry.id === customerId);
+  if (!customer || customer.archived || customer.isFreeConnection === true) return state;
+  if (!sanitizeCustomerBlock(customer).blockState) return state;
+  if (customerCollectableOutstandingCents(state, customerId, referenceDate) > 0) return state;
+  return setCustomerBlockState(state, customerId, null, referenceDate);
 }
 
 /** Removes a manual baqaya entry. Sharafat 17: remove keeps the old
@@ -2507,7 +2547,7 @@ export function removeManualBaqayaEntry(state, customerId, entryId) {
   if (!existing) throw new Error('Manual baqaya entry not found.');
   if (existing.settledCents > 0) throw new Error('This baqaya entry already has payments against it and cannot be removed. Void the payment first.');
   const nextEntries = sanitizeManualBaqayaEntries(customer.manualBaqaya).filter(entry => entry.id !== entryId);
-  return replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries });
+  return autoUnblockCustomerIfSettled(replaceCustomer(state, customerId, { ...customer, manualBaqaya: nextEntries }), customerId);
 
 }
 
@@ -3096,10 +3136,10 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
         ...b,
         payments: (b.payments ?? []).map(p => p.id === payment.id ? { ...p, clearedWaada: stamp } : p)
       });
-      return clearNextDueDateOverride({ ...nextState, customers: nextState.customers.map(c => c.id !== customerId ? c : cleared) });
+      return autoUnblockCustomerIfSettled(clearNextDueDateOverride({ ...nextState, customers: nextState.customers.map(c => c.id !== customerId ? c : cleared) }), customerId, referenceDate);
     }
   }
-  return clearNextDueDateOverride(nextState);
+  return autoUnblockCustomerIfSettled(clearNextDueDateOverride(nextState), customerId, referenceDate);
 }
 
 /**
@@ -3408,7 +3448,7 @@ export function correctPayment(state, customerId, month, paymentId, fields, refe
     };
   }
   assertDiscountWithinRemainingPayable(state, customerId, month, payment.discount, paymentId, { prepayCoverage: prepayTermsOf(payment) !== null });
-  return { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: c.bills.map(b => b.month !== month ? b : { ...b, payments: b.payments.map(p => p.id === paymentId ? payment : p) }) }) };
+  return autoUnblockCustomerIfSettled({ ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: c.bills.map(b => b.month !== month ? b : { ...b, payments: b.payments.map(p => p.id === paymentId ? payment : p) }) }) }, customerId, referenceDate);
 }
 
 export function deletePayment(state, customerId, month, paymentId, referenceDate = new Date(), options = {}) {
@@ -3559,13 +3599,13 @@ export function waiveLateFeeFromBill(state, customerId, month, { reason = 'Late 
     lateFeeReason: cleanReason,
     amountHistory
   };
-  return {
+  return autoUnblockCustomerIfSettled({
     ...state,
     customers: state.customers.map(c => c.id !== customerId ? c : {
       ...c,
       bills: c.bills.map(b => b.month !== month ? b : updatedBill)
     })
-  };
+  }, customerId, referenceDate);
 }
 
 /**
@@ -3704,13 +3744,13 @@ export function applyConcessionToBill(state, customerId, month, { amount = 0, re
     concessionAppliedAt: localDateTimeValue(referenceDate),
     amountHistory
   };
-  return {
+  return autoUnblockCustomerIfSettled({
     ...state,
     customers: state.customers.map(c => c.id !== customerId ? c : {
       ...c,
       bills: c.bills.map(b => b.month !== month ? b : updatedBill)
     })
-  };
+  }, customerId, referenceDate);
 }
 
 export function removeConcessionFromBill(state, customerId, month, { reason = 'Outage concession removed by owner' } = {}, referenceDate = new Date()) {
@@ -3788,13 +3828,13 @@ export function applyFirstMonthWaiverToBill(state, customerId, month, { reason =
     firstMonthWaivedAt: localDateTimeValue(referenceDate),
     amountHistory
   };
-  return {
+  return autoUnblockCustomerIfSettled({
     ...state,
     customers: state.customers.map(c => c.id !== customerId ? c : {
       ...c,
       bills: c.bills.map(b => b.month !== month ? b : updatedBill)
     })
-  };
+  }, customerId, referenceDate);
 }
 
 export function removeFirstMonthWaiverFromBill(state, customerId, month, { reason = 'Tag removed by owner' } = {}, referenceDate = new Date()) {

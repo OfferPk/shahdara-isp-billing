@@ -393,6 +393,19 @@ export function calculateTopDefaulters(state, {
     ? Math.round((topDefaultersDues / totalReceivablesDues) * 100)
     : 0;
   const criticalDefaultersCount = accounts.filter(item => item.riskCategory === 'critical').length;
+  // Blocked total (2026-12-17, owner request): every blocked /
+  // temporary-blocked user in the ledger, split by kind — not just
+  // the filtered defaulter slice, so the header always answers
+  // "kitne banday blocked hain". Archived / FREE never count.
+  let temporaryBlockedCount = 0;
+  let unpaidBlockedCount = 0;
+  for (const c of customers) {
+    if (c.archived || c.isFreeConnection) continue;
+    const kind = sanitizeCustomerBlock(c).blockState;
+    if (kind === 'temporary') temporaryBlockedCount++;
+    else if (kind === 'unpaid') unpaidBlockedCount++;
+  }
+  const blockedTotalCount = temporaryBlockedCount + unpaidBlockedCount;
   const highDefaultersCount = accounts.filter(item => item.riskCategory === 'high').length;
   const moderateDefaultersCount = accounts.filter(item => item.riskCategory === 'moderate').length;
   const maxSingleDues = accounts.length ? accounts[0].totalOutstanding : 0;
@@ -427,6 +440,9 @@ export function calculateTopDefaulters(state, {
       headerTotalDues: totalReceivablesDues,
       topConcentrationPercent,
       criticalDefaultersCount,
+      blockedTotalCount,
+      temporaryBlockedCount,
+      unpaidBlockedCount,
       highDefaultersCount,
       moderateDefaultersCount,
       maxSingleDues,
@@ -986,6 +1002,7 @@ export function setupTopDefaultersModal(state, {
   const waadaSelect = document.getElementById('topDefaultersWaadaSelect');
 
   const headerTotal = document.getElementById('topDefaultersHeaderTotal');
+  const blockedSummary = document.getElementById('topDefaultersBlockedSummary');
   const kpiTopDues = document.getElementById('topDefaultersKpiTopDues');
   const kpiConcentration = document.getElementById('topDefaultersKpiConcentration');
   const kpiTotalDebt = document.getElementById('topDefaultersKpiTotalDebt');
@@ -1063,6 +1080,11 @@ export function setupTopDefaultersModal(state, {
     // re-rendered on every renderContent, so an Add Amount save that
     // refreshes the modal moves it immediately.
     if (headerTotal) headerTotal.textContent = `${t('qp_total_outstanding')}: PKR ${metrics.headerTotalDues.toLocaleString()}`;
+    // Blocked total + split, live on every render (block / unblock /
+    // auto-unblock after full payment all refresh through here).
+    if (blockedSummary) {
+      blockedSummary.textContent = `⛔ Blocked: ${metrics.blockedTotalCount} (${t('due_block_temporary')} ${metrics.temporaryBlockedCount} · ${t('due_block_unpaid')} ${metrics.unpaidBlockedCount})`;
+    }
 
     // Update KPI summary cards
     if (kpiTopDues) kpiTopDues.textContent = `PKR ${metrics.topDefaultersDues.toLocaleString()}`;

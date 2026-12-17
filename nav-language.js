@@ -14231,7 +14231,24 @@ export const VISIBLE_TEXT_UR = {
   'Active 1-Way Latency': 'فعال یک طرفہ تاخیر',
   'Traffic Forwarding': 'ٹریفک فارورڈنگ',
   'OAM CC Interval': 'OAM CC وقفہ',
-  'Fault Code': 'خرابی کوڈ'
+  'Fault Code': 'خرابی کوڈ',
+  // CSS Phase 4 G22m0 (content-words slice 173): the wider
+  // census continues with the L3VPN prefix, EDFA amplifier
+  // and PTP time-error words, exact-match like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible
+  // words only.
+  'Prefix Headroom': 'پریفکس گنجائش',
+  'MPLS Label Stack': 'MPLS لیبل اسٹیک',
+  'Peak Gain Ripple': 'زیادہ سے زیادہ گین لہر',
+  'Transient Surge': 'عارضی اضافہ',
+  'Amplifier Health Status': 'ایمپلیفائر صحت کی حالت',
+  'Optimal (Clean OSNR Margin)': 'بہترین (صاف OSNR مارجن)',
+  'Max Absolute Time Error': 'زیادہ سے زیادہ مطلق وقت کی خرابی',
+  'Constant Time Error (cTE)': 'مستقل وقت کی خرابی (cTE)',
+  'Dynamic Time Error (dTE)': 'متحرک وقت کی خرابی (dTE)',
+  'Synchronization Health': 'ہم آہنگی کی صحت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

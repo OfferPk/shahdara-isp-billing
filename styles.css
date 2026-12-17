@@ -20090,6 +20090,11 @@ strong.wada-kpi-val.wada-broken-val {
    light and dark themes stay readable. Panels reuse .phase3-metric cards. */
 .expense-tabs{display:flex;gap:6px;overflow-x:auto;margin:2px 0 var(--space-3);padding:var(--space-1);border:1px solid var(--line);border-radius:var(--ds-radius);background:var(--surface-soft);scrollbar-width:none;mask-image:linear-gradient(to right,#000 96%,transparent);-webkit-mask-image:linear-gradient(to right,#000 96%,transparent)}
 .expense-tabs::-webkit-scrollbar{display:none}
+/* Expenses tabs RTL fade (2026-12-17): in Urdu mode the tab row
+   overflows to the LEFT, so the scroll-hint fade belongs on the
+   left edge; the base right-edge fade cut the first (active) tab.
+   Gradient mirrored to left; black keyword, not a hex literal. */
+[dir="rtl"] .expense-tabs{mask-image:linear-gradient(to left,black 96%,transparent);-webkit-mask-image:linear-gradient(to left,black 96%,transparent)}
 .expense-tab-button{flex:1 0 auto;min-height:44px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);padding:7px var(--space-3);font:700 12px/1.2 var(--font-sans);cursor:pointer;white-space:nowrap;touch-action:manipulation}
 .expense-tab-button[aria-selected=true]{border-color:var(--color-brand-700);background:var(--color-brand-700);color:var(--color-neutral-0);box-shadow:0 2px 7px rgba(9,67,56,.15)}
 .expense-tab-button:focus-visible{outline:3px solid #397b5c;outline-offset:2px}

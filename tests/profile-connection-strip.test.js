@@ -53,7 +53,7 @@ test('strip: the static element sits below the title row in the top profile card
   assert.ok(index.includes('🔌'), 'the strip keeps the user-specified plug glyph');
   const rule = styles.match(/\.profile-connection-strip\{[^}]*\}/);
   assert.ok(rule, 'the strip rule must exist');
-  for (const part of ['background:#f0fdf4', 'border:1px solid #bbf7d0', 'border-radius:var(--radius-sm)', 'padding:9px var(--space-3)', 'justify-content:space-between', 'color:#0f172a', 'width:100%', 'font:600 12px/1.3 var(--font-sans)']) {
+  for (const part of ['background:#f0fdf4', 'border:1px solid var(--color-success-border-soft)', 'border-radius:var(--radius-sm)', 'padding:9px var(--space-3)', 'justify-content:space-between', 'color:#0f172a', 'width:100%', 'font:600 12px/1.3 var(--font-sans)']) {
     assert.ok(rule[0].includes(part), `the strip rule must carry ${part}`);
   }
   assert.ok(styles.includes('#profileConnectionStripTitle{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'),

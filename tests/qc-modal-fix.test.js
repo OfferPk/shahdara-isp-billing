@@ -456,7 +456,7 @@ test('ratchet: styles.css stays at 557 distinct hex — the palette is tokens, n
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 418 /* G14j3 danger-border-soft fully ridden */) /* G14j2 danger-ink-deep fully ridden */; // G42m re-pin
+  assert.equal(distinctHex(styles).size, 417 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */) /* G14j2 danger-ink-deep fully ridden */; // G42m re-pin
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });
 

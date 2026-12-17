@@ -405,8 +405,8 @@ test('redesign: banner badge — circular check left of the title; two white chi
   // — pin the redesign white-chip rules by their full text.
   // G42b8 demoted the pill background flags (ID selectors outrank
   // the tint/dark rivals); white chip + border intent unchanged.
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--color-neutral-0); border: 1px solid #bbf7d0; }'), 'still-owes chip must be white with a #bbf7d0 border');
-  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--color-neutral-0); border: 1px solid #bbf7d0; }'), 'saved chip must be white with a #bbf7d0 border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .sow-still-owes { background: var(--color-neutral-0); border: 1px solid var(--color-success-border-soft); }'), 'still-owes chip must be white with a success border');
+  assert.ok(stylesSrc.includes('#quickCollectModal.qc-success-open .qc-success-pills-row .osb-saved-badge { background: var(--color-neutral-0); border: 1px solid var(--color-success-border-soft); }'), 'saved chip must be white with a success border');
 });
 
 test('redesign: copy buttons — receipt badge + Mobile + Urdu; toast feedback; hidden in the no-number state', () => {

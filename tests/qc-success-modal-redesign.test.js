@@ -1,3 +1,4 @@
+// QC receipt dark-name fix: dark-contrast twin for .qc-cust-fullname pinned at file end.
 // G42c8: duplicate close minimum / splice print flags demoted; generic flagged close rule and later print rule still govern.
 // G42t: dark-danger/success-bg literals ride tokens; ratchet re-pinned.
 // G42s: danger-light/deep-green literals ride tokens; ratchet re-pinned.
@@ -840,4 +841,16 @@ test('redesign: capture/print hiding — .is-capturing + @media print hide the f
   assert.ok(pageSrc.includes('close-button modal-close'), '(X) button must carry the .modal-close hook');
   assert.ok(quickCollectSrc.includes('qc-change-pill change-btn'), 'Change buttons must carry the .change-btn hook');
   assert.ok(quickCollectSrc.includes('qc-copy-btn copy-btn'), 'copy buttons must carry the .copy-btn hook');
+});
+
+test('redesign: customer full name stays readable in dark mode', () => {
+  // The base rule in styles.css hard-codes a near-black colour for
+  // light mode; without a dark twin the name vanished on the dark
+  // nested summary container. The dark rule must ride the existing
+  // dark ink token (no new hex literal in dark-contrast.css).
+  const base = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-cust-fullname {');
+  assert.ok(base.includes('color: #0f172a'), 'light-mode full name colour stays the hard-coded near-black');
+  const dark = ruleBlock(darkSrc, '[data-theme="dark"] #quickCollectModal.qc-success-open .qc-cust-fullname {');
+  assert.ok(dark.includes('color: var(--dk-ink)'), 'dark-mode full name must ride the dk-ink token like .qc-meta-val');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(dark), 'dark full-name rule carries no hex literal');
 });

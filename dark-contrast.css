@@ -576,6 +576,11 @@
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-amount-row { border-bottom-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-receipt-label { color: var(--color-info-strong); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-summary-container .qc-meta-val { color: var(--dk-ink); }
+/* The customer full name (Line 2 of the Customer row) keeps a
+   hard-coded near-black colour in styles.css for light mode; on the
+   dark nested container that left the name invisible (contrast
+   about 1.4:1). Ride the same dark ink token as .qc-meta-val. */
+[data-theme="dark"] #quickCollectModal.qc-success-open .qc-cust-fullname { color: var(--dk-ink); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .modal-heading { border-bottom-color: var(--dk-line); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-success-footer { background: var(--ds-nested); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.35); }
 [data-theme="dark"] #quickCollectModal.qc-success-open .qc-title-icon { background: var(--qc-mint-bg); color: var(--qc-emerald-text); }

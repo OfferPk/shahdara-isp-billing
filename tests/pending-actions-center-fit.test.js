@@ -340,7 +340,7 @@ test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', ()
   assert.ok(!pendingSrc.includes('📱 Unshared Receipt'), 'no 📱 emoji left in the badge');
   const badgeSvg = rule(navSrc, '.pending-card-badge svg {');
   assert.ok(badgeSvg.includes('width: var(--space-3)'), 'badge icon renders at 12px (G14h5 space token)');
-  assert.ok(badgeSvg.includes('vertical-align: -2px'), 'badge icon sits on the text baseline');
+  assert.ok(badgeSvg.includes('vertical-align: calc(-1 * var(--space-0-5))'), 'badge icon sits on the text baseline (G14i2: -2px rides --space-0-5)');
 });
 
 // --- ratchets ---

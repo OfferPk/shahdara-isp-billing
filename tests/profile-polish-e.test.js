@@ -129,7 +129,7 @@ test('Polish E (19): the preview form wraps instead of clipping — one flex row
   assert.ok(labelRule && labelRule[0].includes('display:inline-flex'), 'each label is a chip + control row');
   const controlRule = styles.match(/\.pcp-form select,\.pcp-form input\{[^}]*\}/);
   assert.ok(controlRule && controlRule[0].includes('height:38px'), 'controls share one height');
-  assert.ok(controlRule && controlRule[0].includes('border:1px solid #adc9f1'), 'controls share the info-blue border');
+  assert.ok(controlRule && controlRule[0].includes('border:1px solid var(--color-partial-border)') /* G14i8 ride3 close */, 'controls share the info-blue border');
   assert.ok(controlRule && controlRule[0].includes('max-width:100%'), 'controls can never overflow the form');
 });
 
@@ -252,7 +252,7 @@ test('Polish E ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

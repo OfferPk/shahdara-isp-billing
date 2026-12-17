@@ -261,7 +261,7 @@ test('B1: styles.css hex count is 557 (608 + the two Customers List Cards spec l
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 426, /* G14i5 ride4 close: muted hue fully ridden */ 'styles.css stays at 557 distinct hex');
+  assert.equal(hexCount(styles), 423, /* G14i8 ride3 close: partial trio fully ridden */ 'styles.css stays at 557 distinct hex');
 });
 
 // ---- B2: filter panel keeps its controls ------------------------------

@@ -379,7 +379,7 @@ test('p1 G1d: the tenure pill rides the health row as the shrinking middle', () 
   // and weight — not inherited plain text. The chrome stays stripped
   // (background transparent above), so the width is unchanged and the
   // row still fits once the Delete pill (PR #1634) joins it.
-  assert.match(strip, /color:\s*#174b87/, 'the tenure text is the base pill blue, not inherited');
+  assert.match(strip, /color:\s*var\(--color-partial-ink\)/, 'the tenure text is the base pill blue, not inherited'); // G14i8 ride3 close
   assert.match(strip, /font-weight:\s*700/, 'the tenure text is bold (700), not 600');
 });
 
@@ -526,7 +526,7 @@ test('p1 G3d: the category rules use only hexes already in the 557-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

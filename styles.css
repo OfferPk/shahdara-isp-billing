@@ -16170,13 +16170,23 @@ dialog.help-guide-modal.billing-modal {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .defaulter-card-id {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  word-break: normal;
+  overflow-wrap: break-word;
   font-size: 0.9rem;
+}
+
+/* Card layout fix (2026-12-17): the subscriber name wraps only at
+   word boundaries — never mid-word — because the breakdown string
+   no longer squeezes this column from the right. */
+.defaulter-card-name {
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 /* Top Defaulters modal cards polish (2026-11-22): rank is a small muted
@@ -16218,6 +16228,16 @@ dialog.help-guide-modal.billing-modal {
 .defaulter-card-due {
   flex-shrink: 0;
   text-align: right;
+  white-space: nowrap;
+}
+
+/* Card layout fix (2026-12-17): the bill + additional breakdown is
+   its own full-width muted strip below the name/area row, out of
+   the right-hand due column. */
+.defaulter-card-breakdown {
+  width: 100%;
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .defaulter-card-due strong {
@@ -16276,7 +16296,7 @@ dialog.help-guide-modal.billing-modal {
   min-width: 0;
   min-height: 36px;
   padding: 6px var(--space-2);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: 1px solid;
   font-size: 0.8rem;
   font-weight: 700;
@@ -16302,6 +16322,53 @@ dialog.help-guide-modal.billing-modal {
   background: var(--green);
   border-color: var(--green);
   color: var(--color-neutral-0);
+}
+
+/* Card layout fix (2026-12-17): Bill Reminder + Add amount share one
+   2-column row with soft tints (existing purple/slate tokens, no
+   harsh black borders); Temporary Block keeps its own compact row.
+   All card action buttons share the 10px radius token. */
+.defaulter-card-actions-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.defaulter-card-actions-pair .defaulter-bill-reminder-btn {
+  background: var(--qc-purple-bg);
+  border-color: var(--qc-purple-border);
+  color: var(--qc-purple-text);
+  font-weight: 600;
+}
+
+.defaulter-card-actions-pair .defaulter-add-amount-btn {
+  background: var(--surface-soft);
+  border-color: var(--ds-line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.defaulter-card-actions-block .defaulter-block-btn {
+  background: var(--surface-soft);
+  border-color: var(--ds-line);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+}
+
+.defaulter-card-actions-secondary .defaulter-waada-btn,
+.defaulter-card-actions-secondary .defaulter-contact-btn,
+.defaulter-card-actions-secondary .defaulter-view-btn {
+  border-radius: var(--radius-sm);
+}
+
+/* Card layout fix (2026-12-17): the manual-add accordion trigger
+   label sits vertically centred with no stray bottom whitespace. */
+.due-manual-add > summary.secondary-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 14px;
+  margin: 0;
 }
 
 /* Top Defaulters polish (2026-11-13): the secondary row is one 3-column

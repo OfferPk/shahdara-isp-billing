@@ -32,8 +32,8 @@ test('G14c5-1: final census is pinned exactly', () => {
   assert.equal(hexes.length, 944 /* G14j1 focus-border ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close: last 24 sites ride
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, 'distinct hex' /* G14j1 focus-border fully ridden */); // G14i8 ride3 close: partial trio fully ridden
   assert.equal(count(/!important/g), 185 /* top-defaulters mobile fix: +6 scoped modal overrides; G14i5 finisher both intents */, 'important remainder');
-  assert.equal(count(/overflow-wrap:\s*anywhere/g), 174, 'clip anywhere');
-  assert.equal(count(/var\(--/g), 6669, 'token reads'); // G14j1 focus-border ride +15
+  assert.equal(count(/overflow-wrap:\s*anywhere/g), 173, 'clip anywhere');
+  assert.equal(count(/var\(--/g), 6684, 'token reads'); // G14j1 focus-border ride +15
   assert.equal(count(/rgba?\(/g), 580, 'rgb/rgba sites');
 });
 

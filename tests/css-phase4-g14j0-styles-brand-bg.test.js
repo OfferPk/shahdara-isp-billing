@@ -24,7 +24,7 @@ test('G14j0-1: census — brand bg closes, distinct falls by one', () => {
 
 test('G14j0-2: every brand bg site rides its name', () => {
   assert.equal(styles.split('var(--color-brand-bg-soft)').length - 1, 25);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6684 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

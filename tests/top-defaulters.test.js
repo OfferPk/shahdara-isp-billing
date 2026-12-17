@@ -797,7 +797,7 @@ test('Card markup - stacked card renders rank, name, mohalla, red due, Waada pil
     // '#rank #ID' text run) — the values are unchanged, only the
     // presentation, so the two '#' symbols no longer sit side-by-side.
     assert.ok(html.includes('defaulter-card-rank">1.'), 'rank renders as a "1." label');
-    assert.ok(html.includes('#1</span> Muhammad Tariq'), 'customer number pill + name render');
+    assert.ok(html.includes('#1</span> <span class="defaulter-card-name">Muhammad Tariq</span>'), 'customer number pill + name render');
     assert.ok(html.includes('(Main Bazaar)'), 'mohalla renders in parens');
     assert.ok(html.includes('PKR 6,500'), 'outstanding renders');
     assert.ok(html.includes('d overdue'), 'overdue days render');

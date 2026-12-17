@@ -26,7 +26,7 @@ test('G14i4-1: census — sites fall by twenty-five, distinct holds', () => {
 
 test('G14i4-2: seventy-five sites ride the muted-ink name', () => {
   assert.equal(styles.split('var(--color-muted-ink)').length - 1, 100);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6684 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

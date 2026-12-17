@@ -28,7 +28,7 @@ test('G14i7-2: sixteen rules ride each partial name coherently', () => {
   assert.equal(styles.split('var(--color-partial-ink)').length - 1, 25) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-border)').length - 1, 24) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-bg)').length - 1, 23) /* G14i8 ride3 close */;
-  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6684 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

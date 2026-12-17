@@ -1170,14 +1170,14 @@ export function setupTopDefaultersModal(state, {
               <div class="defaulter-card-top">
                 <div class="defaulter-card-id">
                   <span class="defaulter-card-rank">${acc.rank}.</span>
-                  <span class="defaulter-card-id-pill">#${acc.customerNumber}</span> ${escapeHtml(acc.name)}${mohallaText ? ` <span class="defaulter-card-mohalla">(${escapeHtml(mohallaText)})</span>` : ''}
+                  <span class="defaulter-card-id-pill">#${acc.customerNumber}</span> <span class="defaulter-card-name">${escapeHtml(acc.name)}</span>${mohallaText ? ` <span class="defaulter-card-mohalla">(${escapeHtml(mohallaText)})</span>` : ''}
                 </div>
                 <div class="defaulter-card-due">
                   <strong>PKR ${acc.totalOutstanding.toLocaleString()}</strong>
                   <small>${acc.oldestOverdueDays}d overdue</small>
-                  ${acc.manualBaqaya > 0 ? `<small>${escapeHtml(t('addpend_breakdown', null, { bill: formatPKR(acc.billOutstanding), additional: formatPKR(acc.manualBaqaya) }))}</small>` : ''}
                 </div>
               </div>
+              ${acc.manualBaqaya > 0 ? `<div class="defaulter-card-breakdown">${escapeHtml(t('addpend_breakdown', null, { bill: formatPKR(acc.billOutstanding), additional: formatPKR(acc.manualBaqaya) }))}</div>` : ''}
               <div class="defaulter-card-meta">
                 <div class="defaulter-months-tags">${monthsList}</div>
                 <span class="defaulter-card-lastpay">${lastPayText}</span>
@@ -1205,15 +1205,13 @@ export function setupTopDefaultersModal(state, {
                   💵 Collect
                 </button>
               </div>
-              <div class="defaulter-card-actions">
+              <div class="defaulter-card-actions defaulter-card-actions-pair">
+                ${billReminderButtonMarkup(acc, 'defaulter-reminder-btn defaulter-bill-reminder-btn')}
                 <button type="button" class="defaulter-reminder-btn defaulter-add-amount-btn" data-cust-id="${escapeHtml(acc.id)}" title="${escapeHtml(t('addpend_edit'))}">
                   ${escapeHtml(t('recovery_add_amount'))}
                 </button>
               </div>
-              <div class="defaulter-card-actions">
-                ${billReminderButtonMarkup(acc, 'defaulter-reminder-btn')}
-              </div>
-              <div class="defaulter-card-actions">
+              <div class="defaulter-card-actions defaulter-card-actions-block">
                 <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('due_block_btn'))}">
                   ${escapeHtml(t('due_block_btn'))}
                 </button>

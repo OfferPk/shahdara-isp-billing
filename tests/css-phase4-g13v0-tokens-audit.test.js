@@ -264,7 +264,7 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 392); // G14i2: muted ink gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 395); // G14i6: partial trio gains its first styles consumer
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -303,8 +303,7 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
     '--color-brand-bg-soft', '--color-brand-border-soft',
     '--color-danger-border-soft', '--color-danger-ink-deep',
     '--color-focus-border', // G14i2: muted ink leaves the unused list
-    '--color-partial', '--color-partial-bg',
-    '--color-partial-border', '--color-partial-ink',
+    '--color-partial', // G14i6: partial trio leaves the unused list
     '--color-pending-border', '--color-pending-ink',
     '--color-success-border-soft', '--color-success-ink-deep',
     '--color-warning-border-soft',

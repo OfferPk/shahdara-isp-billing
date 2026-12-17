@@ -74,7 +74,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-0', 'var(--color-slate-100)', 'var(--color-slate-700)'], // G14f8 pair ride
     ['.customer-id-pill-1', '#fef3c7', '#704600'],
     ['.customer-id-pill-2', '#dcfce7', '#145b38'],
-    ['.customer-id-pill-3', '#e5efff', '#174b87'],
+    ['.customer-id-pill-3', 'var(--color-partial-bg)', 'var(--color-partial-ink)'], // G14i6 partial trio ride1
     ['.customer-id-pill-4', '#e2e8f0', 'var(--roster-slate-800)'],
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],
     ['.customer-id-pill-6', '#e7f2ec', 'var(--color-brand-600)'],
@@ -116,7 +116,7 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   assert.ok(app.includes('customer-card-lifetime-pill'), 'lifetime pill carries its class');
   assert.ok(app.includes('customer-card-tenure-pill'), 'tenure pill carries its class');
   assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green');
-  assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid #adc9f1;[^}]*background: #e5efff;[^}]*color: #174b87;/s, 'tenure pill is the status-partial blue');
+  assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid var\(--color-partial-border\);[^}]*background: var\(--color-partial-bg\);[^}]*color: var\(--color-partial-ink\);/s, 'tenure pill is the status-partial blue (G14i6 names)');
 });
 
 test('unpaid cards: Outstanding amount is plain bold text inside the amber bar, Due badge stays pink', () => {

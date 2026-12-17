@@ -17,7 +17,7 @@ const lower = styles.toLowerCase();
 
 test('G14i5-1: census — sites and distinct both fall, hue closed', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1084, 'hex occurrences');
+  assert.equal(hexes.length, 1060, 'hex occurrences');
   assert.equal(new Set(hexes).size, 440, 'distinct hex');
   assert.equal(lower.split('#5c6e66').length - 1, 0,
     'muted literals remaining — hue closed');
@@ -25,7 +25,7 @@ test('G14i5-1: census — sites and distinct both fall, hue closed', () => {
 
 test('G14i5-2: all one hundred sites ride the muted-ink name', () => {
   assert.equal(styles.split('var(--color-muted-ink)').length - 1, 100);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6529 /* top-defaulters +65 and ride4 +25 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6553 /* G14i6 partial ride1 +24 */,
     'token reads');
 });
 

@@ -96,7 +96,7 @@ body{font-family:var(--font-sans)}
 /* Color-coded statuses retain explicit text, selected state and keyboard focus. */
 .status-received,.report-status-paid,.customer-billing-badge.status-received{background:#e1f3e8;color:#155b3b;border:1px solid #a8d6ba}
 .status-pending,.report-status-pending,.customer-billing-badge.status-pending{background:#fff1cf;color:#704600;border:1px solid #e7c77e}
-.status-partial,.report-status-partial,.customer-billing-badge.status-partial{background:#e5efff;color:#174b87;border:1px solid #adc9f1}
+.status-partial,.report-status-partial,.customer-billing-badge.status-partial{background:var(--color-partial-bg);color:var(--color-partial-ink);border:1px solid var(--color-partial-border)}
 .status-empty,.report-status-not-set,.customer-billing-badge.status-empty{background:#eef1f0;color:#465650;border:1px solid #cbd4d0}
 .report-status-paid,.report-status-pending,.report-status-partial,.report-status-not-set{font-size:11px;padding:var(--space-1) var(--space-2)}
 .customer-filter-panel{margin:0 var(--space-2-5) 9px;padding:var(--space-2-5);background:var(--surface-muted);border:1px solid #e7efeb;border-radius:11px;display:grid;gap:var(--space-2);overflow-wrap:anywhere}
@@ -1376,7 +1376,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-id-pill-0 { background: var(--color-slate-100); color: var(--color-slate-700); border-color: var(--color-slate-300); }
 .customer-id-pill-1 { background: #fef3c7; color: #704600; border-color: #e7c77e; }
 .customer-id-pill-2 { background: #dcfce7; color: #145b38; border-color: #5fa876; }
-.customer-id-pill-3 { background: #e5efff; color: #174b87; border-color: #adc9f1; }
+.customer-id-pill-3 { background: var(--color-partial-bg); color: var(--color-partial-ink); border-color: var(--color-partial-border); }
 .customer-id-pill-4 { background: #e2e8f0; color: var(--roster-slate-800); border-color: var(--color-slate-400); }
 .customer-id-pill-5 { background: #fee2e2; color: #b91c1c; border-color: #dc9478; }
 .customer-id-pill-6 { background: #e7f2ec; color: var(--color-brand-600); border-color: #9acbad; }
@@ -1578,10 +1578,10 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 3px 9px;
-  border: 1px solid #adc9f1;
+  border: 1px solid var(--color-partial-border);
   border-radius: var(--radius-pill);
-  background: #e5efff;
-  color: #174b87;
+  background: var(--color-partial-bg);
+  color: var(--color-partial-ink);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.25;
@@ -2503,7 +2503,7 @@ already; each now takes its own colour from the customer-id pill
 palette, so the operator can tell them apart at a glance. All colours
 already exist in this sheet. */
 .profile-view-actions .profile-info-btn-qr{background:#e7f2ec;color:var(--color-brand-600);border-color:#9acbad}
-.profile-view-actions .profile-info-btn-print{background:#e5efff;color:#174b87;border-color:#adc9f1}
+.profile-view-actions .profile-info-btn-print{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .profile-view-actions .profile-info-btn-speak{background:#fef3c7;color:#704600;border-color:#e7c77e}
 .profile-view-actions .profile-info-btn-welcome{background:#fee2e2;color:#b91c1c;border-color:#dc9478}@media (hover: hover) {
 
@@ -2549,7 +2549,7 @@ merged group already; each now takes its own colour from the same pill
 palette. */
 .pqa-btn-payment{background:#dcfce7;color:#145b38;border-color:#5fa876}
 .pqa-btn-fault{background:#fee2e2;color:#b91c1c;border-color:#dc9478}
-.pqa-btn-message{background:#e5efff;color:#174b87;border-color:#adc9f1}
+.pqa-btn-message{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .pqa-btn-balance{background:#fef3c7;color:#704600;border-color:#e7c77e}
 /* Plan 615: the payment button is the row's only primary-button, but
 .pqa-btn-payment comes ~1900 lines after .primary-button at the same
@@ -2569,7 +2569,7 @@ stat cells become pills. */
 .phs-pill{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--space-2) var(--space-3);border:1px solid;border-radius:var(--ds-radius)}
 .phs-pill-dues{background:#fee2e2;color:#b91c1c;border-color:#dc9478}
 .phs-pill-dues-zero{background:var(--phs-dues-zero-bg);color:var(--color-emerald-dark);border-color:var(--phs-dues-zero-border)}
-.phs-pill-package{background:#e5efff;color:#174b87;border-color:#adc9f1}
+.phs-pill-package{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .phs-pill-last-payment{background:#dcfce7;color:#145b38;border-color:#5fa876}
 .phs-pill-next-due{background:#fef3c7;color:#704600;border-color:#e7c77e}
 /* Plan 591 (D1(a)/D2(a)/D3(a)/D4(d)) — profile header strip: the section,
@@ -20280,8 +20280,8 @@ the package-history explainer is a long text, so it takes the info-note
 form (rounded block) rather than a one-line pill that would wrap
 badly; the no-changes note and the tenure line are short, so they are
 real pills. No new hex anywhere. */
-.phv-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid #adc9f1;border-radius:var(--ds-radius);background:#e5efff;color:#174b87;font-size:12px;line-height:1.5}
-.phv-none{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px}
+.phv-explainer{margin:var(--space-2) 0;padding:var(--space-2-5) var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--ds-radius);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px;line-height:1.5}
+.phv-none{display:inline-flex;align-items:center;padding:6px var(--space-3);border:1px solid var(--color-partial-border);border-radius:var(--radius-pill);background:var(--color-partial-bg);color:var(--color-partial-ink);font-size:12px}
 .stv-primary{display:inline-flex;align-items:center;justify-self:start;padding:6px var(--space-3);border:1px solid #adc9f1;border-radius:var(--radius-pill);background:#e5efff;color:#174b87;font-size:12px}
 /* Profile Polish D (16)–(17) — Service & Package in pill style.
  * (16) The Service and lifecycle groups share ONE pill in the service

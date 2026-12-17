@@ -208,7 +208,7 @@ test('G1c: the four pills are untouched under D2(a) — the 12 literal hex stay'
   // is the module file only. Any pill recolouring is a scope change.
   const expected = {
     '.phs-pill-dues': { background: '#fee2e2', color: '#b91c1c', 'border-color': '#dc9478' },
-    '.phs-pill-package': { background: '#e5efff', color: '#174b87', 'border-color': '#adc9f1' },
+    '.phs-pill-package': { background: 'var(--color-partial-bg)', color: 'var(--color-partial-ink)', 'border-color': 'var(--color-partial-border)' }, // G14i6 partial trio ride1: root-only names, same colours
     '.phs-pill-last-payment': { background: '#dcfce7', color: '#145b38', 'border-color': '#5fa876' },
     '.phs-pill-next-due': { background: '#fef3c7', color: '#704600', 'border-color': '#e7c77e' },
   };
@@ -666,7 +666,11 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   // inventory so a later edit cannot silently claim them.
   const pillRules = ['.phs-pill-dues', '.phs-pill-package', '.phs-pill-last-payment', '.phs-pill-next-due'];
   for (const sel of pillRules) {
-    assert.match(ruleBody(stylesCss, sel), /background:#[0-9a-fA-F]{6}/, `${sel} still carries a literal hex background (D2(a) disclosure)`);
+    // G14i6 partial trio ride1: the package pill background rides the
+    // root-only partial name (same pale colour, D2(a) disclosure stands).
+    const bg = sel === '.phs-pill-package'
+      ? /background:var\(--color-partial-bg\)/ : /background:#[0-9a-fA-F]{6}/;
+    assert.match(ruleBody(stylesCss, sel), bg, `${sel} still carries a pale background (D2(a) disclosure)`);
   }
   assert.ok(profileHeaderStripText(baseStrip(), undefined, urLabels()).includes(' on '), "the text sentence still carries the English word 'on' (disclosed)");
   // The 12 stale '4,669' parity TITLES + 5 why-comments are NOT this

@@ -22,9 +22,9 @@ const rootValue = (name) => {
 
 test('G14e2-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 959 /* G14j0 brand-bg-soft ride: 25 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 435, 'distinct hex' /* G14i9 brand-border-soft fully ridden */); // G14i8 ride3 close: partial trio fully ridden
-  assert.equal(count(/var\(--/g), 6654, 'token reads'); // G14j0 brand-bg-soft ride +25
+  assert.equal(hexes.length, 944 /* G14j1 focus-border ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, 'distinct hex' /* G14j1 focus-border fully ridden */); // G14i8 ride3 close: partial trio fully ridden
+  assert.equal(count(/var\(--/g), 6669, 'token reads'); // G14j1 focus-border ride +15
 });
 
 test('G14e2-2: badge and balance-hero sites ride exact root values', () => {

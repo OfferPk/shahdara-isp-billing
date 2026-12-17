@@ -92,7 +92,7 @@ test('G22m: legacy dark twins are deleted', () => {
 
 test('G22m: modal table wrap scrolls both ways, contained', () => {
   const body = bodyOf('.dashboard-modal-table-wrap');
-  assert.match(body, /max-height: 380px;/);
+  assert.match(body, /max-height: var\(--geom-380\);/); // G14h8: cap rides --geom-380
   assert.match(body, /overflow-x: auto;/);
   assert.match(body, /overflow-y: auto;/);
   assert.match(body, /overscroll-behavior: contain;/);

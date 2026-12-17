@@ -83,7 +83,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 379); // G14h4: grid minimums gain dashboard consumers
+  assert.equal(names.filter((n) => used.has(n)).length, 391); // G14h8: tracking and geometry names gain dashboard consumers
   // Referenced only by other tokens (the dash shadow tint
   // family reads it through color-mix aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
@@ -92,16 +92,11 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
-    // G14h6: geometry names join the unused list until
-    // the dashboard consumer slice rides them
-    '--geom-170', '--geom-180', '--geom-190', '--geom-200',
-    '--geom-220', '--geom-280', '--geom-380', '--geom-480',
+    // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list
     '--radius-xl',
-    // G14h6: tracking names join the unused list too
-    '--tracking-0-5', '--tracking-0-6',
-    '--tracking-neg-0-2', '--tracking-neg-0-3',
+    // G14h8: tracking names leave the unused list too
     '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });

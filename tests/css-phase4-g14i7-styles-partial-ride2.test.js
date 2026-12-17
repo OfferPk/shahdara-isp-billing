@@ -17,8 +17,8 @@ const lower = styles.toLowerCase();
 
 test('G14i7-1: census — sites fall, distinct unmoved mid-hue', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 746 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 409 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
+  assert.equal(hexes.length, 731 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 406 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
   assert.equal(lower.split('#174b87').length - 1, 0, /* G14i8 ride3 close */ 'partial ink literals left');
   assert.equal(lower.split('#adc9f1').length - 1, 0, /* G14i8 ride3 close */ 'partial border literals left');
   assert.equal(lower.split('#e5efff').length - 1, 0, /* G14i8 ride3 close */ 'partial bg literals left');
@@ -28,7 +28,7 @@ test('G14i7-2: sixteen rules ride each partial name coherently', () => {
   assert.equal(styles.split('var(--color-partial-ink)').length - 1, 25) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-border)').length - 1, 24) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-bg)').length - 1, 23) /* G14i8 ride3 close */;
-  assert.equal((styles.match(/var\(--/g) || []).length, 6882 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */ /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6897 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */ /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
     'token reads');
 });
 

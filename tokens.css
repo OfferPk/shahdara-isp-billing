@@ -377,6 +377,18 @@
   --color-danger-ink-soft: #a3433a;
   --color-paid-ink: #155b3b;
 
+  /* G14k3: Naming-B five-site hues: the next most
+     frequent styles.css hues with no exact token
+     (five sites each), named at their exact
+     rendered values and ridden by styles.css in
+     this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near
+     token is aliased. */
+  --color-empty-ink: #465650;
+  --color-offline-ink: #783631;
+  --color-online-green: #168265;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

@@ -46,8 +46,9 @@ test('G13k3: line-height census — unitless ride leading tokens since G13m2', (
   // G13m2 named the exact unitless values as --leading-* tokens;
   // G13m5 named the 7 px absolutes --leading-px-*; all 16
   // longhand declarations are now token-spelled.
-  assert.equal((lane().match(/line-height:/g) || []).length, 16);
-  assert.equal((lane().match(/line-height:\s*var\(--leading-/g) || []).length, 16);
+  // QC date-chip wrap adds one leading-token line-height in bulk-collect.
+  assert.equal((lane().match(/line-height:/g) || []).length, 17);
+  assert.equal((lane().match(/line-height:\s*var\(--leading-/g) || []).length, 17);
 });
 
 test('G13k3: toast z-index rides the z-toast token', () => {

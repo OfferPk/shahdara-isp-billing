@@ -29,7 +29,8 @@ test('G14c7: fences hold — no hex, one rgba, flagged thirty-five', () => {
   assert.equal(count(css, /!important/g), 35);
   // G14e8 re-pin: customer-import mono ride adds one var read.
   // G14f2 re-pin: payments-inbox mono rides add two.
-  assert.equal(count(css, /var\(--/g), 1824);
+  // QC dark/date-chip overrides in bulk-collect add eight var reads.
+  assert.equal(count(css, /var\(--/g), 1832);
   // The single rgba is the bulk-collect focus-ring fallback,
   // exact-value, disclosed in that sheet; no other sheet has one.
   assert.ok(perSheet['bulk-collect.css']
@@ -58,7 +59,7 @@ test('G14c7: per-sheet important and clip census exact', () => {
 });
 
 test('G14c7: scale lanes fully token-ridden', () => {
-  for (const [prop, total] of [['line-height', 16], ['transition', 9],
+  for (const [prop, total] of [['line-height', 17], ['transition', 9],
     ['z-index', 7]]) {
     const vs = values(prop);
     assert.equal(vs.length, total, prop);

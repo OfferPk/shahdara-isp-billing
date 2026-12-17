@@ -201,7 +201,7 @@ test('header: the Copy button is an icon-only 34×34 circle — never inside [da
   assert.ok(!pageSrc.includes('id="pendingActionsCopyDigestBtn" class="pending-header-icon-btn" type="button" data-i18n='),
     'the button itself carries no data-i18n (an icon inside one would land after the label)');
   const copyIcon = rule(navSrc, '#pendingActionsModal .pending-header-icon-btn [data-ds-icon] svg {');
-  assert.ok(copyIcon.includes('width: 16px'), 'Copy icon renders at 16px, not the 20px wireDsIcons default');
+  assert.ok(copyIcon.includes('width: var(--space-4)'), 'Copy icon renders at 16px, not the 20px wireDsIcons default'); // G14g9: 16px rides --space-4
   assert.ok(!navSrc.includes('@media (max-width: 380px)'), 'the <=380px text-hiding breakpoint is gone (the span it hid is removed)');
 });
 

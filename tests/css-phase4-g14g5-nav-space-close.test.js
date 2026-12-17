@@ -22,7 +22,7 @@ test('G14g5: tokens defined once, exact values', () => {
 
 test('G14g5: final spacing components ride the half steps', () => {
   assert.equal(count(/var\(--space-3-5\)/g), 69);
-  assert.equal(count(/var\(--space-4-5\)/g), 14) // G14g6 size rides;
+  assert.equal(count(/var\(--space-4-5\)/g), 21) // G14g9 size rides // G14g6 size rides;
   assert.ok(css.includes('padding: 7px var(--space-3-5);'));
   assert.ok(css.includes('padding: var(--space-3) var(--space-4-5);'));
   assert.ok(css.includes('gap: var(--space-4-5);'));
@@ -34,8 +34,8 @@ test('G14g5: census moves by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 326) // G14g6: 24 exact px ride space tokens;
-  assert.equal(count(/var\(--/g), 3013) // G14g6 re-pin: 24 px token reads;
+  assert.equal(px.length, 302) // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens;
+  assert.equal(count(/var\(--/g), 3037) // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

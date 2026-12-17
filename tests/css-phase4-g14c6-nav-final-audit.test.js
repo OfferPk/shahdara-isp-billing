@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 3013) // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 3037) // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -67,14 +67,14 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 326) // G14g6: 24 exact px ride space tokens; // G14g5: 19 var-free spacing decls ride space tokens // G14g3: 17 var-free spacing decls ride space tokens // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
+  assert.equal(px.length, 302) // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5: 19 var-free spacing decls ride space tokens // G14g3: 17 var-free spacing decls ride space tokens // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    width: 53, height: 36, 'min-height': 25, 'border-radius': 8, // G14g6 exact sizes ride space tokens; G14f6 btn tokens; G14d6 close
-    'outline-offset': 6, 'backdrop-filter': 5, 'box-shadow': 58, // G14g6 outline offsets ride --space-0-5; G14f1
+    width: 47, height: 26, 'min-height': 21, 'border-radius': 8, // G14g9 exact sizes ride space tokens // G14g6 exact sizes ride space tokens; G14f6 btn tokens; G14d6 close
+    'outline-offset': 3, 'backdrop-filter': 5, 'box-shadow': 58, // G14g9 outline offsets ride --space-0-5 // G14g6 outline offsets ride --space-0-5; G14f1
     'letter-spacing': 17, gap: 8, padding: 4, // G14g5 space close // G14g3 space rides // G14g0
-    'margin-inline-start': 2, right: 1, 'min-width': 9, // G14g6
+    'margin-inline-start': 2, right: 1, 'min-width': 8, // G14g9 // G14g6
     transform: 7, 'max-width': 42, // G14g0: inset rides --space-4-5
     'grid-template-columns': 12, margin: 2, 'max-height': 12, // G14g3 space ride // G14g0
     'margin-top': 2, bottom: 3, flex: 4, // G14g3: margin-bottom rides out

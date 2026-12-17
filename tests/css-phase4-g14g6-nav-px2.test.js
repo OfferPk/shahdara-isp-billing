@@ -24,18 +24,18 @@ test('G14g6: tokens defined once, exact values', () => {
 });
 
 test('G14g6: outline offsets ride the half step', () => {
-  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 7);
-  assert.equal(count(/var\(--space-0-5\)/g), 50);
+  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 10) // G14g9;
+  assert.equal(count(/var\(--space-0-5\)/g), 53) // G14g9;
 });
 
 test('G14g6: exact sizes ride the space scale', () => {
-  assert.equal(count(/var\(--space-1\)/g), 65);
-  assert.equal(count(/var\(--space-2\)/g), 123);
-  assert.equal(count(/var\(--space-4-5\)/g), 14);
+  assert.equal(count(/var\(--space-1\)/g), 66) // G14g9;
+  assert.equal(count(/var\(--space-2\)/g), 124) // G14g9;
+  assert.equal(count(/var\(--space-4-5\)/g), 21) // G14g9 size rides;
   assert.equal(count(/var\(--space-5\)/g), 34);
   assert.equal(count(/var\(--space-6\)/g), 11);
   assert.equal(count(/var\(--space-7\)/g), 4);
-  assert.equal(count(/var\(--space-8\)/g), 3);
+  assert.equal(count(/var\(--space-8\)/g), 11) // G14g9;
   assert.ok(css.includes('width: var(--space-5);'));
   assert.ok(css.includes('min-width: var(--space-6);'));
   assert.ok(css.includes('height: var(--space-8);'));
@@ -45,8 +45,8 @@ test('G14g6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 326);
-  assert.equal(count(/var\(--/g), 3013);
+  assert.equal(px.length, 302) // G14g9: 24 exact px ride space tokens;
+  assert.equal(count(/var\(--/g), 3037) // G14g9 re-pin: 24 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
@@ -54,9 +54,9 @@ test('G14g6: px census falls by the slice, fences hold', () => {
 });
 
 test('G14g6: tail stays literal for later slices', () => {
-  // 34 exact-scale sizes remain beyond this slice, plus
+  // 34 exact-scale sizes remained beyond this slice (G14g9 rides the next 24), plus
   // one-off geometry (36/38/40px controls, modal widths,
   // shadows) with no exact token.
   assert.ok(count(/width: 36px;/g) > 0);
-  assert.ok(count(/height: 32px;/g) > 0);
+  assert.equal(count(/height: 32px;/g), 0); // G14g9: 32px heights ride --space-8
 });

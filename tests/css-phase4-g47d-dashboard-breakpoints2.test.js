@@ -41,7 +41,8 @@ test('G47d: every scroll container contains overscroll', () => {
 });
 
 test('G47d: long-list rows skip offscreen rendering with intrinsic size', () => {
-  const rows = ['.worklist-item', '.recent-payment-row', '.power-outage-item',
+  // .recent-payment-row dropped: 3 rows only, 24px reserve vs ~56px real height jumped on scroll.
+  const rows = ['.worklist-item', '.power-outage-item',
     '.expired-hold-row', '.upsell-row', '.hwaudit-row', '.revleak-row',
     '.winback-row', '.advance-holder-row'];
   for (const sel of rows) {

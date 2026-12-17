@@ -130,7 +130,7 @@ test('hisaab polish (3): the Nayatel footnote collapses into a 1-line expandable
   // with 4px to spare; the value stays.
   const summary = dashboardCss.match(/\.hisaab-provider-summary\s*\{([^}]*)\}/);
   assert.ok(summary, '.hisaab-provider-summary rule exists');
-  assert.match(summary[1], /padding:\s*var\(--space-1\) calc\(var\(--space-8\) \+ var\(--space-8\) \+ var\(--space-2\)\) var\(--space-1\) 0/, 'summary clears the idle FAB on the right');
+  assert.match(summary[1], /padding-inline-end:\s*calc\(var\(--space-8\) \+ var\(--space-8\) \+ var\(--space-2\)\)/, 'summary clears the idle FAB at the inline end (flips in RTL)');
   assert.match(summary[1], /white-space:\s*nowrap/, 'summary stays one line');
   assert.match(summary[1], /text-overflow:\s*ellipsis/, 'summary ellipses when long');
 });

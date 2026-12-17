@@ -30,11 +30,13 @@ test('G04-1: .text-warning uses the theme-aware warning token, no raw amber', ()
 });
 
 test('G04-2: charts tabs sticky top follows the topbar height per width', () => {
-  assert.match(bare, /\.dashboard-charts-tabs\s*\{[^}]*position:\s*sticky;[^}]*top:\s*78px;/);
-  assert.match(bare, /@media \(max-width: 620px\)\s*\{\s*\.dashboard-charts-tabs\s*\{\s*top:\s*58px;\s*\}\s*\}/);
-  assert.match(bare, /@media \(max-width: 380px\)\s*\{\s*\.dashboard-charts-tabs\s*\{\s*top:\s*56px;\s*\}\s*\}/);
+  // G14g1: the three tops ride --topbar-height, which itself
+  // steps 78/58/56 at the same widths in tokens.css.
+  assert.match(bare, /\.dashboard-charts-tabs\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--topbar-height\);/);
+  assert.match(bare, /@media \(max-width: 620px\)\s*\{\s*\.dashboard-charts-tabs\s*\{\s*top:\s*var\(--topbar-height\);\s*\}\s*\}/);
+  assert.match(bare, /@media \(max-width: 380px\)\s*\{\s*\.dashboard-charts-tabs\s*\{\s*top:\s*var\(--topbar-height\);\s*\}\s*\}/);
   // 380 rule after 620 rule so the narrower width wins the cascade.
-  assert.ok(bare.indexOf('top: 56px') > bare.indexOf('top: 58px'));
+  assert.ok(bare.indexOf('@media (max-width: 380px)') > bare.indexOf('@media (max-width: 620px)'));
 });
 
 test('G04-3: print blanket spares main; dead #dashboardView is gone', () => {

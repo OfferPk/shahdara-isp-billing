@@ -154,9 +154,9 @@ test('P3-4c: representative hover rules are guarded with bodies intact', () => {
   // Spot-checks across the file (top, middle, bottom + dark variant):
   // same selectors, same bodies as at base, now guarded.
   const expected = [
-    ['.quick-action-tile:hover', 'transform: translateY(-2px); border-color: var(--green); box-shadow: var(--dash-shadow-6-16-brand9);'], // G13t0: exact-value dash-shadow token, same computed shadow
+    ['.quick-action-tile:hover', 'transform: translateY(calc(-1 * var(--space-0-5))); border-color: var(--green); box-shadow: var(--dash-shadow-6-16-brand9);'], // G14g1: nudge rides the step; G13t0: exact-value dash-shadow token, same computed shadow
     ['[data-theme="dark"] .quick-action-tile:hover', 'background: var(--surface-soft); border-color: var(--color-brand-500); box-shadow: var(--dash-shadow-6-18-black35);'], // G13t0: exact-value dash-shadow token, same computed shadow
-    ['.home-primary-btn:hover', 'transform: translateY(-2px); box-shadow: var(--dash-shadow-6-18-brand12);'], // G13t5: exact-value dash-shadow token, same computed shadow
+    ['.home-primary-btn:hover', 'transform: translateY(calc(-1 * var(--space-0-5))); box-shadow: var(--dash-shadow-6-18-brand12);'], // G13t5: exact-value dash-shadow token, same computed shadow
     ['.worklist-item:hover', 'border-color: var(--line-strong);'],
   ];
   for (const [sel, body] of expected) {

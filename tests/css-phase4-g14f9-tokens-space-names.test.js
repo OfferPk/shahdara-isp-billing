@@ -58,12 +58,18 @@ test('G14f9-3: each sits in scale order in :root, before any dark block', () => 
 });
 
 test('G14f9-4: naming only — no sheet rides the new names yet', () => {
-  // G14g0 re-pin: nav.css now rides both names (17 + 7);
-  // the other sheets still do not.
+  // G14g0/G14g3/G14g5 re-pin: nav.css rides both names
+  // (69 + 10 after the G14g5 space-close slice); G14g1
+  // re-pin: dashboard.css rides --space-4-5 (6 icon
+  // sites); the other sheets still ride neither.
+  // (Collision rebase 2: both intents kept.)
   const nav = strip(read('nav.css'));
-  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 69); // G14g5 close // G14g3 ride
-  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 10); // G14g5 close // G14g3 ride
-  for (const f of ['components.css', 'dashboard.css',
+  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 69); // G14g5 close
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 10); // G14g5 close
+  const dash = strip(read('dashboard.css'));
+  assert.equal((dash.match(/var\(--space-4-5\)/g) || []).length, 6);
+  assert.ok(!dash.includes('var(--space-3-5)'));
+  for (const f of ['components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--space-3-5', '--space-4-5']) {

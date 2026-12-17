@@ -47,6 +47,6 @@ test('G47d: long-list rows skip offscreen rendering with intrinsic size', () => 
   for (const sel of rows) {
     const block = css.match(new RegExp('\\' + sel + ' \\{[^}]*\\}'))[0];
     assert.ok(block.includes('content-visibility: auto;'), sel);
-    assert.match(block, /contain-intrinsic-size: auto (?:\d+px|var\(--space-6\));/, sel); // G14f7: 24px rows ride the step
+    assert.match(block, /contain-intrinsic-size: auto (?:\d+px|var\(--space-6\)|calc\(var\(--space-6\) \+ var\(--space-0-5\)\));/, sel); // G14g1: 26px rows ride the exact sum
   }
 });

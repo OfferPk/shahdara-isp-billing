@@ -20,7 +20,8 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   assert.equal(count(/!important/g), 19);
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
-  assert.equal(count(/var\(--/g), 2316);
+  // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
+  assert.equal(count(/var\(--/g), 2348);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);
@@ -44,14 +45,15 @@ test('G13aa2: scale lanes fully token-ridden', () => {
 test('G13aa2: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   // G14f7 re-pin: twenty-four exact px sites ride tokens.
-  assert.equal(px.length, 128);
+  // G14g1 re-pin: twenty-four more exact px sites ride tokens.
+  assert.equal(px.length, 104);
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'max-width': 64, height: 11, width: 11, 'min-height': 11,
-    'contain-intrinsic-size': 6, 'grid-template-columns': 5,
-    'letter-spacing': 4, transform: 3, top: 3, flex: 3,
-    'min-width': 3, 'max-height': 2, 'outline-offset': 2,
+    'max-width': 64, height: 6, width: 6, 'min-height': 9,
+    'contain-intrinsic-size': 2, 'grid-template-columns': 5,
+    'letter-spacing': 4, flex: 3,
+    'min-width': 3, 'max-height': 2, // G14g1: top/transform/outline lanes closed
   });
   // No spacing, border or radius px literal hides in the tail.
   for (const p of Object.keys(by)) {

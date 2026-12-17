@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'shahdara-isp-billing-';
 // build.mjs rewrites CACHE_NAME (adds a content hash) and APP_FILES (every file in dist/) in dist/sw.js (#210).
-const CACHE_NAME = 'shahdara-isp-billing-v37-1d538fe9e5';
-const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-63UANFKZ.js","./chunk-CMRHG67Q.js","./chunk-COYAZAUZ.js","./chunk-E5ZDIX6F.js","./chunk-IMHLWIMC.js","./chunk-LYEDQ2QO.js","./chunk-RUKHXSD4.js","./chunk-RYT4EVEN.js","./chunk-S3MXC6D7.js","./chunk-S6EF653G.js","./chunk-U2LNDJ4V.js","./chunk-YLDGKUNO.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./icon.svg","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
+const CACHE_NAME = 'shahdara-isp-billing-v37-f72effe454';
+const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-2VNCN2UC.js","./chunk-63QVXNIG.js","./chunk-66TTOMGZ.js","./chunk-C2DKUAWQ.js","./chunk-D7R6E632.js","./chunk-IXCL4UUT.js","./chunk-NIJXGWLZ.js","./chunk-RSYHX7ZX.js","./chunk-RYT4EVEN.js","./chunk-SZWHRHCT.js","./chunk-YLDGKUNO.js","./chunk-ZAOXSYYW.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./icon.svg","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
 
 // Bypass the HTTP cache while precaching so a new worker never stores files from the previous deploy.
 const freshRequest = url => (typeof Request === 'function' ? new Request(url, { cache:'reload' }) : url);

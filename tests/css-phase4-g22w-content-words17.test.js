@@ -75,7 +75,7 @@ test('G22w: every migrated aria-label occurs unkeyed in index.html and maps to U
 test('G22w: maps grew by exactly the migrated groups, parity unmoved', () => {
   // Two hundred thirty-five visible entries before this slice, ten
   // added here; seventy-two aria entries before, six added here.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1975); // G22n7 slice 190 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1985); // G22n8 slice 191 grew the map
   assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 864); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });

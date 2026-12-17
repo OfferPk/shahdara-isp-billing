@@ -4973,6 +4973,28 @@ button:not([hidden]).help-info-btn {
   #billingReportsView .report-sort-label select { font-size: 16px; }
 }
 
+/* December item26 (Expenses Payroll + Partners) — payroll date rows
+   kept a pale non-flipping background and ink in dark, their Remove
+   button was an unstyled default grey under the 44px floor, the
+   recorded-expenses mobile card grid leaked onto the partner ledger
+   (its column order differs, so the type read as the rose amount
+   headline and the real amount was demoted), and partner Edit/Delete
+   buttons had no style at all. Scoped here because styles.css
+   is the Naming-B lane; components.css loads after it and the
+   two-ID partner rules outrank the expenses card rules outright.
+   Tokens only, every colour flips with the theme. */
+.payroll-date-list li { background: var(--surface-soft); }
+.payroll-date-list time { color: var(--qc-emerald-text); }
+.payroll-date-list .delete-incident { background: var(--ds-footer-bad); color: var(--ds-danger-strong); border: var(--border-width) solid var(--ds-danger-border); border-radius: var(--radius-xs); padding: 0 var(--space-3); font-size: 12.5px; font-weight: 600; min-height: 44px; cursor: pointer; }
+#partnersPanel [data-edit-partner-ledger], #partnersPanel [data-delete-partner-ledger] { background: var(--surface-soft); color: var(--ink); border: var(--border-width) solid var(--line); border-radius: var(--radius-xs); padding: 0 var(--space-3); font-size: 12.5px; font-weight: 600; min-height: 44px; cursor: pointer; }
+@media (max-width: 640px) {
+  #expensesView #partnersPanel .table-scroll tbody tr { grid-template-areas: "partner amount" "date type" "notes notes" "actions actions"; }
+  #expensesView #partnersPanel .table-scroll tbody td:nth-child(2) { grid-area: partner; font-size: 14px; font-weight: 700; color: var(--ink); text-align: start; }
+  #expensesView #partnersPanel .table-scroll tbody td:nth-child(3) { grid-area: type; font-size: 12px; font-weight: 600; color: var(--muted); text-align: end; }
+  #expensesView #partnersPanel .table-scroll tbody td:nth-child(4) { grid-area: amount; font-size: 15px; font-weight: 700; color: var(--qc-rose-text); text-align: end; font-variant-numeric: tabular-nums; }
+  #expensesView #partnersPanel .table-scroll tbody td:nth-child(6) { grid-area: actions; display: flex; justify-content: flex-end; gap: var(--space-2); }
+}
+
 
 /* Part 3 — Pending Actions Center redesign: compact header (subtitle
    removed, Copy List in the header, footer removed), single-row tabs,

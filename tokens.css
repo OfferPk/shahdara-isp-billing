@@ -1112,6 +1112,106 @@
   :root { --topbar-height: 56px; }
 }
 
+/* CT1 high-contrast toggle: html[data-contrast="more"] lifts the
+   muted/line/surface-soft token family (and every alias that
+   computes from it at the root) to ink-strength values already
+   in this sheet — no new hex. Inside the screens layer with the
+   rest of the sheet so later layer migrations cannot silently
+   change the winner, and scoped to screen so print flows keep
+   their reset values. Dark gets a data-theme rule plus the
+   system-dark twin, mirroring the two dark blocks above. */
+@media screen {
+  html[data-contrast="more"] {
+    --muted: var(--color-neutral-900);
+    --line: var(--color-neutral-500);
+    --surface-soft: var(--color-neutral-0);
+    --ds-label: var(--color-slate-900);
+    --ds-muted: var(--color-slate-900);
+    --text-muted: var(--color-slate-900);
+    --ds-line: var(--color-neutral-500);
+    --ds-border: var(--color-neutral-500);
+    --ds-divider: var(--color-neutral-500);
+    --ds-input-border: var(--color-neutral-500);
+    --border-color: var(--color-neutral-500);
+    --line-strong: var(--color-neutral-500);
+    --ds-canvas: var(--color-neutral-0);
+    --ds-nested: var(--color-neutral-0);
+    --bg: var(--color-neutral-0);
+    --bg-card-subtle: var(--color-neutral-0);
+    --bg-muted: var(--color-neutral-0);
+    --bg-soft: var(--color-neutral-0);
+    --bg-subtle: var(--color-neutral-0);
+    --surface-2: var(--color-neutral-0);
+    --surface-alt: var(--color-neutral-0);
+    --surface-bg: var(--color-neutral-0);
+    --surface-bg-subtle: var(--color-neutral-0);
+    --surface-muted: var(--color-neutral-0);
+    --surface-secondary: var(--color-neutral-0);
+    --surface-subtle: var(--color-neutral-0);
+    --surface-sunken: var(--color-neutral-0);
+  }
+  html[data-contrast="more"][data-theme="dark"] {
+    --muted: var(--dk-ink);
+    --line: var(--dk-muted);
+    --surface-soft: var(--dk-bg);
+    --ds-label: var(--dk-ink);
+    --ds-muted: var(--dk-ink);
+    --text-muted: var(--dk-ink);
+    --ds-line: var(--dk-muted);
+    --ds-border: var(--dk-muted);
+    --ds-divider: var(--dk-muted);
+    --ds-input-border: var(--dk-muted);
+    --border-color: var(--dk-muted);
+    --line-strong: var(--dk-muted);
+    --ds-canvas: var(--dk-bg);
+    --ds-nested: var(--dk-bg);
+    --bg: var(--dk-bg);
+    --bg-card-subtle: var(--dk-bg);
+    --bg-muted: var(--dk-bg);
+    --bg-soft: var(--dk-bg);
+    --bg-subtle: var(--dk-bg);
+    --surface-2: var(--dk-bg);
+    --surface-alt: var(--dk-bg);
+    --surface-bg: var(--dk-bg);
+    --surface-bg-subtle: var(--dk-bg);
+    --surface-muted: var(--dk-bg);
+    --surface-secondary: var(--dk-bg);
+    --surface-subtle: var(--dk-bg);
+    --surface-sunken: var(--dk-bg);
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  html[data-contrast="more"]:not([data-theme="light"]) {
+    --muted: var(--dk-ink);
+    --line: var(--dk-muted);
+    --surface-soft: var(--dk-bg);
+    --ds-label: var(--dk-ink);
+    --ds-muted: var(--dk-ink);
+    --text-muted: var(--dk-ink);
+    --ds-line: var(--dk-muted);
+    --ds-border: var(--dk-muted);
+    --ds-divider: var(--dk-muted);
+    --ds-input-border: var(--dk-muted);
+    --border-color: var(--dk-muted);
+    --line-strong: var(--dk-muted);
+    --ds-canvas: var(--dk-bg);
+    --ds-nested: var(--dk-bg);
+    --bg: var(--dk-bg);
+    --bg-card-subtle: var(--dk-bg);
+    --bg-muted: var(--dk-bg);
+    --bg-soft: var(--dk-bg);
+    --bg-subtle: var(--dk-bg);
+    --surface-2: var(--dk-bg);
+    --surface-alt: var(--dk-bg);
+    --surface-bg: var(--dk-bg);
+    --surface-bg-subtle: var(--dk-bg);
+    --surface-muted: var(--dk-bg);
+    --surface-secondary: var(--dk-bg);
+    --surface-subtle: var(--dk-bg);
+    --surface-sunken: var(--dk-bg);
+  }
+}
+
 /* G15a print ink reset (batch 38-3): the statement, invoice, audit
    and register print flows force a white modal background in
    styles.css, but in dark theme every flipped token below still

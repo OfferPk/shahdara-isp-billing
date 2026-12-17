@@ -18061,6 +18061,28 @@ function initTheme() {
   applyTheme(getTheme());
 }
 initTheme();
+function initContrast() {
+  const btn = document.querySelector('#drawerContrastToggleBtn');
+  if (!btn) return;
+  const isOn = () => document.documentElement.getAttribute('data-contrast') === 'more';
+  const applyContrast = (on, persist) => {
+    if (on) document.documentElement.setAttribute('data-contrast', 'more');
+    else document.documentElement.removeAttribute('data-contrast');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (persist) {
+      try {
+        if (on) localStorage.setItem('shahdara_contrast', 'more');
+        else localStorage.removeItem('shahdara_contrast');
+      } catch {}
+    }
+  };
+  btn.addEventListener('click', () => applyContrast(!isOn(), true));
+  // Reflect the pre-paint state (stored choice, else system
+  // prefers-contrast) without persisting a choice the user
+  // has not made yet.
+  applyContrast(isOn(), false);
+}
+initContrast();
 initHelpGuides();
 
 navDrawer = setupNavigationDrawer({

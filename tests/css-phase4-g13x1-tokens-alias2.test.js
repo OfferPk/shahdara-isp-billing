@@ -88,5 +88,5 @@ test('G13x1-5: dark alias census after the QC/roster/fm-hud slice', () => {
   // bands, qc purple border) alias their canonical token
   // in both dark blocks.
   assert.equal(darkAliases, 79);
-  assert.equal(prefersAliases, 79);
+  assert.equal(prefersAliases, 160); // CT1: prefers segment now also holds the three contrast blocks
 });

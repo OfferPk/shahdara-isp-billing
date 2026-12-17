@@ -41,7 +41,7 @@ const kinds = (defs) => {
   return out;
 };
 
-test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
+test('G14c3-1: sheet shape is nine blocks, custom properties only', () => {
   // Root, the two dark paths, the two topbar-height media
   // steps and the print reset — nothing else.
   // G14d0 re-pin: --radius-2/7/11 named in :root, so the
@@ -63,9 +63,13 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // names in :root, so each grows by twelve.
   // G14i0 re-pin: the fourteen styles hex names in
   // :root, so each grows by fourteen.
+  // CT1 re-pin: three contrast override blocks (light,
+  // dark, system-dark twin) of twenty-seven alias
+  // definitions each join before the print reset; no
+  // new names, so the distinct census is unmoved.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [410, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 754);
+    [410, 121, 121, 1, 1, 27, 27, 27, 100]);
+  assert.equal(allDefs.length, 835);
   assert.equal(names.length, 418);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
@@ -73,7 +77,7 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
     ['color: var(--ink)']);
   assert.equal((clean.match(/!important/g) || []).length, 0);
   assert.deepEqual(clean.match(/@[\w-]+/g),
-    ['@layer', '@layer', '@media', '@media', '@media', '@media']); // G09: layer declaration plus wrapper
+    ['@layer', '@layer', '@media', '@media', '@media', '@media', '@media', '@media']); // G09 layer + CT1 screen scopes
   // Definition-count spread: most names are root-only;
   // the rest flip in dark and/or reset in print.
   const counts = {};
@@ -97,7 +101,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // names are root-only too, so it grows by twelve.
   // G14i0 re-pin: the fourteen hex names are root-only
   // too, so it grows by fourteen.
-  assert.deepEqual(counts, { 1: 267, 2: 29, 3: 59, 4: 63 });
+  // CT1 re-pin: contrast overrides add definitions to
+  // existing names only, spreading the counts upward.
+  assert.deepEqual(counts, { 1: 267, 2: 20, 3: 59, 4: 45, 5: 9, 7: 18 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -127,14 +133,17 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
     assert.deepEqual(kinds(blocks[i][1]),
       { hex: 38, alias: 79, rgb: 4 });
   }
-  assert.deepEqual(kinds(blocks[5][1]),
+  for (const i of [5, 6, 7]) {
+    assert.deepEqual(kinds(blocks[i][1]), { alias: 27 });
+  }
+  assert.deepEqual(kinds(blocks[8][1]),
     { hex: 44, alias: 52, other: 2, rgb: 2 });
   // Sheet totals: aliases are the largest family, then
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
     other: 24, numeric: 157, hex: 272, rgb: 30,
-    alias: 263, 'composite-var': 8,
+    alias: 344, 'composite-var': 8, // CT1: eighty-one contrast aliases
   });
   // No short or alpha hex spelling anywhere in the sheet.
   assert.equal((clean.match(/#[0-9a-fA-F]+\b/g) || []).length, 272); // G14i0: fourteen named styles hues
@@ -148,7 +157,7 @@ test('G14c3-3: dark paths are identical, print stays inside root plus dk', () =>
   // The eight dk names are the only tokens defined outside
   // the root; both dark blocks and the print reset carry
   // exactly that same outside set.
-  for (const i of [1, 2, 5]) {
+  for (const i of [1, 2, 8]) {
     assert.deepEqual(
       blocks[i][1].map(([n]) => n).filter((n) => !rootNames.has(n)).sort(),
       dk);

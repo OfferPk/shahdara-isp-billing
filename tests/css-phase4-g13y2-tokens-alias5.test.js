@@ -53,7 +53,8 @@ test('G13y2-1: sixteen surface dark tokens alias their canonical token in both d
     const decl = name + ': var(' + target + ');';
     assert.ok(darkSeg.includes(decl), 'dark ' + decl);
     assert.ok(prefersSeg.includes(decl), 'prefers ' + decl);
-    assert.equal(tokens.split(decl).length - 1, 2, decl);
+    // CT1 re-pin: surface-sunken repeats in dark contrast blocks.
+    assert.equal(tokens.split(decl).length - 1, name === '--surface-sunken' ? 4 : 2, decl);
   }
 });
 
@@ -96,7 +97,7 @@ test('G13y2-5: dark alias census after the surface slice, tail literals stay', (
   // bands, qc purple border) alias their canonical token
   // in both dark blocks.
   assert.equal(darkAliases, 79);
-  assert.equal(prefersAliases, 79);
+  assert.equal(prefersAliases, 160); // CT1: prefers segment now also holds the three contrast blocks
   // Close-slice tail: still literal in dark.
   assert.ok(darkSeg.includes('--ds-danger-strong: #'));
   // G13y7 re-pin: the close slice aliased these three; only

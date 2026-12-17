@@ -284,7 +284,9 @@ test('G2: --primary stays UNDEFINED; the other four are defined once in tokens.c
     // G15a: the print ink reset repeats each light value on the
     // statement/invoice/audit/register flow roots, so each name is
     // now defined twice — root alias plus print reset, same value.
-    assert.equal(defs, 2, `${name} is defined in tokens.css root plus the G15a print ink reset (same light value)`);
+    // CT1 re-pin: bg-muted and border-color also repeat
+    // in the three contrast override blocks.
+    assert.equal(defs, (name === '--bg-muted' || name === '--border-color') ? 5 : 2, `${name} definition count`);
   }
   assert.equal((tokensCss.match(/^\s*--primary\s*:/gm) || []).length, 0, '--primary is defined nowhere in tokens.css');
   // The same names are absent from the repo-wide defined set swept from
@@ -531,8 +533,8 @@ test('G5: parity is unchanged at 4,722/4,722 (no i18n key touched)', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5499, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5499, 'UR keys');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5501, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5501, 'UR keys');
   assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),

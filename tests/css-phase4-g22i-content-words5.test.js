@@ -66,7 +66,7 @@ test('G22i: every migrated aria-label occurs in index.html and maps to Urdu', ()
   }
   // The G22k slice added six more unkeyed aria-labels on top of these,
   // and each later slice (G22l through G22ab) six more after that.
-  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 857); // G22j5 slice 148 grew the map by five
+  assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, Object.keys(G22I_ARIA).length + 858); // G22j5 slice 148 grew the map by five
 });
 
 test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {

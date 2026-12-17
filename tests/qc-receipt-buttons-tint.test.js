@@ -215,7 +215,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(styles).size, 407 /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
+  assert.equal(distinctHex(styles).size, 404 /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css distinct hex: ${distinctHex(styles).size}, expected 599`);
   // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900
   // #0c4a6e, --roster-teal-50 #f0fdfa, --roster-teal-200 #99f6e4,
@@ -235,7 +235,7 @@ test('B2: hex ratchets unchanged (test exact method: comment-stripped, case-sens
   // --fm-hud-amber-label, --fm-hud-amber-sub, --fm-hud-mint-sub) add
   // four new distinct hexes; their dark values reuse existing amber /
   // mint dark hexes, so the pin moves by four, not eight.
-  assert.equal(distinctHex(tokens).size, 165 /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 159`); // G14i0: fourteen styles hues named in :root at exact values, census 145 -> 159, no colour change
+  assert.equal(distinctHex(tokens).size, 168 /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */, `tokens.css distinct hex: ${distinctHex(tokens).size}, expected 159`); // G14i0: fourteen styles hues named in :root at exact values, census 145 -> 159, no colour change
   assert.equal(distinctHex(dark).size, 1, `dark-contrast.css distinct hex: ${distinctHex(dark).size}, expected 1 (G45a hex tail)`);
   assert.equal(distinctHex(read('components.css')).size, 0, 'components.css must stay hex-free');
 });

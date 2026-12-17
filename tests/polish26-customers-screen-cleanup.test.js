@@ -336,12 +336,12 @@ test('no new hex in any changed rule', () => {
     [],
     '.action-btn-sm hex set empty (G42c)'
   );
-  // .new-customers-month keeps its one pre-existing hex (#4b6259, the
-  // label colour from before this polish) and gains no other.
+  // .new-customers-month label colour rides the named
+  // label-ink token since G14j9, so its hex set is empty.
   assert.deepEqual(
     [...new Set(baseRule(styles, '.new-customers-month').match(/#[0-9a-fA-F]{3,8}\b/g) || [])].sort(),
-    ['#4b6259'],
-    '.new-customers-month hex set unchanged'
+    [],
+    '.new-customers-month hex set empty (G14j9)'
   );
 });
 

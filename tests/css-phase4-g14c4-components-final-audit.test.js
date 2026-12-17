@@ -48,7 +48,7 @@ test('G14c4-3: clip census final', () => {
   assert.equal(count(/overflow-wrap: break-word/g), 376);
   assert.equal(count(/word-break: break-all/g), 0);
   assert.equal(count(/text-overflow: ellipsis/g), 5);
-  assert.equal(count(/white-space: nowrap/g), 57);
+  assert.equal(count(/white-space: nowrap/g), 56); // Slot5 item23 re-pin: .report-tag wraps now (2026-12-18).
 });
 
 test('G14c4-4: all sixteen !important accounted for by category', () => {
@@ -73,11 +73,11 @@ test('G14c4-4: all sixteen !important accounted for by category', () => {
 });
 
 test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
-  assert.equal(count(/@media/g), 77); // Slot5 re-pin: expenses <=480px toolbar block (2026-12-17).
+  assert.equal(count(/@media/g), 78); // Slot5 re-pin: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18).
   const bp = (v) => count(new RegExp(
     '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
   assert.equal(bp('480px'), 33);
-  assert.equal(bp('620px'), 6);
+  assert.equal(bp('620px'), 7); // Slot5 item23 re-pin: sort-select block (2026-12-18).
   assert.equal(bp('700px'), 19);
   // Radius: fully token-ridden, no literal px left
   // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16;

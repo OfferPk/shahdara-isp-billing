@@ -353,6 +353,18 @@
   --color-slate-ink-soft: #718096;
   --color-danger-border-faint: #f0dbd8;
 
+  /* G14k1: Naming-B next hues: the next most
+     frequent styles.css hues with no exact token
+     (six sites each), named at their exact
+     rendered values and ridden by styles.css in
+     this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near
+     token is aliased. */
+  --color-action-ink-green: #426459;
+  --color-surface-card-faint: #fbfdfc;
+  --color-muted-ink-green: #60736b;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

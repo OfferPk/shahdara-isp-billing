@@ -44,10 +44,10 @@ test('G14c2-1: hex census by block adds up', () => {
   // CT1 re-pin: contrast blocks are alias-only, so
   // their hex counts are zero and totals unmoved.
   assert.deepEqual(blocks.map((_, i) => hexDefs(i).length),
-    [164 /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 38, 38, 0, 0, 0, 0, 0, 44]);
+    [167 /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 38, 38, 0, 0, 0, 0, 0, 44]);
   const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
-  assert.equal(hexes.length, 284 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
-  assert.equal(new Set(hexes).size, 171 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(hexes.length, 287 /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(new Set(hexes).size, 174 /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   // One spelling per colour: lowercase six-digit only,
   // no short or alpha hex anywhere in the sheet.
   assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
@@ -70,7 +70,7 @@ test('G14c2-2: no block outside the root repeats a colour', () => {
   const darkColours = new Set(hexDefs(1).map(([, v]) => v));
   assert.equal([...darkColours].filter((v) => !rootColours.has(v)).length, 21);
   assert.equal(hexDefs(5).filter(([, v]) => !rootColours.has(v)).length, 0);
-  assert.equal(rootColours.size, 150 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */); // G14i0: fourteen new root colours
+  assert.equal(rootColours.size, 153 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */); // G14i0: fourteen new root colours
 });
 
 test('G14c2-3: the eleven root duplicate groups are exact', () => {

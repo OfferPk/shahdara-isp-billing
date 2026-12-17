@@ -1,0 +1,70 @@
+// CSS Phase 4 G14k1 — styles Naming-B next hues ride.
+// The next most frequent remaining hues with no exact
+// token (six sites each: action ink green, surface
+// card faint, muted ink green) are named at their
+// exact rendered values in tokens.css and ridden by
+// styles.css in this same slice, so no literal
+// remains in styles.css declarations. The names are
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14k1-1: census — Naming-B next hues close, distinct falls by three', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 761, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 412, 'distinct hex');
+  assert.equal(lower.split('#426459').length - 1, 0, 'action ink literals left');
+  assert.equal(lower.split('#fbfdfc').length - 1, 0, 'surface card literals left');
+  assert.equal(lower.split('#60736b').length - 1, 0, 'muted ink literals left');
+});
+
+test('G14k1-2: every site rides its name', () => {
+  assert.equal(styles.split('var(--color-action-ink-green)').length - 1, 6);
+  assert.equal(styles.split('var(--color-surface-card-faint)').length - 1, 6);
+  assert.equal(styles.split('var(--color-muted-ink-green)').length - 1, 6);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6867,
+    'token reads');
+});
+
+test('G14k1-3: the names are root-only at the exact literal values', () => {
+  for (const [name, value] of [['--color-action-ink-green', '#426459'],
+    ['--color-surface-card-faint', '#fbfdfc'],
+    ['--color-muted-ink-green', '#60736b']]) {
+    const defs = [...tokens.matchAll(new RegExp(name + '\\s*:\\s*([^;]+);', 'g'))]
+      .map((m) => m[1].trim());
+    assert.deepEqual(defs, [value], name);
+    assert.ok(tokens.indexOf(name + ':')
+      < tokens.indexOf('[data-theme="dark"]'), name);
+  }
+});
+
+test('G14k1-4: sample rules carry the names, no literal', () => {
+  for (const [sel, name] of [
+    ['.edit-payment{', 'var(--color-action-ink-green)'],
+    ['.global-result-action{', 'var(--color-action-ink-green)'],
+    ['.transaction-card:hover{', 'var(--color-surface-card-faint)'],
+    ['.saved-closing-card,', 'var(--color-surface-card-faint)'],
+    ['.business-health-heading p{', 'var(--color-muted-ink-green)'],
+    ['.smart-alert-card p,', 'var(--color-muted-ink-green)']]) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes(name), sel);
+    assert.ok(!rule.toLowerCase().includes('#426459'), sel);
+    assert.ok(!rule.toLowerCase().includes('#fbfdfc'), sel);
+    assert.ok(!rule.toLowerCase().includes('#60736b'), sel);
+  }
+});
+
+test('G14k1-5: important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

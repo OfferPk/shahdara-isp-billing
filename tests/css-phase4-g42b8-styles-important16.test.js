@@ -40,7 +40,7 @@ test('G42b8: form-wide and estimate demote, phase3 phone flag stays', () => {
   assert.match(css, /\.form-wide\{grid-column:1\/-1\}/);
   assert.match(css, /#inventoryItemForm \.form-wide \{ grid-column: 1 \/ -1; \}/); // G42d1: ID scope demotes, still beats the phone auto rule
   assert.match(css, /form\.phase3-form \.form-wide\{grid-column:auto\}/); // G42d1: strengthened selector beats the later phone full-width rule
-  assert.match(css, /\.owner-result-estimate\{color:#60736b;font-size:11px;/);
+  assert.match(css, /\.owner-result-estimate\{color:var\(--color-muted-ink-green\);font-size:11px;/); // G14k1 muted-ink ride, same colour
 });
 
 test('G42b8: menu margin, report size and queue button demote', () => {

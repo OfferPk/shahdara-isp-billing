@@ -412,7 +412,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 401 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 398 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

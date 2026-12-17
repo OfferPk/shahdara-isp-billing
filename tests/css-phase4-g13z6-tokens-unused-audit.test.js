@@ -86,7 +86,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 391); // G14h8: tracking and geometry names gain dashboard consumers
+  assert.equal(names.filter((n) => used.has(n)).length, 392); // G14i2: muted ink gains its first styles consumer
   // Referenced only by other tokens (the dash shadow tint
   // family reads it through color-mix aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
@@ -98,7 +98,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     // unused list until the styles consumer rides
     '--color-brand-bg-soft', '--color-brand-border-soft',
     '--color-danger-border-soft', '--color-danger-ink-deep',
-    '--color-focus-border', '--color-muted-ink',
+    '--color-focus-border', // G14i2: muted ink leaves the unused list
     '--color-partial', '--color-partial-bg',
     '--color-partial-border', '--color-partial-ink',
     '--color-pending-border', '--color-pending-ink',

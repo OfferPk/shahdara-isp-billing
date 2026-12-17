@@ -1597,7 +1597,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .sim-number-input {
   width: calc(var(--btn-min-h-lg) + var(--space-8) + var(--space-2-5));
   padding: var(--space-1-5) var(--space-2-5);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   font-weight: 700;
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-6);

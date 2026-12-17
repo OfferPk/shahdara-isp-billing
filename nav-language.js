@@ -14488,7 +14488,23 @@ export const VISIBLE_TEXT_UR = {
   'EQUIPMENT DEPOSITS': 'آلات کی ضمانتی رقوم',
   'Customer equipment deposit register': 'کسٹمر آلات ضمانتی رقم رجسٹر',
   'One record per device held against a refundable deposit.': 'قابل واپسی ضمانتی رقم کے بدلے رکھے گئے ہر آلے کا ایک ریکارڈ۔',
-  'Record deposit': 'ضمانتی رقم درج کریں'
+  'Record deposit': 'ضمانتی رقم درج کریں',
+  // CSS Phase 4 G22n5 (content-words slice 188): the wider
+  // census continues with the loan equipment and
+  // installation costing words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'LOAN EQUIPMENT': 'قرض آلات',
+  'Temporary loan equipment tracker': 'عارضی قرض آلات ٹریکر',
+  'Record loan': 'قرض درج کریں',
+  'Convert to permanent': 'مستقل میں تبدیل کریں',
+  'Reopen to out': 'باہر کی حالت میں دوبارہ کھولیں',
+  'Remove loan': 'قرض ہٹائیں',
+  'INSTALLATION COSTING': 'تنصیب کی لاگت',
+  'Installation job cost sheet': 'تنصیب کام لاگت شیٹ',
+  'Record job sheet': 'کام شیٹ درج کریں',
+  'Add material': 'سامان شامل کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

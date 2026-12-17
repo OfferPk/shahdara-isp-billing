@@ -769,6 +769,7 @@ import { buildSmsReceiptUrl, buildSmsReminderUrl, customerPrefersSms } from './s
 import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
 import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
+import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml } from './bill-reminder.js';
 import { UPS_NODES_KEY, activeOutages, checkUpsNodeDepletions, formatClockTime, loadUpsNodes, powerBackupSummary, saveUpsNodes, setupPowerBackupModal } from './power-backup-monitor.js';
 import { CUSTODY_OWNERSHIP_OPTIONS, custodyOwnershipLabel, disconnectionChecklist, isDisconnected, markAllHardwareRecovered, markHardwareRecovered, normalizeCustodyFields, pendingHardwareRecovery, recoveryStockMovements, applyDepositSettlement, syncDepositRefundRoznamcha } from './hardware-custody.js';
 import { activeDepositOffsetQuote, applyActiveDepositOffset, depositOffsetEntryOf, reverseActiveDepositOffset } from './deposit-to-bill-offset.js';
@@ -1176,6 +1177,7 @@ let pendingFallbackRecord = null;
 export let collectionTargetController = null;
 export let duesAgingController = null;
 export let topDefaultersModalController = null;
+export let billReminderController = null;
 export let prelockNoticeDialogController = null;
 export let zoneSheetDialogController = null;
 export let expenseVoucherDialogController = null;
@@ -4880,7 +4882,8 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // Customer N pill is deleted — they render here, under the header,
   // only when at least one exists (all of them are plain spans, so the
   // strip is safe inside the whole-card <button>).
-  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer)}${manualBaqayaCardBadgeMarkup(customer)}`;
+  const reminderStatusPill = outstanding.totalCents > 0 ? billReminderStatusPillHtml(customer) : '';
+  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
   // Customer Cards 7 enhancements (item 2): the 4px left status accent
   // bar keys off the SAME billing status as the heading pill — pending +
   // partial are both "due" money (orange), paid is emerald, not-set gets
@@ -10095,7 +10098,7 @@ const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_grou
     + `<button type="button" class="profile-info-row" data-profile-info-row="hardware"><span class="profile-info-row-icon profile-info-row-icon--hardware" data-ds-icon="Wrench" aria-hidden="true"></span><span class="profile-info-row-text"><span class="profile-info-row-title">${escapeHtml(t('prof_sec_hardware'))}</span><span class="profile-info-row-subtitle">${escapeHtml(profileInfoRowSubtitle('hardware', customer, custodyFields, customerComplaints, customerTickets))}</span></span><span class="profile-info-row-chevron" data-ds-icon="ChevronRight" aria-hidden="true"></span></button>`
     + `<button type="button" class="profile-info-row" data-profile-info-row="history"><span class="profile-info-row-icon profile-info-row-icon--history" data-ds-icon="History" aria-hidden="true"></span><span class="profile-info-row-text"><span class="profile-info-row-title">${escapeHtml(t('prof_sec_history'))}</span><span class="profile-info-row-subtitle">${escapeHtml(profileInfoRowSubtitle('history', customer, custodyFields, customerComplaints, customerTickets))}</span></span><span class="profile-info-row-chevron" data-ds-icon="ChevronRight" aria-hidden="true"></span></button>`
     + `</div>`;
-  $('#customerProfileView').innerHTML = `<div class="profile-view-heading"><h3>${t('prof_view_heading')}</h3><details class="help-tip"><summary class="help-icon" aria-label="${t('prof_view_help_aria')}" aria-controls="customerInfoGuidance">i</summary><span id="customerInfoGuidance" class="help-tip-content" role="tooltip">${t('prof_view_help')}</span></details><div class="profile-view-actions"><button id="profileQrCardButton" class="secondary-button profile-info-btn-qr" type="button"><span class="ds-action-icon" data-ds-icon="QrCode" aria-hidden="true"></span><span class="profile-info-btn-label">${t('prof_view_qr')}</span></button><button id="profilePrintCardButton" class="secondary-button profile-info-btn-print" type="button"><span class="ds-action-icon" data-ds-icon="Printer" aria-hidden="true"></span><span class="profile-info-btn-label">${t('prof_view_print_card')}</span></button>${speakDueButtonMarkup(customer.customerNumber)}${welcomeSlipButtonMarkup()}</div>${headingBadgesHtml ? `<div class="profile-heading-badges">${headingBadgesHtml}</div>` : ''}</div>${profileQuickActionsRowMarkup}${profileHeaderStripSectionHtml}${profileSectionCustomerHtml}${profileSectionServiceHtml}${profileSectionFinancialHtml}${profileInfoGroupedListHtml}`;
+  $('#customerProfileView').innerHTML = `<div class="profile-view-heading"><h3>${t('prof_view_heading')}</h3><details class="help-tip"><summary class="help-icon" aria-label="${t('prof_view_help_aria')}" aria-controls="customerInfoGuidance">i</summary><span id="customerInfoGuidance" class="help-tip-content" role="tooltip">${t('prof_view_help')}</span></details><div class="profile-view-actions"><button id="profileQrCardButton" class="secondary-button profile-info-btn-qr" type="button"><span class="ds-action-icon" data-ds-icon="QrCode" aria-hidden="true"></span><span class="profile-info-btn-label">${t('prof_view_qr')}</span></button><button id="profilePrintCardButton" class="secondary-button profile-info-btn-print" type="button"><span class="ds-action-icon" data-ds-icon="Printer" aria-hidden="true"></span><span class="profile-info-btn-label">${t('prof_view_print_card')}</span></button>${speakDueButtonMarkup(customer.customerNumber)}${welcomeSlipButtonMarkup()}${billReminderButtonMarkup(customer)}</div>${headingBadgesHtml ? `<div class="profile-heading-badges">${headingBadgesHtml}</div>` : ''}</div>${profileQuickActionsRowMarkup}${profileHeaderStripSectionHtml}${profileSectionCustomerHtml}${profileSectionServiceHtml}${profileSectionFinancialHtml}${profileInfoGroupedListHtml}`;
   // Plan 508 — the register complaints list renders on the Complaints tab,
   // after the manual service log that mountCustomerProfileContent moved
   // there at load. The panel is re-rendered per customer, so the previous
@@ -16360,8 +16363,9 @@ reportList?.addEventListener('click', (event) => {
     const customer = state.customers.find((item) => String(item.id) === String(customerId));
     const balance = Number(remindBtn.dataset.remindBalance ?? 0);
     const dueDate = remindBtn.dataset.remindDue || `${selectedBillingMonth}-05`;
-    const draft = customer ? createWhatsAppFollowupDraft(customer.phone, customer, { outstanding: Number.isFinite(balance) ? balance : 0, previousBalance: 0, dueDate, packageName: customer.packageSpeed || '' }, 'friendly') : null;
-    if (draft?.url) window.open(draft.url, '_blank');
+    // HD picture is the primary reminder (owner 2026-12-17: long
+    // text gets ignored); short text copy lives inside the modal.
+    if (customer && billReminderController?.open) billReminderController.open(customerId);
     else toast(t('bill_remind_no_phone'));
   }
 });
@@ -47894,14 +47898,11 @@ batchPreviewContainer?.addEventListener('click', (e) => {
     ? msg
     : (buildReceiptBillNoticeMessage(customer, { totalDue: balance }, getWaTemplates()) ?? msg);
 
-  const phoneRes = formatWhatsAppUrl(whatsappPhoneFor(customer), waMsg);
-  if (phoneRes.validPhone && phoneRes.url) {
-    window.open(phoneRes.url, '_blank');
-    toast(`Opening WhatsApp reminder draft for ${customer.name}...`);
-  } else {
-    openPaymentReminderModal(customer);
-    toast(`Phone missing or invalid for ${customer.name}. Opening reminder modal.`);
-  }
+  // HD picture primary (owner 2026-12-17); waMsg text stays built
+  // above only as the modal's copy-fallback source of truth.
+  void waMsg;
+  if (billReminderController?.open) billReminderController.open(custId);
+  else openPaymentReminderModal(customer);
 });
 
 // Bulk Reminders button in Monthly Report view: opens batch slips filtered to pending
@@ -48325,6 +48326,9 @@ const reminderCustomerSummary = $('#reminderCustomerSummary');
 const reminderCharCount = $('#reminderCharCount');
 const reminderPhoneNotice = $('#reminderPhoneNotice');
 const sendWhatsAppReminderBtn = $('#sendWhatsAppReminderBtn');
+$('#sendHdReminderBtn')?.addEventListener('click', () => {
+  if (currentReminderCustomer && billReminderController?.open) billReminderController.open(currentReminderCustomer.id);
+});
 const sendSmsReminderBtn = $('#sendSmsReminderBtn');
 const copyReminderTextBtn = $('#copyReminderTextBtn');
 const printReminderSlipBtn = $('#printReminderSlipBtn');
@@ -49963,6 +49967,21 @@ if (typeof document !== 'undefined') {
       switchView('customers');
     },
     onToast: (msg, opts) => toast(msg, opts)
+  });
+  billReminderController = setupBillReminderModal({
+    getState: () => state,
+    onPersist: (updated) => {
+      const idx = state.customers.findIndex((c) => c.id === updated.id);
+      if (idx >= 0) state.customers[idx] = updated;
+      try { persistState(state, localStorage); } catch {}
+    },
+    onToast: (msg, opts) => toast(msg, opts),
+    onWaada: (customer, promiseDate, amount) => {
+      const written = setLiveWaada(customer, loadWadaRecords(), { promiseDate, promiseAmount: amount > 0 ? amount : null, promiseNote: 'Bill reminder' });
+      if (written.mirrorWritten) saveWadaRecords(written.records);
+      return written.customer;
+    },
+    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
   });
   topDefaultersModalController = setupTopDefaultersModal(() => state, {
     onFilterCustomer: (customerId) => {

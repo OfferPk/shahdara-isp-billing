@@ -71,6 +71,7 @@ import {
 import { areaFilterKey, customerAreaKey } from './area-operations.js';
 import { canonicalMohalla } from './phase3.js';
 import { totalOutstandingFigures } from './manual-baqaya.js';
+import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -246,6 +247,7 @@ export function calculateTopDefaulters(state, {
         customerNumber: c.customerNumber,
         name: c.name || 'Unnamed Subscriber',
         phone: c.phone || '',
+        billReminders: c.billReminders,
         area: c.area || 'Shahdara',
         // Top Defaulters polish (2026-11-13): normalize the mohalla once
         // here so the card, the CSV Mohalla column and the print/briefing
@@ -1222,13 +1224,14 @@ export function setupTopDefaultersModal(state, {
                 ${shieldBadge}
                 ${contactBadge}
                 ${blockBadge}
+                ${billReminderStatusPillHtml(acc)}
               </div>
               <div class="defaulter-card-actions">
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-cust-id="${escapeHtml(acc.id)}" title="Open a polite WhatsApp reminder draft">
-                  🟢 Polite
+                <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="1" title="HD bill reminder picture (1st)">
+                  🟢 Polite 📩
                 </button>
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-cust-id="${escapeHtml(acc.id)}" title="Open a final-notice WhatsApp draft">
-                  🟠 Final
+                <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="3" title="HD bill reminder picture (Last)">
+                  🟠 Final 📩
                 </button>
                 <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" title="Open Quick Collect for this customer">
                   💵 Collect
@@ -1240,12 +1243,7 @@ export function setupTopDefaultersModal(state, {
                 </button>
               </div>
               <div class="defaulter-card-actions">
-                <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-btn" data-cust-id="${escapeHtml(acc.id)}" title="Send WhatsApp Reminder">
-                  ${getAppLanguage() === 'ur' ? '💬 یاد دہانی (نام)' : '💬 Reminder (Name)'}
-                </button>
-                <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-simple-btn" data-cust-id="${escapeHtml(acc.id)}" data-template="janab" title="Send simple WhatsApp reminder without name (Janab)">
-                  ${getAppLanguage() === 'ur' ? '💬 سادہ یاد دہانی (جناب)' : '💬 Simple (Janab)'}
-                </button>
+                ${billReminderButtonMarkup(acc, 'defaulter-reminder-btn')}
               </div>
               <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-block-btn" data-cust-id="${escapeHtml(acc.id)}" aria-expanded="false" title="${escapeHtml(t('due_block_btn'))}">
@@ -1350,17 +1348,8 @@ export function setupTopDefaultersModal(state, {
         return;
       }
 
-      const whatsappReminderBtn = e.target.closest('.defaulter-whatsapp-reminder-btn');
-      if (whatsappReminderBtn) {
-        openOverdueReminder(whatsappReminderBtn.dataset.custId);
-        return;
-      }
-
-      const whatsappReminderSimpleBtn = e.target.closest('.defaulter-whatsapp-reminder-simple-btn');
-      if (whatsappReminderSimpleBtn) {
-        openOverdueReminder(whatsappReminderSimpleBtn.dataset.custId, 'janab');
-        return;
-      }
+      // HD picture reminder opens via document delegation; the
+      // Name/Janab long-text buttons are retired (text = copy fallback).
 
       const blockBtn = e.target.closest('.defaulter-block-btn');
       if (blockBtn) {
@@ -1390,17 +1379,10 @@ export function setupTopDefaultersModal(state, {
         return;
       }
 
-      const politeBtn = e.target.closest('.defaulter-reminder-polite');
-      if (politeBtn) {
-        openReminderDraft(politeBtn.dataset.custId, 'overdue');
-        return;
-      }
-
-      const finalBtn = e.target.closest('.defaulter-reminder-final');
-      if (finalBtn) {
-        openReminderDraft(finalBtn.dataset.custId, 'disconnection');
-        return;
-      }
+      // Polite/Final now open the HD picture reminder via the
+      // document-level [data-bill-reminder] delegation (stage preset
+      // on the button) — long text drafts are fallback-only.
+      if (e.target.closest('.defaulter-reminder-polite, .defaulter-reminder-final, .defaulter-whatsapp-reminder-btn')) return;
 
       // Top Defaulters Modal Fix item 1 (2026-11-13): Collect closes
       // this modal FIRST (the Profile-button precedent below), then

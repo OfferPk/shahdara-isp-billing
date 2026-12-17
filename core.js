@@ -38,6 +38,7 @@ import { sanitizeBadDebts } from './bad-debt-ledger.js';
 import { sanitizeMonthlyClosingNotes } from './monthly-closing-notes.js';import { sanitizeBillKistLines, sanitizeInstallmentPlans } from './installment-plan.js';
 import { sanitizeSplitterBoxGps } from './gps-pin-helper.js';
 import { sanitizeWaTemplates } from './whatsapp-templates.js';
+import { sanitizeBillReminders } from './bill-reminder.js';
 import { validateUpstreamLink, normalizeFiberZone } from './outage-impact.js';
 import { isFeederHost, sanitizeFeederHostCreditPKR } from './feeder-host-credit.js';
 import { isBillingPaused, validatePauseFields, pauseSkippedMonthsOnResume, sanitizePauseFields } from './pause-billing.js';
@@ -368,6 +369,9 @@ export function readState(storage, key = STORAGE_KEY) {
       // Owner feature (2026-10-29): manual baqaya entries ride the
       // customer record; legacy saves without the field load as none.
       manualBaqaya:sanitizeManualBaqayaEntries(customer.manualBaqaya),
+      // HD Bill Reminder tracker (2026-12-17): per-month reminder
+      // counters ride the customer record; legacy saves load as none.
+      billReminders:sanitizeBillReminders(customer.billReminders),
       incidents:Array.isArray(customer.incidents) ? customer.incidents.map(incident => ({ ...incident, restoredAt:incident.restoredAt || null, note:incident.note ?? '', corrections:Array.isArray(incident.corrections) ? incident.corrections : [] })) : []
     };
   });

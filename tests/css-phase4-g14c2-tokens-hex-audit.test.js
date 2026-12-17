@@ -44,10 +44,10 @@ test('G14c2-1: hex census by block adds up', () => {
   // CT1 re-pin: contrast blocks are alias-only, so
   // their hex counts are zero and totals unmoved.
   assert.deepEqual(blocks.map((_, i) => hexDefs(i).length),
-    [152, 38, 38, 0, 0, 0, 0, 0, 44]);
+    [155 /* G14j7 Naming-B first hues named */, 38, 38, 0, 0, 0, 0, 0, 44]);
   const hexes = clean.match(/#[0-9a-fA-F]{6}\b/g) || [];
-  assert.equal(hexes.length, 272);
-  assert.equal(new Set(hexes).size, 159);
+  assert.equal(hexes.length, 275 /* G14j7 Naming-B first hues ride */);
+  assert.equal(new Set(hexes).size, 162 /* G14j7 Naming-B first hues ride */);
   // One spelling per colour: lowercase six-digit only,
   // no short or alpha hex anywhere in the sheet.
   assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
@@ -70,7 +70,7 @@ test('G14c2-2: no block outside the root repeats a colour', () => {
   const darkColours = new Set(hexDefs(1).map(([, v]) => v));
   assert.equal([...darkColours].filter((v) => !rootColours.has(v)).length, 21);
   assert.equal(hexDefs(5).filter(([, v]) => !rootColours.has(v)).length, 0);
-  assert.equal(rootColours.size, 138); // G14i0: fourteen new root colours
+  assert.equal(rootColours.size, 141 /* G14j7 Naming-B first hues ride */); // G14i0: fourteen new root colours
 });
 
 test('G14c2-3: the eleven root duplicate groups are exact', () => {

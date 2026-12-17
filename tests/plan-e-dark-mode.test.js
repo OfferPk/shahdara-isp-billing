@@ -153,7 +153,7 @@ test('receipt field values stay dark-on-white on the paper sheet', () => {
 });
 
 test('receipt paid status stays dark green on the paper sheet', () => {
-  assert.match(styles, /\.receipt-field dd\.receipt-status-paid\{color:#145b38\}/);
+  assert.match(styles, /\.receipt-field dd\.receipt-status-paid\{color:var\(--color-paid-ink-deep\)\}/);
 });
 
 test('receipt partial status stays dark amber on the paper sheet', () => {

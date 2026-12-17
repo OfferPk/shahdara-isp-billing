@@ -73,7 +73,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
   const expected = [
     ['.customer-id-pill-0', 'var(--color-slate-100)', 'var(--color-slate-700)'], // G14f8 pair ride
     ['.customer-id-pill-1', '#fef3c7', 'var(--color-pending-ink)'], // G14j5 pending-ink ride
-    ['.customer-id-pill-2', '#dcfce7', '#145b38'],
+    ['.customer-id-pill-2', '#dcfce7', 'var(--color-paid-ink-deep)'], // G14j7 paid-ink ride, same colour
     ['.customer-id-pill-3', 'var(--color-partial-bg)', 'var(--color-partial-ink)'], // G14i6 partial trio ride1
     ['.customer-id-pill-4', '#e2e8f0', 'var(--roster-slate-800)'],
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],

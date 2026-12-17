@@ -76,7 +76,7 @@ test('G42ai: migrated sites keep their colour roles', () => {
 
 test('G42ai: distinct hex count holds', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 427, /* G14h2 hex10: warning text hue fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 427, /* G14h2 hex10: warning text hue fully ridden */
+  assert.equal(new Set(hexes).size, 426, /* G14i5 ride4 close: muted hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 426, /* G14i5 ride4 close: muted hue fully ridden */
     'lowercasing ratchet must stay put');
 });

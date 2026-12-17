@@ -56,7 +56,7 @@ test('G42ae: migrated sites keep their colour roles', () => {
 });
 
 test('G42ae: fallback hexes still occur outside fallbacks', () => {
-  for (const hex of ['#60756c', '#5c6e66', '#667a72', '#5b7068']) {
+  for (const hex of ['#60756c', '#667a72', '#5b7068']) { // G14i5 ride4 close: muted hue fully ridden, literal gone by design
     assert.ok(body.toLowerCase().includes(hex),
       hex + ' vanished; distinct count would move');
   }
@@ -64,8 +64,8 @@ test('G42ae: fallback hexes still occur outside fallbacks', () => {
 
 test('G42ae: distinct hex count holds, fallback sites drop', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 427, /* G14h2 hex10: warning text hue fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 427, /* G14h2 hex10: warning text hue fully ridden */
+  assert.equal(new Set(hexes).size, 426, /* G14i5 ride4 close: muted hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 426, /* G14i5 ride4 close: muted hue fully ridden */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

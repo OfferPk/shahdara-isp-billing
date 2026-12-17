@@ -652,7 +652,7 @@ test('G5: the dark selected rule exists and adds no new hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 427, /* G14h2 hex10: warning text hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('G5: no new import edge — the FCS module is never imported or called', () => {

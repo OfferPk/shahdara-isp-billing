@@ -20,15 +20,15 @@ const lower = styles.toLowerCase();
 
 test('G14i2-1: census — sites fall by twenty-five, distinct holds', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1109, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 441, 'distinct hex');
-  assert.equal(lower.split('#5c6e66').length - 1, 25,
-    'muted literals remaining for later rides');
+  assert.equal(hexes.length, 1084, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 440, 'distinct hex');
+  assert.equal(lower.split('#5c6e66').length - 1, 0,
+    'muted literals remaining — hue closed by G14i5 ride4');
 });
 
 test('G14i2-2: fifty sites ride after ride 2 the muted-ink name', () => {
-  assert.equal(styles.split('var(--color-muted-ink)').length - 1, 75);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6504 /* top-defaulters mobile fix: +65 token reads; muted-ink ride3 */,
+  assert.equal(styles.split('var(--color-muted-ink)').length - 1, 100);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6529 /* top-defaulters +65 and G14i5 ride4 +25 */,
     'token reads');
 });
 

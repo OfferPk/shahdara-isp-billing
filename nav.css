@@ -3692,7 +3692,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .route-modal-card {
-  max-width: 820px;
+  max-width: var(--modal-w-820);
   width: 100%;
   overflow-wrap: anywhere;
 }
@@ -4302,7 +4302,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .work-order-modal-card {
-  max-width: 840px;
+  max-width: var(--modal-w-840);
   width: 100%;
   overflow-wrap: anywhere;
 }
@@ -4713,7 +4713,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================= */
 
 .sync-conflict-modal-card {
-  max-width: 860px;
+  max-width: var(--modal-w-860);
   overflow-wrap: anywhere;
 }
 
@@ -4996,7 +4996,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .optical-map-modal-card {
-  max-width: 960px;
+  max-width: var(--modal-w-960);
   width: 100%;
   overflow-wrap: anywhere;
 }
@@ -5213,8 +5213,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: 20px;
   background: var(--surface);
   box-shadow: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
-  max-width: 900px;
-  width: min(900px, calc(100vw - 32px));
+  max-width: var(--modal-w-900);
+  width: min(var(--modal-w-900), calc(100vw - var(--space-8)));
   max-height: 90vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -5489,13 +5489,13 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Aerial Fiber Pole Catenary Sag & Weather Hazard Styles */
 .aerial-alerts-modal {
-  max-width: 960px;
+  max-width: var(--modal-w-960);
   width: 95vw;
   overflow-wrap: anywhere;
 }
 
 .aerial-alerts-modal-card {
-  max-width: 960px;
+  max-width: var(--modal-w-960);
   overflow-wrap: anywhere;
 }
 
@@ -5613,7 +5613,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Field Technician GPS Breadcrumbs & Geofence Styles */
 .gps-breadcrumbs-modal,
 .gps-breadcrumbs-modal-card {
-  max-width: 820px;
+  max-width: var(--modal-w-820);
   overflow-wrap: anywhere;
 }
 
@@ -5693,7 +5693,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .vfl-modal {
-  max-width: 720px;
+  max-width: var(--modal-w-720);
   width: 95vw;
   overflow-wrap: anywhere;
 }
@@ -5797,8 +5797,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .optical-budget-modal {
-  max-width: 820px;
-  width: min(820px, calc(100vw - 24px));
+  max-width: var(--modal-w-820);
+  width: min(var(--modal-w-820), calc(100vw - var(--space-6)));
   padding: 0;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
@@ -6058,7 +6058,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Field Technician FAT / FDT Port Allocation Matrix Modal */
 .fdt-allocation-modal {
-  width: min(94vw, 860px);
+  width: min(94vw, var(--modal-w-860));
   max-height: 90vh;
   border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
@@ -6298,7 +6298,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Field Technician GPON ONU / ONT Optical BOSA Diagnostics Modal */
 .ont-diagnostics-modal {
-  width: min(94vw, 840px);
+  width: min(94vw, var(--modal-w-840));
   max-height: 90vh;
   border-radius: var(--radius-16);
   border: var(--border-width) solid var(--line);
@@ -6861,8 +6861,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 720px;
-  width: min(720px, calc(100vw - 24px));
+  max-width: var(--modal-w-720);
+  width: min(var(--modal-w-720), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -7298,7 +7298,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .mobile-bfa-modal {
-  max-width: 860px;
+  max-width: var(--modal-w-860);
   width: 95%;
   border-radius: var(--radius-16);
   overflow-wrap: anywhere;
@@ -7346,7 +7346,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .mobile-sls-modal {
-  max-width: 860px;
+  max-width: var(--modal-w-860);
   width: 95%;
   border-radius: var(--radius-16);
   overflow-wrap: anywhere;
@@ -7404,7 +7404,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .mobile-microscope-modal,
 .mobile-vfl-modal,
 .mobile-cleaning-modal {
-  max-width: 860px;
+  max-width: var(--modal-w-860);
   width: 95%;
   border-radius: var(--radius-16);
   overflow-wrap: anywhere;
@@ -8773,7 +8773,7 @@ body {
   border: none;
   border-radius: var(--radius-16);
   padding: 0;
-  max-width: 540px;
+  max-width: var(--modal-w-540);
   width: 92vw;
   box-shadow: 0 20px 45px color-mix(in srgb, black 35%, transparent);
   background: var(--white);

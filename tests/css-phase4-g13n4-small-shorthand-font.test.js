@@ -47,7 +47,7 @@ test('G13n4-2: no px shorthand literal remains (15px rides --text-px-15)', () =>
 test('G13n4-3: all 17 sites ride their exact scale token', () => {
   const rides = {
     'customer-import.css': { '--text-tab': 1 },
-    'payments-inbox.css': { '--text-sm': 3, '--text-tab': 3 },
+    'payments-inbox.css': { '--text-sm': 1, '--text-md': 5 }, // item28: inbox controls ride the 16px floor
     'payments-list.css': { '--text-xs': 1, '--text-tab': 1 },
     'screen-router.css': { '--text-sm': 2, '--text-tab': 2, '--text-md': 1 },
     'ui-feedback.css': { '--text-sm': 1, '--text-tab': 1, '--text-md': 1 },
@@ -69,7 +69,7 @@ test('G13n4-4: weights and leading spellings are untouched', () => {
   for (const spelling of [
     'font: 700 var(--text-tab) var(--font-sans)',
     'font: 500 var(--text-sm) var(--font-sans)',
-    'font: 600 var(--text-tab) var(--font-sans)',
+    'font: 600 var(--text-md) var(--font-sans)', // item28 filter selects
     'font: 700 var(--text-tab)/var(--leading-1-3) var(--font-sans)',
     'font: 700 var(--text-xs) var(--font-sans)',
     'font: 500 var(--text-tab)/var(--leading-1-3) var(--font-sans)',

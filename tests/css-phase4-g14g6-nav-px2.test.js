@@ -24,14 +24,14 @@ test('G14g6: tokens defined once, exact values', () => {
 });
 
 test('G14g6: outline offsets ride the half step', () => {
-  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 10) // G14g9;
-  assert.equal(count(/var\(--space-0-5\)/g), 53) // G14g9;
+  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 11) // G14h5 // G14g9;
+  assert.equal(count(/var\(--space-0-5\)/g), 56) // G14h5 // G14g9;
 });
 
 test('G14g6: exact sizes ride the space scale', () => {
   assert.equal(count(/var\(--space-1\)/g), 66) // G14g9;
   assert.equal(count(/var\(--space-2\)/g), 124) // G14g9;
-  assert.equal(count(/var\(--space-4-5\)/g), 21) // G14g9 size rides;
+  assert.equal(count(/var\(--space-4-5\)/g), 22) // G14h5 size ride // G14g9 size rides;
   assert.equal(count(/var\(--space-5\)/g), 34);
   assert.equal(count(/var\(--space-6\)/g), 11);
   assert.equal(count(/var\(--space-7\)/g), 4);
@@ -45,8 +45,8 @@ test('G14g6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 302) // G14g9: 24 exact px ride space tokens;
-  assert.equal(count(/var\(--/g), 3037) // G14g9 re-pin: 24 px token reads;
+  assert.equal(px.length, 292) // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens;
+  assert.equal(count(/var\(--/g), 3047) // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

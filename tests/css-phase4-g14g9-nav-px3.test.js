@@ -29,30 +29,30 @@ test('G14g9: control sizes ride the space scale', () => {
 });
 
 test('G14g9: icon and track sizes ride the space scale', () => {
-  assert.equal(count(/var\(--space-4-5\)/g), 21);
+  assert.equal(count(/var\(--space-4-5\)/g), 22) // G14h5 size ride;
   assert.equal(count(/var\(--space-4\)/g), 69);
   assert.equal(count(/var\(--space-1\)/g), 66);
   assert.equal(count(/var\(--space-2\)/g), 124);
 });
 
 test('G14g9: outline offsets ride the half step', () => {
-  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 10);
-  assert.equal(count(/var\(--space-0-5\)/g), 53);
+  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 11) // G14h5;
+  assert.equal(count(/var\(--space-0-5\)/g), 56) // G14h5;
 });
 
 test('G14g9: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 302);
-  assert.equal(count(/var\(--/g), 3037);
+  assert.equal(px.length, 292) // G14h5: final 10 exact px ride space tokens;
+  assert.equal(count(/var\(--/g), 3047) // G14h5 re-pin: 10 px token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
-  // Tail: 10 exact-scale sizes remain (14/12px icons,
+  // Tail: 10 exact-scale sizes remained (G14h5 rides them: 14/12px icons,
   // 18px easypaisa mark, forced-colours offsets), plus
   // one-off geometry with no exact token.
-  assert.ok(count(/width: 14px;/g) > 0);
+  assert.equal(count(/width: 14px;/g), 0); // G14h5: 14px widths ride --space-3-5
   assert.ok(count(/width: 36px;/g) > 0);
 });

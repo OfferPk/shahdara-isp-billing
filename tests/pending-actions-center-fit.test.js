@@ -236,7 +236,7 @@ test('tabs: the 4 pills are a 2×2 grid (the wrap-everywhere D2 is superseded)',
   assert.ok(pageSrc.includes('<span data-ds-icon="MessageCircle" aria-hidden="true"></span><span data-i18n="pending_tab_receipts">'),
     'receipts tab has a MessageCircle SVG sibling before the label');
   const tabIcon = rule(navSrc, '.pending-actions-tab [data-ds-icon] svg {');
-  assert.ok(tabIcon.includes('width: 14px'), 'tab icon renders at 14px');
+  assert.ok(tabIcon.includes('width: var(--space-3-5)'), 'tab icon renders at 14px (G14h5 space token)');
   // Shortened labels (EN + UR); the 🤝/💾 emoji prefixes are kept.
   assert.ok(langSrc.includes("pending_tab_receipts: 'WhatsApp',"), 'EN receipts label is the shortened "WhatsApp"');
   assert.ok(langSrc.includes("pending_tab_receipts: 'واٹس ایپ',"), 'UR receipts label is the shortened form');
@@ -276,7 +276,7 @@ test('bulk: three compact 34px/12px chips in a 2-column grid (Schedule + Mark Al
   assert.ok(pageSrc.includes('<span data-ds-icon="Trash2" aria-hidden="true"></span><span data-i18n="pending_clear_nophone">'),
     'Clear button uses a Trash2 SVG sibling (FilterX does not exist in ds-icons.js and is NOT added)');
   const clearIcon = rule(navSrc, '.pending-actions-quick-tools [data-ds-icon] svg {');
-  assert.ok(clearIcon.includes('width: 14px'), 'Clear icon renders at 14px');
+  assert.ok(clearIcon.includes('width: var(--space-3-5)'), 'Clear icon renders at 14px (G14h5 space token)');
   assert.ok(langSrc.includes("pending_clear_nophone: 'Clear No-Phone Receipts',"), 'EN Clear label has no 🧹');
   assert.ok(langSrc.includes("pending_clear_nophone: 'بغیر فون والی رسیدیں صاف کریں',"), 'UR Clear label has no 🧹');
   // The Copy key is gone (the text span was removed) — the new layout
@@ -339,7 +339,7 @@ test('badge: the [UNSHARED RECEIPT] badge uses a 12px Receipt SVG, not 📱', ()
     'badge uses the inline Receipt SVG');
   assert.ok(!pendingSrc.includes('📱 Unshared Receipt'), 'no 📱 emoji left in the badge');
   const badgeSvg = rule(navSrc, '.pending-card-badge svg {');
-  assert.ok(badgeSvg.includes('width: 12px'), 'badge icon renders at 12px');
+  assert.ok(badgeSvg.includes('width: var(--space-3)'), 'badge icon renders at 12px (G14h5 space token)');
   assert.ok(badgeSvg.includes('vertical-align: -2px'), 'badge icon sits on the text baseline');
 });
 

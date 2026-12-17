@@ -440,6 +440,19 @@
   --color-offline-border: #dfb4b1;
   --color-offline-bg: #fff1f0;
 
+  /* G14k8: Naming-B four-site hues: the next most
+     frequent styles.css hues with no exact token
+     (four sites each, file order: heading ink,
+     chart amber, pale mist), named at their
+     exact rendered values and ridden by
+     styles.css in this same slice; defined once,
+     never redefined for dark or print, so no
+     rendered colour changes in either theme. No
+     near token is aliased. */
+  --color-heading-ink: #244a3e;
+  --color-chart-amber: #efaa47;
+  --color-pale-mist: #f6faf8;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

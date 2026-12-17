@@ -754,4 +754,29 @@
     border-color: var(--line);
   }
 }
+/* December item27: dark leaks the bug log verified 2026-12-18.
+   Native controls follow the theme (calendar/select glyphs and
+   popups were light-scheme black on dark surfaces); the QC modal
+   and receipt-select color-scheme rules are more specific and stay. */
+@media screen {
+  [data-theme="dark"] { color-scheme: dark; }
+}
+/* Due List card amount was a hard-coded red at 3.03:1 on the dark
+   card; the danger token flips light in dark. */
+[data-theme="dark"] .defaulter-card-due strong { color: var(--ds-danger); }
+/* Quick Collect settled amount was a hard-coded green at ~2.9:1;
+   the success token flips to the dark accent. */
+[data-theme="dark"] .qc-due-val.qc-val-settled { color: var(--ds-success); }
+/* Quick Collect non-priority due amount was a hard-coded amber at
+   3.21:1; priority-card rules carry higher specificity and still win. */
+[data-theme="dark"] .qc-due-val:not(.qc-val-settled) { color: var(--ds-warning); }
+/* Fixed overheads amount/date inputs had no surface of their own:
+   dark ink on the UA white background read at 1.14:1 while typing. */
+[data-theme="dark"] .overheads-template-row label { display: grid; gap: .25rem; font-weight: 600; }
+[data-theme="dark"] .overheads-template-row input {
+  min-height: 2.75rem; padding: .5625rem .75rem;
+  border: 1px solid var(--dk-line); border-radius: .5rem;
+  background: var(--dk-surface); color: var(--dk-ink); font-size: 1rem;
+}
+
 }

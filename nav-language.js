@@ -14968,7 +14968,23 @@ export const VISIBLE_TEXT_UR = {
   'Notice note': 'نوٹس کا نوٹ',
   'Record outage': 'بندش درج کریں',
   'Outages by type': 'قسم کے مطابق بندشیں',
-  'Show type': 'قسم دکھائیں'
+  'Show type': 'قسم دکھائیں',
+  // CSS Phase 4 G22q5 (content-words slice 218): the wider
+  // census continues with outage-removal and generator/fuel
+  // log words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Remove outage id': 'بندش شناخت حذف کریں',
+  'Planned outages missing a notice note': 'نوٹس نوٹ کے بغیر منصوبہ بند بندشیں',
+  'Generator/fuel log for sites': 'سائٹس کے لیے جنریٹر/ایندھن لاگ',
+  'Record a fuel fill': 'ایندھن بھرائی درج کریں',
+  'Fuel added (litres)': 'شامل ایندھن (لیٹر)',
+  'Level after fill (litres)': 'بھرائی کے بعد سطح (لیٹر)',
+  'Running hours': 'چلنے کے گھنٹے',
+  'Record fill': 'بھرائی درج کریں',
+  'Site page': 'سائٹ صفحہ',
+  'Show site': 'سائٹ دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

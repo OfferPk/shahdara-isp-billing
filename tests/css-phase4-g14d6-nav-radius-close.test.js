@@ -22,7 +22,7 @@ test('G14d6-1: final 18 exact sites ride their radius tokens', () => {
   assert.equal(count(/border-radius:\s*var\(--radius-16\);/g), 21);
   assert.equal(count(/border-radius:\s*var\(--radius-6\);/g), 32);
   assert.equal(count(/border-radius:\s*var\(--radius-4\);/g), 9);
-  assert.equal(count(/border-radius:\s*var\(--radius-11\);/g), 1);
+  assert.equal(count(/border-radius:\s*var\(--radius-11\);/g), 2); // topbar-icons rounded square
   assert.equal(count(/border-radius:\s*var\(--radius-9\);/g), 3);
 });
 
@@ -64,6 +64,6 @@ test('G14d6-5: sheet fences unmoved — hex, flagged, CRLF', () => {
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 3129) // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads // G14e9 re-pin: 24 colour-mix token reads
+  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads // G14e9 re-pin: 24 colour-mix token reads
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

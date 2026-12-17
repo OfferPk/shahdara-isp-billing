@@ -163,11 +163,11 @@ test('P3-4f: all 4 hover rules are guarded with bodies intact, order preserved',
 
 test('P3-4f: other files untouched — styles 131, nav 69, dashboard 33, components 22, screen-router 8 raw :hover, guards intact', () => {
   assert.equal(occurrences(stylesCss, ':hover'), 131); // G20: +5 guarded hover selectors
-  assert.equal(occurrences(navCss, ':hover'), 69);
+  assert.equal(occurrences(navCss, ':hover'), 70) /* topbar-icons guarded hover */;
   assert.equal(occurrences(dashboardCss, ':hover'), 36); // G43k: +4 guarded dark hover twins (chart-action wash, primary-action borders).
   assert.equal(occurrences(componentsCss, ':hover'), 22);
   assert.equal(occurrences(screenRouterCss, ':hover'), 8);
-  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 67], ['dashboard.css', dashboardCss, 35], ['components.css', componentsCss, 14], ['screen-router.css', screenRouterCss, 8]]) {
+  for (const [name, css, guarded] of [['styles.css', stylesCss, 110], ['nav.css', navCss, 68] /* topbar-icons */, ['dashboard.css', dashboardCss, 35], ['components.css', componentsCss, 14], ['screen-router.css', screenRouterCss, 8]]) {
     const parsed = parseRules(css);
     assert.equal(
       parsed.rules.filter((r) => r.selector.includes(':hover') && isGuarded(r)).length,

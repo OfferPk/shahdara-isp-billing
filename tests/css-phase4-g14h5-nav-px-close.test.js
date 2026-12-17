@@ -23,7 +23,7 @@ test('G14h5: tokens defined once, exact values', () => {
 
 test('G14h5: icon sizes ride the space scale', () => {
   assert.equal(count(/var\(--space-3-5\)/g), 73);
-  assert.equal(count(/var\(--space-3\)/g), 121);
+  assert.equal(count(/var\(--space-3\)/g), 122); // topbar-icons label padding
   assert.equal(count(/width: 14px;/g), 0);
   assert.equal(count(/width: 12px;/g), 0);
 });
@@ -45,7 +45,7 @@ test('G14h5: px census falls by the slice, fences hold', () => {
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
   assert.equal(px.length, 222) // G14i2: 22 tracking/geom/space rides // G14i1: 6 grid tracks ride --grid-min-* // G14h9: remaining 20 covered modal widths ride --modal-w-* // G14h7: 22 modal widths ride --modal-w-*;
-  assert.equal(count(/var\(--/g), 3129) // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads;
+  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

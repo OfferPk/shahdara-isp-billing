@@ -14809,7 +14809,23 @@ export const VISIBLE_TEXT_UR = {
   'Record series': 'سیریز درج کریں',
   'Return a series': 'سیریز واپس کریں',
   'Reissue an unused number from a returned series': 'واپس شدہ سیریز سے غیر استعمال شدہ نمبر دوبارہ جاری کریں',
-  'Returned-series breakdown': 'واپس شدہ سیریز کی تفصیل'
+  'Returned-series breakdown': 'واپس شدہ سیریز کی تفصیل',
+  // CSS Phase 4 G22p5 (content-words slice 208): the wider
+  // census continues with the show-breakdown and
+  // clearance words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Show breakdown': 'تفصیل دکھائیں',
+  'Pending clearance for cheque and bank transfer payments': 'چیک اور بینک منتقلی ادائیگیوں کی زیر التوا کلیئرنس',
+  'Record pending clearance': 'زیر التوا کلیئرنس درج کریں',
+  'Pending payments': 'زیر التوا ادائیگیاں',
+  'Cleared collections': 'کلیئر شدہ وصولیاں',
+  'All tracked payments': 'تمام نگرانی شدہ ادائیگیاں',
+  'Mark a payment cleared or bounced': 'ادائیگی کو کلیئر یا باؤنس نشان زد کریں',
+  'Mark bounced': 'باؤنس نشان زد کریں',
+  'What does a bill show?': 'بل میں کیا دکھایا جاتا ہے؟',
+  'Unmatched bank credit matching queue': 'غیر مماثل بینک کریڈٹ ملان قطار'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

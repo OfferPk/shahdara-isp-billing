@@ -101,7 +101,7 @@ test('unpaid cards: health value is coloured by score band (70+ green, 40–70 y
   assert.equal(healthScoreBandClass('abc'), '');
   assert.ok(app.includes('healthScoreBandClass(health?.score)'), 'card uses the band helper');
   assert.match(styles, /\.health-score-high \{[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'high band reuses the health-good palette');
-  assert.match(styles, /\.health-score-mid \{[^}]*background: #fff5df;[^}]*color: #9a5e06;/s, 'mid band reuses the health-risk palette');
+  assert.match(styles, /\.health-score-mid \{[^}]*background: var\(--color-pending-bg\);[^}]*color: var\(--color-pending\);/s, 'mid band reuses the health-risk palette'); // G14g2 hex7: pair rides exact tokens
   assert.match(styles, /\.health-score-low \{[^}]*background: #ffebea;[^}]*color: #a3342d;/s, 'low band reuses the health-critical palette');
 });
 

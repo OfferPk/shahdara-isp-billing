@@ -21,9 +21,9 @@ const rootValue = (name) => {
 
 test('G14d5-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1261, 'hex occurrences'); // G14f8 hex6 closed the exact-token pool + pair rides
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 446, 'distinct hex'); // G14f8 hex6
-  assert.equal(count(/var\(--/g), 6287, 'token reads'); // G14f8 hex6
+  assert.equal(hexes.length, 1236, 'hex occurrences'); // G14g2 hex7 pair rides
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 443, 'distinct hex'); // G14g2 hex7
+  assert.equal(count(/var\(--/g), 6312, 'token reads'); // G14g2 hex7
 });
 
 test('G14d5-2: stock pill sites ride exact root values', () => {

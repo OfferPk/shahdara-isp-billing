@@ -39,7 +39,7 @@ test('G42t: dark danger and success hex are gone from the whole sheet', () => {
 test('G42t: every migrated site rides the two tokens', () => {
   // Sixteen danger mentions: nine migrated sites plus the
   // seven that already rode the token.
-  assert.equal(raw.split('var(--ds-danger-strong)').length - 1, 16);
+  assert.equal(raw.split('var(--ds-danger-strong)').length - 1, 18 /* G14g2 hex7: delete-confirm border+background ride */);
   assert.equal(raw.split('var(--color-success-bg)').length - 1, 9);
 });
 
@@ -60,5 +60,5 @@ test('G42t: migrated sites stay text, background or border colours', () => {
 test('G42t: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 429, /* G14g2 hex7: pending pair + success-border hues fully ridden */ String(distinct.size));
 });

@@ -37,7 +37,7 @@ test('G42u: dark amber and deep amber hex are gone from the whole sheet', () => 
 test('G42u: every migrated site rides the two tokens', () => {
   // Thirteen pending mentions: eight migrated sites, the four
   // that already rode the token, and the G14f8 pair ride.
-  assert.equal(raw.split('var(--color-pending)').length - 1, 13);
+  assert.equal(raw.split('var(--color-pending)').length - 1, 15 /* G14g2 hex7: health-mid + health-risk text ride */);
   assert.equal(raw.split('var(--td-risk-moderate-deep)').length - 1, 6);
 });
 
@@ -58,5 +58,5 @@ test('G42u: migrated sites stay text, background, border or gradient colours', (
 test('G42u: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 429, /* G14g2 hex7: pending pair + success-border hues fully ridden */ String(distinct.size));
 });

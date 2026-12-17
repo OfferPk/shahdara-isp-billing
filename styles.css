@@ -1792,7 +1792,7 @@ button:not([hidden]).customer-card-action-btn { min-height: 36px !important; }
    customer-card-style.js. The category class (health-good etc.)
    stays alongside for compatibility. */
 .health-score-high { background: var(--color-paid-bg); color: var(--color-paid); }
-.health-score-mid { background: #fff5df; color: #9a5e06; }
+.health-score-mid { background: var(--color-pending-bg); color: var(--color-pending); }
 .health-score-low { background: #ffebea; color: #a3342d; }
 /* Unpaid Cards: the green Clear dues control on the card — it sits in
    the header pill's seat (where the Due badge sits under the "Unpaid
@@ -2365,13 +2365,13 @@ shortcut only; the Wada tile button keeps its existing look. */
 /* Delete-confirm polish (user decision 2026-12-05): Cancel is the
    neutral left button — scoped to the actions row, never the global
    .secondary-button (used app-wide). */
-.profile-sheet-actions .secondary-button{flex:1;background:#f1f5f9;color:#334155;font-weight:600}
+.profile-sheet-actions .secondary-button{flex:1;background:var(--color-slate-100);color:var(--color-slate-700);font-weight:600}
 /* Delete-confirm polish (user decision 2026-12-05): Delete is a solid
    #dc2626 right button (literal, not the --qc-rose-text token — the
    token is #be123c light / #ffb4a8 dark and shared by many rose
    elements). Icon + label are centred with a 6px gap, like the card
    Delete button. */
-.profile-delete-confirm{flex:1;min-height:44px;border:1px solid #dc2626;border-radius:9px;background:#dc2626;color:var(--color-neutral-0);font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.profile-delete-confirm{flex:1;min-height:44px;border:1px solid var(--ds-danger-strong);border-radius:9px;background:var(--ds-danger-strong);color:var(--color-neutral-0);font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .profile-delete-confirm svg{flex:0 0 auto}
 /* Global delete-icon sweep (user decision 2026-12-06): every Delete
    button carries a 🗑️ emoji span before its label — the buttons are
@@ -2468,9 +2468,9 @@ centred delete state. */
   min-width: 34px;
   min-height: 34px;
   border-radius: 50%;
-  border: 1px solid #e2e8f0;
-  background: #f1f5f9;
-  color: #334155;
+  border: 1px solid var(--ds-line);
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
   font-size: 16px;
 }
 /* G42c8: the 34px minimum flag demotes — this button carries
@@ -2863,7 +2863,7 @@ voice-armed controls and the answer-waiting dot. Token colours only. */
 .recovery-priority-pills button{min-height:36px;flex-shrink:0;white-space:nowrap;padding:0 var(--space-3);border:1px solid var(--color-neutral-200);border-radius:var(--radius-pill);background:var(--color-neutral-0);color:#36574b;font:700 12px var(--font-sans);cursor:pointer}
 .recovery-priority-pills button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:var(--color-neutral-0)}
 .customer-health-badge{display:inline-flex;align-self:flex-start;margin-top:5px;padding:5px var(--space-2);border-radius:var(--radius-pill);background:#eef4f1;color:#52685f;font-size:11px;font-weight:700}
-.health-good{background:var(--color-paid-bg);color:var(--color-paid)}.health-risk{background:#fff5df;color:#9a5e06}.health-critical{background:#ffebea;color:#a3342d}
+.health-good{background:var(--color-paid-bg);color:var(--color-paid)}.health-risk{background:var(--color-pending-bg);color:var(--color-pending)}.health-critical{background:#ffebea;color:#a3342d}
 .customer-health-summary summary{cursor:pointer;font-weight:700}
 .customer-health-summary ul{padding-inline-start:18px}
 .customer-health-summary{margin:var(--space-2-5) 0;padding:11px 13px;background:#f7faf8;border:1px solid #e7eeea;border-radius:var(--radius-sm);font-size:12px;line-height:1.5}
@@ -4566,8 +4566,8 @@ html, body {
 }
 
 .batch-slip-status.status-partial {
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--color-warning-bg);
+  color: var(--ds-warning);
 }
 
 .batch-slip-grid {
@@ -6533,8 +6533,8 @@ html, body {
 }
 
 .audit-pill-warning {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .audit-pill-danger {
@@ -6627,8 +6627,8 @@ html, body {
 }
 
 .audit-status-tag.partial {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
 }
 
 .audit-status-tag.pending {
@@ -6818,8 +6818,8 @@ html, body {
 }
 
 .reg-kpi-card.highlight-box {
-  background: #f0fdf4;
-  border-color: #86efac;
+  background: var(--ds-footer-good);
+  border-color: var(--ds-success-border);
 }
 
 .reg-kpi-card.highlight-box .reg-kpi-val {
@@ -6905,8 +6905,8 @@ html, body {
 }
 
 .register-variance-badge.status-balanced {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .register-variance-badge.status-surplus,
@@ -6999,8 +6999,8 @@ html, body {
 }
 
 .pay-method-badge.badge-cash {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .pay-method-badge.badge-digital {
@@ -8297,8 +8297,8 @@ html, body {
 }
 
 .splice-status-badge.status-passed {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--ds-success-bg);
+  color: var(--ds-success);
 }
 
 .splice-status-badge.status-conditional {

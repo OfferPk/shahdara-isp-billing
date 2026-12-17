@@ -337,7 +337,7 @@ test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash i
   // token), white text, icon + label centred. (One-line rule — no
   // space after the colon, matching the file's minified style.)
   const del = centredBlock('.profile-delete-confirm{');
-  assert.ok(del.includes('background:#dc2626'), 'Delete background is #dc2626');
+  assert.ok(del.includes('background:var(--ds-danger-strong)'), 'Delete background rides ds-danger-strong (G14g2 hex7, same red)');
   assert.ok(del.includes('color:var(--color-neutral-0)'), 'Delete text rides the neutral-0 token (G42h, same white)');
   assert.ok(del.includes('display:inline-flex'), 'Delete centres its icon + label');
   // The Delete press is NO scale (Phase 3 P3-2c, parent decision
@@ -351,7 +351,7 @@ test('delete confirm polish: Cancel left (neutral) / Delete right (red + trash i
   // Cancel: neutral fill, scoped to the actions row (never the global
   // .secondary-button). (One-line rule — no space after the colon.)
   const cancel = centredBlock('.profile-sheet-actions .secondary-button{');
-  assert.ok(cancel.includes('background:#f1f5f9'), 'Cancel background is #f1f5f9');
-  assert.ok(cancel.includes('color:#334155'), 'Cancel text is #334155');
+  assert.ok(cancel.includes('background:var(--color-slate-100)'), 'Cancel background rides slate-100 (G14g2 hex7, same fill)');
+  assert.ok(cancel.includes('color:var(--color-slate-700)'), 'Cancel text rides slate-700 (G14g2 hex7, same ink)');
   assert.ok(cancel.includes('font-weight:600'), 'Cancel is semibold');
 });

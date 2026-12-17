@@ -94,7 +94,7 @@ body{font-family:var(--font-sans)}
 
 
 /* Color-coded statuses retain explicit text, selected state and keyboard focus. */
-.status-received,.report-status-paid,.customer-billing-badge.status-received{background:#e1f3e8;color:var(--color-paid-ink);border:1px solid #a8d6ba}
+.status-received,.report-status-paid,.customer-billing-badge.status-received{background:#e1f3e8;color:var(--color-paid-ink);border:1px solid var(--color-paid-border)}
 .status-pending,.report-status-pending,.customer-billing-badge.status-pending{background:#fff1cf;color:var(--color-pending-ink);border:1px solid var(--color-pending-border)}
 .status-partial,.report-status-partial,.customer-billing-badge.status-partial{background:var(--color-partial-bg);color:var(--color-partial-ink);border:1px solid var(--color-partial-border)}
 .status-empty,.report-status-not-set,.customer-billing-badge.status-empty{background:#eef1f0;color:var(--color-empty-ink);border:1px solid #cbd4d0}
@@ -119,7 +119,7 @@ body{font-family:var(--font-sans)}
 .service-choice-group{display:flex;flex-wrap:wrap;gap:var(--space-1)}
 .service-choice{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:34px;border:1px solid #c8d4ce;border-radius:var(--radius-xs);background:var(--color-neutral-0);color:#344b42;padding:var(--space-1) var(--space-2);font:700 9px/1.15 var(--font-sans);cursor:pointer;touch-action:manipulation}
 .service-choice-active{border-color:var(--color-brand-border-soft);background:#eff9f2;color:var(--color-paid-ink)}
-.service-choice-offline{border-color:#dfb4b1;background:#fff1f0;color:var(--color-offline-ink)}
+.service-choice-offline{border-color:var(--color-offline-border);background:var(--color-offline-bg);color:var(--color-offline-ink)}
 .service-choice-not-set{border-color:#c9d2ce;background:#f1f3f2;color:var(--color-empty-ink)}
 .service-choice.is-selected{box-shadow:inset 0 0 0 1px currentColor;font-weight:800}
 .service-choice.is-selected::before{content:'✓';font-size:10px;line-height:1}
@@ -1077,8 +1077,8 @@ main, .app-shell, .customer-pane, .detail-pane, .customer-meta, .profile-grid,
   border-color: var(--ds-border);
 }
 .service-choice { min-height: 44px; border-radius: 9px; font-size: 12px; }
-.service-choice-active { background: #e1f3e8; color: var(--color-paid-ink); border-color: #a8d6ba; }
-.service-choice-offline { background: #fff1f0; color: var(--color-offline-ink); border-color: #dfb4b1; }
+.service-choice-active { background: #e1f3e8; color: var(--color-paid-ink); border-color: var(--color-paid-border); }
+.service-choice-offline { background: var(--color-offline-bg); color: var(--color-offline-ink); border-color: var(--color-offline-border); }
 .service-choice-not-set { background: #eef1f0; color: var(--color-empty-ink); border-color: #cbd4d0; }
 .service-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; font-weight: 800; }
 .customer-filter-button[aria-pressed="true"],
@@ -1395,7 +1395,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   white-space: nowrap;
 }
 .customer-service-active { border-color: var(--color-brand-border-soft); background: #eff9f2; color: var(--color-paid-ink); }
-.customer-service-offline { border-color: #dfb4b1; background: #fff1f0; color: var(--color-offline-ink); }
+.customer-service-offline { border-color: var(--color-offline-border); background: var(--color-offline-bg); color: var(--color-offline-ink); }
 .customer-service-not-set { border-color: #c9d2ce; background: #f1f3f2; color: var(--color-empty-ink); }
 /* Customers Cards Compact (B1/B2): the card is pills, not boxes. The
    name is bold plain text (flex:1, ellipsis) — the wide grey input-box
@@ -1541,7 +1541,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   line-height: 1.25;
 }
 .customer-card-meta-chip--active { background: var(--phs-dues-zero-bg); color: var(--color-emerald-dark); border-color: var(--phs-dues-zero-border); }
-.customer-card-meta-chip--offline { background: #fff1f0; color: var(--color-offline-ink); border-color: #dfb4b1; }
+.customer-card-meta-chip--offline { background: var(--color-offline-bg); color: var(--color-offline-ink); border-color: var(--color-offline-border); }
 .customer-card-meta-chip--not-set { background: var(--color-health-critical-bg); color: var(--color-health-critical-ink); border-color: var(--color-danger-border-soft); }
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
 .customer-card-meta-chip--package { background: var(--qc-purple-bg); color: var(--qc-purple-text); border-color: var(--color-slate-300); }
@@ -1563,7 +1563,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 3px 9px;
-  border: 1px solid #a8d6ba;
+  border: 1px solid var(--color-paid-border);
   border-radius: var(--radius-pill);
   background: var(--color-paid-bg);
   color: var(--color-paid);
@@ -3318,7 +3318,7 @@ button.ds-card-head{width:100%;text-align:start;background:transparent;border:0;
   .theme-toggle:hover {
     background: var(--mint);
     color: var(--green, var(--color-brand-600));
-    border-color: #a8d6ba;
+    border-color: var(--color-paid-border);
     transform: scale(1.05);
   }
 }

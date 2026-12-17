@@ -50,21 +50,20 @@ test('G14i1: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 222) // G14i2: 22 tracking/geom/space rides;
-  assert.equal(px.filter(([p]) => p === 'grid-template-columns').length, 6);
-  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads;
+  assert.equal(px.length, 198) // G14i4-i5: 24 census rides // G14i2: 22 tracking/geom/space rides;
+  assert.equal(px.filter(([p]) => p === 'grid-template-columns').length, 0); // G14i5
+  assert.equal(count(/var\(--/g), 3210) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });
 
-test('G14i1: unnamed tracks stay literal, no borrowed token', () => {
-  // 140/180/260 have no --grid-min-* name yet; they wait
-  // for the tokens naming slice.
-  assert.equal(count(/minmax\(140px, 1fr\)/g), 1);
-  assert.equal(count(/minmax\(180px, 1fr\)/g), 4);
-  assert.equal(count(/minmax\(260px, 1fr\)/g), 1);
+test('G14i1: unnamed tracks ride their G14i5 names, no borrowed token', () => {
+  assert.equal(count(/minmax\(var\(--grid-min-140\), 1fr\)/g), 1);
+  assert.equal(count(/minmax\(var\(--grid-min-180\), 1fr\)/g), 4);
+  assert.equal(count(/minmax\(var\(--grid-min-260\), 1fr\)/g), 1);
+  assert.equal(count(/minmax\((140|180|260)px, 1fr\)/g), 0);
   assert.equal(count(/var\(--grid-min-170\)/g), 0);
   assert.equal(count(/var\(--bp-/g), 0);
 });

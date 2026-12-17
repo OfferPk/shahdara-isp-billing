@@ -64,7 +64,7 @@
 }
 
 .nav-drawer-toggle:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -185,7 +185,7 @@ body.drawer-open {
 }
 
 .nav-drawer-close:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -203,7 +203,7 @@ body.drawer-open {
 .nav-drawer-group-title {
   font-size: var(--text-table-head);
   font-weight: 700;
-  letter-spacing: 0.8px;
+  letter-spacing: var(--tracking-0-8);
   color: var(--muted);
   text-transform: uppercase;
   margin-block: 0 var(--space-1-5); margin-inline-start: var(--space-2-5); margin-inline-end: 0;
@@ -255,7 +255,7 @@ body.drawer-open {
 }
 
 .nav-drawer-item button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -405,7 +405,7 @@ body.drawer-open {
 }
 
 .sidebar-rail-toggle:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -660,7 +660,7 @@ button.scroll-top-button:not(:disabled):active {
 }
 
 .scroll-top-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -742,7 +742,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .network-status-pill:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -892,7 +892,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .shortcuts-help-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -921,7 +921,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 
 .shortcuts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-260), 1fr));
   gap: var(--space-5);
   margin: var(--space-4-5) 0;
   overflow-wrap: anywhere;
@@ -1071,7 +1071,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   bottom: 0;
   background: var(--surface);
   border-top: var(--border-width) solid var(--line);
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--radius-20) var(--radius-20) 0 0;
   box-shadow: 0 -8px 32px color-mix(in srgb, rgb(14 30 24) 24%, transparent);
   z-index: calc(var(--z-modal) + 10);
   transform: translateY(100%);
@@ -1462,7 +1462,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   text-transform: uppercase;
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-4);
-  letter-spacing: 0.3px;
+  letter-spacing: var(--tracking-0-3);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -1564,7 +1564,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   justify-content: center;
   gap: var(--space-2);
   height: var(--btn-min-h-lg);
-  margin-top: -48px;
+  margin-top: calc(-1 * var(--btn-min-h-lg));
   color: var(--muted);
   font: 600 var(--text-xs)/var(--leading-1) var(--font-sans);
   pointer-events: none;
@@ -1660,7 +1660,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
   position: fixed;
   bottom: 84px;
   left: 50%;
-  transform: translateX(-50%) translateY(20px) scale(0.9);
+  transform: translateX(-50%) translateY(var(--space-5)) scale(0.9);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -1816,7 +1816,7 @@ sheet's ids: the shared sheet classes serve every bottom sheet. */
 
   /* Compact summary grid on landscape */
   .dashboard .summary-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-140), 1fr));
     gap: var(--space-2);
   }
 
@@ -2311,7 +2311,7 @@ body:has(dialog[open]) #mobileSpeedDial,
   gap: var(--space-2-5);
   background: var(--surface);
   border: var(--border-width) solid var(--border, color-mix(in srgb, black 10%, transparent));
-  border-radius: 30px;
+  border-radius: var(--radius-30);
   padding-block: var(--space-2); padding-inline-start: var(--space-3); padding-inline-end: var(--space-4);
   box-shadow: 0 3px 12px color-mix(in srgb, black 15%, transparent);
   cursor: pointer;
@@ -2345,7 +2345,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 }
 
 .speed-action-label {
-  letter-spacing: 0.2px;
+  letter-spacing: var(--tracking-0-2);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -2437,7 +2437,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 .field-tools-group-title {
   font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   text-transform: uppercase;
-  letter-spacing: 0.8px;
+  letter-spacing: var(--tracking-0-8);
   color: var(--muted);
   margin: 0;
   display: flex;
@@ -2448,7 +2448,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 .field-tools-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-min-180), 1fr));
   gap: var(--space-2-5);
   overflow-wrap: anywhere;
 }
@@ -2507,7 +2507,7 @@ body:has(dialog[open]) #mobileSpeedDial,
     width: 100%;
     max-width: 100%;
     margin-bottom: 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--radius-20) var(--radius-20) 0 0;
     max-height: 80vh;
   }
   .field-tools-grid {
@@ -2946,7 +2946,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .breadcrumb-back-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -2989,7 +2989,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .breadcrumb-link:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -3127,7 +3127,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   justify-content: center;
   gap: var(--space-1-5);
   padding: var(--space-1-5) var(--space-2-5);
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   border: var(--border-width) solid var(--border, color-mix(in srgb, black 10%, transparent));
   background: var(--surface);
   color: var(--muted);
@@ -3189,7 +3189,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Error Box */
 .wizard-error-box {
   background: var(--ds-footer-bad);
-  border-inline-start: 4px solid var(--qc-high-border);
+  border-inline-start: var(--border-width-4) solid var(--qc-high-border);
   padding: var(--space-2-5) var(--space-4);
   margin: var(--space-3) var(--space-4) 0;
   border-radius: var(--radius-4);
@@ -3836,7 +3836,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .route-filter-tab {
   padding: var(--space-1-5) var(--space-3-5);
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   border: var(--border-width) solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -4087,7 +4087,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   min-width: 0;
 }
 #fieldRouteModal #routeFooterMenuBtn {
-  flex: 0 0 44px;
+  flex: 0 0 var(--btn-min-h);
   width: var(--btn-min-h);
   min-width: var(--btn-min-h);
   padding: 0;
@@ -4488,16 +4488,16 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .work-order-card.is-urgent {
-  border-inline-start: 4px solid var(--ds-danger);
+  border-inline-start: var(--border-width-4) solid var(--ds-danger);
 }
 
 .work-order-card.is-high {
-  border-inline-start: 4px solid var(--qc-amber-strong-text);
+  border-inline-start: var(--border-width-4) solid var(--qc-amber-strong-text);
 }
 
 .work-order-card.is-resolved {
   opacity: 0.85;
-  border-inline-start: 4px solid var(--color-emerald-dark);
+  border-inline-start: var(--border-width-4) solid var(--color-emerald-dark);
   background: color-mix(in srgb, var(--color-emerald) 5%, transparent);
 }
 
@@ -4770,17 +4770,17 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-card.is-critical {
-  border-inline-start: 4px solid var(--qc-high-border);
+  border-inline-start: var(--border-width-4) solid var(--qc-high-border);
   background: color-mix(in srgb, rgb(239 68 68) 2%, transparent);
 }
 
 .conflict-card.is-warning {
-  border-inline-start: 4px solid var(--ds-strip-amber);
+  border-inline-start: var(--border-width-4) solid var(--ds-strip-amber);
 }
 
 .conflict-card.is-resolved {
   opacity: 0.85;
-  border-inline-start: 4px solid var(--color-emerald);
+  border-inline-start: var(--border-width-4) solid var(--color-emerald);
 }
 
 .conflict-card-header {
@@ -5077,7 +5077,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font: 700 var(--text-table-head)/var(--leading-1-2) var(--font-sans);
   text-transform: uppercase;
   color: var(--muted);
-  letter-spacing: 0.3px;
+  letter-spacing: var(--tracking-0-3);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -5211,7 +5211,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 .van-inventory-modal {
   padding: 0;
   border: var(--border-width) solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   background: var(--surface);
   box-shadow: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
   max-width: var(--modal-w-900);
@@ -5844,7 +5844,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   text-transform: uppercase;
   color: var(--muted);
-  letter-spacing: 0.4px;
+  letter-spacing: var(--tracking-0-4);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -5891,7 +5891,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
   font-weight: 700;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: var(--tracking-0-3);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -6180,7 +6180,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fdt-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-180), 1fr));
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
@@ -6337,7 +6337,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .ont-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-180), 1fr));
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
@@ -6573,7 +6573,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-meta-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-180), 1fr));
   gap: var(--space-2-5);
   overflow-wrap: anywhere;
 }
@@ -7472,7 +7472,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .language-toggle-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -7483,7 +7483,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .language-toggle-btn .language-toggle-label {
   font-weight: 700;
-  letter-spacing: 0.2px;
+  letter-spacing: var(--tracking-0-2);
   overflow-wrap: anywhere;
 }
 
@@ -8304,7 +8304,7 @@ body {
   background: var(--qc-low-bg);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-6);
-  border-inline-start: 3px solid var(--qc-low-text);
+  border-inline-start: var(--border-width-3) solid var(--qc-low-text);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -8565,7 +8565,7 @@ body {
 .language-toggle-btn:focus-visible,
 .theme-toggle:focus-visible,
 .shortcuts-modal-card .close-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -8895,7 +8895,7 @@ body {
   display: inline-flex;
   align-items: center;
   padding: var(--space-1) var(--space-2-5);
-  border-radius: 20px;
+  border-radius: var(--radius-20);
   font-size: var(--text-table-head);
   font-weight: 700;
   width: fit-content;

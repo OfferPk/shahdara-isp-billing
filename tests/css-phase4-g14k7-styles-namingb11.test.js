@@ -34,7 +34,7 @@ test('G14k7-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-paid-border)').length - 1, 4);
   assert.equal(styles.split('var(--color-offline-border)').length - 1, 4);
   assert.equal(styles.split('var(--color-offline-bg)').length - 1, 4);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6962 /* G14k8 Naming-B heading/amber/mist hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6963 /* search-placeholder 14px hint +1 */ /* G14k8 Naming-B heading/amber/mist hues ride */,
     'token reads');
 });
 

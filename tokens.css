@@ -210,6 +210,11 @@
   --radius-md: 14px;
   --radius-16: 16px;
   --radius-lg: 18px;
+  /* G14i5: the nav sheet/card radius steps at their
+     exact rendered values; defined once, never
+     redefined for dark or print. */
+  --radius-20: 20px;
+  --radius-30: 30px;
   --radius-pill: 999px;
 
   /* Breakpoints — G13u7: the de-facto width scale every sheet
@@ -257,8 +262,15 @@
      redefined for dark, so the dashboard consumer slice
      rides them at identical values. */
   --grid-min-130: 130px;
+  /* G14i5: the nav grid track minimums at their exact
+     rendered values, in width order with the dashboard
+     steps above; defined once, never redefined for
+     dark or print. */
+  --grid-min-140: 140px;
   --grid-min-170: 170px;
+  --grid-min-180: 180px;
   --grid-min-200: 200px;
+  --grid-min-260: 260px;
 
   /* G14h6: the dashboard letter-spacing fractions
      and one-off geometry widths and heights at
@@ -271,8 +283,16 @@
      meaning for a width that shares its value. */
   --tracking-neg-0-3: -0.3px;
   --tracking-neg-0-2: -0.2px;
+  /* G14i5: the nav letter-spacing fractions at their
+     exact rendered values, in step order with the
+     dashboard fractions; defined once, never
+     redefined for dark or print. */
+  --tracking-0-2: 0.2px;
+  --tracking-0-3: 0.3px;
+  --tracking-0-4: 0.4px;
   --tracking-0-5: 0.5px;
   --tracking-0-6: 0.6px;
+  --tracking-0-8: 0.8px;
   --geom-170: 170px;
   --geom-180: 180px;
   --geom-190: 190px;

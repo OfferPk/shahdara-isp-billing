@@ -80,7 +80,8 @@ test('G13q4-5: dashboard, nav and small sheets ride, other sheets do not yet, no
   const navCss = strip(read('nav.css'));
   assert.equal((navCss.match(/var\(--border-width-2\)/g) || []).length, 5); // G14f6
   assert.ok(!navCss.includes('var(--border-width-1-5)'));
-  assert.ok(!navCss.includes('var(--border-width-4)'));
+  // G14i3: nav inline-start accent bars ride --border-width-4 at 7 sites.
+  assert.equal((navCss.match(/var\(--border-width-4\)/g) || []).length, 7);
   // G13w1: components.css now rides the accent tokens at its
   // 15 sites (1.5 x1, 2 x5, 4 x9); styles.css keeps its own
   // later slice.

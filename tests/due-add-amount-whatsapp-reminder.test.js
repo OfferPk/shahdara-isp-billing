@@ -79,7 +79,9 @@ test('card carries Add Amount and Send WhatsApp Reminder; header total element e
   assert.ok(mod.includes("t('recovery_add_amount')"));
   assert.ok(mod.includes('defaulter-whatsapp-reminder-btn'));
   assert.ok(mod.includes('Send WhatsApp Reminder'));
-  assert.ok(mod.includes('واٹس ایپ یاد دہانی بھیجیں'));
+  // Janab simple-template slice: named label shortened so both
+  // reminder buttons fit side by side at 360px.
+  assert.ok(mod.includes('یاد دہانی (نام)'));
   assert.ok(mod.includes('topDefaultersHeaderTotal'));
   assert.ok(mod.includes('buildOverdueWhatsAppReminderMessage'));
   assert.ok(mod.includes('formatWhatsAppUrl(whatsappPhoneFor(customer), msg)'));

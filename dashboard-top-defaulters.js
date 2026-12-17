@@ -444,8 +444,14 @@ export function calculateTopDefaulters(state, {
 /** Overdue WhatsApp reminder (owner template, verbatim): one short
  *  Urdu message with the customer name and the card's collectable
  *  total filled in automatically. Draft-only via wa.me, never sent. */
-export function buildOverdueWhatsAppReminderMessage({ name = '', amount = 0 } = {}) {
+export function buildOverdueWhatsAppReminderMessage({ name = '', amount = 0, template = 'named' } = {}) {
   const shown = `PKR ${Math.round(Number(amount) || 0).toLocaleString()}`;
+  // Simple Janab variant (owner request 2026-12-17): same short Urdu
+  // template with no customer name — 'جناب' instead, amount still
+  // auto-filled. The named template stays the default.
+  if (template === 'janab') {
+    return `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${shown} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
+  }
   return `اسلام علیکم ${String(name).trim()} برائے مہربانی اپنا بقایا بل ${shown} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
 }
 
@@ -1235,7 +1241,10 @@ export function setupTopDefaultersModal(state, {
               </div>
               <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-btn" data-cust-id="${escapeHtml(acc.id)}" title="Send WhatsApp Reminder">
-                  ${getAppLanguage() === 'ur' ? '💬 واٹس ایپ یاد دہانی بھیجیں' : '💬 Send WhatsApp Reminder'}
+                  ${getAppLanguage() === 'ur' ? '💬 یاد دہانی (نام)' : '💬 Reminder (Name)'}
+                </button>
+                <button type="button" class="defaulter-reminder-btn defaulter-whatsapp-reminder-simple-btn" data-cust-id="${escapeHtml(acc.id)}" data-template="janab" title="Send simple WhatsApp reminder without name (Janab)">
+                  ${getAppLanguage() === 'ur' ? '💬 سادہ یاد دہانی (جناب)' : '💬 Simple (Janab)'}
                 </button>
               </div>
               <div class="defaulter-card-actions">
@@ -1318,11 +1327,11 @@ export function setupTopDefaultersModal(state, {
     }
   };
 
-  const openOverdueReminder = (custId) => {
+  const openOverdueReminder = (custId, template = 'named') => {
     const customer = (getState().customers || []).find(c => c.id === custId);
     const row = currentData?.accounts.find(a => a.id === custId);
     if (!customer || !row) return;
-    const msg = buildOverdueWhatsAppReminderMessage({ name: customer.name || row.name, amount: row.totalOutstanding });
+    const msg = buildOverdueWhatsAppReminderMessage({ name: customer.name || row.name, amount: row.totalOutstanding, template });
     const phoneRes = formatWhatsAppUrl(whatsappPhoneFor(customer), msg);
     if (phoneRes.validPhone && phoneRes.url) {
       window.open(phoneRes.url, '_blank', 'noopener,noreferrer');
@@ -1344,6 +1353,12 @@ export function setupTopDefaultersModal(state, {
       const whatsappReminderBtn = e.target.closest('.defaulter-whatsapp-reminder-btn');
       if (whatsappReminderBtn) {
         openOverdueReminder(whatsappReminderBtn.dataset.custId);
+        return;
+      }
+
+      const whatsappReminderSimpleBtn = e.target.closest('.defaulter-whatsapp-reminder-simple-btn');
+      if (whatsappReminderSimpleBtn) {
+        openOverdueReminder(whatsappReminderSimpleBtn.dataset.custId, 'janab');
         return;
       }
 

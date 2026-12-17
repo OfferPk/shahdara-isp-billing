@@ -34,9 +34,9 @@
 //   (color-mix was considered; the repo uses no color-mix anywhere,
 //   so the existing slate token is the safer substitute.)
 // - D5: Lifetime pill keeps its own green chrome #e8f5ed/#19704e/
-//   #a8d6ba (0 new), NOT the spec teal (+3).
-// - D6: Offline pill keeps the existing offline palette #fff1f0/
-//   offline-ink/#dfb4b1 (0 new; G14k3 named the ink), NOT the spec rose set (+3). (Compare's
+//   var(--color-paid-border) (0 new), NOT the spec teal (+3).
+// - D6: Offline pill keeps the existing offline palette offline-bg/
+//   offline-ink/offline-border (0 new; G14k3 named the ink, G14k7 the bg/border), NOT the spec rose set (+3). (Compare's
 //   --qc-rose-strong-text had NOT merged at implementation time, so
 //   the existing palette stands.)
 // - D7: Health reads "90/100 · Good" (drop only the "Health: " prefix;
@@ -326,7 +326,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /font-weight:\s*500/, 'the chip is 500 per the spec (status + Lifetime keep 700 via their own rules)');
   assert.match(cssRule(styles, '.customer-card-meta-chip'), /border-radius:\s*var\(--radius-pill\)/, 'the chip uses the pill radius token');
   assert.match(cssRule(styles, '.customer-card-meta-chip--active'), /background:\s*var\(--phs-dues-zero-bg\);\s*color:\s*var\(--color-emerald-dark\);\s*border-color:\s*var\(--phs-dues-zero-border\)/, 'Active is the emerald triple (dues-zero tokens, G42r)');
-  assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*#fff1f0;\s*color:\s*var\(--color-offline-ink\);\s*border-color:\s*#dfb4b1/, 'Offline reuses the existing offline palette (D6; G14k3 offline-ink ride, same colour)');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--offline'), /background:\s*var\(--color-offline-bg\);\s*color:\s*var\(--color-offline-ink\);\s*border-color:\s*var\(--color-offline-border\)/, 'Offline reuses the existing offline palette (D6; G14k3 offline-ink + G14k7 offline bg/border ride, same colours)');
   // Not set is the health-critical red triple (user 2026-12-02: "Not set" red, not slate —
   // the true red health-critical ink on its bg, distinct from the Offline dusty rose next to it; G14k4 named the pair).
   assert.match(cssRule(styles, '.customer-card-meta-chip--not-set'), /background:\s*var\(--color-health-critical-bg\);\s*color:\s*var\(--color-health-critical-ink\);\s*border-color:\s*var\(--color-danger-border-soft\)/, 'Not set is the health-critical red triple (G14k4 ride, same colours)');
@@ -412,7 +412,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 383 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 380 /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

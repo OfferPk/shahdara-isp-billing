@@ -472,7 +472,7 @@ test('r2 R4b: Critical renders rose/red by CATEGORY', () => {
   assert.ok(cls && cls.includes('health-critical'), `Critical pill carries .health-critical: ${cls}`);
   // Phase 1 (D6): the category rules are hardened with !important, so
   // the regex allows the optional `!important` after each value.
-  assert.match(styles, /\.customer-card-health-pill\.health-critical \{[^}]*background: #ffebea(?: !important)?;[^}]*color: #a3342d(?: !important)?;[^}]*border: 1px solid var\(--color-danger-border-soft\)(?: !important)?;/s, 'Critical rule is rose with the #fecaca border (D12)');
+  assert.match(styles, /\.customer-card-health-pill\.health-critical \{[^}]*background: var\(--color-health-critical-bg\)(?: !important)?;[^}]*color: var\(--color-health-critical-ink\)(?: !important)?;[^}]*border: 1px solid var\(--color-danger-border-soft\)(?: !important)?;/s, 'Critical rule is rose with the danger-soft border (D12; G14k4 ride, same colours)');
 });
 
 test('r2 R4c: Good (≥80) stays green — no category class', () => {

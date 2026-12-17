@@ -14100,7 +14100,23 @@ export const VISIBLE_TEXT_UR = {
   'MONITORED LINK': 'نگران لنک',
   'ITU-T Supervisory Carrier': 'ITU-T نگران کیریئر',
   'At photodetector stage': 'فوٹو ڈیٹیکٹر مرحلے پر',
-  'Above sensitivity floor': 'حساسیت کی حد سے اوپر'
+  'Above sensitivity floor': 'حساسیت کی حد سے اوپر',
+  // CSS Phase 4 G22l2 (content-words slice 165): the wider
+  // census continues with the QinQ trunk, SyncE clock and
+  // ROADM words, exact-match like the entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The aria
+  // lane is closed, so visible words only.
+  'Outer S-Tag: VLAN 100': 'بیرونی S-Tag: VLAN 100',
+  'Active aggregated links': 'فعال مجموعی لنکس',
+  'SELECTED CLOCK': 'منتخب کلاک',
+  'ITU-T G.8275.1 Profile': 'ITU-T G.8275.1 پروفائل',
+  'Packet delay variation': 'پیکٹ تاخیر کی تبدیلی',
+  'GNSS LOCKED (PRC)': 'GNSS لاک (PRC)',
+  'MONITORED NODE': 'نگران نوڈ',
+  'Degree-4 CDC Hub': 'ڈگری-4 CDC حب',
+  'Post-WSS Insertion Level': 'WSS کے بعد انسرشن لیول',
+  'ACTIVE EXPRESS': 'فعال ایکسپریس'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

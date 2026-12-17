@@ -14456,7 +14456,23 @@ export const VISIBLE_TEXT_UR = {
   'OLP Diagnostics': 'OLP تشخیص',
   'LOCAL PKT ANALYTICS': 'مقامی PKT تجزیہ',
   'Last six Pakistan local calendar months; current month is partial.': 'پاکستان کے پچھلے چھ مقامی کیلنڈر مہینے؛ موجودہ مہینہ جزوی ہے۔',
-  'Calculated on this device': 'اسی ڈیوائس پر حساب کیا گیا'
+  'Calculated on this device': 'اسی ڈیوائس پر حساب کیا گیا',
+  // CSS Phase 4 G22n3 (content-words slice 186): the wider
+  // census continues with the month-end close and balance
+  // proof words, like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders, amount
+  // labels and doubled labels stay skipped. The aria lane
+  // is closed, so visible words only.
+  'Month-end close checklist': 'مہینے کے اختتام کی چیک لسٹ',
+  'Start checklist': 'چیک لسٹ شروع کریں',
+  'Waive step': 'مرحلہ چھوڑیں',
+  'Mark month closed': 'مہینہ بند نشان زد کریں',
+  'Reopen month': 'مہینہ دوبارہ کھولیں',
+  'Remove month record': 'مہینے کا ریکارڈ ہٹائیں',
+  'BALANCE PROOF': 'بیلنس کا ثبوت',
+  'Customer balance roll-forward': 'کسٹمر بیلنس آگے بڑھانا',
+  'Pre-close unreconciled items sweep': 'بندش سے پہلے غیر ملائے گئے آئٹمز کی جانچ',
+  'Frozen month-end balance snapshot': 'منجمد مہینے کے اختتام کے بیلنس کا سنیپ شاٹ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

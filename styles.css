@@ -1378,9 +1378,9 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-id-pill-2 { background: #dcfce7; color: #145b38; border-color: #5fa876; }
 .customer-id-pill-3 { background: var(--color-partial-bg); color: var(--color-partial-ink); border-color: var(--color-partial-border); }
 .customer-id-pill-4 { background: #e2e8f0; color: var(--roster-slate-800); border-color: var(--color-slate-400); }
-.customer-id-pill-5 { background: #fee2e2; color: #b91c1c; border-color: #dc9478; }
+.customer-id-pill-5 { background: #fee2e2; color: #b91c1c; border-color: var(--color-warning-border-soft); }
 .customer-id-pill-6 { background: var(--color-brand-bg-soft); color: var(--color-brand-600); border-color: var(--color-brand-border-soft); }
-.customer-id-pill-7 { background: #fff0e8; color: #8a2b12; border-color: #dc9478; }
+.customer-id-pill-7 { background: #fff0e8; color: #8a2b12; border-color: var(--color-warning-border-soft); }
 /* Compact customer cards: the service badge is the bare status word only
    (the full "Service status: …" text lives in its aria-label), coloured
    with the existing service-choice palette — no new hex. */
@@ -2147,7 +2147,7 @@ is only ~300px wide. */
 .status-received,.report-status-paid,.customer-billing-badge.status-received,.month-status.status-received,.incident-resolved{background:var(--ds-success-bg);color:var(--ds-success);border-color:var(--ds-success-border)}
 .status-pending,.report-status-pending,.report-status-unpaid,.customer-billing-badge.status-pending,.month-status.status-pending,.incident-open{background:var(--ds-warning-bg);color:var(--ds-warning);border-color:var(--ds-warning-border)}
 .service-choice-active{border-color:#5fa876;background:#d9f2e2;color:#145b38}
-.service-choice-offline{border-color:#dc9478;background:#fff0e8;color:#8a2b12}
+.service-choice-offline{border-color:var(--color-warning-border-soft);background:#fff0e8;color:#8a2b12}
 .customer-filter-button[data-customer-service-filter=active]{color:#145b38}
 
 @media(max-width:800px){
@@ -2505,7 +2505,7 @@ already exist in this sheet. */
 .profile-view-actions .profile-info-btn-qr{background:var(--color-brand-bg-soft);color:var(--color-brand-600);border-color:var(--color-brand-border-soft)}
 .profile-view-actions .profile-info-btn-print{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .profile-view-actions .profile-info-btn-speak{background:#fef3c7;color:var(--color-pending-ink);border-color:var(--color-pending-border)}
-.profile-view-actions .profile-info-btn-welcome{background:#fee2e2;color:#b91c1c;border-color:#dc9478}@media (hover: hover) {
+.profile-view-actions .profile-info-btn-welcome{background:#fee2e2;color:#b91c1c;border-color:var(--color-warning-border-soft)}@media (hover: hover) {
 
   .profile-view-actions>button:hover{filter:brightness(.96)}
 }
@@ -2521,7 +2521,7 @@ majority is filled. */
 .profile-completion-fill{display:block;height:100%;border-radius:var(--radius-pill)}
 .profile-completion-fill-green{background:#5fa876}
 .profile-completion-fill-yellow{background:var(--color-pending-border)}
-.profile-completion-fill-red{background:#dc9478}
+.profile-completion-fill-red{background:var(--color-warning-border-soft)}
 /* Profile View Polish — the two progress rows merge into ONE
 collapsible bar: the fields-filled counter and the missing-fields
 list become a single <details> whose summary carries the count and a
@@ -2539,16 +2539,16 @@ untouched; the old tone-fill rules above stay as dead CSS. */
 .profile-details-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);font-size:var(--text-xs)}
 .profile-details-bar{display:block;width:100%;height:6px;border-radius:var(--radius-pill);background:var(--color-slate-100);overflow:hidden}
 .profile-details-fill{display:block;height:100%;border-radius:var(--radius-pill);background:#5fa876}
-.mfc-count-pill{display:inline-flex;align-items:center;justify-content:center;min-width:24px;padding:2px var(--space-2);border:1px solid #dc9478;border-radius:var(--radius-pill);background:#fee2e2;color:#b91c1c;font-weight:700}
+.mfc-count-pill{display:inline-flex;align-items:center;justify-content:center;min-width:24px;padding:2px var(--space-2);border:1px solid var(--color-warning-border-soft);border-radius:var(--radius-pill);background:#fee2e2;color:#b91c1c;font-weight:700}
 .mfc-bar{display:inline-block;width:120px;height:8px;border-radius:var(--radius-pill);background:#eef3f0;overflow:hidden;vertical-align:middle;margin-inline-start:var(--space-2)}
 .mfc-bar-fill{display:block;height:100%;border-radius:var(--radius-pill)}
-.mfc-bar-fill-red{background:#dc9478}
+.mfc-bar-fill-red{background:var(--color-warning-border-soft)}
 .mfc-bar-fill-yellow{background:var(--color-pending-border)}
 /* Profile Polish B (13) — the four Info-tab quick actions share one
 merged group already; each now takes its own colour from the same pill
 palette. */
 .pqa-btn-payment{background:#dcfce7;color:#145b38;border-color:#5fa876}
-.pqa-btn-fault{background:#fee2e2;color:#b91c1c;border-color:#dc9478}
+.pqa-btn-fault{background:#fee2e2;color:#b91c1c;border-color:var(--color-warning-border-soft)}
 .pqa-btn-message{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .pqa-btn-balance{background:#fef3c7;color:var(--color-pending-ink);border-color:var(--color-pending-border)}
 /* Plan 615: the payment button is the row's only primary-button, but
@@ -2567,7 +2567,7 @@ Package, Last payment, Next due) render as pills, one colour each from
 the pill palette. The strip container keeps its inline style; only the
 stat cells become pills. */
 .phs-pill{display:flex;flex-direction:column;gap:2px;min-width:0;padding:var(--space-2) var(--space-3);border:1px solid;border-radius:var(--ds-radius)}
-.phs-pill-dues{background:#fee2e2;color:#b91c1c;border-color:#dc9478}
+.phs-pill-dues{background:#fee2e2;color:#b91c1c;border-color:var(--color-warning-border-soft)}
 .phs-pill-dues-zero{background:var(--phs-dues-zero-bg);color:var(--color-emerald-dark);border-color:var(--phs-dues-zero-border)}
 .phs-pill-package{background:var(--color-partial-bg);color:var(--color-partial-ink);border-color:var(--color-partial-border)}
 .phs-pill-last-payment{background:#dcfce7;color:#145b38;border-color:#5fa876}
@@ -4235,7 +4235,7 @@ html, body {
 }
 .stock-status-pill.pill-success {
   background: var(--ds-success-bg);
-  color: #166534;
+  color: var(--color-success-ink-deep);
   border: 1px solid var(--color-success-border-soft);
 }
 .stock-status-pill.pill-muted {
@@ -10124,7 +10124,7 @@ html, body {
   padding: 1px 6px;
   border-radius: 4px;
   background: #dcfce7;
-  color: #166534;
+  color: var(--color-success-ink-deep);
 }
 
 /* QC-2 — priority badge + one-line scorer reason on the collection
@@ -13094,7 +13094,7 @@ dialog .modal-heading[hidden] { display: none; }
   min-height: 40px !important;
   background: #dcfce7;
   border-color: transparent;
-  color: #166534;
+  color: var(--color-success-ink-deep);
   font-weight: 600;
   border-radius: var(--radius-sm);
 }
@@ -13803,7 +13803,7 @@ dialog.help-guide-modal.billing-modal {
 
 .method-chip.cash {
   background: #dcfce7;
-  color: #166534;
+  color: var(--color-success-ink-deep);
 }
 
 .method-chip.jazzcash {
@@ -14102,7 +14102,7 @@ dialog.help-guide-modal.billing-modal {
 
 .fcs-status-tag.paid {
   background: #dcfce7;
-  color: #166534;
+  color: var(--color-success-ink-deep);
 }
 
 .fcs-status-tag.partial {
@@ -14845,7 +14845,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-balance-hero.is-settled {
   background: var(--ds-footer-good);
   border-color: var(--color-success-border-soft);
-  color: #166534;
+  color: var(--color-success-ink-deep);
 }
 
 .mqp-balance-hero.is-partial {
@@ -16308,7 +16308,7 @@ dialog.help-guide-modal.billing-modal {
 
 .defaulter-reminder-polite {
   background: var(--ds-success-bg);
-  color: #166534;
+  color: var(--color-success-ink-deep);
   border-color: var(--color-success-border-soft);
 }
 
@@ -19358,7 +19358,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 .wada-badge-fulfilled {
   background: #dcfce7;
-  color: #166534;
+  color: var(--color-success-ink-deep);
   border: 1px solid var(--color-success-border-soft);
 }
 /* SISP-98: Waada reliability score badge (profile + defaulter rows).
@@ -19494,7 +19494,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 .escalation-grace {
   background: var(--ds-success-bg);
-  color: #166534;
+  color: var(--color-success-ink-deep);
   border: 1px solid var(--color-success-border-soft);
 }
 .escalation-final {
@@ -19528,7 +19528,7 @@ strong.wada-kpi-val.wada-broken-val {
    candidate; dark variant mirrors the escalation translucent pattern. */
 .vacation-hold-badge {
   background: var(--ds-success-bg);
-  color: #166534;
+  color: var(--color-success-ink-deep);
   border: 1px solid var(--color-success-border-soft);
 }
 [data-theme="dark"] .vacation-hold-badge {
@@ -20439,7 +20439,7 @@ real pills. No new hex anywhere. */
 .profile-info-group--contact .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-pending-border);border-radius:var(--radius-pill);background:#fef3c7}
 .profile-info-group--contact .profile-readonly-field dt{color:var(--color-pending-ink)}
 .profile-info-group--contact .profile-readonly-field dd{color:var(--color-pending-ink)}
-.profile-info-group--location .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2) var(--space-3);border:1px solid #dc9478;border-radius:var(--radius-pill);background:#fff0e8}
+.profile-info-group--location .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2) var(--space-3);border:1px solid var(--color-warning-border-soft);border-radius:var(--radius-pill);background:#fff0e8}
 .profile-info-group--location .profile-readonly-field dt{color:#8a2b12}
 .profile-info-group--location .profile-readonly-field dd{color:#8a2b12}
 .profile-info-group--money .profile-readonly-grid{display:grid;grid-template-columns:1fr;gap:0}

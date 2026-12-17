@@ -258,6 +258,28 @@
   --grid-min-170: 170px;
   --grid-min-200: 200px;
 
+  /* G14h6: the dashboard letter-spacing fractions
+     and one-off geometry widths and heights at
+     their exact rendered values (the twelve px
+     literals G14h4 left in dashboard.css); defined
+     once, never redefined for dark, so the
+     dashboard consumer slice rides them at
+     identical values and closes that px census.
+     No breakpoint or grid token is borrowed across
+     meaning for a width that shares its value. */
+  --tracking-neg-0-3: -0.3px;
+  --tracking-neg-0-2: -0.2px;
+  --tracking-0-5: 0.5px;
+  --tracking-0-6: 0.6px;
+  --geom-170: 170px;
+  --geom-180: 180px;
+  --geom-190: 190px;
+  --geom-200: 200px;
+  --geom-220: 220px;
+  --geom-280: 280px;
+  --geom-380: 380px;
+  --geom-480: 480px;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

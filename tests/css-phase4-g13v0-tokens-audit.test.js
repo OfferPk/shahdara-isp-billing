@@ -112,9 +112,12 @@ test('G13v0-3: definition census by block', () => {
   // G14h3 re-pin: the three dashboard grid minimums
   // named in :root, so both grow by three
   // (381 -> 384, 389 -> 392).
+  // G14h6 re-pin: the twelve dashboard tracking and
+  // geometry names in :root, so both grow by twelve
+  // (384 -> 396, 392 -> 404).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [384, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 392);
+    [396, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 404);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -124,7 +127,9 @@ test('G13v0-3: definition census by block', () => {
     fam[f] = (fam[f] || 0) + 1;
   }
   // G14h3 re-pin: grid is a new root family.
-  assert.equal(Object.keys(fam).length, 42);
+  // G14h6 re-pin: geom and tracking are new root
+  // families.
+  assert.equal(Object.keys(fam).length, 44);
   assert.deepEqual(
     ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
@@ -164,7 +169,12 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14h3 re-pin: all three grid minimums are new
   // spellings to :root, so distinct spellings grow by
   // three and no duplicate group forms (315 -> 318).
-  assert.equal(byValue.size, 318);
+  // G14h6 re-pin: eight of the twelve tracking and
+  // geometry values are new spellings to :root (the
+  // other four already exist on the breakpoint and
+  // grid scales), so distinct spellings grow by
+  // eight (318 -> 326).
+  assert.equal(byValue.size, 326);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -185,8 +195,12 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // breakpoint steps, adding two duplicate groups
   // (38 -> 40, 102 -> 106 members; different scales,
   // kept un-aliased).
-  assert.equal(dupGroups.length, 40);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 106);
+  // G14h6 re-pin: four geometry widths pair with the
+  // breakpoint and grid steps, adding four duplicate
+  // groups (40 -> 44, 106 -> 114 members; different
+  // scales, kept un-aliased).
+  assert.equal(dupGroups.length, 44);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 114);
   // Root hex-valued tokens: 138 names over 124 colours,
   // 11 duplicate groups. The remaining groups stay
   // un-aliased: each pairs a frozen member (no dark
@@ -263,12 +277,22 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // list until the dashboard consumer slice rides them.
   // G14h3 re-pin: the three grid minimums join the
   // list the same way.
+  // G14h6 re-pin: the twelve tracking and geometry
+  // names join the list the same way.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    // G14h6: geometry names join the unused list until
+    // the dashboard consumer slice rides them
+    '--geom-170', '--geom-180', '--geom-190', '--geom-200',
+    '--geom-220', '--geom-280', '--geom-380', '--geom-480',
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list
-    '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
+    '--radius-xl',
+    // G14h6: tracking names join the unused list too
+    '--tracking-0-5', '--tracking-0-6',
+    '--tracking-neg-0-2', '--tracking-neg-0-3',
+    '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });

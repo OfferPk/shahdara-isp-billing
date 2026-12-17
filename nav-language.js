@@ -14584,7 +14584,23 @@ export const VISIBLE_TEXT_UR = {
   'Hold history and fair-use guard': 'وقفے کی تاریخ اور منصفانہ استعمال کی حفاظت',
   'Guardrail settings': 'حفاظتی حد کی ترتیبات',
   'Save guardrails': 'حفاظتی حدیں محفوظ کریں',
-  'Check a new hold': 'نیا وقفہ چیک کریں'
+  'Check a new hold': 'نیا وقفہ چیک کریں',
+  // CSS Phase 4 G22o1 (content-words slice 194): the wider
+  // census continues with the hold-guard and payment-check
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible only.
+  'Check new hold': 'نیا وقفہ چیک کریں',
+  'Record override reason': 'اوور رائیڈ کی وجہ ریکارڈ کریں',
+  'PAYMENT ENTRY CHECK': 'ادائیگی اندراج چیک',
+  'Near-duplicate payment warning at entry time': 'اندراج کے وقت قریب نقل ادائیگی انتباہ',
+  'Check a new payment': 'نئی ادائیگی چیک کریں',
+  'Check new payment': 'نئی ادائیگی چیک کریں',
+  'PAYMENT REVIEW': 'ادائیگی جائزہ',
+  'Unusual payment flag for review': 'جائزے کے لیے غیر معمولی ادائیگی نشاندہی',
+  'Payments that differ from their bill, flagged.': 'بل سے مختلف ادائیگیاں، نشان زد۔',
+  'All rules': 'تمام اصول'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

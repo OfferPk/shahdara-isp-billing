@@ -67,7 +67,7 @@ test('Polish E (18): the Preview incomplete note is an info pill, wording unchan
   assert.ok(html.includes('class="package-change-preview-incomplete"'), 'the note keeps its class');
   const rule = styles.match(/#packageChangePreviewResult \.package-change-preview-incomplete\{[^}]*\}/);
   assert.ok(rule, 'the incomplete note has a scoped pill rule');
-  assert.ok(rule[0].includes('background:#e5efff') && rule[0].includes('color:#174b87') && rule[0].includes('border:1px solid #adc9f1'), 'the info-blue palette');
+  assert.ok(rule[0].includes('background:var(--color-partial-bg)') && rule[0].includes('color:var(--color-partial-ink)') && rule[0].includes('border:1px solid var(--color-partial-border)'), 'the info-blue palette');
   assert.ok(rule[0].includes('border-radius:var(--ds-radius)'), 'a long note is an info note, not a one-line pill');
 });
 
@@ -87,10 +87,10 @@ test('Polish E (18): the quality-log summary and empty state are pills; the modu
   assert.ok(app.includes('<p id="qualityLogSummary" class="ql-summary-pill">'), 'the summary line carries its pill class');
   const summaryRule = styles.match(/\.ql-summary-pill\{[^}]*\}/);
   assert.ok(summaryRule && summaryRule[0].includes('border-radius:var(--radius-pill)'), 'the summary is a real pill');
-  assert.ok(summaryRule && summaryRule[0].includes('background:#e5efff'), 'the info-blue palette');
+  assert.ok(summaryRule && summaryRule[0].includes('background:var(--color-partial-bg)'), 'the info-blue palette');
   const emptyRule = styles.match(/#qualityLogList \.empty-state\{[^}]*\}/);
   assert.ok(emptyRule && emptyRule[0].includes('border-radius:var(--radius-pill)'), 'the empty state is a pill too');
-  assert.ok(emptyRule && emptyRule[0].includes('background:#e5efff'), 'the info-blue palette');
+  assert.ok(emptyRule && emptyRule[0].includes('background:var(--color-partial-bg)'), 'the info-blue palette');
   // The pill look comes from scoped CSS only — the module strings that
   // plan47 pins byte-exact are untouched.
   assert.equal(qualityLogSummaryText([], 15), 'No speed measurements recorded yet.');
@@ -160,7 +160,7 @@ test('Polish E (20): the info-card result rows are info-blue pills, ids unchange
   assert.ok(listRule && listRule[0].includes('display:grid'), 'the result list keeps its grid');
   const rowRule = styles.match(/#infoCardResult ul li\{[^}]*\}/);
   assert.ok(rowRule && rowRule[0].includes('border-radius:var(--radius-pill)'), 'each result row is a real pill');
-  assert.ok(rowRule && rowRule[0].includes('background:#e5efff') && rowRule[0].includes('color:#174b87'), 'the info-blue palette');
+  assert.ok(rowRule && rowRule[0].includes('background:var(--color-partial-bg)') && rowRule[0].includes('color:var(--color-partial-ink)'), 'the info-blue palette');
   const emptyRule = styles.match(/#infoCardResult \.empty-state\{[^}]*\}/);
   assert.ok(emptyRule && emptyRule[0].includes('border-radius:var(--radius-pill)'), 'the unavailable state is a pill too');
   assert.ok(app.includes('id="infoCardResult"'), 'the result container id is unchanged');

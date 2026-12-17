@@ -14180,7 +14180,24 @@ export const VISIBLE_TEXT_UR = {
   'Carrier BFD (RFC 5880 / 5881 / 7130) Peering Matrix': 'کیریئر BFD (RFC 5880 / 5881 / 7130) پیئرنگ میٹرکس',
   'Session Status': 'سیشن حالت',
   'Carrier MPLS VPLS (RFC 4761 / 4762) Peering Matrix': 'کیریئر MPLS VPLS (RFC 4761 / 4762) پیئرنگ میٹرکس',
-  'Instance Health': 'انسٹینس صحت'
+  'Instance Health': 'انسٹینس صحت',
+  // CSS Phase 4 G22l7 (content-words slice 170): the wider
+  // census continues with the BOTDA route, CGNAT pool,
+  // OLT chassis and SRv6/Flex-Algo health words,
+  // exact-match like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders and
+  // doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'Route Status': 'راستہ حالت',
+  'Optimal Integrity': 'بہترین سالمیت',
+  'Carrier-Grade NAT (CGNAT444 / RFC 6598) Pool Diagnostics': 'کیریئر گریڈ NAT (CGNAT444 / RFC 6598) پول تشخیص',
+  'Pool Status': 'پول حالت',
+  'Optimal Scaling': 'بہترین اسکیلنگ',
+  'Chassis Status': 'چیسس حالت',
+  'Optimal Margin': 'بہترین مارجن',
+  'Forwarding Health': 'فارورڈنگ صحت',
+  'Plane Health': 'پلین صحت',
+  'Disjoint Protected': 'الگ محفوظ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14664,7 +14664,23 @@ export const VISIBLE_TEXT_UR = {
   'PRICE CHANGE': 'قیمت تبدیلی',
   'Advance price-change notice draft': 'قیمت تبدیلی پیشگی نوٹس مسودہ',
   'Bilingual advance-notice draft for price changes.': 'قیمت تبدیلیوں کے لیے دو لسانی پیشگی نوٹس مسودہ۔',
-  '+ Draft Notice': '+ نوٹس مسودہ'
+  '+ Draft Notice': '+ نوٹس مسودہ',
+  // CSS Phase 4 G22o6 (content-words slice 199): the wider
+  // census continues with the price-notice, terms and
+  // customer-idea words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Save notice': 'نوٹس محفوظ کریں',
+  'Log send': 'بھیجنا درج کریں',
+  'Remove notice': 'نوٹس ہٹائیں',
+  'TERMS': 'شرائط',
+  'Service terms acknowledgement record': 'سروس شرائط تسلیم ریکارڈ',
+  'Save current version': 'موجودہ نسخہ محفوظ کریں',
+  'Remove acknowledgement': 'تسلیم ہٹائیں',
+  'CUSTOMER IDEAS': 'گاہک خیالات',
+  'Customer suggestion and idea log': 'گاہک تجویز اور خیال لاگ',
+  'Log suggestion': 'تجویز درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -24,6 +24,51 @@ const formatPKR = (value) => {
   return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount)}`;
 };
 
+/**
+ * Phone resolution for the reminder flow. Mirrors
+ * normalizePakistaniWhatsAppPhone (form-validation.js) acceptance
+ * rules exactly — that module imports core.js, which imports this
+ * module, so the rules are restated here (same precedent as core's
+ * usableWhatsAppDigits) and cross-checked in tests.
+ */
+export function normalizeBillReminderPhone(value) {
+  const raw = String(value ?? '').trim();
+  const digits = raw.replace(/\D/g, '');
+  let intlDigits = '';
+  if (digits.startsWith('0092') && digits.length === 14) intlDigits = digits.slice(2);
+  else if (digits.startsWith('92') && digits.length === 12) intlDigits = digits;
+  else if (digits.startsWith('03') && digits.length === 11) intlDigits = '92' + digits.slice(1);
+  else if (digits.startsWith('3') && digits.length === 10) intlDigits = '92' + digits;
+  else if (digits.length >= 10 && digits.length <= 15 && !digits.startsWith('0')) intlDigits = digits;
+  if (intlDigits.startsWith('92')) {
+    if (intlDigits.length !== 12 || !intlDigits.startsWith('923')) {
+      return { valid: false, intlDigits: '', formattedPhone: raw, error: 'Pakistani mobile numbers must be 11 digits starting with 03 (e.g. 0300 1234567)' };
+    }
+  } else if (!intlDigits || intlDigits.length < 10) {
+    return { valid: false, intlDigits: '', formattedPhone: raw, error: 'Invalid phone number format' };
+  }
+  const formattedPhone = intlDigits.startsWith('92') ? `+92 ${intlDigits.slice(2, 5)} ${intlDigits.slice(5)}` : `+${intlDigits}`;
+  return { valid: true, intlDigits, formattedPhone, error: '' };
+}
+
+/** WhatsApp target for a customer: dedicated WhatsApp number wins,
+ *  primary phone is the fallback (whatsappPhoneFor seam semantics). */
+export function billReminderPhoneState(customer) {
+  for (const field of ['whatsappPhone', 'phone']) {
+    const norm = normalizeBillReminderPhone(customer?.[field]);
+    if (norm.valid) return { hasPhone: true, field, ...norm };
+  }
+  return { hasPhone: false, field: 'phone', valid: false, intlDigits: '', formattedPhone: '', error: '' };
+}
+
+/** wa.me draft URL (never auto-sent) or '' when no usable number. */
+export function billReminderWhatsAppUrl(customer, amount = 0) {
+  const state = billReminderPhoneState(customer);
+  if (!state.hasPhone) return '';
+  const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(amount)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
+  return `https://wa.me/${state.intlDigits}?text=${encodeURIComponent(msg)}`;
+}
+
 export const BILL_REMINDER_STAGES = Object.freeze({
   1: Object.freeze({
     stage: 1,
@@ -82,7 +127,7 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     name: text(customer?.name) || 'Subscriber',
     accountNo,
     area: text(customer?.mohalla) || text(customer?.area) || 'Shahdara',
-    phone: text(customer?.phone),
+    phone: billReminderPhoneState(customer).formattedPhone || text(customer?.phone),
     packageLabel: text(customer?.packageSpeed) || text(customer?.package),
     amount: Math.max(0, Number(amount) || 0),
     waada: DATE_KEY.test(text(waada)) ? text(waada) : '',
@@ -284,6 +329,15 @@ const MODAL_CSS = `
 .bill-reminder-cancel{flex:.7;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:transparent;color:inherit;font-weight:700;cursor:pointer;min-height:50px}
 .bill-reminder-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;white-space:nowrap}
 .bill-reminder-pill--last{background:#fee2e2;color:#991b1b}
+dialog.bill-reminder-overlay{border:0;padding:0;margin:0;max-width:none;max-height:none;width:100%;height:100%}
+dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
+.bill-reminder-phone{display:flex;flex-direction:column;gap:8px;border:1px solid var(--border,#d8dee0);border-radius:14px;padding:12px}
+.bill-reminder-phone-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bill-reminder-phone-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
+.bill-reminder-phone-save{padding:11px 16px;border:0;border-radius:12px;background:#0e7a5f;color:#fff;font-weight:800;cursor:pointer;min-height:44px}
+.bill-reminder-wa{padding:11px 16px;border-radius:12px;border:1px solid #0e7a5f;background:transparent;color:#0e7a5f;font-weight:800;cursor:pointer;min-height:44px}
+.bill-reminder-phone-error{color:#b91c1c;font-size:13px;font-weight:600}
+.bill-reminder-phone-ok{font-size:13px;font-weight:700}
 `;
 
 /**
@@ -304,7 +358,10 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   let overlay = null;
   let current = null;
 
-  const close = () => { overlay?.remove(); overlay = null; current = null; };
+  const close = () => {
+    if (overlay?.open && typeof overlay.close === 'function') { try { overlay.close(); } catch { /* already closed */ } }
+    overlay?.remove(); overlay = null; current = null;
+  };
 
   const currentModel = () => buildBillReminderModel(current.customer, {
     month: current.month, stage: current.stage,
@@ -337,6 +394,28 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     if (countEl) countEl.textContent = `Sent this month: ${billReminderCount(customer, current.month)}`;
   };
 
+  const phoneSectionHtml = () => {
+    const phone = billReminderPhoneState(current.customer);
+    if (phone.hasPhone) {
+      return `<div class="bill-reminder-phone" data-br-phone-section>
+          <span class="bill-reminder-phone-ok">WhatsApp: ${escapeReminderHtml(phone.formattedPhone)}</span>
+          <div class="bill-reminder-phone-row">
+            <button type="button" class="bill-reminder-wa" data-br-whatsapp>💬 Open WhatsApp chat</button>
+          </div>
+        </div>`;
+    }
+    return `<div class="bill-reminder-phone" data-br-phone-section>
+        <label class="bill-reminder-field">Customer WhatsApp number
+          <span class="bill-reminder-phone-row">
+            <input type="tel" inputmode="tel" autocomplete="tel" data-br-phone-input placeholder="0300 1234567" aria-label="Customer WhatsApp number">
+            <button type="button" class="bill-reminder-phone-save" data-br-phone-save>Save number</button>
+          </span>
+        </label>
+        <span class="bill-reminder-phone-error" data-br-phone-error role="alert" hidden></span>
+        <span class="bill-reminder-phone-ok">Number profile mein save ho jayega — next time dobara nahi mangna parega.</span>
+      </div>`;
+  };
+
   const open = (customerId, stagePreset = null) => {
     const state = typeof getState === 'function' ? getState() : null;
     const customer = state?.customers?.find((c) => c.id === customerId);
@@ -353,7 +432,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       note: record?.note ?? '',
       saveWaada: true
     };
-    overlay = document.createElement('div');
+    // Native <dialog> + showModal: entry points live inside other
+    // native dialogs (Top Defaulters, Quick Collect), whose top
+    // layer renders above any z-indexed div — a plain overlay div
+    // opened BEHIND them, so the click looked like no action.
+    overlay = document.createElement('dialog');
     overlay.className = 'bill-reminder-overlay';
     overlay.innerHTML = `
       <div class="bill-reminder-modal" role="dialog" aria-modal="true" aria-label="Bill Reminder">
@@ -364,6 +447,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         </div>
         <div class="bill-reminder-body">
           <canvas class="bill-reminder-preview" aria-label="Bill reminder card preview"></canvas>
+          ${phoneSectionHtml()}
           <div class="bill-reminder-stages" role="group" aria-label="Reminder stage">
             ${[1, 2, 3].map((s) => `<button type="button" class="bill-reminder-stage" data-br-stage="${s}" data-stage="${s}" aria-pressed="${current.stage === s}">${BILL_REMINDER_STAGES[s].label}</button>`).join('')}
           </div>
@@ -391,6 +475,9 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         </div>
       </div>`;
     document.body.appendChild(overlay);
+    if (typeof overlay.showModal === 'function') { try { overlay.showModal(); } catch { overlay.setAttribute('open', ''); } }
+    else overlay.setAttribute('open', '');
+    overlay.addEventListener('cancel', () => close());
     overlay.addEventListener('click', async (event) => {
       const stageBtn = event.target.closest('[data-br-stage]');
       if (stageBtn) {
@@ -422,6 +509,33 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         catch { onToast?.('Copy not available on this device.'); }
         return;
       }
+      if (event.target.closest('[data-br-whatsapp]')) {
+        const url = billReminderWhatsAppUrl(current.customer, current.amount);
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
+        else onToast?.('Customer ka WhatsApp number save karein pehle.');
+        return;
+      }
+      if (event.target.closest('[data-br-phone-save]')) {
+        const input = overlay.querySelector('[data-br-phone-input]');
+        const errorEl = overlay.querySelector('[data-br-phone-error]');
+        const norm = normalizeBillReminderPhone(input?.value);
+        if (!norm.valid) {
+          if (errorEl) { errorEl.textContent = norm.error; errorEl.hidden = false; }
+          input?.focus();
+          return;
+        }
+        // Permanent profile save through the host write path
+        // (onPersist replaces + persists the customer record), so
+        // the number is never asked again on any entry point.
+        current.customer = { ...current.customer, phone: norm.formattedPhone };
+        onPersist?.(current.customer);
+        onAfterChange?.();
+        const section = overlay.querySelector('[data-br-phone-section]');
+        if (section) section.outerHTML = phoneSectionHtml();
+        onToast?.('Number profile mein save ho gaya.');
+        drawPreview();
+        return;
+      }
       if (event.target.closest('[data-br-close]') || event.target === overlay) { close(); return; }
       if (event.target.closest('[data-br-done]')) {
         commitSend();
@@ -430,6 +544,12 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         return;
       }
       if (event.target.closest('[data-br-share]')) {
+        if (!billReminderPhoneState(current.customer).hasPhone) {
+          onToast?.('Pehle customer ka WhatsApp number save karein.');
+          overlay.querySelector('[data-br-phone-input]')?.focus();
+          overlay.querySelector('[data-br-phone-section]')?.scrollIntoView({ block: 'center' });
+          return;
+        }
         const btn = event.target.closest('[data-br-share]');
         btn.disabled = true;
         try {

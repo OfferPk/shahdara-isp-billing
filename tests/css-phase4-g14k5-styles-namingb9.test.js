@@ -34,7 +34,7 @@ test('G14k5-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-mist-border)').length - 1, 5);
   assert.equal(styles.split('var(--color-slate-ink)').length - 1, 5);
   assert.equal(styles.split('var(--color-sage-ink)').length - 1, 4);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6926,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6954 /* Top Defaulters compact sheet +28 token reads */,
     'token reads');
 });
 

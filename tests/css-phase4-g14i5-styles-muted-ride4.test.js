@@ -25,7 +25,7 @@ test('G14i5-1: census — sites and distinct both fall, hue closed', () => {
 
 test('G14i5-2: all one hundred sites ride the muted-ink name', () => {
   assert.equal(styles.split('var(--color-muted-ink)').length - 1, 100);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6926 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */ /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6954 /* Top Defaulters compact sheet +28 token reads */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */ /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
     'token reads');
 });
 

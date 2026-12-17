@@ -31,7 +31,7 @@ test('G14k2-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-pill-faint)').length - 1, 5);
   assert.equal(styles.split('var(--color-danger-ink-soft)').length - 1, 5);
   assert.equal(styles.split('var(--color-paid-ink)').length - 1, 5);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6926 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6954 /* Top Defaulters compact sheet +28 token reads */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */,
     'token reads');
 });
 

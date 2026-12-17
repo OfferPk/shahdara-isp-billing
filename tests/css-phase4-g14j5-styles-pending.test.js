@@ -26,7 +26,7 @@ test('G14j5-1: census — pending pair closes, distinct falls by two', () => {
 test('G14j5-2: every pending site rides its name', () => {
   assert.equal(styles.split('var(--color-pending-ink)').length - 1, 10);
   assert.equal(styles.split('var(--color-pending-border)').length - 1, 10);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6926 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6954 /* Top Defaulters compact sheet +28 token reads */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride +20 */,
     'token reads');
 });
 

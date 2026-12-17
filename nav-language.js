@@ -14889,7 +14889,23 @@ export const VISIBLE_TEXT_UR = {
   'Prepared by': 'تیار کنندہ',
   'Record statement': 'بیان درج کریں',
   'Statements': 'بیانات',
-  'Sign statement id': 'دستخط کے لیے بیان شناخت'
+  'Sign statement id': 'دستخط کے لیے بیان شناخت',
+  // CSS Phase 4 G22q0 (content-words slice 213): the wider
+  // census continues with the settlement-signing remainder,
+  // split-receipt and field-visit scheduling words, like
+  // entries above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'Signed date': 'دستخط تاریخ',
+  'Sign': 'دستخط کریں',
+  'Remove statement id': 'بیان شناخت حذف کریں',
+  'Split payment across methods on one receipt': 'ایک رسید پر ادائیگی طریقوں میں تقسیم',
+  'Record a split receipt': 'تقسیم رسید درج کریں',
+  'Record split receipt': 'تقسیم رسید درج کریں',
+  'Split receipts': 'تقسیم رسیدیں',
+  'Show receipt number': 'رسید نمبر دکھائیں',
+  'Field visit scheduling by day part': 'دن کے حصے کے مطابق فیلڈ دورہ شیڈول',
+  'Book a visit': 'دورہ بک کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14472,7 +14472,23 @@ export const VISIBLE_TEXT_UR = {
   'BALANCE PROOF': 'بیلنس کا ثبوت',
   'Customer balance roll-forward': 'کسٹمر بیلنس آگے بڑھانا',
   'Pre-close unreconciled items sweep': 'بندش سے پہلے غیر ملائے گئے آئٹمز کی جانچ',
-  'Frozen month-end balance snapshot': 'منجمد مہینے کے اختتام کے بیلنس کا سنیپ شاٹ'
+  'Frozen month-end balance snapshot': 'منجمد مہینے کے اختتام کے بیلنس کا سنیپ شاٹ',
+  // CSS Phase 4 G22n4 (content-words slice 187): the wider
+  // census continues with the enquiry and equipment deposit
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'CUSTOMER QUESTIONS': 'کسٹمر کے سوالات',
+  'Inbound enquiry log and unanswered-enquiry queue': 'آنے والی استفسارات کا لاگ اور غیر جواب شدہ استفسارات کی قطار',
+  'Questions from WhatsApp or phone, worked oldest first.': 'واٹس ایپ یا فون سے سوالات، سب سے پرانے پہلے نمٹائے جاتے ہیں۔',
+  'Record enquiry': 'استفسار درج کریں',
+  'Reopen enquiry': 'استفسار دوبارہ کھولیں',
+  'Remove enquiry': 'استفسار ہٹائیں',
+  'EQUIPMENT DEPOSITS': 'آلات کی ضمانتی رقوم',
+  'Customer equipment deposit register': 'کسٹمر آلات ضمانتی رقم رجسٹر',
+  'One record per device held against a refundable deposit.': 'قابل واپسی ضمانتی رقم کے بدلے رکھے گئے ہر آلے کا ایک ریکارڈ۔',
+  'Record deposit': 'ضمانتی رقم درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

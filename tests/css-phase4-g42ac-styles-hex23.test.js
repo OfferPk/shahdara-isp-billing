@@ -73,8 +73,8 @@ test('G42ac: migrated sites keep their colour roles', () => {
 test('G42ac: distinct hex count holds, fallback sites drop', () => {
   const body = strip(raw);
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 423, /* G14i8 ride3 close: partial trio fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 423, /* G14i8 ride3 close: partial trio fully ridden */
+  assert.equal(new Set(hexes).size, 422, /* G14i9 brand-border-soft fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 422, /* G14i9 brand-border-soft fully ridden */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

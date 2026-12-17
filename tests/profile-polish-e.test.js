@@ -207,7 +207,7 @@ test('Polish E (21): the Wada none line, health line and history rows are pills;
 
 test('Polish E (21): the Dues by month rows are teal pills, the total and empty state are pills, pinned strings render', () => {
   const rowRule = styles.match(/\.dmb-list>li\{[^}]*\}/);
-  assert.ok(rowRule && rowRule[0].includes('background:#e7f2ec') && rowRule[0].includes('border:1px solid #9acbad'), 'each month row is a teal pill');
+  assert.ok(rowRule && rowRule[0].includes('background:#e7f2ec') && rowRule[0].includes('border:1px solid var(--color-brand-border-soft)'), 'each month row is a teal pill' /* G14i9 ride */);
   assert.ok(rowRule && rowRule[0].includes('border-radius:var(--ds-radius)'), 'rows are soft-cornered cards, not capsules');
   const monthRule = styles.match(/\.dmb-month\{[^}]*\}/);
   assert.ok(monthRule && monthRule[0].includes('color:var(--color-brand-600)'), 'the month reads in teal');
@@ -252,7 +252,7 @@ test('Polish E ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 422, /* G14i9 brand-border-soft fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

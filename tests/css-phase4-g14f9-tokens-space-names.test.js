@@ -58,7 +58,12 @@ test('G14f9-3: each sits in scale order in :root, before any dark block', () => 
 });
 
 test('G14f9-4: naming only — no sheet rides the new names yet', () => {
-  for (const f of ['nav.css', 'components.css', 'dashboard.css',
+  // G14g0 re-pin: nav.css now rides both names (17 + 7);
+  // the other sheets still do not.
+  const nav = strip(read('nav.css'));
+  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 17);
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 7);
+  for (const f of ['components.css', 'dashboard.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of ['--space-3-5', '--space-4-5']) {

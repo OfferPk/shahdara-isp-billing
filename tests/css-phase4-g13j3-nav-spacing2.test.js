@@ -53,12 +53,12 @@ test('G13j3: spacing census drops by the converted paddings', () => {
   }
   // Was 218 spacing px / 89 convertible before this slice;
   // G13k1 then converted the margin/offset family (27 sites).
-  assert.equal(total, 129);
+  assert.equal(total, 105); // G14g0: 24 spacing components ride half steps
   assert.equal(convertible, 0);
 });
 
 test('G13j3: off-scale padding stays, CRLF preserved, no new hex', () => {
-  for (const keep of ['padding: var(--space-0-25) 5px;', 'padding: var(--space-0-5) 7px;', 'padding: var(--space-1-5) 14px;']) {
+  for (const keep of ['padding: var(--space-0-25) 5px;', 'padding: var(--space-0-5) 7px;', 'padding: var(--space-1-5) var(--space-3-5);']) { // G14g0 ride
     assert.ok(css.includes(keep), keep);
   }
   assert.equal((raw.match(/\r\n/g) || []).length, 309);

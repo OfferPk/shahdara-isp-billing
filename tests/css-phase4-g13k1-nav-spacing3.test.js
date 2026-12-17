@@ -54,7 +54,7 @@ test('G13k1: spacing census drops to off-scale only, font census pinned', () => 
     }
   }
   // Was 156 spacing px / 27 convertible before this slice.
-  assert.equal(total, 129);
+  assert.equal(total, 105); // G14g0: 24 spacing components ride half steps
   assert.equal(convertible, 0);
 
   // Font census for the next nav family: font-size literals plus
@@ -94,7 +94,7 @@ test('G13k1: spacing census drops to off-scale only, font census pinned', () => 
 });
 
 test('G13k1: off-scale spacing stays, CRLF preserved, no new hex', () => {
-  assert.ok(css.includes('margin: 14px 0 var(--space-1-5);'));
+  assert.ok(css.includes('margin: var(--space-3-5) 0 var(--space-1-5);')); // G14g0 ride
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
   const hex = new Set([...css.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0].toLowerCase()));
   assert.ok(hex.size <= 3, `nav hex census must not grow, got ${hex.size}`);

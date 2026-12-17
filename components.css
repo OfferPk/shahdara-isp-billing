@@ -4868,7 +4868,7 @@ button:not([hidden]).help-info-btn {
 .bills-actions-row .secondary-button { width: 100%; min-width: 0; }
 .bills-actions-row-compact .secondary-button { font-size: var(--text-xs); padding-left: 6px; padding-right: 6px; overflow-wrap: anywhere; }
 .report-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); overflow-wrap: anywhere; }
-.report-tag { display: inline-block; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: nowrap; }
+.report-tag { display: inline-block; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-pill); padding: 3px var(--space-2); font-size: var(--text-xs); line-height: 1.35; color: var(--muted); white-space: normal; max-width: 100%; }
 .report-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; overflow-wrap: anywhere; }
 .calculation-rules { margin: var(--space-2) 0 var(--space-3); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); overflow-wrap: anywhere; }
 .calculation-rules summary { cursor: pointer; padding: 9px var(--space-3); font-size: 12px; font-weight: 700; color: var(--ink); list-style: none; min-height: 44px; display: flex; align-items: center; overflow-wrap: anywhere; }
@@ -4893,7 +4893,7 @@ button:not([hidden]).help-info-btn {
    Home dashboard cards (same class, borderless inner button) are
    untouched. */
 .mohalla-analytics-grid > .mohalla-card { background: none; border: none; border-radius: 0; padding: 0; min-height: 0; }
-.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: left; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-16); padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform var(--motion-fast) ease; --mohalla-band: var(--mohalla-band-low); }
+.mohalla-card-btn { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; text-align: start; background: var(--surface); border: var(--border-width) solid var(--line); border-radius: var(--radius-16); padding: 14px var(--space-4); cursor: pointer; color: var(--ink); font: inherit; position: relative; overflow: hidden; box-shadow: var(--mohalla-card-shadow); transition: transform var(--motion-fast) ease; --mohalla-band: var(--mohalla-band-low); }
 @media (hover: hover) {
   .mohalla-card-btn:hover { border-color: var(--green); }
 }
@@ -4949,6 +4949,30 @@ button:not([hidden]).help-info-btn {
 .report-area-chip { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2) var(--space-2-5); background: var(--mint); border: var(--border-width) solid var(--green); border-radius: var(--radius-sm); font-size: 12px; font-weight: 700; color: var(--ink); }
 .report-area-chip[hidden] { display: none; }
 .report-area-chip span { flex: 1; min-width: 0; overflow-wrap: break-word; }
+
+/* December item23 (Reports Monthly Bills) — dark money text, Archived
+   checkbox, sort-select zoom. Scoped here because styles.css is the
+   Naming-B lane; components.css loads after it, so equal specificity
+   wins and the ID-scoped rules outrank theirs outright. Tokens only.
+   Collected: --color-emerald-dark never flips (dark contrast ~2.9:1 on
+   --dk-bg); --qc-emerald-text is that same emerald in light and
+   --dk-accent in dark, so light renders identically. The Other method
+   chip kept its pale background in dark while --color-slate-600 flipped
+   light (~1.4:1, text gone); nested surface + ink flip together.
+   Archived: the global input min-height:44px floor stretched the bare
+   checkbox into a tall box (registry/kist precedent); the label keeps
+   the 44px tap target, the box returns to 18px. Sort select: 0.85rem
+   (13.6px) made iOS zoom on tap; 16px on phones only, desktop layout
+   untouched. */
+#monthlyReportSummaryBar #reportSummaryCollected,
+.mohalla-metric-collected { color: var(--qc-emerald-text); }
+[data-theme="dark"] .monthly-report-method-breakdown .method-chip.other { background: var(--ds-nested); color: var(--ink); }
+.report-filter-archived { min-height: 44px; cursor: pointer; padding-inline: var(--space-1); }
+.report-filter-archived input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; flex: none; accent-color: var(--green); }
+@media (max-width: 620px) {
+  #billingReportsView .report-sort-label select { font-size: 16px; }
+}
+
 
 /* Part 3 — Pending Actions Center redesign: compact header (subtitle
    removed, Copy List in the header, footer removed), single-row tabs,

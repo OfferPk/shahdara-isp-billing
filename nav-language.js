@@ -14680,7 +14680,23 @@ export const VISIBLE_TEXT_UR = {
   'Remove acknowledgement': 'تسلیم ہٹائیں',
   'CUSTOMER IDEAS': 'گاہک خیالات',
   'Customer suggestion and idea log': 'گاہک تجویز اور خیال لاگ',
-  'Log suggestion': 'تجویز درج کریں'
+  'Log suggestion': 'تجویز درج کریں',
+  // CSS Phase 4 G22o7 (content-words slice 200): the wider
+  // census continues with the suggestion move/remove and
+  // offers words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Move suggestion': 'تجویز منتقل کریں',
+  'Remove suggestion': 'تجویز ہٹائیں',
+  'OFFERS': 'آفرز',
+  'Time-boxed promotional offer record': 'مقررہ مدت پروموشنل آفر ریکارڈ',
+  'Record promotion': 'پروموشن درج کریں',
+  'Expired': 'میعاد ختم',
+  'Record application': 'درخواست درج کریں',
+  'Remove promotion': 'پروموشن ہٹائیں',
+  'Remove application': 'درخواست ہٹائیں',
+  'FIELD ROUTES': 'فیلڈ راستے'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

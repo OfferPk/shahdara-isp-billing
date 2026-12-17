@@ -57,7 +57,6 @@ test('G28b: long-list rows skip offscreen rendering', () => {
     ['.upsell-row', 'calc\\(var\\(--space-8\\) - var\\(--space-0-25\\)\\)'], // G14g7: exact sum
     ['.winback-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
     ['.power-outage-item', 'var\\(--space-6\\)'], // G14f7: intrinsic size rides exact step
-    ['.recent-payment-row', 'var\\(--space-6\\)'],
   ];
   const all = dash();
   const bySel = { get: (sel) => (all.find(([s2, b]) => s2 === sel

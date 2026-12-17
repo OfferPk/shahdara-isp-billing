@@ -63,7 +63,7 @@ test('G14e6-4: tokens exact, defined once, never redefined', () => {
 
 test('G14e6-5: sheet fences — var reads up three, rest unmoved', () => {
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
-  assert.equal(count(/var\(--/g), 2482); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2484); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

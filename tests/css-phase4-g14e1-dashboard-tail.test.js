@@ -71,5 +71,5 @@ test('G14e1: sheet fences unmoved by the audit', () => {
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
-  assert.equal(count(/var\(--/g), 2482); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2484); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
 });

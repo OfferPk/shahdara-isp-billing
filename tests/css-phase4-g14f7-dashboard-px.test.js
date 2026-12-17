@@ -23,7 +23,7 @@ test('G14f7: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/height: var\(--space-1-5\)/g), 2);
   assert.equal(count(/translateX\(var\(--space-0-5\)\)/g), 2);
   assert.equal(count(/text-underline-offset: var\(--space-0-5\)/g), 1);
-  assert.equal(count(/contain-intrinsic-size: auto var\(--space-6\)/g), 3);
+  assert.equal(count(/contain-intrinsic-size: auto var\(--space-6\)/g), 2); // recent-payment-row pair dropped (24px reserve vs ~56px row)
   assert.equal(count(/outline-offset: var\(--space-0-25\)/g), 2); // G14g1: second offset rides too
   // The ridden literals are gone; G14g1 rides the last 1px offset too.
   assert.equal(count(/min-height: 44px/g), 0);
@@ -64,7 +64,7 @@ test('G14f7: no spacing px literal hides in the tail', () => {
 });
 
 test('G14f7: sheet fences — var reads up twenty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2482); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/var\(--/g), 2484); // dashboard 3-bug fix: net +2 var reads // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

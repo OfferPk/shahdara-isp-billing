@@ -167,3 +167,28 @@ test('D5 form: Record + Cancel full-width; date pre-filled with today', () => {
   const initAt = app.indexOf('if(expenseDateInput&&!expenseDateInput.value)expenseDateInput.value=getPakistanLocalDate();', cancelAt);
   assert.ok(cancelAt > 0 && initAt > cancelAt, 'fresh open is prefilled once at load, guarded');
 });
+
+test('D3 mobile (2026-12-17): action buttons stack icon over label, Roznamcha chip fits its pill', () => {
+  // At 360px each action button's content box is ~61px: icon + label
+  // cannot share a line and the label broke mid-word. The <=480px
+  // override lives in components.css (loads after styles.css, wins
+  // at equal specificity) and leaves the 3-col grid untouched.
+  const mediaAt = components.indexOf('@media (max-width: 480px)');
+  const actionsAt = components.indexOf('.expense-filter-actions .secondary-button {');
+  assert.ok(actionsAt > -1, 'mobile action-button rule exists in components.css');
+  const actionsRule = components.slice(actionsAt, components.indexOf('}', actionsAt));
+  assert.ok(actionsRule.includes('flex-direction: column'), 'icon stacks over label');
+  assert.ok(actionsRule.includes('padding-inline: var(--space-1-5)'), 'inline padding trimmed to 6px');
+  assert.ok(actionsRule.includes('overflow-wrap: normal'), 'label no longer breaks mid-word');
+  // "Roznamcha" at 14px/600 (~78px) overflowed the ~63px chip
+  // content box; 12px + 6px inline padding fits it whole.
+  const chipAt = components.indexOf('.expense-source-chip {', actionsAt);
+  assert.ok(chipAt > actionsAt, 'mobile source-chip rule follows the action rule');
+  const chipRule = components.slice(chipAt, components.indexOf('}', chipAt));
+  assert.ok(chipRule.includes('font-size: var(--text-xs)'), 'chip label drops to 12px on mobile');
+  assert.ok(chipRule.includes('padding-inline: var(--space-1-5)'), 'chip inline padding trimmed to 6px');
+  assert.ok(mediaAt > -1 && mediaAt < actionsAt, 'both rules sit inside the <=480px block');
+  // Desktop/base rules are unmoved.
+  assert.ok(components.includes('.expense-source-chip {\n  font-family: var(--font-sans);\n  font-size: var(--text-sm);'),
+    'base chip stays 14px above 480px');
+});

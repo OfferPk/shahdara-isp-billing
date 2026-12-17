@@ -73,16 +73,16 @@ test('G14c4-4: all sixteen !important accounted for by category', () => {
 });
 
 test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
-  assert.equal(count(/@media/g), 76);
+  assert.equal(count(/@media/g), 77); // Slot5 re-pin: expenses <=480px toolbar block (2026-12-17).
   const bp = (v) => count(new RegExp(
     '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
-  assert.equal(bp('480px'), 32);
+  assert.equal(bp('480px'), 33);
   assert.equal(bp('620px'), 6);
   assert.equal(bp('700px'), 19);
   // Radius: fully token-ridden, no literal px left
   // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16;
   // G14d3 rode the last four on --radius-2/7/11, closing it).
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 176);
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 177); // Slot5 re-pin: due-list chip pill radius (2026-12-17).
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // One stacking step between nav and modal.
   // G14d9 re-pin: it rides --z-1055 (named G14d7).
@@ -95,5 +95,5 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   assert.equal(count(/font-family\s*:\s*var\(--font-urdu\);/g), 1);
   assert.equal(count(/font-family\s*:\s*var\(--font-mono\);/g), 3);
   assert.equal(count(/font-family\s*:\s*ui-monospace/g), 0);
-  assert.equal(count(/font-family\s*:\s*inherit;/g), 3);
+  assert.equal(count(/font-family\s*:\s*inherit;/g), 4); // Slot5 re-pin: due-list chips inherit app font (2026-12-17).
 });

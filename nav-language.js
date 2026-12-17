@@ -14197,7 +14197,24 @@ export const VISIBLE_TEXT_UR = {
   'Optimal Margin': 'بہترین مارجن',
   'Forwarding Health': 'فارورڈنگ صحت',
   'Plane Health': 'پلین صحت',
-  'Disjoint Protected': 'الگ محفوظ'
+  'Disjoint Protected': 'الگ محفوظ',
+  // CSS Phase 4 G22l8 (content-words slice 171): the wider
+  // census continues with the optical EVM modulation,
+  // OTN FEC/trunk and MPLS-TP/L3VPN words,
+  // exact-match like entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders and
+  // doubled labels stay skipped. The aria lane is
+  // closed, so visible words only.
+  'DP-QPSK (Dual-Polarization QPSK, 4b/sym)': 'DP-QPSK (دوہری پولرائزیشن QPSK، 4b/sym)',
+  'DQPSK (Differential QPSK, 2b/sym)': 'DQPSK (تفریقی QPSK، 2b/sym)',
+  'DPSK (Differential Binary PSK, 1b/sym)': 'DPSK (تفریقی بائنری PSK، 1b/sym)',
+  '16-QAM (16-ary Quadrature Amplitude, 4b/sym)': '16-QAM (16-ary کواڈریچر ایمپلیٹیوڈ، 4b/sym)',
+  'Standard RS(255,239) GFEC (+6.2 dB)': 'معیاری RS(255,239) GFEC (+6.2 dB)',
+  'Soft-Decision SD-FEC (+11.4 dB)': 'نرم فیصلہ SD-FEC (+11.4 dB)',
+  'Trunk Capacity': 'ٹرنک گنجائش',
+  'Protection Path Damaged (Redundancy Lost)': 'حفاظتی راستہ خراب (فالتو پن ختم)',
+  'End-to-End OSNR': 'سرے سے سرے OSNR',
+  'Optimal (Strict VRF Isolation)': 'بہترین (سخت VRF علیحدگی)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

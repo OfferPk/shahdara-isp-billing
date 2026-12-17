@@ -249,6 +249,15 @@
   --modal-w-960: 960px;
   --modal-w-980: 980px;
 
+  /* G14h3: the dashboard auto-fit grid track minimums
+     at their exact rendered values (five declarations
+     on three widths, G14h1 census); defined once, never
+     redefined for dark, so the dashboard consumer slice
+     rides them at identical values. */
+  --grid-min-130: 130px;
+  --grid-min-170: 170px;
+  --grid-min-200: 200px;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

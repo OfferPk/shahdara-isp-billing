@@ -57,10 +57,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // in :root, so each grows by two.
   // G14h0 re-pin: the thirteen dashboard modal widths
   // named in :root, so each grows by thirteen.
+  // G14h3 re-pin: the three grid minimums named in
+  // :root, so each grows by three.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [381, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 725);
-  assert.equal(names.length, 389);
+    [384, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 728);
+  assert.equal(names.length, 392);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -85,7 +87,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // so it grows by two.
   // G14h0 re-pin: the thirteen modal widths are root-only
   // too, so it grows by thirteen.
-  assert.deepEqual(counts, { 1: 238, 2: 29, 3: 59, 4: 63 });
+  // G14h3 re-pin: the three grid minimums are root-only
+  // too, so it grows by three.
+  assert.deepEqual(counts, { 1: 241, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -100,8 +104,10 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // that kind grows by two in :root and below.
   // G14h0 re-pin: the thirteen modal widths are numeric,
   // so that kind grows by thirteen in :root and below.
+  // G14h3 re-pin: the three grid minimums are numeric,
+  // so that kind grows by three in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 22, numeric: 140, hex: 138, rgb: 20,
+    other: 22, numeric: 143, hex: 138, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -114,7 +120,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 24, numeric: 142, hex: 258, rgb: 30,
+    other: 24, numeric: 145, hex: 258, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -227,10 +233,15 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // list until the nav consumer slice rides them.
   // G14h0 re-pin: the thirteen modal widths join the
   // list until the dashboard consumer slice rides them.
+  // G14h3 re-pin: the three grid minimums join the
+  // list the same way.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    // G14h3: grid minimums join the unused list until
+    // the dashboard consumer slice rides them
+    '--grid-min-130', '--grid-min-170', '--grid-min-200',
     // G14h1: modal widths leave the unused list
     '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
   ]);

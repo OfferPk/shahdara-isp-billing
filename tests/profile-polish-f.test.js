@@ -79,7 +79,7 @@ test('Polish F: styles.css stays at exactly 557 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 398 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
+  assert.equal(distinct.size, 395 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -93,8 +93,8 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
     '#f8fafc', '#e2e8f0', '#0f172a', // install neutral card (G42j: slate label rides the token) (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
     '#e5efff', '#174b87', '#adc9f1', // network info-blue slot 3
     '#334155', // hardware slate slot 4 (G42i: white label rides the neutral token)
-    '#fdeceb', '#a3433a', '#f0dbd8', // wada overdue red (root-cause banner)
-    '#f1f4f2', '#5c6e66', '#dce6e1', // neutral grey (pending onboarding steps)
+    '#fdeceb', '#f0dbd8', // wada overdue red (root-cause banner; G14k2 danger-ink-soft fully ridden, literal gone)
+    '#5c6e66', '#dce6e1', // neutral grey (pending onboarding steps; G14k2 pill-faint fully ridden, literal gone)
   ]);
   for (const hex of hexes) {
     assert.ok(allowed.has(hex), `F block uses hex ${hex}, which is not in the allowed palette`);

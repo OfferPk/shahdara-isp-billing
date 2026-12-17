@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j3-1: census — danger border closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 761 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 412 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden */, 'distinct hex');
+  assert.equal(hexes.length, 746 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 409 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden */, 'distinct hex');
   assert.equal(lower.split('#fecaca').length - 1, 0, 'danger border literals left');
 });
 
 test('G14j3-2: every danger border site rides its name', () => {
   assert.equal(styles.split('var(--color-danger-border-soft)').length - 1, 13);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6867 /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6882 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13 */,
     'token reads');
 });
 

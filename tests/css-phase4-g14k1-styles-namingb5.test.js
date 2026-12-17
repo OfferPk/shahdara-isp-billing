@@ -20,8 +20,8 @@ const lower = styles.toLowerCase();
 
 test('G14k1-1: census — Naming-B next hues close, distinct falls by three', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 761, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 412, 'distinct hex');
+  assert.equal(hexes.length, 746 /* G14k2 Naming-B five-site hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 409 /* G14k2 Naming-B five-site hues ride */, 'distinct hex');
   assert.equal(lower.split('#426459').length - 1, 0, 'action ink literals left');
   assert.equal(lower.split('#fbfdfc').length - 1, 0, 'surface card literals left');
   assert.equal(lower.split('#60736b').length - 1, 0, 'muted ink literals left');
@@ -31,7 +31,7 @@ test('G14k1-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-action-ink-green)').length - 1, 6);
   assert.equal(styles.split('var(--color-surface-card-faint)').length - 1, 6);
   assert.equal(styles.split('var(--color-muted-ink-green)').length - 1, 6);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6867,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6882 /* G14k2 Naming-B five-site hues ride */,
     'token reads');
 });
 

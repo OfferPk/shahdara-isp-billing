@@ -29,7 +29,7 @@ test('G14g1: twenty-four exact sites ride their tokens', () => {
   assert.equal(count(/translateY\(var\(--space-2-5\)\)/g), 1);
   assert.equal(count(/outline-offset: calc\(-1 \* var\(--space-0-5\)\)/g), 1);
   assert.equal(count(/contain-intrinsic-size: auto calc\(var\(--space-6\) \+ var\(--space-0-5\)\)/g), 4);
-  assert.equal(count(/calc\(var\(--space-8\) \+ var\(--space-1\)\)/g), 3);
+  assert.equal(count(/calc\(var\(--space-8\) \+ var\(--space-1\)\)/g), 2); // fuel month input rides btn-min-h now
   assert.equal(count(/min-height: calc\(var\(--btn-min-h-lg\) \+ var\(--space-1\)\)/g), 1);
   // The ridden literals are gone.
   for (const lit of [/top: 78px/, /top: 58px/, /top: 56px/,

@@ -18,7 +18,7 @@ const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
   .map((m) => [m[1], m[2].trim()]);
 
 test('G14f7: twenty-four exact sites ride their tokens', () => {
-  assert.equal(count(/min-height: var\(--btn-min-h\)/g), 8);
+  assert.equal(count(/min-height: var\(--btn-min-h\)/g), 9); // fuel month input 44px floor
   assert.equal(count(/outline-offset: var\(--space-0-5\)/g), 7);
   assert.equal(count(/height: var\(--space-1-5\)/g), 2);
   assert.equal(count(/translateX\(var\(--space-0-5\)\)/g), 2);

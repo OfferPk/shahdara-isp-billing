@@ -401,6 +401,20 @@
   --color-health-critical-ink: #a3342d;
   --color-receipt-void: #a11d1d;
 
+  /* G14k5: Naming-B closing five-site hues plus
+     the first four-site hue in file order: the
+     most frequent remaining styles.css hues with
+     no exact token, named at their exact rendered
+     values and ridden by styles.css in this same
+     slice; defined once, never redefined for
+     dark or print, so no rendered colour changes
+     in either theme. The user-specified WhatsApp
+     green is deliberately not named or ridden.
+     No near token is aliased. */
+  --color-mist-border: #d8e6de;
+  --color-slate-ink: #4a5568;
+  --color-sage-ink: #5b7068;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

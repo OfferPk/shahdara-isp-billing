@@ -71,7 +71,7 @@ test('G22n6: maps grew by exactly the migrated groups, parity unmoved', () => {
   // One thousand nine hundred fifty-five visible entries
   // before this slice, ten added here; the aria map stays
   // at its closed total, nothing added.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 2085); // G22o8 slice 201 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 2095); // G22o9 slice 202 grew the map
   assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 864); // G22j5 slice 148 closed the aria lane
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });

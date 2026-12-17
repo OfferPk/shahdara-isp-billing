@@ -14712,7 +14712,23 @@ export const VISIBLE_TEXT_UR = {
   'Record restart': 'دوبارہ آغاز درج کریں',
   'Remove restart': 'دوبارہ آغاز ہٹائیں',
   'Log thank-you sent': 'شکریہ بھیجنے کا اندراج کریں',
-  'ADVANCE PAYMENTS': 'پیشگی ادائیگیاں'
+  'ADVANCE PAYMENTS': 'پیشگی ادائیگیاں',
+  // CSS Phase 4 G22o9 (content-words slice 202): the wider
+  // census continues with the advance-payment allocation
+  // and credit words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Advance payment allocation across future bills': 'آئندہ بلوں میں پیشگی ادائیگی کی تقسیم',
+  'Record advance': 'پیشگی ادائیگی درج کریں',
+  'Remove advance': 'پیشگی ادائیگی ہٹائیں',
+  'PAYMENT ALLOCATION': 'ادائیگی کی تقسیم',
+  'Part-payment allocation rules': 'جزوی ادائیگی کی تقسیم کے اصول',
+  'Record part-payment': 'جزوی ادائیگی درج کریں',
+  'Remove part-payment': 'جزوی ادائیگی ہٹائیں',
+  'Approved adjustment': 'منظور شدہ ایڈجسٹمنٹ',
+  'Apply to bill': 'بل پر لاگو کریں',
+  'Remove credit entry': 'کریڈٹ اندراج ہٹائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

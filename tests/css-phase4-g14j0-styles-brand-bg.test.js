@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j0-1: census — brand bg closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 959, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 435, 'distinct hex');
+  assert.equal(hexes.length, 944 /* G14j1 focus-border ride: 15 sites ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 434, 'distinct hex' /* G14j1 focus-border fully ridden */);
   assert.equal(lower.split('#e7f2ec').length - 1, 0, 'brand bg literals left');
 });
 
 test('G14j0-2: every brand bg site rides its name', () => {
   assert.equal(styles.split('var(--color-brand-bg-soft)').length - 1, 25);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6654 /* G14j0 brand-bg-soft ride +25 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
     'token reads');
 });
 

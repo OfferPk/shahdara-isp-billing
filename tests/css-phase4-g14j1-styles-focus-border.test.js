@@ -1,0 +1,56 @@
+// CSS Phase 4 G14j1 — styles focus-border ride.
+// All fifteen focus border declaration sites ride
+// the root-only exact name from G14i0, so no literal
+// remains in styles.css declarations. The name is
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14j1-1: census — focus border closes, distinct falls by one', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 944, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 434, 'distinct hex');
+  assert.equal(lower.split('#60a68d').length - 1, 0, 'focus border literals left');
+});
+
+test('G14j1-2: every focus border site rides its name', () => {
+  assert.equal(styles.split('var(--color-focus-border)').length - 1, 15);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6669 /* G14j1 focus-border ride +15 */,
+    'token reads');
+});
+
+test('G14j1-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-focus-border\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#60a68d']);
+  assert.ok(tokens.indexOf('--color-focus-border:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14j1-4: sample rules carry the name, no literal', () => {
+  for (const sel of ['.payment-form select:focus',
+    '.profile-field select:focus',
+    '.global-search-control input:focus{',
+    '.report-search-bar input:focus {',
+    '.quick-method-chip:hover {',
+    '.wada-quick-form input:focus{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-focus-border)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#60a68d'), sel);
+  }
+});
+
+test('G14j1-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

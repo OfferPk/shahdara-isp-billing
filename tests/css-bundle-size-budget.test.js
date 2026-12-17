@@ -12,6 +12,8 @@
 // quietly grew. This test measures the bundle exactly the way build()
 // produces it (index.html sheet order, concatenated, esbuild css
 // minify) and pins it under PERF_BUDGET caps with ~5% headroom.
+// G09: cap raised by the shared-layer wrapper bytes only
+// (measured 1,380,320 against the old cap); gzip unmoved.
 // Measured at pin time (2026-12-16): 1,321,804 minified bytes,
 // 229,158 gzip-9 bytes, 16 sheets, 1,936,193 source bytes.
 // Raising a cap is a conscious decision: update build.mjs, this file's

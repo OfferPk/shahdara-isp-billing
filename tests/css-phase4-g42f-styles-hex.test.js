@@ -12,7 +12,7 @@ import fs from 'node:fs';
 const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const raw = read('styles.css');
-const body = strip(raw.split('\n').slice(11).join('\n'));
+const body = strip(raw.split('\n').slice(12) /* G09: wrapper line above the minified head */.join('\n'));
 const tokens = strip(read('tokens.css'));
 const FAMILY = ['#0e5b4d', '#094338', '#34d399', '#10b981',
   '#047857', '#059669', '#19704e', '#0e7a3d'];

@@ -1,3 +1,4 @@
+@layer screens {
 /* Bulk Add Customers (customer-import.js). Mobile-first; matches bulk-collect.css. */
 .ci-open-btn {
   display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 44px; padding: 0 var(--space-3);
@@ -150,4 +151,5 @@
 @media (prefers-contrast: more) {
   .ci-row:not(.is-included) .ci-fields { opacity: 1; }
   .ci-chip, .bog-chip { border: var(--border-width) solid currentColor; }
+}
 }

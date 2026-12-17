@@ -1,3 +1,4 @@
+@layer screens {
 /* Customer profile layout (Grok-owned, see LANES.md). Loaded after styles.css.
    #302: the quick-action grid used `minmax(0,1fr) auto auto`, made for 2-3 items. With 13 buttons the two auto
    columns took the widest labels and the first column (Record payment / Mark paid) collapsed to 0-96 px on
@@ -446,4 +447,5 @@
 @media (prefers-contrast: more) {
   .empty-month-paid { border: var(--border-width) solid var(--muted); }
   .profile-complaints-list li { border-color: var(--muted); }
+}
 }

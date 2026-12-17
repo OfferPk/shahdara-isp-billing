@@ -1,3 +1,4 @@
+@layer screens {
 /* ui-feedback.js: stacked typed toasts, in-app confirm dialog, customer action buttons, payment form polish. */
 
 /* ---------- Toast stack (extends #toast from #220) ---------- */
@@ -390,3 +391,4 @@ body {
    brand-600 token (under 2:1 on the dark card); the dk-accent twin
    reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .backdated-payment-link { color: var(--dk-accent); }
+}

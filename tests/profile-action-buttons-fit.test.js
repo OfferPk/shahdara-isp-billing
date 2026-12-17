@@ -73,7 +73,9 @@ function parseSheet(css, orderStart) {
         else if (text[j] === '}') { depth--; if (depth === 0) break; }
       }
       const body = text.slice(open + 1, j);
-      if (prelude.startsWith('@media')) {
+      if (prelude.startsWith('@layer')) {
+        walk(body, media); // G09: layer wrapper keeps the media context
+      } else if (prelude.startsWith('@media')) {
         walk(body, prelude.slice(6).trim());
       } else if (prelude && !prelude.startsWith('@')) {
         const declarations = {};

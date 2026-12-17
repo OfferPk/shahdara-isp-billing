@@ -1,3 +1,4 @@
+@layer screens {
 /* components.css — #230 design-system components.
  * Built ONLY from tokens.css variables (no hard-coded hex — enforced by
  * tests/design-tokens-230.test.js). The styleguide (styleguide.html)
@@ -5372,4 +5373,5 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   input[type="month"]::-webkit-calendar-picker-indicator,
   input[type="time"]::-webkit-calendar-picker-indicator,
   input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; }
+}
 }

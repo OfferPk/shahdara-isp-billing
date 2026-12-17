@@ -1,3 +1,4 @@
+@layer screens {
 /* payments-inbox.css - Styles for Easypaisa Payments Inbox (#305) */
 
 /* Screen Router mode visibility */
@@ -815,3 +816,4 @@ body.sr-screen-mode[data-screen="easypaisa"] .app-footer { display: none; }
    token (under 4:1 on the dark card); the flipping ds-success twin
    reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .text-success-label { color: var(--ds-success); }
+}

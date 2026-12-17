@@ -1,3 +1,5 @@
+@layer tokens, base, components, screens, utilities;
+@layer screens {
 /* tokens.css — #230 design tokens: the single source of truth for colour,
    type, spacing, radius and elevation in the Shahdara app.
  *
@@ -1236,4 +1238,5 @@
     --text-primary: var(--color-slate-900);
     color: var(--ink);
   }
+}
 }

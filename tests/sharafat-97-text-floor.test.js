@@ -97,7 +97,13 @@ function parseCss(rawText, baseOff = 0) {
       p += 1;
     }
     const body = text.slice(j + 1, p - 1);
-    if (sel.startsWith('@media') || sel.startsWith('@supports')) {
+    if (sel.startsWith('@layer')) {
+      // G09: the shared-layer wrapper is transparent here —
+      // its rules keep their own media context, unchanged.
+      for (const r of parseCss(body, baseOff + j + 1)) {
+        rules.push({ ...r, line: line + r.line - 1 });
+      }
+    } else if (sel.startsWith('@media') || sel.startsWith('@supports')) {
       stack.push(sel);
       for (const r of parseCss(body, baseOff + j + 1)) {
         rules.push({ ...r, line: line + r.line - 1, media: [...stack, ...r.media].join(' | ') });

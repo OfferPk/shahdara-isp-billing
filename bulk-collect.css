@@ -1,3 +1,4 @@
+@layer screens {
 /* Bulk Collect Cash (bulk-collect.js). Mobile-first; matches Quick Collect / app greens. */
 .bc-open-btn {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2);
@@ -416,3 +417,4 @@
    success token (under 4:1 on the dark sheet); the flipping
    ds-success twin reads clearly in dark. Light rule untouched. */
 [data-theme="dark"] .bc-sheet-option-check { color: var(--ds-success); }
+}

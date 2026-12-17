@@ -1,3 +1,4 @@
+@layer screens {
 /* Screen router (#212 step 1): each feature opens as its own screen at the top.
    G44a: hidden header/badge/actions rely on nav.css's bare [hidden]
    important guard; no competing display-important rule matches them. */
@@ -907,4 +908,5 @@ body:not(.sr-screen-mode) #ownerCommandCenter {
     background: var(--surface-soft);
     color: var(--ink);
   }
+}
 }

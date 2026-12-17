@@ -1,3 +1,4 @@
+@layer screens {
 /* Plan 97 (Plan 1-100) — Field Mode big-touch, sunlight-readable
    collection view. Theme tokens only, so dark mode stays correct, and
    scoped to the field screens, so no other view changes size. This is
@@ -114,4 +115,5 @@
 }
 @media (prefers-contrast: more) {
   .field-view-outcome-btn { border-color: var(--muted); }
+}
 }

@@ -1,3 +1,4 @@
+@layer screens {
 /* Issue #228: self-hosted Noto Nastaliq Urdu, subset to the Urdu characters
    this app actually renders (generated from Google Fonts with a text=
    subset; SIL Open Font License 1.1, Noto project).
@@ -44,4 +45,5 @@ html.lang-ur h4 {
 html.lang-ur table {
   font-family: 'Noto Naskh Arabic', 'Noto Nastaliq Urdu', 'Urdu Typesetting', system-ui, sans-serif !important;
   line-height: 1.7;
+}
 }

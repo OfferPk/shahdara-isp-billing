@@ -309,7 +309,7 @@ test('DS-0 exception: .bottom-nav-badge stays 10px on an 18px line', () => {
   const m = nav.match(/\.bottom-nav-badge\s*\{([^}]*)\}/);
   assert.ok(m, '.bottom-nav-badge rule missing from nav.css');
   assert.ok(m[1].includes('font: 800 var(--text-2xs)/var(--leading-px-18)'), 'badge text must stay 10px on an 18px line (DS-0)'); // G13l3: 10px rides --text-2xs; G13n9: 18px line rides --leading-px-18, DS-0 value unchanged
-  assert.ok(m[1].includes('height: 18px') && m[1].includes('min-width: 18px'), 'badge must stay an 18px pill');
+  assert.ok(m[1].includes('height: var(--space-4-5)') && m[1].includes('min-width: var(--space-4-5)') , 'badge must stay an 18px pill'); // G14g6: 18px rides --space-4-5
 });
 
 test('Hisaab-home polish: the .build-stamp rule and the d23 header text are gone (Phase 1 D12 exception retired with the stamp)', () => {

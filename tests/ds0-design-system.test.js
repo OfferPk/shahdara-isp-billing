@@ -283,7 +283,7 @@ test('DS-0 nav: 64px bar, 22px icons above 11px labels, 18px badges docked to th
   const iconRule = ruleBlock(navSrc, '.bottom-nav-icon svg {');
   assert.ok(iconRule.includes('width: 22px') && iconRule.includes('height: 22px'), 'nav icons must be 22px');
   const badge = ruleBlock(navSrc, '.bottom-nav-badge {');
-  assert.ok(badge.includes('height: 18px') && badge.includes('min-width: 18px'), 'badges must be 18px pills');
+  assert.ok(badge.includes('height: var(--space-4-5)') && badge.includes('min-width: var(--space-4-5)') , 'badges must be 18px pills'); // G14g6: 18px rides --space-4-5
   assert.ok(badge.includes('font: 800 var(--text-2xs)/var(--leading-px-18)'), 'badge text must be 10px on an 18px line'); // G13l3: 10px rides --text-2xs; G13n9: 18px line rides --leading-px-18, DS-0 value unchanged
   // G13k1: the 2px top offset rides its half-step token now,
   // value-identical.
@@ -316,7 +316,7 @@ test('DS-0 nav: the icon hooks are in the markup and wired at boot', () => {
   assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(dialSlice), 'the speed-dial menu must contain no emoji');
   // The speed-dial icons are 20px inside the menu.
   const dialIcon = ruleBlock(navSrc, '.speed-action-icon svg {');
-  assert.ok(dialIcon.includes('width: 20px') && dialIcon.includes('height: 20px'), 'speed-dial icons must be 20px');
+  assert.ok(dialIcon.includes('width: var(--space-5)') && dialIcon.includes('height: var(--space-5)') , 'speed-dial icons must be 20px'); // G14g6: 20px rides --space-5
 });
 
 test('DS-0 icons: wireDsIcons fills [data-ds-icon] hooks, idempotent, 0 without a document', async () => {

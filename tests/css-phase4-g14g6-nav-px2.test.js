@@ -1,0 +1,62 @@
+// CSS Phase 4 G14g6 — nav px 2. G14f6 rode touch-target
+// sizes and forced-colours outlines; this slice rides
+// the next 24 exact px literals in file order whose
+// value sits on the space scale: outline offsets and
+// icon/control sizes. Each token is defined once in
+// :root and never redefined for dark, so no rendered
+// size can move in either theme.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const raw = read('nav.css');
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (css.match(re) || []).length;
+
+test('G14g6: tokens defined once, exact values', () => {
+  const tokens = read('tokens.css');
+  for (const t of ['--space-0-5: 2px;', '--space-1: 4px;',
+    '--space-2: 8px;', '--space-4-5: 18px;', '--space-5: 20px;',
+    '--space-6: 24px;', '--space-7: 28px;', '--space-8: 32px;']) {
+    assert.equal(tokens.split(t).length - 1, 1, t);
+  }
+});
+
+test('G14g6: outline offsets ride the half step', () => {
+  assert.equal(count(/outline-offset: var\(--space-0-5\);/g), 7);
+  assert.equal(count(/var\(--space-0-5\)/g), 50);
+});
+
+test('G14g6: exact sizes ride the space scale', () => {
+  assert.equal(count(/var\(--space-1\)/g), 65);
+  assert.equal(count(/var\(--space-2\)/g), 123);
+  assert.equal(count(/var\(--space-4-5\)/g), 14);
+  assert.equal(count(/var\(--space-5\)/g), 34);
+  assert.equal(count(/var\(--space-6\)/g), 11);
+  assert.equal(count(/var\(--space-7\)/g), 4);
+  assert.equal(count(/var\(--space-8\)/g), 3);
+  assert.ok(css.includes('width: var(--space-5);'));
+  assert.ok(css.includes('min-width: var(--space-6);'));
+  assert.ok(css.includes('height: var(--space-8);'));
+});
+
+test('G14g6: px census falls by the slice, fences hold', () => {
+  const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
+    .map((m) => [m[1], m[2].trim()]);
+  const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
+  assert.equal(px.length, 326);
+  assert.equal(count(/var\(--/g), 3013);
+  assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
+  assert.equal(count(/!important/g), 11);
+  assert.equal(count(/rgba\(/g), 0);
+  assert.equal((raw.match(/\r\n/g) || []).length, 309);
+});
+
+test('G14g6: tail stays literal for later slices', () => {
+  // 34 exact-scale sizes remain beyond this slice, plus
+  // one-off geometry (36/38/40px controls, modal widths,
+  // shadows) with no exact token.
+  assert.ok(count(/width: 36px;/g) > 0);
+  assert.ok(count(/height: 32px;/g) > 0);
+});

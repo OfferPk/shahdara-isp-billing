@@ -14905,7 +14905,23 @@ export const VISIBLE_TEXT_UR = {
   'Split receipts': 'تقسیم رسیدیں',
   'Show receipt number': 'رسید نمبر دکھائیں',
   'Field visit scheduling by day part': 'دن کے حصے کے مطابق فیلڈ دورہ شیڈول',
-  'Book a visit': 'دورہ بک کریں'
+  'Book a visit': 'دورہ بک کریں',
+  // CSS Phase 4 G22q1 (content-words slice 214): the wider
+  // census continues with the field-visit day-part and booking words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Day part': 'دن کا حصہ',
+  'Morning': 'صبح',
+  'Afternoon': 'دوپہر',
+  'Evening': 'شام',
+  'Book visit': 'دورہ بک کریں',
+  'Day-part list': 'دن کے حصے کی فہرست',
+  'All parts': 'تمام حصے',
+  'Missed visits waiting to be rebooked': 'رہ گئے دورے دوبارہ بکنگ کے منتظر',
+  'Move a booking': 'بکنگ منتقل کریں',
+  'Done visit id': 'مکمل دورہ شناخت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

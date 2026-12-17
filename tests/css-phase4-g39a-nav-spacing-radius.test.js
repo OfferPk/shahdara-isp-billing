@@ -69,7 +69,7 @@ test('G39a: migrated census is present and non-scale values stay literal', () =>
   const radiusUses = [...css.matchAll(/border-radius\s*:[^;{}]*var\(--(?:radius|ds-radius)/g)].length;
   assert.ok(spaceUses >= 220, `expected migrated padding/margin census, got ${spaceUses}`);
   assert.ok(radiusUses >= 110, `expected migrated radius census, got ${radiusUses}`);
-  assert.match(css, /padding:\s*14px/, 'non-scale 14px padding stays literal');
+  assert.doesNotMatch(css, /padding:\s*14px/, 'G14g5 close: 14px padding rides --space-3-5');
   // G14d6: 16px is an exact named step now (--radius-16) and
   // fully token-ridden; 20px has no token and stays literal.
   assert.match(css, /border-radius:\s*20px/, 'non-scale 20px radius stays literal');

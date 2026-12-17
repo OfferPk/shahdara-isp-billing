@@ -42,8 +42,8 @@ test('G14f6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 369); // G14g3 re-pin: spacing rides // G14g0 re-pin: spacing rides
-  assert.equal(count(/var\(--/g), 2958); // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space reads
+  assert.equal(px.length, 350); // G14g5 re-pin: spacing close // G14g3 re-pin: spacing rides // G14g0 re-pin: spacing rides
+  assert.equal(count(/var\(--/g), 2989); // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
@@ -53,6 +53,6 @@ test('G14f6: spacing tail stays literal until named', () => {
   // G14g0 re-pin: first 24 spacing components now ride
   // --space-3-5 / --space-4-5; the tail beyond them
   // stays literal for the next consumer slice.
-  assert.match(css, /padding: 14px/);
-  assert.match(css, /gap: 18px/);
+  assert.doesNotMatch(css, /padding: 14px/); // G14g5 close: tail exhausted
+  assert.doesNotMatch(css, /gap: 18px/); // G14g5 close: tail exhausted
 });

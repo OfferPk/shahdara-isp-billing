@@ -385,7 +385,7 @@ test('G3: the field-tool Save button resolves blue #0270a8 / 7px 14px / 12.5px',
   const body = ruleBody(navCss, /^\.fdt-actions-row \.btn-primary$/);
   assert.match(body, /background:\s*var\(--color-info\);/, 'background comes from --color-info');
   assert.equal(resolveToken('--color-info', 'light'), '#0270a8', '--color-info is the fdt blue #0270a8');
-  assert.match(body, /padding:\s*7px 14px;/, 'padding 7px 14px');
+  assert.match(body, /padding:\s*7px var\(--space-3-5\);/, 'padding 7px 14px'); // G14g5 close: 14px rides --space-3-5
   assert.match(body, /font-size:\s*var\(--text-px-12-5\);/, 'font-size 12.5px via --text-px-12-5 (G13o2)');
   assert.match(body, /border-radius:\s*var\(--radius-6\);/, 'border-radius 6px via --radius-6 (G14d2)');
   // The scoped rule (0,2,0) beats the unscoped .btn-primary (0,1,0),

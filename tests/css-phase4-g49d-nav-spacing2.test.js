@@ -55,7 +55,7 @@ test('G49d: negative margin uses calc negation, off-scale stays literal', () => 
   assert.ok(css.includes('margin-top: calc(-1 * var(--space-3));'));
   assert.ok(!css.includes('margin-top: -12px;'));
   assert.ok(css.includes('46px'), 'off-scale dial trigger stays literal');
-  assert.ok(css.includes('padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));'));
+  assert.ok(css.includes('padding-bottom: calc(var(--space-3-5) + env(safe-area-inset-bottom, 0px));')); // G14g5 close
 });
 
 test('G49d: nav.css CRLF endings preserved, no new hex', () => {

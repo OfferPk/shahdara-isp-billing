@@ -57,7 +57,7 @@ test('G14f3-4: mono sites ride the exact G14f0 tokens', () => {
 test('G14f3-5: fences hold — no hex, flagged eleven, CRLF preserved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
-  assert.equal(count(/var\(--/g), 2958); // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads
+  assert.equal(count(/var\(--/g), 2989); // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

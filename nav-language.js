@@ -14728,7 +14728,24 @@ export const VISIBLE_TEXT_UR = {
   'Remove part-payment': 'جزوی ادائیگی ہٹائیں',
   'Approved adjustment': 'منظور شدہ ایڈجسٹمنٹ',
   'Apply to bill': 'بل پر لاگو کریں',
-  'Remove credit entry': 'کریڈٹ اندراج ہٹائیں'
+  'Remove credit entry': 'کریڈٹ اندراج ہٹائیں',
+  // CSS Phase 4 G22p0 (content-words slice 203): the wider
+  // census continues with the instalment, pro-rata,
+  // rounding and bill-exception words, like entries
+  // above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is
+  // closed, so visible only.
+  'Mark instalment paid': 'قسط ادا شدہ نشان زد کریں',
+  'Joined mid-month': 'مہینے کے درمیان شامل ہوا',
+  'Left mid-month': 'مہینے کے درمیان چھوڑا',
+  'Package changed mid-month': 'مہینے کے درمیان پیکیج بدلا',
+  'Lock to issued bill': 'جاری شدہ بل سے منسلک کریں',
+  'Record rounding': 'راؤنڈنگ درج کریں',
+  'Write off remainder': 'بقایا ختم کریں',
+  'Run report': 'رپورٹ چلائیں',
+  'All reasons': 'تمام وجوہات',
+  'Zero-amount bill': 'صفر رقم کا بل'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

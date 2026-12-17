@@ -14745,7 +14745,23 @@ export const VISIBLE_TEXT_UR = {
   'Write off remainder': 'بقایا ختم کریں',
   'Run report': 'رپورٹ چلائیں',
   'All reasons': 'تمام وجوہات',
-  'Zero-amount bill': 'صفر رقم کا بل'
+  'Zero-amount bill': 'صفر رقم کا بل',
+  // CSS Phase 4 G22p1 (content-words slice 204): the wider
+  // census continues with the bill-exception and billing
+  // run words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Duplicate bill': 'دوہرا بل',
+  'Outdated package price': 'پرانی پیکیج قیمت',
+  'Suspended or exited customer': 'معطل یا چھوڑا ہوا گاہک',
+  'Underlying record fixed': 'اصل ریکارڈ درست کر دیا گیا',
+  'Acceptable as recorded': 'درج شدہ حالت قابل قبول ہے',
+  'Clear exception': 'استثنا ختم کریں',
+  'Fill from this month\'s bills': 'اس مہینے کے بلوں سے بھریں',
+  'Log run': 'رن درج کریں',
+  'Add correction note': 'اصلاحی نوٹ شامل کریں',
+  'Wrong package': 'غلط پیکیج'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14439,7 +14439,24 @@ export const VISIBLE_TEXT_UR = {
   'Flex-Algo Diagnostics': 'Flex-Algo تشخیص',
   'Constellation EVM Diagnostics': 'Constellation EVM تشخیص',
   'OTN Diagnostics': 'OTN تشخیص',
-  'MPLS-TP Diagnostics': 'MPLS-TP تشخیص'
+  'MPLS-TP Diagnostics': 'MPLS-TP تشخیص',
+  // CSS Phase 4 G22n2 (content-words slice 185): the wider
+  // census continues with the L3VPN / EDFA Cascade /
+  // PTP diagnostics launcher and local analytics words,
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'L3VPN Diagnostics': 'L3VPN تشخیص',
+  'EDFA Cascade Diagnostics': 'EDFA Cascade تشخیص',
+  'PTP Diagnostics': 'PTP تشخیص',
+  'RPKI Diagnostics': 'RPKI تشخیص',
+  'Polarization Diagnostics': 'Polarization تشخیص',
+  'RoCEv2 Diagnostics': 'RoCEv2 تشخیص',
+  'OLP Diagnostics': 'OLP تشخیص',
+  'LOCAL PKT ANALYTICS': 'مقامی PKT تجزیہ',
+  'Last six Pakistan local calendar months; current month is partial.': 'پاکستان کے پچھلے چھ مقامی کیلنڈر مہینے؛ موجودہ مہینہ جزوی ہے۔',
+  'Calculated on this device': 'اسی ڈیوائس پر حساب کیا گیا'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

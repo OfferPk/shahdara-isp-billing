@@ -109,9 +109,12 @@ test('G13v0-3: definition census by block', () => {
   // G14h0 re-pin: the thirteen dashboard modal widths
   // named in :root, so both grow by thirteen
   // (368 -> 381, 376 -> 389).
+  // G14h3 re-pin: the three dashboard grid minimums
+  // named in :root, so both grow by three
+  // (381 -> 384, 389 -> 392).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [381, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 389);
+    [384, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 392);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -120,7 +123,8 @@ test('G13v0-3: definition census by block', () => {
     const f = n.slice(2).split('-')[0];
     fam[f] = (fam[f] || 0) + 1;
   }
-  assert.equal(Object.keys(fam).length, 41);
+  // G14h3 re-pin: grid is a new root family.
+  assert.equal(Object.keys(fam).length, 42);
   assert.deepEqual(
     ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
@@ -157,7 +161,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14h0 re-pin: eleven modal widths are new spellings
   // to :root (800/900 already exist as breakpoint steps),
   // so distinct spellings grow by eleven (304 -> 315).
-  assert.equal(byValue.size, 315);
+  // G14h3 re-pin: all three grid minimums are new
+  // spellings to :root, so distinct spellings grow by
+  // three and no duplicate group forms (315 -> 318).
+  assert.equal(byValue.size, 318);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -254,10 +261,15 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // list until the nav consumer slice rides them.
   // G14h0 re-pin: the thirteen modal widths join the
   // list until the dashboard consumer slice rides them.
+  // G14h3 re-pin: the three grid minimums join the
+  // list the same way.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    // G14h3: grid minimums join the unused list until
+    // the dashboard consumer slice rides them
+    '--grid-min-130', '--grid-min-170', '--grid-min-200',
     // G14h1: modal widths leave the unused list
     '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
   ]);

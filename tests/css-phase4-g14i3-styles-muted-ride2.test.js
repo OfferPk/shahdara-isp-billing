@@ -1,0 +1,67 @@
+// CSS Phase 4 G14i3 — styles muted-ink ride 2.
+// The next twenty-five declaration sites of the
+// muted-ink hue ride the root-only exact name from
+// G14i0. Defined once and never redefined for dark
+// or print, so every ridden site renders the
+// identical colour in both themes. Fifty sites stay
+// literal for rides three and four, so the distinct
+// hex count does not fall yet.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14i3-1: census — sites fall by twenty-five, distinct holds', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 1134, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 441, 'distinct hex');
+  assert.equal(lower.split('#5c6e66').length - 1, 50,
+    'muted literals remaining for later rides');
+});
+
+test('G14i3-2: fifty sites ride the muted-ink name', () => {
+  assert.equal(styles.split('var(--color-muted-ink)').length - 1, 50);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6414,
+    'token reads');
+});
+
+test('G14i3-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-muted-ink\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#5c6e66']);
+  assert.ok(tokens.indexOf('--color-muted-ink:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14i3-4: the next ridden selectors carry the name, not the literal', () => {
+  for (const sel of ['.customer-lifetime-grid small{',
+    '.customer-lifetime-basis{',
+    '.new-customers-month-trigger-chevron{', '.new-customers-totals{',
+    '.new-customer-date{', '.new-customers-empty{',
+    '.new-customers-note{', '.detail-name-sub{', '.detail-known-as{',
+    '.customer-known-as{', '.global-result-known-as{',
+    '.fcs-known-as{', '.hhl-relationship{', '.hhl-date{',
+    '.hhl-none{', '.mvh-annotations li{', '.mvh-annotation-date{',
+    '.ncl-annotations li{', '.ncl-annotation-date{', '.ncl-summary{',
+    '.ncl-none{', '.mcr-annotations li{', '.mcr-annotation-date{',
+    '.mcr-summary{', '.mcr-none{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-muted-ink)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#5c6e66'), sel);
+  }
+});
+
+test('G14i3-5: no new hex, important count and near token unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 179);
+  const near = [...tokens.matchAll(/--color-neutral-500\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(near, ['#586e65'],
+    'near muted token keeps its own different value');
+});

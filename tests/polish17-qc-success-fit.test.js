@@ -664,5 +664,5 @@ test('fit guard: the success-screen change rewords no text and drops no block', 
   }
   assert.ok(pageSrc.includes('Payment Recorded Successfully'), 'heading wording must stay');
   assert.ok(pageSrc.includes('class="qc-success-heading-row"'), 'heading-row wrapper must exist');
-  assert.ok(quickCollectSrc.includes('packageSuccessMessage(receipt.amount)'), 'the canvas generator must read the package message from the receipt amount (the modal no longer shows it)');
+  assert.ok(quickCollectSrc.includes('packageSuccessMessageForPackage(receipt.packageLabel)'), 'the canvas generator must read the package message from the package identity, never the amount paid (the modal no longer shows it)');
 });

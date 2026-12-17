@@ -71,7 +71,7 @@ const ordinary = {
   paymentId: 'pay-sender-001',
   customerName: 'Synthetic Customer', customerNumber: 42,
   date: '2026-12-08', month: '2026-12', method: 'Cash',
-  area: 'Charyaa', phone: '03012345678', amount: 3000,
+  area: 'Charyaa', phone: '03012345678', amount: 3000, packageLabel: '15Mbps Unlimited',
   payableRemaining: 0, newTotalDues: 0, newBalanceDue: 0,
 };
 // The repo's established fake sender pattern (prep D7).
@@ -81,6 +81,7 @@ const withSenderAndDue = { ...withSender, nextDueDate: '2026-12-05' };
 const withSenderDuePaidBy = { ...withSenderAndDue, paidBy: 'Synthetic Customer' };
 const splitWithSender = {
   ...withSender,
+  packageLabel: '',
   amount: 6000,
   method: 'Cash + JazzCash',
   transactionId: 'TXN-1111111111',

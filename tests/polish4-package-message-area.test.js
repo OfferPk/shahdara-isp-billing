@@ -120,12 +120,12 @@ test('Quick Collect wires the package message (canvas generator) and the area sa
   // Receipt-instructions move (2026-12-05): the modal no longer
   // shows the package message — the canvas generator reads it now
   // (generateReceiptImageBlob calls packageSuccessMessage on the
-  // receipt amount, plan576 G9 pins the box). applyPackageSuccess-
+  // package identity, plan576 G9 pins the box). applyPackageSuccess-
   // Message and its call sites are gone; the area-save wiring below
   // is untouched.
   const source = read('nav-quick-collect.js');
   assert.equal(source.includes("from './package-success-message.js'"), true);
-  assert.equal(source.includes('packageSuccessMessage(receipt.amount)'), true);
+  assert.equal(source.includes('packageSuccessMessageForPackage(receipt.packageLabel)'), true);
   assert.equal(source.includes('applyPackageSuccessMessage'), false);
   assert.equal(source.includes("document.getElementById('quickCollectSuccessMessage')"), false);
   assert.equal(source.includes('quickCollectAreaSelectHtml(receipt.area)'), true);

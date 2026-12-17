@@ -161,6 +161,12 @@ export function calculateTopDefaulters(state, {
     if (c.isFreeConnection) continue;
 
     let customerDuesCents = 0;
+    // Partially-paid badge figures: across the still-unpaid bills,
+    // how much of their gross price has already been paid toward
+    // them (gross minus balance due), so the card can badge
+    // "Partially Paid PKR paid/total" beside the remaining due.
+    let partialPaidCents = 0;
+    let partialTotalCents = 0;
     const unpaidMonthsList = [];
     let oldestDueDateYmd = null;
     let maxOverdueDays = 0;
@@ -186,6 +192,11 @@ export function calculateTopDefaulters(state, {
 
       if (balanceDueCents > 0) {
         customerDuesCents += balanceDueCents;
+        const grossCents = Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+        if (grossCents > balanceDueCents) {
+          partialPaidCents += grossCents - balanceDueCents;
+          partialTotalCents += grossCents;
+        }
         const dueYmd = bill.dueDate || `${bill.month}-05`;
         const daysOverdue = Math.max(0, diffCalendarDays(refYmd, dueYmd));
 
@@ -268,6 +279,8 @@ export function calculateTopDefaulters(state, {
         totalOutstanding,
         billOutstanding,
         manualBaqaya,
+        partialPaidAmount: Math.round(partialPaidCents / 100),
+        partialTotalAmount: Math.round(partialTotalCents / 100),
         unpaidMonths: unpaidMonthsList.sort((a, b) => a.month.localeCompare(b.month)),
         unpaidMonthsCount: unpaidMonthsList.length,
         oldestDueDate: oldestDueDateYmd || 'N/A',
@@ -1110,6 +1123,12 @@ export function setupTopDefaultersModal(state, {
           // live customer record (empty unless contacted today).
           const contactBadge = contactBadgeHtml(custById.get(acc.id), new Date());
 
+          // Partially-paid badge: part of the bill is already paid,
+          // the rest stays due above — paid/total in one pill.
+          const partialBadge = acc.partialPaidAmount > 0 && acc.partialTotalAmount > acc.partialPaidAmount
+            ? `<span class="wada-badge partial-paid-badge">Partially Paid PKR ${acc.partialPaidAmount.toLocaleString()}/${acc.partialTotalAmount.toLocaleString()}</span>`
+            : '';
+
           // Due-list block badge — words + tone, never colour alone.
           const blockBadge = acc.blockState
             ? `<span class="wada-badge due-block-badge">${escapeHtml(t(acc.blockState === 'unpaid' ? 'due_block_unpaid' : 'due_block_temporary'))}</span>`
@@ -1171,6 +1190,7 @@ export function setupTopDefaultersModal(state, {
                 ${vacationBadge}
                 ${shieldBadge}
                 ${contactBadge}
+                ${partialBadge}
                 ${blockBadge}
                 ${billReminderStatusPillHtml(acc)}
               </div>

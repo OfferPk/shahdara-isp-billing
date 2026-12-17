@@ -14793,7 +14793,23 @@ export const VISIBLE_TEXT_UR = {
   'Fill ledger cash from cash payments': 'نقد ادائیگیوں سے لیجر نقد بھریں',
   'Record reconciliation': 'ملان درج کریں',
   'Lock record': 'ریکارڈ بند کریں',
-  'Record deposit slip': 'جمع پرچی درج کریں'
+  'Record deposit slip': 'جمع پرچی درج کریں',
+  // CSS Phase 4 G22p4 (content-words slice 207): the wider
+  // census continues with the deposit-slip check and
+  // receipt series words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Bank deposit slip record': 'بینک جمع پرچی ریکارڈ',
+  'Check slips against the deposited total': 'پرچیاں جمع شدہ کل سے ملائیں',
+  'Check slips total': 'پرچیوں کا کل چیک کریں',
+  'Receipt reprint control': 'رسید دوبارہ چھاپنے کا کنٹرول',
+  'Record reprint': 'دوبارہ چھپائی درج کریں',
+  'Receipt series per collector': 'ہر وصول کنندہ کی رسید سیریز',
+  'Record series': 'سیریز درج کریں',
+  'Return a series': 'سیریز واپس کریں',
+  'Reissue an unused number from a returned series': 'واپس شدہ سیریز سے غیر استعمال شدہ نمبر دوبارہ جاری کریں',
+  'Returned-series breakdown': 'واپس شدہ سیریز کی تفصیل'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

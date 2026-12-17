@@ -14214,7 +14214,24 @@ export const VISIBLE_TEXT_UR = {
   'Trunk Capacity': 'ٹرنک گنجائش',
   'Protection Path Damaged (Redundancy Lost)': 'حفاظتی راستہ خراب (فالتو پن ختم)',
   'End-to-End OSNR': 'سرے سے سرے OSNR',
-  'Optimal (Strict VRF Isolation)': 'بہترین (سخت VRF علیحدگی)'
+  'Optimal (Strict VRF Isolation)': 'بہترین (سخت VRF علیحدگی)',
+  // CSS Phase 4 G22l9 (content-words slice 172): the wider
+  // census continues with the optical EVM, OTN defect
+  // and MPLS-TP forwarding words, exact-match like
+  // entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders and doubled labels
+  // stay skipped. The aria lane is closed, so visible
+  // words only.
+  'EVM RMS': 'EVM RMS قدر',
+  'Post-FEC Margin': 'Post-FEC مارجن',
+  'Residual CD': 'باقی ماندہ CD',
+  'Post-FEC BER': 'Post-FEC BER شرح',
+  'Tributary Slots': 'معاون سلاٹس',
+  'Defect State': 'خرابی کی حالت',
+  'Active 1-Way Latency': 'فعال یک طرفہ تاخیر',
+  'Traffic Forwarding': 'ٹریفک فارورڈنگ',
+  'OAM CC Interval': 'OAM CC وقفہ',
+  'Fault Code': 'خرابی کوڈ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

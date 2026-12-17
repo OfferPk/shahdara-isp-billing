@@ -106,9 +106,12 @@ test('G13v0-3: definition census by block', () => {
   // G14f9 re-pin: the two nav spacing half-steps named
   // in :root, so both grow by two
   // (366 -> 368, 374 -> 376).
+  // G14h0 re-pin: the thirteen dashboard modal widths
+  // named in :root, so both grow by thirteen
+  // (368 -> 381, 376 -> 389).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [368, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 376);
+    [381, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 389);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -151,7 +154,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14f9 re-pin: both half-step values already exist on
   // other scales, so distinct spellings stay put and the
   // two cross-scale groups each gain a member instead.
-  assert.equal(byValue.size, 304);
+  // G14h0 re-pin: eleven modal widths are new spellings
+  // to :root (800/900 already exist as breakpoint steps),
+  // so distinct spellings grow by eleven (304 -> 315).
+  assert.equal(byValue.size, 315);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -168,8 +174,12 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // members; different scales, kept un-aliased).
   // G14f9 re-pin: the half-steps join their cross-scale
   // groups (100 -> 102 members, groups unmoved).
-  assert.equal(dupGroups.length, 38);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 102);
+  // G14h0 re-pin: --modal-w-800/900 pair with the
+  // breakpoint steps, adding two duplicate groups
+  // (38 -> 40, 102 -> 106 members; different scales,
+  // kept un-aliased).
+  assert.equal(dupGroups.length, 40);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 106);
   // Root hex-valued tokens: 138 names over 124 colours,
   // 11 duplicate groups. The remaining groups stay
   // un-aliased: each pairs a frozen member (no dark
@@ -242,10 +252,17 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // until their nav/small consumer slices ride them.
   // G14f9 re-pin: the two spacing half-steps join the
   // list until the nav consumer slice rides them.
+  // G14h0 re-pin: the thirteen modal widths join the
+  // list until the dashboard consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
+    '--modal-w-540', '--modal-w-680', '--modal-w-720',
+    '--modal-w-760', '--modal-w-800', '--modal-w-820',
+    '--modal-w-840', '--modal-w-860', '--modal-w-900',
+    '--modal-w-920', '--modal-w-940', '--modal-w-960',
+    '--modal-w-980',
     '--radius-xl', '--z-sticky', // G14g0: space steps leave unused list
   ]);
 });

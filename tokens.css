@@ -229,6 +229,26 @@
   --bp-1024: 1024px;
   --bp-1150: 1150px;
 
+  /* G14h0: the dashboard modal widths at their exact
+     rendered values (sixty-two declarations on thirteen
+     widths, G14g7 census); defined once, never redefined
+     for dark, so the dashboard consumer slice rides them
+     at identical values. No breakpoint token is borrowed
+     across meaning for a modal width. */
+  --modal-w-540: 540px;
+  --modal-w-680: 680px;
+  --modal-w-720: 720px;
+  --modal-w-760: 760px;
+  --modal-w-800: 800px;
+  --modal-w-820: 820px;
+  --modal-w-840: 840px;
+  --modal-w-860: 860px;
+  --modal-w-900: 900px;
+  --modal-w-920: 920px;
+  --modal-w-940: 940px;
+  --modal-w-960: 960px;
+  --modal-w-980: 980px;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

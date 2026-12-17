@@ -93,6 +93,9 @@ test('G14g7: tail is modal widths, tracks and fractions only', () => {
     assert.ok(!/^(padding|margin|gap|border|inset|top|transform|outline|height|contain)/.test(p), p);
   }
   // No breakpoint token is borrowed for a modal width.
+  // G14h0 re-pin: --modal-w-<px> now names the widths in
+  // tokens.css; dashboard sites stay literal until the
+  // dashboard consumer slice rides them.
   assert.equal(count(/var\(--bp-/g), 0);
 });
 

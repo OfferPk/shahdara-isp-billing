@@ -118,8 +118,8 @@ test('G14c0-5: hex census moves, distinct colours do not', () => {
   const hexes = tokens.match(/#[0-9a-f]{6}\b/g) || [];
   // G14i0 re-pin: fourteen styles hues named in
   // :root at exact values (258 -> 272, 145 -> 159).
-  assert.equal(hexes.length, 275 /* G14j7 Naming-B first hues ride */);
-  assert.equal(new Set(hexes).size, 162 /* G14j7 Naming-B first hues ride */);
+  assert.equal(hexes.length, 278 /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(new Set(hexes).size, 165 /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   for (const flow of ['printing-receipt', 'printing-batch', 'printing-reminder', 'printing-thermal']) {
     assert.ok(!printSel.includes(flow), `${flow} stays outside the reset`);
   }

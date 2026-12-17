@@ -317,6 +317,18 @@
   --color-focus-ring-soft: #cce9dd;
   --color-paid-ink-deep: #145b38;
 
+  /* G14j8: Naming-B next hues: the next most
+     frequent styles.css hues with no exact token
+     (seven sites each), named at their exact
+     rendered values and ridden by styles.css in
+     this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near
+     token is aliased. */
+  --color-surface-faint: #fafcfb;
+  --color-surface-mist: #eef3f0;
+  --color-ink-secondary-green: #526a61;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

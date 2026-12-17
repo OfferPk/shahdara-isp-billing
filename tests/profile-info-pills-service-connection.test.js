@@ -269,7 +269,7 @@ test('C7 colours: tile border + background stay emerald', () => {
   assert.ok(serviceRule, 'the --service tile rule must exist');
   assert.ok(/border:\s*1px solid (#9acbad|#a7f3d0|var\(--qc-mint-border\)|var\(--color-brand-border-soft\))/i.test(serviceRule),
     `border must be emerald (#9acbad or #a7f3d0), got: ${serviceRule.trim()}`);
-  assert.ok(/background:\s*(#e7f2ec|#ecfdf5|var\(--qc-mint-bg\))/i.test(serviceRule),
+  assert.ok(/background:\s*(#e7f2ec|#ecfdf5|var\(--qc-mint-bg\)|var\(--color-brand-bg-soft\))/i.test(serviceRule),
     `background must be emerald (#e7f2ec or #ecfdf5), got: ${serviceRule.trim()}`);
 });
 
@@ -325,7 +325,7 @@ test('B1 hex: styles.css stays at 557 distinct hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesSrc), 422, /* G14i9 brand-border-soft fully ridden */ 'no new hex may appear');
+  assert.equal(distinctHex(stylesSrc), 421, /* G14j0 brand-bg-soft fully ridden */ 'no new hex may appear');
 });
 
 // B2: the Service tenure section is a separate component and is untouched.

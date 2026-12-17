@@ -1,0 +1,57 @@
+// CSS Phase 4 G14j0 — styles brand-bg-soft ride.
+// All twenty-five brand background declaration sites ride
+// the root-only exact name from G14i0, so no literal
+// remains in styles.css declarations. The name is
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14j0-1: census — brand bg closes, distinct falls by one', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 959, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 435, 'distinct hex');
+  assert.equal(lower.split('#e7f2ec').length - 1, 0, 'brand bg literals left');
+});
+
+test('G14j0-2: every brand bg site rides its name', () => {
+  assert.equal(styles.split('var(--color-brand-bg-soft)').length - 1, 25);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6654 /* G14j0 brand-bg-soft ride +25 */,
+    'token reads');
+});
+
+test('G14j0-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-brand-bg-soft\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#e7f2ec']);
+  assert.ok(tokens.indexOf('--color-brand-bg-soft:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14j0-4: sample rules carry the name, no literal', () => {
+  for (const sel of ['.customer-id-pill-6 {',
+    '.profile-view-actions .profile-info-btn-qr{',
+    '.profile-info-group--service .profile-readonly-field{',
+    '.profile-boost-section .profile-boost-list li{',
+    '.month-card .month-summary-stat{',
+    '.wada-banner-none{', '.dmb-total{',
+    '.billing-segment-btn[aria-pressed="true"]{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-brand-bg-soft)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#e7f2ec'), sel);
+  }
+});
+
+test('G14j0-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

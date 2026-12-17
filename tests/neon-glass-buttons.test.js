@@ -367,7 +367,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
     // brand/emerald/status literals ride non-flipping tokens.
     // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
     // long-form white/neutral literals ride non-flipping tokens.
-    { styles: 422, /* G14i9 brand-border-soft fully ridden */ nav: 0, /* G42g: 19 -> 3; G33g: 3 -> 2; G13s0: sky tokens, 2 -> 0 */ dark: 1, comp: 0, tokens: 159 /* G14i0: fourteen styles hues named in :root, census 145 -> 159 */ }, // G13r5: two nav dark sky hues named in tokens.css (G13l8 took it to 148)
+    { styles: 421, /* G14j0 brand-bg-soft fully ridden */ nav: 0, /* G42g: 19 -> 3; G33g: 3 -> 2; G13s0: sky tokens, 2 -> 0 */ dark: 1, comp: 0, tokens: 159 /* G14i0: fourteen styles hues named in :root, census 145 -> 159 */ }, // G13r5: two nav dark sky hues named in tokens.css (G13l8 took it to 148)
     'a hex ratchet moved — the glassy change must be token-only (rgba)');
 });
 

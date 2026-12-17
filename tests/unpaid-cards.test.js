@@ -77,7 +77,8 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
     ['.customer-id-pill-3', 'var(--color-partial-bg)', 'var(--color-partial-ink)'], // G14i6 partial trio ride1
     ['.customer-id-pill-4', '#e2e8f0', 'var(--roster-slate-800)'],
     ['.customer-id-pill-5', '#fee2e2', '#b91c1c'],
-    ['.customer-id-pill-6', '#e7f2ec', 'var(--color-brand-600)'],
+    ['.customer-id-pill-6', 'var(--color-brand-bg-soft)', // G14j0 brand-bg-soft ride
+     'var(--color-brand-600)'],
     ['.customer-id-pill-7', '#fff0e8', '#8a2b12']
   ];
   for (const [cls, bg, color] of expected) {

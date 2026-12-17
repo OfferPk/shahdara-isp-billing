@@ -79,7 +79,7 @@ test('Polish F: styles.css stays at exactly 557 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 422, /* G14i9 brand-border-soft fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
+  assert.equal(distinct.size, 421, /* G14j0 brand-bg-soft fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -243,7 +243,7 @@ test('Polish F: Financial data rows are teal pills', () => {
     assert.ok(block.includes(selector), `teal pill list must include ${selector}`);
   }
   const teal = block.match(/\.profile-deposit-settlement > p,[^{]*\{[^}]*\}/);
-  assert.ok(teal && teal[0].includes('background:#e7f2ec'), 'teal pill background');
+  assert.ok(teal && teal[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'teal pill background');
   assert.ok(teal[0].includes('border-radius:var(--radius-pill)'), 'teal pill shape');
 });
 
@@ -359,7 +359,7 @@ test('Polish F: month-card summary stats are teal pills, wide rows info-blue (pa
   const block = fBlock();
   const stat = block.match(/\.month-card \.month-summary-stat\{[^}]*\}/);
   assert.ok(stat, 'the stat pill rule must exist');
-  assert.ok(stat[0].includes('background:#e7f2ec'), 'stat pill is teal');
+  assert.ok(stat[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'stat pill is teal');
   assert.ok(stat[0].includes('border-radius:var(--radius-pill)'), 'stat pill shape');
   assert.ok(block.includes('.month-card .month-summary-wide:not(.month-status){'), 'wide rows are info-blue pills, excluding the partial badge');
   assert.ok(block.includes('.month-card .month-summary-wide:not(.month-status){display:inline-flex'), 'wide pill is inline-flex');

@@ -20,9 +20,9 @@ const rootValue = (name) => {
 
 test('G14g4-1: hex census drops by the 24 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 984 /* G14i9 brand-border-soft ride: 28 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 436, 'distinct hex' /* G14i9 brand-border-soft fully ridden */); // G14i8 ride3 close
-  assert.equal(count(/var\(--/g), 6629, 'token reads'); // G14i9 brand-border-soft ride +28
+  assert.equal(hexes.length, 959 /* G14j0 brand-bg-soft ride: 25 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 435, 'distinct hex' /* G14i9 brand-border-soft fully ridden */); // G14i8 ride3 close
+  assert.equal(count(/var\(--/g), 6654, 'token reads'); // G14j0 brand-bg-soft ride +25
 });
 
 test('G14g4-2: danger and slate pairs ride exact root values', () => {

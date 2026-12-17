@@ -28,13 +28,12 @@ test('named template remains the default', () => {
   );
 });
 
-test('card carries both reminder buttons; simple one wired to janab', () => {
+test('card carries HD reminder; Name/Janab text buttons retired (2026-12-17)', () => {
+  // Owner voice note: long text gets ignored — one HD picture format,
+  // short Janab text survives only as the modal copy fallback. The
+  // template builder itself stays for that fallback/other surfaces.
   const mod = read('../dashboard-top-defaulters.js');
-  assert.ok(mod.includes('defaulter-whatsapp-reminder-btn'));
-  assert.ok(mod.includes('defaulter-whatsapp-reminder-simple-btn'));
-  assert.ok(mod.includes('data-template="janab"'));
-  assert.ok(mod.includes('Simple (Janab)'));
-  assert.ok(mod.includes('سادہ یاد دہانی (جناب)'));
-  assert.ok(mod.includes("openOverdueReminder(whatsappReminderSimpleBtn.dataset.custId, 'janab')"));
+  assert.ok(mod.includes('billReminderButtonMarkup(acc'));
+  assert.ok(!mod.includes('defaulter-whatsapp-reminder-simple-btn'));
   assert.ok(mod.includes("const openOverdueReminder = (custId, template = 'named')"));
 });

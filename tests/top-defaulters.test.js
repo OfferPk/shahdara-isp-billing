@@ -438,8 +438,10 @@ test('setupTopDefaultersModal - handles simulated DOM controller events', async 
         closest: (sel) => sel === '.defaulter-reminder-polite' ? { dataset: { custId: c1Id } } : null
       }
     });
-    assert.ok(openedUrl.includes('api.whatsapp.com') || openedUrl.includes('wa.me'));
-    assert.ok(decodeURIComponent(openedUrl).includes('Overdue Payment Notice'), 'Polite Reminder opens the overdue draft');
+    // HD picture primary (2026-12-17): Polite opens the bill-reminder
+    // modal at stage 1 via document delegation, no long-text wa.me draft.
+    assert.equal(openedUrl, '');
+    assert.ok(mockElements.topDefaultersList.innerHTML.includes('data-bill-reminder-stage="1"'));
 
     // 5. Test Final Notice click — opens the 'disconnection' wa.me draft.
     mockElements._listClickCb({
@@ -447,8 +449,8 @@ test('setupTopDefaultersModal - handles simulated DOM controller events', async 
         closest: (sel) => sel === '.defaulter-reminder-final' ? { dataset: { custId: c1Id } } : null
       }
     });
-    assert.ok(openedUrl.includes('api.whatsapp.com') || openedUrl.includes('wa.me'));
-    assert.ok(decodeURIComponent(openedUrl).includes('FINAL NOTICE'), 'Final Notice opens the final-notice draft');
+    assert.equal(openedUrl, '');
+    assert.ok(mockElements.topDefaultersList.innerHTML.includes('data-bill-reminder-stage="3"'));
 
     // 6. Test Copy Briefing
     await mockElements._copyBriefingCb();

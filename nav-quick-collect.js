@@ -42,6 +42,7 @@ import {
   listTransactions
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
+import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
 import { BILL_PACKAGES, billPackageById, effectiveBillPackage, validateBillPackageSnapshot } from './package-catalog.js';
 import { resolvePackageSpeedMbps } from './mikrotik-generator.js';
 import { salesTaxCentsForPrice, salesTaxCentsOfBill, salesTaxReceiptLine, SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
@@ -619,6 +620,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       address: customer.address || '',
       serviceStatus: customer.serviceStatus || 'not-set',
       totalDues,
+      billReminders: customer.billReminders,
       // QC DUE-badge emoji: the open-bills total, in rupees like the
       // other entry figures — the badge's denominator. Missing on
       // hand-built fixtures; the renderer falls back to ⏰ then.
@@ -3058,6 +3060,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
         ${mapsUrl
           ? `<a class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--location" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" data-qc3-action="location" data-customer-id="${escapeHtml(c.id)}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location_short'))}</a>`
           : `<button type="button" class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--location" data-qc3-action="location" data-customer-id="${escapeHtml(c.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_location'))}">${dsIcon('MapPin', 18)} ${escapeHtml(t('qc3_location_short'))}</button>`}
+        ${hasDues ? billReminderButtonMarkup(c, 'qc3-action-btn qc3-action-btn--icon') : ''}
         <button type="button" class="qc3-action-btn ${collectClass}" data-qc3-action="collect" data-customer-id="${escapeHtml(c.id)}">${dsIcon('CreditCard', 18)} ${escapeHtml(collectLabel)}</button>
       </div>`;
 
@@ -3091,8 +3094,9 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     // QC Modal Fix: the card also carries its priority tier class
     // (qc2-priority--high/medium/low) for the tier accent + tier
     // amount colour, and the subtitle is "Mohalla • Package Name".
-    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels)
-      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}</div>`
+    const reminderPill = hasDues ? billReminderStatusPillHtml(c) : '';
+    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels || reminderPill)
+      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}${reminderPill}</div>`
       : '';
     return `
       <div class="qc-customer-card qc3-card ${dueClass} ${isSelected ? 'is-selected' : ''}${cardPriority && cardPriority.tierKeys.length > 0 ? ' qc2-tier-high' : ''}${priorityTierClass ? ` ${priorityTierClass}` : ''}"

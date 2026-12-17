@@ -49,11 +49,13 @@ test('cards polish: Final button label is short and fits the 360px action column
   assert.ok(w <= ACTION_COL, `label est. ${Math.round(w)}px must fit the ${ACTION_COL}px column`);
 });
 
-test('cards polish: Final button keeps its title and the disconnection draft', () => {
-  assert.ok(controller.includes('title="Open a final-notice WhatsApp draft"'),
-    'Final button must keep its final-notice title');
-  assert.ok(controller.includes("openReminderDraft(finalBtn.dataset.custId, 'disconnection')"),
-    'Final button must still open the disconnection draft');
+test('cards polish: Final button keeps its title and opens HD Last reminder', () => {
+  // HD picture primary (2026-12-17): Final opens stage 3 of the HD
+  // bill reminder instead of the long-text disconnection draft.
+  assert.ok(controller.includes('title="HD bill reminder picture (Last)"'),
+    'Final button must keep its HD Last title');
+  assert.ok(controller.includes('data-bill-reminder-stage="3"'),
+    'Final button must preset HD stage 3');
   // The SISP-38 escalation badge label 'Final Notice' is a different
   // element and is untouched by the button-label shortening.
   assert.ok(controller.includes('escalationBadgeLabel(acc.escalationStage)'),

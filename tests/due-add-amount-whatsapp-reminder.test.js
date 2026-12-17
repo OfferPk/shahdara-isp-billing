@@ -77,11 +77,10 @@ test('card carries Add Amount and Send WhatsApp Reminder; header total element e
   const mod = read('../dashboard-top-defaulters.js');
   assert.ok(mod.includes('defaulter-add-amount-btn'));
   assert.ok(mod.includes("t('recovery_add_amount')"));
-  assert.ok(mod.includes('defaulter-whatsapp-reminder-btn'));
-  assert.ok(mod.includes('Send WhatsApp Reminder'));
-  // Janab simple-template slice: named label shortened so both
-  // reminder buttons fit side by side at 360px.
-  assert.ok(mod.includes('یاد دہانی (نام)'));
+  // HD picture primary (2026-12-17): Name/Janab long-text buttons
+  // retired; one HD Bill Reminder button, short text = copy fallback.
+  assert.ok(mod.includes('billReminderButtonMarkup(acc'));
+  assert.ok(mod.includes('data-bill-reminder-stage="1"'));
   assert.ok(mod.includes('topDefaultersHeaderTotal'));
   assert.ok(mod.includes('buildOverdueWhatsAppReminderMessage'));
   assert.ok(mod.includes('formatWhatsAppUrl(whatsappPhoneFor(customer), msg)'));

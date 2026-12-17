@@ -64,3 +64,13 @@ test('G13es-5: spacing and dark tails stay exhausted', () => {
     assert.doesNotMatch(m[1], /\dpx/, m[0]);
   }
 });
+
+test('G13es-6: staff-perf toolbar controls keep the 16px input floor', () => {
+  // 12px (text-xs) beat the global input/select 16px floor on
+  // specificity, so iPhone Safari auto-zoomed on focus in the Staff
+  // Performance modal. text-md is the 16px floor token.
+  const m = bare.match(/\.staff-perf-toolbar select,\s*\.staff-perf-toolbar input\[type="search"\] \{([^}]*)\}/);
+  assert.ok(m, 'staff-perf toolbar control rule exists');
+  assert.match(m[1], /font-size:\s*var\(--text-md\);/);
+  assert.doesNotMatch(m[1], /font-size:\s*var\(--text-xs\);/);
+});

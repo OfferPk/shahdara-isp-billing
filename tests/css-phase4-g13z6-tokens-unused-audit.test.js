@@ -86,7 +86,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 429 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */) /* G14j6: warning-border+success-ink gain first consumers; G14j5: pending ink+border gain first consumers; G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 428 /* fuel month input widened: --geom-170 loses its only consumer */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */) /* G14j6: warning-border+success-ink gain first consumers; G14j5: pending ink+border gain first consumers; G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
   // Referenced only by other tokens (the dash shadow tint
   // family reads it through color-mix aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
@@ -99,6 +99,7 @@ test('G13z6-1: unused census is the registry plus four scale steps', () => {
     // G14j3: danger-border-soft leaves the unused list
     // G14j1: focus-border leaves the unused list
     '--color-partial', // G14i6: partial trio leaves the unused list
+    '--geom-170', // fuel month input widened to --geom-190 for the 16px floor
     // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list

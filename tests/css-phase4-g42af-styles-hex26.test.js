@@ -56,7 +56,7 @@ test('G42af: migrated sites keep their colour roles', () => {
 
 test('G42af: fallback hexes still occur outside fallbacks', () => {
   for (const hex of ['#e2ece7', '#dfe9e4', // G14c8 hex1: pale border rode its token out '#dcebe3',
-    '#dce9e2', '#bbf7d0']) {
+    '#dce9e2']) { // G14j4: success border rode its name out
     assert.ok(body.toLowerCase().includes(hex),
       hex + ' vanished; distinct count would move');
   }
@@ -64,8 +64,8 @@ test('G42af: fallback hexes still occur outside fallbacks', () => {
 
 test('G42af: distinct hex count holds, fallback sites drop', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 418 /* G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */
+  assert.equal(new Set(hexes).size, 417 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 417 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

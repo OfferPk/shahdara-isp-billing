@@ -214,7 +214,7 @@ test('the split link rides the projected transaction row', () => {
 test('the expanded rows group inside a soft-mint accordion body', () => {
   const wrapper = cssRule(stylesSrc, '.rqp-rows');
   assert.match(wrapper, /background: var\(--ds-footer-good\)/);
-  assert.match(wrapper, /border: 1px solid #bbf7d0/);
+  assert.match(wrapper, /border: 1px solid var\(--color-success-border-soft\)/); // G14j4 success-border-soft ride
   assert.match(wrapper, /border-radius: var\(--ds-radius\)/);
   assert.match(wrapper, /padding: 6px/);
   const dark = cssRule(stylesSrc, '[data-theme="dark"] .rqp-rows');

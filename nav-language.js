@@ -14265,7 +14265,24 @@ export const VISIBLE_TEXT_UR = {
   'Radius-Directed Equalizer (Multi-ring 16/64QAM)': 'ریڈیس ہدایت شدہ ایکولائزر (ملٹی رنگ 16/64QAM)',
   'Degree of Polarization (DOP)': 'پولرائزیشن کی ڈگری (DOP)',
   'Lossless Fabric Status': 'بے نقص فیبرک کی حالت',
-  'Lossless Fabric Optimal': 'بے نقص فیبرک بہترین'
+  'Lossless Fabric Optimal': 'بے نقص فیبرک بہترین',
+  // CSS Phase 4 G22m2 (content-words slice 175): the wider
+  // census continues with the OLP route, manual-task,
+  // customer-profile and system-health words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'Forced to Working Route (Maintenance Override)': 'ورکنگ راستے پر مجبور (مینٹیننس اوور رائیڈ)',
+  'Forced to Protection Route (Manual Switchover)': 'حفاظتی راستے پر مجبور (دستی تبدیلی)',
+  'Active Optical Path': 'فعال آپٹیکل راستہ',
+  'WORKING Route': 'ورکنگ راستہ',
+  'Working route pristine': 'ورکنگ راستہ صاف ستھرا',
+  'No manual tasks pending': 'کوئی دستی کام باقی نہیں',
+  'Customer Profiles': 'کسٹمر پروفائلز',
+  'No records yet': 'ابھی کوئی ریکارڈ نہیں',
+  'All ledgers · counts · storage size': 'تمام کھاتے · گنتیاں · اسٹوریج سائز',
+  'Dated operational cost': 'تاریخ شدہ آپریشنل لاگت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

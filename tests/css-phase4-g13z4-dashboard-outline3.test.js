@@ -41,7 +41,7 @@ test('G13z4-3: all seven focus rings ride the token, offsets unmoved', () => {
     assert.ok(at > -1, sel);
     const body = css.slice(at, css.indexOf('}', at));
     assert.ok(body.includes('outline: var(--border-width-3) solid var(--green);'), sel);
-    assert.ok(body.includes('outline-offset: 2px;'), sel);
+    assert.ok(body.includes('outline-offset: var(--space-0-5);'), sel); // G14f7: offset rides exact half-step
   }
   assert.equal((css.match(/outline: 3px solid var\(--green\);/g) || []).length, 0);
 });

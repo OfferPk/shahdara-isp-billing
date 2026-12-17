@@ -373,7 +373,7 @@ test('G5: .action-btn-sm, the base .secondary-button rule, the 44px floor, and t
   // G13n1: leading rides its exact-value token; value unchanged.
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*font: 700 var\(--text-xs\)\/var\(--leading-1-2\) var\(--font-sans\);/, '.action-btn-sm at 12px label floor (G35c raised 11px; still never unified with .btn-sm)');
   assert.match(dashboardCss, /\.action-btn-sm \{[^}]*padding: var\(--space-1\) var\(--space-2\);/, '.action-btn-sm keeps its 4px 8px padding');
-  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*min-height: 44px;/, '.action-btn-sm keeps its 44px min-height');
+  assert.match(dashboardCss, /\.action-btn-sm \{[^}]*min-height: var\(--btn-min-h\);/, '.action-btn-sm keeps its 44px min-height'); // G14f7: exact touch step
   // The base .secondary-button rule lives on the minified styles.css:1
   // (pinned by plan497:75–76) — byte-identical, never edited (T9).
   assert.match(stylesCss, /\.primary-button\{border-radius:9px;min-height:40px/, 'the base button rule on styles.css:1 is unchanged');

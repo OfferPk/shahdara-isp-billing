@@ -14825,7 +14825,23 @@ export const VISIBLE_TEXT_UR = {
   'Mark a payment cleared or bounced': 'ادائیگی کو کلیئر یا باؤنس نشان زد کریں',
   'Mark bounced': 'باؤنس نشان زد کریں',
   'What does a bill show?': 'بل میں کیا دکھایا جاتا ہے؟',
-  'Unmatched bank credit matching queue': 'غیر مماثل بینک کریڈٹ ملان قطار'
+  'Unmatched bank credit matching queue': 'غیر مماثل بینک کریڈٹ ملان قطار',
+  // CSS Phase 4 G22p6 (content-words slice 209): the wider
+  // census continues with the bank-credit queue and
+  // explanation words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Still unmatched — the queue': 'ابھی تک غیر مماثل — قطار',
+  'All bank credits': 'تمام بینک کریڈٹس',
+  'Record a bank credit as received': 'بینک کریڈٹ موصول درج کریں',
+  'Queue as unmatched': 'غیر مماثل قطار میں ڈالیں',
+  'Match a credit to one payment': 'کریڈٹ کو ایک ادائیگی سے ملائیں',
+  'Record match': 'ملان درج کریں',
+  'Explain a credit instead of matching it': 'ملانے کے بجائے کریڈٹ کی وضاحت کریں',
+  'Record explanation': 'وضاحت درج کریں',
+  'Closed-period posting and backdating guard': 'بند مدت اندراج اور پرانی تاریخ محافظ',
+  'Closed periods': 'بند مدتیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

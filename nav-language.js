@@ -14632,7 +14632,23 @@ export const VISIBLE_TEXT_UR = {
   'Explained': 'وضاحت شدہ',
   'Unexplained': 'غیر واضح',
   'Explain gap': 'خلا کی وضاحت کریں',
-  'Remove explanation': 'وضاحت ہٹائیں'
+  'Remove explanation': 'وضاحت ہٹائیں',
+  // CSS Phase 4 G22o4 (content-words slice 197): the wider
+  // census continues with the service-status board and
+  // outage-goodwill words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'SERVICE STATUS': 'سروس حیثیت',
+  'Mohalla service-status board': 'محلہ سروس حیثیت بورڈ',
+  'Live mohalla status from outages and windows.': 'بندشوں اور اوقات سے محلے کی براہ راست حیثیت۔',
+  'Outage': 'بندش',
+  'Degraded': 'کمزور',
+  'Planned maintenance': 'منصوبہ بند مرمت',
+  'OUTAGE GOODWILL': 'بندش خیر سگالی',
+  'Outage goodwill credit record': 'بندش خیر سگالی کریڈٹ ریکارڈ',
+  'One written credit rule per resolved outage.': 'ہر حل شدہ بندش کے لیے ایک تحریری کریڈٹ اصول۔',
+  'Build credit record': 'کریڈٹ ریکارڈ بنائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14384,7 +14384,24 @@ export const VISIBLE_TEXT_UR = {
   'Jetting Diagnostics': 'جیٹنگ تشخیص',
   'DBA Diagnostics': 'DBA تشخیص',
   'Splicer Diagnostics': 'سپلائسر تشخیص',
-  'BGP Diagnostics': 'BGP تشخیص'
+  'BGP Diagnostics': 'BGP تشخیص',
+  // CSS Phase 4 G22m9 (content-words slice 182): the wider
+  // census continues with the IPTV / DNS / DWDM / OSC /
+  // QinQ / SyncE diagnostics launcher words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'IPTV Diagnostics': 'IPTV تشخیص',
+  'DNS Diagnostics': 'DNS تشخیص',
+  'DWDM Diagnostics': 'DWDM تشخیص',
+  'OSC Diagnostics': 'OSC تشخیص',
+  'QinQ Diagnostics': 'QinQ تشخیص',
+  'SyncE Diagnostics': 'SyncE تشخیص',
+  'ROADM Diagnostics': 'ROADM تشخیص',
+  'Micro-OTDR Diagnostics': 'Micro-OTDR تشخیص',
+  'MC-LAG Diagnostics': 'MC-LAG تشخیص',
+  'Flowspec Diagnostics': 'Flowspec تشخیص'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

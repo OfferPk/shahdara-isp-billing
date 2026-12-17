@@ -190,7 +190,14 @@ test('Plan D QC: search-clear button is a 44px target', () => {
 });
 
 test('Plan D QC: search input keeps its text clear of the bigger clear button', () => {
-  assertRule(planD, '.qc-search-input', 'padding-right', '56px');
+  // RTL fix (2026-12-17): physical padding-right:56px was the wrong
+  // side in Urdu/RTL and nav.css's [dir="rtl"] rule (0,2,0) capped
+  // the inline-end side at 38px, under the 44px clear button at
+  // inset-inline-end:10px. The modal-scoped logical padding (1,1,0)
+  // wins in both directions; the old pin is reversed with this note.
+  assertRule(planD, '#quickCollectModal .qc-search-input', 'padding-inline-end', '56px');
+  assert.doesNotMatch(flat(planD), /\.qc-search-input\s*\{[^}]*padding-right\s*:\s*56px/,
+    'physical padding-right:56px on .qc-search-input must not return (RTL wrong side)');
 });
 
 // ---- Plan D ≤480px block: Quick Collect rows ----------------------------

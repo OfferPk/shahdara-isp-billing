@@ -24,7 +24,7 @@ const styles = strip(read('styles.css')).toLowerCase();
 
 // [name, exact value, styles.css declaration sites]
 const NAMES = [
-  ['--color-muted-ink', '#5c6e66', 25], // G14i4 ride3: 75 sites now ride the name
+  ['--color-muted-ink', '#5c6e66', 0], // G14i5 ride4 close: all 100 sites ride the name
   ['--color-brand-border-soft', '#9acbad', 28],
   ['--color-partial-ink', '#174b87', 25],
   ['--color-partial-border', '#adc9f1', 24],
@@ -65,16 +65,16 @@ test('G14i0-3: the literals they serve still stand in styles.css at census count
     assert.equal(styles.split(v).length - 1, sites, v);
     total += sites;
   }
-  assert.equal(total, 246); // G14i4 ride3
+  assert.equal(total, 221); // G14i5 ride4 close
 });
 
-test('G14i0-4: only muted ink rides so far, in styles only', () => { // G14i4 ride3
+test('G14i0-4: only muted ink rides so far, in styles only', () => { // G14i5 ride4 close
   for (const f of ['styles.css', 'dashboard.css', 'nav.css',
     'components.css', 'index.html']) {
     const txt = strip(read(f));
     for (const [n] of NAMES) {
       if (f === 'styles.css' && n === '--color-muted-ink') {
-        assert.equal(txt.split('var(' + n + ')').length - 1, 75, f + ' ' + n);
+        assert.equal(txt.split('var(' + n + ')').length - 1, 100, f + ' ' + n);
       } else {
         assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
       }

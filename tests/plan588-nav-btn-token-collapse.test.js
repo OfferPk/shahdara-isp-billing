@@ -505,7 +505,7 @@ test('G5: ratchet baselines hold — nav.css 162 (down from 163 via the close fa
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesCss), 427, /* G14h2 hex10: warning text hue fully ridden */ 'styles.css distinct hex is exactly 557');
+  assert.equal(distinctHex(stylesCss), 426, /* G14i5 ride4 close: muted hue fully ridden */ 'styles.css distinct hex is exactly 557');
   assert.ok(distinctHex(stylesCss) <= 616, 'styles.css distinct hex must not exceed 616');
   assert.equal(distinctHex(componentsCss), 0, 'components.css stays hex-free');
   // #094338 survives only inside the why-comment text (comments are

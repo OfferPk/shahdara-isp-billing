@@ -69,5 +69,5 @@ test('G42x: migrated dark sites stay border, text and background colours', () =>
 test('G42x: distinct hex count drops by three', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 427, /* G14h2 hex10: warning text hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ String(distinct.size));
 });

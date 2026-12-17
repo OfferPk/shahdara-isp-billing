@@ -70,18 +70,33 @@ test('LTV header stacks: title full-width on top, Avg LTV | Total Revenue + Coho
   assert.ok(ltv.includes('Avg LTV'), 'Avg LTV button must stay');
   assert.ok(ltv.includes('Total Revenue'), 'Total Revenue button must stay');
   assert.ok(ltv.includes('Cohort Drilldown'), 'Cohort Drilldown button must stay');
-  const row = dashboardCss.match(/\.chart-card-ltv \.chart-header-actions-row\s*\{([^}]*)\}/);
+  const row = dashboardCss.match(/\.chart-card-ltv \.chart-header-actions-row,\s*\.chart-card-projection \.chart-header-actions-row\s*\{([^}]*)\}/);
   assert.ok(row, 'LTV actions-row rule missing — .chart-header-actions-row has no rule anywhere else');
   assert.match(row[1], /display\s*:\s*flex/, 'LTV actions must sit on one flex row');
   assert.match(row[1], /align-items\s*:\s*center/, 'LTV actions must align centre');
   assert.match(row[1], /justify-content\s*:\s*space-between/, 'metric group and drilldown must sit at opposite ends');
   assert.match(row[1], /gap\s*:\s*var\(--space-2\)/, 'LTV actions gap must be 8px');
-  // The rule must be scoped to .chart-card-ltv: the Projection card
-  // (index.html:806) shares .chart-header-actions-row and is out of scope.
+  // The rule must stay scoped per card (LTV + Projection): a global
+  // .chart-header-actions-row rule would restyle every other card.
   assert.doesNotMatch(dashboardCss, /(^|\n)\.chart-header-actions-row\s*\{/,
     'no global .chart-header-actions-row rule — it would also restyle the Projection card');
   // Width check at ~314px: metric group (~150px) + drilldown (~110px) + 8px gap ≈ 268px.
   assert.ok(150 + 110 + 8 <= CONTENT_WIDTH_360, 'LTV actions must fit one row at 360px');
+});
+
+test('Projection header stacks: title full-width on top, scenario group + Scenario Modeler on one row below', () => {
+  const proj = article('chart-card-projection', 'chart-card-upstream');
+  assert.match(proj, /class="chart-card-header chart-card-header-flex chart-card-header--stacked"/,
+    'projection header must carry the stacked modifier');
+  assert.ok(proj.includes('id="dashboardProjectionScenarioGroup"'), 'scenario group must stay');
+  assert.ok(proj.includes('Scenario Modeler'), 'Scenario Modeler button must stay');
+  const row = dashboardCss.match(/\.chart-card-projection \.chart-header-actions-row\s*\{([^}]*)\}/);
+  assert.ok(row, 'Projection actions-row rule missing');
+  assert.match(row[1], /display\s*:\s*flex/, 'projection actions must sit on one flex row');
+  assert.match(row[1], /justify-content\s*:\s*space-between/, 'scenario group and modeler must sit at opposite ends');
+  assert.match(row[1], /gap\s*:\s*var\(--space-2\)/, 'projection actions gap must be 8px');
+  // Width check at ~314px: scenario group (~128px) + modeler (~117px) + 8px gap.
+  assert.ok(128 + 117 + 8 <= CONTENT_WIDTH_360, 'projection actions must fit one row at 360px');
 });
 
 test('FDH legend renders one clean swatch per label (no legacy ::before duplicate)', () => {

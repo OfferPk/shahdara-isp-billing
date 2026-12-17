@@ -664,10 +664,11 @@
   gap: var(--space-2-5);
 }
 
-/* Home analytics CSS bugfix (360px): the LTV actions row had NO rule
-   anywhere. Scoped to .chart-card-ltv — the Projection card
-   (index.html:806) shares .chart-header-actions-row and is out of scope. */
-.chart-card-ltv .chart-header-actions-row {
+/* Home analytics CSS bugfix (360px): the LTV and Projection actions
+   rows had NO rule anywhere. Scoped per card — no global
+   .chart-header-actions-row rule. */
+.chart-card-ltv .chart-header-actions-row,
+.chart-card-projection .chart-header-actions-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6910,11 +6911,14 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   border-radius: var(--radius-sm);
   padding: var(--space-1-5) var(--space-2);
   font: inherit;
-  min-height: calc(var(--space-8) + var(--space-1));
+  /* 16px/44px floor: the inherited 12px label size made iPhone Safari
+     auto-zoom on focus and the 36px height broke the tap-target floor. */
+  font-size: var(--text-md);
+  min-height: var(--btn-min-h);
   /* Home Dashboard overhaul: a month input with no width clips
-     "November 2026" as "November 20" — 170px fits the full month
-     name plus the native picker affordance at 360px. */
-  width: var(--geom-170);
+     "November 2026" as "November 20" — 190px fits the full month
+     name at 16px plus the native picker affordance at 360px. */
+  width: var(--geom-190);
 }
 .fuel-efficiency-stats p {
   display: flex;

@@ -72,7 +72,7 @@ test('G14h6-3: the twelve literals they served now ride in dashboard.css', () =>
     'min-width: var(--geom-180);',
     'min-width: var(--geom-220);',
     'flex: 1 1 var(--geom-200);',
-    'width: var(--geom-170);',
+    'width: var(--geom-190);', // fuel month input widened for 16px floor
   ]) {
     assert.equal(dash.split(decl).length - 1, 1, decl);
   }

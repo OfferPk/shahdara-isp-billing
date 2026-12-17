@@ -23,7 +23,7 @@ function ruleBody(selector) {
 }
 
 const ANYWHERE_SELECTORS = [
-  '.chart-card-ltv .chart-header-actions-row',
+  '.chart-card-ltv .chart-header-actions-row,\n.chart-card-projection .chart-header-actions-row',
   '.sim-input-row',
   '.sim-impact-banner',
   '.otdr-slider-label-row',

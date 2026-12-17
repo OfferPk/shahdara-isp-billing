@@ -44,16 +44,21 @@ test('G14h3-2: each sits in width order in :root, after the modal widths, before
   for (const w of WIDTHS) assert.ok(dark > at('--grid-min-' + w + ':'), String(w));
 });
 
-test('G14h3-3: the literal grid minimums they will serve are still there', () => {
-  // Five auto-fit tracks on the three widths; the
-  // narrowest step carries three of them.
+test('G14h3-3: the literal grid minimums they served now ride', () => {
+  // G14h4 re-pin: the five auto-fit tracks ride the
+  // named minimums; no literal track minimum remains.
   const mins = [...dash.matchAll(/minmax\(([0-9]+)px, 1fr\)/g)]
     .map((m) => Number(m[1]));
-  assert.deepEqual(mins.sort((a, b) => a - b), [130, 130, 130, 170, 200]);
+  assert.deepEqual(mins, []);
+  const rides = [...dash.matchAll(/minmax\(var\(--grid-min-([0-9]+)\), 1fr\)/g)]
+    .map((m) => Number(m[1]));
+  assert.deepEqual(rides.sort((a, b) => a - b), [130, 130, 130, 170, 200]);
 });
 
-test('G14h3-4: naming only — no sheet rides the new names yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+test('G14h3-4: only the dashboard consumer rides the new names', () => {
+  // G14h4 re-pin: dashboard.css is the consumer; every
+  // other sheet still leaves the names alone.
+  for (const f of ['nav.css', 'components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const w of WIDTHS) {

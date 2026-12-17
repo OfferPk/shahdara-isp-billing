@@ -15032,7 +15032,23 @@ export const VISIBLE_TEXT_UR = {
   'Skipped stops, one per line: stop | reason': 'چھوڑے گئے اسٹاپ، ہر سطر میں ایک: اسٹاپ | وجہ',
   'Record proof': 'ثبوت درج کریں',
   'Route days': 'روٹ دن',
-  'Show route': 'روٹ دکھائیں'
+  'Show route': 'روٹ دکھائیں',
+  // CSS Phase 4 G22q9 (content-words slice 222): the wider
+  // census continues with route-day proof detail and second-visit rule
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Day date': 'دن تاریخ',
+  'Remove proof id': 'ثبوت شناخت حذف کریں',
+  'Route day detail': 'روٹ دن تفصیل',
+  'Skipped stops waiting for a follow-up': 'فالو اپ کے منتظر چھوڑے گئے اسٹاپ',
+  'Second-visit rule for unresolved tickets': 'غیر حل شدہ ٹکٹوں کے لیے دوسرے دورے کا قاعدہ',
+  'Record a second-visit rule': 'دوسرے دورے کا قاعدہ درج کریں',
+  'Due date for second visit': 'دوسرے دورے کی مقررہ تاریخ',
+  'Open second visits': 'کھلے دوسرے دورے',
+  'Overdue second visits': 'زائد المیعاد دوسرے دورے',
+  'Record a visit outcome': 'دورے کا نتیجہ درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

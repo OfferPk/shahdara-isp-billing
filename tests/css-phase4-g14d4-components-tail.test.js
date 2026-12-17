@@ -72,7 +72,7 @@ test('G14d4-4: three mono stacks, exact and accounted for', () => {
   // (named G14d7 at the exact stack).
   const stack = 'font-family: var(--font-mono);';
   assert.equal(count(new RegExp(
-    stack.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')), 3);
+    stack.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')), 4); // Slot5 re-pin item30 placeholder strip mono (2026-12-18).
   for (const sel of ['.field-mode-id-chip {',
                      '.mikrotik-script-box {',
                      '.router-cred-value {']) {

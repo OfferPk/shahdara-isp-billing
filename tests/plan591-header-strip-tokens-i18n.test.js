@@ -280,7 +280,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount('styles.css'), 404 /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */) /* G14j2 danger-ink-deep fully ridden */ /* G42m re-pin */; // G42l re-pin
+  assert.equal(hexCount('styles.css'), 401 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */) /* G14j2 danger-ink-deep fully ridden */ /* G42m re-pin */; // G42l re-pin
   assert.equal(hexCount('dark-contrast.css'), 1); // G45a hex tail
   assert.equal(hexCount('components.css'), 0);
   // 163 -> 162 with this item (Pending Actions modal layout 2026-12-06):
@@ -314,7 +314,7 @@ test('G2c: no new hex anywhere the ratchets watch', () => {
   // Phase 4 G13k8: tokens 136 -> 142 — six dashboard shadow/accent
   // hues named at their exact rendered values (the seventh,
   // installation-dark emerald, already existed as a chip border).
-  assert.equal(hexCount('tokens.css'), 168 /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */); // G14i0: fourteen styles hues named in :root at exact values, census 145 -> 159, no colour change
+  assert.equal(hexCount('tokens.css'), 171 /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */); // G14i0: fourteen styles hues named in :root at exact values, census 145 -> 159, no colour change
 });
 
 // ================= G3 — The labels in both languages =================

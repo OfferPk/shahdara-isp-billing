@@ -14777,7 +14777,23 @@ export const VISIBLE_TEXT_UR = {
   'Record policy': 'پالیسی درج کریں',
   'Check fee': 'فیس جانچیں',
   'Record fee': 'فیس درج کریں',
-  'Link to bill': 'بل سے منسلک کریں'
+  'Link to bill': 'بل سے منسلک کریں',
+  // CSS Phase 4 G22p3 (content-words slice 206): the wider
+  // census continues with the deposit, write-off, refund
+  // and reconciliation words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Show balance': 'بیلنس دکھائیں',
+  'Record write-off': 'معافی درج کریں',
+  'Reconcile live dues': 'موجودہ بقایا ملائیں',
+  'Record refund': 'رقم واپسی درج کریں',
+  'Remove follow-up': 'پیروی ختم کریں',
+  'Record explanation note': 'وضاحتی نوٹ درج کریں',
+  'Fill ledger cash from cash payments': 'نقد ادائیگیوں سے لیجر نقد بھریں',
+  'Record reconciliation': 'ملان درج کریں',
+  'Lock record': 'ریکارڈ بند کریں',
+  'Record deposit slip': 'جمع پرچی درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

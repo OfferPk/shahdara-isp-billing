@@ -9,14 +9,20 @@
 //
 // Count rule (spec): the counter increments ONLY on a completed Share
 // or on Done — never on opening the modal, never on Close.
-import { calculatePaymentAllocations, formatPKR, missingCurrentMonthBillDue } from './core.js';
-import { totalOutstandingFigures } from './manual-baqaya.js';
+import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
 import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml } from './bill-reminder-tracker.js';
 export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml };
 
 export const BILL_REMINDER_WIDTH = 1080;
 export const BILL_REMINDER_MIME = 'image/png';
-export const BILL_REMINDER_HELPLINE = '+92 341 5277081';
+// Published support contact lives only in receipt-terms.js (privacy
+// ratchet); derive the number, never re-type it.
+export const BILL_REMINDER_HELPLINE = RECEIPT_SUPPORT_LINE.match(/\+\d[\d ]+\d/)?.[0] ?? '';
+const formatPKR = (value) => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 'Not set';
+  return `PKR ${new Intl.NumberFormat('en-PK', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount)}`;
+};
 
 export const BILL_REMINDER_STAGES = Object.freeze({
   1: Object.freeze({
@@ -48,13 +54,13 @@ export const BILL_REMINDER_STAGES = Object.freeze({
   })
 });
 
-/** Current due balance (bill dues + manual baqaya + missing current month). */
-export function billReminderDueAmount(state, customer, month = billReminderMonthKey()) {
+/** Current due balance. The ledger maths (allocations + manual
+ * baqaya + missing current month) is injected by app.js so this
+ * module stays out of the core import cycle (SISP-190 ratchet). */
+export function billReminderDueAmount(state, customer, month = billReminderMonthKey(), deps = {}) {
   if (!customer) return 0;
-  const allocations = calculatePaymentAllocations(state && Array.isArray(state.customers) ? state : { customers: [customer] });
-  const figures = totalOutstandingFigures(customer, allocations);
-  const missing = missingCurrentMonthBillDue(customer, month, allocations);
-  return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
+  if (typeof deps.dueAmount === 'function') return Math.max(0, Math.round(deps.dueAmount(state, customer, month) || 0));
+  return 0;
 }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -287,7 +293,7 @@ const MODAL_CSS = `
  * onWaada(customer, date, amount) -> updated customer (optional),
  * onAfterChange() re-render hook (optional).
  */
-export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange } = {}) {
+export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange, dueAmount } = {}) {
   if (typeof document === 'undefined') return null;
   if (!document.getElementById('billReminderStyles')) {
     const style = document.createElement('style');
@@ -338,11 +344,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     close();
     const month = billReminderMonthKey();
     const record = billReminderRecord(customer, month);
-    const dueAmount = billReminderDueAmount(state, customer, month);
+    const due = billReminderDueAmount(state, customer, month, { dueAmount });
     current = {
-      customer, month, dueAmount,
+      customer, month, dueAmount: due,
       stage: [1, 2, 3].includes(stagePreset) ? stagePreset : nextBillReminderStage(record?.count ?? 0),
-      amount: record?.customAmount ?? dueAmount,
+      amount: record?.customAmount ?? due,
       waada: text(customer.promiseDate) || record?.lastWaada || '',
       note: record?.note ?? '',
       saveWaada: true
@@ -354,7 +360,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         <div class="bill-reminder-head">
           <h3>📩 Bill Reminder</h3>
           <span class="bill-reminder-count">Sent this month: ${record?.count ?? 0}</span>
-          <button type="button" class="bill-reminder-close" data-br-close aria-label="Close">✕</button>
+          <button type="button" class="bill-reminder-close" data-br-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="bill-reminder-body">
           <canvas class="bill-reminder-preview" aria-label="Bill reminder card preview"></canvas>

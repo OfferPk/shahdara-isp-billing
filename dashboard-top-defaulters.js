@@ -1228,10 +1228,10 @@ export function setupTopDefaultersModal(state, {
               </div>
               <div class="defaulter-card-actions">
                 <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="1" title="HD bill reminder picture (1st)">
-                  🟢 Polite 📩
+                  🟢 Polite
                 </button>
                 <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="3" title="HD bill reminder picture (Last)">
-                  🟠 Final 📩
+                  🟠 Final
                 </button>
                 <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" title="Open Quick Collect for this customer">
                   💵 Collect

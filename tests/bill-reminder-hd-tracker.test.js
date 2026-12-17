@@ -112,12 +112,19 @@ test('share: files only, no url; cancel does not download', async () => {
   assert.equal(await shareOrDownloadBillReminder({ blob, filename: 'f.png' }, { navigatorRef: abortNav }), 'cancelled');
 });
 
-test('due amount: bill dues + manual baqaya', () => {
+test('due amount: bill dues + manual baqaya', async () => {
   const c = cust({
     bills: [{ month: '2026-12', dueAmount: 1000, payments: [] }],
     manualBaqaya: [{ id: 'MBQ-1', amount: 500, date: '2026-12-01', createdAt: '2026-12-01' }]
   });
-  const due = billReminderDueAmount({ customers: [c] }, c, '2026-12');
+  const { calculatePaymentAllocations, missingCurrentMonthBillDue } = await import('../core.js');
+  const { totalOutstandingFigures } = await import('../manual-baqaya.js');
+  const due = billReminderDueAmount({ customers: [c] }, c, '2026-12', { dueAmount: (ledger, customer, month) => {
+    const allocations = calculatePaymentAllocations(ledger);
+    const figures = totalOutstandingFigures(customer, allocations);
+    const missing = missingCurrentMonthBillDue(customer, month, allocations);
+    return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
+  } });
   assert.equal(due, 1500);
 });
 

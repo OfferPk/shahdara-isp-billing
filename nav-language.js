@@ -14648,7 +14648,23 @@ export const VISIBLE_TEXT_UR = {
   'OUTAGE GOODWILL': 'بندش خیر سگالی',
   'Outage goodwill credit record': 'بندش خیر سگالی کریڈٹ ریکارڈ',
   'One written credit rule per resolved outage.': 'ہر حل شدہ بندش کے لیے ایک تحریری کریڈٹ اصول۔',
-  'Build credit record': 'کریڈٹ ریکارڈ بنائیں'
+  'Build credit record': 'کریڈٹ ریکارڈ بنائیں',
+  // CSS Phase 4 G22o5 (content-words slice 198): the wider
+  // census continues with the field-safety, collector-limit
+  // and price-change words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'All outages': 'تمام بندشیں',
+  'Reopen': 'دوبارہ کھولیں',
+  'FIELD SAFETY': 'میدانی حفاظت',
+  'Collector cash-in-hand limit': 'وصول کنندہ نقد حد',
+  'Operator-set limit on the collector\'s cash.': 'وصول کنندہ کی نقدی پر آپریٹر کی مقرر حد۔',
+  'Save limit': 'حد محفوظ کریں',
+  'PRICE CHANGE': 'قیمت تبدیلی',
+  'Advance price-change notice draft': 'قیمت تبدیلی پیشگی نوٹس مسودہ',
+  'Bilingual advance-notice draft for price changes.': 'قیمت تبدیلیوں کے لیے دو لسانی پیشگی نوٹس مسودہ۔',
+  '+ Draft Notice': '+ نوٹس مسودہ'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

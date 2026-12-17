@@ -1,0 +1,56 @@
+// CSS Phase 4 G14i9 — styles brand-border-soft ride.
+// All twenty-eight brand border declaration sites ride
+// the root-only exact name from G14i0, so no literal
+// remains in styles.css declarations. The name is
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14i9-1: census — brand border closes, distinct falls by one', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 984, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 436, 'distinct hex');
+  assert.equal(lower.split('#9acbad').length - 1, 0, 'brand border literals left');
+});
+
+test('G14i9-2: every brand border site rides its name', () => {
+  assert.equal(styles.split('var(--color-brand-border-soft)').length - 1, 28);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6629 /* G14i9 brand-border-soft ride +28 */,
+    'token reads');
+});
+
+test('G14i9-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-brand-border-soft\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#9acbad']);
+  assert.ok(tokens.indexOf('--color-brand-border-soft:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14i9-4: sample rules carry the name, no literal', () => {
+  for (const sel of ['.service-choice-active{', '.customer-id-pill-6 {',
+    '.customer-service-active {',
+    '.profile-info-group--service .profile-readonly-field{',
+    '.profile-readonly-field--tap:focus-visible{',
+    '.wada-banner-none{', '.dmb-settled{',
+    '.billing-segment-btn[aria-pressed="true"]{']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-brand-border-soft)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#9acbad'), sel);
+  }
+});
+
+test('G14i9-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

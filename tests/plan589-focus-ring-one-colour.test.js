@@ -161,7 +161,7 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   const got = tally(threePx(focusRules('styles.css')));
   assert.deepEqual(got, {
     'var(--green)': 22, '#cce9dd': 8, '#397b5c': 6, 'var(--line)': 2,
-    '#bfe3d5': 1, '#80b9a0': 1, '#9acbad': 1,
+    '#bfe3d5': 1, '#80b9a0': 1, 'var(--color-brand-border-soft)': 1, // G14i9 ride
   });
   // The baseline blue and the dead-baseline colours are gone from the tally.
   for (const gone of ['#2563eb', '#0b624b', '#6caa91', '#97d7bd', '#16745a']) {
@@ -408,7 +408,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // as the slate muted literal rides the flipping slate tokens.
   // Re-pin (G42k styles hex5): this lowercase ratchet moves 598 -> 594
   // as the slate text literal rides the flipping slate tokens.
-  assert.equal(distinctHex('styles.css'), 423, /* G14i8 ride3 close: partial trio fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
+  assert.equal(distinctHex('styles.css'), 422, /* G14i9 brand-border-soft fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

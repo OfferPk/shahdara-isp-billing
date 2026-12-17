@@ -17,8 +17,8 @@ const lower = styles.toLowerCase();
 
 test('G14i7-1: census — sites fall, distinct unmoved mid-hue', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1012 /* G14i8 partial ride3 close: last 24 sites ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 437, 'distinct hex' /* G14i8 ride3 close: partial trio fully ridden */);
+  assert.equal(hexes.length, 984 /* G14i9 brand-border-soft ride: 28 sites ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 436, 'distinct hex' /* G14i9 brand-border-soft fully ridden */);
   assert.equal(lower.split('#174b87').length - 1, 0, /* G14i8 ride3 close */ 'partial ink literals left');
   assert.equal(lower.split('#adc9f1').length - 1, 0, /* G14i8 ride3 close */ 'partial border literals left');
   assert.equal(lower.split('#e5efff').length - 1, 0, /* G14i8 ride3 close */ 'partial bg literals left');
@@ -28,7 +28,7 @@ test('G14i7-2: sixteen rules ride each partial name coherently', () => {
   assert.equal(styles.split('var(--color-partial-ink)').length - 1, 25) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-border)').length - 1, 24) /* G14i8 ride3 close */;
   assert.equal(styles.split('var(--color-partial-bg)').length - 1, 23) /* G14i8 ride3 close */;
-  assert.equal((styles.match(/var\(--/g) || []).length, 6601 /* G14i8 partial ride3 close +24 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6629 /* G14i9 brand-border-soft ride +28 */,
     'token reads');
 });
 

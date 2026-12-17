@@ -25,7 +25,7 @@ const styles = strip(read('styles.css')).toLowerCase();
 // [name, exact value, styles.css declaration sites]
 const NAMES = [
   ['--color-muted-ink', '#5c6e66', 0], // G14i5 ride4 close: all 100 sites ride the name
-  ['--color-brand-border-soft', '#9acbad', 28],
+  ['--color-brand-border-soft', '#9acbad', 0], // G14i9 ride: all 28 sites ride the name
   ['--color-partial-ink', '#174b87', 0], // G14i8 ride3 close: all 25 sites ride
   ['--color-partial-border', '#adc9f1', 0], // G14i8 ride3 close: all 24 sites ride
   ['--color-partial-bg', '#e5efff', 0], // G14i8 ride3 close: all 23 sites ride
@@ -65,16 +65,18 @@ test('G14i0-3: the literals they serve still stand in styles.css at census count
     assert.equal(styles.split(v).length - 1, sites, v);
     total += sites;
   }
-  assert.equal(total, 149); // G14i8 ride3 close: 24 fewer literals
+  assert.equal(total, 121); // G14i9 brand-border-soft ride: 28 fewer literals
 });
 
-test('G14i0-4: only muted ink and the partial trio ride so far, in styles only', () => { // G14i6 partial ride1
+test('G14i0-4: only muted ink, the partial trio and brand-border-soft ride so far, in styles only', () => { // G14i9 brand-border-soft ride
   for (const f of ['styles.css', 'dashboard.css', 'nav.css',
     'components.css', 'index.html']) {
     const txt = strip(read(f));
     for (const [n] of NAMES) {
       if (f === 'styles.css' && n === '--color-muted-ink') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 100, f + ' ' + n);
+      } else if (f === 'styles.css' && n === '--color-brand-border-soft') {
+        assert.equal(txt.split('var(' + n + ')').length - 1, 28, f + ' ' + n); // G14i9 ride
       } else if (f === 'styles.css' && n.startsWith('--color-partial-')) {
         assert.equal(txt.split('var(' + n + ')').length - 1,
           { '--color-partial-ink': 25, '--color-partial-border': 24,

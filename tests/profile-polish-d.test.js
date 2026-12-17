@@ -149,7 +149,7 @@ test('Profile Info pills (2026-11-22): the service tiles are teal cards, not cap
   // grows to px-3 py-2.5; the teal border/background are unchanged.
   assert.ok(rule[0].includes('border-radius:var(--radius-lg)'), 'a card, not a capsule');
   assert.ok(rule[0].includes('background:#e7f2ec'), 'the service teal background');
-  assert.ok(rule[0].includes('border:1px solid #9acbad'), 'the service teal border');
+  assert.ok(rule[0].includes('border:1px solid var(--color-brand-border-soft)'), 'the service teal border' /* G14i9 ride */);
   assert.ok(rule[0].includes('padding:var(--space-2-5) var(--space-3)'), 'one padding for every field');
   const dtRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dt\{[^}]*\}/);
   const ddRule = styles.match(/\.profile-info-group--service \.profile-readonly-field dd\{[^}]*\}/);
@@ -257,7 +257,7 @@ test('Polish D (16): speed-boost log rows are service pills in the same teal, af
   assert.ok(rule, 'the boost pill rule must exist');
   assert.ok(styles.indexOf(rule[0]) > focusAt, 'the boost pill rule sits after the SISP-106 block, so its hex cannot trip the no-hex test');
   assert.ok(rule[0].includes('border-radius:var(--radius-pill)'), 'a real pill');
-  assert.ok(rule[0].includes('background:#e7f2ec') && rule[0].includes('border:1px solid #9acbad'), 'the same service teal');
+  assert.ok(rule[0].includes('background:#e7f2ec') && rule[0].includes('border:1px solid var(--color-brand-border-soft)'), 'the same service teal' /* G14i9 ride */);
   const spanRule = styles.match(/\.profile-boost-section \.profile-boost-list li span\{[^}]*\}/);
   assert.ok(spanRule && spanRule[0].includes('color:var(--color-brand-600)'), 'boost text in the service teal');
 });
@@ -325,7 +325,7 @@ test('Polish D ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 422, /* G14i9 brand-border-soft fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish D: no real customer names or phone numbers in this test', () => {

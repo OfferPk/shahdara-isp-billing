@@ -21,8 +21,8 @@ test('G14g0: tokens defined once, exact values', () => {
 });
 
 test('G14g0: first spacing components ride the half steps', () => {
-  assert.equal(count(/var\(--space-3-5\)/g), 17);
-  assert.equal(count(/var\(--space-4-5\)/g), 7);
+  assert.equal(count(/var\(--space-3-5\)/g), 40); // G14g3 ride
+  assert.equal(count(/var\(--space-4-5\)/g), 8); // G14g3 ride
   assert.ok(css.includes('padding: var(--space-4-5) var(--space-5);'));
   assert.ok(css.includes('padding: var(--space-3-5) var(--space-4-5);'));
   assert.ok(css.includes('inset-inline-end: var(--space-4-5);'));
@@ -33,8 +33,8 @@ test('G14g0: census moves by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 386);
-  assert.equal(count(/var\(--/g), 2934);
+  assert.equal(px.length, 369); // G14g3 ride
+  assert.equal(count(/var\(--/g), 2958); // G14g3 ride
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
@@ -47,7 +47,7 @@ test('G14g0: spacing tail beyond the slice stays literal', () => {
   for (const m of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)) {
     if (props.test(m[1])) tail += (m[2].match(/\b(14|18)px\b/g) || []).length;
   }
-  assert.equal(tail, 55);
+  assert.equal(tail, 31); // G14g3 ride
   assert.match(css, /padding: 14px/);
   assert.match(css, /gap: 18px/);
 });

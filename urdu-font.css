@@ -46,4 +46,28 @@ html.lang-ur table {
   font-family: 'Noto Naskh Arabic', 'Noto Nastaliq Urdu', 'Urdu Typesetting', system-ui, sans-serif !important;
   line-height: 1.7;
 }
+/* Every element, not just controls: styles.css locks `body *` to the Latin
+   sans stack with !important, so without this rule headings, card labels
+   and amounts rendered Urdu in the device fallback font while buttons and
+   inputs used the embedded Nastaliq — two Urdu faces on one screen.
+   Specificity (0,3,2) — :not() counts its argument — beats the styles.css
+   lock (0,0,1); Latin letters are
+   not in the subset, so they keep falling back exactly as buttons do today.
+   Thermal receipts are excluded so print output keeps today's behaviour. */
+html.lang-ur body *:not(.thermal-receipt):not(.thermal-receipt *) {
+  font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', 'Urdu Typesetting', system-ui, sans-serif !important;
+}
+/* Table cells keep the dense Naskh-first stack above. The body * rule's
+   two :not() exclusions raise it to (0,3,2), so a plain html.lang-ur td
+   pin at (0,1,2) would lose despite coming later and every cell would
+   render Nastaliq; mirror the exclusions here to tie at (0,3,2), where
+   later in the file wins. Cell contents are pinned too, otherwise the
+   body * rule puts Nastaliq spans/buttons inside a Naskh cell. Thermal
+   cells stay excluded, so print output keeps today's behaviour. */
+html.lang-ur td:not(.thermal-receipt):not(.thermal-receipt *),
+html.lang-ur th:not(.thermal-receipt):not(.thermal-receipt *),
+html.lang-ur td *:not(.thermal-receipt):not(.thermal-receipt *),
+html.lang-ur th *:not(.thermal-receipt):not(.thermal-receipt *) {
+  font-family: 'Noto Naskh Arabic', 'Noto Nastaliq Urdu', 'Urdu Typesetting', system-ui, sans-serif !important;
+}
 }

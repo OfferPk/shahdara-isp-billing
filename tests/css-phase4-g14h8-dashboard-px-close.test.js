@@ -31,7 +31,7 @@ const RIDES = [
   'min-width: var(--geom-180);',
   'min-width: var(--geom-220);',
   'flex: 1 1 var(--geom-200);',
-  'width: var(--geom-170);',
+  'width: var(--geom-190);', // fuel month input widened for 16px floor
 ];
 const NAMES = [
   ['--tracking-neg-0-3', '-0.3px'],
@@ -70,9 +70,12 @@ test('G14h8: no borrowed scale — breakpoint and grid names stay out', () => {
   assert.equal(count(/var\(--bp-/g), 0);
   // The geometry rides are the only new reads: each
   // named token is read exactly once in the sheet.
+  // --geom-190 is read twice (min-height + fuel month width) and
+  // --geom-170 is now unread; every other named token reads once.
+  const reads = { '--geom-170': 0, '--geom-190': 2 };
   for (const [name] of NAMES) {
     assert.equal(count(new RegExp(
-      'var\\(' + name.replace(/-/g, '\\-') + '\\)', 'g')), 1, name);
+      'var\\(' + name.replace(/-/g, '\\-') + '\\)', 'g')), reads[name] ?? 1, name);
   }
 });
 

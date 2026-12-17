@@ -14921,7 +14921,54 @@ export const VISIBLE_TEXT_UR = {
   'All parts': 'تمام حصے',
   'Missed visits waiting to be rebooked': 'رہ گئے دورے دوبارہ بکنگ کے منتظر',
   'Move a booking': 'بکنگ منتقل کریں',
-  'Done visit id': 'مکمل دورہ شناخت'
+  'Done visit id': 'مکمل دورہ شناخت',
+  // CSS Phase 4 G22q2 (content-words slice 215): the wider
+  // census continues with the field-visit rebooking remainder and fault parts-used log, like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'Missed visit id': 'چھوٹا دورہ شناخت',
+  'Reschedule visit id': 'دوبارہ شیڈول دورہ شناخت',
+  'New day part': 'نیا دن کا حصہ',
+  'Reschedule': 'دوبارہ شیڈول کریں',
+  'Remove booking id': 'بکنگ شناخت حذف کریں',
+  'Fault parts-used log': 'خرابی استعمال شدہ پرزے لاگ',
+  'Record a part used': 'استعمال شدہ پرزہ درج کریں',
+  'Record part': 'پرزہ درج کریں',
+  'Parts used': 'استعمال شدہ پرزے',
+  'Show ticket id': 'ٹکٹ شناخت دکھائیں',
+  // CSS Phase 4 G22q3 (content-words slice 216): the wider
+  // census continues with parts quantities and cable/splitter segment fault words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Quantities per part over a period': 'مدت میں ہر پرزے کی مقدار',
+  'Sum for period': 'مدت کا مجموعہ',
+  'Cable/splitter segment fault history': 'کیبل/اسپلٹر سیگمنٹ خرابی کی تاریخ',
+  'Record a segment fault': 'سیگمنٹ خرابی درج کریں',
+  'Splitter / cable id': 'اسپلٹر / کیبل شناخت',
+  'Customers affected': 'متاثرہ گاہک',
+  'Fault date': 'خرابی کی تاریخ',
+  'Record fault': 'خرابی درج کریں',
+  'Show segment id or name': 'سیگمنٹ شناخت یا نام دکھائیں',
+  'Repeat counts per segment': 'ہر سیگمنٹ کی تکرار گنتی',
+  // CSS Phase 4 G22q4 (content-words slice 217): the wider
+  // census continues with planned and unplanned outage words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Planned vs unplanned outages': 'منصوبہ بند بمقابلہ غیر منصوبہ بند بندشیں',
+  'Record an outage': 'ایک بندش درج کریں',
+  'Planned': 'منصوبہ بند',
+  'Unplanned': 'غیر منصوبہ بند',
+  'Mohallas, comma separated': 'محلے، کوما سے الگ',
+  'Notice given': 'نوٹس دیا گیا',
+  'Notice note': 'نوٹس کا نوٹ',
+  'Record outage': 'بندش درج کریں',
+  'Outages by type': 'قسم کے مطابق بندشیں',
+  'Show type': 'قسم دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

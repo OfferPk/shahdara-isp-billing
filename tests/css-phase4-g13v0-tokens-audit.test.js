@@ -67,11 +67,11 @@ test('G13v0-1: hex census is one spelling per colour', () => {
   // hues are named in :root at exact values, so the
   // hex census and distinct colours each grow by
   // fourteen (258 -> 272, 145 -> 159).
-  assert.equal(hexes.length, 299 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(hexes.length, 302 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   // Exact-case and case-folded censuses now agree: the
   // five case-variant duplicates are gone.
-  assert.equal(new Set(hexes).size, 186 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 186 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(new Set(hexes).size, 189 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 189 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   assert.equal(hexes.filter((h) => h !== h.toLowerCase()).length, 0);
 });
 
@@ -125,8 +125,8 @@ test('G13v0-3: definition census by block', () => {
   // CT1 re-pin: three contrast override blocks join
   // before print; distinct names unmoved.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [437 /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 121, 121, 1, 1, 27, 27, 27, 100]);
-  assert.equal(names.length, 445 /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues named */);
+    [440 /* G14k6 Naming-B four-site hues named */ /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 121, 121, 1, 1, 27, 27, 27, 100]);
+  assert.equal(names.length, 448 /* G14k6 Naming-B four-site hues named */ /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues named */);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -145,7 +145,7 @@ test('G13v0-3: definition census by block', () => {
     // G14d7 re-pin: qc and z families each grow by one.
     // G14f9 re-pin: the space family grows by two.
     // G14i0 re-pin: the color family grows by fourteen.
-    [48, 86 /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 33, 30, 25, 15, 17, 15, 16, 12, 10, 10]);
+    [48, 89 /* G14k6 Naming-B four-site hues named */ /* G14k5 Naming-B mist/slate/sage hues named */ /* G14k4 Naming-B five-site hues named */ /* G14k3 Naming-B five-site hues named */ /* G14k2 Naming-B five-site hues named */ /* G14k1 Naming-B next hues named */ /* G14k0 Naming-B six-site hues named */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues named */, 33, 30, 25, 15, 17, 15, 16, 12, 10, 10]);
 });
 
 test('G13v0-4: duplicate exact values are semantic aliases', () => {
@@ -188,7 +188,7 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // spellings to :root, so distinct spellings grow
   // by fourteen and no duplicate group forms
   // (326 -> 340).
-  assert.equal(byValue.size, 367 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(byValue.size, 370 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
   // value with --radius-3 (different scales, kept
@@ -224,10 +224,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14i0 re-pin: fourteen root-only hex names join,
   // each a new colour, duplicate groups unmoved.
   const hexDefs = root.filter(([, v]) => /^#[0-9a-f]{6}$/.test(v));
-  assert.equal(hexDefs.length, 179 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(hexDefs.length, 182 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues named */ /* G14j7 Naming-B first hues ride */);
   const byHex = new Map();
   for (const [n, v] of hexDefs) byHex.set(v, [...(byHex.get(v) || []), n]);
-  assert.equal(byHex.size, 165 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
+  assert.equal(byHex.size, 168 /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues named */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */);
   assert.equal([...byHex.values()].filter((ns) => ns.length > 1).length, 11);
 });
 
@@ -264,7 +264,7 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 432 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */) /* G14j6: warning-border+success-ink gain first consumers; G14j5: pending ink+border gain first consumers; G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 434 /* G14k6 Naming-B four-site hues ride */ /* fuel month input widened: --geom-170 loses its only consumer */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */) /* G14j6: warning-border+success-ink gain first consumers; G14j5: pending ink+border gain first consumers; G14j4: success-border-soft gains its first consumer; G14j3: danger-border-soft gains its first consumer */; // G14j2: danger-ink-deep gains its first styles consumer
   // Referenced only by other tokens (aliases).
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
@@ -303,6 +303,7 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
     // G14j3: danger-border-soft leaves the unused list
     // G14j1: focus-border leaves the unused list
     '--color-partial', // G14i6: partial trio leaves the unused list
+    '--geom-170', // fuel month input widened to --geom-190 for the 16px floor
     // G14h8: geometry names leave the unused list
     // G14h4: grid minimums leave the unused list
     // G14h1: modal widths leave the unused list

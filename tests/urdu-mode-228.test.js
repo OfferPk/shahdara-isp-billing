@@ -84,6 +84,23 @@ test('#228 self-hosted Nastaliq font: subset css exists, is built, loads only in
   assert.match(css, /src: url\(data:font\/woff2;base64,/, 'font is self-hosted as an embedded subset, no CDN');
   assert.match(css, /html\.lang-ur button[^}]*line-height: 2 !important/, 'Urdu buttons get Nastaliq line-height ≈ 2');
   assert.match(css, /html\.lang-ur table[^}]*Noto Naskh/, 'dense tables use the Naskh-first stack');
+  // Every element gets Nastaliq, not just controls: styles.css locks
+  // `body *` to the Latin stack with !important, so headings/labels/amounts
+  // otherwise render Urdu in the device fallback while buttons use the
+  // embedded Nastaliq. Thermal receipts stay excluded (print unchanged),
+  // and td/th keep the dense Naskh stack after the body * rule.
+  assert.match(css, /html\.lang-ur body \*:not\(\.thermal-receipt\):not\(\.thermal-receipt \*\) \{[^}]*'Noto Nastaliq Urdu'[^}]*!important/, 'all Urdu-mode text uses embedded Nastaliq, thermal print excluded');
+  const bodyStar = css.indexOf('html.lang-ur body *');
+  const cells = css.indexOf('html.lang-ur td');
+  assert.ok(bodyStar !== -1 && cells > bodyStar, 'td/th Naskh pin comes after the body * rule so cells stay dense');
+  // The body * rule is (0,3,2): :not() counts its argument, so the cell
+  // pin must mirror both thermal exclusions to tie and win by coming
+  // later; a plain html.lang-ur td (0,1,2) would lose and cells would
+  // render Nastaliq. Cell contents (span/button/input) are pinned too.
+  for (const sel of ['td', 'th', 'td *', 'th *']) {
+    assert.ok(css.includes(`html.lang-ur ${sel}:not(.thermal-receipt):not(.thermal-receipt *)`), `cell pin mirrors thermal exclusions: ${sel}`);
+  }
+  assert.match(css.slice(cells), /html\.lang-ur th \*:not\(\.thermal-receipt\):not\(\.thermal-receipt \*\) \{[^}]*'Noto Naskh Arabic'[^}]*!important/, 'table cells and contents keep Naskh-first stack');
   assert.ok(css.length > 100_000, 'subset font data is embedded');
   assert.ok(ENTRY_FILES.includes('urdu-font.css'), 'build ships urdu-font.css');
   const index = read('index.html');

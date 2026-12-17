@@ -28,7 +28,7 @@ test('G13v7-1: wrap census pinned at lane close', () => {
   assert.equal((bare.match(/overflow-wrap:\s*anywhere;/g) || []).length, 818);
   assert.equal((bare.match(/overflow-wrap:\s*break-word;/g) || []).length, 376);
   assert.equal((bare.match(/text-overflow:\s*ellipsis;/g) || []).length, 5);
-  assert.equal((bare.match(/white-space:\s*nowrap;/g) || []).length, 57);
+  assert.equal((bare.match(/white-space:\s*nowrap;/g) || []).length, 56); // Slot5 item23 re-pin: .report-tag wraps now (2026-12-18).
   assert.equal((bare.match(/word-break:\s*break-all;/g) || []).length, 0);
 });
 

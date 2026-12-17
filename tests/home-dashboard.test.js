@@ -253,8 +253,10 @@ test('small fixes: help-info 40px, fuel month width, FAB safe area, header stack
   // — it still lifts the 44px global floor with !important, at 40px.
   assert.ok(helpBtn.includes('min-height: 40px'), 'help-info button escapes the 44px global floor');
   assert.ok(helpBtn.includes('width: 40px'), 'help-info button stays 40px wide');
-  const fuel = dashboardCss.slice(dashboardCss.indexOf('.fuel-efficiency-month input {'), dashboardCss.indexOf('.fuel-efficiency-month input {') + 600);
-  assert.ok(fuel.includes('width: var(--geom-170)'), 'fuel month input fits "November 2026"'); // G14h8: width rides --geom-170
+  const fuel = dashboardCss.slice(dashboardCss.indexOf('.fuel-efficiency-month input {'), dashboardCss.indexOf('.fuel-efficiency-month input {') + 900);
+  assert.ok(fuel.includes('width: var(--geom-190)'), 'fuel month input fits "November 2026" at 16px');
+  assert.ok(fuel.includes('font-size: var(--text-md)'), 'fuel month input meets the 16px no-zoom floor');
+  assert.ok(fuel.includes('min-height: var(--btn-min-h)'), 'fuel month input meets the 44px tap-target floor');
   assert.ok(navCss.includes('env(safe-area-inset-bottom'), 'FAB clears the device safe area');
   assert.ok(navCss.includes('var(--bottom-nav-height, 60px)'), 'FAB sits above the bottom nav');
   assert.ok(componentsCss.includes('.collection-forecast-header { flex-direction: column;'), 'card header stacks title above amount on mobile');

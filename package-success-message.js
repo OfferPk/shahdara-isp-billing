@@ -2,12 +2,15 @@
  * package-success-message.js — amount to package message for the Quick
  * Collect success screen.
  *
- * Pure and import-free: given the amount just collected, it returns the
- * Urdu package message for that exact package price, or null when the
- * amount matches no package (the caller then keeps the existing English
- * line, so part-payments and other amounts never break the screen).
- * A package lasts thirty days; the Rs 3000 and Rs 3999 packages are unlimited.
+ * Given a package identity, it returns the Urdu package message for
+ * that package, or null when the identity matches no catalogue
+ * package. The receipt line is selected by the customer's actual
+ * package (label), NEVER by the amount just collected: a partial
+ * payment whose amount happens to equal another package's price
+ * must not claim that other package was applied. A package lasts
+ * thirty days; the Rs 3000 and Rs 3999 packages are unlimited.
  */
+
 
 export const DEFAULT_SUCCESS_MESSAGE =
   'The transaction is saved locally and ledger balances are updated.';
@@ -67,4 +70,29 @@ export function packageSuccessMessage(amount) {
  */
 export function packageSuccessMessageOrDefault(amount) {
   return packageSuccessMessage(amount) ?? DEFAULT_SUCCESS_MESSAGE;
+}
+
+/**
+ * The package message for the customer's actual package label
+ * (catalogue identity), or null when the label matches no catalogue
+ * package. This is the receipt selection: partial, full and over
+ * payments all print the line of the package the customer is on,
+ * because the amount paid never identifies the package.
+ *
+ * @param {string} label
+ * @returns {string|null}
+ */
+const PACKAGE_PRICE_BY_LABEL = {
+  '3Mbps / 100GB': 1000,
+  '5Mbps / 150GB': 1500,
+  '3Mbps / 300GB': 1600,
+  '5Mbps / 200GB': 2000,
+  '5Mbps / 500GB': 2500,
+  '15Mbps Unlimited': 3000,
+  '29Mbps Unlimited': 3999,
+};
+
+export function packageSuccessMessageForPackage(label) {
+  const price = PACKAGE_PRICE_BY_LABEL[String(label ?? '').trim()];
+  return price ? packageSuccessMessage(price) : null;
 }

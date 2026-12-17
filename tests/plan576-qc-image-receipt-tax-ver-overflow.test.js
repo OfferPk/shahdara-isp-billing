@@ -247,6 +247,10 @@ const ordinary = {
   customerName: 'Synthetic Customer', customerNumber: 42,
   date: '2026-11-07', month: '2026-11', method: 'Cash',
   area: 'Charyaa', phone: '03012345678', amount: 3000,
+  // Package identity threaded by the call site — the Urdu package
+  // line is selected by this label, never by the amount paid
+  // (partial-receipt fix 2026-12-17).
+  packageLabel: '15Mbps Unlimited',
   payableRemaining: 0, newTotalDues: 0, newBalanceDue: 0,
 };
 const taxed = { ...ordinary, salesTaxCents: 58500 };
@@ -262,6 +266,7 @@ const qcShaped = {
 // tax (58500) on purpose: the image must read the COMBINED sum.
 const splitReceipt = {
   ...qcShaped,
+  packageLabel: '',
   amount: 6000,
   method: 'Cash + JazzCash',
   transactionId: 'TXN-1111111111',
@@ -293,7 +298,7 @@ const partial = { ...ordinary, payableRemaining: 500, newTotalDues: 500, newBala
 // Package badge: the call site threads the label (image-only field).
 const withPackage = { ...qcShaped, packageLabel: '15Mbps Unlimited' };
 // Advance: the widest amount the flow can produce (12 x 3999).
-const advance = { ...ordinary, amount: 47988 };
+const advance = { ...ordinary, amount: 47988, packageLabel: '' };
 // Next due date: threaded at the Share Image call site (raw YYYY-MM-DD
 // or null) — the image grows one 24px row and the lower block shifts.
 const withDueDate = { ...qcShaped, paidBy: 'Synthetic Payer', nextDueDate: '2027-01-05' };
@@ -573,7 +578,7 @@ test('plan576 G4: ordinary short receipt is a 1250x2490 card with every row at i
   assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
 
-test('plan576 G4: ordinary short receipt has exactly 26 fills', async () => {
+test('plan576 G4: ordinary short receipt has exactly 27 fills', async () => {
   const { fills } = await imageFills(ordinary);
   // Title, subtitle, receipt no., date, name, account, amount label,
 
@@ -587,7 +592,7 @@ test('plan576 G4: ordinary short receipt has exactly 26 fills', async () => {
   // no wrapped line splits any more, so the R6 second fill is gone).
   // 16 + 3 + 7 = 26. (Footer helpline line removed 2026-12-06, user
   // decision — the 19th non-box fill is gone with it.)
-  assert.equal(fills.length, 26, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
+  assert.equal(fills.length, 27, `ordinary receipt fill count: ${JSON.stringify(fills)}`);
 
   const ver = fillWith(fills, /^VER: /);
   assert.ok(ver, `the VER fill is present: ${JSON.stringify(fills)}`);
@@ -778,7 +783,7 @@ test('plan576 G6: the package badge sits next to the account line only when a pa
   assert.ok(badgeRect.x + badgeRect.w <= 470, `badge ends x≈${Math.round(badgeRect.x + badgeRect.w)}, past the edge`);
   assert.equal(badge.x, badgeRect.x + 8, 'badge text sits 8px inside the badge');
 
-  const plain = await imageFills(ordinary);
+  const plain = await imageFills({ ...ordinary, packageLabel: '' });
   assert.equal(fillWith(plain.fills, /Mbps/), undefined, 'no badge when no package is threaded (no badge, no gap)');
 });
 
@@ -1007,7 +1012,7 @@ test('plan576 G9: the Urdu package box renders on all 7 package prices with the 
   for (const { price, message } of PACKAGE_SUCCESS_MESSAGES) {
     const lines = STUB_BOX_LINES[price];
     const boxH = boxHeightFor(lines);
-    const run = await imageFills({ ...ordinary, amount: price });
+    const run = await imageFills({ ...ordinary, amount: price, packageLabel: { 1000: '3Mbps / 100GB', 1500: '5Mbps / 150GB', 1600: '3Mbps / 300GB', 2000: '5Mbps / 200GB', 2500: '5Mbps / 500GB', 3000: '15Mbps Unlimited', 3999: '29Mbps Unlimited' }[price] });
     assert.equal(run.height, Math.round(2.5 * (522 + boxH + TERMS_GROWTH)), `canvas grows by the box height (${boxH}) plus the terms growth (${TERMS_GROWTH}), at 2.5x, at PKR ${price}`);
     // Scope to the box-1 y-range: the fills now carry the terms box
     // too (7 more Naskh lines below), so the unscoped filter
@@ -1039,7 +1044,7 @@ test('plan576 G9: the Urdu package box renders on all 7 package prices with the 
 
 test('plan576 G9: no package box on a non-package amount — only the terms box grows the canvas', async () => {
   for (const amount of [2001, 999, 6000, 47988]) {
-    const run = await imageFills({ ...ordinary, amount });
+    const run = await imageFills({ ...ordinary, amount, packageLabel: '' });
     // Terms box (2026-12-05): ALWAYS drawn, so a non-package canvas
     // is 2.5 × (522 + 10 + 312) = 2110 now — the old 522 belongs to
     // no receipt.
@@ -1080,6 +1085,7 @@ test('plan576 G9: split parity — a split totalling a package price gets the bo
   // The image shape the call site builds: amount = totalReceived.
   const split3000 = {
     ...splitReceipt,
+    packageLabel: '15Mbps Unlimited',
     amount: 3000,
     splitTender: {
       ...splitReceipt.splitTender,
@@ -1096,7 +1102,7 @@ test('plan576 G9: split parity — a split totalling a package price gets the bo
   assert.equal(urdu.length, 3, 'split totalling 3000 shows the 3000 message');
   assert.equal(urdu.map((f) => f.text).join(' '), packageSuccessMessage(3000),
     'split box text is the exact 3000 message (the modal\'s applyPackageSuccessMessage is gone — the image derives the same message from the same sum)');
-  const miss = await imageFills(splitReceipt);
+  const miss = await imageFills({ ...splitReceipt, packageLabel: '' });
   assert.equal(miss.height, Math.round(2.5 * (522 + TERMS_GROWTH)), 'split totalling 6000 is 2.5 × (522 + the terms growth) — no package box');
   assert.equal(miss.fills.filter((f) => f.font.includes('Noto Naskh Arabic')).length, STUB_TERMS_LINES,
     'only the terms fills render on a split totalling a non-package price (7 fills for 7 lines, one fill each)');
@@ -1123,7 +1129,7 @@ test('plan576 G10: the terms box renders on EVERY fixture — package or not, sp
   const fixtures = [ordinary, taxed, withVer, qcShaped, splitReceipt, longName, longMethod, longMethodSettled, overLongMethodSettled, longPaidBy, longPaidByAlone, partial, withPackage, advance, withDueDate];
   for (const receipt of fixtures) {
     const dueShift = receipt.nextDueDate && receipt.nextDueDate === '2027-01-05' ? 24 : 0;
-    const packageLines = packageSuccessMessage(receipt.amount) === null ? 0 : STUB_BOX_LINES[receipt.amount];
+    const packageLines = receipt.packageLabel === '15Mbps Unlimited' ? STUB_BOX_LINES[3000] : 0;
     const packageShift = packageLines ? boxHeightFor(packageLines) : 0;
     const box2Top = 466 + dueShift + packageShift + 10;
     const run = await imageFills(receipt);
@@ -1336,7 +1342,7 @@ test('plan576 G11: the canvas is 2.5x — 1250 wide, one ctx.scale(2.5, 2.5)', a
   assert.equal(run.width, 1250, 'canvas is 1250 wide: 500 logical at 2.5x');
   assert.equal(run.height, 2490, 'canvas is 2490 tall: 2.5 × 996 logical (footer helpline line removed 2026-12-06 — base 556 → 534 → 522)');
   assert.deepEqual(run.scales, [[2.5, 2.5]], 'exactly one scale call, (2.5, 2.5)');
-  const nonPkg = await imageFills({ ...ordinary, amount: 2001 });
+  const nonPkg = await imageFills({ ...ordinary, amount: 2001, packageLabel: '' });
   assert.equal(nonPkg.width, 1250, 'non-package canvas is 1250 wide too');
   assert.equal(nonPkg.height, 2110, 'non-package canvas is 2110 tall: 2.5 × 844 logical (footer helpline line removed 2026-12-06 — base 556 → 534 → 522)');
   assert.deepEqual(nonPkg.scales, [[2.5, 2.5]], 'exactly one scale call on the non-package canvas too');

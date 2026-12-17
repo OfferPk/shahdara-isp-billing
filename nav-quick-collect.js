@@ -43,7 +43,7 @@ import {
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
-import { BILL_PACKAGES, billPackageById, effectiveBillPackage, validateBillPackageSnapshot } from './package-catalog.js';
+import { BILL_PACKAGES, billPackageById, billPackageByLabel, effectiveBillPackage, validateBillPackageSnapshot } from './package-catalog.js';
 import { resolvePackageSpeedMbps } from './mikrotik-generator.js';
 import { salesTaxCentsForPrice, salesTaxCentsOfBill, salesTaxReceiptLine, SALES_TAX_RECEIPT_LABEL } from './package-sales-tax.js';
 import { firstFiniteRemainingPayable, formatReceiptMoney, formatReceiptMoneyFigure } from './receipt-money.js';
@@ -51,7 +51,7 @@ import { firstFiniteRemainingPayable, formatReceiptMoney, formatReceiptMoneyFigu
 // receipt uses (receipt.js:724), so the slip's code equals the profile
 // reprint's code for the same payment.
 import { receiptCodeForReceipt, verificationStampText } from './receipt-verifier.js';
-import { packageSuccessMessage } from './package-success-message.js';
+import { packageSuccessMessageForPackage } from './package-success-message.js';
 import { handlingNoteAlertHtml, handlingNoteForCustomer } from './handling-note.js';
 // Quick Collect polish (2026-11-17, D6): the known-as name for the
 // Step 2 header — '(Darbar)' beside the customer's name.
@@ -1987,8 +1987,8 @@ export async function generateReceiptImageBlob(receipt) {
   //   Gap tighten 2026-12-09 (user decision, receipt final polish):
   //   the box-top base moved 478 → 466, so the gap from the last
   //   row's baseline (454) to the first box top is 12px, not 24px.
-  //   Package box (2026-12-05): when the amount is an exact package
-  //   price, the Urdu package confirmation (packageSuccessMessage)
+  //   Package box (2026-12-05): when the customer's package is a
+  //   catalogue package, the Urdu package confirmation
   //   renders in a lavender RTL box at 466+senderShift+dueShift, and
   //   the divider / footer shift down by its height
   //   (packageShift); the canvas grows by the same amount
@@ -2032,10 +2032,9 @@ export async function generateReceiptImageBlob(receipt) {
   const senderShift = senderText ? 24 : 0;
 
   // Package message box (WhatsApp receipt, 2026-12-05): the Urdu
-  // package confirmation — the SAME packageSuccessMessage function
-  // the image used to share with the modal (the modal no longer
-  // shows it; the image is now its only surface). Exact package
-  // match only; anything else → no box (packageShift = 0).
+  // package confirmation — selected by package identity
+  // (packageSuccessMessageForPackage), never by the amount paid.
+  // Catalogue package only; anything else → no box (packageShift = 0).
   // The Nastaliq face is self-hosted (urdu-font.css) and is now the
   // DRAW face too, not just the fallback: the embedded woff2 is a
   // variable font with a genuine wght 400–700 axis, so 700 is real
@@ -2055,7 +2054,11 @@ export async function generateReceiptImageBlob(receipt) {
   // fonts object — an unguarded call crashes every existing image
   // test. A failed load falls through to the fallback stack below —
   // the text never blanks.
-  const packageMessage = packageSuccessMessage(receipt.amount);
+  // Selected by the customer's actual package identity
+  // (receipt.packageLabel, threaded at the Share Image call site),
+  // never by receipt.amount: a partial payment equal to another
+  // package's price must not print that package's line.
+  const packageMessage = packageSuccessMessageForPackage(receipt.packageLabel);
   let packageLines = [];
   let packageShift = 0;
   if (packageMessage) {
@@ -10444,7 +10447,11 @@ export function setupQuickCollectModal({
       // date (2026-12-05) is threaded the same way (raw YYYY-MM-DD
       // or null; the generator formats it and draws no row when null).
       const imageCustomer = getState()?.customers?.find(c => c.id === activeReceipt.customerId);
-      const imagePackageLabel = effectiveBillPackage(imageCustomer)?.label || '';
+      // Actual package identity first (the stored label); the
+      // fee-derived effective package is only the fallback for a
+      // record whose label matches no catalogue package.
+      const imagePackageLabel = billPackageByLabel(imageCustomer?.packageSpeed)?.label
+        || effectiveBillPackage(imageCustomer)?.label || '';
       const imageReceipt = activeReceipt.splitTender
         ? {
             ...activeReceipt,

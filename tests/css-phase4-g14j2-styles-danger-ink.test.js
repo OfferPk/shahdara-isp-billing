@@ -1,0 +1,56 @@
+// CSS Phase 4 G14j2 — styles danger-ink-deep ride.
+// All fifteen danger ink declaration sites ride the
+// root-only exact name from G14i0, so no literal
+// remains in styles.css declarations. The name is
+// defined once and never redefined for dark or print,
+// so every ridden site renders the identical colour
+// in both themes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+const styles = strip(read('styles.css'));
+const tokens = strip(read('tokens.css'));
+const lower = styles.toLowerCase();
+
+test('G14j2-1: census — danger ink closes, distinct falls by one', () => {
+  const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 929, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 433, 'distinct hex');
+  assert.equal(lower.split('#991b1b').length - 1, 0, 'danger ink literals left');
+});
+
+test('G14j2-2: every danger ink site rides its name', () => {
+  assert.equal(styles.split('var(--color-danger-ink-deep)').length - 1, 15);
+  assert.equal((styles.match(/var\(--/g) || []).length, 6699 /* G14j2 danger-ink-deep ride +15, Top Defaulters card +15 var reads */,
+    'token reads');
+});
+
+test('G14j2-3: the name is root-only at the exact literal value', () => {
+  const defs = [...tokens.matchAll(/--color-danger-ink-deep\s*:\s*([^;]+);/g)]
+    .map((m) => m[1].trim());
+  assert.deepEqual(defs, ['#991b1b']);
+  assert.ok(tokens.indexOf('--color-danger-ink-deep:')
+    < tokens.indexOf('[data-theme="dark"]'));
+});
+
+test('G14j2-4: sample rules carry the name, no literal', () => {
+  for (const sel of ['.stock-status-pill.pill-danger {',
+    '.audit-pill-danger {',
+    '.qc-method-badge--jazzcash {',
+    '.method-chip.jazzcash {',
+    '.badge-critical {',
+    '.wada-badge-broken {']) {
+    const at = styles.indexOf(sel);
+    assert.ok(at >= 0, sel);
+    const rule = styles.slice(at, styles.indexOf('}', at));
+    assert.ok(rule.includes('var(--color-danger-ink-deep)'), sel);
+    assert.ok(!rule.toLowerCase().includes('#991b1b'), sel);
+  }
+});
+
+test('G14j2-5: no new hex and important count unmoved', () => {
+  assert.equal((styles.match(/!important/g) || []).length, 185);
+});

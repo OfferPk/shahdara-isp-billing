@@ -408,7 +408,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // as the slate muted literal rides the flipping slate tokens.
   // Re-pin (G42k styles hex5): this lowercase ratchet moves 598 -> 594
   // as the slate text literal rides the flipping slate tokens.
-  assert.equal(distinctHex('styles.css'), 420, /* G14j1 focus-border fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
+  assert.equal(distinctHex('styles.css'), 419, /* G14j2 danger-ink-deep fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

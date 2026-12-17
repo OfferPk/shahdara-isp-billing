@@ -4225,7 +4225,7 @@ html, body {
 }
 .stock-status-pill.pill-danger {
   background: var(--ds-danger-bg);
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
   border: 1px solid #fecaca;
 }
 .stock-status-pill.pill-warning {
@@ -6540,7 +6540,7 @@ html, body {
 
 .audit-pill-danger {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .audit-pill-info {
@@ -6634,7 +6634,7 @@ html, body {
 
 .audit-status-tag.pending {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .audit-status-tag.not_set {
@@ -6919,7 +6919,7 @@ html, body {
 .register-variance-badge.status-deficit,
 .register-variance-badge.status-short {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .register-variance-badge.status-uncounted {
@@ -12410,7 +12410,7 @@ button:not([hidden]).eds-panel-dismiss {
 .qc-method-mark--jazzcash { background: #dc2626; }
 .qc-method-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--space-2) 2px 2px; border-radius: 6px; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 .qc-method-badge--easypaisa { background: var(--color-success-bg); color: var(--roster-all-active); }
-.qc-method-badge--jazzcash { background: #fee2e2; color: #991b1b; }
+.qc-method-badge--jazzcash { background: #fee2e2; color: var(--color-danger-ink-deep); }
 .qc-method-badge--cash { background: #f1f5f9; color: var(--color-slate-600); }
 .qc-method-badge--raast { background: var(--color-warning-bg); color: var(--color-warning); }
 .qc-method-badge--bank { background: var(--color-info-soft); color: var(--color-info-dark); }
@@ -13808,7 +13808,7 @@ dialog.help-guide-modal.billing-modal {
 
 .method-chip.jazzcash {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .method-chip.easypaisa {
@@ -14112,7 +14112,7 @@ dialog.help-guide-modal.billing-modal {
 
 .fcs-status-tag.pending {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .fcs-dues-col {
@@ -14407,7 +14407,7 @@ dialog.help-guide-modal.billing-modal {
 
 .badge-critical {
   background: var(--ds-danger-bg);
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .badge-warning {
@@ -14680,7 +14680,7 @@ dialog.help-guide-modal.billing-modal {
 
 .target-status-badge.badge-missed {
   background: var(--ds-danger-bg);
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .target-status-badge.badge-pending {
@@ -14857,7 +14857,7 @@ dialog.help-guide-modal.billing-modal {
 .mqp-balance-hero.is-overdue {
   background: var(--ds-footer-bad);
   border-color: #fecaca;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
 }
 
 .mqp-balance-eyebrow {
@@ -19348,7 +19348,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 .wada-badge-broken {
   background: #fee2e2;
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
   border: 1px solid var(--color-danger-light);
 }
 .wada-badge-upcoming {
@@ -19504,7 +19504,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 .escalation-lock {
   background: var(--ds-danger-bg);
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
   border: 1px solid var(--color-danger-light);
 }
 [data-theme="dark"] .escalation-grace {
@@ -19539,7 +19539,7 @@ strong.wada-kpi-val.wada-broken-val {
 /* SISP-38: Lock Due (15th+) filter toggle active state. */
 .lock-due-toggle.is-active {
   background: var(--ds-danger-bg);
-  color: #991b1b;
+  color: var(--color-danger-ink-deep);
   border-color: var(--color-danger-light);
 }
 [data-theme="dark"] .lock-due-toggle.is-active {
@@ -21390,11 +21390,11 @@ button:not([hidden]).bsp-close-btn { min-height: 34px !important; }
  * (scoped, !important to beat the global !important). Spec literals
  * as written (all already distinct hex in this file, so the 610 pin
  * holds); no new tokens. */
-.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);padding:var(--space-2) var(--space-3);background:#fef2f2;border:1px solid #fecaca;border-radius:var(--radius-sm);color:#991b1b;font-size:11px;line-height:1.4;}
+.home-backup-chip{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-2-5);padding:var(--space-2) var(--space-3);background:#fef2f2;border:1px solid #fecaca;border-radius:var(--radius-sm);color:var(--color-danger-ink-deep);font-size:11px;line-height:1.4;}
 
 .home-backup-chip-action{flex:1 1 auto;min-width:0;min-height:0 !important;display:flex;align-items:center;gap:var(--space-2);border:0;background:transparent;padding:0;color:inherit;font:700 11px/1.4 var(--font-sans);cursor:pointer;text-align:start;}
 .home-backup-chip-icon{flex:0 0 auto;font-size:12px;line-height:1;}
-.home-backup-chip-now{flex:0 0 auto;min-height:0 !important;border:1px solid #fecaca;background:var(--color-neutral-0);color:#991b1b;border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font:600 11px var(--font-sans);cursor:pointer;white-space:nowrap;}
+.home-backup-chip-now{flex:0 0 auto;min-height:0 !important;border:1px solid #fecaca;background:var(--color-neutral-0);color:var(--color-danger-ink-deep);border-radius:var(--radius-pill);padding:var(--space-1) var(--space-2-5);font:600 11px var(--font-sans);cursor:pointer;white-space:nowrap;}
 .home-backup-chip-dismiss{flex:0 0 auto;min-height:0 !important;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer;}
 
 /* Area Analytics 4-tab: the sticky tab bar below the topbar, the tab

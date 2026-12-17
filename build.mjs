@@ -32,7 +32,7 @@ export const ENTRY_FILES = ['index.html','tokens.css','components.css','styles.c
 // while a real weight regression (a new sheet, a base64 asset, a dead
 // family doubling) fails loudly and forces a conscious budget decision.
 // Enforced by tests/css-bundle-size-budget.test.js.
-export const PERF_BUDGET = { maxFirstLoadRequests: 25, maxCssBundleMinBytes: 1393000 /* Top Defaulters card layout fix: paired-button/breakdown-strip rules */, maxCssBundleGzipBytes: 240000 };
+export const PERF_BUDGET = { maxFirstLoadRequests: 25, maxCssBundleMinBytes: 1393000 /* Top Defaulters card layout fix cap kept higher; G14j2 danger-ink-deep ride measured 1391146 on its base */, maxCssBundleGzipBytes: 240000 };
 export const CSS_BUNDLE = 'app.bundle.css';
 
 // Voice payment (Option 1): lazy assets, loaded on the first mic tap, never

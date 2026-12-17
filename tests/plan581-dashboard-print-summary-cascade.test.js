@@ -394,7 +394,7 @@ test('fences: styles.css distinct hex stays 610 (the reminder display line adds 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 420, /* G14j1 focus-border fully ridden */ `styles.css must stay at 557 distinct hex colours, got ${distinct.size}`);
+  assert.equal(distinct.size, 419, /* G14j2 danger-ink-deep fully ridden */ `styles.css must stay at 557 distinct hex colours, got ${distinct.size}`);
 });
 
 test('fences: @media print blocks stay balanced and dashboard.css gains no page: assignment', () => {

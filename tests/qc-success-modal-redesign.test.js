@@ -171,7 +171,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   // #166534. The user spec wins for Cash alone.
   const cases = [
     ['Easypaisa', 'easypaisa', 'var(--color-success-bg)', 'var(--roster-all-active)'],
-    ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
+    ['JazzCash', 'jazzcash', '#fee2e2', 'var(--color-danger-ink-deep)'], // G14j2 danger-ink-deep ride
     ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
     ['Raast', 'raast', 'var(--color-warning-bg)', 'var(--color-warning)'] /* G14g4 hex8: exact token pair */,
     ['Bank Transfer', 'bank', 'var(--color-info-soft)', 'var(--color-info-dark)'], // G42q info tokens
@@ -198,7 +198,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
   const chipEasy = ruleBlock(stylesSrc, '.method-chip.easypaisa {');
   assert.ok(chipEasy.includes('background: var(--color-success-bg)') && chipEasy.includes('color: var(--roster-all-active)'), 'chip palette must agree with the Easypaisa badge');
   const chipJazz = ruleBlock(stylesSrc, '.method-chip.jazzcash {');
-  assert.ok(chipJazz.includes('background: #fee2e2') && chipJazz.includes('color: #991b1b'), 'chip palette must agree with the JazzCash badge');
+  assert.ok(chipJazz.includes('background: #fee2e2') && chipJazz.includes('color: var(--color-danger-ink-deep)'), 'chip palette must agree with the JazzCash badge');
 });
 
 test('redesign: Change pills — all three Change controls + the split card’s two are .qc-change-pill (22px visual, 36px hit area)', () => {

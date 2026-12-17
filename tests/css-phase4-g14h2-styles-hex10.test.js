@@ -20,9 +20,9 @@ const rootValue = (name) => {
 
 test('G14h2-1: hex census drops by the 5 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 944 /* G14j1 focus-border ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 434, 'distinct hex' /* G14j1 focus-border fully ridden */);
-  assert.equal(count(/var\(--/g), 6684, 'token reads'); // G14j1 focus-border ride +15
+  assert.equal(hexes.length, 929 /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 433, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
+  assert.equal(count(/var\(--/g), 6699, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
 });
 
 test('G14h2-2: wada today warning trio rides exact root values', () => {
@@ -53,6 +53,6 @@ test('G14h2-4: earlier intentional literals stay literal', () => {
 });
 
 test('G14h2-5: neighbouring wada badges keep their literal hues', () => {
-  assert.match(bare, /\.wada-badge-broken \{\s*background: #fee2e2;\s*color: #991b1b;/);
+  assert.match(bare, /\.wada-badge-broken \{\s*background: #fee2e2;\s*color: var\(--color-danger-ink-deep\);/); // G14j2 danger-ink-deep ride
   assert.match(bare, /\.wada-badge-fulfilled \{\s*background: #dcfce7;\s*color: #166534;\s*border: 1px solid #bbf7d0;\s*\}/);
 });

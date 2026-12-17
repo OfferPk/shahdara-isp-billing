@@ -61,8 +61,8 @@ test('G14f9-4: naming only — no sheet rides the new names yet', () => {
   // G14g0 re-pin: nav.css now rides both names (17 + 7);
   // the other sheets still do not.
   const nav = strip(read('nav.css'));
-  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 40); // G14g3 ride
-  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 8); // G14g3 ride
+  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 69); // G14g5 close // G14g3 ride
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 10); // G14g5 close // G14g3 ride
   for (const f of ['components.css', 'dashboard.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
@@ -77,8 +77,8 @@ test('G14f9-5: the literal tail they will serve is still there, no hex added', (
   // The spacing tail G14f6 accounted for: padding/gap and
   // margin declarations still carrying the literal values
   // until the nav consumer slice rides the new names.
-  assert.match(nav, /padding: 14px/);
-  assert.match(nav, /gap: 18px/);
+  assert.doesNotMatch(nav, /padding: 14px/); // G14g5 close: tail exhausted
+  assert.doesNotMatch(nav, /gap: 18px/); // G14g5 close: tail exhausted
   for (const line of ['--space-3-5:', '--space-4-5:']) {
     const def = tokens.slice(tokens.indexOf(line)).split(';')[0];
     assert.equal((def.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0, line);

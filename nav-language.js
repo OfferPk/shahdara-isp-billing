@@ -14568,7 +14568,23 @@ export const VISIBLE_TEXT_UR = {
   'Reconnect customer': 'کسٹمر بحال کریں',
   'Reopen suspension': 'معطلی دوبارہ کھولیں',
   'Remove suspension': 'معطلی ہٹائیں',
-  'MOVES': 'منتقلی'
+  'MOVES': 'منتقلی',
+  // CSS Phase 4 G22o0 (content-words slice 193): the wider
+  // census continues with the move-house and hold fair-use
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels
+  // and doubled labels stay skipped. The aria lane is
+  // closed, so visible only.
+  'Move-house pause and transfer': 'گھر منتقلی پر وقفہ اور منتقلی',
+  '+ Record Move': '+ منتقلی ریکارڈ کریں',
+  'Mark reconnected': 'بحال شدہ نشان لگائیں',
+  'Reopen move': 'منتقلی دوبارہ کھولیں',
+  'Check gap month': 'وقفے کا مہینہ چیک کریں',
+  'HOLD FAIR USE': 'وقفے کا منصفانہ استعمال',
+  'Hold history and fair-use guard': 'وقفے کی تاریخ اور منصفانہ استعمال کی حفاظت',
+  'Guardrail settings': 'حفاظتی حد کی ترتیبات',
+  'Save guardrails': 'حفاظتی حدیں محفوظ کریں',
+  'Check a new hold': 'نیا وقفہ چیک کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

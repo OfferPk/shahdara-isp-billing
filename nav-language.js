@@ -14761,7 +14761,23 @@ export const VISIBLE_TEXT_UR = {
   'Fill from this month\'s bills': 'اس مہینے کے بلوں سے بھریں',
   'Log run': 'رن درج کریں',
   'Add correction note': 'اصلاحی نوٹ شامل کریں',
-  'Wrong package': 'غلط پیکیج'
+  'Wrong package': 'غلط پیکیج',
+  // CSS Phase 4 G22p2 (content-words slice 205): the wider
+  // census continues with the correction-workflow and
+  // approval words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Wrong amount': 'غلط رقم',
+  'Wrong date': 'غلط تاریخ',
+  'Other operator error': 'دیگر آپریٹر غلطی',
+  'Record correction': 'اصلاح درج کریں',
+  'Add tier': 'درجہ شامل کریں',
+  'Check posting': 'اندراج جانچیں',
+  'Record policy': 'پالیسی درج کریں',
+  'Check fee': 'فیس جانچیں',
+  'Record fee': 'فیس درج کریں',
+  'Link to bill': 'بل سے منسلک کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

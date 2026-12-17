@@ -14520,7 +14520,23 @@ export const VISIBLE_TEXT_UR = {
   'Mark replaced': 'تبدیل شدہ کے طور پر نشان لگائیں',
   'Mark returned repaired': 'مرمت کے بعد واپس کے طور پر نشان لگائیں',
   'Mark rejected': 'مسترد کے طور پر نشان لگائیں',
-  'Reopen to awaiting': 'منتظر کی حالت میں دوبارہ کھولیں'
+  'Reopen to awaiting': 'منتظر کی حالت میں دوبارہ کھولیں',
+  // CSS Phase 4 G22n7 (content-words slice 190): the wider
+  // census continues with the remove return, end-of-service
+  // recovery and customer holds words, like entries above.
+  // Proper names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Remove return': 'واپسی ہٹائیں',
+  'END OF SERVICE': 'سروس کا اختتام',
+  'End-of-service equipment recovery queue': 'سروس ختم ہونے پر سامان واپسی کی قطار',
+  'Departed households that still hold an ISP-owned unit, oldest first.': 'چھوڑ جانے والے گھرانے جن کے پاس اب بھی آئی ایس پی کا یونٹ ہے، پرانے پہلے۔',
+  'Mark collected': 'وصول شدہ کے طور پر نشان لگائیں',
+  'Mark not returned': 'واپس نہ ہونے کے طور پر نشان لگائیں',
+  'Reopen to pending': 'زیر التوا کی حالت میں دوبارہ کھولیں',
+  'CUSTOMER HOLDS': 'کسٹمر ہولڈز',
+  'Customer-requested vacation and seasonal hold': 'کسٹمر کی درخواست پر چھٹی اور موسمی ہولڈ',
+  'Active Holds': 'فعال ہولڈز'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

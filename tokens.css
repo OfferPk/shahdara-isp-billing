@@ -473,6 +473,19 @@
   --color-chart-amber: #efaa47;
   --color-pale-mist: #f6faf8;
 
+  /* G14k9: Naming-B four-site hues: the next most
+     frequent styles.css hues with no exact token
+     (four sites each, file order: rust ink, mist
+     tint, slate sage), named at their exact
+     rendered values and ridden by styles.css in
+     this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near
+     token is aliased. */
+  --color-rust-ink: #8a2b12;
+  --color-mist-tint: #dce9e2;
+  --color-slate-sage: #52685f;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

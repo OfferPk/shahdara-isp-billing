@@ -79,7 +79,7 @@ test('Polish F: styles.css stays at exactly 557 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 377 /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
+  assert.equal(distinct.size, 374 /* G14k9 Naming-B rust/mist/slate hues ride */ /* G14k8 Naming-B heading/amber/mist hues ride */ /* G14k7 Naming-B paid/offline hues ride */ /* G14k6 Naming-B four-site hues ride */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -87,7 +87,7 @@ test('Polish F: the F block uses only hex already in the file (ID-pill slots, wa
   const hexes = new Set(block.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []);
   const allowed = new Set([
     '#fef3c7', '#704600', '#e7c77e', // contact yellow slot 1
-    '#fff0e8', '#8a2b12', '#dc9478', // location orange slot 7
+    '#fff0e8', 'var(--color-rust-ink)', '#dc9478', // location orange slot 7 (G14k9 rust-ink ride)
     '#e7f2ec', 'var(--color-brand-600)', '#9acbad', // money teal slot 6
     '#dcfce7', '#145b38', '#5fa876', // install green slot 2
     '#f8fafc', '#e2e8f0', '#0f172a', // install neutral card (G42j: slate label rides the token) (Connection strip, user decision 2026-12-07 — the 999px green pill becomes a 12px neutral card; all four hexes already exist elsewhere in styles.css, so the 610 ratchet is unchanged)
@@ -157,7 +157,7 @@ test('Polish F: the six remaining groups take their rotation class (extraClass r
 test('Polish F: each group pill is a real pill in its rotation colour', () => {
   const pills = [
     ['contact', '#fef3c7', 'var(--color-pending-border)', 'var(--color-pending-ink)'], // G14j5 pending ride
-    ['location', '#fff0e8', 'var(--color-warning-border-soft)', '#8a2b12'], // G14j6 warning-border ride
+    ['location', '#fff0e8', 'var(--color-warning-border-soft)', 'var(--color-rust-ink)'], // G14j6 warning-border + G14k9 rust-ink ride
     ['network', 'var(--color-partial-bg)', 'var(--color-partial-border)', 'var(--color-partial-ink)'], // G14i8 ride3 close
     ['hardware', '#334155', '#334155', 'var(--color-neutral-0)'], // G42i token spelling
   ];

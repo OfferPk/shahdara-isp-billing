@@ -289,11 +289,13 @@ test('overhaul FAB clearance: the recovery panel clears the floating button at m
   assert.ok(styles.includes('.recovery-summary-bar{display:grid'), 'the summary bar renders as a stat grid');
   // Design-tokens ratchet: every hex on a recovery CSS line must
   // already occur on a non-recovery line (no new colour tokens).
+  // G14k9: the slate-sage ride closed the last recovery-line hex,
+  // so the region now carries no hex literal at all.
   const styleLines = styles.split('\n');
   const isRecoveryLine = (line) => line.includes('.recovery-') || line.includes('#recovery') || line.includes('#duesRecovery');
   const regionHexes = [...new Set(styleLines.filter(isRecoveryLine).flatMap((line) => line.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []))];
   const otherHexes = new Set(styleLines.filter((line) => !isRecoveryLine(line)).flatMap((line) => line.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []));
-  assert.ok(regionHexes.length > 0, 'recovery CSS lines found');
+  assert.equal(regionHexes.length, 0, 'recovery CSS lines carry no hex literals');
   assert.ok(regionHexes.every((hex) => otherHexes.has(hex)), `recovery CSS reuses only pre-existing hex tokens (new: ${regionHexes.filter((hex) => !otherHexes.has(hex)).join(', ')})`);
 });
 

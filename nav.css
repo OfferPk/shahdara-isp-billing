@@ -2351,7 +2351,7 @@ body:has(dialog[open]) #mobileSpeedDial,
 
 /* Grouped Field & Engineering Tools Modal Sheet */
 .field-tools-dialog {
-  width: min(680px, calc(100% - 24px));
+  width: min(var(--modal-w-680), calc(100% - var(--space-6)));
   max-height: 85vh;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-lg);
@@ -5656,7 +5656,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
    ========================================================================== */
 
 .opm-testing-modal {
-  max-width: 680px;
+  max-width: var(--modal-w-680);
   width: 95vw;
   overflow-wrap: anywhere;
 }
@@ -5736,7 +5736,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Field Technician Fusion Splice Joint Modal */
 .fusion-splice-modal {
-  max-width: 760px;
+  max-width: var(--modal-w-760);
   width: 95vw;
   overflow-wrap: anywhere;
 }
@@ -5749,7 +5749,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .fusion-splice-svg {
   width: 100%;
-  max-width: 680px;
+  max-width: var(--modal-w-680);
   height: auto;
   display: block;
   margin: 0 auto;
@@ -5765,7 +5765,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 /* Field Technician Wi-Fi Survey Modal */
 .wifi-survey-modal {
-  max-width: 760px;
+  max-width: var(--modal-w-760);
   width: 95vw;
   overflow-wrap: anywhere;
 }
@@ -5778,7 +5778,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .wifi-survey-svg {
   width: 100%;
-  max-width: 680px;
+  max-width: var(--modal-w-680);
   height: auto;
   display: block;
   margin: 0 auto;
@@ -6430,8 +6430,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 680px;
-  width: min(680px, calc(100vw - 24px));
+  max-width: var(--modal-w-680);
+  width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -6708,8 +6708,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 680px;
-  width: min(680px, calc(100vw - 24px));
+  max-width: var(--modal-w-680);
+  width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -6747,8 +6747,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 680px;
-  width: min(680px, calc(100vw - 24px));
+  max-width: var(--modal-w-680);
+  width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -6785,8 +6785,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 680px;
-  width: min(680px, calc(100vw - 24px));
+  max-width: var(--modal-w-680);
+  width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -6823,8 +6823,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 680px;
-  width: min(680px, calc(100vw - 24px));
+  max-width: var(--modal-w-680);
+  width: min(var(--modal-w-680), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -6900,8 +6900,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 760px;
-  width: min(760px, calc(100vw - 24px));
+  max-width: var(--modal-w-760);
+  width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -7009,8 +7009,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 760px;
-  width: min(760px, calc(100vw - 24px));
+  max-width: var(--modal-w-760);
+  width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -7110,8 +7110,8 @@ button.breadcrumb-back-btn:not(:disabled):active {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
-  max-width: 760px;
-  width: min(760px, calc(100vw - 24px));
+  max-width: var(--modal-w-760);
+  width: min(var(--modal-w-760), calc(100vw - var(--space-6)));
   max-height: 92vh;
   overflow-y: auto;
   overflow-wrap: anywhere;

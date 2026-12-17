@@ -5328,7 +5328,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .van-transfer-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-200), 1fr));
   gap: var(--space-3);
   margin-bottom: var(--space-3-5);
   overflow-wrap: anywhere;
@@ -5873,7 +5873,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .optical-budget-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-200), 1fr));
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
@@ -6459,7 +6459,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .probe-zone-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2);
   overflow-wrap: anywhere;
 }
@@ -6938,7 +6938,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .olts-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2-5);
   overflow-wrap: anywhere;
 }
@@ -7038,7 +7038,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .identifier-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2-5);
   overflow-wrap: anywhere;
 }
@@ -7139,7 +7139,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 
 .mpo-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--grid-min-130), 1fr));
   gap: var(--space-2-5);
   overflow-wrap: anywhere;
 }

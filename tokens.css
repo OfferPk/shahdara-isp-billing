@@ -537,6 +537,17 @@
   --dash-shadow-1-3-black6: 0 1px 3px color-mix(in srgb, black 6%, transparent);
   --dash-shadow-4-16-tint6: 0 4px 16px color-mix(in srgb, var(--dash-shadow) 6%, transparent);
   --dash-shadow-4-16-black25: 0 4px 16px color-mix(in srgb, black 25%, transparent);
+  /* G14i7: the nav shadow repeats at their exact
+     geometry, hue and alpha (twenty-nine declarations
+     on five values, G14i6 census); theme-frozen
+     color-mix values, defined once, never redefined
+     for dark or print, so the nav consumer slice
+     rides them at identical values. */
+  --nav-shadow-4-12-black15: 0 4px 12px color-mix(in srgb, black 15%, transparent);
+  --nav-shadow-25-50-black25: 0 25px 50px -12px color-mix(in srgb, black 25%, transparent);
+  --nav-shadow-24-60-ink28: 0 24px 60px color-mix(in srgb, rgb(14 30 24) 28%, transparent);
+  --nav-shadow-4-12-black40: 0 4px 12px color-mix(in srgb, black 40%, transparent);
+  --nav-shadow-20-40-black15: 0 20px 40px color-mix(in srgb, black 15%, transparent);
 
   /* Motion — Phase 3 P3-1: durations + easing live here (one place) so
      press/hover/spinner rules tokenize onto them. --motion-med (150ms)

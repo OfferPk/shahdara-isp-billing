@@ -59,5 +59,5 @@ test('G42o: migrated rules stay dark-scoped', () => {
 test('G42o: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 429, /* G14g2 hex7: pending pair + success-border hues fully ridden */ String(distinct.size));
 });

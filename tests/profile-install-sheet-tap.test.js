@@ -187,8 +187,8 @@ test('install sheet: the close button is a 34px soft-slate circle with a 16px SV
   assert.ok(rule[0].includes('width: 34px') && rule[0].includes('height: 34px'), 'the close is a 34px tap target');
   assert.ok(rule[0].includes('min-height: 34px;'), 'the 34px minimum beats the 44px !important floor (the probe measured 34×44 before the !important)');
   assert.ok(rule[0].includes('border-radius: 50%'), 'the close is a circle');
-  assert.ok(rule[0].includes('background: #f1f5f9'), 'the close background is soft slate, not overdue-red');
-  assert.ok(rule[0].includes('color: #334155'), 'the close icon is slate');
+  assert.ok(rule[0].includes('background: var(--color-slate-100)'), 'the close background is soft slate, not overdue-red (G14g2 hex7 token ride)');
+  assert.ok(rule[0].includes('color: var(--color-slate-700)'), 'the close icon is slate (G14g2 hex7 token ride)');
   assert.ok(!rule[0].includes('width: 44px'), 'the override must not keep the 44px square');
   assert.ok(!rule[0].includes('var(--color-overdue)'), 'the override must not re-apply the red token');
 });

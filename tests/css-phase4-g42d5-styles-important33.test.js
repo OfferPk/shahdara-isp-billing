@@ -27,7 +27,7 @@ const IDS = ['spliceMfdOffsetModal', 'spliceSleeveCureModal',
   'spectralAttenuationModal', 'foscSealModal', 'thermalCyclingModal'];
 
 test('G42d5: census drops from 229 to 215', () => {
-  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print) // G42d6: sixteen more demote (print visibility pairs)
+  assert.equal((css.match(/!important/g) || []).length, 185) // top-defaulters mobile fix: +6 scoped modal overrides // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print) // G42d6: sixteen more demote (print visibility pairs)
 });
 
 test('G42d5: ID-arm print selectors repeat the ID', () => {

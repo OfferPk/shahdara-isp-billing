@@ -39,7 +39,7 @@ test('G42z: dead fallback hex are gone from the whole sheet', () => {
 
 test('G42z: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--accent)').length - 1, 5); // G42ag: 4 dead accent fallbacks dropped
-  assert.equal(raw.split('var(--line)').length - 1, 214); // G42af: 96 line dead fallbacks dropped
+  assert.equal(raw.split('var(--line)').length - 1, 220 /* top-defaulters modal/chart borders */); // G42af: 96 line dead fallbacks dropped
   assert.equal(raw.split('var(--surface-sunken)').length - 1, 9); // G42ag: 2 dead fallbacks dropped
   assert.equal(raw.split('var(--bg-soft)').length - 1, 7) // G14d5 hex2: batch controls ride bg-soft; // G42ag: 3 dead fallbacks dropped
   assert.equal(raw.split('var(--muted)').length - 1, 201 /* receipt-history meta rides muted */ /* G22c: month-status empty rides muted */); // G42ae: 70 muted dead fallbacks dropped

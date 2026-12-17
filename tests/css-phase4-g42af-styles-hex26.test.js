@@ -27,7 +27,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42af: line sites ride the bare token', () => {
-  assert.equal(body.split('var(--line)').length - 1, 213);
+  assert.equal(body.split('var(--line)').length - 1, 219 /* top-defaulters modal/chart borders */);
   assert.ok(!/var\(--line\s*,\s*#/.test(raw),
     'dead line fallback remains');
 });

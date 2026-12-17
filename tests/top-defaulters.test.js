@@ -241,40 +241,27 @@ test('buildDefaulterWhatsAppMessage - formats draft reminder notice in Urdu and 
   assert.ok(msg.includes('بل ادائیگی کا حتمی نوٹس'));
 });
 
-test('renderTopDefaultersSvg - generates clean vector SVG with concentration badge and rows', () => {
+test('renderTopDefaultersSvg - generates HTML flex bar rows with concentration badge', () => {
+  // Mobile layout fix (2026-12-17): the SVG single-line rows collided
+  // long names with the amount on a phone, so the chart is now HTML
+  // flex rows (name ellipsis left, amount nowrap right, metadata row
+  // below, bar under). Risk colours ride the --td-risk-* tokens via
+  // CSS classes in styles.css, so no raw hex in the markup either.
   const state = createSampleBillingState();
   const data = calculateTopDefaulters(state);
 
   const svg = renderTopDefaultersSvg(data);
 
-  assert.ok(svg.includes('<svg'));
+  assert.ok(svg.includes('td-chart-card'));
   assert.ok(svg.includes('Top Defaulters Debt Concentration'));
-  assert.ok(svg.includes('linearGradient id="defaulterCritGrad"'));
+  assert.ok(svg.includes('td-bar-head'));
   assert.ok(svg.includes('Muhammad Tariq'));
   assert.ok(svg.includes('PKR 6,500'));
   assert.ok(svg.includes('Top Debt:'));
-
-  // Top Defaulters polish (2026-11-13): the chart is a narrower 380-wide
-  // viewBox so labels render legibly on a phone, with a 1-line risk
-  // legend between the last bar and the telemetry divider. The risk
-  // colours come from tokens.css (--td-risk-*) via inline style — var()
-  // is invalid in SVG presentation attributes, so style="" is required
-  // and raw hex must NOT appear in the amount/gradient/legend fills.
-  assert.ok(svg.includes('viewBox="0 0 380 '), 'chart viewBox must be 380 wide');
   assert.ok(svg.includes('Critical (3m+ / 60d+)'), 'legend must name the Critical tier');
   assert.ok(svg.includes('High (2m / 30d+)'), 'legend must name the High tier');
   assert.ok(svg.includes('Moderate (1m)'), 'legend must name the Moderate tier');
-  assert.ok(svg.includes('var(--td-risk-critical)'), 'critical risk colour must come from the token');
-  assert.ok(svg.includes('var(--td-risk-high)'), 'high risk colour must come from the token');
-  assert.ok(svg.includes('var(--td-risk-moderate)'), 'moderate risk colour must come from the token');
-  assert.ok(!svg.includes('#10b981'), 'moderate bars must not stay green');
-  assert.ok(!svg.includes('#059669'), 'moderate gradient must not stay green');
-  // The Crit/High gradient stops stay raw hex by design (they sit
-  // outside both hex tests) — the token rule pins the amount text, the
-  // legend swatches and the telemetry tspan, which used fill="#…".
-  assert.ok(!svg.includes('fill="#ef4444"'), 'amount/telemetry fills must use the critical token, not raw hex');
-  assert.ok(!svg.includes('fill="#f97316"'), 'amount fills must use the high token, not raw hex');
-  assert.ok(!svg.includes('fill="#10b981"'), 'amount fills must use the moderate token, not raw hex');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(svg), 'chart markup must carry no raw hex');
 
   // Handles empty data cleanly
   const emptySvg = renderTopDefaultersSvg({ accounts: [], metrics: {} });
@@ -408,7 +395,7 @@ test('setupTopDefaultersModal - handles simulated DOM controller events', async 
     assert.equal(mockElements.topDefaultersKpiTopDues.textContent, 'PKR 12,000');
     assert.equal(mockElements.topDefaultersKpiConcentration.textContent, '100%');
     assert.equal(mockElements.topDefaultersKpiCriticalCount.textContent, 3);
-    assert.ok(mockElements.topDefaultersChartContainer.innerHTML.includes('<svg'));
+    assert.ok(mockElements.topDefaultersChartContainer.innerHTML.includes('td-chart-card')); // 2026-12-17: HTML flex chart, was SVG
     assert.ok(mockElements.topDefaultersList.innerHTML.includes('Muhammad Tariq'));
 
     // 2. Test search filter trigger

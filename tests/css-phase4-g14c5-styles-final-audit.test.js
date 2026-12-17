@@ -29,11 +29,11 @@ const count = (re) => (bare.match(re) || []).length;
 
 test('G14c5-1: final census is pinned exactly', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1184, 'hex occurrences'); // G14h2 hex10 pair close rides
+  assert.equal(hexes.length, 1159, 'hex occurrences'); // G14i2 muted-ink ride1: first 25 sites ride the root-only name
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 441, 'distinct hex'); // G14h2 hex10: warning text hue fully ridden
   assert.equal(count(/!important/g), 179, 'important remainder');
   assert.equal(count(/overflow-wrap:\s*anywhere/g), 174, 'clip anywhere');
-  assert.equal(count(/var\(--/g), 6364, 'token reads'); // G14h2 hex10
+  assert.equal(count(/var\(--/g), 6389, 'token reads'); // G14i2 muted-ink ride1
   assert.equal(count(/rgba?\(/g), 580, 'rgb/rgba sites');
 });
 

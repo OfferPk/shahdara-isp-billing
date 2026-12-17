@@ -14921,7 +14921,22 @@ export const VISIBLE_TEXT_UR = {
   'All parts': 'تمام حصے',
   'Missed visits waiting to be rebooked': 'رہ گئے دورے دوبارہ بکنگ کے منتظر',
   'Move a booking': 'بکنگ منتقل کریں',
-  'Done visit id': 'مکمل دورہ شناخت'
+  'Done visit id': 'مکمل دورہ شناخت',
+  // CSS Phase 4 G22q2 (content-words slice 215): the wider
+  // census continues with the field-visit rebooking remainder and fault parts-used log, like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'Missed visit id': 'چھوٹا دورہ شناخت',
+  'Reschedule visit id': 'دوبارہ شیڈول دورہ شناخت',
+  'New day part': 'نیا دن کا حصہ',
+  'Reschedule': 'دوبارہ شیڈول کریں',
+  'Remove booking id': 'بکنگ شناخت حذف کریں',
+  'Fault parts-used log': 'خرابی استعمال شدہ پرزے لاگ',
+  'Record a part used': 'استعمال شدہ پرزہ درج کریں',
+  'Record part': 'پرزہ درج کریں',
+  'Parts used': 'استعمال شدہ پرزے',
+  'Show ticket id': 'ٹکٹ شناخت دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14401,7 +14401,24 @@ export const VISIBLE_TEXT_UR = {
   'ROADM Diagnostics': 'ROADM تشخیص',
   'Micro-OTDR Diagnostics': 'Micro-OTDR تشخیص',
   'MC-LAG Diagnostics': 'MC-LAG تشخیص',
-  'Flowspec Diagnostics': 'Flowspec تشخیص'
+  'Flowspec Diagnostics': 'Flowspec تشخیص',
+  // CSS Phase 4 G22n0 (content-words slice 183): the wider
+  // census continues with the Raman / Segment Routing /
+  // PMD / EVPN diagnostics launcher words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'Raman Diagnostics': 'Raman تشخیص',
+  'Segment Routing Diagnostics': 'Segment Routing تشخیص',
+  'PMD Diagnostics': 'PMD تشخیص',
+  'EVPN Diagnostics': 'EVPN تشخیص',
+  'Kerr Diagnostics': 'Kerr تشخیص',
+  'MPLS-TE Diagnostics': 'MPLS-TE تشخیص',
+  'MEF SLA Diagnostics': 'MEF SLA تشخیص',
+  'ERPS Ring Diagnostics': 'ERPS Ring تشخیص',
+  'Y.1731 SLA Diagnostics': 'Y.1731 SLA تشخیص',
+  'Pseudowire Diagnostics': 'Pseudowire تشخیص'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

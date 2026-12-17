@@ -48,9 +48,11 @@ test('G13z0-4: dashboard and components consumers ride it', () => {
   // ride it seven times; nav/styles still do not.
   assert.equal((strip(read('dashboard.css'))
     .match(/var\(--border-width-3\)/g) || []).length, 7);
-  for (const f of ['nav.css', 'styles.css']) {
-    assert.ok(!strip(read(f)).includes('var(--border-width-3)'), f);
-  }
+  // G14i3 re-pin: nav focus outlines (11) and one inline-start
+  // accent bar now ride it too; styles still does not.
+  assert.equal((strip(read('nav.css'))
+    .match(/var\(--border-width-3\)/g) || []).length, 12);
+  assert.ok(!strip(read('styles.css')).includes('var(--border-width-3)'));
   // G14c4 re-pin: components final audit rode its ten
   // 3px focus outlines too — qr frame plus ten rings.
   assert.equal((strip(read('components.css'))

@@ -201,7 +201,7 @@ test('R C2: hex counts unchanged (styles 557 / nav 162 / components 0)', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex('styles.css'), 433) /* G14f4 hex5: whatsapp hue fully ridden */ /* G42m re-pin */; // G42l re-pin
+  assert.equal(distinctHex('styles.css'), 432) /* G14f8 hex6: emerald-light hue fully ridden */ /* G42m re-pin */; // G42l re-pin
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).
@@ -356,7 +356,7 @@ test('G no new hex: styles.css 557 / nav.css 162 / components.css 0 (test-method
   // 610 → 611 with the Monthly staff salary cards (2026-12-08): the
   // user-specified #4f46e5 indigo top-border accent.
   // Re-pin (Monthly staff salary cards 2026-12-08): styles hex 610 → 611 — the item adds exactly one user-specified hex, the indigo #4f46e5 card top-border accent; all other colours enter through tokens.
-  assert.equal(distinctHex('styles.css'), 433) /* G14f4 hex5: whatsapp hue fully ridden */ /* G42m re-pin */; // G42l re-pin
+  assert.equal(distinctHex('styles.css'), 432) /* G14f8 hex6: emerald-light hue fully ridden */ /* G42m re-pin */; // G42l re-pin
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   assert.equal(distinctHex('nav.css'), 0 /* G42g: 19 -> 3; G33g: 3 -> 2; G13s0: sky tokens, 2 -> 0 */);  assert.equal(distinctHex('components.css'), 0);
 });

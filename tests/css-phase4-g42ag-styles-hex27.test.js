@@ -34,7 +34,7 @@ const tokens = strip(read('tokens.css'));
 test('G42ag: migrated sites ride the bare tokens', () => {
   const bare = {
     '--mint': 17, /* G22c: selected row rides mint */ '--bg-subtle': 8, '--surface-subtle': 10, /* G14d5 hex2 */
-    '--bg-surface': 7, '--surface-muted': 10, /* G14c8 hex1 */ '--accent': 5,
+    '--bg-surface': 7, '--surface-muted': 11, /* G14f8 hex6: new-customers panel rides surface-muted */ '--accent': 5,
     '--green': 88, /* G22c: selected row border rides green */ '--bg-soft': 7, /* G14d5 hex2 */ '--surface-secondary': 3,
     '--surface-sunken': 9, '--surface-soft': 26, /* G22c: month-status empty rides surface-soft */ '--border': 59, // G42aj: +56 dark border sites ride the token; G42c9: +1 split wrap arm
     '--color-neutral-100': 4, '--bg-card-subtle': 2,
@@ -106,8 +106,8 @@ test('G42ag: fallback hexes still occur outside fallbacks', () => {
 
 test('G42ag: distinct hex count holds, fallback sites drop', () => {
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 433, /* G14f4 hex5: whatsapp hue fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 433, /* G14f4 hex5: whatsapp hue fully ridden */
+  assert.equal(new Set(hexes).size, 432, /* G14f8 hex6: emerald-light hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 432, /* G14f8 hex6: emerald-light hue fully ridden */
     'lowercasing ratchet must stay put');
   const fallbacks = body.match(
     /var\(--[a-zA-Z0-9-]+\s*,\s*#[0-9a-fA-F]{3,8}\)/g) || [];

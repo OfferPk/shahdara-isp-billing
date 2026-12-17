@@ -1372,7 +1372,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
    slate) — no new hex: the ratchet pins styles.css at 608 distinct
    hex. The class comes from
    customerIdPillClass in customer-card-style.js. */
-.customer-id-pill-0 { background: #f1f5f9; color: #334155; border-color: var(--color-slate-300); }
+.customer-id-pill-0 { background: var(--color-slate-100); color: var(--color-slate-700); border-color: var(--color-slate-300); }
 .customer-id-pill-1 { background: #fef3c7; color: #704600; border-color: #e7c77e; }
 .customer-id-pill-2 { background: #dcfce7; color: #145b38; border-color: #5fa876; }
 .customer-id-pill-3 { background: #e5efff; color: #174b87; border-color: #adc9f1; }
@@ -1545,7 +1545,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
 .customer-card-meta-chip--area { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
 .customer-card-meta-chip--package { background: var(--qc-purple-bg); color: var(--qc-purple-text); border-color: var(--color-slate-300); }
 .customer-card-meta-chip--package-not-set { background: var(--qc-low-bg); color: var(--color-info-dark); border-color: #bae6fd; }
-.customer-card-meta-chip--ref { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+.customer-card-meta-chip--ref { background: var(--qc-amber-soft-bg); color: var(--color-warning); border-color: var(--ds-warning-border); }
 /* The Lifetime chip keeps its own green chrome from the base rule
    below (the Round 2 strip rule that forced it transparent is
    deleted by this item); this rule only pins the 3px 9px chip padding
@@ -1601,7 +1601,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
   line-height: 1.25;
 }
 .customer-card-health-pill.health-score-high { background: var(--color-paid-bg); color: var(--color-paid); }
-.customer-card-health-pill.health-score-mid { background: #fff5df; color: #9a5e06; }
+.customer-card-health-pill.health-score-mid { background: var(--color-pending-bg); color: var(--color-pending); }
 .customer-card-health-pill.health-score-low { background: #ffebea; color: #a3342d; }
 /* Round 2 (D3a/D4): the pill ALSO carries a CATEGORY class so the
    colour follows the word — Risk → warm amber, Critical → rose.
@@ -1618,7 +1618,7 @@ button:not([hidden]).payroll-log-btn{width:100%;min-height:42px !important;paddi
    fixed by source order alone: 78 customers scored green). The band
    class stays on the pill (compatibility); the category wins. All
    hexes are already in the 613-token set (no new hex). */
-.customer-card-health-pill.customer-card-health-pill.health-risk { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.customer-card-health-pill.customer-card-health-pill.health-risk { background: var(--qc-amber-soft-bg); color: var(--ds-warning); border: 1px solid var(--ds-warning-border); }
 .customer-card-health-pill.customer-card-health-pill.health-critical { background: #ffebea; color: #a3342d; border: 1px solid #fecaca; }
 /* BOTTOM rows: adjacent pills, never space-between (B2 — a
    space-between row leaves a dead middle). Round 2 (D2) reverses
@@ -17958,7 +17958,7 @@ th[data-sort-expense]:focus-visible {
 th[data-sort-expense][aria-sort="ascending"],
 th[data-sort-expense][aria-sort="descending"] {
   background: var(--phs-dues-zero-bg);
-  border-color: #6ee7b7;
+  border-color: var(--dash-accent-installation-dark);
   color: var(--roster-all-active);
   font-weight: 700;
 }
@@ -17990,7 +17990,7 @@ th[data-sort-expense][aria-sort="descending"] {
 }
 .expense-actions .edit-payment {
   background: var(--color-slate-50);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ds-line);
 }
 .expense-actions .delete-incident {
   background: var(--ds-footer-bad);
@@ -18009,7 +18009,7 @@ th[data-sort-expense][aria-sort="descending"] {
 #expenseTableCount {
   display: inline-flex;
   align-items: center;
-  background: #f1f5f9;
+  background: var(--color-slate-100);
   color: var(--color-slate-600);
   padding: 3px 9px;
   border-radius: var(--radius-pill);
@@ -18406,7 +18406,7 @@ dialog.modal-dialog-lg {
   #expensesView .table-scroll thead th.sortable-th[aria-sort="ascending"],
   #expensesView .table-scroll thead th.sortable-th[aria-sort="descending"] {
     background: var(--phs-dues-zero-bg);
-    border-color: #6ee7b7;
+    border-color: var(--dash-accent-installation-dark);
     color: var(--roster-all-active);
     font-weight: 700;
   }
@@ -19008,8 +19008,8 @@ strong.wada-kpi-val.wada-broken-val {
   background: #fff5f5;
 }
 .wada-card.is-today {
-  border-color: #fde68a;
-  background: #fffbeb;
+  border-color: var(--ds-warning-border);
+  background: var(--qc-amber-soft-bg);
 }
 .wada-card.is-fulfilled {
   opacity: 0.75;
@@ -19189,17 +19189,17 @@ strong.wada-kpi-val.wada-broken-val {
   white-space: nowrap;
 }
 .escalation-grace {
-  background: #dcfce7;
+  background: var(--ds-success-bg);
   color: #166534;
   border: 1px solid #bbf7d0;
 }
 .escalation-final {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fde68a;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border: 1px solid var(--ds-warning-border);
 }
 .escalation-lock {
-  background: #fee2e2;
+  background: var(--ds-danger-bg);
   color: #991b1b;
   border: 1px solid var(--color-danger-light);
 }
@@ -19223,7 +19223,7 @@ strong.wada-kpi-val.wada-broken-val {
    ratchet only shrinks) so a held customer never reads as a lock
    candidate; dark variant mirrors the escalation translucent pattern. */
 .vacation-hold-badge {
-  background: #dcfce7;
+  background: var(--ds-success-bg);
   color: #166534;
   border: 1px solid #bbf7d0;
 }
@@ -19234,7 +19234,7 @@ strong.wada-kpi-val.wada-broken-val {
 }
 /* SISP-38: Lock Due (15th+) filter toggle active state. */
 .lock-due-toggle.is-active {
-  background: #fee2e2;
+  background: var(--ds-danger-bg);
   color: #991b1b;
   border-color: var(--color-danger-light);
 }
@@ -19929,7 +19929,7 @@ strong.wada-kpi-val.wada-broken-val {
 .saad-payroll-card .saad-payroll-counts strong{font-size:12px}
 
 /* ---------- New customers by month (customer ledger) ---------- */
-.new-customers-panel{margin:0 var(--space-2-5) 14px;padding:var(--space-4) 15px 14px 15px;background:#f7faf8;border:1px solid var(--line);border-radius:var(--ds-radius);scroll-margin-top:66px}
+.new-customers-panel{margin:0 var(--space-2-5) 14px;padding:var(--space-4) 15px 14px 15px;background:var(--surface-muted);border:1px solid var(--line);border-radius:var(--ds-radius);scroll-margin-top:66px}
 .new-customers-head{display:flex;justify-content:space-between;gap:var(--space-2-5);align-items:flex-start;flex-wrap:wrap}
 .new-customers-head h3{margin:0;font:700 15px var(--font-sans)}
 .new-customers-heading{display:inline-flex;align-items:center;margin:2px 0 0;padding:2px var(--space-2);border:1px solid var(--qc-mint-border);border-radius:var(--radius-pill);background:var(--qc-mint-bg);font-size:12px;font-weight:600;color:var(--qc-mint-strong-text)}
@@ -20147,7 +20147,7 @@ two summary rows keep a tint: soft emerald for the install-cost line,
 soft amber when the total is partial (a component cost is missing). */
 .profile-info-group--install .profile-readonly-field{display:flex;flex-direction:column;gap:2px;padding:var(--space-2-5) var(--space-3);border:1px solid #e2e8f0;border-radius:var(--ds-radius);background:#f8fafc}
 .profile-info-group--install .profile-readonly-field dt{color:var(--color-slate-500)}
-.profile-info-group--install .profile-readonly-field dd{color:#0f172a;font-weight:700;font-variant-numeric:tabular-nums}
+.profile-info-group--install .profile-readonly-field dd{color:var(--color-slate-900);font-weight:700;font-variant-numeric:tabular-nums}
 .profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}
 .profile-info-group--install .profile-readonly-field--summary-emerald dt,.profile-info-group--install .profile-readonly-field--summary-emerald dd{color:#145b38}
 .profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:#e7c77e}

@@ -335,7 +335,7 @@ test('list-cards S2b: the chip colours are the approved palette (D3–D6, 0 new 
   // Package-not-set is the Area sky triple (user 2026-12-02: "Package not set" blue, not
   // slate — blue chosen over pink so it stays distinct from the red "Not set" pill).
   assert.match(cssRule(styles, '.customer-card-meta-chip--package-not-set'), /background:\s*var\(--qc-low-bg\);\s*color:\s*var\(--color-info-dark\);\s*border-color:\s*#bae6fd/, 'Package-not-set is the Area sky triple');
-  assert.match(cssRule(styles, '.customer-card-meta-chip--ref'), /background:\s*#fffbeb;\s*color:\s*#92400e;\s*border-color:\s*#fde68a/, 'Ref is the amber triple');
+  assert.match(cssRule(styles, '.customer-card-meta-chip--ref'), /background:\s*var\(--qc-amber-soft-bg\);\s*color:\s*var\(--color-warning\);\s*border-color:\s*var\(--ds-warning-border\)/, 'Ref is the amber triple');
 });
 
 test('list-cards S2c: the Lifetime pill shows its chrome on the meta line (D5)', () => {
@@ -412,7 +412,7 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(hexCount(styles), 433, /* G14f4 hex5: whatsapp hue fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
+  assert.equal(hexCount(styles), 432, /* G14f8 hex6: emerald-light hue fully ridden */ 'styles.css distinct hex is 557 (+1, the user-specified indigo accent)');
   assert.equal(hexCount(dark), 1, 'dark-contrast.css distinct hex stays 1 (G45a hex tail, 0 new)');
   for (const cls of ['customer-card-name--paid', 'customer-card-name--pending', 'customer-card-name--not-set',
     'customer-card-meta-chip--active', 'customer-card-meta-chip--offline', 'customer-card-meta-chip--not-set',

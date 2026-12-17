@@ -106,7 +106,7 @@ test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
   const dt = styles.match(/\.profile-info-group--install \.profile-readonly-field dt\{[^}]*\}/);
   assert.ok(dt && dt[0].includes('color:var(--color-slate-500)'), 'install labels are neutral slate');
   const dd = styles.match(/\.profile-info-group--install \.profile-readonly-field dd\{[^}]*\}/);
-  assert.ok(dd && dd[0].includes('color:#0f172a') && dd[0].includes('font-weight:700') && dd[0].includes('font-variant-numeric:tabular-nums'),
+  assert.ok(dd && dd[0].includes('color:var(--color-slate-900)') && dd[0].includes('font-weight:700') && dd[0].includes('font-variant-numeric:tabular-nums'),
     'install values are bold dark tabular numbers');
   assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}'),
     'the install-cost summary row keeps the soft emerald tint');

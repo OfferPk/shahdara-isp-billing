@@ -441,7 +441,7 @@ test('G no new hex: styles.css 557 / nav.css 162 / components.css 0 (test-method
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex('styles.css'), 433) /* G14f4 hex5: whatsapp hue fully ridden */ /* G42m re-pin */; // G42l re-pin
+  assert.equal(distinctHex('styles.css'), 432) /* G14f8 hex6: emerald-light hue fully ridden */ /* G42m re-pin */; // G42l re-pin
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).
   // G42a: nav hex 162 -> 87 (exact/near token migration + defined-token fallback drop).
   // G42e: nav hex 87 -> 19 (dark-scoped + safe base token migration).

@@ -134,7 +134,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
   // exception to the 44px floor, disclosed in the PR body). The scoped
   // !important beats the global button floor (higher specificity).
   assert.match(css, /\.expense-actions \.edit-payment,\s*\.expense-actions \.delete-incident \{\s*min-height: 32px !important;\s*height: 32px;\s*border-radius: var\(--radius-xs\);\s*padding: 0 var\(--space-3\);\s*font-size: 12\.5px;\s*font-weight: 600;/s, 'matched 32px/8px button rule');
-  assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid #e2e8f0;/s, 'Edit soft slate');
+  assert.match(css, /\.expense-actions \.edit-payment \{\s*background: var\(--color-slate-50\);\s*border: 1px solid var\(--ds-line\);/s, 'Edit soft slate');
   assert.match(css, /\.expense-actions \.delete-incident \{\s*background: var\(--ds-footer-bad\);\s*color: var\(--ds-danger-strong\);\s*border: 1px solid #fecaca;/s, 'Delete soft red');
   assert.match(css, /#expensesView \.table-scroll tbody td\.expense-actions button \{\s*min-height: 32px;\s*padding: 0 var\(--space-3\);\s*font-size: 12\.5px;/s, 'mobile action buttons match too');
   // Delete on the expense row (global delete-icon sweep, 2026-12-10:
@@ -183,7 +183,7 @@ test('UI integrity: recorded-expense card polish — 5 fixes (2026-12-08)', () =
 
   // Fix 5 — active sort highlight (desktop + mobile), scoped so the
   // shared .sortable-th class on other tables is untouched.
-  assert.match(css, /th\[data-sort-expense\]\[aria-sort="ascending"\],\s*th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: var\(--phs-dues-zero-bg\);\s*border-color: #6ee7b7;\s*color: var\(--roster-all-active\);\s*font-weight: 700;/s, 'active sort emerald (desktop)');
+  assert.match(css, /th\[data-sort-expense\]\[aria-sort="ascending"\],\s*th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: var\(--phs-dues-zero-bg\);\s*border-color: var\(--dash-accent-installation-dark\);\s*color: var\(--roster-all-active\);\s*font-weight: 700;/s, 'active sort emerald (desktop)');
   assert.match(css, /\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="ascending"\],\s*\[data-theme="dark"\] th\[data-sort-expense\]\[aria-sort="descending"\] \{\s*background: rgb\(6 78 59\);\s*border-color: var\(--roster-all-active\);[^}]*color: var\(--phs-dues-zero-bg\) !important;/s, 'active sort emerald (desktop dark — color !important beats the giant dark label rule)');
   assert.match(css, /#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*#expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: var\(--phs-dues-zero-bg\);/s, 'active sort emerald (mobile)');
   assert.match(css, /\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="ascending"\],\s*\[data-theme="dark"\] #expensesView \.table-scroll thead th\.sortable-th\[aria-sort="descending"\] \{\s*background: rgb\(6 78 59\);[^}]*color: var\(--phs-dues-zero-bg\) !important;/s, 'active sort emerald (mobile dark — color !important beats the giant dark label rule)');

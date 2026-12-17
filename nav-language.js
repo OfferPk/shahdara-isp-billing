@@ -14116,7 +14116,23 @@ export const VISIBLE_TEXT_UR = {
   'MONITORED NODE': 'نگران نوڈ',
   'Degree-4 CDC Hub': 'ڈگری-4 CDC حب',
   'Post-WSS Insertion Level': 'WSS کے بعد انسرشن لیول',
-  'ACTIVE EXPRESS': 'فعال ایکسپریس'
+  'ACTIVE EXPRESS': 'فعال ایکسپریس',
+  // CSS Phase 4 G22l3 (content-words slice 166): the wider
+  // census continues with the micro-OTDR, MC-LAG and
+  // Flowspec words, exact-match like the entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders and doubled labels stay skipped. The aria
+  // lane is closed, so visible words only.
+  'MONITORED SFP PORT': 'نگران SFP پورٹ',
+  'Round-Trip ToF Precision': 'راؤنڈ ٹرپ ToF درستگی',
+  'Integrated Backscatter/Refl': 'مربوط بیک اسکیٹر/عکس',
+  'ACTIVE-ACTIVE': 'فعال-فعال',
+  'Dual-Homed Virtual Chassis': 'دوہرا ہوم ورچوئل چیسس',
+  'Sub-50ms Carrier SLA': '50ms سے کم کیریئر SLA',
+  'Throughput (Hash %)': 'تھروپٹ (ہیش %)',
+  'BORDER GATEWAY': 'سرحدی گیٹ وے',
+  'TCAM Wire-Speed Policer': 'TCAM وائر اسپیڈ پولیسنگ',
+  'Suppression Pacing': 'دباؤ کی رفتار'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -14084,7 +14084,23 @@ export const VISIBLE_TEXT_UR = {
   'Weighted Response': 'وزنی جواب',
   'Chain Verification': 'زنجیر کی تصدیق',
   'Cache Hit %': 'کیش ہٹ %',
-  'DNSSEC Valid %': 'ڈی این ایس سیک درست %'
+  'DNSSEC Valid %': 'ڈی این ایس سیک درست %',
+  // CSS Phase 4 G22l1 (content-words slice 164): the wider
+  // census continues with the DWDM and supervisory words,
+  // exact-match like the entries above. Proper names, emoji
+  // labels, short codes, units, value placeholders and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'OPTICAL TRANSPORT · DWDM C-BAND': 'آپٹیکل ٹرانسپورٹ · ڈی ڈبلیو ڈی ایم سی بینڈ',
+  'Optical Lambda': 'آپٹیکل لیمبڈا',
+  'Accumulated OSNR': 'مجموعی OSNR',
+  'Above Threshold': 'حد سے اوپر',
+  'Transponder Status': 'ٹرانسپونڈر حالت',
+  'OPTICAL TRANSPORT · SUPERVISORY TELEMETRY': 'آپٹیکل ٹرانسپورٹ · نگران ٹیلی میٹری',
+  'MONITORED LINK': 'نگران لنک',
+  'ITU-T Supervisory Carrier': 'ITU-T نگران کیریئر',
+  'At photodetector stage': 'فوٹو ڈیٹیکٹر مرحلے پر',
+  'Above sensitivity floor': 'حساسیت کی حد سے اوپر'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

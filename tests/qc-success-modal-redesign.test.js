@@ -173,7 +173,7 @@ test('redesign: method badges — colours from the .method-chip palettes (Cash i
     ['Easypaisa', 'easypaisa', 'var(--color-success-bg)', 'var(--roster-all-active)'],
     ['JazzCash', 'jazzcash', '#fee2e2', '#991b1b'],
     ['Cash', 'cash', '#f1f5f9', 'var(--color-slate-600)'],
-    ['Raast', 'raast', '#fef3c7', '#92400e'],
+    ['Raast', 'raast', 'var(--color-warning-bg)', 'var(--color-warning)'] /* G14g4 hex8: exact token pair */,
     ['Bank Transfer', 'bank', 'var(--color-info-soft)', 'var(--color-info-dark)'], // G42q info tokens
     ['NayaPay', 'other', '#f1f5f9', 'var(--color-slate-600)'],
   ];

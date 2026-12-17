@@ -176,7 +176,7 @@ test('styles: the badge rule exists and introduces no new hex colour', () => {
   // count is no longer pinned to one. The no-new-hex guard below still
   // applies to every badge rule, which is the intent being preserved.
   assert.ok(rules.length >= 1, `expected at least one saved-badge rule, found ${rules.length}`);
-  assert.ok(rules.some((rule) => rule.includes('background: #dcfce7')), 'the base badge rule must keep its green background');
+  assert.ok(rules.some((rule) => rule.includes('background: var(--ds-success-bg)') /* G14g4 hex8: exact token ride */), 'the base badge rule must keep its green background');
   const baseline = stylesSrc.replace(/\.osb-[^{]+\{[^}]*\}/g, '');
   const baselineHexes = new Set((baseline.match(/#[0-9a-fA-F]{3,8}/g) || []).map((h) => h.toLowerCase()));
   for (const rule of rules) {

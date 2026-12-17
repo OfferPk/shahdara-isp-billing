@@ -258,7 +258,7 @@ test('name: the modal-scoped tightening gives the name column ~6px more room, an
   // G38f: 4px spacing component rides --space-1, value-identical.
   assert.ok(baseBadge.includes('padding: var(--space-1) 6px'), 'the base #ID badge must stay 4px 6px for Field Mode');
   assert.ok(baseBadge.includes('font-weight: 700'), 'the base badge weight must stay');
-  assert.ok(baseBadge.includes('background: #f1f5f9'), 'the base badge slate must stay');
+  assert.ok(baseBadge.includes('background: var(--color-slate-100)') /* G14g4 hex8: exact token ride */, 'the base badge slate must stay');
   // The modal tint override (a second bare .qc-cust-num rule) stays:
   // mint background + emerald text, pinned by qc-modal-fix.
   assert.ok(/\.qc-cust-num \{[^}]*background: var\(--qc-mint-bg\)[^}]*color: var\(--qc-emerald-text\)/.test(stylesSrc), 'the modal badge tint override must stay');

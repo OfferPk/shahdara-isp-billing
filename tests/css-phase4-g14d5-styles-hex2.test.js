@@ -21,9 +21,9 @@ const rootValue = (name) => {
 
 test('G14d5-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1236, 'hex occurrences'); // G14g2 hex7 pair rides
+  assert.equal(hexes.length, 1212, 'hex occurrences'); // G14g4 hex8 pair rides
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 443, 'distinct hex'); // G14g2 hex7
-  assert.equal(count(/var\(--/g), 6312, 'token reads'); // G14g2 hex7
+  assert.equal(count(/var\(--/g), 6336, 'token reads'); // G14g4 hex8
 });
 
 test('G14d5-2: stock pill sites ride exact root values', () => {

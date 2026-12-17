@@ -44,8 +44,8 @@ test('G14d2-3: remaining literal radius census pinned exact', () => {
   for (const v of vals) by[v] = (by[v] || 0) + 1;
   // G14d6 close rode the 17 exact sites plus 11px.
   assert.deepEqual(by, {
-    '50%': 12, '20px': 4,
-    '20px 20px 0 0': 2, '9999px': 1, '30px': 1,
+    // G14i5 re-pin: 20/30 steps named and ridden.
+    '50%': 12, '9999px': 1,
   });
 });
 

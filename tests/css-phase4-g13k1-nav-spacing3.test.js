@@ -54,7 +54,7 @@ test('G13k1: spacing census drops to off-scale only, font census pinned', () => 
     }
   }
   // Was 156 spacing px / 27 convertible before this slice.
-  assert.equal(total, 50); // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
+  assert.equal(total, 49); // G14i4: pull-bar margin rides --btn-min-h-lg // G14g5: final 31 spacing components ride half steps // G14g3: 24 spacing components ride half steps // G14g0: 24 spacing components ride half steps
   assert.equal(convertible, 0);
 
   // Font census for the next nav family: font-size literals plus

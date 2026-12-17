@@ -73,7 +73,7 @@ test('G14c4-4: all sixteen !important accounted for by category', () => {
 });
 
 test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
-  assert.equal(count(/@media/g), 78); // Slot5 re-pin: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18).
+  assert.equal(count(/@media/g), 79); // Slot5 re-pin: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18) + item26 partner-card <=640px block (2026-12-18).
   const bp = (v) => count(new RegExp(
     '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
   assert.equal(bp('480px'), 33);
@@ -82,7 +82,7 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   // Radius: fully token-ridden, no literal px left
   // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16;
   // G14d3 rode the last four on --radius-2/7/11, closing it).
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 177); // Slot5 re-pin: due-list chip pill radius (2026-12-17).
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 179); // Slot5 re-pin: due-list chip pill radius (2026-12-17) + item26 payroll Remove / partner text-button radius (2026-12-18).
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // One stacking step between nav and modal.
   // G14d9 re-pin: it rides --z-1055 (named G14d7).

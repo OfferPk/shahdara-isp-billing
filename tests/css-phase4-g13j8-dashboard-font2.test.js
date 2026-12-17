@@ -37,7 +37,7 @@ test('G13j8-1: 12px shorthand sites use the exact xs token', () => {
   for (const sel of XS_SELECTORS) {
     assert.match(ruleBody(sel), /font:\s*\d+ var\(--text-xs\)/, sel);
   }
-  assert.equal((bare.match(/var\(--text-xs\)/g) || []).length, 112);
+  assert.equal((bare.match(/var\(--text-xs\)/g) || []).length, 111) // staff-perf toolbar controls raised to the 16px floor (text-md);
 });
 
 test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
@@ -50,7 +50,12 @@ test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
 
 test('G13j8-3: 16px shorthand site uses the exact md token', () => {
   assert.match(ruleBody('.ltv-kpi-val'), /font:\s*800 var\(--text-md\)\/var\(--leading-1-2\)/);
-  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 19); // fuel month input 16px floor
+  // Simulator number inputs (margin cost + projection recovery/churn/
+  // net-adds) sat at var(--text-sm) 14px, beating the global 16px
+  // input floor on specificity, so iPhone Safari auto-zoomed on focus.
+  assert.match(ruleBody('.sim-number-input'), /font-size:\s*var\(--text-md\);/);
+  assert.equal((bare.match(/var\(--text-sm\)/g) || []).length, 7);
+  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 21); // fuel month + staff-perf + sim number 16px floors
 });
 
 test('G13j8-4: no exact-step shorthand px literal remains', () => {

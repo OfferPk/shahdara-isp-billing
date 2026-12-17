@@ -44,9 +44,9 @@ test('G14d1-3: remaining literal radius census pinned exact', () => {
   const by = {};
   for (const v of vals) by[v] = (by[v] || 0) + 1;
   assert.deepEqual(by, {
-    // G14d6 close: only no-token geometry remains literal.
-    '50%': 12, '20px': 4,
-    '20px 20px 0 0': 2, '9999px': 1, '30px': 1,
+    // G14i5 re-pin: 20/30 steps named --radius-20/30 and
+    // ridden; only percentage and pill stay literal.
+    '50%': 12, '9999px': 1,
   });
 });
 

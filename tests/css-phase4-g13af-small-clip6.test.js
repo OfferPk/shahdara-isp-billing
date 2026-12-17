@@ -42,7 +42,7 @@ test('G13af: review heads and duplicate body wrap', () => {
 test('G13af: field label and summary label wrap', () => {
   assert.ok(wraps(strip(read('ui-feedback.css')), '.payment-form .form-grid .field-label'));
   const pl = strip(read('payments-list.css'));
-  assert.ok(pl.includes('#transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-right: var(--space-1); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13h0: anywhere upgrade, fallback kept
+  assert.ok(pl.includes('#transactionSummaryBar .tx-summary-label-short { display: inline; font-size: var(--text-xs); margin-inline-end: var(--space-1); overflow-wrap: break-word; overflow-wrap: anywhere; }')); // G13h0: anywhere upgrade, fallback kept
 });
 
 test('G13af: break-word census across the small lane', () => {

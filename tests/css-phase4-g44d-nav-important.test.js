@@ -40,7 +40,7 @@ test('G44d: desktop sidebar and drawer flags stripped, values kept', () => {
 });
 
 test('G44d: double-id rules win by specificity without flags', () => {
-  assert.match(nav, /#pendingActionsModal #closePendingActionsModalBtn \{[^}]*width: 34px;[^}]*min-height: 34px;/);
+  assert.match(nav, /#pendingActionsModal #closePendingActionsModalBtn \{[^}]*width: var\(--control-34\);[^}]*min-height: var\(--control-34\);/);
   assert.ok(!/#closePendingActionsModalBtn \{[^}]*!important/.test(nav));
   assert.match(nav, /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*display: flex;[^}]*width: 100%;/);
   // The font shorthand keeps its flag: the global font-family
@@ -51,14 +51,14 @@ test('G44d: double-id rules win by specificity without flags', () => {
 test('G44d: load-bearing flags kept', () => {
   const kept = [
     /\[hidden\],[\s\S]*?display: none !important;/,
-    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
+    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: var\(--control-40\) !important;/,
     /\.speed-dial-action-tools\.speed-dial-action-tools\.speed-dial-action-tools \{[^}]*background: var\(--ds-footer-good\);/,
     /\.btn-complete-enrollment\.btn-complete-enrollment\.btn-complete-enrollment \{\s*background: var\(--green\);/,
     /#fieldRouteModal \.route-modal-actions \{[^}]*flex-wrap: nowrap !important;/,
     /\.text-pass\.text-pass\.text-pass \{\s*color: var\(--ds-success\);/,
     /#pendingActionsModal \.pending-actions-header \{[^}]*padding: var\(--space-2\) var\(--space-3\) !important;/,
-    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
-    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
+    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: var\(--control-34\) !important;/,
+    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: var\(--control-38\) !important;/,
     /\.qc-success-banner h3:focus-visible \{\s*outline: none !important;/,
     /\.nav-drawer\.nav-drawer\.nav-drawer \{\s*display: flex;[\s\S]*?transform: none;/,
     /body\.drawer-open \{\s*overflow: auto !important;/,

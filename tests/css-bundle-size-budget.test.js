@@ -16,6 +16,9 @@
 // (measured 1,380,320 against the old cap); gzip unmoved.
 // Measured at pin time (2026-12-16): 1,321,804 minified bytes,
 // 229,158 gzip-9 bytes, 16 sheets, 1,936,193 source bytes.
+// G14i6: measured 1,405,243 on main 22f7bac0, rebased
+// combined 1,409,160 on main 5d535c46 under its 1410000 cap
+// (nav control var spellings; no cap bump needed).
 // G14i3-i5: cap 1403000 -> 1405000, measured 1,404,447
 // combined on main d4b2e498 (nav var spellings).
 // Raising a cap is a conscious decision: update build.mjs, this file's

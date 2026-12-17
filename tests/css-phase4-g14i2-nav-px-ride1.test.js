@@ -66,11 +66,11 @@ test('G14i2: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 198) // G14i4-i5: 24 census rides;
+  assert.equal(px.length, 146) // G14i6: 52 control-size rides // G14i4-i5: 24 census rides;
   assert.equal(px.filter(([p]) => p === 'letter-spacing').length, 0); // G14i5
   assert.equal(px.filter(([p]) => p === 'transform').length, 0); // G14i4
   assert.equal(px.filter(([p]) => p === 'vertical-align').length, 0);
-  assert.equal(count(/var\(--/g), 3210) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */;
+  assert.equal(count(/var\(--/g), 3262) /* G14i3-i5 re-pin: 45 token reads */ /* topbar-icons re-pin: 36 token reads */;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

@@ -35,13 +35,13 @@ test('G13v3: remaining 11 flags stay, CRLF preserved', () => {
   const kept = [
     /\[hidden\],[\s\S]*?display: none !important;/,
     /body\.drawer-open \{\s*overflow: auto !important;/,
-    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: 40px !important;/,
+    /\.scroll-top-button:not\(\[hidden\]\) \{\s*min-height: var\(--control-40\) !important;/,
     /#mobileSpeedDial\.is-suppressed \{\s*display: none !important;/,
     /#fieldRouteModal \.route-modal-actions \{[^}]*flex-wrap: nowrap !important;/,
     // G13v9: header gained overflow-wrap anywhere in the clip close audit; flags unchanged.
     /#pendingActionsModal \.pending-actions-header \{\s*overflow-wrap: anywhere;\s*padding: var\(--space-2\) var\(--space-3\) !important;\s*align-items: center !important;/,
-    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: 34px !important;/,
-    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: 38px !important;/,
+    /#pendingActionsModal \.btn-tool-secondary \{\s*min-height: var\(--control-34\) !important;/,
+    /\.pending-card-receipt \.pending-card-actions button \{[^}]*min-height: var\(--control-38\) !important;/,
     /\.qc-success-banner h3:focus-visible \{\s*outline: none !important;/,
     /#mobileMoreMenu #mobileActionSheetToggle \{[^}]*font: 600 var\(--text-tab\)\/var\(--leading-1-3\) system-ui, sans-serif !important;/,
   ];

@@ -56,9 +56,11 @@ test('G14h3-3: the literal grid minimums they served now ride', () => {
 });
 
 test('G14h3-4: only the dashboard consumer rides the new names', () => {
-  // G14h4 re-pin: dashboard.css is the consumer; every
-  // other sheet still leaves the names alone.
-  for (const f of ['nav.css', 'components.css',
+  // G14i1 re-pin: nav.css now rides the covered 130/200
+  // steps too (pinned in the G14i1 test); it still leaves
+  // the 170 step alone, as do the other sheets.
+  assert.ok(!strip(read('nav.css')).includes('var(--grid-min-170)'));
+  for (const f of ['components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const w of WIDTHS) {

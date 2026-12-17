@@ -23,11 +23,11 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 3129) // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 3165) /* topbar-icons re-pin: 36 token reads */ // G14i2 re-pin: 22 token reads // G14i1 re-pin: 6 grid token reads // G14h9 re-pin: 20 modal + 3 gutter token reads // G14h7 re-pin: 22 modal + 9 gutter token reads // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 re-pin: 31 space token reads // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
-  assert.equal(count(/white-space: nowrap/g), 23);
-  assert.equal(count(/text-overflow: ellipsis/g), 7);
+  assert.equal(count(/white-space: nowrap/g), 24); // topbar-icons desktop labels
+  assert.equal(count(/text-overflow: ellipsis/g), 8); // topbar-icons desktop labels
   // The sheet's mixed line endings stay exactly as found.
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });
@@ -56,7 +56,7 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
     assert.ok(vs.every((v) => v.includes('var(')), prop);
   }
   const border = values('border');
-  assert.equal(border.length, 153);
+  assert.equal(border.length, 154); // topbar-icons shared border
   assert.deepEqual([...new Set(border.filter((v) => !v.includes('var(')))],
     ['none']);
   const transition = values('transition');
@@ -96,10 +96,10 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
   const widths = [...css.matchAll(/@media[^{]*?\((?:max|min)-width: (\d+)px\)/g)]
     .map((m) => m[1]).sort();
   assert.deepEqual(widths, ['1024', '480', '480', '480', '620', '620',
-    '620', '640', '640', '640', '640', '640', '640', '640', '640',
+    '620', '620', '640', '640', '640', '640', '640', '640', '640', '640',
     '640', '640', '640', '640', '640', '640', '640', '800', '900',
     '900']);
-  assert.equal(count(/@media/g), 103);
+  assert.equal(count(/@media/g), 105); // topbar-icons hover + phone
   assert.equal(count(/prefers-reduced-motion/g), 6);
   assert.equal(count(/forced-colors/g), 1);
   assert.deepEqual([...new Set(values('font-weight'))].sort(),

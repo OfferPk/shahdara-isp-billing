@@ -106,22 +106,22 @@ function occurrences(text, token) {
 
 test('P3-4b: raw pseudo-class counts unchanged (moving rules cannot change them)', () => {
   // G43j: +1 guarded dark hover twin (sheet-context-clear) in nav.css.
-  assert.equal(occurrences(navCss, ':hover'), 69);
+  assert.equal(occurrences(navCss, ':hover'), 70); // topbar-icons: one guarded hover
   assert.equal(occurrences(navCss, ':active'), 5);
   assert.equal(occurrences(navCss, ':focus'), 31); // G43b: 8 redundant dark focus-visible twins deleted
 });
 
 test('P3-4b: comment-stripped counts — 67 :hover, 3 :active, 29 :focus', () => {
-  assert.equal(occurrences(nav.clean, ':hover'), 67);
+  assert.equal(occurrences(nav.clean, ':hover'), 68);
   assert.equal(occurrences(nav.clean, ':active'), 3);
   assert.equal(occurrences(nav.clean, ':focus'), 29); // G43b dark focus twins deleted
 });
 
 test('P3-4b: all 67 :hover rules sit inside @media (hover: hover), none unguarded', () => {
-  assert.equal(hoverRules.length, 67);
+  assert.equal(hoverRules.length, 68);
   assert.equal(hoverRules.filter((r) => !isGuarded(r)).length, 0);
   // 60 wrapped + 6 split = 66 guard blocks, one per moved rule.
-  assert.equal(occurrences(navCss, '@media (hover: hover)'), 67);
+  assert.equal(occurrences(navCss, '@media (hover: hover)'), 68);
   // No guard nests inside another @media in nav.css (none of the hover
   // rules lived inside one at base).
   assert.equal(hoverRules.filter((r) => r.media.length > 1).length, 0);

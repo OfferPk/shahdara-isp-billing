@@ -329,6 +329,18 @@
   --color-surface-mist: #eef3f0;
   --color-ink-secondary-green: #526a61;
 
+  /* G14j9: Naming-B next hues: the next most
+     frequent styles.css hues with no exact token
+     (seven sites each), named at their exact
+     rendered values and ridden by styles.css in
+     this same slice; defined once, never
+     redefined for dark or print, so no rendered
+     colour changes in either theme. No near
+     token is aliased. */
+  --color-label-ink: #4b6259;
+  --color-ink-deep-green: #36574b;
+  --color-success-border-green: #5fa876;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

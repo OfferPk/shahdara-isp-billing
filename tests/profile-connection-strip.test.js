@@ -108,7 +108,7 @@ test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
   const dd = styles.match(/\.profile-info-group--install \.profile-readonly-field dd\{[^}]*\}/);
   assert.ok(dd && dd[0].includes('color:var(--color-slate-900)') && dd[0].includes('font-weight:700') && dd[0].includes('font-variant-numeric:tabular-nums'),
     'install values are bold dark tabular numbers');
-  assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}'),
+  assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:var(--color-success-border-green)}'),
     'the install-cost summary row keeps the soft emerald tint');
   assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:var(--color-pending-border)}'), // G14j5 pending-border ride
     'the partial total row takes the soft amber tint');

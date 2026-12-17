@@ -144,7 +144,7 @@ test('Polish B (11): the four Customer information card buttons each carry their
 test('Polish B (11): the four info-card colours are all different', () => {
   const backgrounds = [];
   for (const cls of ['profile-info-btn-qr', 'profile-info-btn-print', 'profile-info-btn-speak', 'profile-info-btn-welcome']) {
-    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6})`));
+    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6}|var\\(--[\\w-]+\\))`));
     assert.ok(match, `${cls} sets a background colour`);
     backgrounds.push(match[1].toLowerCase());
   }
@@ -252,7 +252,7 @@ test('Polish B (13): the four Info-tab buttons each carry their own colour class
 test('Polish B (13): the four quick-action colours are all different', () => {
   const backgrounds = [];
   for (const cls of ['pqa-btn-payment', 'pqa-btn-fault', 'pqa-btn-message', 'pqa-btn-balance']) {
-    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6})`));
+    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6}|var\\(--[\\w-]+\\))`));
     assert.ok(match, `${cls} sets a background colour`);
     backgrounds.push(match[1].toLowerCase());
   }
@@ -296,7 +296,7 @@ test('Polish B (14): the four at-a-glance figures render as pills, in the same o
 test('Polish B (14): the four strip pills have all different colours', () => {
   const backgrounds = [];
   for (const cls of ['phs-pill-dues', 'phs-pill-package', 'phs-pill-last-payment', 'phs-pill-next-due']) {
-    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6})`));
+    const match = styles.match(new RegExp(`\\.${cls}\\{[^}]*background:\\s*(#[0-9a-fA-F]{3,6}|var\\(--[\\w-]+\\))`));
     assert.ok(match, `${cls} sets a background colour`);
     backgrounds.push(match[1].toLowerCase());
   }

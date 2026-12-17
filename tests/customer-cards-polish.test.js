@@ -86,7 +86,7 @@ test('polish: condensed pills replace the metrics boxes (same figures, pill geom
   assert.ok(!styles.includes('.customer-card-meta-pill'), 'meta-pill rule is gone from styles.css (Round 2 D7/D8)');
   assert.match(styles, /\.customer-card-meta-line \{[^}]*color: var\(--color-slate-600\);/s, 'muted line uses the existing muted grey (G42k token)');
   assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*background: var\(--color-paid-bg\);/s, 'lifetime pill reuses the received green');
-  assert.match(styles, /\.customer-card-tenure-pill \{[^}]*background: #e5efff;/s, 'tenure pill reuses the status blue');
+  assert.match(styles, /\.customer-card-tenure-pill \{[^}]*background: var\(--color-partial-bg\);/s, 'tenure pill reuses the status blue (G14i6 partial name)');
   assert.match(
     styles,
     /\.customer-card-health-pill\.health-score-high \{[^}]*background: var\(--color-paid-bg\);/s,

@@ -26,9 +26,9 @@ const styles = strip(read('styles.css')).toLowerCase();
 const NAMES = [
   ['--color-muted-ink', '#5c6e66', 0], // G14i5 ride4 close: all 100 sites ride the name
   ['--color-brand-border-soft', '#9acbad', 28],
-  ['--color-partial-ink', '#174b87', 25],
-  ['--color-partial-border', '#adc9f1', 24],
-  ['--color-partial-bg', '#e5efff', 23],
+  ['--color-partial-ink', '#174b87', 17], // G14i6 partial ride1: 8 sites ride
+  ['--color-partial-border', '#adc9f1', 16], // G14i6 partial ride1
+  ['--color-partial-bg', '#e5efff', 15], // G14i6 partial ride1
   ['--color-brand-bg-soft', '#e7f2ec', 25],
   ['--color-focus-border', '#60a68d', 15],
   ['--color-danger-ink-deep', '#991b1b', 15],
@@ -65,16 +65,18 @@ test('G14i0-3: the literals they serve still stand in styles.css at census count
     assert.equal(styles.split(v).length - 1, sites, v);
     total += sites;
   }
-  assert.equal(total, 221); // G14i5 ride4 close
+  assert.equal(total, 197); // G14i6 partial ride1: 24 fewer literals
 });
 
-test('G14i0-4: only muted ink rides so far, in styles only', () => { // G14i5 ride4 close
+test('G14i0-4: only muted ink and the partial trio ride so far, in styles only', () => { // G14i6 partial ride1
   for (const f of ['styles.css', 'dashboard.css', 'nav.css',
     'components.css', 'index.html']) {
     const txt = strip(read(f));
     for (const [n] of NAMES) {
       if (f === 'styles.css' && n === '--color-muted-ink') {
         assert.equal(txt.split('var(' + n + ')').length - 1, 100, f + ' ' + n);
+      } else if (f === 'styles.css' && n.startsWith('--color-partial-')) {
+        assert.equal(txt.split('var(' + n + ')').length - 1, 8, f + ' ' + n); // G14i6 ride1
       } else {
         assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
       }

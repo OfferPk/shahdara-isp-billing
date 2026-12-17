@@ -19,8 +19,8 @@ const lower = styles.toLowerCase();
 
 test('G14j7-1: census — Naming-B first hues close, distinct falls by three', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 746 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 409 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */, 'distinct hex');
+  assert.equal(hexes.length, 731 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 406 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next hues ride */ /* G14j8 Naming-B next hues ride */, 'distinct hex');
   assert.equal(lower.split('#edf1ef').length - 1, 0, 'faint border literals left');
   assert.equal(lower.split('#cce9dd').length - 1, 0, 'focus ring literals left');
   assert.equal(lower.split('#145b38').length - 1, 0, 'paid ink literals left');
@@ -30,7 +30,7 @@ test('G14j7-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-border-faint)').length - 1, 8);
   assert.equal(styles.split('var(--color-focus-ring-soft)').length - 1, 8);
   assert.equal(styles.split('var(--color-paid-ink-deep)').length - 1, 8);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6882 /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6897 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */,
     'token reads');
 });
 

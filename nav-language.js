@@ -14936,7 +14936,23 @@ export const VISIBLE_TEXT_UR = {
   'Record a part used': 'استعمال شدہ پرزہ درج کریں',
   'Record part': 'پرزہ درج کریں',
   'Parts used': 'استعمال شدہ پرزے',
-  'Show ticket id': 'ٹکٹ شناخت دکھائیں'
+  'Show ticket id': 'ٹکٹ شناخت دکھائیں',
+  // CSS Phase 4 G22q3 (content-words slice 216): the wider
+  // census continues with parts quantities and cable/splitter segment fault words, like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Quantities per part over a period': 'مدت میں ہر پرزے کی مقدار',
+  'Sum for period': 'مدت کا مجموعہ',
+  'Cable/splitter segment fault history': 'کیبل/اسپلٹر سیگمنٹ خرابی کی تاریخ',
+  'Record a segment fault': 'سیگمنٹ خرابی درج کریں',
+  'Splitter / cable id': 'اسپلٹر / کیبل شناخت',
+  'Customers affected': 'متاثرہ گاہک',
+  'Fault date': 'خرابی کی تاریخ',
+  'Record fault': 'خرابی درج کریں',
+  'Show segment id or name': 'سیگمنٹ شناخت یا نام دکھائیں',
+  'Repeat counts per segment': 'ہر سیگمنٹ کی تکرار گنتی'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

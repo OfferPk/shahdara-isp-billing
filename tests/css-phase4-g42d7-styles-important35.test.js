@@ -29,7 +29,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42d7: census drops from 199 to 191, then 179 (G42d8)', () => {
-  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border);
+  assert.equal((css.match(/!important/g) || []).length, 185) // top-defaulters mobile fix: +6 scoped modal overrides // G42d8: twelve more demote (whatsapp, health pills, tube border);
 });
 
 test('G42d7: dark body background demotes', () => {

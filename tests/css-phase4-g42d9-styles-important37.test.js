@@ -36,7 +36,7 @@ const read = (f) => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('G42d9: census stays 179 — lane exhausted, audit close', () => {
-  assert.equal((css.match(/!important/g) || []).length, 179);
+  assert.equal((css.match(/!important/g) || []).length, 185) // top-defaulters mobile fix: +6 scoped modal overrides;
 });
 
 test('G42d9: button floor and defeaters stay flagged together', () => {

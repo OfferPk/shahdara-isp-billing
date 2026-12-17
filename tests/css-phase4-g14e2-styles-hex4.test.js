@@ -24,7 +24,7 @@ test('G14e2-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   assert.equal(hexes.length, 1109, 'hex occurrences'); // G14i4 muted-ink ride3
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 441, 'distinct hex'); // G14h2 hex10: warning text hue fully ridden
-  assert.equal(count(/var\(--/g), 6439, 'token reads'); // G14i4 muted-ink ride3
+  assert.equal(count(/var\(--/g), 6504, 'token reads'); // top-defaulters mobile fix: +65 token reads; // G14i3 muted-ink ride2 /* + muted-ink ride3 */
 });
 
 test('G14e2-2: badge and balance-hero sites ride exact root values', () => {

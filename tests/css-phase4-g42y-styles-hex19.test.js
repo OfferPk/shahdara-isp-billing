@@ -36,7 +36,7 @@ test('G42y: dead fallback hex are gone from the whole sheet', () => {
 test('G42y: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--surface-sunken)').length - 1, 9 /* G42z: adj-history fallback dropped; G42ag: 2 more */);
   assert.equal(raw.split('var(--surface-alt)').length - 1, 5); // G42ag: dead fallback dropped
-  assert.equal(raw.split('var(--text-muted)').length - 1, 3);
+  assert.equal(raw.split('var(--text-muted)').length - 1, 7 /* top-defaulters chart muted text */);
 });
 
 test('G42y: tokens stay defined in root and dark blocks', () => {

@@ -33,7 +33,7 @@ const PAIRS = [
 ];
 
 test('G42d6: census drops from 215 to 199, then 191 (G42d7)', () => {
-  assert.equal((css.match(/!important/g) || []).length, 179) // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print)
+  assert.equal((css.match(/!important/g) || []).length, 185) // top-defaulters mobile fix: +6 scoped modal overrides // G42d8: twelve more demote (whatsapp, health pills, tube border); // G42d7: eight more demote (dark body, integrity, splice print)
 });
 
 test('G42d6: hidden arms triple the body class, no flag', () => {

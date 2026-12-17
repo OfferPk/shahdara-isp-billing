@@ -41,7 +41,7 @@ test('G42w: info blue, due orange and dark muted hex are gone from the whole she
 test('G42w: every migrated site rides the tokens', () => {
   assert.equal(raw.split('var(--color-info)').length - 1, 11 /* G22c: month-status partial border rides info */);
   assert.equal(raw.split('var(--primary-dark)').length - 1, 2);
-  assert.equal(raw.split('var(--td-risk-high)').length - 1, 1);
+  assert.equal(raw.split('var(--td-risk-high)').length - 1, 4 /* top-defaulters amount/fill/dot */);
   assert.equal(raw.split('var(--muted)').length - 1, 201 /* receipt-history meta rides muted */ /* G42ae: 70 muted dead fallbacks dropped */);
 });
 

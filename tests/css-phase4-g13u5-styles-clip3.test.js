@@ -53,7 +53,7 @@ test('G13u5-3: wrap census pinned after the twelve new lines', () => {
   // G13u5: +12 prose/container rows anywhere; G13v1 clip4 +12 more
   // G13v5 clip5 +12 more (174 total).
   assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 174);
-  assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 47);
+  assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 48); // top-defaulters mobile fix: bar name ellipsis
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });
 

@@ -70,7 +70,7 @@ test('G28a-3: twelve inner scrollers contain overscroll', () => {
 test('G28a-4: overscroll census grows without removing the earlier sites', () => {
   const plain = (bare.match(/overscroll-behavior: contain/g) || []).length;
   const xOnly = (bare.match(/overscroll-behavior-x: contain/g) || []).length;
-  assert.equal(plain, 5, 'four earlier plain contain sites plus the grouped rule');
+  assert.equal(plain, 6, 'four earlier plain contain sites plus the grouped rule plus top-defaulters scroll body');
   assert.equal(xOnly, 2, 'the two x-only sites stay as they were');
 });
 

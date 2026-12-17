@@ -15677,10 +15677,83 @@ dialog.help-guide-modal.billing-modal {
 .top-defaulters-modal {
   max-width: 960px;
   width: 95vw;
-  /* Top Defaulters modal polish (2026-11-22): the dialog owns the
-     scroll at phone widths, so scrolled sections (KPI grid, chart)
-     clear the ~97px sticky header instead of sliding under it. */
-  scroll-padding-top: 100px;
+}
+
+/* Mobile layout fix (2026-12-17): the modal is a flex column with a
+   non-scrolling fixed header and footer and one dedicated scrollable
+   body between them, so scrolled cards can never peek out above the
+   header's top edge (the old sticky header over a dialog-owned scroll
+   leaked content above it). [open] scope keeps the closed dialog
+   display:none. Tokens only, no new hex. */
+#topDefaultersModal[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 !important;
+}
+
+.top-defaulters-modal .billing-modal-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+
+#topDefaultersModal .billing-modal-header {
+  flex: 0 0 auto;
+  position: static !important;
+  padding-inline: var(--space-4);
+  margin-bottom: 0 !important;
+  background: var(--modal-surface);
+}
+
+.top-defaulters-modal .billing-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+#topDefaultersModal .billing-modal-footer {
+  flex: 0 0 auto;
+  position: static !important;
+  margin-top: 0 !important;
+  padding: var(--space-2) var(--space-4) var(--space-3) !important;
+  background: var(--modal-surface);
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+/* Urdu subtitle + balance strip at the top of the scrollable body:
+   label left, amount right on one unbroken line. */
+.td-modal-intro {
+  padding-top: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.td-balance-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2-5);
+  margin-top: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.td-balance-label {
+  min-width: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.td-balance-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .defaulters-kpi-grid {
@@ -15709,7 +15782,11 @@ dialog.help-guide-modal.billing-modal {
 }
 
 .defaulter-kpi-value {
-  font-size: 1.35rem;
+  /* Mobile layout fix (2026-12-17): amount never wraps under PKR and
+     all four KPI cards stay balanced in the 2x2 phone grid. */
+  white-space: nowrap;
+  font-size: clamp(17px, 4.8vw, 22px);
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
   color: var(--text-color);
 }
@@ -15865,6 +15942,155 @@ dialog.help-guide-modal.billing-modal {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Debt-concentration chart, HTML flex rows (2026-12-17): row 1 rank +
+   name (ellipsis) left and amount (nowrap, tabular) right; row 2 muted
+   area/age metadata; then the bar. Long names can no longer collide
+   with the amount. Risk colours ride the --td-risk-* tokens. */
+.td-chart-card {
+  background: var(--card-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  padding: var(--space-4);
+}
+
+.td-chart-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.td-chart-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.td-chart-badge {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 6px;
+  background: var(--qc-rose-bg);
+  color: var(--qc-rose-text);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.td-bar-row {
+  min-width: 0;
+}
+
+.td-bar-list {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.td-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2-5);
+}
+
+.td-bar-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.td-bar-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.td-bar-amount--critical { color: var(--td-risk-critical); }
+.td-bar-amount--high { color: var(--td-risk-high); }
+.td-bar-amount--moderate { color: var(--td-risk-moderate-deep); }
+
+.td-bar-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 2px 0 var(--space-1);
+}
+
+.td-bar-track {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--badge-bg);
+  overflow: hidden;
+}
+
+.td-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+}
+
+.td-bar-fill--critical { background: var(--td-risk-critical); }
+.td-bar-fill--high { background: var(--td-risk-high); }
+.td-bar-fill--moderate { background: var(--td-risk-moderate); }
+
+.td-chart-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: var(--space-4) 0;
+}
+
+.td-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.td-legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-inline-end: var(--space-1);
+}
+
+.td-legend-dot--critical { background: var(--td-risk-critical); }
+.td-legend-dot--high { background: var(--td-risk-high); }
+.td-legend-dot--moderate { background: var(--td-risk-moderate); }
+
+.td-chart-telemetry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.td-chart-telemetry strong {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.td-chart-telemetry .td-telemetry-critical { color: var(--td-risk-critical); }
 
 /* Top Defaulters polish (2026-11-13): the 4 KPI cards form a compact
    2×2 grid on phones (the base auto-fit rule yields 1 column at 360px). */

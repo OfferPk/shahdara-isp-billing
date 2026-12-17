@@ -9,7 +9,8 @@
  * - Portfolio debt concentration analytics (% of total receivables held in top accounts).
  * - Risk cohort classification: Critical (3+ months / 60+ days), High (2 months / 30+ days), Moderate.
  * - One-tap bilingual Urdu & English WhatsApp payment reminder drafts (draft-only, never auto-sent).
- * - Pure-vector SVG visualizer (renderTopDefaultersSvg) with horizontal bars and concentration HUD.
+ * - Debt-concentration visualizer (renderTopDefaultersSvg, kept name for
+ *   callers) with HTML flex bar rows and concentration HUD.
  * - Formal RFC-4180 CSV export with UTF-8 BOM.
  * - Dual printable formats: A4 Executive Recovery Manifest and 80mm POS field collector slip.
  * - Accessible modal dialog controller (setupTopDefaultersModal) with filters and direct customer profile navigation.
@@ -522,131 +523,55 @@ export function buildDefaulterWhatsAppMessage({
 }
 
 /**
- * Renders pure vector SVG horizontal bar visualizer for top defaulters.
+ * Renders the debt-concentration chart as HTML flex rows.
+ * Mobile layout fix (2026-12-17): the old SVG put rank + long name +
+ * area/age metadata + amount on one text line, so long names collided
+ * with the amount on a phone. Each row is now a clean 2-row flex
+ * header — row 1: rank + name (ellipsis) left, amount (nowrap,
+ * tabular) right; row 2: muted area/age metadata — above the bar.
+ * The export keeps its historical name for existing callers.
  * @param {Object} defaulterData - Output of calculateTopDefaulters
- * @returns {string} SVG markup string
+ * @returns {string} HTML markup string
  */
 export function renderTopDefaultersSvg(defaulterData) {
   const accounts = defaulterData?.accounts ? defaulterData.accounts.slice(0, 10) : [];
   const metrics = defaulterData?.metrics || {};
-
-  // Top Defaulters polish (2026-11-13): narrower viewBox so the 600-wide
-  // layout stops rendering at 0.53x on a phone — at 380 wide the scale is
-  // ~0.84x, so 12px labels render at ~10px effective and stay legible.
-  // The concentration badge moves to its own row under the subtitle (the
-  // title would collide with a top-right badge at this width); the legend
-  // row costs 20px of height (+45 -> +65).
-  const svgWidth = 380;
-  // Top Defaulters modal polish (2026-11-22): stacked 2-line rows —
-  // line 1 rank + name + muted area/tenure with the amount right-aligned,
-  // line 2 a full-width 10px bar below. Row pitch 32 -> 46 so the two
-  // lines fit; the bar no longer starts at x=120, so it can no longer
-  // paint over the name's tail.
-  const barHeight = 10;
-  const rowPitch = 46;
-  const startY = 105;
-  const barMaxWidth = 344;
-  const height = Math.max(220, startY + (accounts.length * rowPitch) + 65);
-  const legendY = startY + (accounts.length * rowPitch) + 16;
-
   const maxDues = accounts.length ? Math.max(...accounts.map(a => a.totalOutstanding)) : 1000;
 
-  const barElements = accounts.map((acc, index) => {
-    const y = startY + index * rowPitch;
-    const width = Math.max(12, Math.round((acc.totalOutstanding / maxDues) * barMaxWidth));
-    const isCritical = acc.riskCategory === 'critical';
-    const isHigh = acc.riskCategory === 'high';
-    const barFill = isCritical ? 'url(#defaulterCritGrad)' : isHigh ? 'url(#defaulterHighGrad)' : 'url(#defaulterModGrad)';
-    // Name trimmed to 28 chars: at 12px the stacked line-1 (rank + name
-    // + muted area, amount right-aligned at x=362) fits ~28 chars before
-    // the amount starts. The old 15-char trim existed because the bar
-    // started at x=120 and painted over the name's tail.
-    const safeName = escapeXml(acc.name.length > 28 ? acc.name.slice(0, 27) + '…' : acc.name);
-    const safeArea = escapeXml(acc.area || 'Shahdara');
-
+  const rows = accounts.map((acc) => {
+    const widthPct = Math.max(4, Math.round((acc.totalOutstanding / maxDues) * 100));
+    const risk = acc.riskCategory === 'critical' ? 'critical'
+      : acc.riskCategory === 'high' ? 'high' : 'moderate';
     return `
-      <g class="defaulter-svg-row" data-cust-id="${escapeXml(acc.id)}">
-        <!-- Rank, Name + muted area/tenure on line 1 -->
-        <text x="18" y="${y + 14}" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="var(--text-color, #1e293b)">
-          #${acc.rank} ${safeName}<tspan font-size="10" font-weight="400" fill="var(--text-muted, #64748b)">  ${safeArea} · ${acc.unpaidMonthsCount}m</tspan>
-        </text>
-
-        <!-- Full-width bar on line 2 -->
-        <rect x="18" y="${y + 22}" width="${width}" height="${barHeight}" rx="5" fill="${barFill}"/>
-
-        <!-- Amount Value Label (right-aligned, no longer glued to the bar).
-             One line: no leading/trailing whitespace inside the text
-             element, so the label's end anchor sits exactly on the
-             amount (whitespace would render as a trailing space). -->
-        <text x="362" y="${y + 14}" font-family="system-ui, sans-serif" font-size="12" font-weight="700" text-anchor="end" style="fill:${isCritical ? 'var(--td-risk-critical)' : isHigh ? 'var(--td-risk-high)' : 'var(--td-risk-moderate)'}">PKR ${acc.totalOutstanding.toLocaleString()}</text>
-      </g>
-    `;
+      <div class="td-bar-row" data-cust-id="${escapeHtml(acc.id)}">
+        <div class="td-bar-head">
+          <span class="td-bar-name">#${acc.rank} ${escapeHtml(acc.name)}</span>
+          <span class="td-bar-amount td-bar-amount--${risk}">PKR ${acc.totalOutstanding.toLocaleString()}</span>
+        </div>
+        <div class="td-bar-meta">${escapeHtml(acc.area || 'Shahdara')} · ${acc.unpaidMonthsCount}m</div>
+        <div class="td-bar-track"><span class="td-bar-fill td-bar-fill--${risk}" style="width: ${widthPct}%"></span></div>
+      </div>`;
   }).join('');
 
   return `
-    <svg viewBox="0 0 ${svgWidth} ${height}" width="100%" height="${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Top Defaulters Debt Concentration Chart">
-      <defs>
-        <linearGradient id="defaulterCritGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#ef4444"/>
-          <stop offset="100%" stop-color="#dc2626"/>
-        </linearGradient>
-        <linearGradient id="defaulterHighGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#f97316"/>
-          <stop offset="100%" stop-color="#ea580c"/>
-        </linearGradient>
-        <linearGradient id="defaulterModGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" style="stop-color:var(--td-risk-moderate)"/>
-          <stop offset="100%" style="stop-color:var(--td-risk-moderate-deep)"/>
-        </linearGradient>
-      </defs>
-
-      <!-- Background Card -->
-      <rect x="0" y="0" width="${svgWidth}" height="${height}" rx="8" fill="var(--card-bg, #ffffff)" stroke="var(--border-color, #e2e8f0)" stroke-width="1.5"/>
-
-      <!-- Header Title -->
-      <text x="20" y="28" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="var(--text-color, #1e293b)">Top Defaulters Debt Concentration</text>
-      <text x="20" y="44" font-family="system-ui, sans-serif" font-size="11" fill="var(--text-muted, #64748b)">Outstanding accounts ranked by total cumulative overdue</text>
-
-      <!-- Concentration Badge (own row under the subtitle: at a 380
-           viewBox the title would collide with a top-right badge) -->
-      <rect x="20" y="58" width="170" height="24" rx="6" fill="rgba(239, 68, 68, 0.1)"/>
-      <text x="105" y="74" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#dc2626" text-anchor="middle">
-        Top Debt: ${metrics.topConcentrationPercent || 0}% of Receivables
-      </text>
-
-      <!-- Subheader divider -->
-      <line x1="20" y1="92" x2="${svgWidth - 20}" y2="92" stroke="var(--border-color, #e2e8f0)" stroke-width="1"/>
-
-      <!-- Bars -->
-      ${accounts.length ? barElements : `
-        <text x="${svgWidth / 2}" y="${height / 2}" font-family="system-ui, sans-serif" font-size="13" fill="var(--text-muted, #64748b)" text-anchor="middle">
-          No delinquent accounts on record. All subscriber balances are fully settled!
-        </text>
+    <div class="td-chart-card">
+      <div class="td-chart-title">Top Defaulters Debt Concentration</div>
+      <div class="td-chart-sub">Outstanding accounts ranked by total cumulative overdue</div>
+      <span class="td-chart-badge">Top Debt: ${metrics.topConcentrationPercent || 0}% of Receivables</span>
+      ${accounts.length ? `<div class="td-bar-list">${rows}</div>` : `
+        <p class="td-chart-empty">No delinquent accounts on record. All subscriber balances are fully settled!</p>
       `}
-
       ${accounts.length ? `
-      <!-- Legend divider + risk legend (one line, between the last bar
-           and the telemetry divider; the spec's "top of the chart" is
-           the crowded title row, so the legend lives here where it fits
-           at 380 wide). Modal polish 2026-11-22: the divider is the
-           mt-3 pt-2.5 border-t equivalent, and the legend sits 30px
-           below the last bar bottom (was 18px). -->
-      <line x1="20" y1="${legendY - 12}" x2="360" y2="${legendY - 12}" stroke="var(--border-color, #e2e8f0)" stroke-width="1"/>
-      <g font-family="system-ui, sans-serif" font-size="10" fill="var(--text-color, #1e293b)">
-        <circle cx="26" cy="${legendY - 4}" r="5" style="fill:var(--td-risk-critical)"/>
-        <text x="36" y="${legendY}">Critical (3m+ / 60d+)</text>
-        <circle cx="162" cy="${legendY - 4}" r="5" style="fill:var(--td-risk-high)"/>
-        <text x="172" y="${legendY}">High (2m / 30d+)</text>
-        <circle cx="272" cy="${legendY - 4}" r="5" style="fill:var(--td-risk-moderate)"/>
-        <text x="282" y="${legendY}">Moderate (1m)</text>
-      </g>` : ''}
-
-      <!-- Bottom telemetry banner -->
-      <line x1="20" y1="${height - 35}" x2="${svgWidth - 20}" y2="${height - 35}" stroke="var(--border-color, #e2e8f0)" stroke-width="1"/>
-      <text x="24" y="${height - 15}" font-family="system-ui, sans-serif" font-size="10" fill="var(--text-muted, #64748b)">
-        Top Accounts Dues: <tspan font-weight="700" style="fill:var(--td-risk-critical)">PKR ${(metrics.topDefaultersDues || 0).toLocaleString()}</tspan> · Total Portfolio: <tspan font-weight="700" fill="var(--text-color, #0f172a)">PKR ${(metrics.totalReceivablesDues || 0).toLocaleString()}</tspan>
-      </text>
-    </svg>
+      <div class="td-chart-legend">
+        <span><i class="td-legend-dot td-legend-dot--critical"></i>Critical (3m+ / 60d+)</span>
+        <span><i class="td-legend-dot td-legend-dot--high"></i>High (2m / 30d+)</span>
+        <span><i class="td-legend-dot td-legend-dot--moderate"></i>Moderate (1m)</span>
+      </div>` : ''}
+      <div class="td-chart-telemetry">
+        <span>Top Accounts Dues: <strong class="td-telemetry-critical">PKR ${(metrics.topDefaultersDues || 0).toLocaleString()}</strong></span>
+        <span>Total Portfolio: <strong>PKR ${(metrics.totalReceivablesDues || 0).toLocaleString()}</strong></span>
+      </div>
+    </div>
   `;
 }
 
@@ -1079,7 +1004,8 @@ export function setupTopDefaultersModal(state, {
     // Header total (all defaulters in the list, baqaya-inclusive) —
     // re-rendered on every renderContent, so an Add Amount save that
     // refreshes the modal moves it immediately.
-    if (headerTotal) headerTotal.textContent = `${t('qp_total_outstanding')}: PKR ${metrics.headerTotalDues.toLocaleString()}`;
+    // Amount only: the label lives in the balance strip markup.
+    if (headerTotal) headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString()}`;
     // Blocked total + split, live on every render (block / unblock /
     // auto-unblock after full payment all refresh through here).
     if (blockedSummary) {

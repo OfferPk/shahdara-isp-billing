@@ -26,7 +26,7 @@ test('G14i4-1: census — sites fall by twenty-five, distinct holds', () => {
 
 test('G14i4-2: seventy-five sites ride the muted-ink name', () => {
   assert.equal(styles.split('var(--color-muted-ink)').length - 1, 75);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6439,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6504 /* top-defaulters mobile fix: +65 token reads */,
     'token reads');
 });
 
@@ -57,7 +57,7 @@ test('G14i4-4: the next ridden selectors carry the name, not the literal', () =>
 });
 
 test('G14i4-5: no new hex, important count and near token unmoved', () => {
-  assert.equal((styles.match(/!important/g) || []).length, 179);
+  assert.equal((styles.match(/!important/g) || []).length, 185 /* top-defaulters mobile fix: +6 scoped modal overrides */);
   const near = [...tokens.matchAll(/--color-neutral-500\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   assert.deepEqual(near, ['#586e65'],

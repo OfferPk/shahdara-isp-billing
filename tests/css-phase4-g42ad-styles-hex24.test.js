@@ -29,7 +29,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42ad: ink sites ride the bare token', () => {
-  assert.equal(body.split('var(--ink)').length - 1, 204);
+  assert.equal(body.split('var(--ink)').length - 1, 210 /* top-defaulters modal/chart ink */);
   assert.ok(!/var\(--ink\s*,\s*#/.test(raw),
     'dead ink fallback remains');
   assert.ok(!/var\(--ink\s*,\s*var\(/.test(raw),

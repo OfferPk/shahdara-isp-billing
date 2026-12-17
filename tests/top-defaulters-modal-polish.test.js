@@ -49,78 +49,80 @@ function cssBodies(needles) {
 }
 
 function svgRows() {
-  const chunks = svg.split('<g class="defaulter-svg-row"').slice(1);
-  return chunks.map((c) => {
-    const nameY = (/ <text x="18" y="(\d+)"[^>]*font-size="12" font-weight="600"/.exec(c)
-      || /<text x="18" y="(\d+)"/.exec(c) || [])[1];
-    const bar = /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"[^>]*fill="url\(#defaulter/.exec(c);
-    const amountTag = /<text[^>]*>PKR [\d,]+<\/text>/.exec(c);
-    return {
-      nameY: nameY ? Number(nameY) : null,
-      barX: bar ? Number(bar[1]) : null,
-      barY: bar ? Number(bar[2]) : null,
-      barW: bar ? Number(bar[3]) : null,
-      barH: bar ? Number(bar[4]) : null,
-      amountEnd: amountTag ? /text-anchor="end"/.test(amountTag[0]) : false,
-    };
-  });
+  // Mobile layout fix (2026-12-17): rows are HTML flex, not SVG <g>.
+  const chunks = svg.split('<div class="td-bar-row"').slice(1);
+  return chunks.map((c) => ({
+    head: c.includes('td-bar-head'),
+    name: (/<span class="td-bar-name">([^<]+)<\/span>/.exec(c) || [])[1] || '',
+    meta: (/<div class="td-bar-meta">([^<]+)<\/div>/.exec(c) || [])[1] || '',
+    amount: (/<span class="td-bar-amount[^"]*">(PKR [\d,]+)<\/span>/.exec(c) || [])[1] || '',
+    barPct: Number((/td-bar-fill[^"]*" style="width: (\d+)%/.exec(c) || [])[1] || 0),
+    order: [c.indexOf('td-bar-head'), c.indexOf('td-bar-meta'), c.indexOf('td-bar-track')],
+  }));
 }
 const rows = svgRows();
 
-test('modal polish: header has pt-4 top padding, sticks at top 0, and scrolled sections clear it', () => {
+test('modal polish: header has pt-4 top padding and the body owns the scroll', () => {
+  // Mobile layout fix (2026-12-17): sticky header over a dialog scroll
+  // leaked scrolled content above the header. The modal is now a flex
+  // column: fixed header/footer, dedicated scrollable body.
   const header = /\.top-defaulters-modal\s+\.billing-modal-header\s*\{([^}]*)\}/.exec(stylesCss);
   assert.ok(header, 'no .top-defaulters-modal .billing-modal-header rule');
   const pad = /padding-top:\s*(?:(\d+)px|var\(--space-4\))/.exec(header[1]); // G38c: 16px is --space-4
   assert.ok(pad && (pad[1] === undefined || Number(pad[1]) >= 16), `header top padding must be >= 16px (pt-4) — got: ${header[1]}`);
-  assert.ok(/top:\s*0(!important)?/.test(header[1]),
-    'the modal header must override the generic sticky top:-16px with top: 0');
-  const dialogRule = /\.top-defaulters-modal\s*\{([^}]*)\}/.exec(stylesCss);
-  const dialogPad = dialogRule && Number((/scroll-padding-top:\s*(\d+)px/.exec(dialogRule[1]) || [])[1] || 0) >= 80;
-  const kpiMargin = /\.defaulters-kpi-grid\s*\{[^}]*scroll-margin-top:\s*(\d+)px/.test(stylesCss);
-  const chartMargin = /#topDefaultersChartContainer[^{]*\{[^}]*scroll-margin-top:\s*(\d+)px/.test(stylesCss);
-  assert.ok(dialogPad || kpiMargin || chartMargin,
-    'no scroll-padding-top on the dialog and no scroll-margin-top on the KPI grid / chart container');
+  const shell = /#topDefaultersModal\[open\]\s*\{([^}]*)\}/.exec(stylesCss);
+  assert.ok(shell && /display:\s*flex/.test(shell[1]) && /flex-direction:\s*column/.test(shell[1])
+    && /overflow:\s*hidden/.test(shell[1]), 'open modal must be a flex column with overflow hidden');
+  const body = /\.top-defaulters-modal\s+\.billing-modal-body\s*\{([^}]*)\}/.exec(stylesCss);
+  assert.ok(body && /flex:\s*1/.test(body[1]) && /overflow-y:\s*auto/.test(body[1])
+    && /min-height:\s*0/.test(body[1]), 'modal body must be the flex-1 scroll region');
+  const fixedHeader = /#topDefaultersModal\s+\.billing-modal-header\s*\{([^}]*)\}/.exec(stylesCss);
+  assert.ok(fixedHeader && /position:\s*static/.test(fixedHeader[1]),
+    'header must be fixed in flow (static), not sticky over the scroll');
 });
 
-test('modal polish: chart rows are stacked — full name on line 1, amount right, full-width bar below', () => {
+test('modal polish: chart rows are 2-row flex — name ellipsis, amount right, metadata, bar below', () => {
   assert.equal(rows.length, 3, `expected 3 chart rows, got ${rows.length}`);
   assert.ok(svg.includes('Longname Customer Alpha Beta'),
-    'the 28-char name must render in full on line 1 (the old trim cut it to 14 chars + …)');
-  const widest = Math.max(...rows.map((r) => r.barW || 0));
-  assert.ok(widest >= 300, `widest bar must be >= 300px full-width — got ${widest}`);
-  assert.ok(rows.every((r) => r.amountEnd), 'every amount label must use text-anchor="end"');
+    'the long name must render in full in markup (CSS ellipsis clips it visually)');
+  assert.ok(rows.every((r) => r.head && r.amount.startsWith('PKR ')), 'every row needs a flex head with amount');
+  assert.ok(rows.every((r) => /Shahdara · \dm/.test(r.meta)), 'metadata row must carry area and age');
   for (const [i, r] of rows.entries()) {
-    assert.ok(r.nameY !== null && r.barY !== null && r.barY > r.nameY,
-      `row ${i + 1}: bar y (${r.barY}) must be below the name baseline (${r.nameY})`);
+    assert.ok(r.order[0] < r.order[1] && r.order[1] < r.order[2],
+      `row ${i + 1}: head, then metadata, then bar`);
   }
-  const pitch = rows[1].barY - rows[0].barY;
-  assert.ok(pitch >= 40, `row pitch must be >= 40px for the stacked layout — got ${pitch}`);
+  assert.equal(Math.max(...rows.map((r) => r.barPct)), 100, 'widest bar must be full width');
+  const head = cssBodies(['.td-bar-head']);
+  assert.ok(/display:\s*flex/.test(head) && /justify-content:\s*space-between/.test(head)
+    && /align-items:\s*baseline/.test(head) && /gap:\s*var\(--space-2-5\)/.test(head), 'bar head must be the spec flex row');
+  const name = cssBodies(['.td-bar-name']);
+  assert.ok(/min-width:\s*0/.test(name) && /flex:\s*1/.test(name) && /text-overflow:\s*ellipsis/.test(name)
+    && /white-space:\s*nowrap/.test(name), 'name must ellipsis-clip');
+  const amount = cssBodies(['.td-bar-amount ']);
+  assert.ok(/flex-shrink:\s*0/.test(amount) && /white-space:\s*nowrap/.test(amount)
+    && /font-variant-numeric:\s*tabular-nums/.test(amount), 'amount must stay nowrap tabular');
 });
 
-test('modal polish: the duplicate outer chart wrapper card and title are gone; the SVG keeps its own card', () => {
+test('modal polish: the duplicate outer chart wrapper card and title are gone; the chart keeps its own card', () => {
   const modal = modalSlice();
   assert.ok(!modal.includes('defaulters-chart-wrapper'),
     'the outer .defaulters-chart-wrapper div must be removed from the modal');
   assert.ok(!modal.includes('Top Defaulters Debt Concentration Chart'),
     'the outer h4 title must be removed (the SVG keeps its own title)');
   assert.ok(svg.includes('Top Defaulters Debt Concentration'),
-    'the chart SVG must keep its own title text');
-  assert.ok(svg.includes('<rect x="0" y="0"'),
-    'the chart SVG must keep its own background card rect');
+    'the chart must keep its own title text');
+  assert.ok(svg.includes('td-chart-card'),
+    'the chart must keep its own card');
 });
 
-test('modal polish: the legend has breathing room — a divider above it and a wider gap from the last row', () => {
-  const legendY = (/ <text x="36" y="(\d+)">Critical/.exec(svg)
-    || /<text x="36" y="(\d+)">Critical/.exec(svg) || [])[1];
-  assert.ok(legendY, 'legend Critical text not found in the SVG');
-  const last = rows[rows.length - 1];
-  const lastBarBottom = last.barY + last.barH;
-  const gap = Number(legendY) - lastBarBottom;
-  assert.ok(gap >= 24, `legend baseline must sit >= 24px below the last bar bottom — got ${gap}`);
-  const dividers = [...svg.matchAll(/<line x1="20" y1="(\d+)" x2="[^"]+" y2="\d+"[^>]*>/g)]
-    .map((m) => Number(m[1]));
-  assert.ok(dividers.some((y) => y > lastBarBottom && y < Number(legendY)),
-    `no divider line between the last bar bottom (${lastBarBottom}) and the legend (${legendY})`);
+test('modal polish: the legend sits below the rows with a divider', () => {
+  // 2026-12-17: HTML legend replaces the SVG legend geometry.
+  assert.ok(svg.includes('td-chart-legend'), 'legend must render');
+  assert.ok(svg.indexOf('td-chart-legend') > svg.lastIndexOf('td-bar-row'),
+    'legend must come after the last bar row');
+  const legend = cssBodies(['.td-chart-legend']);
+  assert.ok(/border-top:/.test(legend) && /flex-wrap:\s*wrap/.test(legend),
+    'legend needs its divider and wrap');
 });
 
 test('modal polish: Send Final Pre-Lock is a full-width WhatsApp-green primary button', () => {
@@ -217,15 +219,16 @@ test('modal polish: all 10 action buttons stay inside the collapsed Actions <det
   assert.ok(modal.indexOf('id="topDefaultersHideContactedBtn"') < modal.indexOf('id="topDefaultersLockDueBtn"'));
 });
 
-test('modal polish: chart keeps the 380 viewBox, legend strings and token fills', () => {
-  assert.ok(svg.includes('viewBox="0 0 380 '), 'chart viewBox must stay 380 wide');
+test('modal polish: chart keeps legend strings and token fills', () => {
+  // 2026-12-17: no viewBox any more — HTML rows; risk colours ride
+  // --td-risk-* tokens in styles.css classes.
   for (const s of ['Critical (3m+ / 60d+)', 'High (2m / 30d+)', 'Moderate (1m)']) {
     assert.ok(svg.includes(s), `legend must keep "${s}"`);
   }
   for (const t of ['var(--td-risk-critical)', 'var(--td-risk-high)', 'var(--td-risk-moderate)']) {
-    assert.ok(svg.includes(t), `risk colour must keep coming from ${t}`);
+    assert.ok(stylesCss.includes(t), `risk colour must keep coming from ${t}`);
   }
-  assert.ok(!svg.includes('fill="#ef4444"'), 'amount/telemetry fills must not go back to raw hex');
+  assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(svg), 'chart markup must carry no raw hex');
   assert.ok(svg.includes('Top Debt:'), 'concentration badge must survive');
 });
 

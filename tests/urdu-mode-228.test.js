@@ -93,7 +93,14 @@ test('#228 self-hosted Nastaliq font: subset css exists, is built, loads only in
   const bodyStar = css.indexOf('html.lang-ur body *');
   const cells = css.indexOf('html.lang-ur td');
   assert.ok(bodyStar !== -1 && cells > bodyStar, 'td/th Naskh pin comes after the body * rule so cells stay dense');
-  assert.match(css.slice(cells), /html\.lang-ur td,\s*html\.lang-ur th \{[^}]*'Noto Naskh Arabic'[^}]*!important/, 'table cells keep Naskh-first stack');
+  // The body * rule is (0,3,2): :not() counts its argument, so the cell
+  // pin must mirror both thermal exclusions to tie and win by coming
+  // later; a plain html.lang-ur td (0,1,2) would lose and cells would
+  // render Nastaliq. Cell contents (span/button/input) are pinned too.
+  for (const sel of ['td', 'th', 'td *', 'th *']) {
+    assert.ok(css.includes(`html.lang-ur ${sel}:not(.thermal-receipt):not(.thermal-receipt *)`), `cell pin mirrors thermal exclusions: ${sel}`);
+  }
+  assert.match(css.slice(cells), /html\.lang-ur th \*:not\(\.thermal-receipt\):not\(\.thermal-receipt \*\) \{[^}]*'Noto Naskh Arabic'[^}]*!important/, 'table cells and contents keep Naskh-first stack');
   assert.ok(css.length > 100_000, 'subset font data is embedded');
   assert.ok(ENTRY_FILES.includes('urdu-font.css'), 'build ships urdu-font.css');
   const index = read('index.html');

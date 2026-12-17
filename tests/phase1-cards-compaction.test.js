@@ -526,7 +526,7 @@ test('p1 G3d: the category rules use only hexes already in the 557-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 429, /* G14g2 hex7: pending pair + success-border hues fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 428, /* G14g8 hex9: avatar blue hue fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

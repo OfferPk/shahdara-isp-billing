@@ -98,7 +98,7 @@ test('G14c1-4: warning banner reuses the light trio already in the sheet', () =>
 
 test('G14c1 fences: no new distinct hex, no important, print flows untouched', () => {
   const hexes = new Set([...bare.matchAll(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g)].map((x) => x[0].toLowerCase()));
-  assert.equal(hexes.size, 429, 'distinct hex' /* G14g2 hex7: pending pair + success-border hues fully ridden */);
+  assert.equal(hexes.size, 428, 'distinct hex' /* G14g8 hex9: avatar blue hue fully ridden */);
   assert.ok(!tail.includes('!important'), 'no important flag in the tail block');
   for (const flow of ['printing-receipt', 'printing-batch', 'printing-reminder', 'printing-thermal', 'receiptPrintArea']) {
     assert.ok(!tail.includes(flow), `${flow} absent from the tail block`);

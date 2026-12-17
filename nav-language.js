@@ -14148,7 +14148,23 @@ export const VISIBLE_TEXT_UR = {
   'Primary Ring': 'بنیادی رنگ',
   'Metro Segment Routing Core Tunnels Register': 'میٹرو سیگمنٹ روٹنگ کور سرنگوں کا رجسٹر',
   'DWDM Polarization Mode Dispersion (PMD / DGD) Matrix': 'DWDM پولرائزیشن موڈ ڈسپرشن (PMD / DGD) میٹرکس',
-  'Central Core Trunk': 'مرکزی کور ٹرنک'
+  'Central Core Trunk': 'مرکزی کور ٹرنک',
+  // CSS Phase 4 G22l5 (content-words slice 168): the wider
+  // census continues with the PMD register, EVPN and
+  // nonlinear propagation words, exact-match like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders and doubled labels stay skipped.
+  // The aria lane is closed, so visible words only.
+  'Metro Optical Fiber Spans PMD Audit Register': 'میٹرو آپٹیکل فائبر اسپینز PMD آڈٹ رجسٹر',
+  'CORE METRO IP NETWORK VIRTUALIZATION MATRIX': 'کور میٹرو IP نیٹ ورک ورچوئلائزیشن میٹرکس',
+  'MP-BGP EVPN / VXLAN Distributed Anycast Gateway Matrix': 'MP-BGP EVPN / VXLAN تقسیم شدہ اینی کاسٹ گیٹ وے میٹرکس',
+  'FORWARDING DELAY': 'فارورڈنگ تاخیر',
+  'METRO OPTICAL TRANSPORT NONLINEAR PROPAGATION MATRIX': 'میٹرو آپٹیکل ٹرانسپورٹ نان لینیئر پروپیگیشن میٹرکس',
+  'SPM PHASE SHIFT (Φspm)': 'SPM فیز شفٹ (Φspm)',
+  'CORE METRO MPLS-TE TRAFFIC ENGINEERING MATRIX': 'کور میٹرو MPLS-TE ٹریفک انجینئرنگ میٹرکس',
+  'BANDWIDTH UTILIZATION': 'بینڈوڈتھ استعمال',
+  'CONTRACTED CIR': 'معاہدہ شدہ CIR',
+  'ITU-T G.8032 / Y.1344 Metro Ethernet Ring Protection (ERPS)': 'ITU-T G.8032 / Y.1344 میٹرو ایتھرنیٹ رنگ تحفظ (ERPS)'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

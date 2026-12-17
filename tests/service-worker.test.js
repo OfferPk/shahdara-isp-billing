@@ -96,7 +96,7 @@ test('worker install precaches the offline shell and WAITS (no auto takeover)', 
   assert.equal(worker.added[0].name, 'shahdara-isp-billing-v37');
   assert.deepEqual(worker.added[0].files, [
     './','./index.html','./styles.css','./dashboard.css','./nav.css','./app.js','./dashboard.js','./dashboard-charts.js','./nav.js','./form-validation.js','./profile-labels.js',
-    './profile-ui.js','./receipt.js','./package-catalog.js','./core.js','./phase3.js','./owner-insights.js','./owner-ui.js','./backup-store.js','./duplicate-detection.js','./manifest.webmanifest','./icon.svg'
+    './profile-ui.js','./receipt.js','./package-catalog.js','./core.js','./phase3.js','./owner-insights.js','./owner-ui.js','./backup-store.js','./duplicate-detection.js','./manifest.webmanifest','./icon-192.png'
   ]);
 });
 

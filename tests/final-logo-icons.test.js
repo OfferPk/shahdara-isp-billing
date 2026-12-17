@@ -12,6 +12,9 @@
  *     and every shortcut icon points at a file that exists;
  *   - build.mjs ships both PNGs into dist/ (ENTRY_FILES), so the
  *     deployed PWA and the service-worker precache carry them;
+ *   - the page favicon + apple-touch-icon are the final logo PNG, the
+ *     manifest no longer offers the old icon.svg on any surface, and
+ *     build/sw no longer ship or precache it;
  *   - every Android mipmap density carries launcher, round and
  *     adaptive-foreground PNGs at the platform sizes, and the
  *     adaptive background is the logo's deep green, not white.
@@ -62,6 +65,26 @@ test('final logo: build ships both PNGs into dist', () => {
   assert.ok(build.includes("'icon-512.png'"), 'ENTRY_FILES includes icon-512.png');
   assert.ok(build.includes('isInstallIconFile'),
     'install icons are excluded from first load + precache (install-time fetch, #219 budget intact)');
+});
+
+test('final logo: favicon and apple-touch-icon are the final logo, old icon.svg gone', () => {
+  const index = readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(index.includes('<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">'),
+    'favicon is the final-logo 192 PNG');
+  assert.ok(index.includes('<link rel="apple-touch-icon" href="./icon-192.png" sizes="192x192">'),
+    'apple-touch-icon is the final-logo 192 PNG (iOS home screen)');
+  assert.ok(!index.includes('icon.svg'), 'index.html no longer references the old icon');
+  const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+  assert.ok(manifest.icons.every(icon => icon.src.endsWith('.png')),
+    'manifest offers only final-logo PNGs (no old svg maskable)');
+  assert.ok(manifest.icons.every(icon => !(icon.purpose || '').includes('maskable')),
+    'no maskable claim: the logo text runs to the edge and would crop');
+  const build = readFileSync(path.join(root, 'build.mjs'), 'utf8');
+  assert.ok(!build.includes("'icon.svg'"), 'build no longer ships icon.svg into dist');
+  const sw = readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("'./icon-192.png'") && !sw.includes('icon.svg'),
+    'service-worker fallback precache carries the final logo, not the old icon');
+  assert.ok(!existsSync(path.join(root, 'icon.svg')), 'old icon.svg file is deleted');
 });
 
 test('final logo: Android launcher mipmaps at every density, deep-green adaptive background', () => {

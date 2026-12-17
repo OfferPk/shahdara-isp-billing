@@ -58,7 +58,7 @@ const profileUi = read('profile-ui.css');
 function fBlock() {
   const start = styles.indexOf('/* Profile Polish F (22) BLANKET RULE:');
   assert.notEqual(start, -1, 'the F block header comment must exist');
-  const end = styles.indexOf('.mvh-none{color:#5c6e66;font-size:12px}', start);
+  const end = styles.indexOf('.mvh-none{color:var(--color-muted-ink);font-size:12px}', start); // G14i4 ride3: muted literal rides the root-only name
   assert.notEqual(end, -1, 'the F block must end before the .mvh-none rule');
   return styles.slice(start, end);
 }

@@ -21,9 +21,9 @@ const rootValue = (name) => {
 
 test('G14d8-1: hex census drops by the 24 ridden sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 1134, 'hex occurrences'); // G14i3 muted-ink ride2
+  assert.equal(hexes.length, 1109, 'hex occurrences'); // G14i4 muted-ink ride3
   assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 441, 'distinct hex'); // G14h2 hex10: warning text hue fully ridden
-  assert.equal(count(/var\(--/g), 6414, 'token reads'); // G14i3 muted-ink ride2
+  assert.equal(count(/var\(--/g), 6439, 'token reads'); // G14i4 muted-ink ride3
 });
 
 test('G14d8-2: thermal, reminder and adjustment sites ride exact root values', () => {

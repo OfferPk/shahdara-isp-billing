@@ -64,8 +64,8 @@ test('G14f9-4: naming only — no sheet rides the new names yet', () => {
   // sites); the other sheets still ride neither.
   // (Collision rebase 2: both intents kept.)
   const nav = strip(read('nav.css'));
-  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 69); // G14g5 close
-  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 21); // G14g9 size rides // G14g6 size rides // G14g5 close
+  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 73) // G14h5 icon rides; // G14g5 close
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 22) // G14h5 size ride; // G14g9 size rides // G14g6 size rides // G14g5 close
   const dash = strip(read('dashboard.css'));
   assert.equal((dash.match(/var\(--space-4-5\)/g) || []).length, 6);
   assert.equal((dash.match(/var\(--space-3-5\)/g) || []).length, 1); // G14g7: 62px button sum

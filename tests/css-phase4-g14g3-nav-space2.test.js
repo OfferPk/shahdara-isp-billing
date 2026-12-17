@@ -20,8 +20,8 @@ test('G14g3: tokens defined once, exact values', () => {
 });
 
 test('G14g3: next spacing components ride the half steps', () => {
-  assert.equal(count(/var\(--space-3-5\)/g), 69); // G14g5 close
-  assert.equal(count(/var\(--space-4-5\)/g), 21) // G14g9 size rides // G14g6 size rides; // G14g5 close
+  assert.equal(count(/var\(--space-3-5\)/g), 73) // G14h5 icon rides; // G14g5 close
+  assert.equal(count(/var\(--space-4-5\)/g), 22) // G14h5 size ride // G14g9 size rides // G14g6 size rides; // G14g5 close
   assert.ok(css.includes('margin-bottom: var(--space-3-5);'));
   assert.ok(css.includes('padding: var(--space-3-5) var(--space-5);'));
   assert.ok(css.includes('margin: var(--space-3-5) 0 var(--space-4) 0;'));
@@ -32,8 +32,8 @@ test('G14g3: census moves by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 302) // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5 close
-  assert.equal(count(/var\(--/g), 3037) // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 close
+  assert.equal(px.length, 292) // G14h5: final 10 exact px ride space tokens // G14g9: 24 exact px ride space tokens // G14g6: 24 exact px ride space tokens; // G14g5 close
+  assert.equal(count(/var\(--/g), 3047) // G14h5 re-pin: 10 px token reads // G14g9 re-pin: 24 px token reads // G14g6 re-pin: 24 px token reads; // G14g5 close
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);
@@ -51,7 +51,7 @@ test('G14g3: spacing tail beyond the slice stays literal', () => {
 });
 
 test('G14g3: non-spacing 14/18px geometry untouched', () => {
-  assert.ok(count(/\b14px\b/g) > 0);
+  assert.equal(count(/\b14px\b/g), 0); // G14h5: last 14px geometry rides --space-3-5
   assert.ok(count(/\b18px\b/g) > 0);
   assert.ok(css.includes('padding-bottom: calc(var(--space-3-5) + env(safe-area-inset-bottom, 0px));')); // G14g5: safe-area calc component rides too
 });

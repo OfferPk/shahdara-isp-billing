@@ -51,8 +51,8 @@ test('G14h9: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 244); // G14i1 re-pin: 6 grid tracks ride --grid-min-*
-  assert.equal(count(/var\(--/g), 3107); // G14i1 re-pin: 6 grid token reads
+  assert.equal(px.length, 222) // G14i2: 22 tracking/geom/space rides; // G14i1 re-pin: 6 grid tracks ride --grid-min-*
+  assert.equal(count(/var\(--/g), 3129) // G14i2 re-pin: 22 token reads; // G14i1 re-pin: 6 grid token reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/rgba\(/g), 0);

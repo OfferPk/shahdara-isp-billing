@@ -60,5 +60,5 @@ test('G42q: info-soft sites stay backgrounds, the fallback, or dark text', () =>
 test('G42q: distinct hex count drops by two', () => {
   const distinct = new Set((strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || []));
-  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ String(distinct.size));
+  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ String(distinct.size));
 });

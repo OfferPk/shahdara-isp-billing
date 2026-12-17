@@ -79,7 +79,7 @@ test('Polish F: styles.css stays at exactly 557 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 426, /* G14i5 ride4 close: muted hue fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
+  assert.equal(distinct.size, 423, /* G14i8 ride3 close: partial trio fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -158,7 +158,7 @@ test('Polish F: each group pill is a real pill in its rotation colour', () => {
   const pills = [
     ['contact', '#fef3c7', '#e7c77e', '#704600'],
     ['location', '#fff0e8', '#dc9478', '#8a2b12'],
-    ['network', '#e5efff', '#adc9f1', '#174b87'],
+    ['network', 'var(--color-partial-bg)', 'var(--color-partial-border)', 'var(--color-partial-ink)'], // G14i8 ride3 close
     ['hardware', '#334155', '#334155', 'var(--color-neutral-0)'], // G42i token spelling
   ];
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
@@ -213,8 +213,8 @@ test('Polish F: explainer prose is an info note, not a data pill', () => {
   const note = block.match(/\.profile-cross-payments > p:first-of-type,[^{]*\{[^}]*\}/);
   assert.ok(note, 'the explainer-note rule must exist');
   assert.ok(note[0].includes('border-radius:var(--ds-radius)'), 'a note, not a 999px pill');
-  assert.ok(note[0].includes('background:#e5efff'), 'info-blue note background');
-  assert.ok(note[0].includes('color:#174b87'), 'info-blue note text');
+  assert.ok(note[0].includes('background:var(--color-partial-bg)') /* G14i8 ride3 close */, 'info-blue note background');
+  assert.ok(note[0].includes('color:var(--color-partial-ink)') /* G14i8 ride3 close */, 'info-blue note text');
 });
 
 // ------------------------------------------------------------ Financial + History
@@ -306,7 +306,7 @@ test('Polish F: Network rows are info-blue pills; router-cred rows keep their ma
   assert.ok(block.includes('.profile-router-cred-section .router-cred-row'), 'router-cred rows are info-blue pills');
   assert.ok(block.includes('.profile-mikrotik-section .profile-mikrotik-note'), 'MikroTik note is an info note (script and Copy untouched)');
   const info = block.match(/\.profile-handling-note \.chn-current,[^{]*\{[^}]*\}/);
-  assert.ok(info && info[0].includes('background:#e5efff'), 'info-blue pill background');
+  assert.ok(info && info[0].includes('background:var(--color-partial-bg)') /* G14i8 ride3 close */, 'info-blue pill background');
   assert.ok(info[0].includes('border-radius:var(--radius-pill)'), 'info-blue pill shape');
 });
 

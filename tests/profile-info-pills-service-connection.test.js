@@ -325,7 +325,7 @@ test('B1 hex: styles.css stays at 557 distinct hex', () => {
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinctHex(stylesSrc), 426, /* G14i5 ride4 close: muted hue fully ridden */ 'no new hex may appear');
+  assert.equal(distinctHex(stylesSrc), 423, /* G14i8 ride3 close: partial trio fully ridden */ 'no new hex may appear');
 });
 
 // B2: the Service tenure section is a separate component and is untouched.

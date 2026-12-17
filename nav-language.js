@@ -14873,7 +14873,23 @@ export const VISIBLE_TEXT_UR = {
   'Allocate a payment across the connections': 'ادائیگی کنکشنوں میں تقسیم کریں',
   'Allocate payment': 'ادائیگی تقسیم کریں',
   'Balance confirmation acknowledgement record': 'بیلنس تصدیق اعتراف ریکارڈ',
-  'Record a confirmation': 'تصدیق درج کریں'
+  'Record a confirmation': 'تصدیق درج کریں',
+  // CSS Phase 4 G22p9 (content-words slice 212): the wider
+  // census continues with the balance-confirmation remainder
+  // and collector settlement statement words, like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders, amount labels and doubled labels
+  // stay skipped. The aria lane is closed, so visible only.
+  'On paper kept at the shop': 'دکان پر رکھے کاغذ پر',
+  'Record confirmation': 'تصدیق درج کریں',
+  'Confirmations': 'تصدیقات',
+  'Collector settlement statement': 'وصول کنندہ تصفیہ بیان',
+  'Record a statement': 'بیان درج کریں',
+  'Statement date': 'بیان تاریخ',
+  'Prepared by': 'تیار کنندہ',
+  'Record statement': 'بیان درج کریں',
+  'Statements': 'بیانات',
+  'Sign statement id': 'دستخط کے لیے بیان شناخت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

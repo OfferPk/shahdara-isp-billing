@@ -247,7 +247,7 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // G14f2 re-pin: extended + short mono gain a consumer.
   // G14f3 re-pin: nav rides --font-mono-generic, so
   // used grows by one (extended already had a consumer).
-  assert.equal(names.filter((n) => used.has(n)).length, 396); // G14i9: brand-border-soft gains its first styles consumer
+  assert.equal(names.filter((n) => used.has(n)).length, 397); // G14j0: brand-bg-soft gains its first styles consumer
   assert.deepEqual(names.filter((n) => !used.has(n) && selfUsed.has(n)),
     ['--dash-shadow']);
   // G14d7 re-pin: the three tail names join the unused
@@ -269,7 +269,6 @@ test('G14c3-5: consumer census closes the sheet', () => {
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     // G14i0: the fourteen styles hex names join the
     // unused list until the styles consumer rides
-    '--color-brand-bg-soft', // G14i9: brand-border-soft leaves the unused list
     '--color-danger-border-soft', '--color-danger-ink-deep',
     '--color-focus-border', // G14i2: muted ink leaves the unused list
     '--color-partial', // G14i6: partial trio leaves the unused list

@@ -179,11 +179,11 @@ test('Polish E (21): the Wada banner rows are real pills with state borders', ()
 
 test('Polish E (21): the Wada none line, health line and history rows are pills; the quick-form labels are plain text', () => {
   const noneRule = styles.match(/\.wada-banner-none\{[^}]*\}/);
-  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:#e7f2ec'), 'no open wada reads as a teal pill');
+  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'no open wada reads as a teal pill');
   const healthRule = styles.match(/\.wada-health\{[^}]*\}/);
-  assert.ok(healthRule && healthRule[0].includes('border-radius:var(--radius-pill)') && healthRule[0].includes('background:#e7f2ec'), 'the health line is a teal pill');
+  assert.ok(healthRule && healthRule[0].includes('border-radius:var(--radius-pill)') && healthRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'the health line is a teal pill');
   const historyRule = styles.match(/\.wada-history li\{[^}]*\}/);
-  assert.ok(historyRule && historyRule[0].includes('border-radius:var(--radius-pill)') && historyRule[0].includes('background:#e7f2ec'), 'each history row is a teal pill');
+  assert.ok(historyRule && historyRule[0].includes('border-radius:var(--radius-pill)') && historyRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'each history row is a teal pill');
   // Plan 601 keyed the three quick-form labels: the template now
   // carries t() calls and the English wording lives in nav-language.js.
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
@@ -207,14 +207,14 @@ test('Polish E (21): the Wada none line, health line and history rows are pills;
 
 test('Polish E (21): the Dues by month rows are teal pills, the total and empty state are pills, pinned strings render', () => {
   const rowRule = styles.match(/\.dmb-list>li\{[^}]*\}/);
-  assert.ok(rowRule && rowRule[0].includes('background:#e7f2ec') && rowRule[0].includes('border:1px solid var(--color-brand-border-soft)'), 'each month row is a teal pill' /* G14i9 ride */);
+  assert.ok(rowRule && rowRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */ && rowRule[0].includes('border:1px solid var(--color-brand-border-soft)'), 'each month row is a teal pill' /* G14i9 ride */);
   assert.ok(rowRule && rowRule[0].includes('border-radius:var(--ds-radius)'), 'rows are soft-cornered cards, not capsules');
   const monthRule = styles.match(/\.dmb-month\{[^}]*\}/);
   assert.ok(monthRule && monthRule[0].includes('color:var(--color-brand-600)'), 'the month reads in teal');
   const totalRule = styles.match(/\.dmb-total\{[^}]*\}/);
-  assert.ok(totalRule && totalRule[0].includes('border-radius:var(--radius-pill)') && totalRule[0].includes('background:#e7f2ec'), 'the total is a prominent teal pill');
+  assert.ok(totalRule && totalRule[0].includes('border-radius:var(--radius-pill)') && totalRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'the total is a prominent teal pill');
   const noneRule = styles.match(/\.dmb-none\{[^}]*\}/);
-  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:#e7f2ec'), 'the empty state is a teal pill');
+  assert.ok(noneRule && noneRule[0].includes('border-radius:var(--radius-pill)') && noneRule[0].includes('background:var(--color-brand-bg-soft)') /* G14j0 ride */, 'the empty state is a teal pill');
   // Pinned strings still render (plan370 pins them too — this guards
   // that E changed styling only, never the strings).
   // Profile Billing tab M3 (Specs P+Q+R, user decision 2026-11-22):
@@ -252,7 +252,7 @@ test('Polish E ratchet: styles.css still 557 distinct hex (no new hard-coded col
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 422, /* G14i9 brand-border-soft fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 421, /* G14j0 brand-bg-soft fully ridden */ 'styles.css must stay at 557 distinct hex (608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('Polish E: no real customer names or phone numbers in this test', () => {

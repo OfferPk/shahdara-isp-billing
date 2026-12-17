@@ -170,7 +170,7 @@ test('S1: the 4-column grid and the four tile colours are unchanged', () => {
   assert.ok(/\.profile-view-actions\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/.test(stylesCss),
     'the utility row stays an even 4-column grid');
   for (const [cls, bg] of [
-    ['profile-info-btn-qr', '#e7f2ec'], ['profile-info-btn-print', 'var(--color-partial-bg)'], // G14i6 partial trio ride1
+    ['profile-info-btn-qr', 'var(--color-brand-bg-soft)'], // G14j0 brand-bg-soft ride ['profile-info-btn-print', 'var(--color-partial-bg)'], // G14i6 partial trio ride1
     ['profile-info-btn-speak', '#fef3c7'], ['profile-info-btn-welcome', '#fee2e2'],
   ]) {
     assert.ok(stylesCss.includes(`.profile-view-actions .${cls}{background:${bg}`),

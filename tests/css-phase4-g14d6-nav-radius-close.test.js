@@ -64,6 +64,6 @@ test('G14d6-5: sheet fences unmoved — hex, flagged, CRLF', () => {
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2934); // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads // G14e9 re-pin: 24 colour-mix token reads
+  assert.equal(count(/var\(--/g), 2958); // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads // G14e9 re-pin: 24 colour-mix token reads
   assert.equal((raw.match(/\r\n/g) || []).length, 309);
 });

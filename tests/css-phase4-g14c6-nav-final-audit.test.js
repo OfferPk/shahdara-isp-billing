@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2934); // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2958); // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -67,17 +67,17 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 386); // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
+  assert.equal(px.length, 369); // G14g3: 17 var-free spacing decls ride space tokens // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
     width: 59, height: 45, 'min-height': 25, 'border-radius': 8, // G14f6 sizes ride btn tokens; G14d6 close
     'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 58, // G14f1
-    'letter-spacing': 17, gap: 10, padding: 19, // G14g0 space rides
+    'letter-spacing': 17, gap: 9, padding: 16, // G14g3 space rides // G14g0
     'margin-inline-start': 2, right: 1, 'min-width': 11,
     transform: 7, 'max-width': 42, // G14g0: inset rides --space-4-5
-    'grid-template-columns': 12, margin: 3, 'max-height': 12, // G14g0 space ride
-    'margin-top': 9, bottom: 3, 'margin-bottom': 5, flex: 4,
+    'grid-template-columns': 12, margin: 2, 'max-height': 12, // G14g3 space ride // G14g0
+    'margin-top': 2, bottom: 3, flex: 4, // G14g3: margin-bottom rides out
     filter: 2, 'padding-top': 4, 'padding-left': 1,
     'padding-right': 1, top: 1, 'padding-bottom': 1,
     'vertical-align': 1, 'contain-intrinsic-size': 5, // G14f6: outline rides token

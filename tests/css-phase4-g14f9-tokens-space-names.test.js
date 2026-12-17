@@ -61,8 +61,8 @@ test('G14f9-4: naming only — no sheet rides the new names yet', () => {
   // G14g0 re-pin: nav.css now rides both names (17 + 7);
   // the other sheets still do not.
   const nav = strip(read('nav.css'));
-  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 17);
-  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 7);
+  assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 40); // G14g3 ride
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 8); // G14g3 ride
   for (const f of ['components.css', 'dashboard.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));

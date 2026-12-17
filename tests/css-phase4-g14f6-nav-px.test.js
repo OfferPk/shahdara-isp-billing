@@ -42,8 +42,8 @@ test('G14f6: px census falls by the slice, fences hold', () => {
   const decls = [...css.matchAll(/(?<![\w-])([a-z][a-z-]*)\s*:\s*([^;{}]+);/g)]
     .map((m) => [m[1], m[2].trim()]);
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 386); // G14g0 re-pin: spacing rides
-  assert.equal(count(/var\(--/g), 2934); // G14g0 re-pin: 24 space reads
+  assert.equal(px.length, 369); // G14g3 re-pin: spacing rides // G14g0 re-pin: spacing rides
+  assert.equal(count(/var\(--/g), 2958); // G14g3 re-pin: 24 space token reads // G14g0 re-pin: 24 space reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal((raw.match(/\r\n/g) || []).length, 309);

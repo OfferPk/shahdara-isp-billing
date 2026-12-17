@@ -1,0 +1,58 @@
+// CSS Phase 4 G14h2 — styles.css hex slice 10 (pair close).
+// The last rideable background/text/border pair rules ride their exact
+// tokens together, so the flipping warning tokens move as a designed
+// pair in dark instead of one side flipping alone. Light rendering
+// is the same colour; print resets restore root values. Every other
+// remaining exact-token pair rule stays literal by design (below),
+// so the pair lane closes with this slice. No new hex.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+const count = (re) => (bare.match(re) || []).length;
+const rootValue = (name) => {
+  const m = tokens.match(new RegExp(`${name}:\\s*([^;]+);`));
+  return m && m[1].trim();
+};
+
+test('G14h2-1: hex census drops by the 5 ridden pair sites', () => {
+  const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  assert.equal(hexes.length, 1184, 'hex occurrences');
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 441, 'distinct hex');
+  assert.equal(count(/var\(--/g), 6364, 'token reads');
+});
+
+test('G14h2-2: wada today warning trio rides exact root values', () => {
+  assert.equal(rootValue('--color-warning-bg'), '#fef3c7');
+  assert.equal(rootValue('--color-warning'), '#92400e');
+  assert.equal(rootValue('--ds-warning-border'), '#fde68a');
+  assert.match(bare, /\.wada-badge-today \{\s*background: var\(--color-warning-bg\);\s*color: var\(--color-warning\);\s*border: 1px solid var\(--ds-warning-border\);\s*\}/);
+  // The dues-breakdown due pill carries the same warning pair; its
+  // pale border hue has no exact token and stays literal.
+  assert.match(bare, /\.dmb-due\{font-weight:600;color:var\(--color-warning\);background:var\(--color-warning-bg\);border:1px solid #e7c77e;/);
+});
+
+test('G14h2-3: profile cards stay literal — dark text pins keep them light/dark by design', () => {
+  // Install card: the dark-theme dd override pins dark text, so the
+  // light background must not flip with the slate token.
+  assert.match(bare, /\.profile-info-group--install \.profile-readonly-field\{[^}]*border:1px solid #e2e8f0;[^}]*background:#f8fafc\}/);
+  assert.match(bare, /\[data-theme="dark"\] \.profile-info-group--install \.profile-readonly-field dd\{color:rgb\(15 23 42\)\}/);
+  // Hardware/disconnect pills carry static white text, so their dark
+  // fill must not flip light with the slate token.
+  assert.match(bare, /\.profile-info-group--hardware \.profile-readonly-field\{[^}]*border:1px solid #334155;[^}]*background:#334155\}/);
+  assert.match(bare, /\.profile-disconnect-section > p,\.profile-disconnect-section li\{[^}]*border:1px solid #334155;[^}]*background:#334155;color:var\(--color-neutral-0\)/);
+});
+
+test('G14h2-4: earlier intentional literals stay literal', () => {
+  assert.match(bare, /\.qc-help-popover \{[^}]*background: #0f172a; color: #f8fafc;/);
+  assert.match(bare, /\.qc3-action-btn--location \{[^}]*background: #c2410c;\s*border-color: #c2410c;/);
+  assert.match(bare, /\.chart-legend-swatch--offline\{background:#f59e0b;\}/);
+});
+
+test('G14h2-5: neighbouring wada badges keep their literal hues', () => {
+  assert.match(bare, /\.wada-badge-broken \{\s*background: #fee2e2;\s*color: #991b1b;/);
+  assert.match(bare, /\.wada-badge-fulfilled \{\s*background: #dcfce7;\s*color: #166534;\s*border: 1px solid #bbf7d0;\s*\}/);
+});

@@ -68,7 +68,7 @@ test('G42al: dark hex census and distinct count hold', () => {
     'dark hex census moved beyond this slice');
   const hexes = body.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
   // G42am: two distinct hex left the sheet.
-  assert.equal(new Set(hexes).size, 428, /* G14g8 hex9: avatar blue hue fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 428, // G14g8 hex9: avatar blue hue fully ridden
+  assert.equal(new Set(hexes).size, 427, /* G14h2 hex10: warning text hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 427, // G14h2 hex10: warning text hue fully ridden
     'lowercasing distinct hex count moved');
 });

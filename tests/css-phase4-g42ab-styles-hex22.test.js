@@ -69,7 +69,7 @@ test('G42ab: migrated sites keep their colour roles', () => {
 test('G42ab: case-sensitive distinct hex count drops by two', () => {
   const hexes = strip(raw)
     .match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [];
-  assert.equal(new Set(hexes).size, 428, /* G14g8 hex9: avatar blue hue fully ridden */ String(new Set(hexes).size));
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 428, /* G14g8 hex9: avatar blue hue fully ridden */
+  assert.equal(new Set(hexes).size, 427, /* G14h2 hex10: warning text hue fully ridden */ String(new Set(hexes).size));
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 427, /* G14h2 hex10: warning text hue fully ridden */
     'lowercasing ratchet must stay put');
 });

@@ -60,6 +60,8 @@ test('final logo: build ships both PNGs into dist', () => {
   const build = readFileSync(path.join(root, 'build.mjs'), 'utf8');
   assert.ok(build.includes("'icon-192.png'"), 'ENTRY_FILES includes icon-192.png');
   assert.ok(build.includes("'icon-512.png'"), 'ENTRY_FILES includes icon-512.png');
+  assert.ok(build.includes('isInstallIconFile'),
+    'install icons are excluded from first load + precache (install-time fetch, #219 budget intact)');
 });
 
 test('final logo: Android launcher mipmaps at every density, deep-green adaptive background', () => {

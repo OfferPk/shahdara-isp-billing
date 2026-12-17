@@ -68,6 +68,14 @@ export const VOICE_WASM_MJS_FILE = 'node_modules/@huggingface/transformers/dist/
 export const VOICE_WASM_MJS_DIST = 'wasm/ort-wasm-simd-threaded.jsep.mjs';
 export const VOICE_LAZY_FILES = ['voice-payment.js', 'voice-transcribe-worker.js'];
 export const isVoiceLazyFile = (file) => file.startsWith('models/') || file.startsWith('wasm/') || VOICE_LAZY_FILES.includes(file);
+// Final-logo install icons (finish-list d): the browser fetches manifest
+// icons at install time, never during page load, so they are not
+// first-load requests and must not eat the #219 25-file budget or the
+// service-worker precache (276 KB of PNG). Same treatment as the lazy
+// voice files above: shipped in dist/, excluded from first load +
+// precache, fetched on demand by the install prompt / home screen.
+export const INSTALL_ICON_FILES = ['icon-192.png', 'icon-512.png'];
+export const isInstallIconFile = (file) => INSTALL_ICON_FILES.includes(file);
 
 const stripComments = (source, ext) => {
   if (ext === '.html') return source.replace(/<!--[\s\S]*?-->/g, '');
@@ -526,7 +534,7 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
   //    entry + worker are cached on first use instead (fetchAndCache).
   const distFiles = [...await listDistFiles(dist), 'sw.js'].sort();
   if (files.includes('sw.js')) {
-    await writeServiceWorker({ root, dist, files: distFiles.filter((f) => !isVoiceLazyFile(f)) });
+    await writeServiceWorker({ root, dist, files: distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f)) });
   }
   if (!quiet) console.log(`Built static app in dist/ (${distFiles.length} bundled files, ${files.length} source runtime files)`);
   return distFiles;

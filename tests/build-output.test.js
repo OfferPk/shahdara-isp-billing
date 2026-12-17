@@ -6,7 +6,7 @@ import { builtinModules } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, isVoiceLazyFile } from '../build.mjs';
+import { build, isVoiceLazyFile, isInstallIconFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -81,7 +81,7 @@ test('production build publishes every module, stylesheet and asset the app refe
     const app = await readFile(path.join(ROOT, 'app.js'), 'utf8');
     const appImports = [...app.matchAll(/from\s*'\.\/([^'?]+)/g)].map(m => m[1]);
     assert.ok(appImports.length > 10, 'app.js imports its feature modules');
-    const firstLoadFiles = [...files].filter((f) => !isVoiceLazyFile(f));
+    const firstLoadFiles = [...files].filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f));
     assert.ok(firstLoadFiles.length <= 25, `dist ships a bundled first-load file set (got ${firstLoadFiles.length}), not 154 loose files`);
     for (const mod of appImports) assert.ok(!files.has(mod) || mod === 'app.js', `${mod} is bundled, not shipped loose`);
     let bundleBytes = 0;
@@ -146,7 +146,7 @@ test('built service worker precaches exactly the published files under a content
     // Voice payment (Option 1, R4): the lazy voice files are NOT precached
     // (the ~67 MB model + WASM would make cache.addAll all-or-nothing),
     // so the precache list is the first-load set, not every file in dist.
-    const expected = ['./', ...files.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f)).map((f) => `./${f}`)];
+    const expected = ['./', ...files.filter((f) => f !== 'sw.js' && !isVoiceLazyFile(f) && !isInstallIconFile(f)).map((f) => `./${f}`)];
     assert.deepEqual([...appFiles].sort(), [...expected].sort(), 'precache list == files in dist (minus the worker itself)');
     assert.ok(appFiles.length >= 10 && appFiles.length <= 25, `precache is the bundled file set (${appFiles.length} files, #219)`);
     const again = await build({ root: ROOT, dist, quiet: true }) && await readFile(path.join(dist, 'sw.js'), 'utf8');

@@ -157,7 +157,7 @@ const EXPECTED_UPTIME_LINE = '              <div class="incident-section-heading
 // G33h: dead Manrope stacks below now ride var(--font-sans).
 const SHARED_RULE = '.incident-section-heading h3{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}';
 const SCOPED_RULE = '.uptime-section .incident-section-heading h4{font:700 16px var(--font-sans);letter-spacing:-.2px;margin:0;color:var(--ink)}';
-const DEAD_RULE = '.package-history-section h3{margin:0;color:#244a3e;font:700 16px var(--font-sans)}';
+const DEAD_RULE = '.package-history-section h3{margin:0;color:var(--color-heading-ink);font:700 16px var(--font-sans)}'; // G14k8 heading-ink ride, same colour
 
 // G1 — Inventory: the demoted heading, the view heading, the neighbours.
 

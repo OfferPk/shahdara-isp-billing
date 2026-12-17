@@ -7564,7 +7564,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Urdu eyebrows: .eyebrow tracking (1.1px / .08em in styles.css) is
    English letter-spacing; WebKit applies it inside cursive Arabic
    script and breaks the letter joins, so Urdu mode resets it.
-   nav.css is unlayered, styles.css is @layer screens: this wins. */
+   nav.css is unlayered, styles.css is layered: this wins. */
 [dir="rtl"] .eyebrow,
 .lang-ur .eyebrow {
   letter-spacing: normal;

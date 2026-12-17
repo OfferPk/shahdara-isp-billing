@@ -4,7 +4,7 @@
 // inherit that tracking; WebKit/Safari applies letter-spacing inside
 // cursive Arabic script and breaks the letter joins. The reset lives
 // in nav.css RTL typography block: nav.css is unlayered while
-// styles.css sits in @layer screens, so the reset wins the cascade
+// styles.css sits in a layer, so the reset wins the cascade
 // without !important. English mode tracking is untouched.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -14132,7 +14132,23 @@ export const VISIBLE_TEXT_UR = {
   'Throughput (Hash %)': 'تھروپٹ (ہیش %)',
   'BORDER GATEWAY': 'سرحدی گیٹ وے',
   'TCAM Wire-Speed Policer': 'TCAM وائر اسپیڈ پولیسنگ',
-  'Suppression Pacing': 'دباؤ کی رفتار'
+  'Suppression Pacing': 'دباؤ کی رفتار',
+  // CSS Phase 4 G22l4 (content-words slice 167): the wider
+  // census continues with the Raman amplifier, segment-
+  // routing and PMD words, exact-match like the entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders and doubled labels stay skipped.
+  // The aria lane is closed, so visible words only.
+  'Optical Fiber Raman Amplifier (FRA) Distributed Gain': 'آپٹیکل فائبر رامان ایمپلیفائر (FRA) تقسیم شدہ گین',
+  'FIBER SPAN TRUNK': 'فائبر اسپین ٹرنک',
+  'On-Off Distributed Gain': 'آن-آف تقسیم شدہ گین',
+  'Carrier Quality Boost': 'کیریئر معیار میں اضافہ',
+  'Carrier Segment Routing (SR-MPLS / SRv6) LSP Matrix': 'کیریئر سیگمنٹ روٹنگ (SR-MPLS / SRv6) LSP میٹرکس',
+  'MONITORED TUNNEL': 'نگران سرنگ',
+  'Primary Ring': 'بنیادی رنگ',
+  'Metro Segment Routing Core Tunnels Register': 'میٹرو سیگمنٹ روٹنگ کور سرنگوں کا رجسٹر',
+  'DWDM Polarization Mode Dispersion (PMD / DGD) Matrix': 'DWDM پولرائزیشن موڈ ڈسپرشن (PMD / DGD) میٹرکس',
+  'Central Core Trunk': 'مرکزی کور ٹرنک'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

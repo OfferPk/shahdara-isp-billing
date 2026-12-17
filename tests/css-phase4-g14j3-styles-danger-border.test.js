@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j3-1: census — danger border closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 883 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites */, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 429 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden */, 'distinct hex');
+  assert.equal(hexes.length, 863 /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites */, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 427 /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden */, 'distinct hex');
   assert.equal(lower.split('#fecaca').length - 1, 0, 'danger border literals left');
 });
 
 test('G14j3-2: every danger border site rides its name', () => {
   assert.equal(styles.split('var(--color-danger-border-soft)').length - 1, 13);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6745 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13 */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6765 /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13 */,
     'token reads');
 });
 

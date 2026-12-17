@@ -31,7 +31,7 @@ test('G14k3-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-empty-ink)').length - 1, 5);
   assert.equal(styles.split('var(--color-offline-ink)').length - 1, 5);
   assert.equal(styles.split('var(--color-online-green)').length - 1, 5);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6926 /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6927 /* search-placeholder 14px hint +1 */ /* G14k5 Naming-B mist/slate/sage hues ride */ /* G14k4 Naming-B five-site hues ride */,
     'token reads');
 });
 

@@ -50,7 +50,12 @@ test('G13j8-2: 13px shorthand sites use the exact tab token', () => {
 
 test('G13j8-3: 16px shorthand site uses the exact md token', () => {
   assert.match(ruleBody('.ltv-kpi-val'), /font:\s*800 var\(--text-md\)\/var\(--leading-1-2\)/);
-  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 20); // fuel month input + staff-perf toolbar 16px floors
+  // Simulator number inputs (margin cost + projection recovery/churn/
+  // net-adds) sat at var(--text-sm) 14px, beating the global 16px
+  // input floor on specificity, so iPhone Safari auto-zoomed on focus.
+  assert.match(ruleBody('.sim-number-input'), /font-size:\s*var\(--text-md\);/);
+  assert.equal((bare.match(/var\(--text-sm\)/g) || []).length, 7);
+  assert.equal((bare.match(/var\(--text-md\)/g) || []).length, 21); // fuel month + staff-perf + sim number 16px floors
 });
 
 test('G13j8-4: no exact-step shorthand px literal remains', () => {

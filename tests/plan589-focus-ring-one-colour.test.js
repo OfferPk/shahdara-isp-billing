@@ -50,7 +50,7 @@ function rulesOf(text) {
       k++;
     }
     const body = text.slice(j + 1, k - 1);
-    if (sel.startsWith('@media') || sel.startsWith('@supports')) out.push(...rulesOf(body));
+    if (sel.startsWith('@media') || sel.startsWith('@supports') || sel.startsWith('@layer')) out.push(...rulesOf(body)); // G09: layer wrapper is transparent
     else if (sel && !sel.startsWith('@')) out.push({ sel, body });
     i = k;
   }

@@ -15,8 +15,8 @@ const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 function ruleBody(selector) {
   const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const m = bare.match(new RegExp(`(?:^|})\\s*${esc}\\s*\\{([^}]*)\\}`));
-  assert.ok(m, `${selector} rule exists`);
+  const m = bare.match(new RegExp(`(?:^|[{}])\\s*${esc}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `${selector} rule exists`); // G09: first rule follows the layer wrapper brace
   return m[1];
 }
 

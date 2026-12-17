@@ -195,8 +195,8 @@ test('P3-4a: minified line-1 base rules intact', () => {
   // block opens a new line), so later base rules now sit on later lines.
   // What must hold: line 1 still starts with :root, and every line-1 base
   // rule still exists in the file, unchanged.
-  const line1 = stylesCss.split('\n')[0];
-  assert.ok(line1.startsWith(":root{font-family:var(--font-sans)"), 'line 1 still starts with :root'); // G33h: dead family now rides the token
+  const line1 = stylesCss.split('\n')[1]; // G09: the layer wrapper sits above the minified head
+  assert.ok(line1.startsWith(":root{font-family:var(--font-sans)"), 'minified head still starts with :root'); // G33h: dead family now rides the token
   assert.ok(line1.includes('.icon-button{'), 'line 1 still holds .icon-button{ (before the first wrap)');
   for (const sel of ['.icon-button{', '.customer-select{', '.search-box{', '.topbar{']) {
     assert.ok(stylesCss.includes(sel), `file still holds ${sel}`);

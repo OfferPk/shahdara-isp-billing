@@ -1,3 +1,4 @@
+@layer screens {
 /* Polish #23 — Due list: batch new-customer tag (first month free).
    Mobile-first; matches Quick Collect / app greens. No hex colours:
    every colour comes from tokens.css. */
@@ -126,4 +127,5 @@
 @media (prefers-contrast: more) {
   .nct-row.is-untaggable { opacity: 1; }
   .nct-badge, .nct-status { border: var(--border-width) solid var(--muted); }
+}
 }

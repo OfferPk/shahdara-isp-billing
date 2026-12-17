@@ -73,7 +73,7 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
     ['color: var(--ink)']);
   assert.equal((clean.match(/!important/g) || []).length, 0);
   assert.deepEqual(clean.match(/@[\w-]+/g),
-    ['@media', '@media', '@media', '@media']);
+    ['@layer', '@layer', '@media', '@media', '@media', '@media']); // G09: layer declaration plus wrapper
   // Definition-count spread: most names are root-only;
   // the rest flip in dark and/or reset in print.
   const counts = {};

@@ -1,3 +1,4 @@
+@layer screens {
 /* ==========================================================================
    DASHBOARD STYLES (agent1 - shahdara-dashboard)
    Quick-action tiles, KPI enhancements, responsive grid, and theme support.
@@ -7312,4 +7313,5 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   [data-theme="dark"] .primary-action-collect:hover { border-color: var(--green); }
   [data-theme="dark"] .primary-action-customer:hover { border-color: var(--color-info-strong); }
   [data-theme="dark"] .primary-action-closing:hover { border-color: var(--ds-strip-purple); }
+}
 }

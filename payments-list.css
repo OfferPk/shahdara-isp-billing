@@ -1,3 +1,4 @@
+@layer screens {
 /* #298 Payments list: compact rows, day subtotals, tap-to-expand details. */
 #transactionsList { display: grid; gap: var(--space-1-5); overflow-wrap: anywhere; }
 /* Collect Tab polish: the day header is now a <summary> inside a
@@ -169,4 +170,5 @@ summary.tx-day-header::marker { content: ''; }
 @media (prefers-contrast: more) {
   .tx-method-chip { border: var(--border-width) solid currentColor; }
   .tx-status-chip { border: var(--border-width) solid currentColor; }
+}
 }

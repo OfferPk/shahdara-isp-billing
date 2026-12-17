@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-const rest = css.split('\n').slice(11).join('\n')
+const rest = css.split('\n').slice(12) /* G09: wrapper line above the minified head */.join('\n')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 const tokens = fs.readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
 

@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const css = readFileSync(join(root, 'styles.css'), 'utf8');
-const rest = css.split('\n').slice(11).join('\n');
+const rest = css.split('\n').slice(12) /* G09: wrapper line above the minified head */.join('\n');
 const code = rest.replace(/\/\*[\s\S]*?\*\//g, '');
 
 function ruleFor(sel) {

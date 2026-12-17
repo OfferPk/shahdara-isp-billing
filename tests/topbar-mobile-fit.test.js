@@ -42,10 +42,11 @@ test('topbar fit: the Mohalla-cards 480px media block closes before the SISP-37 
 test('topbar fit: QR top-bar button rule is not trapped inside a media query', () => {
   const qr = components.indexOf('.qr-scan-topbar-btn {');
   assert.ok(qr >= 0, 'QR button rule exists');
-  // The rule must sit at brace depth 0 in the file (top level).
+  // The rule must sit at brace depth 1 in the file: inside the G09
+  // shared layer only, never inside a media query.
   const before = components.slice(0, qr);
   const depth = (before.split('{').length - 1) - (before.split('}').length - 1);
-  assert.equal(depth, 0, '.qr-scan-topbar-btn must be a top-level rule so the button is styled at every width');
+  assert.equal(depth, 1, '.qr-scan-topbar-btn must be a layer-level rule so the button is styled at every width');
 });
 
 test('topbar fit: backup badge label-hide targets the real span (#backupHealthLabel)', () => {

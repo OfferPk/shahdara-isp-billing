@@ -14367,7 +14367,24 @@ export const VISIBLE_TEXT_UR = {
   'No field tickets': 'کوئی فیلڈ ٹکٹ نہیں',
   'No groups yet': 'ابھی کوئی گروپ نہیں',
   'Family / landlord groups': 'خاندانی / مالک مکان گروپ',
-  'No visits yet': 'ابھی کوئی دورہ نہیں'
+  'No visits yet': 'ابھی کوئی دورہ نہیں',
+  // CSS Phase 4 G22m8 (content-words slice 181): the wider
+  // census continues with the field-activity and diagnostics
+  // launcher words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'No field activity': 'کوئی فیلڈ سرگرمی نہیں',
+  'OTDR Trace Diagnostics': 'OTDR ٹریس تشخیص',
+  'Inverter Diagnostics': 'انورٹر تشخیص',
+  'Pole Stress Diagnostics': 'پول دباؤ تشخیص',
+  'Rain Fade Diagnostics': 'بارش فیڈ تشخیص',
+  'Splice Diagnostics': 'سپلائس تشخیص',
+  'Jetting Diagnostics': 'جیٹنگ تشخیص',
+  'DBA Diagnostics': 'DBA تشخیص',
+  'Splicer Diagnostics': 'سپلائسر تشخیص',
+  'BGP Diagnostics': 'BGP تشخیص'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

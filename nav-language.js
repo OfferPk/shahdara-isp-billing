@@ -14164,7 +14164,23 @@ export const VISIBLE_TEXT_UR = {
   'CORE METRO MPLS-TE TRAFFIC ENGINEERING MATRIX': 'کور میٹرو MPLS-TE ٹریفک انجینئرنگ میٹرکس',
   'BANDWIDTH UTILIZATION': 'بینڈوڈتھ استعمال',
   'CONTRACTED CIR': 'معاہدہ شدہ CIR',
-  'ITU-T G.8032 / Y.1344 Metro Ethernet Ring Protection (ERPS)': 'ITU-T G.8032 / Y.1344 میٹرو ایتھرنیٹ رنگ تحفظ (ERPS)'
+  'ITU-T G.8032 / Y.1344 Metro Ethernet Ring Protection (ERPS)': 'ITU-T G.8032 / Y.1344 میٹرو ایتھرنیٹ رنگ تحفظ (ERPS)',
+  // CSS Phase 4 G22l6 (content-words slice 169): the wider
+  // census continues with the ERPS ring, pseudowire and
+  // BFD/VPLS peering words, exact-match like entries
+  // above. Proper names, emoji labels, short codes, units,
+  // value placeholders and doubled labels stay skipped.
+  // The aria lane is closed, so visible words only.
+  'Ring State': 'رنگ حالت',
+  'Carrier Grade': 'کیریئر گریڈ',
+  'One-Way Frame Delay': 'یک طرفہ فریم تاخیر',
+  'Full SLA Compliance': 'مکمل SLA تعمیل',
+  'Carrier MPLS Pseudowire (PW / VPWS - RFC 4447 / 3985)': 'کیریئر MPLS سیوڈو وائر (PW / VPWS - RFC 4447 / 3985)',
+  'Circuit Status': 'سرکٹ حالت',
+  'Carrier BFD (RFC 5880 / 5881 / 7130) Peering Matrix': 'کیریئر BFD (RFC 5880 / 5881 / 7130) پیئرنگ میٹرکس',
+  'Session Status': 'سیشن حالت',
+  'Carrier MPLS VPLS (RFC 4761 / 4762) Peering Matrix': 'کیریئر MPLS VPLS (RFC 4761 / 4762) پیئرنگ میٹرکس',
+  'Instance Health': 'انسٹینس صحت'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -21,7 +21,7 @@ test('phone normalizer mirrors form-validation acceptance rules', () => {
   const valid = new Map([
     ['03001234567', '923001234567'], ['0300 1234567', '923001234567'],
     ['+92 300 1234567', '923001234567'], ['00923001234567', '923001234567'],
-    ['3001234567', '923001234567'], ['+1 415 555 0132', '14155550132']
+    ['3001234567', '923001234567'], ['+44 20 7946 0958', '442079460958']
   ]);
   for (const [value, digits] of valid) {
     const norm = normalizeBillReminderPhone(value);

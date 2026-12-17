@@ -65,7 +65,7 @@ test('G14f9-4: naming only — no sheet rides the new names yet', () => {
   // (Collision rebase 2: both intents kept.)
   const nav = strip(read('nav.css'));
   assert.equal((nav.match(/var\(--space-3-5\)/g) || []).length, 69); // G14g5 close
-  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 10); // G14g5 close
+  assert.equal((nav.match(/var\(--space-4-5\)/g) || []).length, 14); // G14g6 size rides // G14g5 close
   const dash = strip(read('dashboard.css'));
   assert.equal((dash.match(/var\(--space-4-5\)/g) || []).length, 6);
   assert.ok(!dash.includes('var(--space-3-5)'));

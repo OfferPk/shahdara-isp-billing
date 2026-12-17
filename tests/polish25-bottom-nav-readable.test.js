@@ -218,8 +218,8 @@ assert.equal(backgroundValue(darkAlert), 'var(--ds-danger-strong)', 'dark alert 
   const darkAlertRatio = contrastRatio(resolveToHex('var(--dk-bg)', 'dark'), resolveToHex('var(--ds-danger-strong)', 'dark'));
   assert.ok(darkAlertRatio >= 4.5, `dark alert badge must clear 4.5:1 (got ${darkAlertRatio.toFixed(2)}:1)`);
   // DS-0: badges are 18px pills docked to the icon's top-right corner.
-  assert.ok(badge.includes('height: 18px'), 'badge height must be 18px');
-  assert.ok(badge.includes('min-width: 18px'), 'badge min-width must be 18px');
+  assert.ok(badge.includes('height: var(--space-4-5)') , 'badge height must be 18px'); // G14g6
+  assert.ok(badge.includes('min-width: var(--space-4-5)') , 'badge min-width must be 18px'); // G14g6
   // G13k1: the 2px top offset rides its half-step token now,
   // value-identical.
   assert.ok(badge.includes('top: var(--space-0-5)'), 'badge must dock to the icon top');

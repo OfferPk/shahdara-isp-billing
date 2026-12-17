@@ -44,9 +44,9 @@ test('G13w7-1: modal cards wrap anywhere', () => {
 
 test('G13w7-2: modal cards keep their sizing', () => {
   for (const sel of ANYWHERE_SELECTORS.slice(0, 11)) {
-    assert.match(ruleBody(sel), /max-width:\s*960px;/, sel);
+    assert.match(ruleBody(sel), /max-width:\s*var\(--modal-w-960\);/, sel);
   }
-  assert.match(ruleBody('.evpn-modal-card'), /max-width:\s*980px;/);
+  assert.match(ruleBody('.evpn-modal-card'), /max-width:\s*var\(--modal-w-980\);/);
 });
 
 test('G13w7-3: exact dashboard overflow-wrap census after clip slice 5', () => {

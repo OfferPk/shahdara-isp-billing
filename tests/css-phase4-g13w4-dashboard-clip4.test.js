@@ -44,18 +44,18 @@ test('G13w4-1: modal cards wrap anywhere', () => {
 });
 
 test('G13w4-2: modal cards keep their sizing', () => {
-  assert.match(ruleBody('.ltv-modal-card'), /max-width:\s*720px;/);
-  assert.match(ruleBody('.incident-modal-card'), /max-width:\s*720px;/);
-  assert.match(ruleBody('.solar-modal-card'), /max-width:\s*920px;/);
-  assert.match(ruleBody('.aerial-modal-card'), /max-width:\s*940px;/);
-  assert.match(ruleBody('.microwave-modal-card'), /max-width:\s*940px;/);
-  assert.match(ruleBody('.splice-modal-card'), /max-width:\s*940px;/);
-  assert.match(ruleBody('.jetting-modal-card'), /max-width:\s*940px;/);
-  assert.match(ruleBody('.pon-dba-modal-card'), /max-width:\s*960px;/);
-  assert.match(ruleBody('.splicer-modal-card'), /max-width:\s*960px;/);
-  assert.match(ruleBody('.bgp-modal-card'), /max-width:\s*960px;/);
-  assert.match(ruleBody('.iptv-modal-card'), /max-width:\s*960px;/);
-  assert.match(ruleBody('.dns-modal-card'), /max-width:\s*960px;/);
+  assert.match(ruleBody('.ltv-modal-card'), /max-width:\s*var\(--modal-w-720\);/);
+  assert.match(ruleBody('.incident-modal-card'), /max-width:\s*var\(--modal-w-720\);/);
+  assert.match(ruleBody('.solar-modal-card'), /max-width:\s*var\(--modal-w-920\);/);
+  assert.match(ruleBody('.aerial-modal-card'), /max-width:\s*var\(--modal-w-940\);/);
+  assert.match(ruleBody('.microwave-modal-card'), /max-width:\s*var\(--modal-w-940\);/);
+  assert.match(ruleBody('.splice-modal-card'), /max-width:\s*var\(--modal-w-940\);/);
+  assert.match(ruleBody('.jetting-modal-card'), /max-width:\s*var\(--modal-w-940\);/);
+  assert.match(ruleBody('.pon-dba-modal-card'), /max-width:\s*var\(--modal-w-960\);/);
+  assert.match(ruleBody('.splicer-modal-card'), /max-width:\s*var\(--modal-w-960\);/);
+  assert.match(ruleBody('.bgp-modal-card'), /max-width:\s*var\(--modal-w-960\);/);
+  assert.match(ruleBody('.iptv-modal-card'), /max-width:\s*var\(--modal-w-960\);/);
+  assert.match(ruleBody('.dns-modal-card'), /max-width:\s*var\(--modal-w-960\);/);
 });
 
 test('G13w4-3: exact dashboard overflow-wrap census after clip slice 4', () => {

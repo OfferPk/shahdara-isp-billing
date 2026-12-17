@@ -21,7 +21,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
   // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
-  assert.equal(count(/var\(--/g), 2402); // G14g7: px rides add var reads
+  assert.equal(count(/var\(--/g), 2465); // G14g7: px rides add var reads
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);
@@ -47,11 +47,11 @@ test('G13aa2: remaining px literals are layout, fully categorised', () => {
   // G14f7 re-pin: twenty-four exact px sites ride tokens.
   // G14g1 re-pin: twenty-four more exact px sites ride tokens.
   // G14g7 re-pin: twenty-four geometry sites ride scale sums.
-  assert.equal(px.length, 80);
+  assert.equal(px.length, 17); // G14h1: modal widths ride tokens
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
-    'max-width': 64, 'grid-template-columns': 5,
+    'max-width': 1, 'grid-template-columns': 5, // G14h1: modal widths ride tokens
     'letter-spacing': 4, flex: 2, 'min-width': 2,
     'min-height': 1, 'max-height': 1, width: 1, // G14g7: geometry rides
   });

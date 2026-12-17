@@ -46,20 +46,18 @@ test('G14h0-2: each sits in width order in :root, before any dark block', () => 
 });
 
 test('G14h0-3: the literal modal widths they will serve are still there', () => {
-  // Sixty-two modal declarations on the thirteen widths,
-  // plus the mef svg at the 840 step and the briefing
-  // slip at its own unnamed 480.
+  // G14h1 re-pin: the dashboard consumer slice rides all
+  // sixty-three sites, so only the briefing slip keeps
+  // its own unnamed literal width.
   const decls = [...dash.matchAll(/max-width:\s*([0-9]+)px;/g)]
     .map((m) => Number(m[1]));
-  assert.equal(decls.length, 64);
-  assert.deepEqual([...new Set(decls)].sort((a, b) => a - b),
-    [480, ...WIDTHS]);
-  assert.equal(decls.filter((w) => w === 960).length, 18);
-  assert.equal(decls.filter((w) => w === 480).length, 1);
+  assert.deepEqual(decls, [480]);
 });
 
 test('G14h0-4: naming only — no sheet rides the new names yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+  // G14h1 re-pin: dashboard.css is the consumer slice and
+  // now rides them; the other sheets still do not.
+  for (const f of ['nav.css', 'components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const w of WIDTHS) {

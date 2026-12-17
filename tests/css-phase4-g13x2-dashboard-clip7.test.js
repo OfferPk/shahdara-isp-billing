@@ -44,20 +44,20 @@ test('G13x2-1: modal cards and charts region wrap anywhere', () => {
 
 test('G13x2-2: modal cards keep their sizing', () => {
   const widths = {
-    '.flex-algo-modal-card': '860px',
-    '.optical-evm-modal-card': '860px',
-    '.otn-modal-card': '900px',
-    '.mpls-tp-modal-card': '900px',
-    '.l3vpn-modal-card': '900px',
-    '.edfa-modal-card': '900px',
-    '.ptp-modal-card': '900px',
-    '.rpki-modal-card': '900px',
-    '.polarization-modal-card': '900px',
-    '.rocev2-modal-card': '900px',
-    '.olp-modal-card': '900px',
+    '.flex-algo-modal-card': 'var(--modal-w-860)',
+    '.optical-evm-modal-card': 'var(--modal-w-860)',
+    '.otn-modal-card': 'var(--modal-w-900)',
+    '.mpls-tp-modal-card': 'var(--modal-w-900)',
+    '.l3vpn-modal-card': 'var(--modal-w-900)',
+    '.edfa-modal-card': 'var(--modal-w-900)',
+    '.ptp-modal-card': 'var(--modal-w-900)',
+    '.rpki-modal-card': 'var(--modal-w-900)',
+    '.polarization-modal-card': 'var(--modal-w-900)',
+    '.rocev2-modal-card': 'var(--modal-w-900)',
+    '.olp-modal-card': 'var(--modal-w-900)',
   };
   for (const [sel, w] of Object.entries(widths)) {
-    assert.match(ruleBody(sel), new RegExp(`max-width:\\s*${w};`), sel);
+    assert.match(ruleBody(sel), new RegExp(`max-width:\\s*${w.replace(/([()])/g, '\\$1')};`), sel); // G14h1: widths ride modal tokens
   }
   assert.match(ruleBody('.dashboard-charts-region'), /border-radius:\s*var\(--radius-16\);/);
 });

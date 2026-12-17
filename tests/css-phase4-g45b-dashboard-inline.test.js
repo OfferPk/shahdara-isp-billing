@@ -55,7 +55,7 @@ test('G45b: diagram classes already size their SVGs in the sheet', () => {
 });
 
 test('G45b: MEF pair kept because its class caps max-width', () => {
-  assert.match(css, /\.mef-ethernet-svg \{[^}]*max-width: 840px;/);
+  assert.match(css, /\.mef-ethernet-svg \{[^}]*max-width: var\(--modal-w-840\);/); // G14h1: mef svg rides modal token
   // G45n: MEF pair now rides .dash-svg-block instead of inline.
   assert.equal(read('dashboard-mef-ethernet.js').split(INLINE).length - 1, 0);
   assert.equal((read('dashboard-mef-ethernet.js').match(/dash-svg-block/g) || []).length, 2);

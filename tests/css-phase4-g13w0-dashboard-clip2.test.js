@@ -52,8 +52,8 @@ test('G13w0-2: containers keep their chrome and list reset', () => {
     assert.match(ruleBody(sel), /margin:\s*0;/, sel);
     assert.match(ruleBody(sel), /padding:\s*0;/, sel);
   }
-  assert.match(ruleBody('.briefing-modal-card'), /max-width:\s*540px;/);
-  assert.match(ruleBody('.projection-modal-card'), /max-width:\s*760px;/);
+  assert.match(ruleBody('.briefing-modal-card'), /max-width:\s*var\(--modal-w-540\);/);
+  assert.match(ruleBody('.projection-modal-card'), /max-width:\s*var\(--modal-w-760\);/);
 });
 
 test('G13w0-3: exact dashboard overflow-wrap census after clip slice 2', () => {

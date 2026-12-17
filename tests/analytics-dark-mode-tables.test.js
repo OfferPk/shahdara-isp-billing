@@ -38,5 +38,5 @@ test('no dark rule for summary rows repaints a light background', () => {
 
 test('light theme keeps its parent/child row tints unchanged', () => {
   assert.match(css, /\.analytics-summary-table tbody tr\.summary-row-area th,\.analytics-summary-table tbody tr\.summary-row-area td\{background:#f3f8f5/);
-  assert.match(css, /\.analytics-summary-table tbody tr\.summary-row-mohalla th,\.analytics-summary-table tbody tr\.summary-row-mohalla td\{background:#fafcfb/);
+  assert.match(css, /\.analytics-summary-table tbody tr\.summary-row-mohalla th,\.analytics-summary-table tbody tr\.summary-row-mohalla td\{background:var\(--color-surface-faint\)/); // G14j8 Naming-B next hues ride
 });

@@ -160,7 +160,7 @@ test('G1a styles.css 3px focus tally is the post-589 tally (22 green, 19 excepti
   // styles.css green tally 21 → 22.
   const got = tally(threePx(focusRules('styles.css')));
   assert.deepEqual(got, {
-    'var(--green)': 22, '#cce9dd': 8, '#397b5c': 6, 'var(--line)': 2,
+    'var(--green)': 22, 'var(--color-focus-ring-soft)': 8, /* G14j7 focus-ring ride, same colour */ '#397b5c': 6, 'var(--line)': 2,
     '#bfe3d5': 1, '#80b9a0': 1, 'var(--color-brand-border-soft)': 1, // G14i9 ride
   });
   // The baseline blue and the dead-baseline colours are gone from the tally.
@@ -340,7 +340,7 @@ test('G3d nav buttons unify; QC input + profile tab stay named exceptions', () =
   assert.equal(darkGroup.length, 0);
   // QC modal input: RECORDED EXCEPTION (D2(b)/D5(a)) — pale mint stays.
   const qc = findContaining('#quickCollectModal .qc-input:focus-visible', 'styles.css');
-  assert.equal(qc.info.outline, '3px solid #cce9dd !important');
+  assert.equal(qc.info.outline, '3px solid var(--color-focus-ring-soft) !important'); // G14j7 focus-ring ride, same colour
   // Profile tab: RECORDED EXCEPTION (D2(b)) — #397b5c stays, and the
   // customer-profile-ui.test.js:447 format pin (no-space `outline:3px solid`,
   // exact selector list) is preserved by non-touch.
@@ -408,7 +408,7 @@ test('G5a ratchet holds with the exact post-fix counts recorded', () => {
   // as the slate muted literal rides the flipping slate tokens.
   // Re-pin (G42k styles hex5): this lowercase ratchet moves 598 -> 594
   // as the slate text literal rides the flipping slate tokens.
-  assert.equal(distinctHex('styles.css'), 413 /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
+  assert.equal(distinctHex('styles.css'), 410 /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ /* G42aa re-pin: lowercase ratchet drops by five */
     'styles.css 612 -> 607: #16745a, #0b624b, #6caa91, #97d7bd, #1a5845 leave with the fix');
   assert.ok(distinctHex('nav.css') <= 164, 'nav.css ratchet max 164');
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).

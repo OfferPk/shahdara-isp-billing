@@ -150,7 +150,7 @@ test('dark-mode check (standing rule): new surfaces carry dark rules via tokens'
   // Profile cards + CLV + package history use theme tokens, not hardcoded white.
   assert.ok(css.includes('.profile-readonly-field{min-width:0;padding:9px var(--space-2-5);border:1px solid #e3ebe7;border-radius:9px;background:var(--surface)}'), 'profile card tokenized');
   assert.ok(css.includes('.customer-lifetime-grid>div{min-width:0;padding:var(--space-2-5);border:1px solid #e3ece7;border-radius:9px;background:var(--surface)}'), 'CLV inner cards tokenized');
-  assert.ok(css.includes('background:var(--surface-soft);border:1px solid #edf1ef;border-radius:var(--ds-radius)'), 'package history tokenized');
+  assert.ok(css.includes('background:var(--surface-soft);border:1px solid var(--color-border-faint);border-radius:var(--ds-radius)'), 'package history tokenized');
   assert.ok(css.includes('[data-theme="dark"] .profile-readonly-field dd'), 'profile dd dark rule exists');
   assert.ok(css.includes('[data-theme="dark"] .detail-name-sub'), 'subtitle dark rule exists');
   assert.ok(routerCss.includes('.pkr-note-chip{display:inline-flex'), 'note chip CSS exists');

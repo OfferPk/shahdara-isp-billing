@@ -14857,7 +14857,23 @@ export const VISIBLE_TEXT_UR = {
   'Approve a held entry': 'روکا گیا اندراج منظور کریں',
   'Approve and post': 'منظور کر کے درج کریں',
   'Due-date weekend and holiday shift rule': 'آخری تاریخ اختتام ہفتہ اور تعطیل منتقلی اصول',
-  'Shift rules': 'منتقلی اصول'
+  'Shift rules': 'منتقلی اصول',
+  // CSS Phase 4 G22p8 (content-words slice 211): the wider
+  // census continues with the shift-rule record and
+  // due-date check words, like entries above. Proper
+  // names, emoji labels, short codes, units, value
+  // placeholders, amount labels and doubled labels stay
+  // skipped. The aria lane is closed, so visible only.
+  'Forward': 'آگے',
+  'Record shift rule': 'منتقلی اصول درج کریں',
+  'Check a due date': 'آخری تاریخ جانچیں',
+  'Multi-connection customer combined dues view': 'کثیر کنکشن گاہک مشترکہ واجبات منظر',
+  'Connections': 'کنکشن',
+  'Build combined view': 'مشترکہ منظر بنائیں',
+  'Allocate a payment across the connections': 'ادائیگی کنکشنوں میں تقسیم کریں',
+  'Allocate payment': 'ادائیگی تقسیم کریں',
+  'Balance confirmation acknowledgement record': 'بیلنس تصدیق اعتراف ریکارڈ',
+  'Record a confirmation': 'تصدیق درج کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

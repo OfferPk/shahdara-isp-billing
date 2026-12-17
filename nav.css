@@ -64,7 +64,7 @@
 }
 
 .nav-drawer-toggle:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -185,7 +185,7 @@ body.drawer-open {
 }
 
 .nav-drawer-close:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -255,7 +255,7 @@ body.drawer-open {
 }
 
 .nav-drawer-item button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -405,7 +405,7 @@ body.drawer-open {
 }
 
 .sidebar-rail-toggle:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -660,7 +660,7 @@ button.scroll-top-button:not(:disabled):active {
 }
 
 .scroll-top-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -742,7 +742,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .network-status-pill:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -892,7 +892,7 @@ body:has(#profileStickySaveBar:not([hidden])) #scrollTopButton {
 }
 
 .shortcuts-help-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -2946,7 +2946,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .breadcrumb-back-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -2989,7 +2989,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .breadcrumb-link:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -3189,7 +3189,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 /* Error Box */
 .wizard-error-box {
   background: var(--ds-footer-bad);
-  border-inline-start: 4px solid var(--qc-high-border);
+  border-inline-start: var(--border-width-4) solid var(--qc-high-border);
   padding: var(--space-2-5) var(--space-4);
   margin: var(--space-3) var(--space-4) 0;
   border-radius: var(--radius-4);
@@ -4488,16 +4488,16 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .work-order-card.is-urgent {
-  border-inline-start: 4px solid var(--ds-danger);
+  border-inline-start: var(--border-width-4) solid var(--ds-danger);
 }
 
 .work-order-card.is-high {
-  border-inline-start: 4px solid var(--qc-amber-strong-text);
+  border-inline-start: var(--border-width-4) solid var(--qc-amber-strong-text);
 }
 
 .work-order-card.is-resolved {
   opacity: 0.85;
-  border-inline-start: 4px solid var(--color-emerald-dark);
+  border-inline-start: var(--border-width-4) solid var(--color-emerald-dark);
   background: color-mix(in srgb, var(--color-emerald) 5%, transparent);
 }
 
@@ -4770,17 +4770,17 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .conflict-card.is-critical {
-  border-inline-start: 4px solid var(--qc-high-border);
+  border-inline-start: var(--border-width-4) solid var(--qc-high-border);
   background: color-mix(in srgb, rgb(239 68 68) 2%, transparent);
 }
 
 .conflict-card.is-warning {
-  border-inline-start: 4px solid var(--ds-strip-amber);
+  border-inline-start: var(--border-width-4) solid var(--ds-strip-amber);
 }
 
 .conflict-card.is-resolved {
   opacity: 0.85;
-  border-inline-start: 4px solid var(--color-emerald);
+  border-inline-start: var(--border-width-4) solid var(--color-emerald);
 }
 
 .conflict-card-header {
@@ -7472,7 +7472,7 @@ button.breadcrumb-back-btn:not(:disabled):active {
 }
 
 .language-toggle-btn:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 
@@ -8304,7 +8304,7 @@ body {
   background: var(--qc-low-bg);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-6);
-  border-inline-start: 3px solid var(--qc-low-text);
+  border-inline-start: var(--border-width-3) solid var(--qc-low-text);
   overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -8565,7 +8565,7 @@ body {
 .language-toggle-btn:focus-visible,
 .theme-toggle:focus-visible,
 .shortcuts-modal-card .close-button:focus-visible {
-  outline: 3px solid var(--green);
+  outline: var(--border-width-3) solid var(--green);
   outline-offset: var(--space-0-5);
 }
 

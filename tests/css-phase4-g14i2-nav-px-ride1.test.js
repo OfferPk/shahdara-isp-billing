@@ -69,7 +69,7 @@ test('G14i2: px census falls by the slice, fences hold', () => {
   assert.equal(px.filter(([p]) => p === 'letter-spacing').length, 8);
   assert.equal(px.filter(([p]) => p === 'transform').length, 1);
   assert.equal(px.filter(([p]) => p === 'vertical-align').length, 0);
-  assert.equal(count(/var\(--/g), 3129);
+  assert.equal(count(/var\(--/g), 3148) // G14i3 re-pin: 19 token reads;
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 11);
   assert.equal(count(/\brgba\(/g), 0);

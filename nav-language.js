@@ -15016,7 +15016,23 @@ export const VISIBLE_TEXT_UR = {
   'Ticket': 'ٹکٹ',
   'Photo': 'تصویر',
   'File reference (on phone)': 'فائل حوالہ (فون پر)',
-  'Record attachment': 'منسلکہ درج کریں'
+  'Record attachment': 'منسلکہ درج کریں',
+  // CSS Phase 4 G22q8 (content-words slice 221): the wider
+  // census continues with attachment removal and route completion proof
+  // words, like entries above. Proper names, emoji labels,
+  // short codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed, so
+  // visible only.
+  'Customer or ticket page': 'گاہک یا ٹکٹ صفحہ',
+  'Remove attachment id': 'منسلکہ شناخت حذف کریں',
+  'Route completion proof': 'روٹ تکمیل ثبوت',
+  'Record a route day proof': 'روٹ دن ثبوت درج کریں',
+  'Planned stops, one per line': 'منصوبہ بند اسٹاپ، ہر سطر میں ایک',
+  'Visited stops, one per line': 'دورہ شدہ اسٹاپ، ہر سطر میں ایک',
+  'Skipped stops, one per line: stop | reason': 'چھوڑے گئے اسٹاپ، ہر سطر میں ایک: اسٹاپ | وجہ',
+  'Record proof': 'ثبوت درج کریں',
+  'Route days': 'روٹ دن',
+  'Show route': 'روٹ دکھائیں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

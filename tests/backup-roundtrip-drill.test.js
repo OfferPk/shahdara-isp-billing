@@ -1,5 +1,5 @@
 /**
- * M15 — Full Backup Round-Trip Drill: All 60 Sections (test-only).
+ * M15 — Full Backup Round-Trip Drill: All 64 Sections (test-only).
  *
  * M5's completeness pin proves every section a backup can emit is
  * registered (38 DELTA_MERGE_FAMILIES record families) or a documented
@@ -10,7 +10,7 @@
  * count pin covers every section a backup can emit). This
  * drill proves the whole journey loses nothing:
  *
- *   kitchen-sink state + all 60 settings sections
+ *   kitchen-sink state + all 64 settings sections
  *     -> createJsonBackup (core.js, the app's real export)
  *     -> JSON text (serialize -> parse, exactly as a file transfer)
  *     -> previewJsonBackupMerge into a FRESH state (core.js — the
@@ -20,13 +20,13 @@
  *        *Stored flag is false, which is exactly the option shape used
  *        here: no current sections supplied, plus a real branch-guard
  *        record so the lineage classification runs as the app runs it)
- *     -> every one of the 60 sections deep-equals the section the
+ *     -> every one of the 64 sections deep-equals the section the
  *        backup file actually carries, and the restored ledger state
  *        deep-equals the original state (modulo the restore-side
  *        default fills the SISP-200 certification documents).
  *
  * Sections are enumerated FROM the backup document itself, with the
- * count pinned at 60: a future section added to createJsonBackup
+ * count pinned at 64: a future section added to createJsonBackup
  * without drill coverage fails this file loudly. Each fixture carries
  * a distinctive marker value, and every emitted section is asserted
  * non-empty, so a section silently restoring empty/default is caught.
@@ -62,7 +62,10 @@ const SINGLE_OBJECT_SECTIONS = [
   'fieldExpenses', 'arrearsWriteoffs',
   // Backup Tier-1 slice 3 money registers: same documented exclusion.
   'easypaisaInbox', 'offlinePaymentQueue', 'paymentClaims',
-  'creditEntries', 'creditApplications'
+  'creditEntries', 'creditApplications',
+  // Backup Tier-1 slice 4 registers: same documented exclusion.
+  'loanTracker', 'connectionCreditTransfers', 'offlineSyncQueue',
+  'easypaisaInboxSettings'
 ];
 
 // ---------------------------------------------------------------------------
@@ -161,6 +164,10 @@ function kitchenSink() {
     paymentClaims: [{ id: 'CLM-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', dateClaimed: '2026-10-08', amount: 1500, amountCents: 150000, channel: 'easypaisa', reference: 'TID-TEST-9', outcome: 'pending', linkedId: '', followUpNote: '', closed: false, closeReason: '', mohalla: '' }],
     creditEntries: [{ id: 'CE-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', source: 'overpayment', sourcePaymentId: 'pay-m15-1', amountCents: 50000, date: '2026-10-08', note: '' }],
     creditApplications: [{ id: 'CA-M15-1', creditEntryId: 'CE-M15-1', customerId: 'cust-x', billId: 'bill-2026-10', billLabel: '2026-10', amountCents: 20000, date: '2026-10-09', note: '' }],
+    loanTracker: [{ id: 'LOAN-M15-1', customerId: 'cust-x', customerName: 'M15 Drill Customer', ticketId: '', connectionId: '', deviceType: 'onu', loanSerial: 'ONU-M15-1', originalSerial: '', dateIssued: '2026-10-05', expectedReturnDate: '2026-10-20', returnDate: '', status: 'out', note: '', mohalla: '' }],
+    connectionCreditTransfers: [{ id: 'CCT-M15-1', customer: 'cust-x', fromConnection: 'conn-a', toConnection: 'conn-b', amountCents: 50000, date: '2026-10-06', operator: 'Test Owner', note: '' }],
+    offlineSyncQueue: [{ id: 'sync_m15_1', type: 'record_payment', action: 'record_payment', summary: 'Queued drill payment', timestamp: '2026-10-08T09:00:00.000Z', payload: { amount: 1500 }, status: 'pending', retryCount: 0, nextRetryAt: null, lastError: null, retryHistory: [] }],
+    easypaisaInboxSettings: { sheetUrl: 'https://example.invalid/sheet', ownerNumber: '03000000001', autoMatchPhone: false },
     digitalPaymentsSettings: { ownerRaastId: 'TEST-RAAST-1' },
     receiptFooter: { footerText: 'Test footer' },
     partnerSettings: { includeInstallationCapexInSplit: true },
@@ -211,20 +218,20 @@ const sectionIsNonEmpty = (value) => (Array.isArray(value)
   ? value.length > 0
   : (value && typeof value === 'object' ? Object.keys(value).length > 0 : Boolean(value)));
 
-test('M15: the kitchen-sink backup emits exactly the 60 sections, enumerated from the document itself', () => {
+test('M15: the kitchen-sink backup emits exactly the 64 sections, enumerated from the document itself', () => {
   const { backupText } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = Object.keys(document.settings ?? {}).sort();
-  assert.equal(emitted.length, 60, 'the backup carries exactly 60 settings sections');
+  assert.equal(emitted.length, 64, 'the backup carries exactly 64 settings sections');
   assert.deepEqual(emitted, [
     'advanceAllocations', 'arrearsWriteoffs', 'badDebts', 'bankCredits', 'billingGroups',
     'branchGuard', 'cashReconciliations', 'charityReserve', 'collectorSettlements',
-    'commissionRules', 'complaints', 'converterSides', 'creditApplications',
+    'commissionRules', 'complaints', 'connectionCreditTransfers', 'converterSides', 'creditApplications',
     'creditEntries', 'creditTransfers', 'dailyCashHandovers', 'deadPorts',
-    'digitalPayments', 'easypaisaInbox', 'emergencyRunbook', 'expenseBudgets',
+    'digitalPayments', 'easypaisaInbox', 'easypaisaInboxSettings', 'emergencyRunbook', 'expenseBudgets',
     'feederCables', 'fiberDrums', 'fieldBagMovements', 'fieldExpenses',
     'fieldTools', 'homeBudget', 'installRequests', 'inventory',
-    'linemanPayouts', 'loans', 'monthlyClosingNotes', 'offlinePaymentQueue',
+    'linemanPayouts', 'loanTracker', 'loans', 'monthlyClosingNotes', 'offlinePaymentQueue', 'offlineSyncQueue',
     'overheads', 'partPaymentAllocations', 'partnerLedger', 'partnerSettings',
     'partnerSettlements', 'paymentClaims', 'pendingWorks', 'pettyCash', 'polesRegistry',
     'receiptFooter', 'referralCredits', 'roznamchaDays', 'saadPayments',
@@ -232,7 +239,7 @@ test('M15: the kitchen-sink backup emits exactly the 60 sections, enumerated fro
     'splitterBoxGps', 'splitterPolish', 'stormInspections', 'supplierKhata',
     'suspensePayments', 'tickets', 'upsNodes', 'upstreamProviders',
     'voidPayments', 'waTemplates'
-  ], 'the emission surface is the known 60 (38 families + 7 single-object + 15 Tier-1 safe-merge sections)');
+  ], 'the emission surface is the known 64 (38 families + 7 single-object + 19 Tier-1 safe-merge sections)');
   // Every emitted section is either a registered record family or one
   // of the six documented single-object sections — no third category.
   const registered = DELTA_MERGE_FAMILIES.map((family) => family.key);
@@ -247,7 +254,7 @@ test('M15: the kitchen-sink backup emits exactly the 60 sections, enumerated fro
   }
 });
 
-test('M15: full round-trip — all 60 sections restore deep-identical onto a fresh device', () => {
+test('M15: full round-trip — all 64 sections restore deep-identical onto a fresh device', () => {
   const { backupText, guardAfter } = kitchenSink();
   const document = JSON.parse(backupText);
   const emitted = document.settings ?? {};
@@ -261,7 +268,7 @@ test('M15: full round-trip — all 60 sections restore deep-identical onto a fre
   assert.equal(preview.branchGuard.blocked, false);
 
   const keys = Object.keys(emitted).sort();
-  assert.equal(keys.length, 60, 'the drill asserts all 60 sections individually');
+  assert.equal(keys.length, 64, 'the drill asserts all 64 sections individually');
   for (const key of keys) {
     const restored = restoredSection(preview, key);
     assert.ok(restored !== null && restored !== undefined,
@@ -333,7 +340,7 @@ test('M15: the restored device re-exports an identical backup (the journey is st
   const secondText = createJsonBackup(preview.state, REF, options);
   const second = JSON.parse(secondText);
   assert.deepEqual(Object.keys(second.settings ?? {}).sort(), Object.keys(first.settings ?? {}).sort(),
-    'the re-export carries the same 60 sections');
+    'the re-export carries the same 64 sections');
   assert.deepEqual(second.settings, first.settings,
     'every section is byte-stable across export -> restore -> export');
   assert.deepEqual(

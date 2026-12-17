@@ -96,7 +96,7 @@ test('G14c7: shadow and outline literals are the named exceptions', () => {
 test('G14c7: remaining px literals are layout, fully categorised', () => {
   const px = decls.filter(([, v]) => !v.includes('var(')
     && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 284);
+  assert.equal(px.length, 285); // slot6 RTL: tx-details 58px indent is now its own padding-inline-start decl
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
@@ -105,7 +105,7 @@ test('G14c7: remaining px literals are layout, fully categorised', () => {
     'contain-intrinsic-size': 11, 'outline-offset': 9,
     'min-width': 9, 'max-width': 9, gap: 7, 'box-shadow': 6,
     'letter-spacing': 6, flex: 5, outline: 4, margin: 4,
-    'padding-left': 3, transform: 3, 'margin-top': 3,
+    'padding-left': 3, transform: 3, 'margin-top': 3, 'padding-inline-start': 1,
     'padding-bottom': 2, 'padding-top': 2, 'padding-right': 2,
     'backdrop-filter': 1, 'scroll-padding-top': 1,
     'scroll-padding-bottom': 1, 'margin-left': 1,

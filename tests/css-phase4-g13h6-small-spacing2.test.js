@@ -56,7 +56,7 @@ test('G13h6: neither sheet has a convertible spacing literal left', () => {
 
 test('G13h6: small-lane spacing census', () => {
   const all = SMALL.flatMap(spacingPx);
-  assert.equal(all.length, 82); // G13i7 spacing 5: 99 - 17 converted
+  assert.equal(all.length, 81); // G13i7 spacing 5: 99 - 17 converted; slot6 payments-list RTL: phone padding shorthand now counts its 5px once
   assert.equal(all.filter((v) => TOK.has(v)).length, 0); // G13i7 spacing 5 converted the last 17 in ui-feedback
 });
 

@@ -56,7 +56,7 @@ test('production build publishes every module, stylesheet and asset the app refe
   try {
     await build({ root: ROOT, dist, quiet: true });
     const files = new Set(await listFiles(dist));
-    for (const entry of ['index.html', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon.svg', 'app.bundle.css']) assert.ok(files.has(entry), `dist contains ${entry}`);
+    for (const entry of ['index.html', 'app.js', 'sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'app.bundle.css']) assert.ok(files.has(entry), `dist contains ${entry}`);
 
     const unresolved = [];
     let checked = 0;

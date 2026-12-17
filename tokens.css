@@ -427,6 +427,19 @@
   --color-chevron-ink: #85948e;
   --color-metric-label-ink: #60756c;
 
+  /* G14k7: Naming-B four-site hues: the next most
+     frequent styles.css hues with no exact token
+     (four sites each, file order: paid border,
+     offline border, offline bg), named at their
+     exact rendered values and ridden by
+     styles.css in this same slice; defined once,
+     never redefined for dark or print, so no
+     rendered colour changes in either theme. No
+     near token is aliased. */
+  --color-paid-border: #a8d6ba;
+  --color-offline-border: #dfb4b1;
+  --color-offline-bg: #fff1f0;
+
   /* Elevation */
   --elevation-0: none;
   --elevation-1: 0 8px 24px rgba(22, 52, 43, .065);

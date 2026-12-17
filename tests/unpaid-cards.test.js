@@ -116,7 +116,7 @@ test('unpaid cards: lifetime + tenure pills are coloured — Lifetime green, ten
   // border-color — the regexes below match the shorthand.
   assert.ok(app.includes('customer-card-lifetime-pill'), 'lifetime pill carries its class');
   assert.ok(app.includes('customer-card-tenure-pill'), 'tenure pill carries its class');
-  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid #a8d6ba;[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green');
+  assert.match(styles, /\.customer-card-lifetime-pill \{[^}]*border: 1px solid var\(--color-paid-border\);[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'lifetime pill is the health-good green (G14k7 paid-border ride, same colour)');
   assert.match(styles, /\.customer-card-tenure-pill \{[^}]*border: 1px solid var\(--color-partial-border\);[^}]*background: var\(--color-partial-bg\);[^}]*color: var\(--color-partial-ink\);/s, 'tenure pill is the status-partial blue (G14i6 names)');
 });
 

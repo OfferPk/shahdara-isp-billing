@@ -451,8 +451,8 @@ test('redesign: tabular numerals — on values, hero amount, receipt badge and T
 
 test('redesign: TID container — filled monospace + empty dashed state; long TID wraps without overflow', () => {
   const block = ruleBlock(stylesSrc, '.qc-tid-block {');
-  assert.ok(block.includes('background: #f8fafc'), 'TID block background must be #f8fafc');
-  assert.ok(block.includes('border: 1px solid #e2e8f0'), 'TID block border must be #e2e8f0');
+  assert.ok(block.includes('background: var(--color-slate-50)'), 'TID block background rides the slate-50 token (G14g8 hex9, root #f8fafc)');
+  assert.ok(block.includes('border: 1px solid var(--ds-line)'), 'TID block border rides the ds-line token (G14g8 hex9, root #e2e8f0)');
   assert.ok(block.includes('border-radius: var(--radius-xs)'), 'TID block radius must be 8px');
   assert.ok(block.includes('padding: var(--space-2) var(--space-3)'), 'TID block padding must be 8px 12px');
   const value = ruleBlock(stylesSrc, '.qc-tid-value {');
@@ -600,9 +600,9 @@ test('redesign: VIP badge — crown SVG alone (no "VIP" text, no emoji); renders
   const withoutNumber = cardHtml(baseReceipt({ customerNumber: undefined }));
   assert.ok(withoutNumber.includes('<span class="qc-vip-badge"'), 'VIP badge must render even without a customer number');
   const badge = ruleBlock(stylesSrc, '.qc-vip-badge {');
-  assert.ok(badge.includes('background: #fef3c7'), 'VIP badge background must be #fef3c7');
-  assert.ok(badge.includes('color: #b45309'), 'VIP badge text must be #b45309');
-  assert.ok(badge.includes('border: 1px solid #fde68a'), 'VIP badge border must be #fde68a');
+  assert.ok(badge.includes('background: var(--color-warning-bg)'), 'VIP badge background rides the warning-bg token (G14g8 hex9, root #fef3c7)');
+  assert.ok(badge.includes('color: var(--ds-warning)'), 'VIP badge text rides the warning token (G14g8 hex9, root #b45309)');
+  assert.ok(badge.includes('border: 1px solid var(--ds-warning-border)'), 'VIP badge border rides the warning-border token (G14g8 hex9, root #fde68a)');
   assert.ok(badge.includes('border-radius: 6px'), 'VIP badge radius must be 6px');
   assert.ok(badge.includes('padding: 2px 6px'), 'VIP badge padding must be 2px 6px');
   assert.ok(badge.includes('font-size: 11px'), 'VIP badge text must be 11px');
@@ -772,9 +772,9 @@ test('redesign: Account-ID pill — monospace digits, #fffbeb / #b45309 / #fde68
   assert.ok(!html.includes('<span class="qc-num-badge">#42</span>'), 'Account-ID pill must not carry a # prefix');
   const pill = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-num-badge {');
   assert.ok(pill.includes('font-family: ui-monospace'), 'Account-ID digits must be monospace');
-  assert.ok(pill.includes('background: #fffbeb'), 'Account-ID background must be #fffbeb');
-  assert.ok(pill.includes('color: #b45309'), 'Account-ID text must be #b45309');
-  assert.ok(pill.includes('border: 1px solid #fde68a'), 'Account-ID border must be #fde68a');
+  assert.ok(pill.includes('background: var(--qc-amber-soft-bg)'), 'Account-ID background rides the amber-soft token (G14g8 hex9, root #fffbeb)');
+  assert.ok(pill.includes('color: var(--ds-warning)'), 'Account-ID text rides the warning token (G14g8 hex9, root #b45309)');
+  assert.ok(pill.includes('border: 1px solid var(--ds-warning-border)'), 'Account-ID border rides the warning-border token (G14g8 hex9, root #fde68a)');
   const base = ruleBlock(stylesSrc, '.qc-num-badge {');
   assert.ok(base.includes('border-radius: 6px'), 'Account-ID radius must be 6px');
   assert.ok(base.includes('font-weight: 800'), 'Account-ID digits must be weight 800');

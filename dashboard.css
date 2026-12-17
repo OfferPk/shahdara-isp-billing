@@ -1504,7 +1504,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 [data-theme="dark"] .heatmap-filter-btn.is-active {
   background: var(--dk-surface-2);
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .heatmap-btn-high.is-active {
@@ -1746,7 +1746,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 [data-theme="dark"] .sim-preset-btn {
   background: var(--dk-surface);
   border-color: var(--dk-line);
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 @media (hover: hover) {
@@ -1764,7 +1764,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 [data-theme="dark"] .sim-number-input {
   background: var(--surface);
   border-color: var(--dk-line);
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .delta-positive {
@@ -1844,11 +1844,11 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 [data-theme="dark"] .ltv-kpi-val {
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 [data-theme="dark"] .modal-section-title {
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 /* Forward Cashflow Projections & Scenario Modeler Styles */
@@ -3573,7 +3573,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 [data-theme="dark"] .srv6-stat-val {
-  color: var(--line);
+  color: var(--dk-ink);
 }
 
 /* Carrier Segment Routing Flexible Algorithm (Flex-Algo - RFC 9350) Styles */

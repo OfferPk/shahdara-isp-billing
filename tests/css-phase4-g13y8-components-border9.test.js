@@ -31,7 +31,7 @@ test('G13y8-1: census — literal 84 to 60, token sites 168 to 192', () => {
   // G13z9 rode the final 12 literal sites onto the token,
   // closing the lane: 0 literal / 252 token sites.
   assert.equal(lit('1px'), 0);
-  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 252);
+  assert.equal((css.match(/var\(--border-width\)/g) || []).length, 253); // Slot5 re-pin: due-list chips add one token site (2026-12-17).
   // G13z2: the qr frame rides --border-width-3, so no
   // literal 3px border remains in this sheet.
   assert.equal(lit('3px'), 0);

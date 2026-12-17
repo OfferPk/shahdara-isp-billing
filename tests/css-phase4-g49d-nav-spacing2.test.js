@@ -47,7 +47,8 @@ test('G49d: calc and max addends ride spacing tokens', () => {
   assert.ok(css.includes('bottom: calc(100% + var(--space-2));'));
   assert.ok(css.includes('top: calc(var(--topbar-height, 66px) + var(--space-2));'));
   assert.ok(css.includes('padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));'));
-  assert.ok(css.includes('padding: var(--space-3) 18px max(var(--space-6), env(safe-area-inset-bottom));'));
+  // G14g0 re-pin: the 18px component rides --space-4-5.
+  assert.ok(css.includes('padding: var(--space-3) var(--space-4-5) max(var(--space-6), env(safe-area-inset-bottom));'));
 });
 
 test('G49d: negative margin uses calc negation, off-scale stays literal', () => {

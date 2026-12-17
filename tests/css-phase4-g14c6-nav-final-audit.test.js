@@ -23,7 +23,7 @@ test('G14c6: fences hold — no hex, flagged eleven, clip census', () => {
   // G14d1+G14d2+G14d6: 66 exact radius literals ride tokens
   // (close slice adds the final 18, incl. 11px on --radius-11).
   // G14e0 re-pin: profile sheet rides --z-1055.
-  assert.equal(count(/var\(--/g), 2910); // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
+  assert.equal(count(/var\(--/g), 2934); // G14g0 re-pin: 24 space token reads // G14f6 re-pin: 24 px token reads // G14f3 re-pin: five mono token reads // G14f1 re-pin: ten token reads
   assert.equal(count(/overflow-wrap: anywhere/g), 562);
   assert.equal(count(/overflow-wrap: break-word/g), 177);
   assert.equal(count(/white-space: nowrap/g), 23);
@@ -67,16 +67,16 @@ test('G14c6: font, leading and border lanes fully token-ridden', () => {
 
 test('G14c6: remaining px literals pinned by category', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 391); // G14f6: 24 exact px ride tokens // G14f1
+  assert.equal(px.length, 386); // G14g0: five var-free spacing decls ride space tokens // G14f6: 24 exact px ride tokens // G14f1
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
   assert.deepEqual(by, {
     width: 59, height: 45, 'min-height': 25, 'border-radius': 8, // G14f6 sizes ride btn tokens; G14d6 close
     'outline-offset': 13, 'backdrop-filter': 5, 'box-shadow': 58, // G14f1
-    'letter-spacing': 17, gap: 11, padding: 21,
+    'letter-spacing': 17, gap: 10, padding: 19, // G14g0 space rides
     'margin-inline-start': 2, right: 1, 'min-width': 11,
-    'inset-inline-end': 1, transform: 7, 'max-width': 42,
-    'grid-template-columns': 12, margin: 4, 'max-height': 12,
+    transform: 7, 'max-width': 42, // G14g0: inset rides --space-4-5
+    'grid-template-columns': 12, margin: 3, 'max-height': 12, // G14g0 space ride
     'margin-top': 9, bottom: 3, 'margin-bottom': 5, flex: 4,
     filter: 2, 'padding-top': 4, 'padding-left': 1,
     'padding-right': 1, top: 1, 'padding-bottom': 1,

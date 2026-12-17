@@ -101,6 +101,14 @@ test('#228 self-hosted Nastaliq font: subset css exists, is built, loads only in
     assert.ok(css.includes(`html.lang-ur ${sel}:not(.thermal-receipt):not(.thermal-receipt *)`), `cell pin mirrors thermal exclusions: ${sel}`);
   }
   assert.match(css.slice(cells), /html\.lang-ur th \*:not\(\.thermal-receipt\):not\(\.thermal-receipt \*\) \{[^}]*'Noto Naskh Arabic'[^}]*!important/, 'table cells and contents keep Naskh-first stack');
+  // Eyebrow labels carry English tracking (styles.css .eyebrow
+  // letter-spacing: 1.1px). WebKit/Safari inserts letter-spacing between
+  // Urdu letters and breaks the cursive joins, so translated eyebrows
+  // render as disconnected fragments on iPhone. urdu-font.css loads only
+  // in Urdu mode, so resetting tracking there leaves English untouched.
+  assert.match(css, /html\.lang-ur \.eyebrow \{\s*letter-spacing: normal;\s*\}/, 'Urdu eyebrows drop English letter-spacing so Safari keeps letter joins');
+  const styles = read('styles.css');
+  assert.match(styles, /\.eyebrow\{[^}]*letter-spacing:1\.1px/, 'base eyebrow tracking stays for English mode');
   assert.ok(css.length > 100_000, 'subset font data is embedded');
   assert.ok(ENTRY_FILES.includes('urdu-font.css'), 'build ships urdu-font.css');
   const index = read('index.html');

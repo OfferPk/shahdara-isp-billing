@@ -124,8 +124,8 @@ test('at <= 620 px the shortcuts stay readable: 44 px+ targets, no truncation', 
   assert.ok(!css.includes('.home-top-shortcut .home-primary-subtitle'), 'no rule hides the subtitle any more');
   const block = ruleBlock(css, '.home-primary-actions .home-primary-btn {');
   assert.ok(block.includes('flex-direction: row'), 'all four cards share one horizontal row');
-  assert.ok(block.includes('height: 56px'), 'unified row height is 56px');
-  assert.ok(block.includes('min-height: 56px'), 'unified row target is 56px (>= 44px)');
+  assert.ok(block.includes('height: calc(var(--btn-min-h-lg) + var(--space-2))'), 'unified row height is 56px (G14g7 scale sum)');
+  assert.ok(block.includes('min-height: calc(var(--btn-min-h-lg) + var(--space-2))'), 'unified row target is 56px (G14g7 scale sum, >= 44px)');
   assert.ok(block.includes('padding: 0 calc(var(--space-2-5) + var(--space-1))'), 'unified row padding is 0 14px (G13cv scale sum, value-identical)');
   assert.ok(block.includes('gap: var(--space-2-5)'), 'unified row gap is 10px (G35c tokenised, value-identical)');
   assert.ok(html.includes('home-top-shortcut'), 'the QC-11 hook class stays on the Quick Collect button');

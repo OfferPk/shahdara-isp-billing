@@ -49,12 +49,12 @@ test('G28b: x-containers contain x, y-containers contain both', () => {
 
 test('G28b: long-list rows skip offscreen rendering', () => {
   const rows = [
-    ['.worklist-item', '43px'],
+    ['.worklist-item', 'calc\\(var\\(--btn-min-h\\) - var\\(--space-0-25\\)\\)'], // G14g7: exact sum
     ['.advance-holder-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'], // G14g1: exact sum
     ['.expired-hold-row', 'var\\(--space-6\\)'],
     ['.hwaudit-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
     ['.revleak-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
-    ['.upsell-row', '31px'],
+    ['.upsell-row', 'calc\\(var\\(--space-8\\) - var\\(--space-0-25\\)\\)'], // G14g7: exact sum
     ['.winback-row', 'calc\\(var\\(--space-6\\) \\+ var\\(--space-0-5\\)\\)'],
     ['.power-outage-item', 'var\\(--space-6\\)'], // G14f7: intrinsic size rides exact step
     ['.recent-payment-row', 'var\\(--space-6\\)'],

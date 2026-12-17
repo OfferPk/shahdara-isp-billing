@@ -53,10 +53,12 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // in :root, so each grows by three again.
   // G14f0 re-pin: the three remaining mono stacks named
   // in :root, so each grows by three again.
+  // G14f9 re-pin: the two nav spacing half-steps named
+  // in :root, so each grows by two.
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [366, 121, 121, 1, 1, 100]);
-  assert.equal(allDefs.length, 710);
-  assert.equal(names.length, 374);
+    [368, 121, 121, 1, 1, 100]);
+  assert.equal(allDefs.length, 712);
+  assert.equal(names.length, 376);
   // The only non-custom declaration in the sheet is the
   // print reset's ink colour; tokens.css styles nothing.
   assert.deepEqual(blocks.flatMap(([, , other]) => other),
@@ -77,7 +79,9 @@ test('G14c3-1: sheet shape is six blocks, custom properties only', () => {
   // so it grows by three again.
   // G14f0 re-pin: the three mono names are root-only too,
   // so it grows by three again.
-  assert.deepEqual(counts, { 1: 223, 2: 29, 3: 59, 4: 63 });
+  // G14f9 re-pin: the two half-steps are root-only too,
+  // so it grows by two.
+  assert.deepEqual(counts, { 1: 225, 2: 29, 3: 59, 4: 63 });
 });
 
 test('G14c3-2: value-kind census accounts for every definition', () => {
@@ -88,8 +92,10 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // that kind grows by three in :root and below.
   // G14f0 re-pin: the three mono stacks are other, so
   // that kind grows by three in :root and below.
+  // G14f9 re-pin: the two half-steps are numeric, so
+  // that kind grows by two in :root and below.
   assert.deepEqual(kinds(blocks[0][1]), {
-    other: 22, numeric: 125, hex: 138, rgb: 20,
+    other: 22, numeric: 127, hex: 138, rgb: 20,
     alias: 53, 'composite-var': 8,
   });
   for (const i of [1, 2]) {
@@ -102,7 +108,7 @@ test('G14c3-2: value-kind census accounts for every definition', () => {
   // hex literals (the closed G14c2 census), then the
   // numeric scales.
   assert.deepEqual(kinds(allDefs), {
-    other: 24, numeric: 127, hex: 258, rgb: 30,
+    other: 24, numeric: 129, hex: 258, rgb: 30,
     alias: 263, 'composite-var': 8,
   });
   // No short or alpha hex spelling anywhere in the sheet.
@@ -145,8 +151,10 @@ test('G14c3-4: root duplicate values are closed by category', () => {
   // G14d0 re-pin: --radius-2 joins the cross-scale 2px
   // group and --radius-11 pairs with the 11px text step
   // (37 -> 38 groups, 97 -> 100 members).
+  // G14f9 re-pin: the half-steps join their cross-scale
+  // groups (100 -> 102 members, groups unmoved).
   assert.equal(dups.length, 38);
-  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 100);
+  assert.equal(dups.reduce((sum, [, ns]) => sum + ns.length, 0), 102);
   // Eleven hex groups (G14c2: flipping/frozen pairs),
   // twenty numeric groups (cross-scale steps sharing a
   // length, kept un-aliased so scales move independently)
@@ -160,7 +168,8 @@ test('G14c3-4: root duplicate values are closed by category', () => {
     members[c] = (members[c] || 0) + ns.length;
   }
   assert.deepEqual(cats, { hex: 11, numeric: 20, alias: 7 });
-  assert.deepEqual(members, { hex: 25, numeric: 50, alias: 25 });
+  // G14f9 re-pin: numeric members grow by two.
+  assert.deepEqual(members, { hex: 25, numeric: 52, alias: 25 });
 });
 
 test('G14c3-5: consumer census closes the sheet', () => {
@@ -203,10 +212,12 @@ test('G14c3-5: consumer census closes the sheet', () => {
   // list until their dashboard consumer slice rides them.
   // G14f0 re-pin: the three mono names join the unused
   // list until their nav/small consumer slices ride them.
+  // G14f9 re-pin: the two spacing half-steps join the
+  // list until the nav consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
-    '--radius-xl', '--z-sticky',
+    '--radius-xl', '--space-3-5', '--space-4-5', '--z-sticky',
   ]);
 });

@@ -103,9 +103,12 @@ test('G13v0-3: definition census by block', () => {
   // G14f0 re-pin: the three remaining mono stacks named
   // in :root, so both grow by three again
   // (363 -> 366, 371 -> 374).
+  // G14f9 re-pin: the two nav spacing half-steps named
+  // in :root, so both grow by two
+  // (366 -> 368, 374 -> 376).
   assert.deepEqual(blocks.map(([, defs]) => defs.length),
-    [366, 121, 121, 1, 1, 100]);
-  assert.equal(names.length, 374);
+    [368, 121, 121, 1, 1, 100]);
+  assert.equal(names.length, 376);
   // Root families, largest first: the audit found no
   // orphan family; every prefix is a live scale or a
   // named component family.
@@ -119,7 +122,8 @@ test('G13v0-3: definition census by block', () => {
     ['text', 'color', 'ds', 'qc', 'dash', 'leading', 'space',
       'btn', 'radius', 'z', 'surface', 'small'].map((f) => fam[f]),
     // G14d7 re-pin: qc and z families each grow by one.
-    [48, 45, 33, 30, 25, 15, 15, 15, 16, 12, 10, 10]);
+    // G14f9 re-pin: the space family grows by two.
+    [48, 45, 33, 30, 25, 15, 17, 15, 16, 12, 10, 10]);
 });
 
 test('G13v0-4: duplicate exact values are semantic aliases', () => {
@@ -144,6 +148,9 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // G14f0 re-pin: the three mono stacks are likewise new
   // spellings, so distinct spellings grow by three again
   // and no duplicate group forms (301 -> 304).
+  // G14f9 re-pin: both half-step values already exist on
+  // other scales, so distinct spellings stay put and the
+  // two cross-scale groups each gain a member instead.
   assert.equal(byValue.size, 304);
   const dupGroups = [...byValue.values()].filter((ns) => ns.length > 1);
   // G13z0 re-pin: --border-width-3 shares the exact 3px
@@ -159,8 +166,10 @@ test('G13v0-4: duplicate exact values are semantic aliases', () => {
   // group and --radius-11 pairs with the 11px text step,
   // adding one duplicate group (37 -> 38, 97 -> 100
   // members; different scales, kept un-aliased).
+  // G14f9 re-pin: the half-steps join their cross-scale
+  // groups (100 -> 102 members, groups unmoved).
   assert.equal(dupGroups.length, 38);
-  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 100);
+  assert.equal(dupGroups.reduce((a, ns) => a + ns.length, 0), 102);
   // Root hex-valued tokens: 138 names over 124 colours,
   // 11 duplicate groups. The remaining groups stay
   // un-aliased: each pairs a frozen member (no dark
@@ -231,10 +240,12 @@ test('G13v0-5: unused names are the registry and scale steps', () => {
   // until their dashboard consumer slice rides them.
   // G14f0 re-pin: the three mono names join the list
   // until their nav/small consumer slices ride them.
+  // G14f9 re-pin: the two spacing half-steps join the
+  // list until the nav consumer slice rides them.
   assert.deepEqual(names.filter((n) => !used.has(n) && !selfUsed.has(n)), [
     '--bp-1024', '--bp-1150', '--bp-380', '--bp-480', '--bp-620',
     '--bp-640', '--bp-700', '--bp-800', '--bp-900',
     '--color-partial',
-    '--radius-xl', '--z-sticky',
+    '--radius-xl', '--space-3-5', '--space-4-5', '--z-sticky',
   ]);
 });

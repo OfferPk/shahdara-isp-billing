@@ -110,7 +110,7 @@ test('sheet: install cards are 12px neutral cards, not 999px ovals', () => {
     'install values are bold dark tabular numbers');
   assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-emerald{background:#dcfce7;border-color:#5fa876}'),
     'the install-cost summary row keeps the soft emerald tint');
-  assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:#e7c77e}'),
+  assert.ok(styles.includes('.profile-info-group--install .profile-readonly-field--summary-amber{background:#fef3c7;border-color:var(--color-pending-border)}'), // G14j5 pending-border ride
     'the partial total row takes the soft amber tint');
   assert.ok(styles.includes('[data-theme="dark"] .profile-info-group--install .profile-readonly-field dd{color:rgb(15 23 42)}'), // G42ap dark9 respelling, same value
     'the dark theme keeps dark values on the light cards (the shared dark dd rule would otherwise win)');

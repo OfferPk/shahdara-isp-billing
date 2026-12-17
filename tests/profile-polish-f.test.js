@@ -79,7 +79,7 @@ test('Polish F: styles.css stays at exactly 557 distinct hex colours — no new 
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 417 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
+  assert.equal(distinct.size, 415 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ `styles.css has ${distinct.size} distinct hex colours, expected exactly 557`);
 });
 
 test('Polish F: the F block uses only hex already in the file (ID-pill slots, wada greens/reds, neutrals)', () => {
@@ -156,7 +156,7 @@ test('Polish F: the six remaining groups take their rotation class (extraClass r
 
 test('Polish F: each group pill is a real pill in its rotation colour', () => {
   const pills = [
-    ['contact', '#fef3c7', '#e7c77e', '#704600'],
+    ['contact', '#fef3c7', 'var(--color-pending-border)', 'var(--color-pending-ink)'], // G14j5 pending ride
     ['location', '#fff0e8', '#dc9478', '#8a2b12'],
     ['network', 'var(--color-partial-bg)', 'var(--color-partial-border)', 'var(--color-partial-ink)'], // G14i8 ride3 close
     ['hardware', '#334155', '#334155', 'var(--color-neutral-0)'], // G42i token spelling

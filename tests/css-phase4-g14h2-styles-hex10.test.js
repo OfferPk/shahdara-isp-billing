@@ -20,9 +20,9 @@ const rootValue = (name) => {
 
 test('G14h2-1: hex census drops by the 5 ridden pair sites', () => {
   const hexes = bare.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 903 /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
-  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 431 /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
-  assert.equal(count(/var\(--/g), 6725 /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
+  assert.equal(hexes.length, 883 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride: 13 sites; G14j3 danger-border-soft ride: 13 sites ride */ /* G14j2 danger-ink-deep ride: 15 sites ride */, 'hex occurrences'); // G14i8 partial trio ride3 close
+  assert.equal(new Set(hexes.map((h) => h.toLowerCase())).size, 429 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, 'distinct hex' /* G14j2 danger-ink-deep fully ridden */);
+  assert.equal(count(/var\(--/g), 6745 /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft ride +13; G14j3 danger-border-soft ride +13 */, 'token reads'); // G14j2 danger-ink-deep +15, Top Defaulters card +15
 });
 
 test('G14h2-2: wada today warning trio rides exact root values', () => {
@@ -31,8 +31,8 @@ test('G14h2-2: wada today warning trio rides exact root values', () => {
   assert.equal(rootValue('--ds-warning-border'), '#fde68a');
   assert.match(bare, /\.wada-badge-today \{\s*background: var\(--color-warning-bg\);\s*color: var\(--color-warning\);\s*border: 1px solid var\(--ds-warning-border\);\s*\}/);
   // The dues-breakdown due pill carries the same warning pair; its
-  // pale border hue has no exact token and stays literal.
-  assert.match(bare, /\.dmb-due\{font-weight:600;color:var\(--color-warning\);background:var\(--color-warning-bg\);border:1px solid #e7c77e;/);
+  // pale border rides the root-only pending-border name (G14j5).
+  assert.match(bare, /\.dmb-due\{font-weight:600;color:var\(--color-warning\);background:var\(--color-warning-bg\);border:1px solid var\(--color-pending-border\);/); // G14j5 pending-border ride, same colour
 });
 
 test('G14h2-3: profile cards stay literal — dark text pins keep them light/dark by design', () => {

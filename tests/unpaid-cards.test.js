@@ -72,7 +72,7 @@ test('unpaid cards: pill rotation classes exist in CSS with the documented colou
   // grey-blue); the other six pairs are unchanged.
   const expected = [
     ['.customer-id-pill-0', 'var(--color-slate-100)', 'var(--color-slate-700)'], // G14f8 pair ride
-    ['.customer-id-pill-1', '#fef3c7', '#704600'],
+    ['.customer-id-pill-1', '#fef3c7', 'var(--color-pending-ink)'], // G14j5 pending-ink ride
     ['.customer-id-pill-2', '#dcfce7', '#145b38'],
     ['.customer-id-pill-3', 'var(--color-partial-bg)', 'var(--color-partial-ink)'], // G14i6 partial trio ride1
     ['.customer-id-pill-4', '#e2e8f0', 'var(--roster-slate-800)'],
@@ -136,7 +136,7 @@ test('unpaid cards: Outstanding amount is plain bold text inside the amber bar, 
   assert.ok(app.includes('<strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong>'), 'outstanding amount is plain bold text, not a badge');
   assert.ok(!app.includes('<span class="customer-billing-badge status-pending"><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></span>'), 'the yellow pill markup is gone from the Outstanding row');
   assert.ok(!/\.customer-card-row-amount \.customer-billing-badge\.status-pending \{/.test(styles), 'the T8 scoped trio rule is deleted with the pill');
-  assert.match(styles, /\.customer-card-row-amount strong \{[^}]*color: #704600;[^}]*font-size: var\(--text-md\);/s, 'the amount keeps the #704600 text colour at the 16px step (G35e)');
+  assert.match(styles, /\.customer-card-row-amount strong \{[^}]*color: var\(--color-pending-ink\);[^}]*font-size: var\(--text-md\);/s, 'the amount keeps the pending-ink text colour at the 16px step (G35e, G14j5 ride)');
   assert.match(styles, /\.customer-card-row \{[^}]*background: #fffbeb;[^}]*border: 1px solid #fde68a;/s, 'the row itself is the soft-amber bar');
   assert.match(styles, /\.customer-billing-badge\.status-pending,[^{]*\{[^}]*background:\s*var\(--ds-warning-bg\);/s, 'shared pending rule on ds-warning, so the Due badge stays warm (G22c token migration)');
   assert.match(components, /\.additional-pending-btn \{[^}]*background: var\(--ds-success-bg\);[^}]*color: var\(--ink\);[^}]*font-weight: 800;/s, '+ Additional is green with black bold text (tokens only — components.css stays hex-free)');

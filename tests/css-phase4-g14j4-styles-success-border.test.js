@@ -17,14 +17,14 @@ const lower = styles.toLowerCase();
 
 test('G14j4-1: census — success border closes, distinct falls by one', () => {
   const hexes = lower.match(/#[0-9a-f]{3,8}\b/g) || [];
-  assert.equal(hexes.length, 903, 'hex occurrences');
-  assert.equal(new Set(hexes).size, 431, 'distinct hex');
+  assert.equal(hexes.length, 883, 'hex occurrences');
+  assert.equal(new Set(hexes).size, 429, 'distinct hex');
   assert.equal(lower.split('#bbf7d0').length - 1, 0, 'success border literals left');
 });
 
 test('G14j4-2: every success border site rides its name', () => {
   assert.equal(styles.split('var(--color-success-border-soft)').length - 1, 13);
-  assert.equal((styles.match(/var\(--/g) || []).length, 6725,
+  assert.equal((styles.match(/var\(--/g) || []).length, 6745,
     'token reads');
 });
 

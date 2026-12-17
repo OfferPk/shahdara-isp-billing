@@ -48,7 +48,7 @@ test('G13z4-3: all seven focus rings ride the token, offsets unmoved', () => {
 
 test('G13z4-4: border census stays closed at zero literal widths', () => {
   const widths = [...css.matchAll(
-    /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
+    /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
     .map((m) => m[1]);
   assert.equal(widths.length, 95);
   assert.equal(widths.filter((v) => v.endsWith('px')).length, 0);

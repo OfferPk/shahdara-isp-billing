@@ -4735,12 +4735,16 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 }
 
+/* Logical sides: in Urdu RTL the accent bar belongs at the inline
+   start (right), beside the customer name — border-left pinned it to
+   the far edge next to the amount/buttons. Same for the amount
+   alignment and the phone buttons-group push below. */
 .worklist-item-disconnect {
-  border-left: var(--border-width-4) solid var(--color-overdue);
+  border-inline-start: var(--border-width-4) solid var(--color-overdue);
 }
 
 .worklist-item-reconnect {
-  border-left: var(--border-width-4) solid var(--color-emerald);
+  border-inline-start: var(--border-width-4) solid var(--color-emerald);
 }
 
 .worklist-item-main {
@@ -4813,7 +4817,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 
 .worklist-amount-col {
-  text-align: right;
+  text-align: end;
   min-width: calc(var(--btn-min-h-lg) + var(--space-8) + var(--space-2-5));
 }
 
@@ -5136,7 +5140,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
   #workListModal .worklist-amount-col {
     min-width: 0;
-    text-align: left;
+    text-align: start;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -5149,7 +5153,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 
   #workListModal .worklist-buttons-group {
-    margin-left: auto;
+    margin-inline-start: auto;
     flex-shrink: 0;
   }
 

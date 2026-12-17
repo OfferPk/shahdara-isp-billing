@@ -16,7 +16,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const css = strip(read('dashboard.css'));
 const tokens = strip(read('tokens.css'));
 const widths = [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
+  /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
   .map((m) => m[1]);
 
 test('G13q0-1: border census — 95 total, 95 token, 0 literal, lane closed', () => {

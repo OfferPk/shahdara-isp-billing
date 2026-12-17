@@ -56,21 +56,32 @@ test('G14h6-2: each sits in order in :root, after the grid minimums, before any 
   for (const n of NAMES) assert.ok(dark > at(n + ':'), n);
 });
 
-test('G14h6-3: the twelve literals they serve still stand in dashboard.css', () => {
+test('G14h6-3: the twelve literals they served now ride in dashboard.css', () => {
+  // G14h8 re-pin: each literal is replaced by its
+  // named token at the identical value, closing the
+  // dashboard px census.
   for (const decl of [
-    'letter-spacing: -0.3px;', 'min-height: 190px;',
-    'max-height: 380px;', 'flex: 1 1 280px;',
-    'max-width: 480px;', 'letter-spacing: 0.5px;',
-    'letter-spacing: -0.2px;', 'letter-spacing: 0.6px;',
-    'min-width: 180px;', 'min-width: 220px;',
-    'flex: 1 1 200px;', 'width: 170px;',
+    'letter-spacing: var(--tracking-neg-0-3);',
+    'min-height: var(--geom-190);',
+    'max-height: var(--geom-380);',
+    'flex: 1 1 var(--geom-280);',
+    'max-width: var(--geom-480);',
+    'letter-spacing: var(--tracking-0-5);',
+    'letter-spacing: var(--tracking-neg-0-2);',
+    'letter-spacing: var(--tracking-0-6);',
+    'min-width: var(--geom-180);',
+    'min-width: var(--geom-220);',
+    'flex: 1 1 var(--geom-200);',
+    'width: var(--geom-170);',
   ]) {
     assert.equal(dash.split(decl).length - 1, 1, decl);
   }
 });
 
-test('G14h6-4: no sheet rides the new names yet', () => {
-  for (const f of ['dashboard.css', 'nav.css', 'components.css',
+test('G14h6-4: only the dashboard consumer rides the new names', () => {
+  // G14h8 re-pin: dashboard.css is the consumer; every
+  // other sheet still leaves the names alone.
+  for (const f of ['nav.css', 'components.css',
     'styles.css', 'index.html']) {
     const txt = strip(read(f));
     for (const n of NAMES) {

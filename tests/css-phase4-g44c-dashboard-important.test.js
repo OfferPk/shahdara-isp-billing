@@ -63,5 +63,6 @@ test('G44c: print flags only where flagged or dark-twin rules compete', () => {
   assert.match(print, /\.briefing-modal-card \{[^}]*background: transparent !important;/);
   assert.match(print, /\.briefing-slip-wrapper \{[^}]*background: transparent !important;[^}]*border: none;[^}]*padding: 0;/);
   // G13k6: print slip shadow rides elevation-0 (exactly none).
-  assert.match(print, /\.briefing-slip \{[^}]*box-shadow: var\(--elevation-0\);[^}]*max-width: 480px;[^}]*background: var\(--surface\) !important;/);
+  // G14h8: slip width rides --geom-480 (exact 480px).
+  assert.match(print, /\.briefing-slip \{[^}]*box-shadow: var\(--elevation-0\);[^}]*max-width: var\(--geom-480\);[^}]*background: var\(--surface\) !important;/);
 });

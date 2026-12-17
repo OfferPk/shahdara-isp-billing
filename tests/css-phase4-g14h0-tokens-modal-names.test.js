@@ -51,7 +51,9 @@ test('G14h0-3: the literal modal widths they will serve are still there', () => 
   // its own unnamed literal width.
   const decls = [...dash.matchAll(/max-width:\s*([0-9]+)px;/g)]
     .map((m) => Number(m[1]));
-  assert.deepEqual(decls, [480]);
+  // G14h8 re-pin: the briefing slip rides --geom-480,
+  // so no literal max-width remains in the sheet.
+  assert.deepEqual(decls, []);
 });
 
 test('G14h0-4: naming only — no sheet rides the new names yet', () => {

@@ -21,7 +21,7 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
   // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
-  assert.equal(count(/var\(--/g), 2470); // G14h4: grid rides add five var reads // G14h4: grid rides add five var reads
+  assert.equal(count(/var\(--/g), 2482); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/overflow-wrap: anywhere/g), 357);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);
@@ -47,14 +47,12 @@ test('G13aa2: remaining px literals are layout, fully categorised', () => {
   // G14f7 re-pin: twenty-four exact px sites ride tokens.
   // G14g1 re-pin: twenty-four more exact px sites ride tokens.
   // G14g7 re-pin: twenty-four geometry sites ride scale sums.
-  assert.equal(px.length, 12); // G14h4: grid minimums ride tokens
+  assert.equal(px.length, 0); // G14h8: geometry rides close the px census // G14h8: geometry rides close the px census
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
-  assert.deepEqual(by, {
-    'max-width': 1, // G14h4: grid tracks leave the px tail
-    'letter-spacing': 4, flex: 2, 'min-width': 2,
-    'min-height': 1, 'max-height': 1, width: 1, // G14g7: geometry rides
-  });
+  // G14h8 re-pin: the last twelve ride geometry and
+  // tracking tokens, so no px category remains.
+  assert.deepEqual(by, {});
   // No spacing, border or radius px literal hides in the tail.
   for (const p of Object.keys(by)) {
     assert.ok(!/^(padding|margin|gap|border|inset)/.test(p), p);

@@ -180,7 +180,7 @@ test('dashboard polish 6: Month label is shortened so both labels fit one line a
   assert.ok(navLang.includes("dash_kpi_month: 'ماہانہ وصولی'"), 'UR Month label is shortened');
   assert.ok(dashboardCss.includes('.home-kpi-card .ds-icon-tile {\n  width: var(--space-7);\n  height: var(--space-7);'), 'KPI icon tile is 28px'); // G13bm: 28px rides --space-7, same computed size
   assert.ok(dashboardCss.includes('.home-kpi-label {\n    font-size: var(--text-xs);'), 'KPI label at 12px label floor at phone widths (G35c raised 11px)');
-  assert.ok(dashboardCss.includes('letter-spacing: 0.5px;'), 'KPI label keeps its uppercase tracking');
+  assert.ok(dashboardCss.includes('letter-spacing: var(--tracking-0-5);'), 'KPI label keeps its uppercase tracking'); // G14h8: tracking rides --tracking-0-5
 });
 
 // --- Item 7: 46px FAB + 84px dashboard padding -------------------------------

@@ -77,14 +77,12 @@ test('G14g7: ridden tokens exact, defined once, never flipped', () => {
 
 test('G14g7: px literal census drops by the slice', () => {
   const px = decls.filter(([, v]) => !v.includes('var(') && /-?\d+(\.\d+)?px/.test(v));
-  assert.equal(px.length, 12); // G14h4: grid minimums ride tokens
+  assert.equal(px.length, 0); // G14h8: geometry rides close the px census // G14h8: geometry rides close the px census
   const by = {};
   for (const [p] of px) by[p] = (by[p] || 0) + 1;
-  assert.deepEqual(by, {
-    'max-width': 1, // G14h4: grid tracks leave the px tail
-    'letter-spacing': 4, flex: 2, 'min-width': 2,
-    'min-height': 1, 'max-height': 1, width: 1,
-  });
+  // G14h8 re-pin: the last twelve ride geometry and
+  // tracking tokens, so no px category remains.
+  assert.deepEqual(by, {});
 });
 
 test('G14g7: tail is modal widths, tracks and fractions only', () => {
@@ -100,7 +98,7 @@ test('G14g7: tail is modal widths, tracks and fractions only', () => {
 });
 
 test('G14g7: sheet fences — var reads up fifty-four, rest unmoved', () => {
-  assert.equal(count(/var\(--/g), 2470); // G14h4: grid rides add five var reads
+  assert.equal(count(/var\(--/g), 2482); // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
   assert.equal(count(/!important/g), 19);
   assert.equal(count(/overflow-wrap: anywhere/g), 357);

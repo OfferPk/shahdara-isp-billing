@@ -14422,7 +14422,24 @@ export const VISIBLE_TEXT_UR = {
   'MEF SLA Diagnostics': 'MEF SLA تشخیص',
   'ERPS Ring Diagnostics': 'ERPS Ring تشخیص',
   'Y.1731 SLA Diagnostics': 'Y.1731 SLA تشخیص',
-  'Pseudowire Diagnostics': 'Pseudowire تشخیص'
+  'Pseudowire Diagnostics': 'Pseudowire تشخیص',
+  // CSS Phase 4 G22n1 (content-words slice 184): the wider
+  // census continues with the BFD Peering / VPLS Mesh /
+  // BOTDA Sensing diagnostics launcher words, exact-match
+  // like entries above. Proper names, emoji labels, short
+  // codes, units, value placeholders, amount labels and
+  // doubled labels stay skipped. The aria lane is closed,
+  // so visible words only.
+  'BFD Peering Diagnostics': 'BFD Peering تشخیص',
+  'VPLS Mesh Diagnostics': 'VPLS Mesh تشخیص',
+  'BOTDA Sensing Diagnostics': 'BOTDA Sensing تشخیص',
+  'CGNAT Pool Diagnostics': 'CGNAT Pool تشخیص',
+  'OLT Chassis Diagnostics': 'OLT Chassis تشخیص',
+  'SRv6 Policy Diagnostics': 'SRv6 Policy تشخیص',
+  'Flex-Algo Diagnostics': 'Flex-Algo تشخیص',
+  'Constellation EVM Diagnostics': 'Constellation EVM تشخیص',
+  'OTN Diagnostics': 'OTN تشخیص',
+  'MPLS-TP Diagnostics': 'MPLS-TP تشخیص'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

@@ -77,7 +77,7 @@ test('G22l: maps grew by exactly the migrated groups, parity unmoved', () => {
   // added here; twelve aria entries before, six added here. The
   // G22n slice added ten more visible words and six more aria-labels,
   // and the G22o slice ten and six more after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1905); // G22n0 slice 183 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1915); // G22n1 slice 184 grew the map
   assert.equal(Object.keys(ARIA_LABEL_TEXT_UR).length, 864); // G22j5 slice 148 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });

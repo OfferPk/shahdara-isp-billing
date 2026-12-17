@@ -40,7 +40,7 @@ test('G42d8: whatsapp button tripled class demotes', () => {
 
 test('G42d8: health category pills tripled class demote', () => {
   assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-risk \{ background: var\(--qc-amber-soft-bg\); color: var\(--ds-warning\); border: 1px solid var\(--ds-warning-border\); \}/); // G14f8 pair ride
-  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-critical \{ background: #ffebea; color: #a3342d; border: 1px solid var\(--color-danger-border-soft\); \}/);
+  assert.match(css, /\.customer-card-health-pill\.customer-card-health-pill\.health-critical \{ background: var\(--color-health-critical-bg\); color: var\(--color-health-critical-ink\); border: 1px solid var\(--color-danger-border-soft\); \}/); // G14k4 health-critical ride, same colours
 });
 
 test('G42d8: tube dark table border demotes, colour stays', () => {

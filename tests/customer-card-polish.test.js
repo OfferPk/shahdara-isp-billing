@@ -157,5 +157,5 @@ test('card polish: the health pill takes the score-band colours', () => {
   // below 40 red — the same palettes, no new hex.
   assert.match(styles, /\.customer-card-health-pill\.health-score-high \{[^}]*background: var\(--color-paid-bg\);[^}]*color: var\(--color-paid\);/s, 'high band is the health-good green');
   assert.match(styles, /\.customer-card-health-pill\.health-score-mid \{[^}]*background: var\(--color-pending-bg\);[^}]*color: var\(--color-pending\);/s, 'mid band is the health-risk yellow');
-  assert.match(styles, /\.customer-card-health-pill\.health-score-low \{[^}]*background: #ffebea;[^}]*color: #a3342d;/s, 'low band is the health-critical red');
+  assert.match(styles, /\.customer-card-health-pill\.health-score-low \{[^}]*background: var\(--color-health-critical-bg\);[^}]*color: var\(--color-health-critical-ink\);/s, 'low band is the health-critical red (G14k4 ride, same colours)');
 });

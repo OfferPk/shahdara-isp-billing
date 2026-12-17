@@ -500,8 +500,8 @@ test('p1 G3b: the category rules are hardened (tripled class, G42d8) so they bea
   assert.match(risk[1], /border:\s*1px solid var\(--ds-warning-border\);/, 'Risk border is amber');
   const crit = styles.match(/\.customer-card-health-pill\.customer-card-health-pill\.health-critical\s*\{([^}]*)\}/);
   assert.ok(crit, 'the hardened Critical rule exists');
-  assert.match(crit[1], /background:\s*#ffebea;/, 'Critical background is rose');
-  assert.match(crit[1], /color:\s*#a3342d;/, 'Critical text is rose');
+  assert.match(crit[1], /background:\s*var\(--color-health-critical-bg\);/, 'Critical background is rose (G14k4 ride, same colour)');
+  assert.match(crit[1], /color:\s*var\(--color-health-critical-ink\);/, 'Critical text is rose (G14k4 ride, same colour)');
   assert.match(crit[1], /border:\s*1px solid var\(--color-danger-border-soft\);/, 'Critical border is rose');
 });
 
@@ -512,7 +512,7 @@ test('p1 G3c: a Critical pill carries health-critical + the rose palette', () =>
   assert.ok(cls && cls.includes('health-critical'), 'Critical (50) carries health-critical');
   assert.ok(cls.includes('health-score-mid'), 'the band class stays alongside (50 >= 40 is the mid band)');
   // Computed (Chromium): Risk rgb(255,251,235) = #fffbeb, Critical
-  // rgb(255,235,234) = #ffebea — the source values pinned above are
+  // rgb(255,235,234) is the health-critical bg — the source values pinned above are
   // what the browser computes, now immune to source order.
 });
 
@@ -526,7 +526,7 @@ test('p1 G3d: the category rules use only hexes already in the 557-token set (no
   // brand/emerald/status literals ride non-flipping tokens.
   // Re-pin (G42h styles hex2): styles distinct hex 603 -> 601 — the
   // long-form white/neutral literals ride non-flipping tokens.
-  assert.equal(distinct.size, 392 /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
+  assert.equal(distinct.size, 389 /* G14k4 Naming-B five-site hues ride */ /* G14k3 Naming-B five-site hues ride */ /* G14k2 Naming-B five-site hues ride */ /* G14k1 Naming-B next ride */ /* G14k0 Naming-B next ride */ /* G14j9 Naming-B next ride */ /* G14j8 Naming-B next hues ride */ /* G14j7 Naming-B first hues ride */ /* G14j6 warning-border+success-ink ride */ /* G14j5 pending ink+border ride */ /* G14j4 success-border-soft fully ridden; G14j3 danger-border-soft fully ridden */, /* G14j2 danger-ink-deep fully ridden */ 'styles.css stays at 557 distinct hex (603 before G42h; 608 + the two spec literals + the salary-cards indigo)');
 });
 
 test('p1 G3e: a Good pill stays green (band only, no category class)', () => {

@@ -75,7 +75,7 @@ test('G22i: maps grew by exactly the migrated groups, parity unmoved', () => {
   // the G22l slice ten more button/label words after that, and
   // the G22n slice ten more answer/section words after that, and
   // the G22o slice ten more census label/header words after that.
-  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1935); // G22n3 slice 186 grew the map
+  assert.equal(Object.keys(VISIBLE_TEXT_UR).length, 1945); // G22n4 slice 187 grew the map
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });
 

@@ -14316,7 +14316,24 @@ export const VISIBLE_TEXT_UR = {
   'All receipt books': 'تمام رسید کتابیں',
   'No recorded payments match these filters.': 'کوئی درج شدہ ادائیگی ان فلٹرز سے مطابقت نہیں رکھتی۔',
   'No shop collections': 'کوئی دکان وصولی نہیں',
-  'Unsettled cash sitting at shops': 'دکانوں پر پڑی غیر طے شدہ نقدی'
+  'Unsettled cash sitting at shops': 'دکانوں پر پڑی غیر طے شدہ نقدی',
+  // CSS Phase 4 G22m5 (content-words slice 178): the wider
+  // census continues with the install-tracker, wallet,
+  // suspense and local-analytics words, exact-match like
+  // entries above. Proper names, emoji labels, short codes,
+  // units, value placeholders, amount labels and doubled
+  // labels stay skipped. The aria lane is closed, so
+  // visible words only.
+  'No requests yet': 'ابھی کوئی درخواست نہیں',
+  'No digital payments': 'کوئی ڈیجیٹل ادائیگی نہیں',
+  'No suspense entries': 'کوئی معلق اندراج نہیں',
+  'Unidentified wallet transfers': 'نامعلوم والیٹ منتقلیاں',
+  'AREA / MOHALLA ANALYTICS': 'علاقہ / محلہ تجزیات',
+  'INVOICE RECORD': 'انوائس ریکارڈ',
+  'LOCAL MONTH CLOSE': 'مقامی مہینہ اختتام',
+  'LOCAL BUSINESS COMPARISON': 'مقامی کاروباری موازنہ',
+  'Package distribution': 'پیکیج تقسیم',
+  'Explain change in': 'تبدیلی کی وضاحت کریں'
 };
 
 // CSS Phase 4 G22i: aria-labels the data-i18n-aria-label wiring never

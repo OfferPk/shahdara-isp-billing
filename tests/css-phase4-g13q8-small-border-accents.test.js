@@ -24,7 +24,7 @@ const sheets = {
 };
 const tokens = strip(read('tokens.css'));
 const widths = (css) => [...css.matchAll(
-  /border(?:-(?:top|right|bottom|left))?(?:-width)?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
+  /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?(?:-width)?\s*:\s*([0-9.]+px|var\(--border-width[^)]*\))/g)]
   .map((m) => m[1]);
 const all = Object.values(sheets).flatMap(widths);
 
@@ -56,7 +56,7 @@ test('G13q8-3: accent tokens defined once at exact values', () => {
 
 test('G13q8-4: samples ride their exact token', () => {
   assert.ok(sheets.bulk.includes('border: var(--border-width-1-5) solid var(--color-success) !important;'));
-  assert.ok(sheets.ci.includes('border-left-width: var(--border-width-4);'));
+  assert.ok(sheets.ci.includes('border-inline-start-width: var(--border-width-4);'));
   assert.ok(sheets.field.includes('border: var(--border-width-2) solid var(--ink);'));
   assert.ok(sheets.ui.includes('border-left: var(--border-width-4) solid var(--tsx-accent'));
   assert.ok(sheets.ui.includes('.tsx-progress { border-top: var(--border-width-2) solid CanvasText; }'));

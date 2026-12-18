@@ -49,10 +49,10 @@
 .ci-attn { color: var(--amber); font-weight: 700; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-preview-head .text-button { min-height: 44px; overflow-wrap: anywhere; }
 .ci-rows { list-style: none; margin: 0; padding: var(--space-0-5); display: grid; gap: var(--space-2); max-height: min(52dvh, 520px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; }
-.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: var(--border-width) solid var(--line); border-left-width: var(--border-width-4); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
-.ci-row.is-ok { border-left-color: var(--ds-success); }
-.ci-row.is-warn { border-left-color: var(--ds-warning); }
-.ci-row.is-error { border-left-color: var(--ds-danger-strong); }
+.ci-row { display: grid; gap: var(--space-1-5); padding: var(--space-2-5); content-visibility: auto; contain-intrinsic-size: auto 54px; min-width: 0; border: var(--border-width) solid var(--line); border-inline-start-width: var(--border-width-4); border-radius: var(--ds-radius); background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.ci-row.is-ok { border-inline-start-color: var(--ds-success); }
+.ci-row.is-warn { border-inline-start-color: var(--ds-warning); }
+.ci-row.is-error { border-inline-start-color: var(--ds-danger-strong); }
 .ci-row:not(.is-included) { background: var(--surface-soft); }
 .ci-row:not(.is-included) .ci-fields { opacity: .85; } /* G46a faded floor */
 .ci-row-top { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
@@ -82,7 +82,7 @@
 .ci-done-icon { font-size: var(--text-rem-2-2); overflow-wrap: anywhere; }
 .ci-done-title { margin: 0; font: 800 var(--text-rem-1-3) var(--font-sans); color: var(--ink); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-done-detail { margin: 0; color: var(--muted); font-size: var(--text-rem-0-9); overflow-wrap: break-word; overflow-wrap: anywhere; }
-.ci-done-list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--space-1); text-align: left; overflow-wrap: anywhere; }
+.ci-done-list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--space-1); text-align: start; overflow-wrap: anywhere; }
 .ci-done-list li { display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) var(--space-2-5); border-radius: var(--radius-sm); background: var(--surface-soft); font-size: var(--text-rem-0-85); overflow-wrap: anywhere; }
 .ci-done-list li span { color: var(--muted); overflow-wrap: break-word; overflow-wrap: anywhere; }
 .ci-done-actions { display: grid; gap: var(--space-2); width: 100%; max-width: 360px; overflow-wrap: anywhere; }
@@ -140,13 +140,13 @@
 @media (max-width: 620px) { .bog-fields { grid-template-columns: minmax(0, 1fr); } }
 
 /* G31a contrast (small lane): status chips/rows carry meaning by
-   background and left-border colour alone; forced-colors keeps a
+   background and inline-start border colour alone; forced-colors keeps a
    border, prefers-contrast firms excluded-row text and chip edges. */
 @media (forced-colors: active) {
   .ci-chip, .bog-chip, .ci-status[data-kind="error"], .bog-status[data-kind="error"] {
     border: var(--border-width) solid CanvasText;
   }
-  .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-left: var(--border-width-4) solid CanvasText; }
+  .ci-row.is-ok, .ci-row.is-warn, .ci-row.is-error { border-inline-start: var(--border-width-4) solid CanvasText; }
 }
 @media (prefers-contrast: more) {
   .ci-row:not(.is-included) .ci-fields { opacity: 1; }

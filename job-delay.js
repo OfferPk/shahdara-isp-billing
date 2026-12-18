@@ -37,19 +37,62 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const JOB_DELAY_STORE = 'shahdara_job_delays_v1';
 export const JOB_DELAY_FILENAME = 'job-delay-reasons.csv';
 
+const PLACEHOLDERS = new Set([
+  'unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded',
+  'not set', 'tbd', '-', '--', '---', '?', '.',
+]);
+
+// Urdu/Arabic-Indic/fullwidth digits and fullwidth letters fold to
+// plain ASCII; invisible and bidi controls are stripped and every
+// run of whitespace (newlines included) collapses to one space, so
+// a stored field can never forge an extra line or a look-alike id.
+function foldText(value) {
+  return value
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
+}
+
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldText(value).replace(/\s+/g, ' ').trim() : '';
+}
+
+// A real field value: not blank, not a placeholder word, and with at
+// least one letter or digit once invisible characters are gone.
+function realText(value) {
+  const clean = text(value);
+  if (!clean || PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  return /[\p{L}\p{N}]/u.test(clean) ? clean : '';
+}
+
+function flagOn(value) {
+  return value === true || value === 1 ||
+    (typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase()));
+}
+
+function reasonKey(value) {
+  return text(value).toLowerCase().replace(/\.+$/, '').trim();
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function canonicalDate(value) {
+  return typeof value === 'string' ? foldText(value).trim() : '';
+}
+
 export function validJobDelayDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalDate(value));
   if (!match) return false;
   const year = Number(match[1]);
+  // Year 0000 and pre-1900 years are refused: they are never a real
+  // planned job date, and two-digit-era years would silently shift
+  // the day count.
+  if (year < 1900) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -59,7 +102,7 @@ export function validJobDelayDate(value) {
 }
 
 function dateParts(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalDate(value));
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
@@ -78,24 +121,30 @@ export function daysBetweenJobDelayDates(plannedDate, actualDate) {
 
 function cleanFollowUps(value) {
   if (!Array.isArray(value)) return [];
+  const seen = new Set();
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
-    const note = text(item.note);
+    const date = canonicalDate(item.date);
+    const note = realText(item.note);
     if (!validJobDelayDate(date) || !note) continue;
+    const key = `${date}|${note.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push({ date, note });
   }
-  return out;
+  // Date order, so the last note really is the latest one.
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.note.localeCompare(b.note));
 }
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = text(entry.id);
-  const jobRef = text(entry.jobRef);
-  const plannedDate = text(entry.plannedDate);
-  const actualDate = text(entry.actualDate);
-  const reason = text(entry.reason);
+  if (flagOn(entry.deleted) || flagOn(entry.archived) || flagOn(entry.voided)) return null;
+  const id = realText(entry.id);
+  const jobRef = realText(entry.jobRef);
+  const plannedDate = canonicalDate(entry.plannedDate);
+  const actualDate = canonicalDate(entry.actualDate);
+  const reason = realText(entry.reason);
   if (!id || !jobRef || !plannedDate || !actualDate || !reason) return null;
   if (!validJobDelayDate(plannedDate) || !validJobDelayDate(actualDate)) {
     return null;
@@ -128,6 +177,9 @@ export function normalizeJobDelayList(list) {
 }
 
 export function recordJobDelay(list, entry) {
+  // A non-array list is a corrupt store, not an empty one: refuse
+  // instead of silently replacing the whole history with one entry.
+  if (!Array.isArray(list)) return null;
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeJobDelayList(list);
@@ -153,13 +205,18 @@ export function annotateJobDelay(list, id, followUp) {
   const base = normalizeJobDelayList(list);
   const target = text(id);
   if (!followUp || typeof followUp !== 'object') return list;
-  const date = text(followUp.date);
-  const note = text(followUp.note);
+  const date = canonicalDate(followUp.date);
+  const note = realText(followUp.note);
   if (!validJobDelayDate(date) || !note) return list;
-  if (!base.some((item) => item.id === target)) return list;
+  const found = base.find((item) => item.id === target);
+  if (!found) return list;
+  // The same dated note twice is one note, never a duplicate.
+  if (found.followUps.some((a) => a.date === date && a.note.toLowerCase() === note.toLowerCase())) {
+    return list;
+  }
   return base.map((item) =>
     item.id === target
-      ? { ...item, followUps: [...item.followUps, { date, note }] }
+      ? { ...item, followUps: cleanFollowUps([...item.followUps, { date, note }]) }
       : item,
   );
 }
@@ -177,9 +234,10 @@ export function jobDelaySorted(list) {
 }
 
 export function jobDelaysForReason(list, reason) {
-  const wanted = text(reason).toLowerCase();
+  const wanted = reasonKey(reason);
+  if (!wanted) return [];
   return jobDelaySorted(list).filter(
-    (item) => item.reason.toLowerCase() === wanted,
+    (item) => reasonKey(item.reason) === wanted,
   );
 }
 
@@ -190,7 +248,7 @@ export function jobDelayReasons(list) {
   const seen = new Set();
   const out = [];
   for (const item of base) {
-    const key = item.reason.toLowerCase();
+    const key = reasonKey(item.reason);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.reason);
@@ -201,10 +259,12 @@ export function jobDelayReasons(list) {
 }
 
 function periodBounds(from, to) {
-  const fromDate = from === undefined || from === null || from === '' ? null : text(from);
-  const toDate = to === undefined || to === null || to === '' ? null : text(to);
+  const fromDate = from === undefined || from === null || from === '' ? null : canonicalDate(from);
+  const toDate = to === undefined || to === null || to === '' ? null : canonicalDate(to);
   if (fromDate !== null && !validJobDelayDate(fromDate)) return null;
   if (toDate !== null && !validJobDelayDate(toDate)) return null;
+  // A reversed period is a bad bound, not an empty result.
+  if (fromDate !== null && toDate !== null && fromDate > toDate) return null;
   return { from: fromDate, to: toDate };
 }
 
@@ -233,7 +293,7 @@ export function jobDelayReasonCounts(list, from, to) {
   );
   const counts = new Map();
   for (const item of rows) {
-    const key = item.reason.toLowerCase();
+    const key = reasonKey(item.reason);
     const found = counts.get(key);
     if (found) {
       found.count += 1;
@@ -296,7 +356,14 @@ export function jobDelayHtml(list) {
 }
 
 function csvCell(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  let cell = String(value);
+  // Spreadsheet formula guard: a reason or reference starting with
+  // =, +, - or @ must stay plain text when the CSV is opened. A
+  // plain negative number is a figure, not a formula, and is exempt.
+  if (/^[=+\-@\t\r]/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) {
+    cell = `'${cell}`;
+  }
+  return `"${cell.replace(/"/g, '""')}"`;
 }
 
 export function jobDelayCsv(list) {

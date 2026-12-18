@@ -54,7 +54,7 @@ test('dues: remaining 1,000 stays, partial figures badge 2,000/3,000', () => {
   assert.equal(row.partialTotalAmount, 3000);
 
   const src = fs.readFileSync(path.join(ROOT, 'dashboard-top-defaulters.js'), 'utf8');
-  assert.match(src, /Partially Paid PKR \$\{acc\.partialPaidAmount\.toLocaleString\(\)\}\/\$\{acc\.partialTotalAmount\.toLocaleString\(\)\}/);
+  assert.match(src, /t\('due_partial_paid', null, \{ paid: acc\.partialPaidAmount\.toLocaleString\(\), total: acc\.partialTotalAmount\.toLocaleString\(\) \}\)/);
   assert.match(src, /partial-paid-badge/);
 });
 

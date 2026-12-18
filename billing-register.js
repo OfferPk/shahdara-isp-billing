@@ -54,42 +54,115 @@ export const BILLING_REGISTER_DEFAULT_STATUS = 'paid';
 // Inclusive [from, to] month offsets from the current month per period.
 const PERIOD_SPANS = { this: [0, 0], last: [-1, -1], last3: [-2, 0], last6: [-5, 0], last12: [-11, 0] };
 
+// Choice values arrive from DOM datasets / saved prefs, but a hand-edited
+// or imported value may carry case or padding ('ALL', ' last3 '); those
+// mean the same choice, not the default. Non-strings never match.
+function normalizeRegisterChoice(value, choices, fallback) {
+  if (typeof value !== 'string') return fallback;
+  const normalized = value.trim().toLowerCase();
+  return choices.includes(normalized) ? normalized : fallback;
+}
+
 export function normalizeBillingRegisterPeriod(value) {
-  return BILLING_REGISTER_PERIODS.includes(value) ? value : BILLING_REGISTER_DEFAULT_PERIOD;
+  return normalizeRegisterChoice(value, BILLING_REGISTER_PERIODS, BILLING_REGISTER_DEFAULT_PERIOD);
 }
 
 export function normalizeBillingRegisterStatus(value) {
-  return BILLING_REGISTER_STATUSES.includes(value) ? value : BILLING_REGISTER_DEFAULT_STATUS;
+  return normalizeRegisterChoice(value, BILLING_REGISTER_STATUSES, BILLING_REGISTER_DEFAULT_STATUS);
+}
+
+// Urdu/Arabic-Indic digits typed on a phone keyboard mean the same
+// digits; every numeric read in this module normalizes them first.
+export function normalizeBillingRegisterDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+}
+
+// Text fields: only a real string (or a finite number, e.g. a phone
+// stored as a number) may print; booleans/objects/arrays read blank
+// instead of 'true' / '[object Object]' on screen, CSV and print.
+function registerText(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export function validBillingRegisterMonth(value) {
-  return typeof value === 'string' && MONTH_PATTERN.test(value);
+  if (typeof value !== 'string') return false;
+  const normalized = normalizeBillingRegisterDigits(value).trim();
+  return MONTH_PATTERN.test(normalized) && !normalized.startsWith('0000-');
+}
+
+function normalizedRegisterMonth(value) {
+  return validBillingRegisterMonth(value) ? normalizeBillingRegisterDigits(value).trim() : null;
 }
 
 // Local YYYY-MM month arithmetic (core.js shiftMonth is not exported).
 export function shiftBillingRegisterMonth(month, delta) {
-  if (!validBillingRegisterMonth(month)) return null;
-  const [year, monthNumber] = month.split('-').map(Number);
+  const normalized = normalizedRegisterMonth(month);
+  // A fractional / NaN / string / boolean delta used to fabricate
+  // months like '2027-1.5' or '0NaN-NaN'; only a whole-month integer
+  // shift inside the 4-digit year range is a real month.
+  if (!normalized || !Number.isSafeInteger(delta)) return null;
+  const [year, monthNumber] = normalized.split('-').map(Number);
   const total = year * 12 + (monthNumber - 1) + delta;
   const nextYear = Math.floor(total / 12);
   const nextMonth = (total % 12) + 1;
+  if (nextYear < 1 || nextYear > 9999) return null;
   return `${String(nextYear).padStart(4, '0')}-${String(nextMonth).padStart(2, '0')}`;
 }
 
 // Ascending list of bill months covered by a period, e.g. last3 with
 // currentMonth 2026-10 -> ['2026-08', '2026-09', '2026-10'].
 export function billingRegisterMonths(period, currentMonth) {
-  if (!validBillingRegisterMonth(currentMonth)) return [];
+  const normalized = normalizedRegisterMonth(currentMonth);
+  if (!normalized) return [];
   const [from, to] = PERIOD_SPANS[normalizeBillingRegisterPeriod(period)];
   const months = [];
-  for (let delta = from; delta <= to; delta += 1) months.push(shiftBillingRegisterMonth(currentMonth, delta));
+  for (let delta = from; delta <= to; delta += 1) {
+    const shifted = shiftBillingRegisterMonth(normalized, delta);
+    if (shifted) months.push(shifted);
+  }
   return months;
 }
 
 const centsToAmount = (cents) => Number((cents / 100).toFixed(2));
-const amountToCents = (amount) => Math.round(Number(amount || 0) * 100);
+// Amount guard: a finite number, or a plain decimal string (Urdu digits
+// included), is money. Booleans (true -> PKR 1), hex strings
+// ('0x10' -> PKR 16), Infinity and objects are not, and read as 0
+// instead of poisoning totals / CSV / print with NaN or phantom money.
+const amountToCents = (amount) => {
+  if (typeof amount === 'number') return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+  if (typeof amount === 'string') {
+    const normalized = normalizeBillingRegisterDigits(amount).trim();
+    return /^-?\d+(\.\d{1,2})?$/.test(normalized) ? Math.round(Number(normalized) * 100) : 0;
+  }
+  return 0;
+};
+// Cents fields from the allocation summary: same guard, but a missing
+// value stays null so the caller's fallback still applies.
+const summaryCents = (value) => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : 0;
+  if (typeof value === 'string') {
+    const normalized = normalizeBillingRegisterDigits(value).trim();
+    return /^-?\d+$/.test(normalized) ? Number(normalized) : 0;
+  }
+  return 0;
+};
+// Customer number: Urdu-digit / numeric strings mean the number;
+// booleans/objects read 0 instead of '#true' / '#[object Object]'.
+const registerCustomerNumber = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === 'string') {
+    const normalized = normalizeBillingRegisterDigits(value).trim();
+    if (/^\d+$/.test(normalized)) return Number(normalized);
+  }
+  return 0;
+};
 
 // Build the register for one period + status view. Only priced bills
 // (derived status paid / partial / pending) become invoice rows — an
@@ -100,56 +173,139 @@ export function buildBillingRegister(state, { period = BILLING_REGISTER_DEFAULT_
   const normalizedStatus = normalizeBillingRegisterStatus(status);
   const months = billingRegisterMonths(normalizedPeriod, currentMonth);
   const monthSet = new Set(months);
-  const allocations = calculatePaymentAllocations(state);
+  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  // The allocation engine iterates customers/bills/payments directly
+  // and keys summaries by customer+month, so a malformed shape crashes
+  // it and a duplicated customer/bill/payment double-counts money.
+  // Detect either, then hand the engine a deduped shallow copy;
+  // well-formed state passes through untouched.
+  const seenCustomerKeys = new Set();
+  let needsSanitize = !Array.isArray(state?.customers);
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object' || !Array.isArray(customer.bills)) { needsSanitize = true; continue; }
+    const customerKey = customer.id ?? `#${registerCustomerNumber(customer.customerNumber)}`;
+    if (seenCustomerKeys.has(customerKey)) needsSanitize = true;
+    seenCustomerKeys.add(customerKey);
+    const seenMonths = new Set();
+    for (const bill of customer.bills) {
+      if (!bill || typeof bill !== 'object') { needsSanitize = true; continue; }
+      if (seenMonths.has(bill.month)) needsSanitize = true;
+      seenMonths.add(bill.month);
+      if (bill.payments !== undefined && !Array.isArray(bill.payments)) needsSanitize = true;
+      const seenPaymentIds = new Set();
+      for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
+        if (payment && typeof payment === 'object' && payment.id !== null && payment.id !== undefined) {
+          if (seenPaymentIds.has(String(payment.id))) needsSanitize = true;
+          seenPaymentIds.add(String(payment.id));
+        }
+      }
+    }
+  }
+  const sanitizedCustomers = () => {
+    const seenCustomers = new Set();
+    return customers
+      .filter((customer) => customer && typeof customer === 'object')
+      .filter((customer) => {
+        const key = customer.id ?? `#${registerCustomerNumber(customer.customerNumber)}`;
+        if (seenCustomers.has(key)) return false;
+        seenCustomers.add(key);
+        return true;
+      })
+      .map((customer) => {
+        const seenMonths = new Set();
+        return { ...customer, bills: (Array.isArray(customer.bills) ? customer.bills : [])
+          .filter((bill) => bill && typeof bill === 'object' && !seenMonths.has(bill.month) && seenMonths.add(bill.month))
+          .map((bill) => {
+            const seenPaymentIds = new Set();
+            return { ...bill, payments: (Array.isArray(bill.payments) ? bill.payments : [])
+              .filter((payment) => {
+                if (!payment || typeof payment !== 'object' || payment.id === null || payment.id === undefined) return true;
+                if (seenPaymentIds.has(String(payment.id))) return false;
+                seenPaymentIds.add(String(payment.id));
+                return true;
+              }) };
+          }) };
+      });
+  };
+  const allocations = calculatePaymentAllocations(needsSanitize
+    ? { ...state, customers: sanitizedCustomers() }
+    : state);
   const rows = [];
   let periodBillCount = 0;
-  for (const customer of state?.customers ?? []) {
-    if (!customer) continue;
-    for (const bill of customer.bills ?? []) {
-      if (!bill || !monthSet.has(bill.month)) continue;
+  // A duplicated customer record or a duplicated bill month (import /
+  // double-save) is one invoice, not two: first row wins, totals and
+  // the period count never double-count it.
+  const seenInvoices = new Set();
+  customers.forEach((customer, customerIndex) => {
+    if (!customer || typeof customer !== 'object') return;
+    const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    for (const bill of bills) {
+      if (!bill || typeof bill !== 'object' || !monthSet.has(bill.month)) continue;
+      const invoiceKey = `${customer.id ?? (registerCustomerNumber(customer.customerNumber) || `row-${customerIndex}`)}|${bill.month}`;
+      if (seenInvoices.has(invoiceKey)) continue;
+      seenInvoices.add(invoiceKey);
       const derived = derivedBillStatus(customer, bill, allocations);
       if (derived === 'not-set') continue;
       periodBillCount += 1;
       const rowStatus = derived === 'pending' ? 'unpaid' : derived;
       if (normalizedStatus !== 'all' && rowStatus !== normalizedStatus) continue;
       const summary = allocations?.forMonth?.(customer.id, bill.month) ?? null;
-      const billAmountCents = summary?.billAmountCents ?? amountToCents(bill.dueAmount);
-      const balanceDueCents = summary?.balanceDueCents ?? billAmountCents;
-      const paidAmountCents = Math.max(0, billAmountCents - balanceDueCents);
+      const billAmountCents = Math.max(0, summaryCents(summary?.billAmountCents) ?? amountToCents(bill.dueAmount));
+      // An overpaid bill's negative balance is credit, not a negative
+      // invoice balance; paid can never exceed the bill itself.
+      const balanceDueCents = Math.max(0, summaryCents(summary?.balanceDueCents) ?? billAmountCents);
+      const paidAmountCents = Math.min(billAmountCents, Math.max(0, billAmountCents - balanceDueCents));
       // SISP-176: ticket-charge portion of this bill's own payments. A
       // voided payment settles nothing (SISP-34), so its stamp counts
       // neither here nor in the paid amount above.
-      const ticketChargesPaidCents = (bill.payments ?? []).reduce(
-        (sum, payment) => (isVoidedPayment(payment) ? sum : sum + paymentTicketChargeCents(payment)),
+      // Non-array payments read as none (a string used to crash the
+      // whole register), and a duplicated payment id settles its
+      // ticket charge once, not twice.
+      const seenPayments = new Set();
+      const ticketChargesPaidCents = (Array.isArray(bill.payments) ? bill.payments : []).reduce(
+        (sum, payment) => {
+          if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) return sum;
+          const paymentKey = payment.id === null || payment.id === undefined ? null : String(payment.id);
+          if (paymentKey !== null) {
+            if (seenPayments.has(paymentKey)) return sum;
+            seenPayments.add(paymentKey);
+          }
+          return sum + paymentTicketChargeCents(payment);
+        },
         0
       );
+      const customerNumber = registerCustomerNumber(customer.customerNumber);
       rows.push({
-        reference: `#${customer.customerNumber} · ${bill.month}`,
+        reference: `#${customerNumber} · ${bill.month}`,
         customerId: customer.id,
-        customerNumber: customer.customerNumber,
-        customerName: customer.name ?? '',
-        mobile: customer.phone ?? '',
-        packageSpeed: customer.packageSpeed || '',
+        customerNumber,
+        customerName: registerText(customer.name),
+        mobile: registerText(customer.phone),
+        packageSpeed: registerText(customer.packageSpeed),
         month: bill.month,
         billAmount: centsToAmount(billAmountCents),
         paidAmount: centsToAmount(paidAmountCents),
         ticketChargesPaid: centsToAmount(ticketChargesPaidCents),
         balanceDue: centsToAmount(balanceDueCents),
         status: rowStatus,
+        // Archived customers' bills stay in the register (their money
+        // was real; the golden-ledger pin counts them), but the row
+        // now says so instead of looking like an active customer.
+        archived: customer.archived === true,
         // SISP-194: 💎 Advance Adjusted — screen-only badge data. The
         // engine signal is the bill summary's creditAppliedCents: the
         // allocation engine applied pending advance credit to this
         // bill (a cash-settled bill has exactly 0). Display-only: the
         // register's figures, totals and CSV never read these fields.
-        advanceAdjusted: (summary?.creditAppliedCents ?? 0) > 0,
-        advanceApplied: centsToAmount(summary?.creditAppliedCents ?? 0),
+        advanceAdjusted: (summaryCents(summary?.creditAppliedCents) ?? 0) > 0,
+        advanceApplied: centsToAmount(Math.max(0, summaryCents(summary?.creditAppliedCents) ?? 0)),
         // Plan P: the same labelled breakdown the profile shows
         // (arrears / advance consumed / concession / deposit offset),
         // derived from the same allocations. Totals above are untouched.
         clarity: billClarityBreakdown(customer, bill, allocations)
       });
     }
-  }
+  });
   // Newest bill month first, then customer number — a stable register order
   // shared by the screen and the CSV so the two always agree.
   rows.sort((a, b) => (a.month === b.month ? a.customerNumber - b.customerNumber : (a.month < b.month ? 1 : -1)));
@@ -189,17 +345,27 @@ export const BILLING_REGISTER_CSV_HEADERS = [
 
 export const BILLING_REGISTER_STATUS_LABELS = { paid: 'Paid', partial: 'Partial', unpaid: 'Unpaid' };
 
+// Spreadsheet formula injection: a text cell starting with = + - @
+// (or a tab/CR smuggling one past the check) executes when the CSV is
+// opened; a leading apostrophe keeps it text. generateCsvContent only
+// quotes commas/quotes, so the guard belongs on the row values here.
+function csvSafeText(value) {
+  const text = registerText(value);
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
 export function billingRegisterCsvRows(register) {
-  return (register?.rows ?? []).map((row) => ({
-    reference: row.reference,
-    customer: row.customerName,
-    mobile: row.mobile,
-    package: row.packageSpeed,
-    month: row.month,
-    billAmount: row.billAmount,
-    paidAmount: row.paidAmount,
-    status: BILLING_REGISTER_STATUS_LABELS[row.status] ?? row.status,
-    ticketChargesPaid: row.ticketChargesPaid ?? 0,
+  const rows = Array.isArray(register?.rows) ? register.rows : [];
+  return rows.filter((row) => row && typeof row === 'object').map((row) => ({
+    reference: csvSafeText(row.reference),
+    customer: csvSafeText(row.customerName),
+    mobile: csvSafeText(row.mobile),
+    package: csvSafeText(row.packageSpeed),
+    month: csvSafeText(row.month),
+    billAmount: centsToAmount(amountToCents(row.billAmount)),
+    paidAmount: centsToAmount(amountToCents(row.paidAmount)),
+    status: BILLING_REGISTER_STATUS_LABELS[row.status] ?? '',
+    ticketChargesPaid: centsToAmount(amountToCents(row.ticketChargesPaid ?? 0)),
     // Bill Paid + Ticket Charges Paid — the cash this row's receipts
     // actually brought in (SISP-176 identity, per row).
     collectedAmount: centsToAmount(amountToCents(row.paidAmount) + amountToCents(row.ticketChargesPaid ?? 0))
@@ -207,13 +373,22 @@ export function billingRegisterCsvRows(register) {
 }
 
 export function billingRegisterCsvNote(register, { periodLabel = '', statusLabel = '' } = {}) {
-  const months = register?.months ?? [];
+  const months = (Array.isArray(register?.months) ? register.months : [])
+    .map((month) => registerText(month).replace(/[\r\n,]/g, ' ').trim()).filter(Boolean);
   const range = months.length ? ` (${months[0]} to ${months[months.length - 1]})` : '';
-  return `Note: Filtered view: showing ${register?.rows?.length ?? 0} of ${register?.periodBillCount ?? 0} bills · period ${periodLabel || register?.period || ''}${range} · status ${statusLabel || register?.status || ''}; the CSV rows cover only the visible register entries.`;
+  // The note is one CSV row: a label carrying a newline or comma would
+  // split it into extra rows/columns, so labels flatten to one line.
+  const oneLine = (value) => registerText(value).replace(/[\r\n,]+/g, ' ').trim();
+  const shown = Array.isArray(register?.rows) ? register.rows.length : 0;
+  const periodCount = Number.isSafeInteger(register?.periodBillCount) && register.periodBillCount >= 0
+    ? register.periodBillCount : shown;
+  return `Note: Filtered view: showing ${shown} of ${periodCount} bills · period ${oneLine(periodLabel) || normalizeBillingRegisterPeriod(register?.period)}${range} · status ${oneLine(statusLabel) || normalizeBillingRegisterStatus(register?.status)}; the CSV rows cover only the visible register entries.`;
 }
 
 export function billingRegisterCsvFilename(register) {
-  return `billing-register-${register?.period || BILLING_REGISTER_DEFAULT_PERIOD}-${register?.status || BILLING_REGISTER_DEFAULT_STATUS}_filtered.csv`;
+  // Normalized choices only: a hand-built register can never smuggle
+  // path separators ('../../etc') into the download filename.
+  return `billing-register-${normalizeBillingRegisterPeriod(register?.period)}-${normalizeBillingRegisterStatus(register?.status)}_filtered.csv`;
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +415,7 @@ export const BILLING_REGISTER_PRINT_FORMATS = ['a4', '80mm'];
 export const BILLING_REGISTER_DEFAULT_PRINT_FORMAT = 'a4';
 
 export function normalizeBillingRegisterPrintFormat(value) {
-  return BILLING_REGISTER_PRINT_FORMATS.includes(value) ? value : BILLING_REGISTER_DEFAULT_PRINT_FORMAT;
+  return normalizeRegisterChoice(value, BILLING_REGISTER_PRINT_FORMATS, BILLING_REGISTER_DEFAULT_PRINT_FORMAT);
 }
 
 function escapePrintHtml(value) {
@@ -260,8 +435,8 @@ function escapePrintHtml(value) {
 function claritySummaryText(clarity) {
   if (!clarity || !Array.isArray(clarity.lines)) return '—';
   const parts = clarity.lines
-    .filter((line) => line.role === 'charge' || line.role === 'deduction')
-    .map((line) => `${line.label}: ${line.role === 'deduction' ? '-' : ''}${formatPKR(line.amount)}`);
+    .filter((line) => line && typeof line === 'object' && (line.role === 'charge' || line.role === 'deduction'))
+    .map((line) => `${registerText(line.label)}: ${line.role === 'deduction' ? '-' : ''}${formatPKR(centsToAmount(amountToCents(line.amount)))}`);
   return parts.length ? parts.join('; ') : '—';
 }
 
@@ -275,20 +450,30 @@ export function buildBillingRegisterPrintHtml(register, {
 } = {}) {
   const normalizedFormat = normalizeBillingRegisterPrintFormat(format);
   const thermal = normalizedFormat === '80mm';
-  const rows = register?.rows ?? [];
-  const totals = register?.totals ?? { count: rows.length, totalBilled: 0, totalPaid: 0 };
-  const months = register?.months ?? [];
+  const rows = (Array.isArray(register?.rows) ? register.rows : [])
+    .filter((row) => row && typeof row === 'object');
+  const rawTotals = register?.totals && typeof register.totals === 'object' ? register.totals : {};
+  const totals = {
+    count: Number.isSafeInteger(rawTotals.count) && rawTotals.count >= 0 ? rawTotals.count : rows.length,
+    totalBilled: centsToAmount(amountToCents(rawTotals.totalBilled)),
+    totalPaid: centsToAmount(amountToCents(rawTotals.totalPaid))
+  };
+  const months = (Array.isArray(register?.months) ? register.months : [])
+    .map((month) => registerText(month)).filter(Boolean);
   const range = months.length > 1
     ? `${months[0]} – ${months[months.length - 1]}`
     : (months[0] ?? '');
-  const periodLabel = t(`bill_reg_period_${register?.period || BILLING_REGISTER_DEFAULT_PERIOD}`, lang);
-  const statusLabel = t(`bill_reg_status_${register?.status || BILLING_REGISTER_DEFAULT_STATUS}`, lang);
+  const periodLabel = t(`bill_reg_period_${normalizeBillingRegisterPeriod(register?.period)}`, lang);
+  const statusLabel = t(`bill_reg_status_${normalizeBillingRegisterStatus(register?.status)}`, lang);
   const filterLine = `${t('bill_reg_period_label', lang)}: ${periodLabel}${range ? ` (${range})` : ''} · ${t('bill_reg_status_label', lang)}: ${statusLabel}`;
-  const brand = String(businessName ?? '').trim() || 'Shahdara ISP';
-  const phone = String(businessPhone ?? '').trim();
-  const partnerNames = (Array.isArray(partners) ? partners : [])
-    .map((name) => String(name ?? '').trim())
-    .filter(Boolean);
+  const brand = registerText(businessName).trim() || 'Shahdara ISP';
+  const phone = registerText(businessPhone).trim();
+  // One signature block per partner: duplicates (case/padding variants)
+  // and non-text entries never print extra blocks.
+  const partnerNames = [...new Map((Array.isArray(partners) ? partners : [])
+    .map((name) => registerText(name).trim())
+    .filter(Boolean)
+    .map((name) => [name.toLowerCase(), name])).values()];
   // Balance is not part of register.totals (the screen totals line is
   // count / billed / paid), so its column total follows the voucher-book
   // precedent: a plain sum of the printed rows.
@@ -299,29 +484,32 @@ export function buildBillingRegisterPrintHtml(register, {
   // recomputation here. The split rides AFTER the long-standing money
   // columns (SISP-176's own CSV discipline) and adds nothing to any total:
   // the ticket cash already sits inside the payments behind Paid.
-  const ticketTotal = register?.ticketTotals?.totalTicketChargesPaid
-    ?? centsToAmount(rows.reduce((sum, row) => sum + amountToCents(row.ticketChargesPaid ?? 0), 0));
+  const ticketTotal = register?.ticketTotals && typeof register.ticketTotals === 'object'
+    && register.ticketTotals.totalTicketChargesPaid !== null
+    && register.ticketTotals.totalTicketChargesPaid !== undefined
+    ? centsToAmount(amountToCents(register.ticketTotals.totalTicketChargesPaid))
+    : centsToAmount(rows.reduce((sum, row) => sum + amountToCents(row.ticketChargesPaid ?? 0), 0));
 
-  const statusText = (row) => t(`bill_reg_status_${row.status}`, lang);
+  const statusText = (row) => t(`bill_reg_status_${normalizeBillingRegisterStatus(row.status)}`, lang);
   const columns = thermal
     ? [
-      { label: '#', className: 'ref', value: (row) => `#${row.customerNumber}` },
-      { label: t('bill_reg_col_customer', lang), className: 'cust', value: (row) => row.customerName },
-      { label: t('bill_reg_col_month', lang), className: 'nowrap', value: (row) => row.month },
-      { label: t('bill_reg_col_bill', lang), className: 'amt', value: (row) => formatPKR(row.billAmount), total: totals.totalBilled },
-      { label: t('bill_reg_col_paid', lang), className: 'amt', value: (row) => formatPKR(row.paidAmount), total: totals.totalPaid },
+      { label: '#', className: 'ref', value: (row) => `#${registerCustomerNumber(row.customerNumber)}` },
+      { label: t('bill_reg_col_customer', lang), className: 'cust', value: (row) => registerText(row.customerName) },
+      { label: t('bill_reg_col_month', lang), className: 'nowrap', value: (row) => registerText(row.month) },
+      { label: t('bill_reg_col_bill', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.billAmount))), total: totals.totalBilled },
+      { label: t('bill_reg_col_paid', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.paidAmount))), total: totals.totalPaid },
       { label: t('bill_reg_col_status', lang), className: '', value: statusText }
     ]
     : [
-      { label: t('bill_reg_col_reference', lang), className: 'ref', value: (row) => row.reference },
-      { label: t('bill_reg_col_customer', lang), className: '', value: (row) => row.customerName },
-      { label: t('bill_reg_col_mobile', lang), className: 'nowrap', value: (row) => row.mobile || '—' },
-      { label: t('bill_reg_col_package', lang), className: '', value: (row) => row.packageSpeed || '—' },
-      { label: t('bill_reg_col_month', lang), className: 'nowrap', value: (row) => row.month },
-      { label: t('bill_reg_col_bill', lang), className: 'amt', value: (row) => formatPKR(row.billAmount), total: totals.totalBilled },
-      { label: t('bill_reg_col_paid', lang), className: 'amt', value: (row) => formatPKR(row.paidAmount), total: totals.totalPaid },
-      { label: t('bill_reg_col_balance', lang), className: 'amt', value: (row) => formatPKR(row.balanceDue), total: balanceTotal },
-      { label: t('bill_reg_col_ticket', lang), className: 'amt', value: (row) => formatPKR(row.ticketChargesPaid ?? 0), total: ticketTotal },
+      { label: t('bill_reg_col_reference', lang), className: 'ref', value: (row) => registerText(row.reference) },
+      { label: t('bill_reg_col_customer', lang), className: '', value: (row) => registerText(row.customerName) },
+      { label: t('bill_reg_col_mobile', lang), className: 'nowrap', value: (row) => registerText(row.mobile) || '—' },
+      { label: t('bill_reg_col_package', lang), className: '', value: (row) => registerText(row.packageSpeed) || '—' },
+      { label: t('bill_reg_col_month', lang), className: 'nowrap', value: (row) => registerText(row.month) },
+      { label: t('bill_reg_col_bill', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.billAmount))), total: totals.totalBilled },
+      { label: t('bill_reg_col_paid', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.paidAmount))), total: totals.totalPaid },
+      { label: t('bill_reg_col_balance', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.balanceDue))), total: balanceTotal },
+      { label: t('bill_reg_col_ticket', lang), className: 'amt', value: (row) => formatPKR(centsToAmount(amountToCents(row.ticketChargesPaid ?? 0))), total: ticketTotal },
       { label: t('bill_reg_col_status', lang), className: '', value: statusText },
       { label: t('bill_reg_col_breakdown', lang), className: '', value: (row) => claritySummaryText(row.clarity) }
     ];
@@ -400,7 +588,7 @@ export function buildBillingRegisterPrintHtml(register, {
       <div class="title">${escapePrintHtml(t('bill_reg_title', lang))}</div>
     </div>
     <div class="meta">
-      <div>${escapePrintHtml(t('bill_reg_print_generated', lang, { date: generatedDate || '—' }))}</div>
+      <div>${escapePrintHtml(t('bill_reg_print_generated', lang, { date: registerText(generatedDate).trim() || '—' }))}</div>
       ${phone ? `<div>${escapePrintHtml(phone)}</div>` : ''}
     </div>
   </div>

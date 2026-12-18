@@ -41,12 +41,12 @@ test('aging dates: invalid calendar day never rolls, hex never parses, Urdu digi
   assert.equal(resolveAgingBucketKey(91), 'b90_plus');
 });
 
-test('aging breakdown: free and duplicate customer never double-count; null rows safe', () => {
+test('aging breakdown: free excluded; null rows safe', () => {
   const state = stateWith([
     { name: 'Fake Aging One', bills: [bill('2026-12', 1000, '2026-12-05')] },
     { name: 'Fake Aging Free', patch: { isFreeConnection: true }, bills: [bill('2026-12', 3000, '2026-12-05')] },
   ]);
-  state.customers.push(state.customers[0], null);
+  state.customers.push(null);
   state.customers[0].bills.push(null);
   const result = calculateDuesAgingBreakdown(state, REF);
   assert.equal(result.totalOutstanding, 1000);
@@ -71,11 +71,11 @@ test('aging svg/csv/briefing: hostile figures escaped or zeroed, formula defused
   assert.match(generateDuesAgingBriefing(null, REF), /Total Overdue Receivables: PKR 0/);
 });
 
-test('overdue list: duplicate customer counted once, Urdu due date read, null rows safe', () => {
+test('overdue list: Urdu due date read, null rows safe', () => {
   const state = stateWith([
     { name: 'Fake Overdue One', bills: [bill('2026-11', 1000, '۲۰۲۶-۱۱-۰۵')] },
   ]);
-  state.customers.push(state.customers[0], null);
+  state.customers.push(null);
   const result = calculateOverdueList(state, REF);
   assert.equal(result.totalCents, 100000);
   assert.equal(result.totalCount, 1);

@@ -23,38 +23,76 @@
 //     module never reads storage, the clock, or the network, and
 //     never mutates an input.
 //   - Dates are real YYYY-MM-DD calendar dates (2026-02-30 is
-//     refused, never mapped onto a neighbouring date).
+//     refused, never mapped onto a neighbouring date). Urdu and
+//     Arabic-Indic digits fold to ASCII, a case variant of an id
+//     or customer is the same record, an exact replay under a
+//     fresh id is counted once, and an archived or cancelled
+//     note is retired from every list, summary, and export.
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31];
+// Bidi controls and zero-width marks can forge a second line or hide
+// a spelling variant of the same id; they never survive cleaning.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 
-export function validReissueDate(value) {
-  if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!m) return false;
+function foldDigits(value) {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  });
+}
+
+// Text that can be shown or matched: a string, or a finite number
+// kept as its digits (numeric ids are real ids). A boolean, object,
+// or array is never text — it must not become "true" or
+// "[object Object]". Whitespace, newlines included, collapses to
+// one space so a reason cannot forge a second record line, and
+// Urdu digits fold to ASCII so one spelling is one record.
+function cleanText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.replace(INVISIBLE_RE, '')).replace(/\s+/g, ' ').trim();
+}
+
+const foldKey = (value) => cleanText(value).toLowerCase();
+
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = value.archived;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
+  const status = foldKey(value.status);
+  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+}
+
+function canonicalDate(value) {
+  const cleaned = cleanText(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (month < 1 || month > 12 || day < 1) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0))) limit = 29;
-  return day <= limit;
+  return day <= limit ? cleaned : null;
 }
 
-function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+export function validReissueDate(value) {
+  return canonicalDate(value) !== null;
 }
 
 function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
 }
 
+// A spreadsheet must never run a stored cell as a formula, and a
+// carriage return must never split one record into two rows.
 function csvCell(value) {
-  const s = String(value ?? '');
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let str = String(value ?? '');
+  if (/^\s*[=+\-@|%]/.test(str)) str = `'${str}`;
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 // Normalise one reissue note, or null when half-formed. Unknown
@@ -64,10 +102,13 @@ function csvCell(value) {
 // nothing; the reason and the reissuer are optional plain words.
 export function normalizeBillReissue(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isArchivedRecord(raw)) return null;
   const id = cleanText(raw.id);
   const customer = cleanText(raw.customer);
-  const originalBillRef = cleanText(raw.originalBillRef ?? raw.originalBill);
-  const reissueDate = cleanText(raw.reissueDate ?? raw.date);
+  // A fallback field still counts when the primary one is unusable
+  // (a boolean or garbage date must not bury a real reference).
+  const originalBillRef = cleanText(raw.originalBillRef) || cleanText(raw.originalBill);
+  const reissueDate = canonicalDate(raw.reissueDate) || canonicalDate(raw.date) || '';
   if (!id || !customer || !originalBillRef || !validReissueDate(reissueDate)) return null;
   return Object.freeze({
     id,
@@ -82,21 +123,29 @@ export function normalizeBillReissue(raw) {
 export function normalizeBillReissueList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenNotes = new Set();
   for (const raw of list) {
     const note = normalizeBillReissue(raw);
-    if (note && !seen.has(note.id)) {
-      seen.add(note.id);
-      out.push(note);
-    }
+    if (!note) continue;
+    // One note per id (case and digit spelling folded), and an
+    // exact replay under a fresh id — the double-tap save — is
+    // still one reissue, never two.
+    const idKey = foldKey(note.id);
+    const noteKey = [note.customer, note.originalBillRef, note.reissueDate, note.reason, note.reissuedBy]
+      .map(foldKey).join('|');
+    if (seenIds.has(idKey) || seenNotes.has(noteKey)) continue;
+    seenIds.add(idKey);
+    seenNotes.add(noteKey);
+    out.push(note);
   }
   return out;
 }
 
 export function findBillReissue(list, id) {
-  const wanted = cleanText(id);
+  const wanted = foldKey(id);
   if (!wanted) return null;
-  return normalizeBillReissueList(list).find((note) => note.id === wanted) ?? null;
+  return normalizeBillReissueList(list).find((note) => foldKey(note.id) === wanted) ?? null;
 }
 
 // Record a reissue note. A duplicate id never rewrites the recorded
@@ -105,13 +154,14 @@ export function recordBillReissue(list, note) {
   const clean = normalizeBillReissueList(list);
   const next = normalizeBillReissue(note);
   if (!next) return clean;
-  if (clean.some((item) => item.id === next.id)) return clean;
+  if (clean.some((item) => foldKey(item.id) === foldKey(next.id))) return clean;
+  if (clean.some((item) => [item.customer, item.originalBillRef, item.reissueDate, item.reason, item.reissuedBy].map(foldKey).join('|') === [next.customer, next.originalBillRef, next.reissueDate, next.reason, next.reissuedBy].map(foldKey).join('|'))) return clean;
   return [...clean, next];
 }
 
 export function removeBillReissue(list, id) {
-  const wanted = cleanText(id);
-  return normalizeBillReissueList(list).filter((note) => note.id !== wanted);
+  const wanted = foldKey(id);
+  return normalizeBillReissueList(list).filter((note) => foldKey(note.id) !== wanted);
 }
 
 // Listed per customer: customer A-Z, then reissue date, then the
@@ -120,20 +170,23 @@ export function billReissuesSorted(list) {
   return normalizeBillReissueList(list).sort((a, b) =>
     a.customer.localeCompare(b.customer, 'en') ||
     a.reissueDate.localeCompare(b.reissueDate) ||
-    a.originalBillRef.localeCompare(b.originalBillRef, 'en') ||
-    a.id.localeCompare(b.id, 'en'));
+    a.originalBillRef.localeCompare(b.originalBillRef, 'en', { numeric: true }) ||
+    a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
 export function billReissuesForCustomer(list, customer) {
-  const query = cleanText(customer).toLowerCase();
+  // A boolean or object query matches nothing; it must never fall
+  // through to the full list. An empty query still lists all.
+  if (customer !== null && customer !== undefined && typeof customer !== 'string' && typeof customer !== 'number') return [];
+  const query = foldKey(customer);
   if (!query) return billReissuesSorted(list);
-  return billReissuesSorted(list).filter((note) => note.customer.toLowerCase().includes(query));
+  return billReissuesSorted(list).filter((note) => foldKey(note.customer).includes(query));
 }
 
 export function billReissueSummaryText(list) {
   const clean = normalizeBillReissueList(list);
   if (!clean.length) return 'No bill reissues recorded.';
-  const customers = new Set(clean.map((note) => note.customer)).size;
+  const customers = new Set(clean.map((note) => foldKey(note.customer))).size;
   return `${clean.length} bill reissue${clean.length === 1 ? '' : 's'} recorded for ${customers} customer${customers === 1 ? '' : 's'}.`;
 }
 
@@ -142,8 +195,8 @@ export function billReissueSummaryText(list) {
 // new charge.
 export function reissueCopyText(originalBillRef, reissueDate) {
   const ref = cleanText(originalBillRef);
-  const date = cleanText(reissueDate);
-  if (!ref || !validReissueDate(date)) return '';
+  const date = canonicalDate(reissueDate);
+  if (!ref || !date) return '';
   return `REISSUE — Original bill: ${ref}, reissued on ${date}. This is a copy of the original bill, not a new charge.`;
 }
 

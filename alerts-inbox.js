@@ -67,32 +67,83 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const ALERT_INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+const ALERT_CONTROL_RE = /[\u0000-\u001F\u007F]/g;
+
+function normalizeAlertDigits(value) {
+  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
+function cleanAlertText(value) {
+  if (typeof value !== 'string') return '';
+  return normalizeAlertDigits(value)
+    .replace(ALERT_INVISIBLE_RE, '')
+    .replace(ALERT_CONTROL_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Numbers arrive as numbers or as operator-typed strings. Urdu/Arabic
+// digits, thousands separators and an "Rs." prefix are read; booleans,
+// arrays and objects are never coerced (true must not become Rs. 1 or
+// a 1-day threshold that alerts on everything).
 function asFiniteNumber(value) {
-  const n = Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = normalizeAlertDigits(value)
+    .replace(ALERT_INVISIBLE_RE, '')
+    .replace(ALERT_CONTROL_RE, '')
+    .trim()
+    .replace(/^rs\.?\s*/i, '')
+    .replace(/[,\u066C\s]/g, '');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(cleaned)) return null;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
 
 // Strict YYYY-MM-DD calendar-date check (no timezones, no rollover:
-// 2026-02-30 is not a date, and neither is 2026-13-01).
-export function isValidAlertDate(dateStr) {
-  if (typeof dateStr !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-  if (!match) return false;
+// 2026-02-30 is not a date, and neither is 2026-13-01). Urdu/Arabic
+// digits and invisible wrapping are normalised first, so a date typed
+// on an Urdu keyboard is the same date. Datetime-shaped values are
+// read by their date part only where allowDateTime is set (promise /
+// today inputs); the exported check stays date-only, and an
+// impossible time (99:99) is never a date.
+function normalizeAlertDate(value, allowDateTime) {
+  if (typeof value !== 'string') return null;
+  const cleaned = normalizeAlertDigits(value)
+    .replace(ALERT_INVISIBLE_RE, '')
+    .replace(ALERT_CONTROL_RE, '')
+    .trim();
+  const match = allowDateTime
+    ? /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned)
+    : /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
+  if (!match) return null;
+  if (match[4] !== undefined) {
+    if (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] || 0) > 59) return null;
+  }
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
-  return (
+  const valid =
     built.getUTCFullYear() === year &&
     built.getUTCMonth() === month - 1 &&
-    built.getUTCDate() === day
-  );
+    built.getUTCDate() === day;
+  return valid ? `${match[1]}-${match[2]}-${match[3]}` : null;
+}
+
+export function isValidAlertDate(dateStr) {
+  return normalizeAlertDate(dateStr, false) !== null;
 }
 
 function alertDateParts(dateStr) {
-  if (!isValidAlertDate(dateStr)) return null;
-  const [year, month, day] = dateStr.trim().split('-').map(Number);
+  const normalized = normalizeAlertDate(dateStr, true);
+  if (!normalized) return null;
+  const [year, month, day] = normalized.split('-').map(Number);
   return { year, month, day };
 }
 
@@ -128,7 +179,7 @@ export function normalizeAlertThresholds(input) {
   };
   const amount = (value, fallback) => {
     const n = asFiniteNumber(value);
-    if (n === null || n <= 0) return fallback;
+    if (n === null || n < 1) return fallback;
     return Math.max(1, Math.round(n));
   };
   return {
@@ -139,14 +190,115 @@ export function normalizeAlertThresholds(input) {
 }
 
 function asText(value, fallback = '—') {
-  if (typeof value === 'string' && value.trim()) return value.trim();
-  return fallback;
+  // Control/bidi/invisible forge marks are stripped so a stored name
+  // cannot spoof another customer in the inbox row.
+  const cleaned = cleanAlertText(value);
+  return cleaned || fallback;
+}
+
+// Identity text for ids: numeric ids keep their identity (never the
+// shared 'unknown'), and padding/case/invisible variants of one id are
+// the same alert, so clearing it once clears every variant.
+function alertIdText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  return cleanAlertText(value).toLowerCase();
+}
+
+function alertDisplayId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return cleanAlertText(value) || 'unknown';
+}
+
+// A blank id must not make distinct customers share one clearable
+// alert id: fall back to a name/metric key so each stays separate.
+function buildAlertId(prefix, rawId, fallbackKey) {
+  const id = alertIdText(rawId);
+  if (id) return `${prefix}:${id}`;
+  const key = cleanAlertText(fallbackKey).toLowerCase().replace(/\s+/g, '-');
+  return key && key !== '—' ? `${prefix}:unknown-${key}` : `${prefix}:unknown`;
+}
+
+function truthyFlag(value) {
+  if (value === true) return true;
+  if (typeof value === 'number') return value > 0;
+  if (typeof value === 'string') {
+    return ['true', 'yes', 'y', '1', 'on'].includes(cleanAlertText(value).toLowerCase());
+  }
+  return false;
+}
+
+function statusText(item, fields) {
+  for (const field of fields) {
+    const cleaned = cleanAlertText(item[field]).toLowerCase();
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+// Archived/deleted customers are history, not alerts (the caller
+// already skips archived rows; spellings it would miss are caught
+// here). Disconnected/inactive customers still owe money and alert.
+function isArchivedAlertItem(item) {
+  if (truthyFlag(item.archived) || truthyFlag(item.isArchived)) return true;
+  if (truthyFlag(item.deleted) || truthyFlag(item.isDeleted)) return true;
+  return ['archived', 'deleted'].includes(
+    statusText(item, ['status', 'customerStatus', 'serviceStatus']),
+  );
+}
+
+function isAlertOptedOut(item) {
+  return (
+    truthyFlag(item.doNotAlert) ||
+    truthyFlag(item.alertsOptOut) ||
+    truthyFlag(item.alertOptOut) ||
+    truthyFlag(item.optOutOfAlerts) ||
+    truthyFlag(item.mutedAlerts)
+  );
+}
+
+function isWaadaResolved(item) {
+  if (truthyFlag(item.fulfilled) || truthyFlag(item.paid) || truthyFlag(item.cancelled) || truthyFlag(item.canceled)) return true;
+  return ['fulfilled', 'paid', 'settled', 'cancelled', 'canceled', 'completed', 'closed', 'done'].includes(
+    statusText(item, ['promiseStatus', 'waadaStatus', 'status']),
+  );
+}
+
+function isSuspenseResolved(item) {
+  if (truthyFlag(item.claimed) || truthyFlag(item.isClaimed) || truthyFlag(item.resolved) || truthyFlag(item.refunded)) return true;
+  return ['claimed', 'resolved', 'closed', 'refunded', 'settled', 'paid'].includes(
+    statusText(item, ['suspenseStatus', 'status']),
+  );
+}
+
+// Legacy single-object lists read as a one-item list.
+function alertItemList(value) {
+  if (Array.isArray(value)) return value;
+  return isPlainObject(value) ? [value] : [];
+}
+
+// Cleared ids arrive as an array, a legacy single string, or a Set;
+// padding/case/invisible variants match the canonical alert id.
+function clearedAlertIdSet(value) {
+  const raw = Array.isArray(value) || value instanceof Set
+    ? [...value]
+    : typeof value === 'string' && value.trim()
+      ? [value]
+      : [];
+  const set = new Set();
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const cleaned = cleanAlertText(entry).toLowerCase();
+    if (cleaned) set.add(cleaned);
+  }
+  return set;
 }
 
 function asPositiveAmount(value) {
   const n = asFiniteNumber(value);
   if (n === null || n <= 0) return null;
-  return Math.round(n);
+  const rounded = Math.round(n);
+  return rounded > 0 ? rounded : null;
 }
 
 function escapeAlertHtml(value) {
@@ -189,7 +341,8 @@ export function buildAlertsInbox({
   clearedIds,
 } = {}) {
   const normalizedThresholds = normalizeAlertThresholds(thresholds);
-  if (!isValidAlertDate(today)) {
+  const normalizedToday = normalizeAlertDate(today, true);
+  if (!normalizedToday) {
     return {
       valid: false,
       reason: 'invalid-today',
@@ -200,42 +353,43 @@ export function buildAlertsInbox({
       summary: { total: 0, high: 0, medium: 0, clearedCount: 0, byType: {} },
     };
   }
-  const clearedSet = new Set(
-    Array.isArray(clearedIds) ? clearedIds.filter((id) => typeof id === 'string') : [],
-  );
-  const all = [];
+  const clearedSet = clearedAlertIdSet(clearedIds);
+  const candidates = [];
 
-  for (const item of Array.isArray(waadaItems) ? waadaItems : []) {
+  for (const item of alertItemList(waadaItems)) {
     if (!isPlainObject(item)) continue;
-    const daysOverdue = alertWaadaOverdueDays(item.promiseDate, today);
+    if (isArchivedAlertItem(item) || isAlertOptedOut(item) || isWaadaResolved(item)) continue;
+    const daysOverdue = alertWaadaOverdueDays(item.promiseDate, normalizedToday);
     if (daysOverdue === null || daysOverdue < normalizedThresholds.waadaOverdueDays) continue;
     const amount = asPositiveAmount(item.amount);
-    all.push({
-      id: `waada:${asText(item.customerId, 'unknown')}`,
+    const title = asText(item.customerName);
+    candidates.push({ amount, alert: {
+      id: buildAlertId('waada', item.customerId, title !== '—' ? title : normalizeAlertDate(item.promiseDate, true)),
       type: ALERT_TYPES.WAADA_OVERDUE,
       severity: daysOverdue >= HIGH_WAADA_DAYS ? ALERT_SEVERITIES.HIGH : ALERT_SEVERITIES.MEDIUM,
-      title: asText(item.customerName),
+      title,
       detail:
-        `Waada promise dated ${String(item.promiseDate).trim()} is ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue` +
+        `Waada promise dated ${normalizeAlertDate(item.promiseDate, true)} is ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue` +
         (amount !== null ? ` · ${formatAlertAmount(amount)} promised` : ''),
       thresholdText: `Threshold: Waada overdue ${normalizedThresholds.waadaOverdueDays} days or more`,
       actionScreen: ALERT_ACTION_SCREENS[ALERT_TYPES.WAADA_OVERDUE],
       metricLabel: 'days overdue',
       metricValue: daysOverdue,
-    });
+    } });
   }
 
-  for (const item of Array.isArray(suspenseItems) ? suspenseItems : []) {
+  for (const item of alertItemList(suspenseItems)) {
     if (!isPlainObject(item)) continue;
+    if (isArchivedAlertItem(item) || isAlertOptedOut(item) || isSuspenseResolved(item)) continue;
     const ageDays = asFiniteNumber(item.ageDays);
     if (ageDays === null || Math.floor(ageDays) < normalizedThresholds.suspenseUnclaimedDays) continue;
     const amount = asPositiveAmount(item.amount);
     const age = Math.floor(ageDays);
-    all.push({
-      id: `suspense:${asText(item.suspenseId, 'unknown')}`,
+    candidates.push({ amount, alert: {
+      id: buildAlertId('suspense', item.suspenseId, `${age}-${amount || 0}`),
       type: ALERT_TYPES.SUSPENSE_UNCLAIMED,
       severity: age >= HIGH_SUSPENSE_DAYS ? ALERT_SEVERITIES.HIGH : ALERT_SEVERITIES.MEDIUM,
-      title: `Suspense ${asText(item.suspenseId, 'unknown')}`,
+      title: `Suspense ${alertDisplayId(item.suspenseId)}`,
       detail:
         `Unclaimed for ${age} day${age === 1 ? '' : 's'}` +
         (amount !== null ? ` · ${formatAlertAmount(amount)} unclaimed` : ''),
@@ -243,26 +397,44 @@ export function buildAlertsInbox({
       actionScreen: ALERT_ACTION_SCREENS[ALERT_TYPES.SUSPENSE_UNCLAIMED],
       metricLabel: 'days unclaimed',
       metricValue: age,
-    });
+    } });
   }
 
-  for (const item of Array.isArray(outstandingItems) ? outstandingItems : []) {
+  for (const item of alertItemList(outstandingItems)) {
     if (!isPlainObject(item)) continue;
+    if (isArchivedAlertItem(item) || isAlertOptedOut(item)) continue;
     const amount = asPositiveAmount(item.amount);
     if (amount === null || amount < normalizedThresholds.largeOutstandingAmount) continue;
-    all.push({
-      id: `outstanding:${asText(item.customerId, 'unknown')}`,
+    const title = asText(item.customerName);
+    candidates.push({ amount, alert: {
+      id: buildAlertId('outstanding', item.customerId, title !== '—' ? title : String(amount)),
       type: ALERT_TYPES.LARGE_OUTSTANDING,
       severity: amount >= 2 * normalizedThresholds.largeOutstandingAmount ? ALERT_SEVERITIES.HIGH : ALERT_SEVERITIES.MEDIUM,
-      title: asText(item.customerName),
+      title,
       detail: `${formatAlertAmount(amount)} outstanding in a single balance`,
       thresholdText: `Threshold: single outstanding ${formatAlertAmount(normalizedThresholds.largeOutstandingAmount)} or more`,
       actionScreen: ALERT_ACTION_SCREENS[ALERT_TYPES.LARGE_OUTSTANDING],
       metricLabel: 'outstanding',
       metricValue: amount,
-    });
+    } });
   }
 
+  // One alert per record: duplicated rows (double-submit, merged
+  // lists) collapse to the worst reading instead of double-counting
+  // the summary and clearing in pairs.
+  const byId = new Map();
+  for (const candidate of candidates) {
+    const existing = byId.get(candidate.alert.id);
+    if (!existing) { byId.set(candidate.alert.id, candidate); continue; }
+    const better =
+      candidate.alert.metricValue > existing.alert.metricValue ||
+      (candidate.alert.metricValue === existing.alert.metricValue &&
+        ((candidate.amount || 0) > (existing.amount || 0) ||
+          ((candidate.amount || 0) === (existing.amount || 0) &&
+            existing.alert.title === '—' && candidate.alert.title !== '—')));
+    if (better) byId.set(candidate.alert.id, candidate);
+  }
+  const all = [...byId.values()].map((candidate) => candidate.alert);
   all.sort(compareAlerts);
   const alerts = [];
   const cleared = [];
@@ -275,7 +447,7 @@ export function buildAlertsInbox({
   return {
     valid: true,
     reason: null,
-    today,
+    today: normalizedToday,
     thresholds: normalizedThresholds,
     alerts,
     cleared,
@@ -289,33 +461,55 @@ export function buildAlertsInbox({
   };
 }
 
+// A hand-built or partially stored view must never crash the inbox:
+// missing summary/alerts read as empty, counts derive from the rows.
+function safeAlertCounts(view) {
+  const alerts = Array.isArray(view.alerts) ? view.alerts.filter(isPlainObject) : [];
+  const summary = isPlainObject(view.summary) ? view.summary : {};
+  const count = (value, fallback) => {
+    const n = asFiniteNumber(value);
+    return n === null || n < 0 ? fallback : Math.floor(n);
+  };
+  return {
+    alerts,
+    total: count(summary.total, alerts.length),
+    high: count(summary.high, alerts.filter((a) => a.severity === ALERT_SEVERITIES.HIGH).length),
+    clearedCount: count(summary.clearedCount, Array.isArray(view.cleared) ? view.cleared.length : 0),
+  };
+}
+
 export function alertsInboxSummaryText(view) {
-  if (!view || !view.valid) return 'Alerts unavailable';
-  if (view.summary.total === 0) {
-    return view.summary.clearedCount > 0
-      ? `No open alerts · ${view.summary.clearedCount} cleared`
+  if (!isPlainObject(view) || !view.valid) return 'Alerts unavailable';
+  const counts = safeAlertCounts(view);
+  if (counts.total === 0) {
+    return counts.clearedCount > 0
+      ? `No open alerts · ${counts.clearedCount} cleared`
       : 'No open alerts';
   }
-  const highPart = view.summary.high > 0 ? ` · ${view.summary.high} high` : '';
-  const clearedPart = view.summary.clearedCount > 0 ? ` · ${view.summary.clearedCount} cleared` : '';
-  return `${view.summary.total} alert${view.summary.total === 1 ? '' : 's'}${highPart}${clearedPart}`;
+  const highPart = counts.high > 0 ? ` · ${counts.high} high` : '';
+  const clearedPart = counts.clearedCount > 0 ? ` · ${counts.clearedCount} cleared` : '';
+  return `${counts.total} alert${counts.total === 1 ? '' : 's'}${highPart}${clearedPart}`;
 }
 
 export function alertsInboxHtml(view) {
-  if (!view || !view.valid) {
+  if (!isPlainObject(view) || !view.valid) {
     return '<p class="empty-state">Alerts unavailable — the inbox needs a valid today date.</p>';
   }
-  if (view.alerts.length === 0) {
+  const alerts = safeAlertCounts(view).alerts;
+  if (alerts.length === 0) {
     return '<p class="empty-state">No open alerts at the current thresholds. Clearing an alert never clears its record — use Restore cleared to bring cleared alerts back.</p>';
   }
-  const rows = view.alerts.map((alert) => {
+  const rows = alerts.map((alert) => {
     const badge = alert.severity === ALERT_SEVERITIES.HIGH ? '🔴 High' : '🟡 Medium';
-    return `<li class="alerts-inbox-row" data-alert-type="${escapeAlertHtml(alert.type)}">` +
-      `<div><strong>${escapeAlertHtml(alert.title)}</strong> <span>${escapeAlertHtml(badge)}</span></div>` +
-      `<div>${escapeAlertHtml(alert.detail)}</div>` +
-      `<div>${escapeAlertHtml(alert.thresholdText)} · Action screen: ${escapeAlertHtml(alert.actionScreen)}</div>` +
-      `<div><button type="button" class="secondary-button btn-sm alerts-inbox-action-btn" data-alert-action="${escapeAlertHtml(alert.type)}" data-alert-id="${escapeAlertHtml(alert.id)}">Open ${escapeAlertHtml(alert.actionScreen)}</button> ` +
-      `<button type="button" class="secondary-button btn-sm alerts-inbox-clear-btn" data-alert-id="${escapeAlertHtml(alert.id)}">Clear alert</button></div>` +
+    const type = cleanAlertText(alert.type) || 'alert';
+    const id = cleanAlertText(alert.id);
+    const actionScreen = cleanAlertText(alert.actionScreen);
+    return `<li class="alerts-inbox-row" data-alert-type="${escapeAlertHtml(type)}">` +
+      `<div><strong>${escapeAlertHtml(asText(alert.title))}</strong> <span>${escapeAlertHtml(badge)}</span></div>` +
+      `<div>${escapeAlertHtml(cleanAlertText(alert.detail))}</div>` +
+      `<div>${escapeAlertHtml(cleanAlertText(alert.thresholdText))} · Action screen: ${escapeAlertHtml(actionScreen)}</div>` +
+      `<div><button type="button" class="secondary-button btn-sm alerts-inbox-action-btn" data-alert-action="${escapeAlertHtml(type)}" data-alert-id="${escapeAlertHtml(id)}">Open ${escapeAlertHtml(actionScreen)}</button> ` +
+      `<button type="button" class="secondary-button btn-sm alerts-inbox-clear-btn" data-alert-id="${escapeAlertHtml(id)}">Clear alert</button></div>` +
       `</li>`;
   }).join('');
   return `<p>${escapeAlertHtml(alertsInboxSummaryText(view))} — highest risk first. An alert changes nothing by itself; open its action screen to act.</p><ul class="alerts-inbox-list">${rows}</ul>`;

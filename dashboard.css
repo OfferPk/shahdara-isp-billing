@@ -1290,7 +1290,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 [data-theme="dark"] .health-btn-offline {
   background: color-mix(in srgb, var(--color-slate-500) 20%, transparent);
-  color: var(--color-slate-300);
+  color: var(--dk-muted);
   border-color: color-mix(in srgb, var(--color-slate-500) 35%, transparent);
 }
 
@@ -1929,12 +1929,12 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 [data-theme="dark"] .role-standby {
   background: color-mix(in srgb, var(--ds-strip-blue) 25%, transparent);
-  color: var(--ds-strip-blue);
+  color: var(--color-info-strong);
 }
 
 [data-theme="dark"] .role-other {
   background: color-mix(in srgb, var(--color-slate-400) 22%, transparent);
-  color: var(--color-slate-400);
+  color: var(--dk-muted);
 }
 
 /* Acquisition Channel ROI & Payback Velocity Styles */
@@ -2354,7 +2354,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 [data-theme="dark"] .otdr-reset-btn {
   border-color: var(--dk-line);
-  color: var(--color-slate-400);
+  color: var(--dk-muted);
 }
 
 [data-theme="dark"] .table-row-danger {
@@ -4412,7 +4412,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 [data-theme="dark"] .primary-action-customer .home-primary-icon {
   background: color-mix(in srgb, var(--dash-accent-customer-dark) 18%, transparent);
-  color: var(--ds-strip-blue);
+  color: var(--dash-accent-customer-dark);
 }
 [data-theme="dark"] .primary-action-dues {
   border-color: color-mix(in srgb, var(--color-pending) 30%, transparent);
@@ -4426,7 +4426,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 [data-theme="dark"] .primary-action-closing .home-primary-icon {
   background: color-mix(in srgb, var(--dash-accent-closing-dark) 18%, transparent);
-  color: var(--ds-strip-purple);
+  color: var(--dash-accent-closing-dark);
 }
 [data-theme="dark"] .primary-action-installation {
   border-color: color-mix(in srgb, var(--dash-accent-installation-dark) 30%, transparent);

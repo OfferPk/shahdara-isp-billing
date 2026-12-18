@@ -60,28 +60,59 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim();
+  // Only a string or a finite number can be an id/name/serial:
+  // a boolean, array or object in storage is junk, never "true"
+  // or a comma-joined forge of a real identifier.
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return '';
 }
+
+function firstText(...values) {
+  for (const value of values) {
+    const found = text(value);
+    if (found) return found;
+  }
+  return '';
+}
+// Urdu/Arabic-Indic digits typed on an Urdu keyboard fold to ASCII
+// so a date or amount is read as typed, never dropped as junk.
+function foldDigits(value) {
+  return String(value).replace(/[٠-٩۰-۹]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+}
+
 
 function escapeHtml(value) {
   return text(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
   const raw = text(value);
-  if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
-  return raw;
+  // A leading =, +, -, @, tab or CR is a spreadsheet formula when
+  // the CSV is opened; the apostrophe keeps it inert text. A CR
+  // inside a cell is quoted like a LF so it cannot split the row.
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
 }
 
 export function validDepositDate(value) {
-  const raw = text(value);
+  const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
+  // A plain date, or a real ISO datetime whose date part is kept.
+  // Trailing junk after the date is refused, never sliced away.
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+  if (!match) return null;
+  if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59)) return null;
+  const datePart = match[1];
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
@@ -95,21 +126,29 @@ export function validDepositDate(value) {
 // *Cents is already in cents and is used as-is; a plain amount
 // field is rupees and converts at x100, so a stored record
 // re-read through this normaliser never inflates a hundredfold.
+// A typed amount is a plain decimal (Urdu digits fold, thousands
+// commas as typed are read), never hex, scientific notation, an
+// array or a boolean that Number() would silently coerce.
+function amountNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const raw = foldDigits(value).trim();
+  if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$|^\.\d+$/.test(raw)) return null;
+  const num = Number(raw.replace(/,/g, ''));
+  return Number.isFinite(num) ? num : null;
+}
+
 function centsField(value) {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0 || !Number.isInteger(num)) return null;
+  const num = amountNumber(value);
+  if (num === null || num <= 0 || !Number.isSafeInteger(num)) return null;
   return num;
 }
 
 function rupeesToCents(value) {
-  if (value === null || value === undefined || typeof value === 'boolean') return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return null;
+  const num = amountNumber(value);
+  if (num === null || num <= 0) return null;
   const cents = Math.round(num * 100);
-  if (!Number.isFinite(cents) || cents <= 0) return null;
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
   return cents;
 }
 
@@ -121,7 +160,7 @@ function toCents(raw) {
 }
 
 export function formatDepositAmount(cents) {
-  if (!Number.isFinite(cents)) return 'not recorded';
+  if (!Number.isFinite(cents) || cents < 0) return 'not recorded';
   // Owner 5-part fix: whole rupees without decimals, with thousands
   // grouping (Rs. 6,000, not Rs. 6000.00).
   return `Rs. ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -134,7 +173,7 @@ export function formatDepositAmount(cents) {
 export function depositMohallaKey(value) {
   const raw = text(value);
   if (!raw) return null;
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
+  const stripped = raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
   const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
@@ -145,26 +184,26 @@ export function depositMohallaKey(value) {
 function depositMohallaLabel(value) {
   const raw = text(value);
   if (!raw) return '';
-  return raw.replace(/^mohalla\s+/i, '').trim();
+  return raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
 }
 
 export function normalizeDeposit(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customerId = text(raw.customerId);
-  const deviceType = text(raw.deviceType);
+  const deviceType = text(raw.deviceType).toLowerCase().replace(/[\s-]+/g, '_');
   const serial = text(raw.serial);
   const amountCents = toCents(raw);
   const dateTaken = validDepositDate(raw.dateTaken);
-  const status = text(raw.status);
+  const status = text(raw.status).toLowerCase().replace(/[\s-]+/g, '_');
   if (!id || !customerId) return null;
   if (!DEPOSIT_DEVICE_TYPES.includes(deviceType)) return null;
   if (!serial) return null;
   if (amountCents === null) return null;
   if (!dateTaken) return null;
   if (!DEPOSIT_STATUSES.includes(status)) return null;
-  const linkedId = text(raw.linkedId);
-  const reason = text(raw.reason);
+  const linkedId = firstText(raw.linkedId, raw.paymentId, raw.concessionId, raw.refundId);
+  const reason = firstText(raw.reason, raw.appliedReason);
   // A refunded deposit must name the payment or concession that
   // returned it; an applied deposit must carry the operator's
   // reason. Anything else is half-formed and refused.
@@ -264,10 +303,11 @@ function byDateThenId(a, b) {
 }
 
 export function depositsFiltered(list, filters = {}) {
+  const safeFilters = filters && typeof filters === 'object' ? filters : {};
   const entries = normalizeDepositList(list);
-  const status = text(filters.status);
-  const deviceType = text(filters.deviceType);
-  const mohalla = text(filters.mohalla);
+  const status = text(safeFilters.status).toLowerCase().replace(/[\s-]+/g, '_');
+  const deviceType = text(safeFilters.deviceType).toLowerCase().replace(/[\s-]+/g, '_');
+  const mohalla = text(safeFilters.mohalla);
   // Annual Owner Summary cleanup (2026-11-13): the filter
   // placeholder now reads "Filter by mohalla (or Unassigned)", so
   // the folded word must match the same no-mohalla rows as the
@@ -311,9 +351,17 @@ export function buildDepositSummary(list) {
   return summary;
 }
 
+function safeCount(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
 export function depositSummaryText(summary) {
-  if (!summary) return 'No deposits recorded.';
-  return `${summary.total} deposit${summary.total === 1 ? '' : 's'} recorded — ${summary.held} held (${formatDepositAmount(summary.totalHeldCents)}), ${summary.refunded} refunded, ${summary.applied} applied.`;
+  if (!summary || typeof summary !== 'object') return 'No deposits recorded.';
+  const total = safeCount(summary.total);
+  const held = safeCount(summary.held);
+  const refunded = safeCount(summary.refunded);
+  const applied = safeCount(summary.applied);
+  return `${total} deposit${total === 1 ? '' : 's'} recorded — ${held} held (${formatDepositAmount(summary.totalHeldCents)}), ${refunded} refunded, ${applied} applied.`;
 }
 
 export function depositHtml(rows) {

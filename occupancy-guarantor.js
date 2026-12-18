@@ -26,10 +26,22 @@ export const RESIDENCE_TYPES = Object.freeze(['owner', 'tenant', 'commercial_sho
 export const LANDLORD_NAME_MAX_LENGTH = 100;
 export const LANDLORD_PHONE_MAX_LENGTH = 40;
 
-const singleLine = (value, maxLength) => String(value ?? '')
-  .replace(/[\r\n\u2028\u2029]+/g, ' ')
-  .trim()
-  .slice(0, maxLength);
+// Control and bidi-override characters in a stored name/phone can
+// spoof how the guarantor reads on screen; they are stripped, a
+// tab reads as a space, and the cap counts code points so it can
+// never split a surrogate pair. Urdu ZWNJ/ZWJ are kept.
+const singleLine = (value, maxLength) => Array.from(
+  String(value ?? '')
+    .replace(/[\r\n\u2028\u2029\t]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim()
+).slice(0, maxLength).join('').trim();
+
+// A guarantor phone typed with Urdu digits dials as ASCII digits.
+const foldDigits = (value) => value.replace(/[٠-٩۰-۹]/g, (ch) => {
+  const code = ch.codePointAt(0);
+  return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+});
 
 /** Enum reader: only the exact stored values count; anything else is absent. */
 export function sanitizeResidenceType(value) {
@@ -41,7 +53,7 @@ export function sanitizeLandlordOrGuarantorName(value) {
 }
 
 export function sanitizeLandlordPhone(value) {
-  return typeof value === 'string' ? singleLine(value, LANDLORD_PHONE_MAX_LENGTH) : '';
+  return typeof value === 'string' ? foldDigits(singleLine(value, LANDLORD_PHONE_MAX_LENGTH)) : '';
 }
 
 /** Safe occupancy fields for any customer, old or new. Never throws. */
@@ -69,13 +81,25 @@ export function holdsIspOwnedHardware(customer = {}) {
 
 /**
  * The deposit guard: tenant + ISP-owned hardware + no security deposit.
- * securityDeposit reads through the custody normalizer, so an absent,
+ * securityDeposit is read as a plain recorded figure, so an absent,
  * zero or unreadable deposit all count as "no deposit"; any positive
  * recorded deposit clears the risk.
  */
+// The deposit figure as recorded: a plain decimal (Urdu digits
+// fold, thousands commas as typed are read). A boolean, array or
+// other junk is no deposit, never a coerced positive figure.
+function recordedDeposit(customer) {
+  const value = customer && typeof customer === 'object' ? customer.securityDeposit : undefined;
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
+  if (typeof value !== 'string') return 0;
+  const raw = foldDigits(value).trim();
+  if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$|^\.\d+$/.test(raw)) return 0;
+  const num = Number(raw.replace(/,/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
 export function tenantDepositRisk(customer = {}) {
   if (normalizeOccupancyFields(customer).residenceType !== 'tenant') return false;
   if (!holdsIspOwnedHardware(customer)) return false;
-  const deposit = normalizeCustodyFields(customer).securityDeposit;
-  return !(deposit > 0);
+  return !(recordedDeposit(customer) > 0);
 }

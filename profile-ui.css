@@ -75,7 +75,7 @@
   white-space: normal;
   line-height: var(--leading-1-25);
   padding: var(--space-2) var(--space-2-5);
-  text-align: left;
+  text-align: start;
   overflow-wrap: break-word; overflow-wrap: anywhere; /* G48a prose clip */
 }
 .profile-more-actions-category-grid > .backdated-payment-link {
@@ -89,7 +89,7 @@
 .profile-more-actions-category-grid > #advancePaymentButton {
   grid-column: 1 / -1;
 }
-.profile-more-actions-category-grid > .backdated-payment-link .qa-backdated-chevron { margin-left: auto; }
+.profile-more-actions-category-grid > .backdated-payment-link .qa-backdated-chevron { margin-inline-start: auto; }
 
 /* Profile Polish F (22): More Actions — one QC token colour per category,
    so each category's buttons read as a matching colourful group. The
@@ -274,7 +274,7 @@
 .profile-form-save-note{grid-column:1/-1;margin:var(--space-1-5) 0 0;color:var(--muted);font-size:var(--text-xs);line-height:var(--leading-1-5);overflow-wrap: break-word; overflow-wrap: anywhere;}
 
 /* Profile polish batch: fully-red errors, sticky save bar, completion counter. */
-.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: var(--border-width-2) solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: left; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.profile-form-error:not([hidden]) { display: block; width: 100%; margin: 0 0 var(--space-3); padding: var(--space-3) 14px; background: var(--color-danger-strong); border: var(--border-width-2) solid var(--color-danger-strong); border-radius: var(--radius-sm); color: white; font-size: var(--text-sm); font-weight: 700; text-align: start; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .profile-form-error[hidden] { display: none; }
 .contrib-warn.contrib-warn-error { background: var(--color-danger-strong); border-color: var(--color-danger-strong); color: white; font-weight: 700; cursor: pointer; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .contrib-warn.contrib-warn-error[hidden] { display: none; }

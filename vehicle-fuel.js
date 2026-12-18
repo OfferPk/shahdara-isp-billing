@@ -38,29 +38,56 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII so a
+// date or amount is never refused only for its digit script.
+function asciiDigits(value) {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
+function flagged(value) {
+  return value === true || value === 1 || value === 'true';
+}
+
+// Strict decimal only: hex ('0x10'), exponent ('1e3'), boolean and
+// array coercions are refused; comma-grouped typing ('1,000') and
+// Urdu digits are accepted as the number the operator meant.
+function decimal(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = asciiDigits(value).trim().replace(/,/g, '');
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validVehicleFuelDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
 }
 
-function validMonth(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(value);
-  if (!match) return false;
+function normalizeMonth(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = asciiDigits(value.trim());
+  const match = /^(\d{4})-(\d{2})$/.exec(cleaned);
+  if (!match) return null;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12;
+  return Number(match[1]) >= 1 && month >= 1 && month <= 12 ? cleaned : null;
+}
+
+function validMonth(value) {
+  return normalizeMonth(value) !== null;
 }
 
 function cleanVisits(value) {
@@ -69,8 +96,9 @@ function cleanVisits(value) {
   const out = [];
   for (const item of raw) {
     const visit = text(item);
-    if (visit && !seen.has(visit)) {
-      seen.add(visit);
+    const key = visit.toLowerCase();
+    if (visit && !seen.has(key)) {
+      seen.add(key);
       out.push(visit);
     }
   }
@@ -79,39 +107,45 @@ function cleanVisits(value) {
 
 function cleanFollowUps(value) {
   if (!Array.isArray(value)) return [];
+  const seen = new Set();
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = text(item.date);
+    const date = asciiDigits(text(item.date));
     const note = text(item.note);
-    if (validVehicleFuelDate(date) && note) out.push({ date, note });
+    const key = `${date}\n${note.toLowerCase()}`;
+    if (validVehicleFuelDate(date) && note && !seen.has(key)) {
+      seen.add(key);
+      out.push({ date, note });
+    }
   }
   return out;
 }
 
 function cleanCostCents(entry) {
   if (Number.isInteger(entry.costCents) && entry.costCents >= 0) return entry.costCents;
-  const cost = Number(entry.cost);
-  if (Number.isFinite(cost) && cost >= 0) return Math.round(cost * 100);
+  const cost = decimal(entry.cost);
+  if (cost !== null && cost >= 0) return Math.round(cost * 100);
   return null;
 }
 
 function cleanEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  if (flagged(entry.archived) || flagged(entry.deleted)) return null;
   const id = text(entry.id);
   const vehicle = text(entry.vehicle);
-  const date = text(entry.date);
-  const fuel = Number(entry.fuelLitres);
+  const date = asciiDigits(text(entry.date));
+  const fuel = decimal(entry.fuelLitres);
   if (!id || !vehicle || !validVehicleFuelDate(date)) return null;
-  if (!Number.isFinite(fuel) || fuel <= 0) return null;
+  if (fuel === null || fuel <= 0) return null;
   const costCents = cleanCostCents(entry);
   if (costCents === null) return null;
   const visits = cleanVisits(entry.visits);
   if (!visits.length) return null;
   let odometer = null;
   if (entry.odometer !== undefined && entry.odometer !== null && entry.odometer !== '') {
-    const reading = Number(entry.odometer);
-    if (!Number.isFinite(reading) || reading < 0) return null;
+    const reading = decimal(entry.odometer);
+    if (reading === null || reading < 0) return null;
     odometer = reading;
   }
   return {
@@ -187,10 +221,11 @@ export function vehicleFuelVehicles(list) {
 }
 
 export function vehicleFuelMonthlyEntries(list, vehicle, month) {
-  if (!validMonth(month)) return [];
+  const cleanMonth = normalizeMonth(month);
+  if (!cleanMonth) return [];
   const target = text(vehicle).toLowerCase();
   return vehicleFuelSorted(list).filter((entry) => {
-    return entry.date.slice(0, 7) === month && (!target || entry.vehicle.toLowerCase() === target);
+    return entry.date.slice(0, 7) === cleanMonth && (!target || entry.vehicle.toLowerCase() === target);
   });
 }
 
@@ -203,17 +238,21 @@ export function vehicleFuelMonthlyTotal(list, vehicle, month) {
     fuelLitres += entry.fuelLitres;
     costCents += entry.costCents;
   }
-  return { count: entries.length, fuelLitres, costCents };
+  return { count: entries.length, fuelLitres: Math.round(fuelLitres * 1000) / 1000, costCents };
 }
 
 export function addVehicleFuelFollowUp(list, id, date, note) {
   const base = normalizeVehicleFuelList(list);
   const target = text(id);
-  const followDate = text(date);
+  const followDate = asciiDigits(text(date));
   const followNote = text(note);
   if (!validVehicleFuelDate(followDate) || !followNote) return base;
   return base.map((entry) => {
     if (entry.id !== target) return entry;
+    const duplicate = entry.followUps.some(
+      (item) => item.date === followDate && item.note.toLowerCase() === followNote.toLowerCase(),
+    );
+    if (duplicate) return entry;
     return { ...entry, visits: [...entry.visits], followUps: [...entry.followUps, { date: followDate, note: followNote }] };
   });
 }
@@ -231,14 +270,15 @@ export function vehicleFuelSummaryText(list) {
     costCents += entry.costCents;
     fuelLitres += entry.fuelLitres;
   }
-  return `${clean.length} fuel entries across ${vehicles.length} vehicle${vehicles.length === 1 ? '' : 's'}: ${fuelLitres} litres, Rs. ${moneyRs(costCents)} in total.`;
+  const litres = Math.round(fuelLitres * 1000) / 1000;
+  return `${clean.length} fuel entries across ${vehicles.length} vehicle${vehicles.length === 1 ? '' : 's'}: ${litres} litres, Rs. ${moneyRs(costCents)} in total.`;
 }
 
 export function vehicleFuelMonthlySummaryText(list, vehicle, month) {
   const total = vehicleFuelMonthlyTotal(list, vehicle, month);
   if (!total) return 'No monthly total: the month must be YYYY-MM.';
   const name = text(vehicle) || 'all vehicles';
-  return `${name}, ${month}: ${total.count} entries, ${total.fuelLitres} litres, Rs. ${moneyRs(total.costCents)}.`;
+  return `${name}, ${normalizeMonth(month)}: ${total.count} entries, ${total.fuelLitres} litres, Rs. ${moneyRs(total.costCents)}.`;
 }
 
 export function vehicleFuelText(entry) {
@@ -280,7 +320,13 @@ export function vehicleFuelCsv(list) {
       entry.followUps.map((item) => `${item.date}: ${item.note}`).join('; '),
     ]);
   }
-  return rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+  // A cell starting with = + - @ (or tab/CR) is a spreadsheet formula
+  // when opened; a leading apostrophe keeps it plain text.
+  const safe = (cell) => {
+    const value = String(cell);
+    return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  };
+  return rows.map((row) => row.map((cell) => `"${safe(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
 }
 
 export function vehicleFuelFilename() {
